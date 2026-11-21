@@ -24,7 +24,9 @@ cbuffer SSAOBlurUniforms : register(b0, space3)
 {
     float2 direction_uv;     /* (inv_w, 0) H pass; (0, inv_h) V pass */
     float  near_z;
-    float  _pad0;
+    /* 0: AO blurred here; 1: AO denoised by GTAO's denoiser, its last
+     * pass; 2: AO kept; 3: AO denoised, a pass before the last. */
+    float  ao_mode;
     float2 view_texel_scale; /* AO-texel view size divided by center view Z */
     float2 _pad1;
 };
@@ -33,6 +35,8 @@ Texture2D<float4> g_visibility : register(t0, space2);
 Texture2D    g_depth   : register(t1, space2);
 SamplerState g_visibility_sampler : register(s0, space2);
 SamplerState g_depth_sampler      : register(s1, space2);
+
+#include "scene_ssao_gtao_denoise.hlsli"
 
 struct VSOut
 {
@@ -120,5 +124,9 @@ float4 main(VSOut i) : SV_Target0
         : visibility[2].y;
     /* The key light's shadow 1 m out (B) takes AO's whole footprint. */
     float key = weight_sum > 0.0f ? key_sum / weight_sum : visibility[2].z;
+    if (ao_mode == 1.0f || ao_mode == 3.0f)
+        ao = gtao_denoise(int2(center_pixel), int2(visibility_size), depth_size, near_z, ao_mode == 1.0f);
+    else if (ao_mode == 2.0f)
+        ao = visibility[2].x;
     return float4(ao, shadow, key, center_depth);
 }

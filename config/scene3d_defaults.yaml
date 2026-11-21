@@ -1,5 +1,7 @@
 ssao:
   quality: 2
+  # hemisphere or gtao
+  method: hemisphere
   intensity: 1.0
   power: 2.0
   radius_view: 2048.0

@@ -819,6 +819,22 @@ struct AeronScene3D {
 	AeronRenderTarget*     ao_rt;
 	AeronRenderTarget*     ao_blur_rt;
 	int                    ao_rt_w, ao_rt_h;
+	/* GTAO's depth levels: view-space depth at 1/2 to 1/16 of the depth
+	 * buffer's size, in four mips (scene_ssao_depth_mips.comp). */
+	AeronComputePipeline* ssao_depth_mips_pipeline;
+	AeronTexture*         ao_depth_mips;
+	/* GTAO's history (scene_ssao_history.frag): for each view, two targets
+	 * that take turns, the one to read, and the frame that wrote it (0:
+	 * none). */
+	AeronShader*           ssao_history_ps;
+	AeronGraphicsPipeline* ssao_history_pipeline;
+	AeronRenderTarget*     ao_history[AERON_MAX_VIEWS][2];
+	int                    ao_history_read[AERON_MAX_VIEWS];
+	uint64_t               ao_history_frame[AERON_MAX_VIEWS];
+	/* Counts the frames, from 1; it varies GTAO's noise. */
+	uint64_t ao_frame;
+	/* Nonzero when the prepass wrote the motion vectors this frame. */
+	int                    ao_velocity_fresh;
 	AeronTexture*          ssao_noise_tex;
 #ifdef AERON_DEBUG_UI
 	int                    post_ssao_debug_tried;
@@ -1317,6 +1333,8 @@ int AeronScenePost_Fullscreen(AeronCommandBuffer* cmd, AeronGraphicsPipeline* pi
 							  const char* debug_label);
 /* util */
 void AeronSceneInternal_QuatToMat3(const float q[4], float m[9]);
+/* General 4x4 inverse of a row-major matrix; 0 when it is singular. */
+int AeronSceneInternal_Mat4Invert(float out[16], const float m[16]);
 
 /* An instance's box along three orthonormal axes (world axes for the
  * camera, the light's for shadows): the union of its visible components' bounds,

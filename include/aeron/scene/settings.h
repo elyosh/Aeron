@@ -11,6 +11,7 @@ extern "C" {
 
 typedef struct AeronSceneSsaoSettings {
 	int   ssao_quality;
+	int   ssao_method; /* AeronSceneSsaoMethod */
 	float ssao_intensity;
 	float ssao_power;
 	float ssao_radius_view;

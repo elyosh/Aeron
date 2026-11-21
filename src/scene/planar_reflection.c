@@ -52,51 +52,6 @@ static void mat4_mul(float out[16], const float a[16], const float b[16]) {
 	memcpy(out, t, sizeof t);
 }
 
-/* General 4 x 4 inverse; 0 when singular. */
-static int mat4_invert(float out[16], const float m[16]) {
-	float inv[16];
-	inv[0]  = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] +
-			  m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
-	inv[4]  = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] -
-			  m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
-	inv[8]  = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] +
-			  m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
-	inv[12] = -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13] -
-			  m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
-	inv[1]  = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14] -
-			  m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
-	inv[5]  = m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14] +
-			  m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
-	inv[9]  = -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13] -
-			  m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
-	inv[13] = m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13] +
-			  m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
-	inv[2]  = m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14] +
-			  m[13] * m[2] * m[7] - m[13] * m[3] * m[6];
-	inv[6]  = -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14] -
-			  m[12] * m[2] * m[7] + m[12] * m[3] * m[6];
-	inv[10] = m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13] +
-			  m[12] * m[1] * m[7] - m[12] * m[3] * m[5];
-	inv[14] = -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13] -
-			  m[12] * m[1] * m[6] + m[12] * m[2] * m[5];
-	inv[3]  = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10] -
-			  m[9] * m[2] * m[7] + m[9] * m[3] * m[6];
-	inv[7]  = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10] +
-			  m[8] * m[2] * m[7] - m[8] * m[3] * m[6];
-	inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] -
-			  m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
-	inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] +
-			  m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
-	const float det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
-	if (det == 0.0f || !isfinite(det)) {
-		return 0;
-	}
-	for (int k = 0; k < 16; ++k) {
-		out[k] = inv[k] / det;
-	}
-	return 1;
-}
-
 /* The first probe set's reflection plane; NULL when it has none. */
 static const AeronFlightReflectionPlane* plane_definition(const AeronScene3D* s) {
 	if (s->probe_set_count == 0 || !s->probe_sets[0].probes ||
@@ -125,7 +80,7 @@ static int model_to_world(const AeronSceneProbeSet* set, float out[16]) {
 	float m[16] = { 0 };
 	memcpy(m, set->world_to_model, 12 * sizeof(float));
 	m[15] = 1.0f;
-	return mat4_invert(out, m);
+	return AeronSceneInternal_Mat4Invert(out, m);
 }
 
 static void release_targets(AeronScenePlanarReflection* p) {
@@ -442,7 +397,7 @@ void AeronScenePlanarReflection_Render(AeronScene3D* s, AeronCommandBuffer* cmd)
 	const int      height = align_up(p->height, PLANAR_ALIGN);
 	float          inverse[16];
 	ResolveUniform u = { 0 };
-	if (!mat4_invert(inverse, p->view_proj)) {
+	if (!AeronSceneInternal_Mat4Invert(inverse, p->view_proj)) {
 		return;
 	}
 	const float* z = &set->world_to_model[8];

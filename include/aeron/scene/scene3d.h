@@ -887,8 +887,23 @@ void AeronScene_SetFrameUniformData(AeronScene3D* scene, AeronShaderStage stage,
  * next SetPost. Quality 0 disables a stage; resources allocate lazily
  * on first use. `mb_shutter` <= 0 suppresses the blur for the frame
  * (pause) while velocity generation continues per SetMotionContext. */
+/* How the ambient occlusion is computed. */
+typedef enum AeronSceneSsaoMethod {
+	/* Tests points in a hemisphere around the normal. */
+	AERON_SCENE_SSAO_HEMISPHERE = 0,
+	/* GTAO (Jimenez et al. 2016): finds the horizon on both sides along a few
+	 * screen directions and integrates the cosine-weighted visibility. */
+	AERON_SCENE_SSAO_GTAO = 1,
+} AeronSceneSsaoMethod;
+
 typedef struct AeronScenePostDesc {
 	int   ssao_quality; /* 0=off, 1=low (8-tap), 2=high (rotated 16-tap + separable blur) */
+	int   ssao_method;  /* AeronSceneSsaoMethod */
+	/* Nonzero when the caller gives AeronScene_SetMotionContext the previous
+	 * camera on every frame and the motion vectors include the camera's
+	 * motion (mb_camera_blur). Without a temporal upscaler, GTAO then
+	 * averages its AO over frames. */
+	int   ssao_history;
 	float ssao_intensity;
 	float ssao_power;
 	float ssao_radius_view;

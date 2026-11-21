@@ -3336,6 +3336,7 @@ int AeronScene_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		return 0;
 	}
 	s->frame_prepared        = 0;
+	s->ao_frame++;
 	s->scene_rt_out          = s->color_rt;
 	s->scene_rt_out_borrowed = 0;
 	s->screen_layer_active   = 0;
@@ -3477,11 +3478,21 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 					 !s->mb_camera_fill_pipeline)) {
 		return scene_render_failure(s, cmd, "Scene motion-blur resource preparation failed");
 	}
+	/* GTAO's history reads the motion vectors, which need the motion-blur
+	 * resources even without motion blur. */
+	const int ao_history = ssao_active && s->post.ssao_method == AERON_SCENE_SSAO_GTAO &&
+						   s->post.ssao_history && !s->temporal_active;
+	if (ao_history && !mb_active &&
+		(!s->pbr_pipes[AERON_PBR_PIPE_PREPASS_VEL][AERON_CULL_NONE] || !AeronScenePost_EnsureMb(s) ||
+		 !s->mb_camera_fill_pipeline)) {
+		return scene_render_failure(s, cmd, "Scene AO history resource preparation failed");
+	}
 	const int msaa_active    = s->sample_count != AERON_SAMPLE_COUNT_1;
 	const int prepass_active = visibility_active || mb_active || s->temporal_active || msaa_active;
 	s->screen_layer_active   = scene_screen_layer_wanted(s);
 	const int mb_regen       = mb_active && s->mb_velocity_regen;
-	const int velocity_write = mb_regen || s->temporal_active;
+	const int velocity_write = mb_regen || s->temporal_active || (ao_history && s->mb_velocity_regen);
+	s->ao_velocity_fresh     = velocity_write;
 	if (mb_regen) {
 		s->mb_tile_valid     = 0;
 		s->mb_neighbor_valid = 0;
@@ -3562,7 +3573,7 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		/* Velocity stamping (batched billboards with prev corners) +
 		 * game-side velocity emitters. Only on regen frames — both draw
 		 * into the 2-RT layout. */
-		if (mb_regen || s->temporal_active) {
+		if (velocity_write) {
 			Aeron_GpuDebugMarker(cmd, "Billboard and game velocity");
 			AeronSceneBb3d_DrawVelocity(s, pre);
 			if (!s->temporal_active) {

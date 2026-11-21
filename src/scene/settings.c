@@ -97,9 +97,11 @@ static int read_string(const AeronConfigNode* map, const char* section, const ch
 }
 
 static int ssao_valid(const AeronSceneSsaoSettings* value) {
-	return value->ssao_quality >= 0 && value->ssao_quality <= 2 && isfinite(value->ssao_intensity) &&
-		   value->ssao_intensity >= 0.0f && isfinite(value->ssao_power) && value->ssao_power > 0.0f &&
-		   isfinite(value->ssao_radius_view) && value->ssao_radius_view > 0.0f &&
+	return value->ssao_quality >= 0 && value->ssao_quality <= 2 &&
+		   (value->ssao_method == AERON_SCENE_SSAO_HEMISPHERE ||
+			value->ssao_method == AERON_SCENE_SSAO_GTAO) &&
+		   isfinite(value->ssao_intensity) && value->ssao_intensity >= 0.0f && isfinite(value->ssao_power) &&
+		   value->ssao_power > 0.0f && isfinite(value->ssao_radius_view) && value->ssao_radius_view > 0.0f &&
 		   isfinite(value->ssao_bias_view) && value->ssao_bias_view >= 0.0f && isfinite(value->ssao_direct) &&
 		   value->ssao_direct >= 0.0f && value->ssao_direct <= 1.0f &&
 		   isfinite(value->ssao_min_screen_frac) && value->ssao_min_screen_frac >= 0.0f &&
@@ -146,9 +148,9 @@ static int tonemap_valid(const AeronSceneTonemapSettings* value) {
 
 static int parse_ssao(const AeronConfigNode* map, int required, AeronSceneSsaoSettings* value,
 					  AeronConfigError* error) {
-	static const char* const keys[] = { "quality",         "intensity",    "power",     "radius_view",
-										"bias_view",       "direct",       "debug_viz", "min_screen_frac",
-										"max_screen_frac", "sample_jitter" };
+	static const char* const keys[] = { "quality",         "method",          "intensity",    "power",
+										"radius_view",     "bias_view",       "direct",       "debug_viz",
+										"min_screen_frac", "max_screen_frac", "sample_jitter" };
 	if (!check_map(map, "ssao", keys, sizeof keys / sizeof keys[0], required, error))
 		return 0;
 	if (!map)
@@ -166,6 +168,18 @@ static int parse_ssao(const AeronConfigNode* map, int required, AeronSceneSsaoSe
 		!read_number(map, "ssao", "sample_jitter", required, &value->ssao_sample_jitter, error))
 		return 0;
 	value->ssao_quality = quality;
+	const char* method  = NULL;
+	if (!read_string(map, "ssao", "method", required, &method, error))
+		return 0;
+	if (method) {
+		if (strcmp(method, "hemisphere") == 0)
+			value->ssao_method = AERON_SCENE_SSAO_HEMISPHERE;
+		else if (strcmp(method, "gtao") == 0)
+			value->ssao_method = AERON_SCENE_SSAO_GTAO;
+		else
+			return settings_error(error, AeronConfigNode_MapGet(map, "method"),
+								  "ssao.method must be 'hemisphere' or 'gtao'");
+	}
 	return ssao_valid(value) ? 1 : settings_error(error, map, "invalid SSAO settings");
 }
 

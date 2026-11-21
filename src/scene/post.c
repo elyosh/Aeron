@@ -42,15 +42,38 @@ typedef struct SsaoUniforms {
 	/* Up to four boxes in occupancy cells holding the occluders (lo, hi;
 	 * lo.w = 1 when used): the cone runs only through them. */
 	float occupancy_boxes[8][4];
-} SsaoUniforms; /* 304 B */
+	float gtao_params[4]; /* GTAO's final power, noise index, reserved */
+} SsaoUniforms;           /* 320 B */
 
 typedef struct SsaoBlurUniforms {
 	float direction_uv[2];
 	float near_z;
-	float _pad0;
+	float ao_mode; /* 0: AO blurred; 1: denoised by GTAO's denoiser; 2: kept */
 	float view_texel_scale[2];
 	float _pad1[2];
 } SsaoBlurUniforms; /* 32 B */
+
+typedef struct SsaoDepthMipsUniforms {
+	uint32_t depth_size[2];
+	float    near_z;
+	float    tan_h_half;
+	float    radius_view;
+	float    min_screen_frac;
+	float    max_screen_frac;
+	float    _pad;
+	uint32_t mip_width[4];
+	uint32_t mip_height[4];
+} SsaoDepthMipsUniforms; /* 64 B */
+
+typedef struct SsaoHistoryUniforms {
+	float reprojection[16];
+	float near_z;
+	float history_valid;
+	float use_motion;
+	float max_frames;
+	float depth_size[2];
+	float _pad[2];
+} SsaoHistoryUniforms; /* 96 B */
 
 typedef struct SsaoDebugUniforms {
 	float intensity;
@@ -251,14 +274,15 @@ static int ensure_post_samplers(struct AeronScene3D* s) {
 
 int AeronScenePost_EnsureSsao(struct AeronScene3D* s) {
 	if (s->post_ssao_tried) {
-		return s->ssao_pipeline && s->ssao_receiver_local_pipeline && s->ao_rt && s->ao_blur_rt;
+		return s->ssao_pipeline && s->ssao_receiver_local_pipeline && s->ao_rt && s->ao_blur_rt &&
+			   s->ssao_depth_mips_pipeline && s->ao_depth_mips && s->ssao_history_pipeline;
 	}
 	s->post_ssao_tried = 1;
 	if (!ensure_fullscreen_vs(s) || !ensure_post_samplers(s)) {
 		return 0;
 	}
 
-	s->ssao_ps = AeronSceneInternal_CompileShader("scene_ssao.frag", AERON_SHADER_STAGE_FRAGMENT, 5, 2, 0);
+	s->ssao_ps = AeronSceneInternal_CompileShader("scene_ssao.frag", AERON_SHADER_STAGE_FRAGMENT, 6, 2, 0);
 	s->ssao_receiver_local_ps = AeronSceneInternal_CompileShader("scene_ssao_receiver_local.frag",
 																 AERON_SHADER_STAGE_FRAGMENT, 4, 2, 0);
 	s->ssao_blur_ps =
@@ -280,6 +304,12 @@ int AeronScenePost_EnsureSsao(struct AeronScene3D* s) {
 	if (s->ssao_blur_lq_ps) {
 		s->ssao_blur_lq_pipeline = post_pipeline(s->fullscreen_vs, s->ssao_blur_lq_ps, &ao, 1, 0);
 	}
+	s->ssao_history_ps =
+		AeronSceneInternal_CompileShader("scene_ssao_history.frag", AERON_SHADER_STAGE_FRAGMENT, 3, 1, 0);
+	if (s->ssao_history_ps) {
+		const PostTarget history_targets[2] = { ao, ao };
+		s->ssao_history_pipeline = post_pipeline(s->fullscreen_vs, s->ssao_history_ps, history_targets, 2, 0);
+	}
 
 	/* Half-resolution AO/directional-shadow visibility + ping-pong blur target. */
 	s->ao_rt_w = (s->render_w + 1) / 2;
@@ -288,8 +318,27 @@ int AeronScenePost_EnsureSsao(struct AeronScene3D* s) {
 												  "scene.visibility");
 	s->ao_blur_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_RGBA16_FLOAT, s->ao_rt_w,
 													 s->ao_rt_h, "scene.visibility_blur");
+	/* The first level is the size of the visibility targets. */
+	s->ssao_depth_mips_pipeline = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
+		.name                            = "scene_ssao_depth_mips.comp",
+		.sampler_count                   = 1,
+		.readwrite_storage_texture_count = 4,
+		.uniform_buffer_count            = 1,
+		.thread_count_x                  = 8,
+		.thread_count_y                  = 8,
+		.thread_count_z                  = 1,
+	});
+	s->ao_depth_mips            = Aeron_CreateTexture(&(AeronTextureDesc) {
+		.width      = s->ao_rt_w,
+		.height     = s->ao_rt_h,
+		.mip_count  = 4,
+		.format     = AERON_TEXTURE_FORMAT_R32_FLOAT,
+		.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
+		.debug_name = "scene.ao_depth_mips",
+	});
 
-	if (!s->ssao_pipeline || !s->ssao_receiver_local_pipeline || !s->ao_rt || !s->ao_blur_rt) {
+	if (!s->ssao_pipeline || !s->ssao_receiver_local_pipeline || !s->ao_rt || !s->ao_blur_rt ||
+		!s->ssao_depth_mips_pipeline || !s->ao_depth_mips || !s->ssao_history_pipeline) {
 		Aeron_LogError("aeron.scene", "SSAO initialization failed");
 		return 0;
 	}
@@ -439,6 +488,20 @@ void AeronScenePost_Release(struct AeronScene3D* s) {
 		Aeron_DestroyRenderTarget(s->ao_rt);
 	if (s->ao_blur_rt)
 		Aeron_DestroyRenderTarget(s->ao_blur_rt);
+	if (s->ssao_depth_mips_pipeline)
+		Aeron_DestroyComputePipeline(s->ssao_depth_mips_pipeline);
+	if (s->ao_depth_mips)
+		Aeron_DestroyTexture(s->ao_depth_mips);
+	if (s->ssao_history_pipeline)
+		Aeron_DestroyGraphicsPipeline(s->ssao_history_pipeline);
+	if (s->ssao_history_ps)
+		Aeron_DestroyShader(s->ssao_history_ps);
+	for (int view = 0; view < AERON_MAX_VIEWS; view++) {
+		for (int k = 0; k < 2; k++) {
+			if (s->ao_history[view][k])
+				Aeron_DestroyRenderTarget(s->ao_history[view][k]);
+		}
+	}
 	if (s->ssao_noise_tex)
 		Aeron_DestroyTexture(s->ssao_noise_tex);
 #ifdef AERON_DEBUG_UI
@@ -498,6 +561,13 @@ void AeronScenePost_Release(struct AeronScene3D* s) {
 	s->ssao_blur_lq_pipeline        = NULL;
 	s->ao_rt                        = NULL;
 	s->ao_blur_rt                   = NULL;
+	s->ssao_depth_mips_pipeline     = NULL;
+	s->ao_depth_mips                = NULL;
+	s->ssao_history_ps              = NULL;
+	s->ssao_history_pipeline        = NULL;
+	memset(s->ao_history, 0, sizeof s->ao_history);
+	memset(s->ao_history_read, 0, sizeof s->ao_history_read);
+	memset(s->ao_history_frame, 0, sizeof s->ao_history_frame);
 	s->ao_rt_w                      = 0;
 	s->ao_rt_h                      = 0;
 	s->ssao_noise_tex               = NULL;
@@ -532,6 +602,116 @@ void AeronScenePost_Release(struct AeronScene3D* s) {
 
 /* ===== SSAO compute + blur (from flight_gpu_passes) ================= */
 
+/* Builds GTAO's depth levels from the depth buffer. */
+static int build_ao_depth_mips(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronTexture* depth_tex) {
+	AeronComputeTextureBinding levels[4];
+	SsaoDepthMipsUniforms      u = {
+		.depth_size      = { (uint32_t)s->render_w, (uint32_t)s->render_h },
+		.near_z          = s->camera.near_z > 0.0f ? s->camera.near_z : 0.001f,
+		.tan_h_half      = tanf(s->camera.h_half_rad),
+		.radius_view     = s->post.ssao_radius_view,
+		.min_screen_frac = s->post.ssao_min_screen_frac,
+		.max_screen_frac = s->post.ssao_max_screen_frac,
+	};
+	/* Not cycled: cycling one level would put the others in another
+	 * texture. */
+	for (uint32_t k = 0; k < 4; k++) {
+		levels[k]       = (AeronComputeTextureBinding) { .texture = s->ao_depth_mips, .mip_level = k };
+		u.mip_width[k]  = (uint32_t)(s->ao_rt_w >> k > 0 ? s->ao_rt_w >> k : 1);
+		u.mip_height[k] = (uint32_t)(s->ao_rt_h >> k > 0 ? s->ao_rt_h >> k : 1);
+	}
+	AeronComputePass* pass = Aeron_BeginComputePass(&(AeronComputePassDesc) {
+		.command_buffer      = cmd,
+		.write_textures      = levels,
+		.write_texture_count = 4,
+		.debug_label         = "AO depth levels",
+	});
+	if (!pass) {
+		return 0;
+	}
+	Aeron_BindComputePipeline(pass, s->ssao_depth_mips_pipeline);
+	Aeron_BindComputeTextureSampler(pass, 0, depth_tex, s->post_point_sampler);
+	Aeron_BindComputeUniformData(pass, 0, &u, sizeof u);
+	Aeron_DispatchCompute(pass, ((uint32_t)s->render_w + 15u) / 16u, ((uint32_t)s->render_h + 15u) / 16u, 1);
+	Aeron_EndComputePass(pass);
+	return 1;
+}
+
+/* The most frames GTAO's history averages. */
+#define AO_HISTORY_MAX_FRAMES 16
+
+/* Averages GTAO's AO over frames (scene_ssao_history.frag): from s->ao_rt
+ * into s->ao_blur_rt and the view's other history target, then swaps the
+ * two visibility targets so that s->ao_rt holds the result. */
+static int resolve_ao_history(struct AeronScene3D* s, AeronCommandBuffer* cmd) {
+	const int view = s->current_view;
+	for (int k = 0; k < 2; k++) {
+		if (!s->ao_history[view][k]) {
+			s->ao_history[view][k] = AeronSceneInternal_CreateColorRt(
+				AERON_TEXTURE_FORMAT_RGBA16_FLOAT, s->ao_rt_w, s->ao_rt_h, "scene.ao_history");
+			s->ao_history_frame[view] = 0;
+			if (!s->ao_history[view][k]) {
+				return 0;
+			}
+		}
+	}
+	const int           read = s->ao_history_read[view];
+	SsaoHistoryUniforms u    = {
+		.near_z     = s->camera.near_z > 0.0f ? s->camera.near_z : 0.001f,
+		.use_motion = s->ao_velocity_fresh && s->velocity_rt ? 1.0f : 0.0f,
+		.max_frames = AO_HISTORY_MAX_FRAMES,
+		.depth_size = { (float)s->render_w, (float)s->render_h },
+	};
+	/* The history holds this view's previous frame, and the caller gave
+	 * the previous camera: otherwise the camera jumped. */
+	float inverse[16];
+	u.history_valid = s->ao_history_frame[view] + 1 == s->ao_frame && s->views[view].mb_prev_view_proj_set &&
+							  AeronSceneInternal_Mat4Invert(inverse, s->unjittered_view_proj)
+						  ? 1.0f
+						  : 0.0f;
+	if (u.history_valid != 0.0f) {
+		for (int row = 0; row < 4; row++) {
+			for (int col = 0; col < 4; col++) {
+				u.reprojection[row * 4 + col] = s->mb_prev_view_proj[row * 4 + 0] * inverse[0 * 4 + col] +
+												s->mb_prev_view_proj[row * 4 + 1] * inverse[1 * 4 + col] +
+												s->mb_prev_view_proj[row * 4 + 2] * inverse[2 * 4 + col] +
+												s->mb_prev_view_proj[row * 4 + 3] * inverse[3 * 4 + col];
+			}
+		}
+	}
+	AeronRenderTarget* history_out = s->ao_history[view][1 - read];
+	AeronRenderPass*   pass        = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
+		.color_target             = s->ao_blur_rt,
+		.extra_color_target_count = 1,
+		.extra_color_targets      = &history_out,
+		.clear_color              = 1,
+		.clear_color_rgba         = { 1.0f, 1.0f, 1.0f, 0.0f },
+		.command_buffer           = cmd,
+		.debug_label              = "AO history",
+	});
+	if (!pass) {
+		return 0;
+	}
+	AeronTexture* motion  = s->velocity_rt ? Aeron_RenderTargetGetTexture(s->velocity_rt)
+										   : Aeron_RenderTargetGetTexture(s->ao_rt);
+	AeronTexture* texs[3] = { Aeron_RenderTargetGetTexture(s->ao_rt),
+							  Aeron_RenderTargetGetTexture(s->ao_history[view][read]), motion };
+	Aeron_BindGraphicsPipeline(pass, s->ssao_history_pipeline);
+	for (uint32_t k = 0; k < 3; k++) {
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, k, texs[k], s->post_point_sampler);
+	}
+	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &u, sizeof u);
+	AeronSceneFullscreen_Draw(pass, AeronScene_FullscreenMesh(s));
+	Aeron_EndRenderPass(pass);
+
+	AeronRenderTarget* swap   = s->ao_rt;
+	s->ao_rt                  = s->ao_blur_rt;
+	s->ao_blur_rt             = swap;
+	s->ao_history_read[view]  = 1 - read;
+	s->ao_history_frame[view] = s->ao_frame;
+	return 1;
+}
+
 int AeronScenePost_RunSsao(struct AeronScene3D* s, AeronCommandBuffer* cmd, int ao_enabled) {
 	/* Without AO, the shadow takes High's blur. */
 	const int low                 = ao_enabled && s->post.ssao_quality == 1;
@@ -549,6 +729,20 @@ int AeronScenePost_RunSsao(struct AeronScene3D* s, AeronCommandBuffer* cmd, int 
 	const AeronSceneFullscreenMesh* area            = AeronScene_FullscreenMesh(s);
 	const int                       area_whole      = AeronSceneFullscreen_IsWhole(area);
 	static const float              k_ao_outside[4] = { 1.0f, 1.0f, 1.0f, 0.0f };
+
+	/* GTAO's AO skips the blurs: its own denoiser runs in the horizontal
+	 * pass, and the vertical pass keeps it. */
+	const int gtao = ao_enabled && s->post.ssao_method == AERON_SCENE_SSAO_GTAO;
+	/* With its history or the temporal upscaler, GTAO varies its noise on
+	 * every frame and takes XeGTAO's one denoiser pass, which is meant to be
+	 * followed by TAA. Otherwise it takes two passes. */
+	const int   gtao_history       = gtao && s->post.ssao_history && !s->temporal_active;
+	const int   gtao_temporal      = gtao_history || (gtao && s->temporal_active);
+	const float denoise_horizontal = !gtao ? 0.0f : gtao_temporal ? 1.0f : 3.0f;
+	const float denoise_vertical   = !gtao ? 0.0f : gtao_temporal ? 2.0f : 1.0f;
+	if (gtao && !build_ao_depth_mips(s, cmd, depth_tex)) {
+		return 0;
+	}
 
 	{
 		AeronTexture* texs[2] = { depth_tex, normal_tex };
@@ -580,6 +774,9 @@ int AeronScenePost_RunSsao(struct AeronScene3D* s, AeronCommandBuffer* cmd, int 
 			s->probe_key_shadow && s->probe_set_count > 0 && s->probe_sets[0].metres_per_unit > 0.0f
 				? 1.0f / s->probe_sets[0].metres_per_unit
 				: 0.0f;
+		su.visibility_params[3] = gtao ? 1.0f : 0.0f;
+		su.gtao_params[0]       = s->post.ssao_power;
+		su.gtao_params[1]       = gtao_temporal ? (float)(s->ao_frame % 64u) : 0.0f;
 		AeronSceneProbeOcclusion_OccupancyMapping(s, su.occupancy_rows, su.occupancy_dims,
 												  su.occupancy_boxes);
 		float view_rot[9];
@@ -607,6 +804,8 @@ int AeronScenePost_RunSsao(struct AeronScene3D* s, AeronCommandBuffer* cmd, int 
 		AeronSceneDirectionalShadow_BindScreen(s, pass);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 4, AeronSceneProbeOcclusion_Occupancy(s),
 								 AeronSceneProbeOcclusion_Sampler(s));
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 5, s->ao_depth_mips,
+								 s->post_point_sampler);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &su, sizeof su);
 		AeronSceneFullscreen_Draw(pass, area);
 		Aeron_EndRenderPass(pass);
@@ -654,6 +853,7 @@ int AeronScenePost_RunSsao(struct AeronScene3D* s, AeronCommandBuffer* cmd, int 
 			bu.direction_uv[0]            = horizontal ? 1.0f / ao_w : 0.0f;
 			bu.direction_uv[1]            = horizontal ? 0.0f : 1.0f / ao_h;
 			bu.near_z                     = near_z;
+			bu.ao_mode                    = horizontal ? denoise_horizontal : denoise_vertical;
 			bu.view_texel_scale[0]        = view_texel_scale[0];
 			bu.view_texel_scale[1]        = view_texel_scale[1];
 			if (!AeronScenePost_FullscreenMesh(
@@ -662,7 +862,7 @@ int AeronScenePost_RunSsao(struct AeronScene3D* s, AeronCommandBuffer* cmd, int 
 				return 0;
 			}
 		}
-		return 1;
+		return !gtao_history || resolve_ao_history(s, cmd);
 	}
 
 	/* HIGH: separable bilateral blur — H then V. */
@@ -676,6 +876,7 @@ int AeronScenePost_RunSsao(struct AeronScene3D* s, AeronCommandBuffer* cmd, int 
 		bu.direction_uv[0]            = horizontal ? 1.0f / ao_w : 0.0f;
 		bu.direction_uv[1]            = horizontal ? 0.0f : 1.0f / ao_h;
 		bu.near_z                     = near_z;
+		bu.ao_mode                    = horizontal ? denoise_horizontal : denoise_vertical;
 		bu.view_texel_scale[0]        = view_texel_scale[0];
 		bu.view_texel_scale[1]        = view_texel_scale[1];
 		if (!AeronScenePost_FullscreenMesh(cmd, s->ssao_blur_pipeline, dst, texs, smps, 2, &bu, sizeof bu,
@@ -684,7 +885,7 @@ int AeronScenePost_RunSsao(struct AeronScene3D* s, AeronCommandBuffer* cmd, int 
 			return 0;
 		}
 	}
-	return 1;
+	return !gtao_history || resolve_ao_history(s, cmd);
 }
 
 int AeronScenePost_DebugVisualizeSsao(struct AeronScene3D* s, AeronCommandBuffer* cmd) {
@@ -699,7 +900,8 @@ int AeronScenePost_DebugVisualizeSsao(struct AeronScene3D* s, AeronCommandBuffer
 	}
 	const SsaoDebugUniforms uniforms = {
 		.intensity = s->post.ssao_intensity,
-		.power     = s->post.ssao_power,
+		/* GTAO's AO already has its power. */
+		.power = s->post.ssao_method == AERON_SCENE_SSAO_GTAO ? 1.0f : s->post.ssao_power,
 	};
 	return AeronScenePost_Fullscreen(cmd, s->ssao_debug_pipeline, s->scene_rt_out, &visibility,
 									 &s->post_linear_sampler, 1, &uniforms, sizeof uniforms,

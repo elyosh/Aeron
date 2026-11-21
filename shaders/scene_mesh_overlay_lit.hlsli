@@ -125,7 +125,7 @@ float4 main(VSOut input, bool is_front : SV_IsFrontFace) : SV_Target {
 	 * visibility pass. */
 	bool   matched;
 	float4 visibility = read_screen_visibility(g_visibility, input.pos.xy, input.pos.z, matched);
-	float  ao         = ssao_intensity > 0.0f ? lerp(1.0f, pow(visibility.x, ssao_power), ssao_intensity) : 1.0f;
+	float  ao         = ssao_intensity > 0.0f ? lerp(1.0f, pow(saturate(visibility.x), ssao_power), ssao_intensity) : 1.0f;
 	float  shadow     = visibility.y;
 	if (shading.x == 0.0f || !matched) {
 		uint  cascade;

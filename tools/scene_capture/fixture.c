@@ -790,8 +790,11 @@ static void set_game_lighting(AeronScene3D* scene, const CaptureConfig* config) 
 	float                   light[23][4] = {
 		[0] = { game->key_probe_shadow >= 0 ? 1.0f : 0.0f, fmaxf(game->key_probe_shadow, 0.0f), 0,
 				game->key_shadow_all_sides ? 0.0f : 1.0f },
-		[1] = { 0, game->ssao.ssao_intensity, game->ssao.ssao_power, 0 }, /* reserved, AO, reserved */
-		[2] = { 0, game->ssao.ssao_direct, 1, 0 },                        /* reserved, AO, spec_geom_adapt */
+		/* GTAO applies the power in its own pass. */
+		[1] = { 0, game->ssao.ssao_intensity,
+				game->ssao.ssao_method == AERON_SCENE_SSAO_GTAO ? 1.0f : game->ssao.ssao_power,
+				0 },                               /* reserved, AO, reserved */
+		[2] = { 0, game->ssao.ssao_direct, 1, 0 }, /* reserved, AO, spec_geom_adapt */
 	};
 	for (int k = 0; k < 3; ++k) {
 		light[4][k] = game->sun_direction[k];
@@ -808,7 +811,11 @@ static void set_game_lighting(AeronScene3D* scene, const CaptureConfig* config) 
 static void set_game_effects(AeronScene3D* scene, const CaptureConfig* config, int blur) {
 	const AeronSceneSsaoSettings* ssao = &config->game.ssao;
 	AeronScene_SetPost(scene, &(AeronScenePostDesc) {
-								  .ssao_quality         = ssao->ssao_quality,
+								  .ssao_quality = ssao->ssao_quality,
+								  .ssao_method  = ssao->ssao_method,
+								  /* The previous camera comes on every frame, and the motion
+								   * vectors include its motion. */
+								  .ssao_history         = 1,
 								  .ssao_intensity       = ssao->ssao_intensity,
 								  .ssao_power           = ssao->ssao_power,
 								  .ssao_radius_view     = ssao->ssao_radius_view,
