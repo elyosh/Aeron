@@ -22,8 +22,8 @@
  *     rotation turns the sky only. It requires `radiance`, does not light
  *     anything, and is scaled by `intensity` like the sky.
  *   - `fog`: fog that hides what is far away (AeronEnvironmentFog). It is a
- *     map with `visibility` in metres, and optional `range`, `color`,
- *     `sun_glow`, `clouds` and `start`.
+ *     map with `visibility` in metres, and optional `sky`, `color`,
+ *     `sun_glow`, `clouds`, `start` and `lights`.
  * Model probes are not part of environments. They are cooked into the
  * model's GLB (see aeron/scene/probe_set.h). Texture paths are stored as written.
  * The game decides which VFS root and prefix they are resolved against.
@@ -100,8 +100,10 @@ typedef struct AeronEnvironmentLightDefinition {
 #define AERON_ENV_FOG_MAX_CLOUD_SIZE 100000.0f
 #define AERON_ENV_FOG_MAX_DRIFT 1000.0f
 #define AERON_ENV_FOG_MAX_START 1000.0f
+#define AERON_ENV_FOG_MAX_LIGHTS 100.0f
 /* The defaults of the optional fog values. */
 #define AERON_ENV_FOG_DEFAULT_START 5.0f
+#define AERON_ENV_FOG_DEFAULT_LIGHTS 1.0f
 #define AERON_ENV_FOG_MIN_SKY 0.01f
 #define AERON_ENV_FOG_DEFAULT_SKY 0.8f
 #define AERON_ENV_FOG_MAX_CLOUD_OPACITY 0.9999f
@@ -137,8 +139,10 @@ typedef struct AeronEnvironmentFogClouds {
  * light. `sky` (0.01 to 1) is how much the fog hides the sky, and the most it
  * hides anything: the fog ends where it hides that much, and the sky and
  * everything past that are seen through all of it. At 1, the fog has no
- * end. `start_m` is clear space
- * around the camera, so the cockpit has no fog in it. */
+ * end. `start_m` is clear space around the camera, so the cockpit has no
+ * fog in it. `lights` is how much the point lights (lasers, explosions,
+ * engines) light the fog: 1 as physics says, 0 not at all. The last two
+ * need the fog's volume. */
 typedef struct AeronEnvironmentFog {
 	bool                      enabled;
 	float                     visibility_m;
@@ -148,6 +152,7 @@ typedef struct AeronEnvironmentFog {
 	float                     sun_glow;
 	AeronEnvironmentFogClouds clouds;
 	float                     start_m;
+	float                     lights;
 } AeronEnvironmentFog;
 
 typedef struct AeronEnvironmentDefinition {
@@ -206,8 +211,8 @@ bool AeronEnvironment_ParseLights(const AeronConfigNode* lights, const char* own
 /* Parses a `fog` value: a map with `visibility` and the optional `color`
  * ("sky" or [r, g, b], "sky" by default), `sun_glow` (0 by default),
  * `sky` (0.8 by default), `clouds` (a map with `size` and the optional
- * `opacity`, `coverage`, `range`, `detail` and `drift`) and `start` (5 m by
- * default), or `none` for no fog. `has_specular` says
+ * `opacity`, `coverage`, `range`, `detail` and `drift`), `start` (5 m by
+ * default) and `lights` (1 by default), or `none` for no fog. `has_specular` says
  * whether the environment has a specular cube, which `color: sky` needs.
  * `owner` names the value in error messages. */
 bool AeronEnvironment_ParseFog(const AeronConfigNode* node, const char* owner, bool has_specular,

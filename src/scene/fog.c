@@ -11,7 +11,9 @@
  * and scene_fog_integrate.comp adds the cells up along each column, from
  * the camera, with the fog. With clumps, each frame samples the cell at
  * another depth and blends it with the previous frame's, found where the
- * same point of the world was. */
+ * same point of the world was. The point lights light the cells through the
+ * clusters built for the view (clustered_lights.c), so the volume is built
+ * after them. */
 
 #include "internal.h"
 
@@ -21,6 +23,7 @@
 
 /* ln(20): a surface at the visibility distance keeps 5% of its light. */
 #define FOG_LN_20 2.99573227f
+#define FOG_PI 3.14159265f
 /* The specular cube's mip that the fog reads, as a share of its mip chain:
  * close to the end, so the fog has the sky's colours but none of its
  * detail. */
@@ -372,8 +375,9 @@ static int fog_volume_ensure(AeronScene3D* s) {
 		s->fog_light_pipe      = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 			.name                            = "scene_fog_light.comp",
 			.sampler_count                   = 3,
+			.readonly_storage_buffer_count   = 2,
 			.readwrite_storage_texture_count = 1,
-			.uniform_buffer_count            = 1,
+			.uniform_buffer_count            = 2,
 			.thread_count_x                  = 4,
 			.thread_count_y                  = 4,
 			.thread_count_z                  = 4,
@@ -469,10 +473,16 @@ typedef struct FogLightUniforms {
 	 * the previous frame can be read. */
 	float            history_shift[4];
 	AeronSceneFogGPU history;
+	/* x: how much the point lights light the fog, with the phase. */
+	float lights_params[4];
 } FogLightUniforms;
 
 void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	if (!s->fog_volume_active) {
+		return;
+	}
+	if (!s->point_light_buffer || !s->cluster_data_buffer) {
+		s->fog_volume_active = 0;
 		return;
 	}
 	const AeronSceneFogDesc* f      = &s->fog;
@@ -494,6 +504,8 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	}
 	light.clouds_params[2] = 0.5f;
 	light.clouds_params[3] = 1.0f;
+	/* The fog scatters the lights' light evenly in all directions. */
+	light.lights_params[0] = f->lights > 0.0f ? f->lights / (4.0f * FOG_PI) : 0.0f;
 	if (clouds) {
 		const double tile = (double)f->clouds_size * FOG_NOISE_FEATURES;
 		for (int axis = 0; axis < 3; ++axis) {
@@ -534,7 +546,12 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	Aeron_BindComputeTextureSampler(pass, 1, s->fog_noise, s->fog_noise_sampler);
 	/* Read only when the history is valid. */
 	Aeron_BindComputeTextureSampler(pass, 2, h->lit[h->read], s->fog_history_sampler);
+	/* The clusters built for this view; the shader reads nothing when there
+	 * are no point lights. */
+	Aeron_BindComputeStorageBuffer(pass, 0, s->point_light_buffer);
+	Aeron_BindComputeStorageBuffer(pass, 1, s->cluster_data_buffer);
 	Aeron_BindComputeUniformData(pass, 0, &light, sizeof light);
+	Aeron_BindComputeUniformData(pass, 1, &s->cluster_uniform, sizeof s->cluster_uniform);
 	Aeron_DispatchCompute(pass, (dims[0] + 3u) / 4u, (dims[1] + 3u) / 4u, (dims[2] + 3u) / 4u);
 	Aeron_EndComputePass(pass);
 

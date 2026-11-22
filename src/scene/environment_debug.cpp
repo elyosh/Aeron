@@ -126,6 +126,7 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 			fog->visibility_m   = 10000.0f;
 			fog->color_from_sky = has_specular;
 			fog->start_m        = AERON_ENV_FOG_DEFAULT_START;
+			fog->lights         = AERON_ENV_FOG_DEFAULT_LIGHTS;
 			fog->sky            = AERON_ENV_FOG_DEFAULT_SKY;
 		}
 		changed = true;
@@ -154,6 +155,8 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 	changed |= ImGui::SliderFloat("Sun glow", &fog->sun_glow, 0.0f, AERON_ENV_FOG_MAX_SUN_GLOW, "%.3f",
 								  ImGuiSliderFlags_Logarithmic);
 	changed |= ImGui::SliderFloat("Start", &fog->start_m, 0.0f, AERON_ENV_FOG_MAX_START, "%.1f m",
+								  ImGuiSliderFlags_Logarithmic);
+	changed |= ImGui::SliderFloat("Lights", &fog->lights, 0.0f, AERON_ENV_FOG_MAX_LIGHTS, "%.2f",
 								  ImGuiSliderFlags_Logarithmic);
 	AeronEnvironmentFogClouds* clouds = &fog->clouds;
 	if (ImGui::Checkbox("Clouds", &clouds->enabled)) {

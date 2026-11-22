@@ -553,6 +553,9 @@ typedef struct AeronSceneFogDesc {
 	float drift[3];
 	/* Clear space around the camera, in world units. The volume only. */
 	float start;
+	/* How much the point lights light the fog: 1 as physics says, 0 not at
+	 * all. The volume only. */
+	float lights;
 	/* Where the scene's origin is in the world, in world units, and the
 	 * time in seconds. The clumps stay in place in the world, and move by
 	 * `drift` over time. */

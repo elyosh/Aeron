@@ -340,7 +340,8 @@ static bool parse_overlay(const AeronConfigNode* map, const char* what, AeronEnv
 
 bool AeronEnvironment_ParseFog(const AeronConfigNode* node, const char* owner, bool has_specular,
 							   AeronEnvironmentFog* out, AeronConfigError* error) {
-	static const char* const fields[]       = { "visibility", "sky", "color", "sun_glow", "clouds", "start" };
+	static const char* const fields[]       = { "visibility", "sky",   "color", "sun_glow",
+												"clouds",     "start", "lights" };
 	static const char* const cloud_fields[] = { "opacity", "coverage", "range", "size", "detail", "drift" };
 
 	if (!out)
@@ -361,9 +362,11 @@ bool AeronEnvironment_ParseFog(const AeronConfigNode* node, const char* owner, b
 		return env_error(error, node, "%s: must be a map or 'none'", what);
 	out->color_from_sky = true;
 	out->start_m        = AERON_ENV_FOG_DEFAULT_START;
+	out->lights         = AERON_ENV_FOG_DEFAULT_LIGHTS;
 	out->sky            = AERON_ENV_FOG_DEFAULT_SKY;
 	if (!check_fields(node, what, fields, sizeof fields / sizeof fields[0], error) ||
 		!read_number(node, what, "start", false, 0.0, AERON_ENV_FOG_MAX_START, &out->start_m, error) ||
+		!read_number(node, what, "lights", false, 0.0, AERON_ENV_FOG_MAX_LIGHTS, &out->lights, error) ||
 		!read_number(node, what, "visibility", true, AERON_ENV_FOG_MIN_VISIBILITY,
 					 AERON_ENV_FOG_MAX_VISIBILITY, &out->visibility_m, error) ||
 		!read_number(node, what, "sky", false, AERON_ENV_FOG_MIN_SKY, 1.0, &out->sky, error) ||
@@ -660,6 +663,8 @@ size_t AeronEnvironment_FormatDefinitionYaml(const AeronEnvironmentDefinition* d
 		yaml_printf(&y, "\n      sun_glow: %.9g\n", (double)d->fog.sun_glow);
 		if (d->fog.start_m != AERON_ENV_FOG_DEFAULT_START)
 			yaml_printf(&y, "      start: %.9g\n", (double)d->fog.start_m);
+		if (d->fog.lights != AERON_ENV_FOG_DEFAULT_LIGHTS)
+			yaml_printf(&y, "      lights: %.9g\n", (double)d->fog.lights);
 		const AeronEnvironmentFogClouds* clouds = &d->fog.clouds;
 		if (clouds->enabled) {
 			yaml_printf(&y,

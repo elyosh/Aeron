@@ -3189,8 +3189,9 @@ int AeronSceneStorage_PrepareView(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	const uint32_t point_bytes =
 		(s->point_light_count ? s->point_light_count : 1u) * (uint32_t)sizeof *s->point_light_staging;
 	const uint32_t cluster_light_bytes = s->point_light_count * (uint32_t)sizeof *s->cluster_light_staging;
-	if (!scene_storage_ensure_buffer(&s->point_light_buffer, &s->point_light_buffer_cap, point_bytes,
-									 "scene.point_lights")) {
+	if (!scene_storage_ensure_buffer_usage(
+			&s->point_light_buffer, &s->point_light_buffer_cap, point_bytes,
+			AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ, "scene.point_lights")) {
 		scene_storage_report_failure(s, "scene.point_lights", point_bytes);
 		return 0;
 	}

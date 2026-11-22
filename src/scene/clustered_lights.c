@@ -135,7 +135,9 @@ int AeronSceneClusteredLights_Ensure(AeronScene3D* s) {
 			.thread_count_z                 = 1,
 		});
 	}
-	const uint32_t output_usage = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_WRITE;
+	/* The fog's volume reads it too (fog.c). */
+	const uint32_t output_usage = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ |
+								  AERON_BUFFER_USAGE_COMPUTE_STORAGE_WRITE;
 	return s->cluster_build_pipeline &&
 		   cluster_ensure_buffer(&s->cluster_data_buffer, &s->cluster_data_buffer_cap,
 								 AERON_SCENE_CLUSTER_BIN_WORDS * (uint32_t)sizeof(uint32_t), output_usage,
@@ -160,7 +162,8 @@ int AeronSceneClusteredLights_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 					   (unsigned long long)tile_count);
 		return 0;
 	}
-	const uint32_t output_usage = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_WRITE;
+	const uint32_t output_usage = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ |
+								  AERON_BUFFER_USAGE_COMPUTE_STORAGE_WRITE;
 	if (!cluster_ensure_buffer(&s->cluster_data_buffer, &s->cluster_data_buffer_cap, (uint32_t)data_bytes,
 							   output_usage, "scene.cluster_data")) {
 		return 0;

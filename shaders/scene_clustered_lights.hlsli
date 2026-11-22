@@ -108,6 +108,12 @@ uint clustered_light_mask_base(uint tile_index) {
 	return AERON_CLUSTER_BIN_WORDS * fs_cluster_grid_z + tile_index * fs_cluster_mask_words;
 }
 
+uint clustered_light_depth_slice(float view_depth) {
+	float depth       = max(view_depth, fs_cluster_near_z);
+	float slice_value = log2(depth / fs_cluster_near_z) * fs_cluster_slice_scale;
+	return min((uint)max(floor(slice_value), 0.0f), fs_cluster_grid_z - 1u);
+}
+
 /* The bits of a mask word that hold the lights first to last. */
 uint clustered_light_range_bits(uint word, uint first, uint last) {
 	uint word_first = word << 5u;
@@ -123,12 +129,6 @@ uint clustered_light_range_bits(uint word, uint first, uint last) {
 #define AERON_CLUSTER_DATA_REGISTER t10
 #endif
 StructuredBuffer<uint> fs_cluster_data : register(AERON_CLUSTER_DATA_REGISTER, space2);
-
-uint clustered_light_depth_slice(float view_depth) {
-	float depth       = max(view_depth, fs_cluster_near_z);
-	float slice_value = log2(depth / fs_cluster_near_z) * fs_cluster_slice_scale;
-	return min((uint)max(floor(slice_value), 0.0f), fs_cluster_grid_z - 1u);
-}
 
 /* The fragment's lights: returns its tile's mask base, and its bin's
  * sphere, spot light and tube ranges in `ranges`. */
