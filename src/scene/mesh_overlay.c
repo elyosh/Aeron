@@ -15,11 +15,11 @@ typedef struct OverlayVertexUniforms {
 	float    params[4];
 	uint32_t mesh_table_base;
 	uint32_t table_component_count;
-	uint32_t _pad[2];
-	float    fog_camera[4]; /* AeronSceneInternal_FogCamera */
+	uint32_t         _pad[2];
+	AeronSceneFogGPU fog;
 } OverlayVertexUniforms;
 
-typedef char OverlayVertexUniformsSizeCheck[sizeof(OverlayVertexUniforms) == 176 ? 1 : -1];
+typedef char OverlayVertexUniformsSizeCheck[sizeof(OverlayVertexUniforms) == 320 ? 1 : -1];
 
 typedef struct OverlayFragmentUniforms {
 	float uv_xform[4];
@@ -260,7 +260,7 @@ static int ensure_overlay_resources(AeronScene3D* scene) {
 	}
 	scene->overlay_tried = 1;
 	scene->overlay_vs =
-		AeronSceneInternal_CompileShader("scene_mesh_overlay.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 1);
+		AeronSceneInternal_CompileFogShader("scene_mesh_overlay.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 1, 1);
 	scene->overlay_fs =
 		AeronSceneInternal_CompileShader("scene_mesh_overlay.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
 	scene->overlay_array_fs = AeronSceneInternal_CompileShader("scene_mesh_overlay_array.frag",
@@ -275,8 +275,8 @@ static int ensure_overlay_resources(AeronScene3D* scene) {
 	if (!scene->overlay_vs || !scene->overlay_fs) {
 		return 0;
 	}
-	scene->overlay_projected_vs =
-		AeronSceneInternal_CompileShader("scene_mesh_projection.vert", AERON_SHADER_STAGE_VERTEX, 0, 2, 1);
+	scene->overlay_projected_vs = AeronSceneInternal_CompileFogShader("scene_mesh_projection.vert",
+																	  AERON_SHADER_STAGE_VERTEX, 0, 2, 1, 1);
 	for (int images = 0; images < AERON_SCENE_MESH_PROJECTIONS_MAX && scene->overlay_projected_vs; images++) {
 		char name[48];
 		snprintf(name, sizeof name, "scene_mesh_projection_%d.frag", images + 1);
@@ -379,7 +379,7 @@ static void draw_projected_overlay(AeronScene3D* scene, AeronRenderPass* render_
 	vertex_uniforms.params[0]             = overlay->depth_bias;
 	vertex_uniforms.mesh_table_base       = overlay->mesh_table_base;
 	vertex_uniforms.table_component_count = overlay->table_component_count;
-	AeronSceneInternal_FogCamera(scene, vertex_uniforms.fog_camera);
+	AeronSceneInternal_FogGPU(scene, &vertex_uniforms.fog);
 	Aeron_BindUniformData(render_pass, AERON_SHADER_STAGE_VERTEX, 0, &vertex_uniforms, sizeof vertex_uniforms);
 	OverlayProjectedUniforms images;
 	memset(&images, 0, sizeof images);
@@ -415,6 +415,7 @@ void AeronSceneMeshOverlay_Draw(AeronScene3D* scene, AeronRenderPass* render_pas
 	 * overlay binds its mesh's vertex buffer instead. */
 	int own_vertices_bound = 0;
 	Aeron_BindStorageBuffer(render_pass, AERON_SHADER_STAGE_VERTEX, 0, scene->mesh_table_buffer);
+	AeronSceneFogVolume_Bind(scene, render_pass, AERON_SHADER_STAGE_VERTEX);
 	for (uint32_t overlay_index = 0; overlay_index < scene->overlay_count; overlay_index++) {
 		const AeronSceneMeshOverlayEntry* overlay = &scene->overlays[overlay_index];
 		AeronGraphicsPipeline*            pipeline;
@@ -455,7 +456,7 @@ void AeronSceneMeshOverlay_Draw(AeronScene3D* scene, AeronRenderPass* render_pas
 		vertex_uniforms.params[1] = overlay->blend != AERON_SCENE_MESH_OVERLAY_BLEND_ALPHA ? 1.0f : 0.0f;
 		vertex_uniforms.mesh_table_base       = overlay->mesh_table_base;
 		vertex_uniforms.table_component_count = overlay->table_component_count;
-		AeronSceneInternal_FogCamera(scene, vertex_uniforms.fog_camera);
+		AeronSceneInternal_FogGPU(scene, &vertex_uniforms.fog);
 		Aeron_BindUniformData(render_pass, AERON_SHADER_STAGE_VERTEX, 0, &vertex_uniforms,
 							  sizeof vertex_uniforms);
 		OverlayFragmentUniforms fragment_uniforms;

@@ -12,16 +12,17 @@ cbuffer OverlayVS : register(b0, space1) {
 	uint               mesh_table_base;
 	uint               table_component_count;
 	uint2              _pad;
-	/* The camera position and the fog's density, 0 for no fade
-	 * (scene_fog_fade). */
-	float4             fog_camera;
+	/* Zero for no fade. */
+	SceneFog           fog;
 };
 cbuffer ProjectionVS : register(b1, space1) {
 	uint4      projection_count; /* x */
 	Projection projections[PROJECTION_MAX];
 };
 #include "mesh_table_layout.hlsli"
-StructuredBuffer<float4> mesh_tables : register(t0, space0);
+/* The fog volume, storage texture 0, then the storage buffers. */
+Texture3D<float4>        g_fog_volume : register(t0, space0);
+StructuredBuffer<float4> mesh_tables  : register(t1, space0);
 /* Only the position and the component of AeronGltfVertex are read. */
 struct VSIn {
 	float3 pos : POSITION;
@@ -77,6 +78,6 @@ VSOut main(VSIn input) {
 		clip_position.z = clip_position.z * clip_position.w / (clip_position.w - params.x);
 	}
 	output.pos = clip_position;
-	output.fog = scene_fog_fade(fog_camera, world_position.xyz);
+	output.fog = scene_fog_effect_transmittance(g_fog_volume, fog, world_position.xyz);
 	return output;
 }

@@ -526,7 +526,7 @@ void AeronScene_SetSkyEnvironment(AeronScene3D* scene, const struct AeronPrepare
  * BEFORE_OPAQUE hook, SKY billboards and the overlay) are fogged that way.
  * Blended effects (billboards, mesh overlays, emission-only meshes) only
  * fade by T, since what is behind them is already in fog. LENS billboards
- * and the lens flare fade like the sky. */
+ * and the lens flare fade like the sky in their source's direction. */
 typedef struct AeronSceneFogDesc {
 	float visibility; /* world units, above 0 */
 	float sky;        /* 0 to 1; 1: the fog never stops */
@@ -543,8 +543,8 @@ typedef struct AeronSceneFogDesc {
 	 * inside clouds, `clouds_detail` (0 to 1) makes their edges more ragged,
 	 * and `drift` is their speed in world units per second. Clouds exist up
 	 * to `clouds_range` from the camera and fade out over the last 30% of
-	 * it. Only the volume draws them (AeronScene_SetFogQuality). The formula
-	 * and the fade of blended effects ignore them. */
+	 * it. Only the volume has them (AeronScene_SetFogQuality); the formula
+	 * ignores them. */
 	float clouds_size;
 	float clouds_opacity;
 	float clouds_coverage;
@@ -566,9 +566,9 @@ void AeronScene_SetFog(AeronScene3D* scene, const AeronSceneFogDesc* fog);
 
 /* How the fog is drawn, for every scene. 0 uses the formula above. 1 (low)
  * and 2 (high) fill a grid of cells that follows the view, 80 or 160 cells
- * across, up to the visibility distance. Meshes and the sky read the grid,
- * and the formula covers the distance past it. Blended effects still fade
- * with the formula. The default is 2. */
+ * across, up to the visibility distance. Meshes, effects and the sky read
+ * the grid, and the formula covers the distance past it. The default is
+ * 2. */
 void AeronScene_SetFogQuality(int quality);
 int  AeronScene_FogQuality(void);
 

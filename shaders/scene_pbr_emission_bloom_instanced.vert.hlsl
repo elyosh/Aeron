@@ -6,11 +6,11 @@
  * across the width. */
 
 #define AERON_PBR_INSTANCED 1
+#define AERON_PBR_FOG_VOLUME 1
 #include "scene_pbr_vertex_common.hlsli"
 #include "scene_pbr_vsout.hlsli"
 
 #include "scene_pbr_emission_widen.hlsli"
-#include "scene_fog.hlsli"
 
 PbrEmissionBloomVSOut main(VSIn input)
 {
@@ -33,7 +33,7 @@ PbrEmissionBloomVSOut main(VSIn input)
 	output.uv = input.uv;
 	/* The fog fades the bloom as it fades the bolt. */
 	output.emissive_mul = mesh_table_lane(AERON_MESH_LANE_EMISSIVE, current.component) * emissive_scale *
-						  width_factor * scene_fog_fade(emission_fog_camera, current.world_position.xyz);
+						  width_factor * scene_fog_effect_transmittance(g_fog_volume, emission_fog, current.world_position.xyz);
 	output.material_lookup = uint4(input.prim_id, variant_row_base, variant_group_count, material_count);
 	return output;
 }

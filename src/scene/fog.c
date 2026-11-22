@@ -121,6 +121,7 @@ void AeronSceneInternal_FogGPU(const AeronScene3D* s, AeronSceneFogGPU* out) {
 	out->params[2] = sky ? f->sky_radiance_scale : 0.0f;
 	out->params[3] = sky ? FOG_SKY_BLUR * (float)(e->specular_mip_count - 1) : 0.0f;
 	memcpy(out->color, f->color, sizeof f->color);
+	memcpy(out->volume_origin, s->camera.pos, 3 * sizeof(float));
 	out->sun_direction[3] = s->fog_range;
 	const float length = sqrtf(f->sun_direction[0] * f->sun_direction[0] +
 							   f->sun_direction[1] * f->sun_direction[1] +
@@ -142,8 +143,7 @@ void AeronSceneInternal_FogGPU(const AeronScene3D* s, AeronSceneFogGPU* out) {
 		if (f->clouds_size > 0.0f && f->clouds_range > range) {
 			range = f->clouds_range;
 		}
-		const float first = range / FOG_VOLUME_DEPTH_RATIO;
-		memcpy(out->volume_origin, c->pos, 3 * sizeof(float));
+		const float first     = range / FOG_VOLUME_DEPTH_RATIO;
 		out->volume_origin[3] = range;
 		memcpy(out->volume_right, &rows[0], 3 * sizeof(float));
 		memcpy(out->volume_down, &rows[3], 3 * sizeof(float));
@@ -163,17 +163,8 @@ void AeronSceneInternal_FogGPU(const AeronScene3D* s, AeronSceneFogGPU* out) {
 	}
 }
 
-void AeronSceneInternal_FogCamera(const AeronScene3D* s, float out[4]) {
-	memcpy(out, s->camera.pos, 3 * sizeof(float));
-	out[3] = s->fog_set ? s->fog_density : 0.0f;
-}
-
 int AeronSceneInternal_FogCoversSky(const AeronScene3D* s) {
 	return s->fog_set && (s->fog_sky_opacity > 0.0f || (s->fog_volume_active && s->fog.clouds_size > 0.0f));
-}
-
-float AeronSceneInternal_SkyFogTransmittance(const AeronScene3D* s) {
-	return s->fog_set ? 1.0f - s->fog_sky_opacity : 1.0f;
 }
 
 /* The volume's cells for the view being rendered. The quality sets the
@@ -422,9 +413,11 @@ static int fog_volume_ensure(AeronScene3D* s) {
 	fog_volume_dims(s, dims);
 	if (!s->fog_volume || memcmp(dims, s->fog_volume_dims, sizeof dims) != 0) {
 		Aeron_DestroyTexture(s->fog_volume);
-		s->fog_volume = fog_volume_texture(
-			dims, AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE | AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ,
-			"scene.fog_volume");
+		s->fog_volume = fog_volume_texture(dims,
+										   AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE |
+											   AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ |
+											   AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ,
+										   "scene.fog_volume");
 		if (!s->fog_volume) {
 			return fog_volume_fail(s, "its textures can't be made");
 		}
@@ -450,8 +443,9 @@ void AeronSceneFogVolume_Prepare(AeronScene3D* s, int meshes) {
 	 * without fog. */
 	if (!s->fog_volume_placeholder) {
 		const uint32_t one[3]     = { 1u, 1u, 1u };
-		s->fog_volume_placeholder = fog_volume_texture(one, AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ,
-													   "scene.fog_volume_placeholder");
+		s->fog_volume_placeholder = fog_volume_texture(
+			one, AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
+			"scene.fog_volume_placeholder");
 		if (!s->fog_volume_placeholder) {
 			Aeron_LogError("aeron.scene", "can't create the fog volume's placeholder");
 		}
@@ -588,10 +582,14 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	h->time = f->time;
 }
 
-void AeronSceneFogVolume_Bind(const AeronScene3D* s, AeronRenderPass* pass) {
-	AeronTexture* texture = s->fog_volume_active ? s->fog_volume : s->fog_volume_placeholder;
+AeronTexture* AeronSceneFogVolume_Texture(const AeronScene3D* s) {
+	return s->fog_volume_active ? s->fog_volume : s->fog_volume_placeholder;
+}
+
+void AeronSceneFogVolume_Bind(const AeronScene3D* s, AeronRenderPass* pass, AeronShaderStage stage) {
+	AeronTexture* texture = AeronSceneFogVolume_Texture(s);
 	if (texture) {
-		Aeron_BindStorageTexture(pass, AERON_SHADER_STAGE_FRAGMENT, 0, texture);
+		Aeron_BindStorageTexture(pass, stage, 0, texture);
 	}
 }
 

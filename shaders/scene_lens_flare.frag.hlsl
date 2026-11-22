@@ -1,7 +1,7 @@
 /* The procedural lens flare (AeronScene_SetLensFlare): the halos and discs
  * of the half-resolution pass plus the hexagons and streaks, as a display
  * value, turned into linear light and scaled by the visible part of the
- * source. */
+ * source and by what the fog leaves of it. */
 
 #include "srgb.hlsli"
 
@@ -10,7 +10,8 @@ SamplerState             g_smooth_s : register(s0, space2);
 Texture2D<float>         g_depth    : register(t1, space2);
 SamplerComparisonState   g_depth_s  : register(s1, space2);
 StructuredBuffer<float4> g_elements : register(t2, space2);
-/* x = the visible part, written by the visibility pass. */
+/* x = the visible part, y = what the fog leaves of the flare, written by
+ * the visibility pass. */
 StructuredBuffer<float4> g_visibility : register(t3, space2);
 
 #include "scene_lens_flare.hlsli"
@@ -49,5 +50,5 @@ float4 main(VSOut i) : SV_Target
         const float  open     = g_depth.SampleCmpLevelZero(g_depth_s, depth_uv, disc.w * 1.01f);
         cover = saturate((falloff - FLARE_MIN_COVER) / (1.0f - FLARE_MIN_COVER)) * open;
     }
-    return float4(AeronSrgbToLinear(display) * (frame.w * g_visibility[0].x * (1.0f - cover)), 0.0f);
+    return float4(AeronSrgbToLinear(display) * (frame.w * g_visibility[0].x * g_visibility[0].y * (1.0f - cover)), 0.0f);
 }

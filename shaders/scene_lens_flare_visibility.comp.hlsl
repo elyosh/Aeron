@@ -8,7 +8,13 @@
  * disc along each streak is. A streak comes from that band, so it goes out
  * when something hides the middle of the disc, even if its edges still
  * show. It doesn't move. The flare's shaders also scale the streaks by the
- * visible part, as they do the other shapes. */
+ * visible part, as they do the other shapes.
+ *
+ * The source is on the sky, so the fog hides the flare as it hides the sky
+ * in the source's direction. The fog's part goes to the visibility buffer's
+ * y. */
+
+#include "scene_fog.hlsli"
 
 #define FLARE_SAMPLES 64u
 /* The band's falloff across the streak: 1 / (2 sigma^2), with sigma a third
@@ -17,8 +23,11 @@
 
 Texture2D<float> g_depth   : register(t0, space0);
 SamplerState     g_depth_s : register(s0, space0);
+/* The fog volume, read-only storage texture 0. */
+Texture3D<float4> g_fog_volume : register(t1, space0);
 
-/* x = the visible part, from 0 to 1. */
+/* x = the visible part, from 0 to 1; y = what the fog leaves of the
+ * flare. */
 RWStructuredBuffer<float4> g_visibility : register(u0, space1);
 /* Three float4 per element, as scene_lens_flare.hlsli describes them. The
  * colour is in the third. */
@@ -29,6 +38,8 @@ cbuffer LensFlareVisibility : register(b0, space2)
     float4 disc;     /* xy = centre, render pixels; z = radius, render pixels; w = source depth */
     float4 viewport; /* xy = origin, zw = size, render pixels */
     uint4  ends;     /* x = the number of elements; y = the first streak */
+    float4 source;   /* xyz = from the camera to the source, world space */
+    SceneFog fog;    /* zero without fog */
 };
 
 groupshared float s_open[FLARE_SAMPLES];
@@ -80,7 +91,8 @@ void main(uint index : SV_GroupIndex)
     }
     const float visible = s_open[0] / (float)FLARE_SAMPLES;
     if (index == 0u)
-        g_visibility[0] = float4(visible, 0.0f, 0.0f, 0.0f);
+        g_visibility[0] =
+            float4(visible, scene_fog_sky_transmittance(g_fog_volume, fog, source.xyz), 0.0f, 0.0f);
     /* There are fewer elements than threads, so each thread changes at most
      * one. */
     if (index >= ends.y && index < ends.x)

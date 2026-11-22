@@ -8,12 +8,13 @@ cbuffer OverlayVS : register(b0, space1) {
 	uint               mesh_table_base;
 	uint               table_component_count;
 	uint2              _pad;
-	/* The camera position and the fog's density, 0 for no fade
-	 * (scene_fog_fade). */
-	float4             fog_camera;
+	/* Zero for no fade. */
+	SceneFog           fog;
 };
 #include "mesh_table_layout.hlsli"
-StructuredBuffer<float4> mesh_tables : register(t0, space0);
+/* The fog volume, storage texture 0, then the storage buffers. */
+Texture3D<float4>        g_fog_volume : register(t0, space0);
+StructuredBuffer<float4> mesh_tables  : register(t1, space0);
 struct VSIn {
 	float3 pos : POSITION;
 	float2 uv : TEXCOORD0;
@@ -65,7 +66,7 @@ VSOut main(VSIn input) {
 	output.pos          = clip_position;
 	output.world_pos    = world_position.xyz;
 	output.world_normal = length_sq > 1e-12f ? world_normal * rsqrt(length_sq) : float3(0, 0, 1);
-	float fade          = scene_fog_fade(fog_camera, world_position.xyz);
+	float fade          = scene_fog_effect_transmittance(g_fog_volume, fog, world_position.xyz);
 	output.fog          = float2(lerp(1.0f, fade, params.y), fade);
 	return output;
 }

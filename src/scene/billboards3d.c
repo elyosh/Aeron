@@ -264,8 +264,8 @@ static int bb3d_lens_ensure(struct AeronScene3D* s) {
 	/* Occlusion samples depth in the FRAGMENT stage (the proven
 	 * binding path — vertex-stage depth sampling reads zero on some
 	 * backends); the VS only projects the anchor. */
-	s->bb_lens_vs =
-		AeronSceneInternal_CompileShader("scene_billboard3d_lens.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0);
+	s->bb_lens_vs = AeronSceneInternal_CompileFogShader("scene_billboard3d_lens.vert",
+														AERON_SHADER_STAGE_VERTEX, 0, 1, 0, 1);
 	s->bb_lens_fs =
 		AeronSceneInternal_CompileShader("scene_billboard3d_lens.frag", AERON_SHADER_STAGE_FRAGMENT, 2, 1, 0);
 	s->bb_depth_sampler = Aeron_CreateSampler(&(AeronSamplerDesc) {
@@ -297,7 +297,8 @@ int AeronSceneBb3d_Ensure(struct AeronScene3D* s) {
 		return s->bb_pipes[0] != NULL;
 	}
 	s->bb_tried = 1;
-	s->bb_vs = AeronSceneInternal_CompileShader("scene_billboard3d.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0);
+	s->bb_vs =
+		AeronSceneInternal_CompileFogShader("scene_billboard3d.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0, 1);
 	s->bb_fs =
 		AeronSceneInternal_CompileShader("scene_billboard3d.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 0, 0);
 	s->bb_vel_vs =
@@ -380,20 +381,8 @@ int AeronSceneBb3d_Prepare(struct AeronScene3D* s, AeronCommandBuffer* cmd) {
 	s->bb_frame_verts    = 0;
 	s->bb_frame_has_vel  = 0;
 	s->bb_frame_has_lens = 0;
-	/* LENS billboards are flares of sources on the sky, so the fog hides
-	 * them as it hides the sky. */
-	const float lens_fade = AeronSceneInternal_SkyFogTransmittance(s);
 	for (int i = 0; i < s->bb_count; i++) {
 		bb3d_emit(&verts[s->bb_frame_verts], &s->bb_entries[i]);
-		if (s->bb_entries[i].stage == AERON_SCENE_BILLBOARD_STAGE_LENS && lens_fade < 1.0f) {
-			/* A straight-alpha sprite fades by its alpha alone. */
-			const int first = s->bb_entries[i].blend == AERON_SCENE_BILLBOARD_BLEND_ALPHA ? 3 : 0;
-			for (int v = 0; v < BB3D_VERTS_PER_ENTRY; v++) {
-				for (int c = first; c < 4; c++) {
-					verts[s->bb_frame_verts + v].color[c] *= lens_fade;
-				}
-			}
-		}
 		s->bb_frame_verts += BB3D_VERTS_PER_ENTRY;
 		if (s->bb_entries[i].has_prev && s->bb_entries[i].stage == AERON_SCENE_BILLBOARD_STAGE_OVERLAY) {
 			s->bb_frame_has_vel = 1;
@@ -463,19 +452,20 @@ static void bb3d_draw(struct AeronScene3D* s, AeronRenderPass* pass, int stage, 
 	 * the block is sent again with each blend's pipeline. The sky is fogged
 	 * by its own pass (scene_draw_fog_sky), so SKY billboards don't fade. */
 	struct {
-		float view_proj[16];
-		float params[4];
-		float fog_camera[4];
+		float            view_proj[16];
+		float            params[4];
+		AeronSceneFogGPU fog;
 	} u;
 
 	memset(&u, 0, sizeof u);
 	memcpy(u.view_proj, s->jittered_view_proj, sizeof u.view_proj);
 	u.params[0] = stage == AERON_SCENE_BILLBOARD_STAGE_SKY ? 1.0f : 0.0f;
 	if (stage != AERON_SCENE_BILLBOARD_STAGE_SKY) {
-		AeronSceneInternal_FogCamera(s, u.fog_camera);
+		AeronSceneInternal_FogGPU(s, &u.fog);
 	}
 	if (!velocity) {
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &u, sizeof u);
+		AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_VERTEX);
 	}
 
 	AeronTexture*          run_tex   = NULL;
@@ -560,11 +550,14 @@ void AeronSceneBb3d_DrawLens(struct AeronScene3D* s, AeronRenderPass* pass) {
 	Aeron_BindVertexBuffer(pass, 0, s->bb_vb, 0);
 
 	struct {
-		float view_proj[16];
-		float anchor_world[4];
+		float            view_proj[16];
+		float            anchor_world[4];
+		AeronSceneFogGPU fog;
 	} vu;
 
 	memcpy(vu.view_proj, s->unjittered_view_proj, sizeof vu.view_proj);
+	AeronSceneInternal_FogGPU(s, &vu.fog);
+	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_VERTEX);
 	float fu[4];
 	fu[0] = 2.0f; /* kernel radius, texels */
 	fu[1] = (float)s->render_w;
@@ -590,7 +583,7 @@ void AeronSceneBb3d_DrawLens(struct AeronScene3D* s, AeronRenderPass* pass) {
 		vu.anchor_world[0] = e->anchor[0];
 		vu.anchor_world[1] = e->anchor[1];
 		vu.anchor_world[2] = e->anchor[2];
-		vu.anchor_world[3] = 1.0f;
+		vu.anchor_world[3] = e->blend != AERON_SCENE_BILLBOARD_BLEND_ALPHA ? 1.0f : 0.0f;
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &vu, sizeof vu);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, e->texture, s->bb_sampler);
 		Aeron_Draw(pass, BB3D_VERTS_PER_ENTRY, (uint32_t)i * BB3D_VERTS_PER_ENTRY);

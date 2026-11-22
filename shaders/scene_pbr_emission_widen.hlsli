@@ -8,6 +8,8 @@
 #ifndef SCENE_PBR_EMISSION_WIDEN_HLSLI
 #define SCENE_PBR_EMISSION_WIDEN_HLSLI
 
+#include "scene_fog.hlsli"
+
 /* Mirrors AeronScenePbrEmissionVsBlock. The emissive scale is passed here
  * instead of in the fragment shader's cluster uniform. That uniform is at
  * slot 2, and on Metal a fragment shader that declares only that uniform
@@ -38,9 +40,8 @@ cbuffer PbrEmissionVSUniforms : register(b1, space1) {
 	 * a pixel at p in the bloom target lies over the depth texture's
 	 * coordinate p * xy + zw. */
 	float4 emission_depth_map;
-	/* The camera position and the fog's density, 0 for no fade
-	 * (scene_fog_fade). */
-	float4 emission_fog_camera;
+	/* Zero for no fade. Only the colour and bloom draws read it. */
+	SceneFog emission_fog;
 };
 
 /* Half the width on screen, in render pixels, of `half_axis` (in the

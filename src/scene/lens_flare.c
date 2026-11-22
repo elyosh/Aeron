@@ -52,6 +52,7 @@ static int flare_ensure(AeronScene3D* s) {
 	s->flare_visibility_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 		.name                           = "scene_lens_flare_visibility.comp",
 		.sampler_count                  = 1,
+		.readonly_storage_texture_count = 1,
 		.readwrite_storage_buffer_count = 2,
 		.uniform_buffer_count           = 1,
 		.thread_count_x                 = FLARE_SAMPLES,
@@ -227,9 +228,6 @@ int AeronSceneLensFlare_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	 * the intensity. */
 	float    packed[AERON_SCENE_LENS_FLARE_MAX_ELEMENTS * FLARE_ELEMENT_FLOATS];
 	uint32_t n = 0;
-	/* The source is on the sky, so the fog hides the flare as it hides the
-	 * sky. */
-	const float intensity = f->intensity * AeronSceneInternal_SkyFogTransmittance(s);
 	for (int shape = 0; shape < FLARE_SHAPES; ++shape) {
 		for (uint32_t i = 0; i < s->flare_element_count; ++i) {
 			const AeronSceneLensFlareElement* e = &s->flare_elements[i];
@@ -250,7 +248,7 @@ int AeronSceneLensFlare_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 				o[4] = 0.5f * e->power;
 			}
 			for (int c = 0; c < 3; ++c)
-				o[8 + c] = e->color[c] * (e->tinted ? f->tint[c] : 1.0f) * intensity;
+				o[8 + c] = e->color[c] * (e->tinted ? f->tint[c] : 1.0f) * f->intensity;
 			o[11] = 0.0f;
 			n++;
 		}
@@ -266,8 +264,9 @@ int AeronSceneLensFlare_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 int AeronSceneLensFlare_Visibility(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	if (!s->flare_frame)
 		return 1;
-	AeronTexture* depth = Aeron_DepthTargetGetTexture(s->depth_rt);
-	if (!depth) {
+	AeronTexture* depth  = Aeron_DepthTargetGetTexture(s->depth_rt);
+	AeronTexture* volume = AeronSceneFogVolume_Texture(s);
+	if (!depth || !volume) {
 		s->flare_frame = 0;
 		return 1;
 	}
@@ -285,9 +284,11 @@ int AeronSceneLensFlare_Visibility(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	const AeronRectI* vp = &s->camera.viewport;
 
 	struct {
-		float    disc[4];
-		float    viewport[4];
-		uint32_t ends[4];
+		float            disc[4];
+		float            viewport[4];
+		uint32_t         ends[4];
+		float            source[4];
+		AeronSceneFogGPU fog;
 	} u = {
 		.disc     = { s->flare_center[0], s->flare_center[1], s->flare_radius, s->flare_depth },
 		.viewport = { (float)vp->x, (float)vp->y, (float)vp->width, (float)vp->height },
@@ -295,8 +296,14 @@ int AeronSceneLensFlare_Visibility(AeronScene3D* s, AeronCommandBuffer* cmd) {
 					  s->flare_shape_end[AERON_SCENE_LENS_FLARE_HEXAGON], 0, 0 },
 	};
 
+	for (int axis = 0; axis < 3; ++axis) {
+		u.source[axis] = s->flare.anchor_world[axis] - s->camera.pos[axis];
+	}
+	AeronSceneInternal_FogGPU(s, &u.fog);
+
 	Aeron_BindComputePipeline(pass, s->flare_visibility_pipe);
 	Aeron_BindComputeTextureSampler(pass, 0, depth, s->flare_depth_sampler);
+	Aeron_BindComputeStorageTexture(pass, 0, volume);
 	Aeron_BindComputeUniformData(pass, 0, &u, sizeof u);
 	Aeron_DispatchCompute(pass, 1, 1, 1);
 	Aeron_EndComputePass(pass);

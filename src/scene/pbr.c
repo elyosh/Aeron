@@ -107,11 +107,11 @@ typedef struct AeronScenePbrEmissionVsBlock {
 	float _pad0;
 	float width_axis_b[3];
 	float _pad1;
-	float depth_map[4];         /* only for the bloom draw */
-	float fog_camera[4];        /* AeronSceneInternal_FogCamera */
-} AeronScenePbrEmissionVsBlock; /* 112 B */
+	float            depth_map[4]; /* only for the bloom draw */
+	AeronSceneFogGPU fog;
+} AeronScenePbrEmissionVsBlock; /* 256 B */
 
-typedef char AeronScenePbrEmissionVsBlockSizeCheck[sizeof(AeronScenePbrEmissionVsBlock) == 112 ? 1 : -1];
+typedef char AeronScenePbrEmissionVsBlockSizeCheck[sizeof(AeronScenePbrEmissionVsBlock) == 256 ? 1 : -1];
 
 /* The widest an emission_only instance gets, as a multiple of its real
  * width. A ribbon seen almost edge-on is about invisible anyway, and
@@ -1004,8 +1004,9 @@ static void pbr_push_emission_uniforms(const struct AeronScene3D* s, AeronRender
 	block.emissive_scale = AeronScene_EmissiveScale() * scale;
 	if (bloom)
 		memcpy(block.depth_map, bloom->depth_map, sizeof block.depth_map);
-	AeronSceneInternal_FogCamera(s, block.fog_camera);
+	AeronSceneInternal_FogGPU(s, &block.fog);
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 1, &block, sizeof block);
+	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_VERTEX);
 }
 
 /* Creates the pipelines of `cull` that don't depend on a mesh's materials:
@@ -1111,12 +1112,13 @@ int AeronScenePbr_Ensure(struct AeronScene3D* s) {
 	}
 	/* Load the emission shaders. They're optional: without them,
 	 * emission_only instances draw with the other shaders. */
-	s->pbr_emission_vs = pbr_shader("scene_pbr_emission_instanced.vert", AERON_SHADER_STAGE_VERTEX, 0, 2, 3);
+	s->pbr_emission_vs = AeronSceneInternal_CompileFogShader("scene_pbr_emission_instanced.vert",
+															 AERON_SHADER_STAGE_VERTEX, 0, 2, 3, 1);
 	s->pbr_emission_fs = pbr_shader("scene_pbr_emission.frag", AERON_SHADER_STAGE_FRAGMENT, 2, 0, 2);
 	s->pbr_emission_stamp_vs =
 		pbr_shader("scene_pbr_emission_stamp_instanced.vert", AERON_SHADER_STAGE_VERTEX, 0, 2, 3);
-	s->pbr_emission_bloom_vs =
-		pbr_shader("scene_pbr_emission_bloom_instanced.vert", AERON_SHADER_STAGE_VERTEX, 0, 2, 3);
+	s->pbr_emission_bloom_vs = AeronSceneInternal_CompileFogShader("scene_pbr_emission_bloom_instanced.vert",
+																   AERON_SHADER_STAGE_VERTEX, 0, 2, 3, 1);
 	s->pbr_emission_bloom_fs =
 		pbr_shader("scene_pbr_emission_bloom.frag", AERON_SHADER_STAGE_FRAGMENT, 3, 0, 2);
 	/* The cull-NONE batch, emission and depth pipelines too, so that the
@@ -1560,7 +1562,7 @@ static void pbr_bind_ao(struct AeronScene3D* s, AeronRenderPass* pass, AeronText
 							 s->pbr_sampler);
 	Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_FRAGMENT, 2, s->point_light_buffer);
 	AeronSceneClusteredLights_Bind(s, pass);
-	AeronSceneFogVolume_Bind(s, pass);
+	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
 	/* Screen surfaces: the captured graphics and text (t10, t11) and the
 	 * frame's sources (storage 6). */
 	pbr_bind_screen_textures(s, pass);

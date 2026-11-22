@@ -1161,6 +1161,10 @@ struct AeronScene3D {
 /* Shared small helpers (util.c). */
 AeronShader* AeronSceneInternal_CompileShader(const char* name, AeronShaderStage stage, uint32_t samplers,
 											  uint32_t ubs, uint32_t sbs);
+/* The same, for a shader that declares the fog volume as its storage
+ * texture 0 when `fog_volume` is nonzero (AeronSceneFogVolume_Bind). */
+AeronShader* AeronSceneInternal_CompileFogShader(const char* name, AeronShaderStage stage, uint32_t samplers,
+												 uint32_t ubs, uint32_t sbs, int fog_volume);
 AeronRenderTarget*  AeronSceneInternal_CreateColorRt(AeronTextureFormat fmt, int w, int h,
 													 const char* debug_name);
 AeronBlendStateDesc AeronSceneInternal_BlendOpaque(void);
@@ -1421,14 +1425,9 @@ void AeronSceneInternal_BindFrameUniforms(struct AeronScene3D* s, AeronRenderPas
 
 /* The fog's shader values for the current view (zero without fog). */
 void AeronSceneInternal_FogGPU(const struct AeronScene3D* s, AeronSceneFogGPU* out);
-/* For the shaders that fade by the fog: the camera position and the
- * density per world unit (0 without fog). */
-void AeronSceneInternal_FogCamera(const struct AeronScene3D* s, float out[4]);
 /* Nonzero when the fog draws over the sky: when it has a sky opacity, or
  * when the view's volume has clouds, which hide the sky too. */
 int AeronSceneInternal_FogCoversSky(const struct AeronScene3D* s);
-/* How much of the sky the fog leaves: 1 - sky_opacity, or 1 without fog. */
-float AeronSceneInternal_SkyFogTransmittance(const struct AeronScene3D* s);
 /* Decides whether the view being rendered reads the fog volume, and
  * creates its textures. `meshes` is nonzero when the view draws meshes.
  * Without them, the sky uses the fog formula. Call before the view's
@@ -1437,9 +1436,11 @@ void AeronSceneFogVolume_Prepare(struct AeronScene3D* s, int meshes);
 /* Fills the volume for the view being rendered, when it reads one. */
 void AeronSceneFogVolume_Build(struct AeronScene3D* s, AeronCommandBuffer* cmd);
 void AeronSceneFogVolume_Release(struct AeronScene3D* s);
-/* Binds the volume as fragment storage texture 0. Without a volume, it
- * binds a placeholder that the shaders don't read. */
-void AeronSceneFogVolume_Bind(const struct AeronScene3D* s, AeronRenderPass* pass);
+/* The volume for the view being rendered, or without one a placeholder
+ * that the shaders don't read. */
+AeronTexture* AeronSceneFogVolume_Texture(const struct AeronScene3D* s);
+/* Binds AeronSceneFogVolume_Texture as storage texture 0 of `stage`. */
+void AeronSceneFogVolume_Bind(const struct AeronScene3D* s, AeronRenderPass* pass, AeronShaderStage stage);
 /* The probe set an instance's colour draws use; -1 for none. */
 int32_t AeronSceneInternal_InstanceProbeSet(const struct AeronScene3D*    s,
 											const AeronSceneMeshInstance* instance);

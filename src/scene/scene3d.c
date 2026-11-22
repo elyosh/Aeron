@@ -1588,7 +1588,7 @@ static void scene_draw_fog_sky(AeronScene3D* s, AeronCommandBuffer* cmd, AeronRe
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0,
 							 specular ? s->pbr_environment.specular : AeronSceneInternal_WhiteCubeTexture(),
 							 specular ? s->pbr_environment.sampler : s->pbr_sampler);
-	AeronSceneFogVolume_Bind(s, pass);
+	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
 	scene_sky_bind_vs(s, pass, identity);
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fsu, sizeof fsu);
 	Aeron_Draw(pass, 3, 0);

@@ -13,11 +13,18 @@
 
 AeronShader* AeronSceneInternal_CompileShader(const char* name, AeronShaderStage stage, uint32_t samplers,
 											  uint32_t ubs, uint32_t sbs) {
-	AeronShader* sh = Aeron_CreateShader(&(AeronShaderDesc) { .name                 = name,
-															  .stage                = stage,
-															  .sampler_count        = samplers,
-															  .uniform_buffer_count = ubs,
-															  .storage_buffer_count = sbs });
+	return AeronSceneInternal_CompileFogShader(name, stage, samplers, ubs, sbs, 0);
+}
+
+AeronShader* AeronSceneInternal_CompileFogShader(const char* name, AeronShaderStage stage, uint32_t samplers,
+												 uint32_t ubs, uint32_t sbs, int fog_volume) {
+	AeronShader* sh =
+		Aeron_CreateShader(&(AeronShaderDesc) { .name                  = name,
+												.stage                 = stage,
+												.sampler_count         = samplers,
+												.uniform_buffer_count  = ubs,
+												.storage_buffer_count  = sbs,
+												.storage_texture_count = fog_volume ? 1u : 0u });
 	if (!sh) {
 		Aeron_LogError("aeron.scene", "shader load failed: %s", name);
 	}

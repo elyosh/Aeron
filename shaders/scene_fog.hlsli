@@ -17,8 +17,9 @@
  * or the visibility when the fog has no range. Past R, the formula covers
  * the rest of the distance.
  *
- * Blended effects only fade by T (scene_fog_fade), because what is behind
- * them is already fogged. */
+ * Blended effects only fade by T (scene_fog_effect_transmittance), because
+ * what is behind them is already fogged. Effects on the sky fade like the
+ * sky (scene_fog_sky_transmittance). */
 
 #ifndef SCENE_FOG_HLSLI
 #define SCENE_FOG_HLSLI
@@ -37,8 +38,9 @@ struct SceneFog
     float4 sun_direction;
     /* rgb: the key light's illuminance. */
     float4 sun_color;
-    /* The volume. xyz: the camera position, w: its range R in view depth
-     * (0: no volume). */
+    /* xyz: the camera position (set without the volume too); w: the
+     * volume's range R in view depth (0: no volume). The fields below are
+     * zero without the volume. */
     float4 volume_origin;
     /* The world-to-view rows. w: 1 / tan of the half field of view across,
      * then down, then the depth of the first slice boundary. */
@@ -79,15 +81,6 @@ float3 scene_fog_color(SceneFog fog, float3 direction, float3 sky)
 float3 scene_fog_apply(float3 color, float transmittance, float3 fog_color)
 {
     return lerp(fog_color, color, transmittance);
-}
-
-/* What a blended effect at `world_position` keeps of its light. `camera` holds the camera position and the density
- * (AeronSceneInternal_FogCamera). */
-float scene_fog_fade(float4 camera, float3 world_position)
-{
-    if (camera.w <= 0.0f)
-        return 1.0f;
-    return scene_fog_transmittance(camera.w, length(world_position - camera.xyz));
 }
 
 /* ---- The volume ----
@@ -226,6 +219,32 @@ float3 scene_fog_apply_point(Texture3D<float4> volume, SceneFog fog, float3 colo
         color = color * exp(-cells.a) + cells.rgb;
     }
     return color;
+}
+
+/* What a blended effect at `world_position` keeps of its light. */
+float scene_fog_effect_transmittance(Texture3D<float4> volume, SceneFog fog, float3 world_position)
+{
+    if (fog.params.x <= 0.0f)
+        return 1.0f;
+    float3 to_point = world_position - fog.volume_origin.xyz;
+    float  past     = scene_fog_distance_past_volume(fog, to_point, length(to_point));
+    float  depth    = past * (scene_fog_volume_on(fog) ? fog.volume_grid.w : fog.params.x);
+    if (scene_fog_volume_on(fog))
+        depth += scene_fog_volume_read(volume, fog, to_point).a;
+    return exp(-depth);
+}
+
+/* What the fog leaves of the sky along the world direction `direction`. */
+float scene_fog_sky_transmittance(Texture3D<float4> volume, SceneFog fog, float3 direction)
+{
+    if (fog.params.x <= 0.0f)
+        return 1.0f;
+    if (!scene_fog_volume_on(fog))
+        return 1.0f - fog.params.y;
+    /* When the fog never stops, it hides the sky completely. */
+    if (fog.sun_direction.w <= 0.0f)
+        return 0.0f;
+    return exp(-scene_fog_volume_read_far(volume, fog, direction).a);
 }
 
 #endif

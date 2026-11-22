@@ -2,11 +2,11 @@
  * (AeronSceneMeshInstance.emission_only). */
 
 #define AERON_PBR_INSTANCED 1
+#define AERON_PBR_FOG_VOLUME 1
 #include "scene_pbr_vertex_common.hlsli"
 #include "scene_pbr_vsout.hlsli"
 
 #include "scene_pbr_emission_widen.hlsli"
-#include "scene_fog.hlsli"
 
 PbrEmissionVSOut main(VSIn input)
 {
@@ -28,7 +28,7 @@ PbrEmissionVSOut main(VSIn input)
 	output.material_lookup = uint4(input.prim_id, variant_row_base, variant_group_count, material_count);
 	/* What is behind a bolt is already in fog, so the bolt only fades out:
 	 * its emission and its alpha both, as it blends premultiplied. */
-	output.fog = scene_fog_fade(emission_fog_camera, current.world_position.xyz);
+	output.fog = scene_fog_effect_transmittance(g_fog_volume, emission_fog, current.world_position.xyz);
 	output.emissive_mul *= output.fog;
 	return output;
 }

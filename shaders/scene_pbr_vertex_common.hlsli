@@ -14,6 +14,16 @@
 #define AERON_PBR_INSTANCED 0
 #endif
 
+/* AERON_PBR_FOG_VOLUME 1: the variants that read the fog volume
+ * (scene_fog.hlsli). It is storage texture 0, which comes before the
+ * storage buffers, so their registers move up by one. */
+#ifndef AERON_PBR_FOG_VOLUME
+#define AERON_PBR_FOG_VOLUME 0
+#endif
+#if AERON_PBR_FOG_VOLUME
+Texture3D<float4> g_fog_volume : register(t0, space0);
+#endif
+
 #if AERON_PBR_INSTANCED
 /* Mirrors AeronScenePbrBatchVsBlock. */
 cbuffer PbrBatchVSUniforms : register(b0, space1) {
@@ -43,7 +53,11 @@ struct PbrInstanceRecord {
 	uint   hidden_tag_groups;
 };
 
+#if AERON_PBR_FOG_VOLUME
+StructuredBuffer<PbrInstanceRecord> instance_records : register(t2, space0);
+#else
 StructuredBuffer<PbrInstanceRecord> instance_records : register(t1, space0);
+#endif
 
 /* The instance's values, which pbr_load_instance sets. */
 static float4x4 craft_to_world;
@@ -122,12 +136,18 @@ cbuffer GltfMeshVSUniforms : register(b0, space1) {
 /* One variable-length record per unique submitted mesh table, packed at
  * its component count; layout in mesh_table_layout.hlsli. */
 #include "mesh_table_layout.hlsli"
+#if AERON_PBR_FOG_VOLUME
+StructuredBuffer<float4> mesh_tables : register(t1, space0);
+#else
 StructuredBuffer<float4> mesh_tables : register(t0, space0);
+#endif
 
 /* The tag groups of each primitive's material, laid out as the fragment
  * shaders' g_prim_to_material: per variant row, one uint4 per four
  * primitives. */
-#if AERON_PBR_INSTANCED
+#if AERON_PBR_INSTANCED && AERON_PBR_FOG_VOLUME
+StructuredBuffer<uint4> prim_tag_groups : register(t3, space0);
+#elif AERON_PBR_INSTANCED
 StructuredBuffer<uint4> prim_tag_groups : register(t2, space0);
 #else
 StructuredBuffer<uint4> prim_tag_groups : register(t1, space0);
