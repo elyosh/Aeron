@@ -129,7 +129,6 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 			fog->color_from_sky = has_specular;
 			fog->start_m        = AERON_ENV_FOG_DEFAULT_START;
 			fog->lights         = AERON_ENV_FOG_DEFAULT_LIGHTS;
-			fog->sky            = AERON_ENV_FOG_DEFAULT_SKY;
 		}
 		changed = true;
 	}
@@ -137,9 +136,6 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 	changed |= ImGui::SliderFloat("Visibility", &fog->visibility_m, AERON_ENV_FOG_MIN_VISIBILITY,
 								  AERON_ENV_FOG_MAX_VISIBILITY, "%.0f m", ImGuiSliderFlags_Logarithmic);
 	ImGui::SetItemTooltip("Objects this far keep 5%% of their light.");
-	changed |= ImGui::SliderFloat("Sky", &fog->sky, AERON_ENV_FOG_MIN_SKY, 1.0f, "%.2f");
-	ImGui::SetItemTooltip("How much the fog hides the sky. The fog ends where it hides objects that\n"
-						  "much, except at 1, where it never ends.");
 	ImGui::BeginDisabled(!has_specular);
 	bool from_sky = fog->color_from_sky && has_specular;
 	if (ImGui::Checkbox("Color from the sky", &from_sky)) {

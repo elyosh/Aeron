@@ -36,6 +36,10 @@
  * frame's. The blend averages about 8 frames, the number of frames the
  * depth samples take to cover a cell (fog_jitter). */
 #define FOG_HISTORY_WEIGHT 0.125f
+/* The volume reaches at most this many visibility distances: farther, a
+ * surface keeps less than 20^-3 of its light, and a light's glow in the fog
+ * is as hidden. */
+#define FOG_VOLUME_REACH 3.0f
 /* The weight of this frame's spot lights in their average over frames
  * (scene_fog_spot.comp). Each frame's line differs a lot from the next near
  * a cone's base, so a larger weight made the fog flicker on a still view. A
@@ -96,11 +100,11 @@ void AeronScene_SetFog(AeronScene3D* s, const AeronSceneFogDesc* fog) {
 	s->fog         = *fog;
 	s->fog_set     = 1;
 	s->fog_density = FOG_LN_20 / fog->visibility;
-	/* The fog stops where it hides `sky` of the sky. */
-	const float sky = s->fog.sky > 0.001f ? s->fog.sky : 0.001f;
-	if (sky < 1.0f) {
-		s->fog_range       = logf(1.0f / (1.0f - sky)) / s->fog_density;
-		s->fog_sky_opacity = sky;
+	/* The fog reaches `extent` around the camera, and the sky is seen
+	 * through all of it. */
+	if (fog->extent > 0.0f && isfinite(fog->extent)) {
+		s->fog_range       = fog->extent;
+		s->fog_sky_opacity = 1.0f - expf(-s->fog_density * fog->extent);
 	} else {
 		s->fog_range       = 0.0f;
 		s->fog_sky_opacity = 1.0f;
@@ -150,9 +154,12 @@ void AeronSceneInternal_FogGPU(const AeronScene3D* s, AeronSceneFogGPU* out) {
 		const AeronSceneCamera* c = &s->camera;
 		float                   rows[9];
 		AeronSceneInternal_QuatToMat3(c->ori, rows);
-		/* Up to where the fog stops (or to its visibility when it never
-		 * stops), and at least the clouds' range. */
-		float range = s->fog_range > 0.0f ? fog_volume_end(s) : f->visibility;
+		/* Up to where the fog stops, but no farther than FOG_VOLUME_REACH
+		 * visibility distances, and at least the clouds' range. The fog
+		 * past the volume takes the formula. */
+		const float end   = fog_volume_end(s);
+		const float reach = FOG_VOLUME_REACH * f->visibility;
+		float       range = end > 0.0f && end < reach ? end : reach;
 		if (f->clouds_size > 0.0f && f->clouds_range > range) {
 			range = f->clouds_range;
 		}
@@ -167,9 +174,11 @@ void AeronSceneInternal_FogGPU(const AeronScene3D* s, AeronSceneFogGPU* out) {
 		out->volume_grid[0]    = c->proj_x_offset;
 		out->volume_grid[1]    = c->proj_y_offset;
 		out->volume_grid[2]    = (float)(s->fog_volume_dims[2] - 1u) / logf(FOG_VOLUME_DEPTH_RATIO);
-		/* The density past the volume: the fog's when it never stops, else
-		 * 0. */
-		out->volume_grid[3] = s->fog_range > 0.0f ? 0.0f : s->fog_density;
+		/* Past the volume, the fog's density up to where it stops: the
+		 * volume's end, which the clear space around the camera pushes out
+		 * (fog_volume_end). */
+		out->volume_grid[3]   = s->fog_density;
+		out->sun_direction[3] = end;
 		for (int axis = 0; axis < 3; ++axis) {
 			out->volume_size[axis] = (float)s->fog_volume_dims[axis];
 		}

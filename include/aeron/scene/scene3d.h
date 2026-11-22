@@ -511,10 +511,10 @@ void AeronScene_SetSkyEnvironment(AeronScene3D* scene, const struct AeronPrepare
 
 /* Fog for this frame. Begin removes it, and so does NULL. Outside the
  * clouds, a surface at distance d keeps T = exp(-d * ln(20) / visibility)
- * of its light, and the fog's colour makes up the rest. `sky` (0 to 1) is how
- * much the fog hides the sky. The fog stops at the distance where it hides
- * that much, so nothing is hidden more than the sky. At 1, the fog never
- * stops and covers the sky.
+ * of its light, and the fog's colour makes up the rest. The fog reaches
+ * `extent` around the camera, and anything farther, the sky included, is
+ * seen through all of it. With no extent, the fog never stops and covers
+ * the sky.
  *
  * With `color_from_sky`, the colour comes from the PBR environment's
  * specular cube (AeronScene_SetPbrEnvironment), blurred, in the direction of
@@ -529,7 +529,7 @@ void AeronScene_SetSkyEnvironment(AeronScene3D* scene, const struct AeronPrepare
  * and the lens flare fade like the sky in their source's direction. */
 typedef struct AeronSceneFogDesc {
 	float visibility; /* world units, above 0 */
-	float sky;        /* 0 to 1; 1: the fog never stops */
+	float extent;     /* world units; 0: the fog never stops */
 	int   color_from_sky;
 	float sky_radiance_scale;
 	float color[3]; /* linear radiance */

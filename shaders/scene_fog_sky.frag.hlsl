@@ -6,12 +6,13 @@
  * space here. The output blends with SRC_ALPHA.
  *
  * The sky is seen through all of the fog. Without the volume, the fog
- * covers fog.params.y of it: what the whole range hides, or all of it when
+ * covers fog.params.y of it: what all of the fog hides, or all of it when
  * the fog never stops. With the volume, the sky keeps the volume's
- * transmittance along the pixel's column, which includes the clouds. When
- * the fog never stops, it goes on past the volume and covers the sky: the
- * pixel gets the volume's light, then the fog's colour for the light that
- * gets through the volume.
+ * transmittance along the pixel's column, which includes the clouds, then
+ * the transmittance of the fog past the volume, up to where the fog stops.
+ * When the fog never stops, it covers the sky: the pixel gets the volume's
+ * light, then the fog's colour for the light that gets through the
+ * volume.
  */
 
 #include "scene_fog.hlsli"
@@ -43,9 +44,16 @@ float4 main(float4 position : SV_Position, float3 world_direction : TEXCOORD0) :
     if (scene_fog_volume_on(fog)) {
         float4 volume = scene_fog_volume_read_far(g_fog_volume, fog, direction);
         float  kept   = exp(-volume.a);
-        if (fog.sun_direction.w > 0.0f) {
+        float  past   = scene_fog_sky_past_volume(fog, direction);
+        if (past >= 0.0f) {
+            /* The fog past the volume, up to where it stops, then the sky
+             * through all of it. Blended with SRC_ALPHA: the light divided
+             * by the opacity. */
+            float past_kept = exp(-fog.volume_grid.w * past);
+            float3 light    = volume.rgb + color * (kept * (1.0f - past_kept));
+            kept *= past_kept;
             if (kept < 0.9999f)
-                color = volume.rgb / (1.0f - kept);
+                color = light / (1.0f - kept);
             opacity = 1.0f - kept;
         } else {
             color   = volume.rgb + color * kept;

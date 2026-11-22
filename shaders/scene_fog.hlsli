@@ -8,14 +8,15 @@
  * and has none of the detail of the sky far behind it. The key
  * light adds a glow toward its direction.
  *
- * The fog can stop at a range from the camera (sun_direction.w). Anything
- * farther is seen through the whole range of fog.
+ * The fog reaches a distance from the camera (sun_direction.w, the extent
+ * of AeronScene_SetFog). Anything farther, the sky included, is seen through
+ * all of it.
  *
  * With the volume (fog.c, AeronScene_SetFogQuality), a grid that follows the
  * view holds the fog up to depth R: the light the fog adds in front of a
- * point, and how much of the point's light gets through. R is the range,
- * or the visibility when the fog has no range. Past R, the formula covers
- * the rest of the distance.
+ * point, and how much of the point's light gets through. R is where the fog
+ * stops, but at most a few visibility distances. Past R, the formula covers
+ * the rest of the fog.
  *
  * Blended effects only fade by T (scene_fog_effect_transmittance), because
  * what is behind them is already fogged. Effects on the sky fade like the
@@ -33,8 +34,9 @@ struct SceneFog
     float4 params;
     /* rgb: the fog's own colour, w: the sun glow. */
     float4 color;
-    /* xyz: toward the key light, in world space; w: the fog's range (0:
-     * none). */
+    /* xyz: toward the key light, in world space; w: where the fog stops,
+     * from the camera (0: never). With the volume, pushed out by the clear
+     * space around the camera (fog.c fog_volume_end). */
     float4 sun_direction;
     /* rgb: the key light's illuminance. */
     float4 sun_color;
@@ -48,7 +50,7 @@ struct SceneFog
     float4 volume_down;
     float4 volume_forward;
     /* xy: the projection's offsets, z: the slices per unit of log depth,
-     * w: the density outside the clouds. */
+     * w: the density outside the clouds, also past the volume. */
     float4 volume_grid;
     /* xyz: the cells across, down and in depth. */
     float4 volume_size;
@@ -123,13 +125,24 @@ float3 scene_fog_volume_ray(SceneFog fog, float2 uv)
 float scene_fog_distance_past_volume(SceneFog fog, float3 to_point, float distance)
 {
     float range = fog.sun_direction.w;
+    float fog_end = range > 0.0f ? min(distance, range) : distance;
     if (!scene_fog_volume_on(fog))
-        return range > 0.0f ? min(distance, range) : distance;
-    /* With a range, the volume holds all of the fog. */
-    if (range > 0.0f)
-        return 0.0f;
-    float depth = dot(to_point, fog.volume_forward.xyz);
-    return depth > fog.volume_origin.w ? distance * (1.0f - fog.volume_origin.w / depth) : 0.0f;
+        return fog_end;
+    /* The part of the line that the volume covers. */
+    float depth  = dot(to_point, fog.volume_forward.xyz);
+    float inside = depth > fog.volume_origin.w ? distance * (fog.volume_origin.w / depth) : distance;
+    return max(fog_end - inside, 0.0f);
+}
+
+/* The same along the unit world direction `direction`, all the way out:
+ * negative when the fog never stops. */
+float scene_fog_sky_past_volume(SceneFog fog, float3 direction)
+{
+    float range = fog.sun_direction.w;
+    if (range <= 0.0f)
+        return -1.0f;
+    float depth = dot(direction, fog.volume_forward.xyz);
+    return depth > 0.0f ? max(range - fog.volume_origin.w / depth, 0.0f) : 0.0f;
 }
 
 /* The draws read the volume at SCENE_FOG_FINE times its resolution across
@@ -247,9 +260,10 @@ float scene_fog_sky_transmittance(Texture3D<float4> volume, SceneFog fog, float3
     if (!scene_fog_volume_on(fog))
         return 1.0f - fog.params.y;
     /* When the fog never stops, it hides the sky completely. */
-    if (fog.sun_direction.w <= 0.0f)
+    float past = scene_fog_sky_past_volume(fog, direction);
+    if (past < 0.0f)
         return 0.0f;
-    return exp(-scene_fog_volume_read_far(volume, fog, direction).a);
+    return exp(-scene_fog_volume_read_far(volume, fog, direction).a - fog.volume_grid.w * past);
 }
 
 #endif

@@ -796,7 +796,7 @@ static void set_fog(AeronScene3D* scene, const CaptureConfig* config,
 		.color_from_sky     = fog->color_from_sky,
 		.sky_radiance_scale = environment->settings.intensity,
 		.sun_glow           = fog->sun_glow,
-		.sky                = fog->sky,
+		.extent             = AERON_ENV_FOG_EXTENT_M * AERON_OPT_UNITS_PER_METER,
 	};
 	memcpy(desc.color, fog->color_linear, sizeof desc.color);
 	desc.start  = fog->start_m * AERON_OPT_UNITS_PER_METER;
