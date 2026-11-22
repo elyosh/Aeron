@@ -36,6 +36,9 @@
  * frame's can be used: the blend averages about 8 frames, as many as the
  * depth samples take to cover a cell (fog_jitter). */
 #define FOG_HISTORY_WEIGHT 0.125f
+/* The cells of a column that each thread of the light pass does
+ * (scene_fog_light.comp FOG_CELLS). It divides both qualities' depths. */
+#define FOG_LIGHT_CELLS 8u
 /* The noise that makes the clumps tiles a cube FOG_NOISE_SIZE texels
  * across, which holds FOG_NOISE_FEATURES large clumps along each side. */
 #define FOG_NOISE_SIZE 64
@@ -552,7 +555,9 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	Aeron_BindComputeStorageBuffer(pass, 1, s->cluster_data_buffer);
 	Aeron_BindComputeUniformData(pass, 0, &light, sizeof light);
 	Aeron_BindComputeUniformData(pass, 1, &s->cluster_uniform, sizeof s->cluster_uniform);
-	Aeron_DispatchCompute(pass, (dims[0] + 3u) / 4u, (dims[1] + 3u) / 4u, (dims[2] + 3u) / 4u);
+	/* Each thread does FOG_LIGHT_CELLS cells of a column. */
+	Aeron_DispatchCompute(pass, (dims[0] + 3u) / 4u, (dims[1] + 3u) / 4u,
+						  (dims[2] / FOG_LIGHT_CELLS + 3u) / 4u);
 	Aeron_EndComputePass(pass);
 
 	struct {
