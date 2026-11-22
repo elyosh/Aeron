@@ -9,10 +9,12 @@
  * Two compute passes fill the volume for each view. scene_fog_light.comp
  * lights each cell and finds how much cloud it holds, and
  * scene_fog_integrate.comp adds the cells and the fog up along each column,
- * from the camera. With clouds, each frame samples the cell at a different
- * depth and blends it with the previous frame's, at the same point of the
- * world. The point lights come from the clusters built for the view
- * (clustered_lights.c), so the volume is filled after them. */
+ * from the camera. A third, scene_fog_upsample.comp, makes the volume that
+ * the draws read, at twice the resolution across the view. With clouds,
+ * each frame samples the cell at a different depth and blends it with the
+ * previous frame's, at the same point of the world. The point lights come
+ * from the clusters built for the view (clustered_lights.c), so the volume
+ * is filled after them. */
 
 #include "internal.h"
 
@@ -34,6 +36,10 @@
  * frame's. The blend averages about 8 frames, the number of frames the
  * depth samples take to cover a cell (fog_jitter). */
 #define FOG_HISTORY_WEIGHT 0.125f
+/* The finer volume that the draws read has this many columns for each
+ * column of the integrated one, across and down (scene_fog_upsample.comp,
+ * scene_fog.hlsli SCENE_FOG_FINE). */
+#define FOG_FINE 2u
 /* The cells of a column that each thread of the light pass does
  * (scene_fog_light.comp FOG_CELLS). The volume's depth must be a multiple of
  * it at both qualities. */
@@ -344,7 +350,9 @@ static void fog_history_release(AeronSceneFogHistory* h) {
 
 static void fog_volume_release_textures(AeronScene3D* s) {
 	Aeron_DestroyTexture(s->fog_volume);
-	s->fog_volume = NULL;
+	Aeron_DestroyTexture(s->fog_volume_fine);
+	s->fog_volume      = NULL;
+	s->fog_volume_fine = NULL;
 	memset(s->fog_volume_dims, 0, sizeof s->fog_volume_dims);
 	for (int view = 0; view < AERON_MAX_VIEWS; ++view) {
 		fog_history_release(&s->fog_history[view]);
@@ -385,6 +393,15 @@ static int fog_volume_ensure(AeronScene3D* s) {
 			.thread_count_y                  = 8,
 			.thread_count_z                  = 1,
 		});
+		s->fog_upsample_pipe   = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
+			.name                            = "scene_fog_upsample.comp",
+			.readonly_storage_texture_count  = 1,
+			.readwrite_storage_texture_count = 1,
+			.uniform_buffer_count            = 1,
+			.thread_count_x                  = 8,
+			.thread_count_y                  = 8,
+			.thread_count_z                  = 1,
+		});
 		s->fog_noise           = fog_noise_create();
 		s->fog_noise_sampler   = Aeron_CreateSampler(&(AeronSamplerDesc) {
 			.min_filter = AERON_FILTER_LINEAR,
@@ -403,7 +420,7 @@ static int fog_volume_ensure(AeronScene3D* s) {
 			.address_w  = AERON_ADDRESS_CLAMP_TO_EDGE,
 		});
 	}
-	if (!s->fog_light_pipe || !s->fog_integrate_pipe) {
+	if (!s->fog_light_pipe || !s->fog_integrate_pipe || !s->fog_upsample_pipe) {
 		return fog_volume_fail(s, "its compute shaders didn't load");
 	}
 	if (!s->fog_noise || !s->fog_noise_sampler || !s->fog_history_sampler) {
@@ -413,12 +430,17 @@ static int fog_volume_ensure(AeronScene3D* s) {
 	fog_volume_dims(s, dims);
 	if (!s->fog_volume || memcmp(dims, s->fog_volume_dims, sizeof dims) != 0) {
 		Aeron_DestroyTexture(s->fog_volume);
-		s->fog_volume = fog_volume_texture(dims,
-										   AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE |
-											   AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ |
-											   AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ,
-										   "scene.fog_volume");
-		if (!s->fog_volume) {
+		Aeron_DestroyTexture(s->fog_volume_fine);
+		const uint32_t fine[3] = { dims[0] * FOG_FINE, dims[1] * FOG_FINE, dims[2] };
+		s->fog_volume          = fog_volume_texture(
+			dims, AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
+			"scene.fog_volume");
+		s->fog_volume_fine = fog_volume_texture(fine,
+												AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE |
+													AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ |
+													AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ,
+												"scene.fog_volume_fine");
+		if (!s->fog_volume || !s->fog_volume_fine) {
 			return fog_volume_fail(s, "its textures can't be made");
 		}
 		memcpy(s->fog_volume_dims, dims, sizeof dims);
@@ -575,6 +597,24 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	Aeron_DispatchCompute(pass, (dims[0] + 7u) / 8u, (dims[1] + 7u) / 8u, 1u);
 	Aeron_EndComputePass(pass);
 
+	const uint32_t             size[4] = { dims[0], dims[1], dims[2], 0u };
+	AeronComputeTextureBinding fine    = { s->fog_volume_fine, 0, 0, 1 };
+	pass                               = Aeron_BeginComputePass(&(AeronComputePassDesc) {
+		.command_buffer      = cmd,
+		.write_textures      = &fine,
+		.write_texture_count = 1,
+		.debug_label         = "Fog volume upsampling",
+	});
+	if (!pass) {
+		s->fog_volume_active = 0;
+		return;
+	}
+	Aeron_BindComputePipeline(pass, s->fog_upsample_pipe);
+	Aeron_BindComputeStorageTexture(pass, 0, s->fog_volume);
+	Aeron_BindComputeUniformData(pass, 0, size, sizeof size);
+	Aeron_DispatchCompute(pass, (dims[0] + 7u) / 8u, (dims[1] + 7u) / 8u, dims[2]);
+	Aeron_EndComputePass(pass);
+
 	h->read    = write;
 	h->frame   = s->ao_frame;
 	h->clouds  = clouds;
@@ -584,7 +624,7 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 }
 
 AeronTexture* AeronSceneFogVolume_Texture(const AeronScene3D* s) {
-	return s->fog_volume_active ? s->fog_volume : s->fog_volume_placeholder;
+	return s->fog_volume_active ? s->fog_volume_fine : s->fog_volume_placeholder;
 }
 
 void AeronSceneFogVolume_Bind(const AeronScene3D* s, AeronRenderPass* pass, AeronShaderStage stage) {
@@ -602,12 +642,14 @@ void AeronSceneFogVolume_Release(AeronScene3D* s) {
 	Aeron_DestroySampler(s->fog_history_sampler);
 	Aeron_DestroyComputePipeline(s->fog_light_pipe);
 	Aeron_DestroyComputePipeline(s->fog_integrate_pipe);
+	Aeron_DestroyComputePipeline(s->fog_upsample_pipe);
 	s->fog_volume_placeholder = NULL;
 	s->fog_noise              = NULL;
 	s->fog_noise_sampler      = NULL;
 	s->fog_history_sampler    = NULL;
 	s->fog_light_pipe         = NULL;
 	s->fog_integrate_pipe     = NULL;
+	s->fog_upsample_pipe      = NULL;
 	s->fog_volume_tried       = 0;
 	s->fog_volume_failed      = 0;
 	s->fog_volume_active      = 0;

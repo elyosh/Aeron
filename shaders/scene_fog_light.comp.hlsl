@@ -97,6 +97,92 @@ float atan_difference(float x0, float x1)
     return product < -1.0f ? angle + 3.14159265f : angle;
 }
 
+/* A spot light's cone, or a one-sided light's side, along a column. Seen
+ * from the light, every point of the column lies in one plane, at an angle
+ * psi = atan(s / b) from the column's nearest point, s along the column and
+ * b away from it. The cosine to the light's axis is then r cos(psi -
+ * psi_axis), so the factor is clamp(k cos x + offset, 0, 1), squared for a
+ * spot light, with x = psi - psi_axis. Its integral over x has a closed
+ * form, and the light's 1 / d^2 is even in psi, so a cell gets the exact
+ * average of the factor over its points. Taking the factor at one point per
+ * cell made the light pulse as cells slid past it. */
+struct FogCone
+{
+    float k;
+    float offset;
+    bool  squared;
+    /* Where the factor stops being 1, and where it reaches 0. */
+    float x_in;
+    float x_out;
+    float ramp_in;
+    /* The integral over half a turn. */
+    float half_turn;
+    float psi_axis;
+    float inv_b;
+};
+
+/* A primitive of k cos t + offset, or of its square. */
+float fog_cone_ramp(FogCone c, float t)
+{
+    float sin_t = sin(t);
+    if (c.squared)
+        return c.k * c.k * 0.5f * (t + sin_t * cos(t)) + 2.0f * c.k * c.offset * sin_t +
+               c.offset * c.offset * t;
+    return c.k * sin_t + c.offset * t;
+}
+
+/* The factor's integral from 0 to x, for x from -pi to pi. */
+float fog_cone_integral(FogCone c, float x)
+{
+    float ax       = abs(x);
+    float integral = min(ax, c.x_in) + fog_cone_ramp(c, clamp(ax, c.x_in, c.x_out)) - c.ramp_in;
+    return x < 0.0f ? -integral : integral;
+}
+
+/* The same for any x: the factor repeats every turn. */
+float fog_cone_integral_any(FogCone c, float x)
+{
+    float turns = round(x * (0.5f / 3.14159265f));
+    return 2.0f * turns * c.half_turn + fog_cone_integral(c, x - turns * 6.28318531f);
+}
+
+/* `v` is the light from the camera, and t0 the distance along the column's
+ * unit direction `u` to its point nearest the light. */
+FogCone fog_cone(float3 u, float3 v, float t0, float4 direction, float spot_offset, bool spot)
+{
+    FogCone c;
+    /* From its own length: b^2 = |v|^2 - t0^2 loses its precision when the
+     * column passes close to the light, and a direction longer than 1 made
+     * the closed form overflow into bright squares. */
+    float3 nearest = u * t0 - v;
+    c.inv_b        = rsqrt(max(dot(nearest, nearest), 1.0e-12f));
+    float a        = dot(nearest, direction.xyz) * c.inv_b;
+    float b    = dot(u, direction.xyz);
+    float r    = sqrt(a * a + b * b);
+    c.psi_axis = atan2(b, a);
+    c.squared  = spot;
+    c.k        = max(spot ? r * direction.w : r, 1.0e-6f);
+    c.offset   = spot ? spot_offset : 0.0f;
+    c.x_in     = acos(clamp((1.0f - c.offset) / c.k, -1.0f, 1.0f));
+    c.x_out    = acos(clamp(-c.offset / c.k, -1.0f, 1.0f));
+    c.ramp_in  = fog_cone_ramp(c, c.x_in);
+    c.half_turn = fog_cone_integral(c, 3.14159265f);
+    return c;
+}
+
+/* The factor's average over the column from s0 to s1. */
+float fog_cone_average(FogCone c, float s0, float s1)
+{
+    float psi0 = atan(s0 * c.inv_b);
+    float psi1 = atan(s1 * c.inv_b);
+    if (psi1 - psi0 < 1.0e-5f) {
+        float factor = saturate(c.k * cos(psi0 - c.psi_axis) + c.offset);
+        return c.squared ? factor * factor : factor;
+    }
+    return saturate((fog_cone_integral_any(c, psi1 - c.psi_axis) - fog_cone_integral_any(c, psi0 - c.psi_axis)) /
+                    (psi1 - psi0));
+}
+
 /* Adds the illuminance of light `index`, integrated over each cell's
  * length, to `lit`. Cell i spans the distances bounds[i] to bounds[i + 1]
  * from the camera, along the unit direction `u`. `spread` is a cell's half
@@ -107,9 +193,8 @@ float atan_difference(float x0, float x1)
  * surfaces. The integral is atan(s / h) / h - (h^2 s + s^3 / 3) / range^4,
  * over the part of the segment inside the light's range. h is widened by
  * the light's radius and the cell's half width, so the result stays finite
- * when a column passes through a small light. The cone of a spot light and
- * the side of a one-sided light are evaluated once per cell, at the cell's
- * point nearest the light.
+ * when a column passes through a small light. A spot light's cone and a
+ * one-sided light's side are averaged over each cell (FogCone).
  *
  * A tube is treated as a sphere at the tube's point nearest the middle of
  * the cells, which moves smoothly between columns. The point nearest the
@@ -146,23 +231,17 @@ void fog_point_light(uint index, uint kind, float3 u, float bounds[FOG_CELLS + 1
         direction = g_point_lights[index].direction;
     if (kind == FOG_LIGHT_SPOT)
         spot_offset = g_point_lights[index].half_axis.x;
+    FogCone cone = (FogCone)0;
+    if (oriented)
+        cone = fog_cone(u, v, t0, direction, spot_offset, kind == FOG_LIGHT_SPOT);
     [unroll] for (int i = 0; i < FOG_CELLS; i++) {
         float s0 = max(bounds[i] - t0, -chord);
         float s1 = min(bounds[i + 1] - t0, chord);
         if (s1 > s0) {
             float integral = atan_difference(s0 * inv_h, s1 * inv_h) * inv_h -
                              window * (b2 * (s1 - s0) + (s1 * s1 * s1 - s0 * s0 * s0) * (1.0f / 3.0f));
-            if (oriented) {
-                float3 from    = u * (t0 + clamp(0.0f, s0, s1)) - v;
-                float3 outward = from * rsqrt(max(dot(from, from), 1.0e-12f));
-                float  side    = dot(direction.xyz, outward);
-                if (kind == FOG_LIGHT_SPOT) {
-                    float cone = saturate(side * direction.w + spot_offset);
-                    integral *= cone * cone;
-                } else {
-                    integral *= saturate(side);
-                }
-            }
+            if (oriented)
+                integral *= fog_cone_average(cone, s0, s1);
             lit[i] += color.rgb * max(integral, 0.0f);
         }
     }

@@ -132,6 +132,11 @@ float scene_fog_distance_past_volume(SceneFog fog, float3 to_point, float distan
     return depth > fog.volume_origin.w ? distance * (1.0f - fog.volume_origin.w / depth) : 0.0f;
 }
 
+/* The draws read the volume at SCENE_FOG_FINE times its resolution across
+ * the view (scene_fog_upsample.comp), smoothed with a quadratic B-spline,
+ * and blend linearly between its columns. */
+#define SCENE_FOG_FINE 2.0f
+
 /* The functions below read the integrated volume (scene_fog_integrate.comp):
  * rgb is the light the fog adds and a is the optical depth, so the
  * transmittance is exp(-a). Half floats can't hold the small transmittances
@@ -155,10 +160,10 @@ float4 scene_fog_volume_slice(Texture3D<float4> volume, int2 p0, int2 p1, float2
  * a its optical depth. */
 float4 scene_fog_volume_sample(Texture3D<float4> volume, SceneFog fog, float2 uv, float boundary)
 {
-    int3   size = (int3)fog.volume_size.xyz;
-    float2 p    = clamp(uv * fog.volume_size.xy - 0.5f, 0.0f, fog.volume_size.xy - 1.0f);
+    float2 size = fog.volume_size.xy * SCENE_FOG_FINE;
+    float2 p    = clamp(uv * size - 0.5f, 0.0f, size - 1.0f);
     int2   p0   = (int2)p;
-    int2   p1   = min(p0 + 1, size.xy - 1);
+    int2   p1   = min(p0 + 1, (int2)size - 1);
     float2 f    = p - (float2)p0;
     /* Cell k holds boundary k + 1; boundary 0 is the camera, with nothing
      * in front of it. */
@@ -166,7 +171,7 @@ float4 scene_fog_volume_sample(Texture3D<float4> volume, SceneFog fog, float2 uv
     if (t < 0.0f)
         return scene_fog_volume_slice(volume, p0, p1, f, 0) * (t + 1.0f);
     int k0 = (int)t;
-    int k1 = min(k0 + 1, size.z - 1);
+    int k1 = min(k0 + 1, (int)fog.volume_size.z - 1);
     return lerp(scene_fog_volume_slice(volume, p0, p1, f, k0), scene_fog_volume_slice(volume, p0, p1, f, k1),
                 t - (float)k0);
 }

@@ -992,12 +992,14 @@ struct AeronScene3D {
 	int                    fog_sky_tried;
 	AeronShader*           fog_sky_fs;
 	AeronGraphicsPipeline* fog_sky_pipe;
-	/* The fog volume (fog.c): the integrated volume that the draws read,
-	 * shared by the views, and the placeholder they read without a volume;
+	/* The fog volume (fog.c): the integrated volume and the one at twice
+	 * its resolution across the view that the draws read, shared by the
+	 * views, and the placeholder they read without a volume;
 	 * the cloud noise and its samplers; and each view's lit cells for this
 	 * frame and the previous one. `fog_volume_active` is set for the view
 	 * being rendered. */
 	AeronTexture*         fog_volume;
+	AeronTexture*         fog_volume_fine;
 	AeronTexture*         fog_volume_placeholder;
 	AeronTexture*         fog_noise;
 	AeronSampler*         fog_noise_sampler;
@@ -1008,6 +1010,7 @@ struct AeronScene3D {
 	int                   fog_volume_failed;
 	AeronComputePipeline* fog_light_pipe;
 	AeronComputePipeline* fog_integrate_pipe;
+	AeronComputePipeline* fog_upsample_pipe;
 	int                   fog_volume_active;
 
 	/* Sky-sun discs (AeronScene_AddSkySun); reset by Begin. Sprite suns
