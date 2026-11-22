@@ -91,7 +91,7 @@ forward).
 | `ambient` | Ambient light (default 0.08). |
 | `point_lights` | Up to 256 `{ position, intensity, half_axis, direction, cone }`: intensity is the linear RGB illuminance 1 m away; `half_axis` makes a tube, `direction` makes it one-sided. `cone: [inner, outer]` (half angles in degrees, 0 ≤ inner < outer ≤ 90, with a direction and no `half_axis`) makes it a spot light, full within the inner angle and dark past the outer one. |
 | `model_light_intensity` | Brightness of the lights built into the models (default 1/683, 0 turns them off). |
-| `environment` | `{ folder, manifest, name, sky, fog_quality }`: the environment manifest and the environment to use. `sky: true` draws its sky. Its fog, if it has one, is always on. `fog_quality` is 0 (the formula), 1 or 2 (the volume; the default), as `fog.quality` in the game. |
+| `environment` | `{ folder, manifest, name, sky, fog_quality }`: the environment manifest and the environment to use. `sky: true` draws its sky. Its fog, if it has one, is always on. `fog_quality` is 0 (the formula), 1 or 2 (the volume; the default), as the game's Fog Quality video option (Off, Low, High). |
 | `cockpit_follows_camera` | `true` turns the cockpit with the camera; `false` (default) keeps it in place. |
 | `cluster_debug` | `true` shows the number of lights per cluster instead of the lit scene. |
 | `key_probe_shadow`, `key_shadow_all_sides`, `probe_occlusion`, `planar_reflection` | Hangar lighting options, as in the game's Hangar Lighting tool. |
