@@ -494,6 +494,7 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	light.clouds_params[3] = 1.0f;
 	/* The fog scatters the light equally in all directions. */
 	light.lights_params[0] = f->lights > 0.0f ? f->lights / (4.0f * FOG_PI) : 0.0f;
+	light.lights_params[1] = f->lights_start > 0.0f ? 1.0f / f->lights_start : 1e30f;
 	if (clouds) {
 		const double tile = (double)f->clouds_size * FOG_NOISE_FEATURES;
 		for (int axis = 0; axis < 3; ++axis) {

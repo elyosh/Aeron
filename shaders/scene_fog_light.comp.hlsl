@@ -49,7 +49,8 @@ cbuffer FogVolumeLight : register(b0, space2)
     /* The previous frame's fog. Only its volume fields are set. */
     SceneFog history;
     /* x: the strength of the point lights in the fog, divided by 4 pi for
-     * the phase function (0: off). */
+     * the phase function (0: off); y: 1 / the distance from the camera
+     * over which they fade in (huge: no fade). */
     float4 lights_params;
 };
 
@@ -106,10 +107,14 @@ float atan_difference(float x0, float x1)
  * surfaces. The integral is atan(s / h) / h - (h^2 s + s^3 / 3) / range^4,
  * over the part of the segment inside the light's range. h is widened by
  * the light's radius and the cell's half width, so the result stays finite
- * when a column passes through a small light. A tube is treated as a sphere
- * at the tube's point nearest the column's line. The cone of a spot light
- * and the side of a one-sided light are evaluated once per cell, at the
- * cell's point nearest the light. */
+ * when a column passes through a small light. The cone of a spot light and
+ * the side of a one-sided light are evaluated once per cell, at the cell's
+ * point nearest the light.
+ *
+ * A tube is treated as a sphere at the tube's point nearest the middle of
+ * the cells, which moves smoothly between columns. The point nearest the
+ * column's line would jump between the tube's ends where columns are nearly
+ * parallel to the tube, as for a bolt flying past the camera. */
 void fog_point_light(uint index, uint kind, float3 u, float bounds[FOG_CELLS + 1], float spread,
                      inout float3 lit[FOG_CELLS])
 {
@@ -119,12 +124,9 @@ void fog_point_light(uint index, uint kind, float3 u, float bounds[FOG_CELLS + 1
     if (kind != FOG_LIGHT_SPHERE)
         direction = g_point_lights[index].direction;
     if (kind == FOG_LIGHT_TUBE) {
-        /* The point of the tube nearest the line. */
         float3 axis   = g_point_lights[index].half_axis.xyz;
-        float  along  = dot(u, axis);
-        float  square = dot(axis, axis);
-        float  across = max(square - along * along, 1.0e-4f * square);
-        v += axis * clamp((along * dot(u, v) - dot(axis, v)) / across, -1.0f, 1.0f);
+        float3 middle = u * (0.5f * (bounds[0] + bounds[FOG_CELLS]));
+        v += axis * clamp(dot(middle - v, axis) * (direction.w * direction.w), -1.0f, 1.0f);
     }
     float t0     = dot(v, u);
     float b2     = max(dot(v, v) - t0 * t0, 0.0f);
@@ -247,7 +249,10 @@ void main(uint3 id : SV_DispatchThreadID)
     float stretch = length(ray);
     [unroll] for (int i = 0; i < FOG_CELLS; i++) {
         uint3  cell  = uint3(id.xy, first + i);
-        float4 value = float4(color + lit[i] * (lights_params.x / ((z[i + 1] - z[i]) * stretch)), 0.0f);
+        /* The point lights fade in near the camera, along a smoothstep. */
+        float  fade  = saturate(0.5f * (z[i] + z[i + 1]) * stretch * lights_params.y);
+        float  scale = lights_params.x * fade * fade * (3.0f - 2.0f * fade) / ((z[i + 1] - z[i]) * stretch);
+        float4 value = float4(color + lit[i] * scale, 0.0f);
         [branch] if (clouds_noise.w > 0.0f) {
             float depth = scene_fog_boundary_depth(fog, (float)cell.z + clouds_params.z);
             value.a     = cloud_amount(fog.volume_origin.xyz + ray * depth, depth * stretch);

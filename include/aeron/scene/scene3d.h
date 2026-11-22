@@ -556,6 +556,10 @@ typedef struct AeronSceneFogDesc {
 	/* Scales how much the point lights light the fog: 1 is physically
 	 * correct, 0 turns it off. Volume only. */
 	float lights;
+	/* The distance from the camera, in world units, over which the point
+	 * lights fade in: they don't light the fog at the camera, and light it
+	 * fully from this distance on. 0 turns the fade off. Volume only. */
+	float lights_start;
 	/* The scene's origin in the world, in world units, and the time in
 	 * seconds. The clouds stay fixed in the world and move by `drift` over
 	 * time. */

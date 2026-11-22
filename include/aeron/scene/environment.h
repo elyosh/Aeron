@@ -113,6 +113,10 @@ typedef struct AeronEnvironmentLightDefinition {
 #define AERON_ENV_FOG_DEFAULT_OPACITY 0.9f
 #define AERON_ENV_FOG_DEFAULT_CLOUD_RANGE 5000.0f
 #define AERON_ENV_FOG_DEFAULT_COVERAGE 0.2f
+/* Not a key: the distance from the camera over which the point lights
+ * start lighting the fog (AeronSceneFogDesc.lights_start). Without it, a
+ * bolt fired next to the cockpit lights the fog across the whole screen. */
+#define AERON_ENV_FOG_LIGHTS_START_M 30.0f
 #define AERON_ENV_FOG_DEFAULT_DETAIL 0.3f
 
 /* Clouds: denser patches added on top of the fog. They don't change the
