@@ -32,10 +32,13 @@
 /* The volume's range divided by the depth of its first slice boundary. Each
  * later boundary is deeper by the same factor: about 13% with 64 slices. */
 #define FOG_VOLUME_DEPTH_RATIO 2048.0f
-/* The weight of this frame's cells when they are blended with the previous
- * frame's. The blend averages about 8 frames, the number of frames the
- * depth samples take to cover a cell (fog_jitter). */
-#define FOG_HISTORY_WEIGHT 0.125f
+/* The weight of this frame's clouds when they are blended with the previous
+ * frame's. The depth samples cycle through each cell over 8 frames
+ * (fog_jitter), and a running average of that cycle keeps swinging with it.
+ * At 1/8, still clouds flickered by up to 24 levels of 255; at 1/32, by up
+ * to 11. The clouds are fixed in the world, so a low weight leaves no trail,
+ * but new clouds take about 30 frames to settle. */
+#define FOG_HISTORY_WEIGHT (1.0f / 32.0f)
 /* The volume reaches at most this many visibility distances: farther, a
  * surface keeps less than 20^-3 of its light, and a light's glow in the fog
  * is as hidden. */
