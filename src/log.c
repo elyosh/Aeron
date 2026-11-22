@@ -1,5 +1,12 @@
 #include "internal.h"
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 #include <stdarg.h>
 #include <stdio.h>
 
@@ -9,7 +16,11 @@
 #define AERON_LOG_SDL_WARNING_LIMIT 128
 
 static struct {
-	SDL_IOStream*         stream;
+	SDL_IOStream* stream;
+#ifdef _WIN32
+	/* The stream's file. Lines are written to it directly (Aeron_LogWrite). */
+	HANDLE handle;
+#endif
 	SDL_LogOutputFunction forward;
 	void*                 forward_userdata;
 	/* Performance counter, unlike SDL ticks, keeps running across SDL_Quit. */
@@ -101,12 +112,29 @@ static int Aeron_LogToThreadSink(int category, SDL_LogPriority priority, const c
 	return 1;
 }
 
+/* On Windows, SDL keeps small writes in a 1 KB buffer that reaches the file
+ * only when it fills or the stream is closed, and the log is never closed:
+ * the last lines of a session were lost, and a crash report followed a log
+ * cut in the middle of a line. WriteFile puts the data in the system's file
+ * cache, which keeps it when the process ends, even in a crash. Elsewhere the
+ * stream's file is unbuffered (Aeron_LogFileInit). */
+static void Aeron_LogWrite(const char* data, size_t size) {
+#ifdef _WIN32
+	DWORD written;
+
+	WriteFile(s_log_file.handle, data, (DWORD)size, &written, NULL);
+#else
+	SDL_WriteIO(s_log_file.stream, data, size);
+#endif
+}
+
 /* Runs under SDL's log output lock, so writes from different threads do not interleave. */
 static void SDLCALL Aeron_LogFileOutput(void* userdata, int category, SDL_LogPriority priority,
 										const char* message) {
-	char   prefix[64];
-	Uint64 elapsed_ms;
-	int    length;
+	char        line[2048];
+	const char* name = "";
+	Uint64      elapsed_ms;
+	int         length;
 
 	(void)userdata;
 	if (Aeron_LogToThreadSink(category, priority, message)) {
@@ -125,22 +153,34 @@ static void SDLCALL Aeron_LogFileOutput(void* userdata, int category, SDL_LogPri
 	}
 	elapsed_ms =
 		(SDL_GetPerformanceCounter() - s_log_file.start_counter) * 1000 / SDL_GetPerformanceFrequency();
-	length = SDL_snprintf(prefix, sizeof prefix, "[%6llu.%03u] %08llx %-8s ",
+	if (category > SDL_LOG_CATEGORY_APPLICATION && category < (int)SDL_arraysize(k_log_sdl_category_names)) {
+		name = k_log_sdl_category_names[category];
+	}
+	/* The whole line in one write, so the crash handler's lines, written to
+	 * the file directly, never land in the middle of it. */
+	length = SDL_snprintf(line, sizeof line, "[%6llu.%03u] %08llx %-8s %s%s",
 						  (unsigned long long)(elapsed_ms / 1000), (unsigned)(elapsed_ms % 1000),
 						  (unsigned long long)SDL_GetCurrentThreadID(),
 						  priority > SDL_LOG_PRIORITY_INVALID && priority < SDL_LOG_PRIORITY_COUNT
 							  ? k_log_priority_names[priority]
-							  : "?");
-	if (length > 0) {
-		SDL_WriteIO(s_log_file.stream, prefix, (size_t)SDL_min(length, (int)sizeof prefix - 1));
+							  : "?",
+						  name, name[0] ? ": " : "");
+	if (length < 0 || length >= (int)sizeof line) {
+		return;
 	}
-	if (category > SDL_LOG_CATEGORY_APPLICATION && category < (int)SDL_arraysize(k_log_sdl_category_names)) {
-		SDL_WriteIO(s_log_file.stream, k_log_sdl_category_names[category],
-					SDL_strlen(k_log_sdl_category_names[category]));
-		SDL_WriteIO(s_log_file.stream, ": ", 2);
+	const size_t prefix = (size_t)length;
+	const size_t text   = message ? SDL_strlen(message) : 0;
+	if (prefix + text + 1 <= sizeof line) {
+		if (text) {
+			SDL_memcpy(line + prefix, message, text);
+		}
+		line[prefix + text] = '\n';
+		Aeron_LogWrite(line, prefix + text + 1);
+	} else {
+		Aeron_LogWrite(line, prefix);
+		Aeron_LogWrite(message, text);
+		Aeron_LogWrite("\n", 1);
 	}
-	SDL_WriteIO(s_log_file.stream, message ? message : "", message ? SDL_strlen(message) : 0);
-	SDL_WriteIO(s_log_file.stream, "\n", 1);
 }
 
 void Aeron_LogInstallOutput(void) {
@@ -228,13 +268,24 @@ void Aeron_LogFileInit(const char* directory, const char* app_name) {
 		Aeron_LogWarn("aeron.log", "cannot open log file %s: %s", path, SDL_GetError());
 		return;
 	}
-	/* Unbuffered, so a crash keeps every line. SDL streams have no write buffer
-	 * on Windows. SDL_FlushIO is not used because it waits for the drive. */
+	/* Unbuffered, so a crash keeps every line (Aeron_LogWrite). SDL_FlushIO
+	 * is not used because it waits for the drive. */
+#ifdef _WIN32
+	s_log_file.handle = (HANDLE)SDL_GetPointerProperty(SDL_GetIOProperties(s_log_file.stream),
+													   SDL_PROP_IOSTREAM_WINDOWS_HANDLE_POINTER, NULL);
+	if (!s_log_file.handle) {
+		Aeron_LogWarn("aeron.log", "cannot get the log file's handle");
+		SDL_CloseIO(s_log_file.stream);
+		s_log_file.stream = NULL;
+		return;
+	}
+#else
 	FILE* file = (FILE*)SDL_GetPointerProperty(SDL_GetIOProperties(s_log_file.stream),
 											   SDL_PROP_IOSTREAM_STDIO_FILE_POINTER, NULL);
 	if (file) {
 		setvbuf(file, NULL, _IONBF, 0);
 	}
+#endif
 	SDL_strlcpy(s_log_file.directory, directory, sizeof s_log_file.directory);
 	s_log_file.start_counter = SDL_GetPerformanceCounter();
 	Aeron_LogInfo("aeron.log", "session started %04d-%02d-%02d %02d:%02d:%02d, logging to %s", date.year,
@@ -244,8 +295,7 @@ void Aeron_LogFileInit(const char* directory, const char* app_name) {
 void* Aeron_LogFileNativeHandle(void) {
 #ifdef _WIN32
 	if (s_log_file.stream) {
-		return SDL_GetPointerProperty(SDL_GetIOProperties(s_log_file.stream),
-									  SDL_PROP_IOSTREAM_WINDOWS_HANDLE_POINTER, NULL);
+		return s_log_file.handle;
 	}
 #endif
 	return NULL;
