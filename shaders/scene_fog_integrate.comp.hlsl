@@ -21,6 +21,8 @@ cbuffer FogVolumeIntegrate : register(b0, space2)
 };
 
 Texture3D<float4>   g_lit    : register(t0, space0);
+/* The spot lights' radiance, averaged over frames (scene_fog_spot.comp). */
+Texture3D<float4>   g_spot   : register(t1, space0);
 RWTexture3D<float4> g_volume : register(u0, space1);
 
 /* The average density between distances a and b along a ray, as a
@@ -58,6 +60,7 @@ void main(uint3 id : SV_DispatchThreadID)
     for (uint k = 0; k < size.z; k++) {
         float  far     = scene_fog_boundary_depth(fog, (float)k + 1.0f) * stretch;
         float4 cell    = g_lit.Load(int4(id.xy, k, 0));
+        cell.rgb      += g_spot.Load(int4(id.xy, k, 0)).rgb;
         float  density = fog.params.x * range_share(near, far, integrate_params.y) + integrate_params.z * cell.a;
         float  tau     = density * (far - near) * start_share(near, far, integrate_params.x);
         float  kept    = exp(-tau);

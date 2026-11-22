@@ -11,7 +11,9 @@
  * illuminance averaged over the cell's length along the column, which has
  * a closed form. This way, a light moving in depth lights the fog smoothly,
  * and a light inside a long cell doesn't flicker. The fog scatters the
- * light equally in every direction.
+ * light equally in every direction. The spot lights go to their own volume,
+ * along a line that moves across the column from frame to frame, and
+ * scene_fog_spot.comp averages them over frames (fog_point_lights).
  *
  * Each thread does FOG_CELLS cells of a column, one after the other in
  * depth, so the work that depends only on the column is done once for all
@@ -52,6 +54,9 @@ cbuffer FogVolumeLight : register(b0, space2)
      * the phase function (0: off); y: 1 / the distance from the camera
      * over which they fade in (huge: no fade). */
     float4 lights_params;
+    /* xy: where this frame's line for the spot lights is in its column,
+     * across and down, from -0.5 to 0.5 of a column. */
+    float4 spot_jitter;
 };
 
 TextureCube<float4> g_specular         : register(t0, space0);
@@ -64,6 +69,9 @@ StructuredBuffer<PbrPointLight> g_point_lights : register(t3, space0);
 /* The clusters' depth bins and tile masks (scene_clustered_lights.hlsli). */
 StructuredBuffer<uint> g_cluster_data : register(t4, space0);
 RWTexture3D<float4> g_lit              : register(u0, space1);
+/* The spot lights' radiance in each cell, along this frame's jittered line
+ * (scene_fog_spot.comp averages it over frames). */
+RWTexture3D<float4> g_spot             : register(u1, space1);
 
 #define FOG_LIGHT_SPHERE 0u
 #define FOG_LIGHT_SPOT 1u
@@ -271,12 +279,26 @@ void fog_light_range(uint range, uint mask_base, uint kind, float3 u, float boun
  * z[FOG_CELLS]. `ray` is the column's ray at a view depth of 1. A column is
  * narrower than a cluster tile, so it is inside one tile. The cells take
  * the lights of all the depth bins they span. */
-void fog_point_lights(float2 uv, float3 ray, float z[FOG_CELLS + 1], inout float3 lit[FOG_CELLS])
+/* The cluster tile's mask base at view point `uv`. */
+uint fog_tile_mask_base(float2 uv)
 {
-    uint2 tile = (uint2)(uv * float2(fs_cluster_viewport_width, fs_cluster_viewport_height)) /
+    uint2 tile = (uint2)(saturate(uv) * float2(fs_cluster_viewport_width, fs_cluster_viewport_height)) /
                  fs_cluster_tile_size;
-    tile           = min(tile, uint2(fs_cluster_grid_x, fs_cluster_grid_y) - 1u);
-    uint  mask_base = clustered_light_mask_base(tile.y * fs_cluster_grid_x + tile.x);
+    tile = min(tile, uint2(fs_cluster_grid_x, fs_cluster_grid_y) - 1u);
+    return clustered_light_mask_base(tile.y * fs_cluster_grid_x + tile.x);
+}
+
+/* The spot lights go to `lit_spot`, along a line that moves across the
+ * column from frame to frame (spot_jitter), with the mask of the tile that
+ * line is in. Next to a spot light, its light changes much faster across
+ * the view than a column, so the column's centre line alone made the
+ * cone's base snap from column to column; scene_fog_spot.comp averages the
+ * lines over frames. The other lights stay exact on every frame, so moving
+ * lights leave no trail. */
+void fog_point_lights(float2 uv, float3 ray, float z[FOG_CELLS + 1], inout float3 lit[FOG_CELLS],
+                      inout float3 lit_spot[FOG_CELLS])
+{
+    uint  mask_base = fog_tile_mask_base(uv);
     uint  bin1      = clustered_light_depth_slice(z[FOG_CELLS]);
     uint3 first     = uint3(AERON_CLUSTER_EMPTY_RANGE, AERON_CLUSTER_EMPTY_RANGE, AERON_CLUSTER_EMPTY_RANGE);
     uint3 last      = 0u.xxx;
@@ -294,8 +316,17 @@ void fog_point_lights(float2 uv, float3 ray, float z[FOG_CELLS + 1], inout float
         bounds[i] = z[i] * stretch;
     float spread = 1.0f / (fog.volume_right.w * fog.volume_size.x);
     fog_light_range(ranges.x, mask_base, FOG_LIGHT_SPHERE, u, bounds, spread, lit);
-    fog_light_range(ranges.y, mask_base, FOG_LIGHT_SPOT, u, bounds, spread, lit);
     fog_light_range(ranges.z, mask_base, FOG_LIGHT_TUBE, u, bounds, spread, lit);
+    [branch] if ((ranges.y & 0xffffu) <= (ranges.y >> 16u)) {
+        float2 spot_uv      = uv + spot_jitter.xy / fog.volume_size.xy;
+        float3 spot_ray     = scene_fog_volume_ray(fog, spot_uv);
+        float  spot_stretch = length(spot_ray);
+        float  spot_bounds[FOG_CELLS + 1];
+        [unroll] for (int i = 0; i <= FOG_CELLS; i++)
+            spot_bounds[i] = z[i] * spot_stretch;
+        fog_light_range(ranges.y, fog_tile_mask_base(spot_uv), FOG_LIGHT_SPOT, spot_ray / spot_stretch, spot_bounds,
+                        spread, lit_spot);
+    }
 }
 
 /* A SIMD group of 32 threads covers 4 x 4 columns and 2 runs of cells in
@@ -319,12 +350,15 @@ void main(uint3 id : SV_DispatchThreadID)
     float3 color = scene_fog_color(fog, direction, sky);
     float  z[FOG_CELLS + 1];
     float3 lit[FOG_CELLS];
+    float3 lit_spot[FOG_CELLS];
     [unroll] for (int i = 0; i <= FOG_CELLS; i++)
         z[i] = scene_fog_boundary_depth(fog, (float)(first + i));
-    [unroll] for (int i = 0; i < FOG_CELLS; i++)
-        lit[i] = 0.0f.xxx;
+    [unroll] for (int i = 0; i < FOG_CELLS; i++) {
+        lit[i]      = 0.0f.xxx;
+        lit_spot[i] = 0.0f.xxx;
+    }
     [branch] if (lights_params.x > 0.0f && fs_cluster_point_count > 0u)
-        fog_point_lights(uv, ray, z, lit);
+        fog_point_lights(uv, ray, z, lit, lit_spot);
     float stretch = length(ray);
     [unroll] for (int i = 0; i < FOG_CELLS; i++) {
         uint3  cell  = uint3(id.xy, first + i);
@@ -349,6 +383,7 @@ void main(uint3 id : SV_DispatchThreadID)
                 value.a = lerp(previous.a, value.a, clouds_params.w);
             }
         }
-        g_lit[cell] = value;
+        g_lit[cell]  = value;
+        g_spot[cell] = float4(lit_spot[i] * scale, 0.0f);
     }
 }

@@ -36,6 +36,13 @@
  * frame's. The blend averages about 8 frames, the number of frames the
  * depth samples take to cover a cell (fog_jitter). */
 #define FOG_HISTORY_WEIGHT 0.125f
+/* The weight of this frame's spot lights in their average over frames
+ * (scene_fog_spot.comp). Each frame's line differs a lot from the next near
+ * a cone's base, so a larger weight made the fog flicker on a still view. A
+ * change reaches half its new value in about 13 frames. */
+#define FOG_SPOT_WEIGHT 0.05f
+/* The jittered lines of the spot lights repeat every this many frames. */
+#define FOG_SPOT_JITTER_FRAMES 16u
 /* The finer volume that the draws read has this many columns for each
  * column of the integrated one, across and down (scene_fog_upsample.comp,
  * scene_fog.hlsli SCENE_FOG_FINE). */
@@ -345,14 +352,18 @@ static AeronTexture* fog_volume_texture(const uint32_t dims[3], uint32_t usage, 
 static void fog_history_release(AeronSceneFogHistory* h) {
 	Aeron_DestroyTexture(h->lit[0]);
 	Aeron_DestroyTexture(h->lit[1]);
+	Aeron_DestroyTexture(h->spot[0]);
+	Aeron_DestroyTexture(h->spot[1]);
 	memset(h, 0, sizeof *h);
 }
 
 static void fog_volume_release_textures(AeronScene3D* s) {
 	Aeron_DestroyTexture(s->fog_volume);
 	Aeron_DestroyTexture(s->fog_volume_fine);
+	Aeron_DestroyTexture(s->fog_spot);
 	s->fog_volume      = NULL;
 	s->fog_volume_fine = NULL;
+	s->fog_spot        = NULL;
 	memset(s->fog_volume_dims, 0, sizeof s->fog_volume_dims);
 	for (int view = 0; view < AERON_MAX_VIEWS; ++view) {
 		fog_history_release(&s->fog_history[view]);
@@ -378,7 +389,7 @@ static int fog_volume_ensure(AeronScene3D* s) {
 			.name                            = "scene_fog_light.comp",
 			.sampler_count                   = 3,
 			.readonly_storage_buffer_count   = 2,
-			.readwrite_storage_texture_count = 1,
+			.readwrite_storage_texture_count = 2,
 			.uniform_buffer_count            = 2,
 			.thread_count_x                  = 4,
 			.thread_count_y                  = 4,
@@ -386,7 +397,7 @@ static int fog_volume_ensure(AeronScene3D* s) {
 		});
 		s->fog_integrate_pipe  = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 			.name                            = "scene_fog_integrate.comp",
-			.readonly_storage_texture_count  = 1,
+			.readonly_storage_texture_count  = 2,
 			.readwrite_storage_texture_count = 1,
 			.uniform_buffer_count            = 1,
 			.thread_count_x                  = 8,
@@ -395,6 +406,16 @@ static int fog_volume_ensure(AeronScene3D* s) {
 		});
 		s->fog_upsample_pipe   = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 			.name                            = "scene_fog_upsample.comp",
+			.readonly_storage_texture_count  = 1,
+			.readwrite_storage_texture_count = 1,
+			.uniform_buffer_count            = 1,
+			.thread_count_x                  = 8,
+			.thread_count_y                  = 8,
+			.thread_count_z                  = 1,
+		});
+		s->fog_spot_pipe       = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
+			.name                            = "scene_fog_spot.comp",
+			.sampler_count                   = 1,
 			.readonly_storage_texture_count  = 1,
 			.readwrite_storage_texture_count = 1,
 			.uniform_buffer_count            = 1,
@@ -420,7 +441,7 @@ static int fog_volume_ensure(AeronScene3D* s) {
 			.address_w  = AERON_ADDRESS_CLAMP_TO_EDGE,
 		});
 	}
-	if (!s->fog_light_pipe || !s->fog_integrate_pipe || !s->fog_upsample_pipe) {
+	if (!s->fog_light_pipe || !s->fog_integrate_pipe || !s->fog_upsample_pipe || !s->fog_spot_pipe) {
 		return fog_volume_fail(s, "its compute shaders didn't load");
 	}
 	if (!s->fog_noise || !s->fog_noise_sampler || !s->fog_history_sampler) {
@@ -431,6 +452,7 @@ static int fog_volume_ensure(AeronScene3D* s) {
 	if (!s->fog_volume || memcmp(dims, s->fog_volume_dims, sizeof dims) != 0) {
 		Aeron_DestroyTexture(s->fog_volume);
 		Aeron_DestroyTexture(s->fog_volume_fine);
+		Aeron_DestroyTexture(s->fog_spot);
 		const uint32_t fine[3] = { dims[0] * FOG_FINE, dims[1] * FOG_FINE, dims[2] };
 		s->fog_volume          = fog_volume_texture(
 			dims, AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
@@ -440,7 +462,10 @@ static int fog_volume_ensure(AeronScene3D* s) {
 													AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ |
 													AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ,
 												"scene.fog_volume_fine");
-		if (!s->fog_volume || !s->fog_volume_fine) {
+		s->fog_spot        = fog_volume_texture(
+			dims, AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
+			"scene.fog_volume_spot");
+		if (!s->fog_volume || !s->fog_volume_fine || !s->fog_spot) {
 			return fog_volume_fail(s, "its textures can't be made");
 		}
 		memcpy(s->fog_volume_dims, dims, sizeof dims);
@@ -452,7 +477,9 @@ static int fog_volume_ensure(AeronScene3D* s) {
 							   AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE;
 		h->lit[0]            = fog_volume_texture(dims, usage, "scene.fog_volume_lit");
 		h->lit[1]            = fog_volume_texture(dims, usage, "scene.fog_volume_lit");
-		if (!h->lit[0] || !h->lit[1]) {
+		h->spot[0]           = fog_volume_texture(dims, usage, "scene.fog_volume_spot_average");
+		h->spot[1]           = fog_volume_texture(dims, usage, "scene.fog_volume_spot_average");
+		if (!h->lit[0] || !h->lit[1] || !h->spot[0] || !h->spot[1]) {
 			return fog_volume_fail(s, "its textures can't be made");
 		}
 		memcpy(h->dims, dims, sizeof dims);
@@ -485,7 +512,19 @@ typedef struct FogLightUniforms {
 	float            history_shift[4];
 	AeronSceneFogGPU history;
 	float            lights_params[4];
+	float            spot_jitter[4];
 } FogLightUniforms;
+
+/* The radical inverse of `index` in `base`: the Halton sequence, from 0 to
+ * 1. */
+static float fog_halton(uint32_t index, uint32_t base) {
+	float value = 0.0f;
+	float scale = 1.0f / (float)base;
+	for (; index; index /= base, scale /= (float)base) {
+		value += (float)(index % base) * scale;
+	}
+	return value;
+}
 
 void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	if (!s->fog_volume_active) {
@@ -517,6 +556,10 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	/* The fog scatters the light equally in all directions. */
 	light.lights_params[0] = f->lights > 0.0f ? f->lights / (4.0f * FOG_PI) : 0.0f;
 	light.lights_params[1] = f->lights_start > 0.0f ? 1.0f / f->lights_start : 1e30f;
+	/* The spot lights' line in its column, from -0.5 to 0.5 of a column. */
+	const uint32_t spot_frame = (uint32_t)(s->ao_frame % FOG_SPOT_JITTER_FRAMES) + 1u;
+	light.spot_jitter[0]      = fog_halton(spot_frame, 2u) - 0.5f;
+	light.spot_jitter[1]      = fog_halton(spot_frame, 3u) - 0.5f;
 	if (clouds) {
 		const double tile = (double)f->clouds_size * FOG_NOISE_FEATURES;
 		for (int axis = 0; axis < 3; ++axis) {
@@ -539,11 +582,11 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		}
 	}
 
-	AeronComputeTextureBinding lit  = { h->lit[write], 0, 0, 1 };
-	AeronComputePass*          pass = Aeron_BeginComputePass(&(AeronComputePassDesc) {
+	const AeronComputeTextureBinding lit[2] = { { h->lit[write], 0, 0, 1 }, { s->fog_spot, 0, 0, 1 } };
+	AeronComputePass*                pass   = Aeron_BeginComputePass(&(AeronComputePassDesc) {
 		.command_buffer      = cmd,
-		.write_textures      = &lit,
-		.write_texture_count = 1,
+		.write_textures      = lit,
+		.write_texture_count = 2,
 		.debug_label         = "Fog volume light",
 	});
 	if (!pass) {
@@ -566,6 +609,44 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	/* Each thread does FOG_LIGHT_CELLS cells of a column. */
 	Aeron_DispatchCompute(pass, (dims[0] + 3u) / 4u, (dims[1] + 3u) / 4u,
 						  (dims[2] / FOG_LIGHT_CELLS + 3u) / 4u);
+	Aeron_EndComputePass(pass);
+
+	/* The spot lights averaged over frames: the previous frame of this
+	 * view, at the same point of the world. */
+	struct {
+		AeronSceneFogGPU fog;
+		AeronSceneFogGPU history;
+		float            history_shift[4];
+		float            params[4];
+	} spot;
+
+	memset(&spot, 0, sizeof spot);
+	spot.fog       = light.fog;
+	spot.params[0] = FOG_SPOT_WEIGHT;
+	if (h->frame && h->frame + 1u == s->ao_frame) {
+		spot.history = h->mapping;
+		for (int axis = 0; axis < 3; ++axis) {
+			spot.history_shift[axis] = (float)(f->world_origin[axis] - h->world_origin[axis]);
+		}
+		spot.history_shift[3] = 1.0f;
+	}
+	AeronComputeTextureBinding average = { h->spot[write], 0, 0, 1 };
+	pass                               = Aeron_BeginComputePass(&(AeronComputePassDesc) {
+		.command_buffer      = cmd,
+		.write_textures      = &average,
+		.write_texture_count = 1,
+		.debug_label         = "Fog volume spot lights",
+	});
+	if (!pass) {
+		s->fog_volume_active = 0;
+		return;
+	}
+	Aeron_BindComputePipeline(pass, s->fog_spot_pipe);
+	/* Read only when the previous frame can be. */
+	Aeron_BindComputeTextureSampler(pass, 0, h->spot[h->read], s->fog_history_sampler);
+	Aeron_BindComputeStorageTexture(pass, 0, s->fog_spot);
+	Aeron_BindComputeUniformData(pass, 0, &spot, sizeof spot);
+	Aeron_DispatchCompute(pass, (dims[0] + 7u) / 8u, (dims[1] + 7u) / 8u, dims[2]);
 	Aeron_EndComputePass(pass);
 
 	struct {
@@ -593,6 +674,7 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	}
 	Aeron_BindComputePipeline(pass, s->fog_integrate_pipe);
 	Aeron_BindComputeStorageTexture(pass, 0, h->lit[write]);
+	Aeron_BindComputeStorageTexture(pass, 1, h->spot[write]);
 	Aeron_BindComputeUniformData(pass, 0, &integrate, sizeof integrate);
 	Aeron_DispatchCompute(pass, (dims[0] + 7u) / 8u, (dims[1] + 7u) / 8u, 1u);
 	Aeron_EndComputePass(pass);
@@ -643,6 +725,7 @@ void AeronSceneFogVolume_Release(AeronScene3D* s) {
 	Aeron_DestroyComputePipeline(s->fog_light_pipe);
 	Aeron_DestroyComputePipeline(s->fog_integrate_pipe);
 	Aeron_DestroyComputePipeline(s->fog_upsample_pipe);
+	Aeron_DestroyComputePipeline(s->fog_spot_pipe);
 	s->fog_volume_placeholder = NULL;
 	s->fog_noise              = NULL;
 	s->fog_noise_sampler      = NULL;
@@ -650,6 +733,7 @@ void AeronSceneFogVolume_Release(AeronScene3D* s) {
 	s->fog_light_pipe         = NULL;
 	s->fog_integrate_pipe     = NULL;
 	s->fog_upsample_pipe      = NULL;
+	s->fog_spot_pipe          = NULL;
 	s->fog_volume_tried       = 0;
 	s->fog_volume_failed      = 0;
 	s->fog_volume_active      = 0;

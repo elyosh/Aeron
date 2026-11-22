@@ -385,6 +385,9 @@ typedef struct AeronSceneFogGPU {
  * in the previous frame's volume. */
 typedef struct AeronSceneFogHistory {
 	AeronTexture* lit[2];
+	/* The spot lights averaged over frames (scene_fog_spot.comp), taking
+	 * turns like `lit`. */
+	AeronTexture* spot[2];
 	uint32_t      dims[3];
 	int           read;  /* the volume that holds the previous frame */
 	uint64_t      frame; /* the frame (ao_frame) that wrote it; 0: none */
@@ -1000,6 +1003,8 @@ struct AeronScene3D {
 	 * being rendered. */
 	AeronTexture*         fog_volume;
 	AeronTexture*         fog_volume_fine;
+	/* This frame's spot lights, before they are averaged over frames. */
+	AeronTexture*         fog_spot;
 	AeronTexture*         fog_volume_placeholder;
 	AeronTexture*         fog_noise;
 	AeronSampler*         fog_noise_sampler;
@@ -1011,6 +1016,7 @@ struct AeronScene3D {
 	AeronComputePipeline* fog_light_pipe;
 	AeronComputePipeline* fog_integrate_pipe;
 	AeronComputePipeline* fog_upsample_pipe;
+	AeronComputePipeline* fog_spot_pipe;
 	int                   fog_volume_active;
 
 	/* Sky-sun discs (AeronScene_AddSkySun); reset by Begin. Sprite suns
