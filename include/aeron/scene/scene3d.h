@@ -509,10 +509,12 @@ struct AeronPreparedEnvironment;
  * Its suns are not drawn; queue them with AeronScene_AddSkySun. */
 void AeronScene_SetSkyEnvironment(AeronScene3D* scene, const struct AeronPreparedEnvironment* environment);
 
-/* Fog for this frame. Begin removes it, and so does NULL. The fog has the
- * same density everywhere: a surface at distance d keeps
- * T = exp(-d * ln(20) / visibility) of its light, and the fog's colour
- * makes up the rest.
+/* Fog for this frame. Begin removes it, and so does NULL. Between the
+ * clumps, a surface at distance d keeps T = exp(-d * ln(20) / visibility)
+ * of its light, and the fog's colour makes up the rest. `sky` (0 to 1) is how
+ * much the fog hides the sky: the fog ends where it hides that much, and the
+ * sky and everything past that are seen through all of it. At 1, the fog has
+ * no end and covers the sky.
  *
  * With `color_from_sky`, that colour is the PBR environment's specular cube
  * (AeronScene_SetPbrEnvironment), blurred, in the direction of the surface
@@ -520,32 +522,31 @@ void AeronScene_SetSkyEnvironment(AeronScene3D* scene, const struct AeronPrepare
  * the colour is `color`. `sun_glow` times `sun_color` makes it brighter
  * toward `sun_direction`.
  *
- * Meshes are fogged that way. Blended effects (billboards, mesh overlays,
- * emission-only meshes) only fade by T, since what is behind them is already
- * in fog. The sky and what is drawn on it (sun discs, the BEFORE_OPAQUE
- * hook, SKY billboards and the overlay) get `sky_opacity` of the fog's
- * colour. LENS billboards and the lens flare fade by 1 - sky_opacity. */
+ * Meshes, the sky and what is drawn on the sky (sun discs, the
+ * BEFORE_OPAQUE hook, SKY billboards and the overlay) are fogged that way.
+ * Blended effects (billboards, mesh overlays, emission-only meshes) only
+ * fade by T, since what is behind them is already in fog. LENS billboards
+ * and the lens flare fade like the sky. */
 typedef struct AeronSceneFogDesc {
 	float visibility; /* world units, above 0 */
+	float sky;        /* 0 to 1; 1: no end */
 	int   color_from_sky;
 	float sky_radiance_scale;
 	float color[3]; /* linear radiance */
 	float sun_glow;
 	float sun_direction[3]; /* toward the light, world space */
 	float sun_color[3];     /* illuminance in W/m^2 */
-	float sky_opacity;      /* 0 to 1 */
-	/* Clumps (0 size: none). Inside them the visibility is
-	 * `clouds_visibility`, and between them `visibility`. `clouds_coverage`
-	 * (0 to 1) is the share of space inside them, `clouds_size` the width of
-	 * the large ones, `clouds_detail` (0 to 1) how ragged their edges are,
-	 * and `drift` how fast they move, in world units per second. They exist
-	 * up to `clouds_range` from the camera, fading out over the last 30% of
-	 * it; past it, there is only the fog between them. Only the
-	 * volume draws them (AeronScene_SetFogQuality). Everything else, such as
-	 * the formula and the blended effects' fade, uses their average
-	 * density. */
+	/* Clumps, a layer on top of the fog that changes nothing about it (0
+	 * size: none). `clouds_size` is the width of the large ones, in world
+	 * units, and `clouds_opacity` (0 to 1) how much of what is behind them
+	 * that width of clump hides. `clouds_coverage` (0 to 1) is the share of
+	 * space inside them, `clouds_detail` (0 to 1) how ragged their edges are,
+	 * and `drift` how fast they move, in world units per second. They exist up
+	 * to `clouds_range` from the camera, fading out over its last 30%. Only
+	 * the volume draws them (AeronScene_SetFogQuality); the formula and the
+	 * blended effects' fade see the fog without them. */
 	float clouds_size;
-	float clouds_visibility;
+	float clouds_opacity;
 	float clouds_coverage;
 	float clouds_range;
 	float clouds_detail;

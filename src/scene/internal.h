@@ -989,12 +989,13 @@ struct AeronScene3D {
 	 * built the first time it is drawn. */
 	AeronSceneFogDesc      fog;
 	int                    fog_set;
-	/* The fog's average density per world unit, with its clumps. The share
-	 * of space a clump's density fills on average, for the coverage and
-	 * detail it was computed for (fog_cloud_share). */
+	/* From AeronScene_SetFog: the fog's density per world unit, what the
+	 * clumps add inside them, how much of the sky the fog covers, and where
+	 * the fog ends (0: no end). */
 	float                  fog_density;
-	float                  fog_cloud_share;
-	float                  fog_cloud_share_key[2];
+	float                  fog_cloud_extra;
+	float                  fog_sky_opacity;
+	float                  fog_range;
 	int                    fog_sky_tried;
 	AeronShader*           fog_sky_fs;
 	AeronGraphicsPipeline* fog_sky_pipe;

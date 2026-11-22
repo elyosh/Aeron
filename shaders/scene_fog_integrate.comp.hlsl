@@ -1,7 +1,9 @@
 /* The fog volume's second pass (fog.c): walks each column of cells from the
  * camera and adds them up.
  *
- * Input: the lit cells (scene_fog_light.comp). Output, per cell: rgb the
+ * Input: the lit cells (scene_fog_light.comp), which hold how much clump
+ * each cell has. The fog between the clumps has the same density everywhere,
+ * so it's added here exactly, up to where it ends. Output, per cell: rgb the
  * light the fog adds between the camera and the cell's far boundary, a the
  * optical depth up to there. A cell with radiance L and optical depth tau
  * adds L * (1 - exp(-tau)), times the transmittance in front of it. That is
@@ -12,7 +14,8 @@
 cbuffer FogVolumeIntegrate : register(b0, space2)
 {
     SceneFog fog;
-    /* x: the clear space around the camera, in world units. */
+    /* In world units: x the clear space around the camera, y where the fog
+     * ends (0: no end), z the density inside a clump on top of the fog. */
     float4 integrate_params;
 };
 
@@ -30,6 +33,15 @@ float start_share(float a, float b, float start)
     return (fb - fa) / max(b - a, 1.0e-6f);
 }
 
+/* The share of the distances a to b along a ray where the fog has not
+ * ended. */
+float range_share(float a, float b, float range)
+{
+    if (range <= 0.0f)
+        return 1.0f;
+    return saturate((range - a) / max(b - a, 1.0e-6f));
+}
+
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
@@ -42,11 +54,12 @@ void main(uint3 id : SV_DispatchThreadID)
     float  depth         = 0.0f;
     float  near          = 0.0f;
     for (uint k = 0; k < size.z; k++) {
-        float  far   = scene_fog_boundary_depth(fog, (float)k + 1.0f) * stretch;
-        float4 cell  = g_lit.Load(int4(id.xy, k, 0));
-        float  tau   = cell.a * fog.params.x * (far - near) * start_share(near, far, integrate_params.x);
-        float  kept  = exp(-tau);
-        light       += transmittance * cell.rgb * (1.0f - kept);
+        float  far     = scene_fog_boundary_depth(fog, (float)k + 1.0f) * stretch;
+        float4 cell    = g_lit.Load(int4(id.xy, k, 0));
+        float  density = fog.params.x * range_share(near, far, integrate_params.y) + integrate_params.z * cell.a;
+        float  tau     = density * (far - near) * start_share(near, far, integrate_params.x);
+        float  kept    = exp(-tau);
+        light         += transmittance * cell.rgb * (1.0f - kept);
         transmittance *= kept;
         depth         += tau;
         g_volume[uint3(id.xy, k)] = float4(light, depth);

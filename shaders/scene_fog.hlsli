@@ -8,10 +8,14 @@
  * and has none of the sky's detail, which is far behind the fog. The key
  * light adds a glow toward its direction.
  *
+ * The fog ends at its range from the camera (sun_direction.w), when it has
+ * one: everything past it is seen through all of the range.
+ *
  * With the volume (fog.c, AeronScene_SetFogQuality), the fog up to depth R
  * comes from a grid that follows the view: the light the fog adds in front
- * of a point, and how much of the point's light gets through. Past R, the
- * formula above covers the rest of the distance.
+ * of a point, and how much of the point's light gets through. R is the
+ * range, or without one the fog's visibility; past it, the formula covers
+ * the rest of the distance.
  *
  * Blended effects only fade by T (scene_fog_fade): what is behind them is
  * already in fog. */
@@ -28,7 +32,8 @@ struct SceneFog
     float4 params;
     /* rgb: the fog's own colour, w: the sun glow. */
     float4 color;
-    /* xyz: toward the key light, in world space. */
+    /* xyz: toward the key light, in world space; w: the fog's range (0: no
+     * end). */
     float4 sun_direction;
     /* rgb: the key light's illuminance. */
     float4 sun_color;
@@ -122,11 +127,15 @@ float3 scene_fog_volume_ray(SceneFog fog, float2 uv)
 }
 
 /* How much of the distance to `to_point` (from the camera, `distance` long)
- * is past the volume. All of it without a volume. */
+ * is in fog past the volume. Without a volume, all of it up to the range. */
 float scene_fog_distance_past_volume(SceneFog fog, float3 to_point, float distance)
 {
+    float range = fog.sun_direction.w;
     if (!scene_fog_volume_on(fog))
-        return distance;
+        return range > 0.0f ? min(distance, range) : distance;
+    /* With a range, the volume holds all of the fog. */
+    if (range > 0.0f)
+        return 0.0f;
     float depth = dot(to_point, fog.volume_forward.xyz);
     return depth > fog.volume_origin.w ? distance * (1.0f - fog.volume_origin.w / depth) : 0.0f;
 }
@@ -207,7 +216,8 @@ float3 scene_fog_apply_point(Texture3D<float4> volume, SceneFog fog, float3 colo
                              float3 fog_color)
 {
     /* Past the volume there are no clumps: only the fog between them.
-     * Without a volume, the fog has the average density everywhere. */
+     * Without a volume, the fog has the average density everywhere, up to
+     * the range. */
     float density = scene_fog_volume_on(fog) ? fog.volume_grid.w : fog.params.x;
     if (past > 0.0f)
         color = scene_fog_apply(color, scene_fog_transmittance(density, past), fog_color);

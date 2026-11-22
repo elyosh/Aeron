@@ -340,12 +340,8 @@ static bool parse_overlay(const AeronConfigNode* map, const char* what, AeronEnv
 
 bool AeronEnvironment_ParseFog(const AeronConfigNode* node, const char* owner, bool has_specular,
 							   AeronEnvironmentFog* out, AeronConfigError* error) {
-	static const char* const fields[] = {
-		"visibility", "color", "sun_glow", "sky_opacity", "clouds", "start"
-	};
-	static const char* const cloud_fields[] = {
-		"visibility", "coverage", "range", "size", "detail", "drift"
-	};
+	static const char* const fields[]       = { "visibility", "sky", "color", "sun_glow", "clouds", "start" };
+	static const char* const cloud_fields[] = { "opacity", "coverage", "range", "size", "detail", "drift" };
 
 	if (!out)
 		return env_error(error, node, "no output fog");
@@ -365,12 +361,13 @@ bool AeronEnvironment_ParseFog(const AeronConfigNode* node, const char* owner, b
 		return env_error(error, node, "%s: must be a map or 'none'", what);
 	out->color_from_sky = true;
 	out->start_m        = AERON_ENV_FOG_DEFAULT_START;
+	out->sky            = AERON_ENV_FOG_DEFAULT_SKY;
 	if (!check_fields(node, what, fields, sizeof fields / sizeof fields[0], error) ||
 		!read_number(node, what, "start", false, 0.0, AERON_ENV_FOG_MAX_START, &out->start_m, error) ||
 		!read_number(node, what, "visibility", true, AERON_ENV_FOG_MIN_VISIBILITY,
 					 AERON_ENV_FOG_MAX_VISIBILITY, &out->visibility_m, error) ||
-		!read_number(node, what, "sun_glow", false, 0.0, AERON_ENV_FOG_MAX_SUN_GLOW, &out->sun_glow, error) ||
-		!read_number(node, what, "sky_opacity", false, 0.0, 1.0, &out->sky_opacity, error))
+		!read_number(node, what, "sky", false, AERON_ENV_FOG_MIN_SKY, 1.0, &out->sky, error) ||
+		!read_number(node, what, "sun_glow", false, 0.0, AERON_ENV_FOG_MAX_SUN_GLOW, &out->sun_glow, error))
 		return false;
 	const AeronConfigNode* color = AeronConfigNode_MapGet(node, "color");
 	if (color && AeronConfigNode_Type(color) == AERON_CONFIG_STRING) {
@@ -391,6 +388,7 @@ bool AeronEnvironment_ParseFog(const AeronConfigNode* node, const char* owner, b
 		char cloud_what[200];
 		snprintf(cloud_what, sizeof cloud_what, "%s clouds", what);
 		AeronEnvironmentFogClouds* c = &out->clouds;
+		c->opacity                   = AERON_ENV_FOG_DEFAULT_OPACITY;
 		c->coverage                  = AERON_ENV_FOG_DEFAULT_COVERAGE;
 		c->range_m                   = AERON_ENV_FOG_DEFAULT_CLOUD_RANGE;
 		c->detail                    = AERON_ENV_FOG_DEFAULT_DETAIL;
@@ -400,8 +398,8 @@ bool AeronEnvironment_ParseFog(const AeronConfigNode* node, const char* owner, b
 						  error) ||
 			!read_number(clouds, cloud_what, "size", true, AERON_ENV_FOG_MIN_CLOUD_SIZE,
 						 AERON_ENV_FOG_MAX_CLOUD_SIZE, &c->size_m, error) ||
-			!read_number(clouds, cloud_what, "visibility", true, AERON_ENV_FOG_MIN_VISIBILITY,
-						 AERON_ENV_FOG_MAX_VISIBILITY, &c->visibility_m, error) ||
+			!read_number(clouds, cloud_what, "opacity", false, 0.0, AERON_ENV_FOG_MAX_CLOUD_OPACITY,
+						 &c->opacity, error) ||
 			!read_number(clouds, cloud_what, "coverage", false, 0.0, 1.0, &c->coverage, error) ||
 			!read_number(clouds, cloud_what, "range", false, AERON_ENV_FOG_MIN_CLOUD_RANGE,
 						 AERON_ENV_FOG_MAX_CLOUD_RANGE, &c->range_m, error) ||
@@ -652,23 +650,23 @@ size_t AeronEnvironment_FormatDefinitionYaml(const AeronEnvironmentDefinition* d
 		yaml_printf(&y, "\n");
 	}
 	if (d->fog.enabled) {
-		yaml_printf(&y, "    fog:\n      visibility: %.9g\n      color: ", (double)d->fog.visibility_m);
+		yaml_printf(&y, "    fog:\n      visibility: %.9g\n", (double)d->fog.visibility_m);
+		yaml_printf(&y, "      sky: %.9g\n", (double)d->fog.sky);
+		yaml_printf(&y, "      color: ");
 		if (d->fog.color_from_sky)
 			yaml_printf(&y, "sky");
 		else
 			yaml_vec3(&y, d->fog.color_linear);
-		yaml_printf(&y, "\n      sun_glow: %.9g\n      sky_opacity: %.9g\n", (double)d->fog.sun_glow,
-					(double)d->fog.sky_opacity);
+		yaml_printf(&y, "\n      sun_glow: %.9g\n", (double)d->fog.sun_glow);
 		if (d->fog.start_m != AERON_ENV_FOG_DEFAULT_START)
 			yaml_printf(&y, "      start: %.9g\n", (double)d->fog.start_m);
 		const AeronEnvironmentFogClouds* clouds = &d->fog.clouds;
 		if (clouds->enabled) {
-			yaml_printf(
-				&y,
-				"      clouds:\n        visibility: %.9g\n        coverage: %.9g\n        range: %.9g\n"
-				"        size: %.9g\n        detail: %.9g\n",
-				(double)clouds->visibility_m, (double)clouds->coverage, (double)clouds->range_m,
-				(double)clouds->size_m, (double)clouds->detail);
+			yaml_printf(&y,
+						"      clouds:\n        size: %.9g\n        opacity: %.9g\n        coverage: %.9g\n"
+						"        range: %.9g\n        detail: %.9g\n",
+						(double)clouds->size_m, (double)clouds->opacity, (double)clouds->coverage,
+						(double)clouds->range_m, (double)clouds->detail);
 			if (clouds->drift_mps[0] != 0.0f || clouds->drift_mps[1] != 0.0f ||
 				clouds->drift_mps[2] != 0.0f) {
 				yaml_printf(&y, "        drift: ");

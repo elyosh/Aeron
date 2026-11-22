@@ -792,17 +792,17 @@ static void set_fog(AeronScene3D* scene, const CaptureConfig* config,
 		return;
 	const AeronEnvironmentFog* fog  = &environment->settings.fog;
 	AeronSceneFogDesc          desc = {
-				 .visibility         = fog->visibility_m * AERON_OPT_UNITS_PER_METER,
-				 .color_from_sky     = fog->color_from_sky,
-				 .sky_radiance_scale = environment->settings.intensity,
-				 .sun_glow           = fog->sun_glow,
-				 .sky_opacity        = fog->sky_opacity,
-	 };
+		.visibility         = fog->visibility_m * AERON_OPT_UNITS_PER_METER,
+		.color_from_sky     = fog->color_from_sky,
+		.sky_radiance_scale = environment->settings.intensity,
+		.sun_glow           = fog->sun_glow,
+		.sky                = fog->sky,
+	};
 	memcpy(desc.color, fog->color_linear, sizeof desc.color);
 	desc.start = fog->start_m * AERON_OPT_UNITS_PER_METER;
 	if (fog->clouds.enabled) {
 		desc.clouds_size       = fog->clouds.size_m * AERON_OPT_UNITS_PER_METER;
-		desc.clouds_visibility = fog->clouds.visibility_m * AERON_OPT_UNITS_PER_METER;
+		desc.clouds_opacity    = fog->clouds.opacity;
 		desc.clouds_coverage   = fog->clouds.coverage;
 		desc.clouds_range      = fog->clouds.range_m * AERON_OPT_UNITS_PER_METER;
 		desc.clouds_detail     = fog->clouds.detail;

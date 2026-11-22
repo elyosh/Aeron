@@ -126,12 +126,14 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 			fog->visibility_m   = 10000.0f;
 			fog->color_from_sky = has_specular;
 			fog->start_m        = AERON_ENV_FOG_DEFAULT_START;
+			fog->sky            = AERON_ENV_FOG_DEFAULT_SKY;
 		}
 		changed = true;
 	}
 	ImGui::BeginDisabled(!fog->enabled);
 	changed |= ImGui::SliderFloat("Visibility", &fog->visibility_m, AERON_ENV_FOG_MIN_VISIBILITY,
 								  AERON_ENV_FOG_MAX_VISIBILITY, "%.0f m", ImGuiSliderFlags_Logarithmic);
+	changed |= ImGui::SliderFloat("Sky", &fog->sky, AERON_ENV_FOG_MIN_SKY, 1.0f, "%.2f");
 	ImGui::BeginDisabled(!has_specular);
 	bool from_sky = fog->color_from_sky && has_specular;
 	if (ImGui::Checkbox("Colour from the sky", &from_sky)) {
@@ -151,13 +153,12 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 	ImGui::EndDisabled();
 	changed |= ImGui::SliderFloat("Sun glow", &fog->sun_glow, 0.0f, AERON_ENV_FOG_MAX_SUN_GLOW, "%.3f",
 								  ImGuiSliderFlags_Logarithmic);
-	changed |= ImGui::SliderFloat("Sky opacity", &fog->sky_opacity, 0.0f, 1.0f, "%.2f");
 	changed |= ImGui::SliderFloat("Start", &fog->start_m, 0.0f, AERON_ENV_FOG_MAX_START, "%.1f m",
 								  ImGuiSliderFlags_Logarithmic);
 	AeronEnvironmentFogClouds* clouds = &fog->clouds;
 	if (ImGui::Checkbox("Clouds", &clouds->enabled)) {
 		if (clouds->enabled && !(clouds->size_m >= AERON_ENV_FOG_MIN_CLOUD_SIZE)) {
-			clouds->visibility_m = 300.0f;
+			clouds->opacity      = AERON_ENV_FOG_DEFAULT_OPACITY;
 			clouds->coverage     = AERON_ENV_FOG_DEFAULT_COVERAGE;
 			clouds->range_m      = AERON_ENV_FOG_DEFAULT_CLOUD_RANGE;
 			clouds->size_m       = 400.0f;
@@ -166,13 +167,13 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 		changed = true;
 	}
 	ImGui::BeginDisabled(!clouds->enabled);
-	changed |= ImGui::SliderFloat("Cloud visibility", &clouds->visibility_m, AERON_ENV_FOG_MIN_VISIBILITY,
-								  AERON_ENV_FOG_MAX_VISIBILITY, "%.0f m", ImGuiSliderFlags_Logarithmic);
+	changed |= ImGui::SliderFloat("Cloud size", &clouds->size_m, AERON_ENV_FOG_MIN_CLOUD_SIZE,
+								  AERON_ENV_FOG_MAX_CLOUD_SIZE, "%.0f m", ImGuiSliderFlags_Logarithmic);
+	changed |=
+		ImGui::SliderFloat("Cloud opacity", &clouds->opacity, 0.0f, AERON_ENV_FOG_MAX_CLOUD_OPACITY, "%.3f");
 	changed |= ImGui::SliderFloat("Coverage", &clouds->coverage, 0.0f, 1.0f, "%.2f");
 	changed |= ImGui::SliderFloat("Cloud range", &clouds->range_m, AERON_ENV_FOG_MIN_CLOUD_RANGE,
 								  AERON_ENV_FOG_MAX_CLOUD_RANGE, "%.0f m", ImGuiSliderFlags_Logarithmic);
-	changed |= ImGui::SliderFloat("Cloud size", &clouds->size_m, AERON_ENV_FOG_MIN_CLOUD_SIZE,
-								  AERON_ENV_FOG_MAX_CLOUD_SIZE, "%.0f m", ImGuiSliderFlags_Logarithmic);
 	changed |= ImGui::SliderFloat("Detail", &clouds->detail, 0.0f, 1.0f, "%.2f");
 	if (ImGui::DragFloat3("Drift", clouds->drift_mps, 0.1f, -AERON_ENV_FOG_MAX_DRIFT, AERON_ENV_FOG_MAX_DRIFT,
 						  "%.1f m/s")) {

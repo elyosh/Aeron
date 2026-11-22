@@ -3,16 +3,14 @@
  * shader and depth state after everything that is drawn on the sky (the sky
  * cube, sun discs, stars, SKY billboards and the overlay), so it covers the
  * sky and leaves the meshes alone. The vertex shader's direction is in
- * world space here. The output blends with SRC_ALPHA: the sky keeps
- * 1 - sky_opacity of its light, and the fog makes up the rest.
+ * world space here. The output blends with SRC_ALPHA.
  *
- * With the volume, the clumps show against the sky. The haze between them
- * covers the sky as sky_opacity says, as without the volume. The clumps
- * hide it further by their own density: the sky keeps exp(-extra) of what
- * the haze leaves, where `extra` is the optical depth the clumps add along
- * the pixel's column, over the haze's own. So a dense clump hides the sky
- * even with sky_opacity at 0, and fog without clumps looks as it did. The
- * fog's light is the average radiance of the column's fog.
+ * The sky is seen through the whole fog. Without the volume, the fog covers
+ * fog.params.y of it: what the whole range hides, or all of it when the fog
+ * has no end. With the volume, the sky keeps the volume's transmittance
+ * along the pixel's column, which holds the clumps. Without a range, the fog goes on past the
+ * volume and covers the sky: the pixel gets the volume's light, then the
+ * fog's colour for what the volume lets through.
  */
 
 #include "scene_fog.hlsli"
@@ -42,14 +40,16 @@ float4 main(float4 position : SV_Position, float3 world_direction : TEXCOORD0) :
     float3 color   = scene_fog_color(fog, direction, sky);
     float  opacity = fog.params.y;
     if (scene_fog_volume_on(fog)) {
-        float4 volume  = scene_fog_volume_read_far(g_fog_volume, fog, direction);
-        float  covered = 1.0f - exp(-volume.a);
-        if (covered > 1.0e-4f)
-            color = volume.rgb / covered;
-        /* The column runs to depth R: R / cos(angle to the view axis). */
-        float length = fog.volume_origin.w / max(dot(direction, fog.volume_forward.xyz), 1.0e-3f);
-        float extra  = max(volume.a - fog.volume_grid.w * length, 0.0f);
-        opacity      = 1.0f - (1.0f - opacity) * exp(-extra);
+        float4 volume = scene_fog_volume_read_far(g_fog_volume, fog, direction);
+        float  kept   = exp(-volume.a);
+        if (fog.sun_direction.w > 0.0f) {
+            if (kept < 0.9999f)
+                color = volume.rgb / (1.0f - kept);
+            opacity = 1.0f - kept;
+        } else {
+            color   = volume.rgb + color * kept;
+            opacity = 1.0f;
+        }
     }
     return float4(color, opacity);
 }

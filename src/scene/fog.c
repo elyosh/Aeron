@@ -2,12 +2,16 @@
  * (AeronScene_SetFogQuality). The shaders are in scene_fog.hlsli; the pass
  * over the sky is in scene3d.c.
  *
+ * The fog has the same density everywhere and ends where it hides `sky` of
+ * the sky. The clumps are a separate layer: their density adds to the
+ * fog's, within their own range, and changes nothing about the fog.
+ *
  * The volume is filled for each view by two compute passes:
- * scene_fog_light.comp lights each cell and finds its density, and
- * scene_fog_integrate.comp adds the cells up along each column, from the
- * camera. With clumps, each frame samples the density at another depth in
- * each cell and blends it with the previous frame's, found where the same
- * point of the world was. */
+ * scene_fog_light.comp lights each cell and finds how much clump it holds,
+ * and scene_fog_integrate.comp adds the cells up along each column, from
+ * the camera, with the fog. With clumps, each frame samples the cell at
+ * another depth and blends it with the previous frame's, found where the
+ * same point of the world was. */
 
 #include "internal.h"
 
@@ -40,14 +44,28 @@
 #define FOG_CLOUD_EDGE 0.5f
 #define FOG_CLOUD_EDGE_MAX 0.1f
 
-static float fog_cloud_share(float coverage, float detail);
-static void  fog_cloud_edges(float coverage, float edges[2]);
+static void fog_cloud_edges(float coverage, float edges[2]);
 
 static int g_fog_quality = 2;
 
 void AeronScene_SetFogQuality(int quality) { g_fog_quality = quality < 0 ? 0 : (quality > 2 ? 2 : quality); }
 
 int AeronScene_FogQuality(void) { return g_fog_quality; }
+
+static float fog_clamp01(float value) { return value > 0.0f ? (value < 1.0f ? value : 1.0f) : 0.0f; }
+
+/* Where the volume's fog ends, from the camera: the range, pushed out by
+ * the fog that the clear space around the camera removes (`start`, over
+ * which the density rises from 0 to full). The fog in front of the sky then
+ * adds up to the range's, as in the formula. 0 when the fog has no end. */
+static float fog_volume_end(const AeronScene3D* s) {
+	const float range = s->fog_range;
+	if (!(range > 0.0f)) {
+		return 0.0f;
+	}
+	const float start = s->fog.start > 0.0f ? s->fog.start : 0.0f;
+	return range >= 0.5f * start ? range + 0.5f * start : sqrtf(2.0f * start * range);
+}
 
 void AeronScene_SetFog(AeronScene3D* s, const AeronSceneFogDesc* fog) {
 	if (!s) {
@@ -60,31 +78,25 @@ void AeronScene_SetFog(AeronScene3D* s, const AeronSceneFogDesc* fog) {
 	s->fog         = *fog;
 	s->fog_set     = 1;
 	s->fog_density = FOG_LN_20 / fog->visibility;
-	if (fog->clouds_size > 0.0f && fog->clouds_visibility > 0.0f && isfinite(fog->clouds_visibility)) {
-		const float coverage =
-			fog->clouds_coverage < 0.0f ? 0.0f : (fog->clouds_coverage > 1.0f ? 1.0f : fog->clouds_coverage);
-		const float detail =
-			fog->clouds_detail < 0.0f ? 0.0f : (fog->clouds_detail > 1.0f ? 1.0f : fog->clouds_detail);
-		if (s->fog_cloud_share_key[0] != coverage || s->fog_cloud_share_key[1] != detail ||
-			!(s->fog_cloud_share >= 0.0f)) {
-			s->fog_cloud_share        = fog_cloud_share(coverage, detail);
-			s->fog_cloud_share_key[0] = coverage;
-			s->fog_cloud_share_key[1] = detail;
-		}
-		s->fog_density += (FOG_LN_20 / fog->clouds_visibility - s->fog_density) * s->fog_cloud_share;
-		s->fog.clouds_coverage = coverage;
-		s->fog.clouds_detail   = detail;
-		if (!(s->fog.clouds_range > 0.0f) || !isfinite(s->fog.clouds_range)) {
-			s->fog.clouds_range = 0.0f;
-		}
+	/* The fog ends where it hides `sky` of the sky. */
+	const float sky = s->fog.sky > 0.001f ? s->fog.sky : 0.001f;
+	if (sky < 1.0f) {
+		s->fog_range       = logf(1.0f / (1.0f - sky)) / s->fog_density;
+		s->fog_sky_opacity = sky;
+	} else {
+		s->fog_range       = 0.0f;
+		s->fog_sky_opacity = 1.0f;
+	}
+	/* `clouds_opacity` is what `clouds_size` of clump hides, on top of the
+	 * fog. */
+	s->fog.clouds_coverage = fog_clamp01(fog->clouds_coverage);
+	s->fog.clouds_detail   = fog_clamp01(fog->clouds_detail);
+	s->fog_cloud_extra     = 0.0f;
+	if (fog->clouds_size > 0.0f && fog->clouds_opacity > 0.0f && fog->clouds_range > 0.0f &&
+		isfinite(fog->clouds_range)) {
+		s->fog_cloud_extra = -logf(1.0f - fminf(fog->clouds_opacity, 0.9999f)) / fog->clouds_size;
 	} else {
 		s->fog.clouds_size = 0.0f;
-	}
-	if (!(s->fog.sky_opacity >= 0.0f)) {
-		s->fog.sky_opacity = 0.0f;
-	}
-	if (s->fog.sky_opacity > 1.0f) {
-		s->fog.sky_opacity = 1.0f;
 	}
 }
 
@@ -100,10 +112,11 @@ void AeronSceneInternal_FogGPU(const AeronScene3D* s, AeronSceneFogGPU* out) {
 	const int                       sky = f->color_from_sky && f->sky_radiance_scale > 0.0f &&
 						s->pbr_environment_set && e->specular && e->specular_mip_count > 0;
 	out->params[0] = s->fog_density;
-	out->params[1] = f->sky_opacity;
+	out->params[1] = s->fog_sky_opacity;
 	out->params[2] = sky ? f->sky_radiance_scale : 0.0f;
 	out->params[3] = sky ? FOG_SKY_BLUR * (float)(e->specular_mip_count - 1) : 0.0f;
 	memcpy(out->color, f->color, sizeof f->color);
+	out->sun_direction[3] = s->fog_range;
 	const float length = sqrtf(f->sun_direction[0] * f->sun_direction[0] +
 							   f->sun_direction[1] * f->sun_direction[1] +
 							   f->sun_direction[2] * f->sun_direction[2]);
@@ -118,10 +131,12 @@ void AeronSceneInternal_FogGPU(const AeronScene3D* s, AeronSceneFogGPU* out) {
 		const AeronSceneCamera* c = &s->camera;
 		float                   rows[9];
 		AeronSceneInternal_QuatToMat3(c->ori, rows);
-		/* The clumps' range, or the visibility of the fog's average density
-		 * without a range. */
-		const float range =
-			f->clouds_size > 0.0f && f->clouds_range > 0.0f ? f->clouds_range : FOG_LN_20 / s->fog_density;
+		/* Up to where the fog ends, or without an end its visibility, and
+		 * the clumps' range. */
+		float range = s->fog_range > 0.0f ? fog_volume_end(s) : f->visibility;
+		if (f->clouds_size > 0.0f && f->clouds_range > range) {
+			range = f->clouds_range;
+		}
 		const float first = range / FOG_VOLUME_DEPTH_RATIO;
 		memcpy(out->volume_origin, c->pos, 3 * sizeof(float));
 		out->volume_origin[3] = range;
@@ -134,7 +149,8 @@ void AeronSceneInternal_FogGPU(const AeronScene3D* s, AeronSceneFogGPU* out) {
 		out->volume_grid[0]    = c->proj_x_offset;
 		out->volume_grid[1]    = c->proj_y_offset;
 		out->volume_grid[2]    = (float)(s->fog_volume_dims[2] - 1u) / logf(FOG_VOLUME_DEPTH_RATIO);
-		out->volume_grid[3]    = FOG_LN_20 / f->visibility;
+		/* Past the volume: the fog without an end, or nothing. */
+		out->volume_grid[3] = s->fog_range > 0.0f ? 0.0f : s->fog_density;
 		for (int axis = 0; axis < 3; ++axis) {
 			out->volume_size[axis] = (float)s->fog_volume_dims[axis];
 		}
@@ -147,11 +163,11 @@ void AeronSceneInternal_FogCamera(const AeronScene3D* s, float out[4]) {
 }
 
 int AeronSceneInternal_FogCoversSky(const AeronScene3D* s) {
-	return s->fog_set && (s->fog.sky_opacity > 0.0f || (s->fog_volume_active && s->fog.clouds_size > 0.0f));
+	return s->fog_set && (s->fog_sky_opacity > 0.0f || (s->fog_volume_active && s->fog.clouds_size > 0.0f));
 }
 
 float AeronSceneInternal_SkyFogTransmittance(const AeronScene3D* s) {
-	return s->fog_set ? 1.0f - s->fog.sky_opacity : 1.0f;
+	return s->fog_set ? 1.0f - s->fog_sky_opacity : 1.0f;
 }
 
 /* The volume's cells for the view being rendered: across and in depth by
@@ -188,8 +204,7 @@ static float fog_jitter(uint64_t frame) {
  * Fractal gradient noise (three octaves of Perlin noise) that tiles. Its
  * values are then replaced by their rank, so they are spread evenly from 0
  * to 1. A share `coverage` of space is then above 1 - coverage, which is
- * where the clumps are. The texels are made once and kept, to upload them
- * and to measure the clumps' average density. */
+ * where the clumps are. */
 
 static uint32_t fog_hash(uint32_t x, uint32_t y, uint32_t z) {
 	uint32_t h = x * 0x8da6b343u ^ y * 0xd8163841u ^ z * 0xcb1ab31fu;
@@ -246,64 +261,49 @@ static int fog_noise_compare(const void* a, const void* b) {
 	return (x > y) - (x < y);
 }
 
-static uint8_t* g_fog_noise_texels;
-
-static const uint8_t* fog_noise_texels(void) {
-	if (g_fog_noise_texels) {
-		return g_fog_noise_texels;
-	}
+static AeronTexture* fog_noise_create(void) {
 	const uint32_t count  = FOG_NOISE_SIZE * FOG_NOISE_SIZE * FOG_NOISE_SIZE;
 	FogNoiseRank*  ranks  = (FogNoiseRank*)malloc(count * sizeof *ranks);
 	uint8_t*       texels = (uint8_t*)malloc(count);
-	if (!ranks || !texels) {
-		free(ranks);
-		free(texels);
-		return NULL;
-	}
-	for (uint32_t i = 0; i < count; ++i) {
-		const float p[3]  = { ((float)(i % FOG_NOISE_SIZE) + 0.5f) / FOG_NOISE_SIZE,
-							  ((float)(i / FOG_NOISE_SIZE % FOG_NOISE_SIZE) + 0.5f) / FOG_NOISE_SIZE,
-							  ((float)(i / (FOG_NOISE_SIZE * FOG_NOISE_SIZE)) + 0.5f) / FOG_NOISE_SIZE };
-		float       value = 0.0f, amplitude = 1.0f;
-		for (int octave = 0; octave < 3; ++octave, amplitude *= 0.5f) {
-			value += amplitude * fog_perlin(p, FOG_NOISE_FEATURES << octave, (uint32_t)octave * 7919u);
+	AeronTexture*  noise  = NULL;
+	if (ranks && texels) {
+		for (uint32_t i = 0; i < count; ++i) {
+			const float p[3]  = { ((float)(i % FOG_NOISE_SIZE) + 0.5f) / FOG_NOISE_SIZE,
+								  ((float)(i / FOG_NOISE_SIZE % FOG_NOISE_SIZE) + 0.5f) / FOG_NOISE_SIZE,
+								  ((float)(i / (FOG_NOISE_SIZE * FOG_NOISE_SIZE)) + 0.5f) / FOG_NOISE_SIZE };
+			float       value = 0.0f, amplitude = 1.0f;
+			for (int octave = 0; octave < 3; ++octave, amplitude *= 0.5f) {
+				value += amplitude * fog_perlin(p, FOG_NOISE_FEATURES << octave, (uint32_t)octave * 7919u);
+			}
+			ranks[i] = (FogNoiseRank) { value, i };
 		}
-		ranks[i] = (FogNoiseRank) { value, i };
-	}
-	qsort(ranks, count, sizeof *ranks, fog_noise_compare);
-	for (uint32_t r = 0; r < count; ++r) {
-		texels[ranks[r].index] = (uint8_t)((r * 255u + (count - 1u) / 2u) / (count - 1u));
+		qsort(ranks, count, sizeof *ranks, fog_noise_compare);
+		for (uint32_t r = 0; r < count; ++r) {
+			texels[ranks[r].index] = (uint8_t)((r * 255u + (count - 1u) / 2u) / (count - 1u));
+		}
+		noise = Aeron_CreateTexture(&(AeronTextureDesc) {
+			.width      = FOG_NOISE_SIZE,
+			.height     = FOG_NOISE_SIZE,
+			.mip_count  = 1,
+			.format     = AERON_TEXTURE_FORMAT_R8_UNORM,
+			.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+			.depth      = FOG_NOISE_SIZE,
+			.debug_name = "scene.fog_noise",
+		});
+		if (noise && !Aeron_UploadTextureData(&(AeronTextureUploadDesc) {
+						 .texture  = noise,
+						 .width    = FOG_NOISE_SIZE,
+						 .height   = FOG_NOISE_SIZE,
+						 .raw_data = texels,
+						 .raw_size = count,
+						 .depth    = FOG_NOISE_SIZE,
+					 })) {
+			Aeron_DestroyTexture(noise);
+			noise = NULL;
+		}
 	}
 	free(ranks);
-	g_fog_noise_texels = texels;
-	return texels;
-}
-
-static AeronTexture* fog_noise_create(void) {
-	const uint8_t* texels = fog_noise_texels();
-	if (!texels) {
-		return NULL;
-	}
-	AeronTexture* noise = Aeron_CreateTexture(&(AeronTextureDesc) {
-		.width      = FOG_NOISE_SIZE,
-		.height     = FOG_NOISE_SIZE,
-		.mip_count  = 1,
-		.format     = AERON_TEXTURE_FORMAT_R8_UNORM,
-		.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
-		.depth      = FOG_NOISE_SIZE,
-		.debug_name = "scene.fog_noise",
-	});
-	if (noise && !Aeron_UploadTextureData(&(AeronTextureUploadDesc) {
-					 .texture  = noise,
-					 .width    = FOG_NOISE_SIZE,
-					 .height   = FOG_NOISE_SIZE,
-					 .raw_data = texels,
-					 .raw_size = FOG_NOISE_SIZE * FOG_NOISE_SIZE * FOG_NOISE_SIZE,
-					 .depth    = FOG_NOISE_SIZE,
-				 })) {
-		Aeron_DestroyTexture(noise);
-		noise = NULL;
-	}
+	free(texels);
 	return noise;
 }
 
@@ -323,36 +323,6 @@ static void fog_cloud_edges(float coverage, float edges[2]) {
 		edges[0]            = 1.0f - coverage - edge;
 		edges[1]            = 1.0f - coverage + edge;
 	}
-}
-
-/* The clumps' average share of space, counting their soft edges, for the
- * fog's average density. It follows cloud_density in scene_fog_light.comp,
- * over every texel, with the detail read at the texel that the shader's 4x
- * frequency and offset point to. */
-static float fog_cloud_share(float coverage, float detail) {
-	const uint8_t* texels = fog_noise_texels();
-	float          edges[2];
-	fog_cloud_edges(coverage, edges);
-	if (!texels) {
-		return coverage;
-	}
-	const uint32_t n         = FOG_NOISE_SIZE;
-	const uint32_t offset[3] = { 24u, 39u, 8u }; /* 0.37, 0.61 and 0.13 of the tile */
-	double         sum       = 0.0;
-	for (uint32_t z = 0; z < n; ++z) {
-		for (uint32_t y = 0; y < n; ++y) {
-			for (uint32_t x = 0; x < n; ++x) {
-				const uint32_t dx = (x * 4u + offset[0]) % n, dy = (y * 4u + offset[1]) % n,
-							   dz    = (z * 4u + offset[2]) % n;
-				float          value = (float)texels[(z * n + y) * n + x] / 255.0f +
-									   detail * ((float)texels[(dz * n + dy) * n + dx] / 255.0f - 0.5f);
-				float          t     = (value - edges[0]) / (edges[1] - edges[0]);
-				t                    = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
-				sum += (double)(t * t * (3.0f - 2.0f * t));
-			}
-		}
-	}
-	return (float)(sum / (double)(n * n * n));
 }
 
 /* ---- The volume ---- */
@@ -489,13 +459,11 @@ typedef struct FogLightUniforms {
 	/* xyz: where the scene's origin is in the noise, in tiles; w: tiles per
 	 * world unit (0: no clumps). */
 	float clouds_noise[4];
-	/* The density between the clumps and inside them, as multiples of the
-	 * average, and the noise values over which a clump's edge goes from one
-	 * to the other. */
-	float clouds_density[4];
-	/* The detail, the clumps' range in world units (0: none), where in its
-	 * cell this frame samples, and how much of this frame goes into the
-	 * result. */
+	/* xy: the noise values over which a clump's edge goes from none to
+	 * full. */
+	float clouds_shape[4];
+	/* The detail, the clumps' range in world units, where in its cell this
+	 * frame samples, and how much of this frame goes into the result. */
 	float clouds_params[4];
 	/* xyz: what moves a point into the previous frame's space; w: 1 when
 	 * the previous frame can be read. */
@@ -533,9 +501,7 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			light.clouds_noise[axis] = (float)(offset - floor(offset));
 		}
 		light.clouds_noise[3]   = (float)(1.0 / tile);
-		light.clouds_density[0] = FOG_LN_20 / f->visibility / s->fog_density;
-		light.clouds_density[1] = FOG_LN_20 / f->clouds_visibility / s->fog_density;
-		fog_cloud_edges(f->clouds_coverage, &light.clouds_density[2]);
+		fog_cloud_edges(f->clouds_coverage, light.clouds_shape);
 		light.clouds_params[0] = f->clouds_detail;
 		light.clouds_params[1] = f->clouds_range;
 		light.clouds_params[2] = fog_jitter(s->ao_frame);
@@ -574,12 +540,16 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 
 	struct {
 		AeronSceneFogGPU fog;
-		float            params[4]; /* x: the clear space around the camera */
+		/* The clear space around the camera, where the fog ends (0: no end),
+		 * and the density inside a clump on top of the fog, in world units. */
+		float params[4];
 	} integrate;
 
 	memset(&integrate, 0, sizeof integrate);
 	integrate.fog       = light.fog;
 	integrate.params[0] = f->start > 0.0f ? f->start : 0.0f;
+	integrate.params[1] = fog_volume_end(s);
+	integrate.params[2] = s->fog_cloud_extra;
 
 	AeronComputeTextureBinding volume = { s->fog_volume, 0, 0, 1 };
 	pass                              = Aeron_BeginComputePass(&(AeronComputePassDesc) {
