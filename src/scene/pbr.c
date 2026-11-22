@@ -132,6 +132,22 @@ static AeronShader* pbr_shader(const char* name, AeronShaderStage stage, uint32_
 	return sh;
 }
 
+/* A fragment shader that also reads the fog volume, as storage texture 0
+ * (AeronSceneFogVolume_Bind). */
+static AeronShader* pbr_shader_with_storage_texture(const char* name, uint32_t samplers, uint32_t ubs,
+													uint32_t sbs) {
+	AeronShader* sh = Aeron_CreateShader(&(AeronShaderDesc) { .name          = name,
+															  .stage         = AERON_SHADER_STAGE_FRAGMENT,
+															  .sampler_count = samplers,
+															  .uniform_buffer_count  = ubs,
+															  .storage_buffer_count  = sbs,
+															  .storage_texture_count = 1 });
+	if (!sh) {
+		Aeron_LogError("aeron.scene", "PBR shader load failed: %s", name);
+	}
+	return sh;
+}
+
 /* Feature flags for the model fragment shaders. Each flag matches one word
  * in a shader's name: for example, scene_pbr_mesh_mask_ibl.frag has
  * AERON_PBR_FEATURE_MASK and AERON_PBR_FEATURE_IBL. The file
@@ -172,14 +188,15 @@ static AeronShader* pbr_mesh_shader(uint32_t features) {
 			continue;
 		}
 		/* Resource counts. They must match scene_pbr_mesh_impl.hlsli. The
-		 * base shader uses 12 textures, 3 uniform blocks and 7 storage
-		 * buffers. Animation adds 2 textures, 1 uniform block and 1 storage
-		 * buffer. Probes add 2 textures. Debug views add 1 uniform block. */
+		 * base shader uses 12 textures, 1 storage texture (the fog volume),
+		 * 3 uniform blocks and 7 storage buffers. Animation adds 2 textures,
+		 * 1 uniform block and 1 storage buffer. Probes add 2 textures. Debug
+		 * views add 1 uniform block. */
 		const uint32_t anim   = (features & (AERON_PBR_FEATURE_ANIM | AERON_PBR_FEATURE_DETAILS)) != 0;
 		const uint32_t probes = (features & (AERON_PBR_FEATURE_PROBES | AERON_PBR_FEATURE_MIRROR)) != 0;
 		const uint32_t debug  = (features & AERON_PBR_FEATURE_DEBUG) != 0;
-		return pbr_shader(k_pbr_mesh_variants[i].name, AERON_SHADER_STAGE_FRAGMENT, 12 + 2 * anim + 2 * probes,
-						  3 + anim + debug, 7 + anim);
+		return pbr_shader_with_storage_texture(k_pbr_mesh_variants[i].name, 12 + 2 * anim + 2 * probes,
+											   3 + anim + debug, 7 + anim);
 	}
 	return NULL;
 }
@@ -1070,7 +1087,7 @@ int AeronScenePbr_Ensure(struct AeronScene3D* s) {
 	s->pbr_backface_vs     = pbr_shader("scene_pbr_backface.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
 	/* It reads the scene lighting block and the specular cube that the
 	 * opaque draws bound (slots 2 and 8), for the fog. */
-	s->pbr_backface_fs     = pbr_shader("scene_pbr_backface.frag", AERON_SHADER_STAGE_FRAGMENT, 9, 3, 0);
+	s->pbr_backface_fs = pbr_shader_with_storage_texture("scene_pbr_backface.frag", 9, 3, 0);
 	/* Velocity stamping reads the same mesh-owned material resources. */
 	s->pbr_prepass_stamp_fs =
 		pbr_shader("scene_pbr_prepass_stamp.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 0, 2);
@@ -1543,6 +1560,7 @@ static void pbr_bind_ao(struct AeronScene3D* s, AeronRenderPass* pass, AeronText
 							 s->pbr_sampler);
 	Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_FRAGMENT, 2, s->point_light_buffer);
 	AeronSceneClusteredLights_Bind(s, pass);
+	AeronSceneFogVolume_Bind(s, pass);
 	/* Screen surfaces: the captured graphics and text (t10, t11) and the
 	 * frame's sources (storage 6). */
 	pbr_bind_screen_textures(s, pass);

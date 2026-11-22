@@ -340,7 +340,12 @@ static bool parse_overlay(const AeronConfigNode* map, const char* what, AeronEnv
 
 bool AeronEnvironment_ParseFog(const AeronConfigNode* node, const char* owner, bool has_specular,
 							   AeronEnvironmentFog* out, AeronConfigError* error) {
-	static const char* const fields[] = { "visibility", "color", "sun_glow", "sky_opacity" };
+	static const char* const fields[] = {
+		"visibility", "color", "sun_glow", "sky_opacity", "clouds", "start"
+	};
+	static const char* const cloud_fields[] = {
+		"visibility", "coverage", "range", "size", "detail", "drift"
+	};
 
 	if (!out)
 		return env_error(error, node, "no output fog");
@@ -359,9 +364,11 @@ bool AeronEnvironment_ParseFog(const AeronConfigNode* node, const char* owner, b
 	if (AeronConfigNode_Type(node) != AERON_CONFIG_MAP)
 		return env_error(error, node, "%s: must be a map or 'none'", what);
 	out->color_from_sky = true;
+	out->start_m        = AERON_ENV_FOG_DEFAULT_START;
 	if (!check_fields(node, what, fields, sizeof fields / sizeof fields[0], error) ||
-		!read_number(node, what, "visibility", true, AERON_ENV_FOG_MIN_VISIBILITY, AERON_ENV_FOG_MAX_VISIBILITY,
-					 &out->visibility_m, error) ||
+		!read_number(node, what, "start", false, 0.0, AERON_ENV_FOG_MAX_START, &out->start_m, error) ||
+		!read_number(node, what, "visibility", true, AERON_ENV_FOG_MIN_VISIBILITY,
+					 AERON_ENV_FOG_MAX_VISIBILITY, &out->visibility_m, error) ||
 		!read_number(node, what, "sun_glow", false, 0.0, AERON_ENV_FOG_MAX_SUN_GLOW, &out->sun_glow, error) ||
 		!read_number(node, what, "sky_opacity", false, 0.0, 1.0, &out->sky_opacity, error))
 		return false;
@@ -378,6 +385,39 @@ bool AeronEnvironment_ParseFog(const AeronConfigNode* node, const char* owner, b
 				return env_error(error, color_node, "%s: 'color' values must be between 0 and %g", what,
 								 (double)AERON_ENV_MAX_RADIANCE);
 		out->color_from_sky = false;
+	}
+	const AeronConfigNode* clouds = AeronConfigNode_MapGet(node, "clouds");
+	if (clouds) {
+		char cloud_what[200];
+		snprintf(cloud_what, sizeof cloud_what, "%s clouds", what);
+		AeronEnvironmentFogClouds* c = &out->clouds;
+		c->coverage                  = AERON_ENV_FOG_DEFAULT_COVERAGE;
+		c->range_m                   = AERON_ENV_FOG_DEFAULT_CLOUD_RANGE;
+		c->detail                    = AERON_ENV_FOG_DEFAULT_DETAIL;
+		if (AeronConfigNode_Type(clouds) != AERON_CONFIG_MAP)
+			return env_error(error, clouds, "%s: must be a map", cloud_what);
+		if (!check_fields(clouds, cloud_what, cloud_fields, sizeof cloud_fields / sizeof cloud_fields[0],
+						  error) ||
+			!read_number(clouds, cloud_what, "size", true, AERON_ENV_FOG_MIN_CLOUD_SIZE,
+						 AERON_ENV_FOG_MAX_CLOUD_SIZE, &c->size_m, error) ||
+			!read_number(clouds, cloud_what, "visibility", true, AERON_ENV_FOG_MIN_VISIBILITY,
+						 AERON_ENV_FOG_MAX_VISIBILITY, &c->visibility_m, error) ||
+			!read_number(clouds, cloud_what, "coverage", false, 0.0, 1.0, &c->coverage, error) ||
+			!read_number(clouds, cloud_what, "range", false, AERON_ENV_FOG_MIN_CLOUD_RANGE,
+						 AERON_ENV_FOG_MAX_CLOUD_RANGE, &c->range_m, error) ||
+			!read_number(clouds, cloud_what, "detail", false, 0.0, 1.0, &c->detail, error))
+			return false;
+		const AeronConfigNode* drift_node = NULL;
+		if (AeronConfigNode_MapGet(clouds, "drift")) {
+			if (!read_vec3(clouds, cloud_what, "drift", c->drift_mps, &drift_node, error))
+				return false;
+			for (int i = 0; i < 3; ++i)
+				if (fabsf(c->drift_mps[i]) > AERON_ENV_FOG_MAX_DRIFT)
+					return env_error(error, drift_node, "%s: 'drift' values must be between %g and %g",
+									 cloud_what, -(double)AERON_ENV_FOG_MAX_DRIFT,
+									 (double)AERON_ENV_FOG_MAX_DRIFT);
+		}
+		c->enabled = true;
 	}
 	if (out->color_from_sky && !has_specular)
 		return env_error(error, color ? color : node,
@@ -619,6 +659,23 @@ size_t AeronEnvironment_FormatDefinitionYaml(const AeronEnvironmentDefinition* d
 			yaml_vec3(&y, d->fog.color_linear);
 		yaml_printf(&y, "\n      sun_glow: %.9g\n      sky_opacity: %.9g\n", (double)d->fog.sun_glow,
 					(double)d->fog.sky_opacity);
+		if (d->fog.start_m != AERON_ENV_FOG_DEFAULT_START)
+			yaml_printf(&y, "      start: %.9g\n", (double)d->fog.start_m);
+		const AeronEnvironmentFogClouds* clouds = &d->fog.clouds;
+		if (clouds->enabled) {
+			yaml_printf(
+				&y,
+				"      clouds:\n        visibility: %.9g\n        coverage: %.9g\n        range: %.9g\n"
+				"        size: %.9g\n        detail: %.9g\n",
+				(double)clouds->visibility_m, (double)clouds->coverage, (double)clouds->range_m,
+				(double)clouds->size_m, (double)clouds->detail);
+			if (clouds->drift_mps[0] != 0.0f || clouds->drift_mps[1] != 0.0f ||
+				clouds->drift_mps[2] != 0.0f) {
+				yaml_printf(&y, "        drift: ");
+				yaml_vec3(&y, clouds->drift_mps);
+				yaml_printf(&y, "\n");
+			}
+		}
 	}
 	if (!d->has_directional_lights)
 		return y.length;

@@ -114,6 +114,8 @@ typedef struct CaptureGameScene {
 	/* game_scene.environment.sky: draw the environment's sky. Its fog is
 	 * always on. */
 	int environment_sky;
+	/* game_scene.environment.fog_quality (AeronScene_SetFogQuality). */
+	int fog_quality;
 	/* Scene illuminance per lux of the models' authored lights (candela;
 	 * 0 = off), as point_lights.model_light_intensity in the game. */
 	float model_light_intensity;

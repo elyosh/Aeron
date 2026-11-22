@@ -460,6 +460,7 @@ void AeronScene_Destroy(AeronScene3D* s) {
 	AeronSceneMeshOverlay_Release(s);
 	AeronSceneDirectionalShadow_Release(s);
 	AeronSceneClusteredLights_Release(s);
+	AeronSceneFogVolume_Release(s);
 	AeronSceneProbeOcclusion_Release(s);
 	AeronScenePlanarReflection_Release(s);
 	AeronSceneViewArea_Release(s);
@@ -1539,10 +1540,14 @@ static int scene_draw_sky_overlay(AeronScene3D* s, AeronCommandBuffer* cmd, Aero
 static void scene_draw_fog_sky(AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass) {
 	if (!s->fog_sky_tried) {
 		s->fog_sky_tried = 1;
-		s->fog_sky_fs =
-			scene_sky_ensure(s)
-				? AeronSceneInternal_CompileShader("scene_fog_sky.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0)
-				: NULL;
+		s->fog_sky_fs    = scene_sky_ensure(s) ? Aeron_CreateShader(&(AeronShaderDesc) {
+													 .name                  = "scene_fog_sky.frag",
+													 .stage                 = AERON_SHADER_STAGE_FRAGMENT,
+													 .sampler_count         = 1,
+													 .uniform_buffer_count  = 1,
+													 .storage_texture_count = 1,
+												 })
+											   : NULL;
 		if (s->fog_sky_fs) {
 			const AeronBlendStateDesc blend = {
 				.enabled   = 1,
@@ -1583,6 +1588,7 @@ static void scene_draw_fog_sky(AeronScene3D* s, AeronCommandBuffer* cmd, AeronRe
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0,
 							 specular ? s->pbr_environment.specular : AeronSceneInternal_WhiteCubeTexture(),
 							 specular ? s->pbr_environment.sampler : s->pbr_sampler);
+	AeronSceneFogVolume_Bind(s, pass);
 	scene_sky_bind_vs(s, pass, identity);
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fsu, sizeof fsu);
 	Aeron_Draw(pass, 3, 0);
@@ -3498,9 +3504,11 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 	if (!AeronSceneLensFlare_Prepare(s, cmd)) {
 		return scene_render_failure(s, cmd, "Scene lens flare preparation failed");
 	}
+	AeronSceneFogVolume_Prepare(s, needs.pbr);
 	if (needs.pbr && !AeronSceneClusteredLights_Build(s, cmd)) {
 		return scene_render_failure(s, cmd, "Scene clustered-light preparation failed");
 	}
+	AeronSceneFogVolume_Build(s, cmd);
 	/* The cluster build can change the depth range. Save it for the view's
 	 * next frame. */
 	s->views[view].cluster_far_z             = s->cluster_far_z;
@@ -3710,7 +3718,7 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 			}
 			AeronSceneInternal_BindFrameUniforms(s, pass);
 		}
-		if (s->fog_set && s->fog.sky_opacity > 0.0f) {
+		if (AeronSceneInternal_FogCoversSky(s)) {
 			scene_draw_fog_sky(s, cmd, pass);
 			AeronSceneInternal_BindFrameUniforms(s, pass);
 		}
@@ -3813,7 +3821,7 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 			}
 			AeronSceneInternal_BindFrameUniforms(s, pass);
 		}
-		if (s->fog_set && s->fog.sky_opacity > 0.0f) {
+		if (AeronSceneInternal_FogCoversSky(s)) {
 			scene_draw_fog_sky(s, cmd, pass);
 			AeronSceneInternal_BindFrameUniforms(s, pass);
 		}

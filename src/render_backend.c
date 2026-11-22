@@ -122,7 +122,8 @@ static const AeronShaderFormatInfo* Aeron_SelectShaderFormat(void) {
 
 static SDL_GPUShader* Aeron_LoadShader(const char* shader_name, SDL_GPUShaderStage stage,
 									   const AeronShaderFormatInfo* format_info, uint32_t num_samplers,
-									   uint32_t num_uniform_buffers, uint32_t num_storage_buffers) {
+									   uint32_t num_uniform_buffers, uint32_t num_storage_buffers,
+									   uint32_t num_storage_textures) {
 	char                    path[AERON_MAX_PATH];
 	size_t                  code_size;
 	Uint8*                  code;
@@ -145,9 +146,10 @@ static SDL_GPUShader* Aeron_LoadShader(const char* shader_name, SDL_GPUShaderSta
 	create_info.entrypoint          = format_info->entrypoint;
 	create_info.format              = format_info->format;
 	create_info.stage               = stage;
-	create_info.num_samplers        = num_samplers;
-	create_info.num_uniform_buffers = num_uniform_buffers;
-	create_info.num_storage_buffers = num_storage_buffers;
+	create_info.num_samplers         = num_samplers;
+	create_info.num_uniform_buffers  = num_uniform_buffers;
+	create_info.num_storage_buffers  = num_storage_buffers;
+	create_info.num_storage_textures = num_storage_textures;
 
 	shader = SDL_CreateGPUShader(g_aeron.gpu_device, &create_info);
 	if (!shader) {
@@ -171,9 +173,9 @@ static int Aeron_LoadBuiltinShaders(void) {
 				  SDL_GetGPUDeviceDriver(g_aeron.gpu_device));
 
 	g_aeron.fullscreen_vertex_shader =
-		Aeron_LoadShader("fullscreen.vert", SDL_GPU_SHADERSTAGE_VERTEX, format_info, 0, 0, 0);
+		Aeron_LoadShader("fullscreen.vert", SDL_GPU_SHADERSTAGE_VERTEX, format_info, 0, 0, 0, 0);
 	g_aeron.fullscreen_fragment_shader =
-		Aeron_LoadShader("fullscreen.frag", SDL_GPU_SHADERSTAGE_FRAGMENT, format_info, 1, 1, 0);
+		Aeron_LoadShader("fullscreen.frag", SDL_GPU_SHADERSTAGE_FRAGMENT, format_info, 1, 1, 0, 0);
 
 	return g_aeron.fullscreen_vertex_shader && g_aeron.fullscreen_fragment_shader;
 }
@@ -694,6 +696,9 @@ static SDL_GPUTextureUsageFlags Aeron_ToSdlTextureUsage(uint32_t usage) {
 	}
 	if ((usage & AERON_TEXTURE_USAGE_COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE) != 0) {
 		sdl_usage |= SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE;
+	}
+	if ((usage & AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ) != 0) {
+		sdl_usage |= SDL_GPU_TEXTUREUSAGE_GRAPHICS_STORAGE_READ;
 	}
 
 	return sdl_usage;
@@ -2273,10 +2278,10 @@ static SDL_GPUGraphicsPipeline* Aeron_XrQuadPipeline(SDL_GPUTextureFormat format
 	const AeronShaderFormatInfo* format_info = Aeron_SelectShaderFormat();
 	if (!s_xr_quad_vertex_shader)
 		s_xr_quad_vertex_shader =
-			Aeron_LoadShader("xr_quad.vert", SDL_GPU_SHADERSTAGE_VERTEX, format_info, 0, 1, 0);
+			Aeron_LoadShader("xr_quad.vert", SDL_GPU_SHADERSTAGE_VERTEX, format_info, 0, 1, 0, 0);
 	if (!s_xr_quad_fragment_shader)
 		s_xr_quad_fragment_shader =
-			Aeron_LoadShader("xr_quad.frag", SDL_GPU_SHADERSTAGE_FRAGMENT, format_info, 1, 0, 0);
+			Aeron_LoadShader("xr_quad.frag", SDL_GPU_SHADERSTAGE_FRAGMENT, format_info, 1, 0, 0, 0);
 	if (!s_xr_quad_vertex_shader || !s_xr_quad_fragment_shader)
 		return NULL;
 
@@ -4376,6 +4381,7 @@ AeronShader* Aeron_CreateShader(const AeronShaderDesc* desc) {
 		if (shader->stage == desc->stage && shader->sampler_count == desc->sampler_count &&
 			shader->uniform_buffer_count == desc->uniform_buffer_count &&
 			shader->storage_buffer_count == desc->storage_buffer_count &&
+			shader->storage_texture_count == desc->storage_texture_count &&
 			SDL_strcmp(shader->name, desc->name) == 0) {
 			shader->users++;
 			return shader;
@@ -4400,7 +4406,7 @@ AeronShader* Aeron_CreateShader(const AeronShaderDesc* desc) {
 
 	shader->shader =
 		Aeron_LoadShader(desc->name, Aeron_ToSdlShaderStage(desc->stage), format_info, desc->sampler_count,
-						 desc->uniform_buffer_count, desc->storage_buffer_count);
+						 desc->uniform_buffer_count, desc->storage_buffer_count, desc->storage_texture_count);
 	if (!shader->shader) {
 		SDL_free(shader->name);
 		SDL_free(shader);
@@ -4410,7 +4416,8 @@ AeronShader* Aeron_CreateShader(const AeronShaderDesc* desc) {
 	shader->stage                = desc->stage;
 	shader->sampler_count        = desc->sampler_count;
 	shader->uniform_buffer_count = desc->uniform_buffer_count;
-	shader->storage_buffer_count = desc->storage_buffer_count;
+	shader->storage_buffer_count  = desc->storage_buffer_count;
+	shader->storage_texture_count = desc->storage_texture_count;
 	shader->serial               = ++g_shaderSerial;
 	shader->users                = 1;
 	shader->next                 = g_shaders;
@@ -5770,6 +5777,20 @@ void Aeron_BindStorageBuffer(AeronRenderPass* pass, AeronShaderStage stage, uint
 		SDL_BindGPUFragmentStorageBuffers(pass->render_pass, slot, &buffer->buffer, 1);
 	}
 	g_aeron.render_data_stats.storage_buffer_bind_count++;
+}
+
+void Aeron_BindStorageTexture(AeronRenderPass* pass, AeronShaderStage stage, uint32_t slot,
+							  AeronTexture* texture) {
+	if (!pass || !pass->render_pass || !texture || !texture->texture ||
+		(texture->usage & AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ) == 0) {
+		return;
+	}
+
+	if (stage == AERON_SHADER_STAGE_VERTEX) {
+		SDL_BindGPUVertexStorageTextures(pass->render_pass, slot, &texture->texture, 1);
+	} else {
+		SDL_BindGPUFragmentStorageTextures(pass->render_pass, slot, &texture->texture, 1);
+	}
 }
 
 static int Aeron_TextureFormatSupportedForType(AeronTextureFormat format, SDL_GPUTextureType type,

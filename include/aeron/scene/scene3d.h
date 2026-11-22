@@ -534,8 +534,39 @@ typedef struct AeronSceneFogDesc {
 	float sun_direction[3]; /* toward the light, world space */
 	float sun_color[3];     /* illuminance in W/m^2 */
 	float sky_opacity;      /* 0 to 1 */
+	/* Clumps (0 size: none). Inside them the visibility is
+	 * `clouds_visibility`, and between them `visibility`. `clouds_coverage`
+	 * (0 to 1) is the share of space inside them, `clouds_size` the width of
+	 * the large ones, `clouds_detail` (0 to 1) how ragged their edges are,
+	 * and `drift` how fast they move, in world units per second. They exist
+	 * up to `clouds_range` from the camera, fading out over the last 30% of
+	 * it; past it, there is only the fog between them. Only the
+	 * volume draws them (AeronScene_SetFogQuality). Everything else, such as
+	 * the formula and the blended effects' fade, uses their average
+	 * density. */
+	float clouds_size;
+	float clouds_visibility;
+	float clouds_coverage;
+	float clouds_range;
+	float clouds_detail;
+	float drift[3];
+	/* Clear space around the camera, in world units. The volume only. */
+	float start;
+	/* Where the scene's origin is in the world, in world units, and the
+	 * time in seconds. The clumps stay in place in the world, and move by
+	 * `drift` over time. */
+	double world_origin[3];
+	double time;
 } AeronSceneFogDesc;
 void AeronScene_SetFog(AeronScene3D* scene, const AeronSceneFogDesc* fog);
+
+/* How the fog is drawn, for every scene. 0 uses the formula above. 1 (low)
+ * and 2 (high) fill a grid that follows the view, 80 and 160 cells across,
+ * up to the visibility distance. The meshes and the sky read it; past it,
+ * the formula covers the rest. Blended effects still fade by the formula.
+ * The default is 2. */
+void AeronScene_SetFogQuality(int quality);
+int  AeronScene_FogQuality(void);
 
 /* Queue one visible sun for this frame (reset by Begin), drawn on the sky
  * at infinity along the light's world direction, after the sky cube and

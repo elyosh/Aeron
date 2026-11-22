@@ -56,7 +56,7 @@ Presets that use game models need `asset_root` set to your game data.
 | `views` | 1 (default), 2 or 3. With 2, each frame is rendered into the two eyes of a stereo pair, 64 mm apart. With 3, it is rendered into the left, centre and right screens of a surround setup (screens 0.6 m wide, 0.7 m away, the side screens turned by 45 degrees). Each view is `width` by `height`, and is saved as `frame_NNN_viewK`. Each view is then rendered again alone, with the same camera, as `frame_NNN_viewK_alone`, and `frame_NNN_viewK_metrics.yaml` says how much the two differ. They are identical unless the scene has shadows, which are fitted to all the views together. It can't be used with `reference_samples`, bloom, benchmarks or temporal upscaling. |
 | `fixture` | `shapes` (default) or `bloom_chart`. |
 | `models`, `asset_root` | OPT or `.glb` models replacing the cuboids, and the folder they are read from. |
-| `effect_dir`, `time` | Material animation: the effects folder under `asset_root` (`mod/flight/effects`) and the start time in seconds. |
+| `effect_dir`, `time` | Material animation: the effects folder under `asset_root` (`mod/flight/effects`) and the start time in seconds. The fog's drifting clumps also start at `time`. |
 | `anim` | Material animation state of every instance: `{ damage_stage, energy, state_mask, seed, energy_start, onset }`. Needs `effect_dir`. |
 | `blast_mark` | `{ image, center, size }`: a blast mark on the first model (not with `game_scene`). Needs `effect_dir`. |
 | `cull` | `none` (default), `front` or `back`. Use `back` for game models. |
@@ -91,7 +91,7 @@ forward).
 | `ambient` | Ambient light (default 0.08). |
 | `point_lights` | Up to 256 `{ position, intensity, half_axis, direction, cone }`: intensity is the linear RGB illuminance 1 m away; `half_axis` makes a tube, `direction` makes it one-sided. `cone: [inner, outer]` (half angles in degrees, 0 ≤ inner < outer ≤ 90, with a direction and no `half_axis`) makes it a spot light, full within the inner angle and dark past the outer one. |
 | `model_light_intensity` | Brightness of the lights built into the models (default 1/683, 0 turns them off). |
-| `environment` | `{ folder, manifest, name, sky }`: the environment manifest and the environment to use. `sky: true` draws its sky. Its fog, if it has one, is always on. |
+| `environment` | `{ folder, manifest, name, sky, fog_quality }`: the environment manifest and the environment to use. `sky: true` draws its sky. Its fog, if it has one, is always on. `fog_quality` is 0 (the formula), 1 or 2 (the volume; the default), as `fog.quality` in the game. |
 | `cockpit_follows_camera` | `true` turns the cockpit with the camera; `false` (default) keeps it in place. |
 | `cluster_debug` | `true` shows the number of lights per cluster instead of the lit scene. |
 | `key_probe_shadow`, `key_shadow_all_sides`, `probe_occlusion`, `planar_reflection` | Hangar lighting options, as in the game's Hangar Lighting tool. |

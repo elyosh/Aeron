@@ -1,0 +1,55 @@
+/* The fog volume's second pass (fog.c): walks each column of cells from the
+ * camera and adds them up.
+ *
+ * Input: the lit cells (scene_fog_light.comp). Output, per cell: rgb the
+ * light the fog adds between the camera and the cell's far boundary, a the
+ * optical depth up to there. A cell with radiance L and optical depth tau
+ * adds L * (1 - exp(-tau)), times the transmittance in front of it. That is
+ * exact when the density and the radiance are constant in the cell. */
+
+#include "scene_fog.hlsli"
+
+cbuffer FogVolumeIntegrate : register(b0, space2)
+{
+    SceneFog fog;
+    /* x: the clear space around the camera, in world units. */
+    float4 integrate_params;
+};
+
+Texture3D<float4>   g_lit    : register(t0, space0);
+RWTexture3D<float4> g_volume : register(u0, space1);
+
+/* The share of the density between distances a and b along a ray, when it
+ * rises from 0 at the camera to full at distance `start`. */
+float start_share(float a, float b, float start)
+{
+    if (start <= 0.0f || a >= start)
+        return 1.0f;
+    float fa = a * a / (2.0f * start);
+    float fb = b < start ? b * b / (2.0f * start) : b - 0.5f * start;
+    return (fb - fa) / max(b - a, 1.0e-6f);
+}
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    uint3 size = (uint3)fog.volume_size.xyz;
+    if (any(id.xy >= size.xy))
+        return;
+    float  stretch       = length(scene_fog_volume_ray(fog, ((float2)id.xy + 0.5f) / (float2)size.xy));
+    float3 light         = float3(0.0f, 0.0f, 0.0f);
+    float  transmittance = 1.0f;
+    float  depth         = 0.0f;
+    float  near          = 0.0f;
+    for (uint k = 0; k < size.z; k++) {
+        float  far   = scene_fog_boundary_depth(fog, (float)k + 1.0f) * stretch;
+        float4 cell  = g_lit.Load(int4(id.xy, k, 0));
+        float  tau   = cell.a * fog.params.x * (far - near) * start_share(near, far, integrate_params.x);
+        float  kept  = exp(-tau);
+        light       += transmittance * cell.rgb * (1.0f - kept);
+        transmittance *= kept;
+        depth         += tau;
+        g_volume[uint3(id.xy, k)] = float4(light, depth);
+        near = far;
+    }
+}

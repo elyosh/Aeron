@@ -97,6 +97,7 @@ struct AeronShader {
 	uint32_t         sampler_count;
 	uint32_t         uniform_buffer_count;
 	uint32_t         storage_buffer_count;
+	uint32_t         storage_texture_count;
 	char*            name;
 	/* Never reused, so that a pipeline's key can't match a later shader
 	 * at the same address. */

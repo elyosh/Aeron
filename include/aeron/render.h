@@ -132,7 +132,10 @@ typedef enum AeronTextureUsage {
 	AERON_TEXTURE_USAGE_TRANSFER_SRC                            = 1u << 4,
 	AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ                    = 1u << 5,
 	AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE                   = 1u << 6,
-	AERON_TEXTURE_USAGE_COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE = 1u << 7
+	AERON_TEXTURE_USAGE_COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE = 1u << 7,
+	/* Read by vertex or fragment shaders as a storage texture
+	 * (Aeron_BindStorageTexture). */
+	AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ = 1u << 8
 } AeronTextureUsage;
 
 /* Texture filtering mode used by samplers. */
@@ -495,6 +498,11 @@ typedef struct AeronShaderDesc {
 	uint32_t         sampler_count;
 	uint32_t         uniform_buffer_count;
 	uint32_t         storage_buffer_count;
+	/* Read-only storage textures. In the shader they come after the sampled
+	 * textures and before the storage buffers, and are declared as plain
+	 * textures (Texture3D, ...) read with Load. They don't count against the
+	 * 16 samplers that a stage can have. */
+	uint32_t storage_texture_count;
 } AeronShaderDesc;
 
 /* One vertex attribute consumed by a graphics pipeline. */
@@ -1083,6 +1091,13 @@ void Aeron_BindUniformData(AeronRenderPass* pass, AeronShaderStage stage, uint32
  * stage for subsequent draw calls in the render pass. */
 void Aeron_BindStorageBuffer(AeronRenderPass* pass, AeronShaderStage stage, uint32_t slot,
 							 AeronBuffer* buffer);
+
+/* Binds a read-only storage texture (created with
+ * AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ) to a shader stage for
+ * subsequent draw calls in the render pass. The slot counts the stage's
+ * storage textures only. */
+void Aeron_BindStorageTexture(AeronRenderPass* pass, AeronShaderStage stage, uint32_t slot,
+							  AeronTexture* texture);
 
 /* Sets the render-target-pixel viewport for subsequent draw calls. */
 void Aeron_SetViewport(AeronRenderPass* pass, const AeronRectI* rect);

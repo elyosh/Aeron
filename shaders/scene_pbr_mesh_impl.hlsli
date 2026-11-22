@@ -21,13 +21,14 @@
  *   b0 space3 — DirectionalShadowFS (scene-owned)
  *   b1 space3 — PbrLightFS          (shared lighting and tuning)
  *   b2 space3 — scene lighting block (clustered lights + environment)
- *   t12 space2 — material storage (after twelve sampled textures)
- *   t13 space2 — packed variant-map storage
- *   t14 space2 — scene point-light storage
- *   t15 space2 — cluster depth bins and tile masks
- *   t16 space2 — unused (the same buffer as t15)
- *   t17 space2 — mesh screen rectangles (scene_pbr_screen.hlsli)
- *   t18 space2 — scene screen frame
+ *   t12 space2 — fog volume, a storage texture (after twelve sampled textures)
+ *   t13 space2 — material storage
+ *   t14 space2 — packed variant-map storage
+ *   t15 space2 — scene point-light storage
+ *   t16 space2 — cluster depth bins and tile masks
+ *   t17 space2 — unused (the same buffer as t16)
+ *   t18 space2 — mesh screen rectangles (scene_pbr_screen.hlsli)
+ *   t19 space2 — scene screen frame
  *
  * Texture / sampler slots:
  *   t0/s0 — base_color atlas    (sRGB)
@@ -131,51 +132,56 @@
 
 #define AERON_DIRECTIONAL_SHADOW_UNIFORM_REGISTER b0
 #define AERON_PBR_LIGHT_UNIFORM_REGISTER b1
-/* Samplers first, then storage buffers: the probe variants' occlusion grid
- * and floor reflection follow the material (and `_anim` effect) textures
- * and move the buffers up two. */
+/* Samplers first, then the fog volume (the one storage texture), then the
+ * storage buffers. The probe variants' occlusion grid and floor reflection
+ * follow the material (and `_anim` effect) textures and move the rest up
+ * two. */
 #if AERON_PBR_ANIM && AERON_PBR_PROBES
 #define AERON_PBR_OCCLUSION_TEXTURE_REGISTER t14
 #define AERON_PBR_OCCLUSION_SAMPLER_REGISTER s14
 #define AERON_PBR_PLANAR_TEXTURE_REGISTER t15
 #define AERON_PBR_PLANAR_SAMPLER_REGISTER s15
-#define AERON_PBR_MATERIAL_REGISTER t16
-#define AERON_PBR_VARIANT_REGISTER t17
-#define AERON_PBR_POINT_LIGHT_REGISTER t18
-#define AERON_CLUSTER_DATA_REGISTER t19
-#define AERON_PBR_PROBE_SET_REGISTER t20
-#define AERON_PBR_SCREEN_RECT_REGISTER t21
-#define AERON_PBR_SCREEN_FRAME_REGISTER t22
-#define AERON_PBR_ANIM_RECORD_REGISTER t23
+#define AERON_FOG_VOLUME_REGISTER t16
+#define AERON_PBR_MATERIAL_REGISTER t17
+#define AERON_PBR_VARIANT_REGISTER t18
+#define AERON_PBR_POINT_LIGHT_REGISTER t19
+#define AERON_CLUSTER_DATA_REGISTER t20
+#define AERON_PBR_PROBE_SET_REGISTER t21
+#define AERON_PBR_SCREEN_RECT_REGISTER t22
+#define AERON_PBR_SCREEN_FRAME_REGISTER t23
+#define AERON_PBR_ANIM_RECORD_REGISTER t24
 #elif AERON_PBR_ANIM
-#define AERON_PBR_MATERIAL_REGISTER t14
-#define AERON_PBR_VARIANT_REGISTER t15
-#define AERON_PBR_POINT_LIGHT_REGISTER t16
-#define AERON_CLUSTER_DATA_REGISTER t17
-#define AERON_PBR_PROBE_SET_REGISTER t18
-#define AERON_PBR_SCREEN_RECT_REGISTER t19
-#define AERON_PBR_SCREEN_FRAME_REGISTER t20
-#define AERON_PBR_ANIM_RECORD_REGISTER t21
+#define AERON_FOG_VOLUME_REGISTER t14
+#define AERON_PBR_MATERIAL_REGISTER t15
+#define AERON_PBR_VARIANT_REGISTER t16
+#define AERON_PBR_POINT_LIGHT_REGISTER t17
+#define AERON_CLUSTER_DATA_REGISTER t18
+#define AERON_PBR_PROBE_SET_REGISTER t19
+#define AERON_PBR_SCREEN_RECT_REGISTER t20
+#define AERON_PBR_SCREEN_FRAME_REGISTER t21
+#define AERON_PBR_ANIM_RECORD_REGISTER t22
 #elif AERON_PBR_PROBES
 #define AERON_PBR_OCCLUSION_TEXTURE_REGISTER t12
 #define AERON_PBR_OCCLUSION_SAMPLER_REGISTER s12
 #define AERON_PBR_PLANAR_TEXTURE_REGISTER t13
 #define AERON_PBR_PLANAR_SAMPLER_REGISTER s13
-#define AERON_PBR_MATERIAL_REGISTER t14
-#define AERON_PBR_VARIANT_REGISTER t15
-#define AERON_PBR_POINT_LIGHT_REGISTER t16
-#define AERON_CLUSTER_DATA_REGISTER t17
-#define AERON_PBR_PROBE_SET_REGISTER t18
-#define AERON_PBR_SCREEN_RECT_REGISTER t19
-#define AERON_PBR_SCREEN_FRAME_REGISTER t20
+#define AERON_FOG_VOLUME_REGISTER t14
+#define AERON_PBR_MATERIAL_REGISTER t15
+#define AERON_PBR_VARIANT_REGISTER t16
+#define AERON_PBR_POINT_LIGHT_REGISTER t17
+#define AERON_CLUSTER_DATA_REGISTER t18
+#define AERON_PBR_PROBE_SET_REGISTER t19
+#define AERON_PBR_SCREEN_RECT_REGISTER t20
+#define AERON_PBR_SCREEN_FRAME_REGISTER t21
 #else
-#define AERON_PBR_MATERIAL_REGISTER t12
-#define AERON_PBR_VARIANT_REGISTER t13
-#define AERON_PBR_POINT_LIGHT_REGISTER t14
-#define AERON_CLUSTER_DATA_REGISTER t15
-#define AERON_PBR_PROBE_SET_REGISTER t16
-#define AERON_PBR_SCREEN_RECT_REGISTER t17
-#define AERON_PBR_SCREEN_FRAME_REGISTER t18
+#define AERON_FOG_VOLUME_REGISTER t12
+#define AERON_PBR_MATERIAL_REGISTER t13
+#define AERON_PBR_VARIANT_REGISTER t14
+#define AERON_PBR_POINT_LIGHT_REGISTER t15
+#define AERON_CLUSTER_DATA_REGISTER t16
+#define AERON_PBR_PROBE_SET_REGISTER t17
+#define AERON_PBR_SCREEN_RECT_REGISTER t18
+#define AERON_PBR_SCREEN_FRAME_REGISTER t19
 #endif
 #include "scene_pbr_lighting.hlsli"
 #include "scene_pbr_atlas_sample.hlsli"
@@ -726,28 +732,35 @@ float3 detailed_environment(float3 world_direction)
 			   0.0f) * fs_environment_params.x;
 }
 
+/* The fog volume, storage texture 0 (scene_fog.hlsli): declared after all
+ * the sampled textures. */
+Texture3D<float4> g_fog_volume : register(AERON_FOG_VOLUME_REGISTER, space2);
+
 /* `color`, seen through the fog (scene_fog.hlsli) from the camera. Shaders
  * without an environment have no sky to read, so the scene gives the fog its
- * own colour for them. */
+ * own colour for them. The fog's colour is only needed past the volume. */
 float3 pbr_fog(float3 color, float3 world_pos)
 {
     if (fs_fog.params.x <= 0.0f)
         return color;
     float3 to_surface = world_pos - fs_cluster_camera_position;
-    float  distance = length(to_surface);
-    float3 direction = to_surface / max(distance, 1.0e-6f);
-    float  transmittance = scene_fog_transmittance(fs_fog.params.x, distance);
-    float3 sky = float3(0.0f, 0.0f, 0.0f);
+    float  distance   = length(to_surface);
+    float  past       = scene_fog_distance_past_volume(fs_fog, to_surface, distance);
+    float3 fog_color  = float3(0.0f, 0.0f, 0.0f);
+    [branch] if (past > 0.0f) {
+        float3 direction = to_surface / max(distance, 1.0e-6f);
+        float3 sky       = float3(0.0f, 0.0f, 0.0f);
 #if AERON_PBR_ENVIRONMENT
-    [branch] if (fs_fog.params.z > 0.0f)
-        sky = max(g_specular_environment.SampleLevel(g_specular_environment_sampler,
-                                                     normalize(environment_local(direction)),
-                                                     fs_fog.params.w).rgb,
-                  0.0f);
+        [branch] if (fs_fog.params.z > 0.0f)
+            sky = max(g_specular_environment.SampleLevel(g_specular_environment_sampler,
+                                                         normalize(environment_local(direction)),
+                                                         fs_fog.params.w).rgb,
+                      0.0f);
 #endif
-    return scene_fog_apply(color, transmittance, scene_fog_color(fs_fog, direction, sky));
+        fog_color = scene_fog_color(fs_fog, direction, sky);
+    }
+    return scene_fog_apply_point(g_fog_volume, fs_fog, color, to_surface, past, fog_color);
 }
-
 
 struct FSOut
 {

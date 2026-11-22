@@ -786,7 +786,8 @@ static void add_game_instances(AeronScene3D* scene, const Fixture* f, double tim
 /* The PbrLightFS block as XwaRemasterShip_SetPbrEnv fills it; sun_color is
  * the illuminance in W/m^2. */
 /* The environment's fog, as flight.c sets it, with the scene's sun. */
-static void set_fog(AeronScene3D* scene, const CaptureConfig* config, const AeronPreparedEnvironment* environment) {
+static void set_fog(AeronScene3D* scene, const CaptureConfig* config,
+					const AeronPreparedEnvironment* environment, double time) {
 	if (!environment || !environment->settings.fog.enabled)
 		return;
 	const AeronEnvironmentFog* fog  = &environment->settings.fog;
@@ -798,6 +799,17 @@ static void set_fog(AeronScene3D* scene, const CaptureConfig* config, const Aero
 				 .sky_opacity        = fog->sky_opacity,
 	 };
 	memcpy(desc.color, fog->color_linear, sizeof desc.color);
+	desc.start = fog->start_m * AERON_OPT_UNITS_PER_METER;
+	if (fog->clouds.enabled) {
+		desc.clouds_size       = fog->clouds.size_m * AERON_OPT_UNITS_PER_METER;
+		desc.clouds_visibility = fog->clouds.visibility_m * AERON_OPT_UNITS_PER_METER;
+		desc.clouds_coverage   = fog->clouds.coverage;
+		desc.clouds_range      = fog->clouds.range_m * AERON_OPT_UNITS_PER_METER;
+		desc.clouds_detail     = fog->clouds.detail;
+		for (int axis = 0; axis < 3; ++axis)
+			desc.drift[axis] = fog->clouds.drift_mps[axis] * AERON_OPT_UNITS_PER_METER;
+	}
+	desc.time = time;
 	memcpy(desc.sun_direction, config->game.sun_direction, sizeof desc.sun_direction);
 	memcpy(desc.sun_color, config->game.sun_color, sizeof desc.sun_color);
 	AeronScene_SetFog(scene, &desc);
@@ -1073,7 +1085,8 @@ static AeronScene3D* fixture_submit(Fixture* f, AeronScene3D* scene, double time
 			AeronScene_SetPbrPreparedEnvironment(scene, environment);
 			if (f->config.game.environment_sky)
 				AeronScene_SetSkyEnvironment(scene, environment);
-			set_fog(scene, &f->config, environment);
+			AeronScene_SetFogQuality(f->config.game.fog_quality);
+			set_fog(scene, &f->config, environment, f->config.animation_time + time);
 		}
 		if (f->config.screen_test)
 			set_screen_sources(scene, f, time);

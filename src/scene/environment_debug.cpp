@@ -9,6 +9,7 @@
 #include "environment_internal.h"
 
 #include "aeron/debug.h"
+#include "aeron/scene/scene3d.h"
 
 #include <imgui.h>
 
@@ -124,6 +125,7 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 		if (fog->enabled && !(fog->visibility_m >= AERON_ENV_FOG_MIN_VISIBILITY)) {
 			fog->visibility_m   = 10000.0f;
 			fog->color_from_sky = has_specular;
+			fog->start_m        = AERON_ENV_FOG_DEFAULT_START;
 		}
 		changed = true;
 	}
@@ -150,7 +152,40 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 	changed |= ImGui::SliderFloat("Sun glow", &fog->sun_glow, 0.0f, AERON_ENV_FOG_MAX_SUN_GLOW, "%.3f",
 								  ImGuiSliderFlags_Logarithmic);
 	changed |= ImGui::SliderFloat("Sky opacity", &fog->sky_opacity, 0.0f, 1.0f, "%.2f");
+	changed |= ImGui::SliderFloat("Start", &fog->start_m, 0.0f, AERON_ENV_FOG_MAX_START, "%.1f m",
+								  ImGuiSliderFlags_Logarithmic);
+	AeronEnvironmentFogClouds* clouds = &fog->clouds;
+	if (ImGui::Checkbox("Clouds", &clouds->enabled)) {
+		if (clouds->enabled && !(clouds->size_m >= AERON_ENV_FOG_MIN_CLOUD_SIZE)) {
+			clouds->visibility_m = 300.0f;
+			clouds->coverage     = AERON_ENV_FOG_DEFAULT_COVERAGE;
+			clouds->range_m      = AERON_ENV_FOG_DEFAULT_CLOUD_RANGE;
+			clouds->size_m       = 400.0f;
+			clouds->detail       = AERON_ENV_FOG_DEFAULT_DETAIL;
+		}
+		changed = true;
+	}
+	ImGui::BeginDisabled(!clouds->enabled);
+	changed |= ImGui::SliderFloat("Cloud visibility", &clouds->visibility_m, AERON_ENV_FOG_MIN_VISIBILITY,
+								  AERON_ENV_FOG_MAX_VISIBILITY, "%.0f m", ImGuiSliderFlags_Logarithmic);
+	changed |= ImGui::SliderFloat("Coverage", &clouds->coverage, 0.0f, 1.0f, "%.2f");
+	changed |= ImGui::SliderFloat("Cloud range", &clouds->range_m, AERON_ENV_FOG_MIN_CLOUD_RANGE,
+								  AERON_ENV_FOG_MAX_CLOUD_RANGE, "%.0f m", ImGuiSliderFlags_Logarithmic);
+	changed |= ImGui::SliderFloat("Cloud size", &clouds->size_m, AERON_ENV_FOG_MIN_CLOUD_SIZE,
+								  AERON_ENV_FOG_MAX_CLOUD_SIZE, "%.0f m", ImGuiSliderFlags_Logarithmic);
+	changed |= ImGui::SliderFloat("Detail", &clouds->detail, 0.0f, 1.0f, "%.2f");
+	if (ImGui::DragFloat3("Drift", clouds->drift_mps, 0.1f, -AERON_ENV_FOG_MAX_DRIFT, AERON_ENV_FOG_MAX_DRIFT,
+						  "%.1f m/s")) {
+		changed = true;
+	}
 	ImGui::EndDisabled();
+	ImGui::EndDisabled();
+	/* A renderer setting, for every environment (AeronScene_SetFogQuality),
+	 * so it isn't part of the fog's settings. */
+	static const char* volume_names[] = { "Off", "Low", "High" };
+	int                volume         = AeronScene_FogQuality();
+	if (ImGui::Combo("Volume##fog", &volume, volume_names, 3))
+		AeronScene_SetFogQuality(volume);
 	ImGui::TreePop();
 	return changed;
 }

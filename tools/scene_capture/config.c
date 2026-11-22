@@ -753,7 +753,7 @@ static int load_game_scene(AeronVfs* vfs, const AeronConfigFile* yaml, CaptureCo
 	}
 	const AeronConfigNode* environment = AeronConfigNode_MapGet(node, "environment");
 	if (environment) {
-		static const char* const environment_keys[] = { "folder", "manifest", "name", "sky" };
+		static const char* const environment_keys[] = { "folder", "manifest", "name", "sky", "fog_quality" };
 		const char* manifest = AeronConfigNode_String(AeronConfigNode_MapGet(environment, "manifest"), NULL);
 		const char* name     = AeronConfigNode_String(AeronConfigNode_MapGet(environment, "name"), "");
 		const char* folder   = AeronConfigNode_String(AeronConfigNode_MapGet(environment, "folder"), "");
@@ -762,11 +762,18 @@ static int load_game_scene(AeronVfs* vfs, const AeronConfigFile* yaml, CaptureCo
 					   sizeof environment_keys / sizeof environment_keys[0]) ||
 			!manifest || !manifest[0] || (name[0] && !AeronEnvironment_IsValidName(name))) {
 			fprintf(stderr, "game_scene.environment needs manifest (a file in folder), and takes folder "
-							"(default: asset_root), name (the environment the scene uses) and sky (true to "
-							"draw its sky)\n");
+							"(default: asset_root), name (the environment the scene uses), sky (true to "
+							"draw its sky) and fog_quality (0, 1 or 2; default 2)\n");
 			return 0;
 		}
 		game->environment_sky = AeronConfigNode_Bool(AeronConfigNode_MapGet(environment, "sky"), 0) != 0;
+		const int64_t fog_quality =
+			AeronConfigNode_Int(AeronConfigNode_MapGet(environment, "fog_quality"), 2);
+		if (fog_quality < 0 || fog_quality > 2) {
+			fprintf(stderr, "game_scene.environment.fog_quality must be 0, 1 or 2\n");
+			return 0;
+		}
+		game->fog_quality = (int)fog_quality;
 		snprintf(game->environment_folder, sizeof game->environment_folder, "%s", folder);
 		snprintf(game->environment_manifest, sizeof game->environment_manifest, "%s", manifest);
 		snprintf(game->environment_name, sizeof game->environment_name, "%s", name);
