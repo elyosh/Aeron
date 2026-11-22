@@ -6,6 +6,13 @@
  * takes the light of its whole width, so the base of a spot light's cone,
  * much sharper than a column, no longer snaps from column to column.
  *
+ * At quality 3, alpha holds the share of the cell that the sun lights
+ * (scene_fog_light.comp). It has its own weight, and its clamp also takes
+ * the cells in front and behind: where a shaft's edge crosses the depth
+ * slices, the 3 x 3 cells of one slice change together, so their range
+ * held a single value and the average was lost. A cell that an edge
+ * crosses has cells on both sides of it along some axis.
+ *
  * The previous average is first clamped to the range of this frame's values
  * in the 3 x 3 cells around, so a light that moves leaves almost no trail.
  * The range is widened by kClampMargin of its width on each side: each
@@ -22,7 +29,7 @@ cbuffer FogVolumeSpot : register(b0, space2)
     /* xyz: the offset from this frame's scene space to the previous
      * frame's; w: 1 when the previous frame can be read. */
     float4 history_shift;
-    /* x: the weight of this frame in the blend. */
+    /* x: the weight of this frame in the blend, y: the same for alpha. */
     float4 params;
 };
 
@@ -40,17 +47,21 @@ void main(uint3 id : SV_DispatchThreadID)
     if (any(id.xy >= size.xy) || id.z >= size.z)
         return;
     int2   last    = (int2)size.xy - 1;
-    float3 current = g_current.Load(int4(id, 0)).rgb;
-    float3 low     = current;
-    float3 high    = current;
+    float4 current = g_current.Load(int4(id, 0));
+    float4 low     = current;
+    float4 high    = current;
     [unroll] for (int j = -1; j <= 1; j++) {
         [unroll] for (int i = -1; i <= 1; i++) {
-            float3 v = g_current.Load(int4(clamp((int2)id.xy + int2(i, j), 0, last), id.z, 0)).rgb;
+            float4 v = g_current.Load(int4(clamp((int2)id.xy + int2(i, j), 0, last), id.z, 0));
             low      = min(low, v);
             high     = max(high, v);
         }
     }
-    float3 value = current;
+    float2 depth_neighbours = float2(g_current.Load(int4(id.xy, max((int)id.z - 1, 0), 0)).a,
+                                     g_current.Load(int4(id.xy, min(id.z + 1u, size.z - 1u), 0)).a);
+    low.a  = min(low.a, min(depth_neighbours.x, depth_neighbours.y));
+    high.a = max(high.a, max(depth_neighbours.x, depth_neighbours.y));
+    float4 value = current;
     [branch] if (history_shift.w > 0.0f) {
         float2 uv     = ((float2)id.xy + 0.5f) / (float2)size.xy;
         float3 ray    = scene_fog_volume_ray(fog, uv);
@@ -61,13 +72,12 @@ void main(uint3 id : SV_DispatchThreadID)
         float  boundary = scene_fog_boundary_index(history, depth);
         if (dot(before, history.volume_forward.xyz) > 0.0f && all(before_uv >= 0.0f) && all(before_uv <= 1.0f) &&
             boundary <= history.volume_size.z) {
-            float3 previous = g_previous
-                                  .SampleLevel(g_previous_sampler,
-                                               float3(before_uv, boundary / history.volume_size.z), 0.0f)
-                                  .rgb;
-            float3 margin = (high - low) * kClampMargin;
-            value         = lerp(clamp(previous, low - margin, high + margin), current, params.x);
+            float4 previous = g_previous.SampleLevel(g_previous_sampler,
+                                                     float3(before_uv, boundary / history.volume_size.z), 0.0f);
+            float3 margin = (high.rgb - low.rgb) * kClampMargin;
+            value.rgb     = lerp(clamp(previous.rgb, low.rgb - margin, high.rgb + margin), current.rgb, params.x);
+            value.a       = lerp(clamp(previous.a, low.a, high.a), current.a, params.y);
         }
     }
-    g_average[id] = float4(value, 0.0f);
+    g_average[id] = value;
 }

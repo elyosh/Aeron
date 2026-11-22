@@ -274,12 +274,13 @@ void draw_window(void* user) {
 	}
 	/* A renderer setting for every environment (AeronScene_SetFogQuality),
 	 * so it isn't part of the fog's settings. */
-	static const char* volume_names[] = { "Off", "Low", "High" };
+	static const char* volume_names[] = { "Low", "Medium", "High", "Very High" };
 	int                volume         = AeronScene_FogQuality();
-	if (ImGui::Combo("Fog volume", &volume, volume_names, 3))
+	if (ImGui::Combo("Fog quality", &volume, volume_names, 4))
 		AeronScene_SetFogQuality(volume);
-	ImGui::SetItemTooltip("The fog volume adds the clouds, the fog's start, and the light of\n"
-						  "lasers, explosions and engines in the fog.");
+	ImGui::SetItemTooltip("Medium and up add the clouds, the fog's start, and the light of\n"
+						  "lasers, explosions and engines in the fog. Very High adds the\n"
+						  "ships' shadows in the sun glow.");
 	ImGui::BeginDisabled(library->reload_requested);
 	if (ImGui::Button(library->reload_requested ? "Reload pending" : "Reload"))
 		AeronEnvironmentLibrary_RequestReload(library);

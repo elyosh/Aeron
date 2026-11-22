@@ -659,6 +659,19 @@ struct AeronScene3D {
 	uint8_t*                           shadow_bound_valid;
 	uint8_t*                           shadow_caster_valid;
 	AeronSceneShadowFitHistory         shadow_fit_history[AERON_SCENE_SHADOW_MAX_CASCADES];
+	/* The fog's shadow map (AeronScene_SetFogQuality 3). It covers the fog
+	 * volume's frustum and holds only the casters whose shafts are wide
+	 * enough to show in the fog. It is drawn with the cascades when
+	 * fog_shadow_active is set. */
+	AeronDepthTarget* fog_shadow_map;
+	uint16_t*         fog_shadow_casters;
+	uint16_t          fog_shadow_caster_count;
+	uint8_t           fog_shadow_active;
+	float             fog_shadow_view_proj[16];
+	/* The depth bias, in the map's depth from 0 to 1. */
+	float                              fog_shadow_bias;
+	float                              fog_shadow_union_radius;
+	AeronSceneShadowFitHistory         fog_shadow_fit_history;
 	AeronSceneDirectionalShadowUniform receiver_local_shadow_uniform;
 	uint16_t*                          receiver_local_shadow_casters;
 	uint16_t                           receiver_local_shadow_caster_count;
@@ -1335,6 +1348,11 @@ void AeronSceneDirectionalShadow_BindDisabled(struct AeronScene3D* scene, AeronR
 int  AeronSceneDirectionalShadow_DebugVisualize(struct AeronScene3D* scene,
 												AeronCommandBuffer*  command_buffer);
 void AeronSceneDirectionalShadow_Release(struct AeronScene3D* scene);
+/* The fog's shadow map for the fog's light pass (scene_fog_light.comp): its
+ * matrix and params (x: 1 when it was drawn this frame, y: the depth bias).
+ * Without a map, it returns the fallback map, which the pass doesn't read. */
+AeronTexture* AeronSceneDirectionalShadow_FogMap(struct AeronScene3D* scene, float view_proj[16],
+												 float params[4]);
 
 /* billboards3d.c — the batched AddBillboard machinery.
  * Prepare builds + uploads the frame VB (copy pass; call before any
@@ -1434,6 +1452,10 @@ void AeronSceneInternal_BindFrameUniforms(struct AeronScene3D* s, AeronRenderPas
 
 /* The fog's shader values for the current view (zero without fog). */
 void AeronSceneInternal_FogGPU(const struct AeronScene3D* s, AeronSceneFogGPU* out);
+/* The view depth that the fog's shadow map must cover: the volume's range.
+ * 0 when the fog takes no shadows: below quality 3, without fog, or without
+ * a sun glow. */
+float AeronSceneInternal_FogShadowRange(const struct AeronScene3D* s);
 /* Nonzero when the fog draws over the sky: when it has a sky opacity, or
  * when the view's volume has clouds, which hide the sky too. */
 int AeronSceneInternal_FogCoversSky(const struct AeronScene3D* s);

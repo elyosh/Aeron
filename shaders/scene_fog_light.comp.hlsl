@@ -19,6 +19,15 @@
  * depth, so the work that depends only on the column is done once for all
  * of them: the fog's colour and most of each light's terms.
  *
+ * At quality 3, ships shadow the sun glow. Each cell tests FOG_SHADOW_TAPS
+ * points against the fog's shadow map (directional_shadow.c), one in each
+ * quarter of the column and of the cell's depth, and the points move on
+ * each frame. The share of them that is lit goes to the alpha of the spot
+ * lights' volume, which scene_fog_spot.comp averages over frames, and the
+ * integration pass adds the sun times that share. With one point, each
+ * frame's result was 0 or 1, and each depth slice showed its own copy of
+ * the caster's outline.
+ *
  * The clouds come from a noise that is fixed in the world. Each frame
  * samples it at a different depth in the cell and blends the result with
  * the previous frame's volume, at the same point of the world. Only the
@@ -55,8 +64,14 @@ cbuffer FogVolumeLight : register(b0, space2)
      * over which they fade in (huge: no fade). */
     float4 lights_params;
     /* xy: where this frame's line for the spot lights is in its column,
-     * across and down, from -0.5 to 0.5 of a column. */
+     * across and down, from -0.5 to 0.5 of a column; z: where in its cell
+     * the shadow test is, from 0 to 1. */
     float4 spot_jitter;
+    /* Scene space to the fog's shadow map: xy from -1 to 1 across it, z
+     * from 0 to 1 toward the light. */
+    row_major float4x4 sun_shadow;
+    /* x: 1 when the map was drawn this frame, y: the depth bias. */
+    float4 sun_shadow_params;
 };
 
 TextureCube<float4> g_specular         : register(t0, space0);
@@ -65,9 +80,13 @@ Texture3D<float>    g_noise            : register(t1, space0);
 SamplerState        g_noise_sampler    : register(s1, space0);
 Texture3D<float4>   g_history          : register(t2, space0);
 SamplerState        g_history_sampler  : register(s2, space0);
-StructuredBuffer<PbrPointLight> g_point_lights : register(t3, space0);
+/* The fog's shadow map: each texel holds the depth of the caster nearest to
+ * the light. */
+Texture2D<float>    g_sun_shadow         : register(t3, space0);
+SamplerState        g_sun_shadow_sampler : register(s3, space0);
+StructuredBuffer<PbrPointLight> g_point_lights : register(t4, space0);
 /* The clusters' depth bins and tile masks (scene_clustered_lights.hlsli). */
-StructuredBuffer<uint> g_cluster_data : register(t4, space0);
+StructuredBuffer<uint> g_cluster_data : register(t5, space0);
 RWTexture3D<float4> g_lit              : register(u0, space1);
 /* The spot lights' radiance in each cell, along this frame's jittered line
  * (scene_fog_spot.comp averages it over frames). */
@@ -80,6 +99,9 @@ RWTexture3D<float4> g_spot             : register(u1, space1);
 /* The cells of a column that each thread does. The volume's depth must be a
  * multiple of it at both qualities (fog.c). */
 #define FOG_CELLS 8
+
+/* The shadow tests in each cell on each frame. */
+#define FOG_SHADOW_TAPS 4
 
 /* How much cloud there is at scene position `p`, from 0 to 1. The noise's
  * values are spread evenly from 0 to 1, so the fraction `coverage` of space
@@ -347,7 +369,10 @@ void main(uint3 id : SV_DispatchThreadID)
                               dot(direction, world_to_cube[2].xyz));
         sky = max(g_specular.SampleLevel(g_specular_sampler, normalize(local), fog.params.w).rgb, 0.0f);
     }
-    float3 color = scene_fog_color(fog, direction, sky);
+    float3 color   = scene_fog_ambient(fog, sky);
+    bool   shadows = sun_shadow_params.x > 0.0f && fog.color.w > 0.0f;
+    if (!shadows)
+        color += scene_fog_sun(fog, direction);
     float  z[FOG_CELLS + 1];
     float3 lit[FOG_CELLS];
     float3 lit_spot[FOG_CELLS];
@@ -360,6 +385,39 @@ void main(uint3 id : SV_DispatchThreadID)
     [branch] if (lights_params.x > 0.0f && fs_cluster_point_count > 0u)
         fog_point_lights(uv, ray, z, lit, lit_spot);
     float stretch = length(ray);
+    /* The share of each cell that the sun lights (0 without shadows: the
+     * sun is then in `color`). */
+    float sun_lit[FOG_CELLS];
+    [unroll] for (int i = 0; i < FOG_CELLS; i++)
+        sun_lit[i] = 0.0f;
+    [branch] if (shadows) {
+        /* Tap j is in quarter j of the column, moved within it by this
+         * frame's jitter, and in quarter (3 j) mod 4 of the cell's depth.
+         * The map is orthographic, so a point's place in it changes
+         * linearly with its depth along its line. */
+        float3 base = mul(sun_shadow, float4(fog.volume_origin.xyz, 1.0f)).xyz;
+        float3 step[FOG_SHADOW_TAPS];
+        float  stratum[FOG_SHADOW_TAPS];
+        [unroll] for (int j = 0; j < FOG_SHADOW_TAPS; j++) {
+            float2 offset = (float2(j & 1, j >> 1) - 0.5f + spot_jitter.xy) * 0.5f;
+            step[j]       = mul(sun_shadow, float4(scene_fog_volume_ray(fog, uv + offset / fog.volume_size.xy), 0.0f)).xyz;
+            stratum[j]    = ((float)((3 * j) & 3) + spot_jitter.z) / (float)FOG_SHADOW_TAPS;
+        }
+        [unroll] for (int i = 0; i < FOG_CELLS; i++) {
+            float lit = 0.0f;
+            [unroll] for (int j = 0; j < FOG_SHADOW_TAPS; j++) {
+                float3 p = base + step[j] * scene_fog_boundary_depth(fog, (float)(first + i) + stratum[j]);
+                if (all(abs(p.xy) <= 1.0f) && p.z >= 0.0f && p.z <= 1.0f) {
+                    float2 map_uv = float2(p.x * 0.5f + 0.5f, 0.5f - p.y * 0.5f);
+                    float  caster = g_sun_shadow.SampleLevel(g_sun_shadow_sampler, map_uv, 0.0f);
+                    lit += p.z + sun_shadow_params.y >= caster ? 1.0f : 0.0f;
+                } else {
+                    lit += 1.0f;
+                }
+            }
+            sun_lit[i] = lit / (float)FOG_SHADOW_TAPS;
+        }
+    }
     [unroll] for (int i = 0; i < FOG_CELLS; i++) {
         uint3  cell  = uint3(id.xy, first + i);
         /* The point lights fade in near the camera, along a smoothstep. */
@@ -384,6 +442,6 @@ void main(uint3 id : SV_DispatchThreadID)
             }
         }
         g_lit[cell]  = value;
-        g_spot[cell] = float4(lit_spot[i] * scale, 0.0f);
+        g_spot[cell] = float4(lit_spot[i] * scale, sun_lit[i]);
     }
 }

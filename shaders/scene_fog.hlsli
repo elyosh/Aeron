@@ -64,20 +64,32 @@ float scene_fog_transmittance(float density, float distance)
     return exp(-density * distance);
 }
 
+/* The sunlight that the fog scatters toward the camera along the unit world
+ * direction `direction` (the sun glow). */
+float3 scene_fog_sun(SceneFog fog, float3 direction)
+{
+    if (fog.color.w <= 0.0f)
+        return float3(0.0f, 0.0f, 0.0f);
+    const float g = kSceneFogSunAnisotropy;
+    float cos_theta = dot(direction, fog.sun_direction.xyz);
+    float base = max(1.0f + g * g - 2.0f * g * cos_theta, 1.0e-4f);
+    float phase = (1.0f - g * g) / (4.0f * 3.14159265f * base * sqrt(base));
+    return fog.sun_color.rgb * (fog.color.w * phase);
+}
+
+/* The fog's colour without the sun glow. `sky` is the specular cube's
+ * colour in the fog's direction, read at mip fog.params.w. It is used only
+ * when fog.params.z is above 0. */
+float3 scene_fog_ambient(SceneFog fog, float3 sky)
+{
+    return fog.params.z > 0.0f ? sky * fog.params.z : fog.color.rgb;
+}
+
 /* The fog's colour along the unit world direction `direction`, from the
- * camera. `sky` is the specular cube's colour in that direction, read at
- * mip fog.params.w. It is used only when fog.params.z is above 0. */
+ * camera, with `sky` as in scene_fog_ambient. */
 float3 scene_fog_color(SceneFog fog, float3 direction, float3 sky)
 {
-    float3 color = fog.params.z > 0.0f ? sky * fog.params.z : fog.color.rgb;
-    if (fog.color.w > 0.0f) {
-        const float g = kSceneFogSunAnisotropy;
-        float cos_theta = dot(direction, fog.sun_direction.xyz);
-        float base = max(1.0f + g * g - 2.0f * g * cos_theta, 1.0e-4f);
-        float phase = (1.0f - g * g) / (4.0f * 3.14159265f * base * sqrt(base));
-        color += fog.sun_color.rgb * (fog.color.w * phase);
-    }
-    return color;
+    return scene_fog_ambient(fog, sky) + scene_fog_sun(fog, direction);
 }
 
 float3 scene_fog_apply(float3 color, float transmittance, float3 fog_color)

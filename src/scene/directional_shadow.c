@@ -294,27 +294,27 @@ static void shadow_build_matrix(float out[16], const float x_axis[3], const floa
 	out[15]        = 1.0f;
 }
 
-static void shadow_stabilize_fit(struct AeronScene3D* scene, uint32_t cascade,
-								 const AeronSceneDirectionalShadowDesc* desc, const float light_dir[3],
-								 const float x_axis[3], const float y_axis[3], const ShadowBounds* raw,
-								 float reference_extent, uint32_t usable_size, float center[2],
-								 float extent[2], float world_per_texel[2]) {
-	AeronSceneShadowFitHistory* history = &scene->shadow_fit_history[cascade];
+/* `history` is the fit's state from the previous frame, and `tile_size` the
+ * size of the map's tile. */
+static void shadow_stabilize_fit(struct AeronScene3D* scene, AeronSceneShadowFitHistory* history,
+								 uint32_t tile_size, const AeronSceneDirectionalShadowDesc* desc,
+								 const float light_dir[3], const float x_axis[3], const float y_axis[3],
+								 const ShadowBounds* raw, float reference_extent, uint32_t usable_size,
+								 float center[2], float extent[2], float world_per_texel[2]) {
 	const float light_alignment = history->light_dir[0] * light_dir[0] +
 								  history->light_dir[1] * light_dir[1] + history->light_dir[2] * light_dir[2];
 	const float axis_alignment =
 		history->x_axis[0] * x_axis[0] + history->x_axis[1] * x_axis[1] + history->x_axis[2] * x_axis[2];
 	const float reference_delta = fabsf(history->reference_extent - reference_extent);
 	const int   history_compatible =
-		history->valid && history->fit_mode == desc->fit_mode &&
-		history->tile_size == (desc->cascade_count == 1 ? desc->atlas_size : desc->atlas_size / 2) &&
+		history->valid && history->fit_mode == desc->fit_mode && history->tile_size == tile_size &&
 		light_alignment > 0.9999f && axis_alignment > 0.9999f &&
 		reference_delta <= fmaxf(reference_extent * 0.001f, 0.01f) && !scene->temporal.reset_history;
 	if (!history_compatible) {
 		memset(history, 0, sizeof *history);
 		history->valid            = 1;
 		history->fit_mode         = desc->fit_mode;
-		history->tile_size        = desc->cascade_count == 1 ? desc->atlas_size : desc->atlas_size / 2;
+		history->tile_size        = tile_size;
 		history->light_dir[0]     = light_dir[0];
 		history->light_dir[1]     = light_dir[1];
 		history->light_dir[2]     = light_dir[2];
@@ -959,8 +959,10 @@ static void shadow_prepare_cascade(struct AeronScene3D* scene, const AeronSceneD
 			fit_bounds.min[axis] -= padding;
 			fit_bounds.max[axis] += padding;
 		}
-		shadow_stabilize_fit(scene, cascade, desc, light_dir, x_axis, y_axis, &fit_bounds, frustum.radius,
-							 usable_size, center, extent, world_per_texel);
+		shadow_stabilize_fit(scene, &scene->shadow_fit_history[cascade],
+							 desc->cascade_count == 1 ? desc->atlas_size : desc->atlas_size / 2, desc,
+							 light_dir, x_axis, y_axis, &fit_bounds, frustum.radius, usable_size, center,
+							 extent, world_per_texel);
 	}
 
 	float receiver_z_min = split_bounds.min[2];
@@ -1078,6 +1080,130 @@ static void shadow_prepare_cascade(struct AeronScene3D* scene, const AeronSceneD
 	scene->shadow_stats.caster_count[cascade]   = scene->shadow_caster_count[cascade];
 }
 
+/* The fog's shadow map (AeronScene_SetFogQuality 3). The cascades can't
+ * serve the fog: they cover only where the ships in their depth range are,
+ * and a shaft runs through empty space, away from the light. So the fog has
+ * a map of its own, over the volume's frustum. Across the light, it is
+ * fitted to the casters: a shaft never leaves its caster's outline seen
+ * from the light. Along the light, it reaches from the frustum's far side
+ * to the farthest caster. */
+#define FOG_SHADOW_MAP_SIZE 1024u
+/* A caster is left out when it is narrower than this many fog cells at its
+ * distance from the camera: its shaft would be narrower than a cell. */
+#define FOG_SHADOW_MIN_CELLS 2.0f
+/* The volume's columns across the view at quality 3 (fog.c
+ * fog_volume_dims). */
+#define FOG_SHADOW_COLUMNS 160.0f
+
+static void shadow_prepare_fog(struct AeronScene3D* scene, const AeronSceneDirectionalShadowDesc* desc,
+							   const float light_dir[3], const float x_axis[3], const float y_axis[3],
+							   const AeronSceneInstanceBox object_bounds[], const uint16_t object_indices[],
+							   const uint8_t caster_valid[], int combined_count) {
+	const float range = AeronSceneInternal_FogShadowRange(scene);
+	if (!(range > 0.0f)) {
+		memset(&scene->fog_shadow_fit_history, 0, sizeof scene->fog_shadow_fit_history);
+		return;
+	}
+	/* The volume starts at the camera, in front of the near plane. */
+	ShadowSplit frustum;
+	shadow_build_split(scene, 1.0e-3f, range, &scene->fog_shadow_union_radius, &frustum);
+	ShadowBounds split_bounds;
+	shadow_project_split_bounds(&frustum, x_axis, y_axis, light_dir, &split_bounds);
+	/* The light pass's points move across their column by up to half a
+	 * column, so some are just outside the frustum. */
+	for (int axis = 0; axis < 2; axis++) {
+		const float pad = 0.02f * frustum.radius;
+		split_bounds.min[axis] -= pad;
+		split_bounds.max[axis] += pad;
+	}
+
+	/* A cell's width per unit of distance from the camera, in the view with
+	 * the narrowest cells. */
+	float cell_per_distance = FLT_MAX;
+	for (int view = 0; view < scene->view_count; view++) {
+		cell_per_distance =
+			fminf(cell_per_distance, 2.0f * tanf(scene->views[view].camera.h_half_rad) / FOG_SHADOW_COLUMNS);
+	}
+	ShadowBounds caster_bounds;
+	shadow_bounds_reset(&caster_bounds);
+	uint16_t count = 0;
+	for (int candidate = 0; candidate < combined_count; candidate++) {
+		if (!caster_valid[candidate]) {
+			continue;
+		}
+		const AeronSceneInstanceBox* bound = &object_bounds[candidate];
+		const float                  bx    = shadow_dot3(bound->center, x_axis);
+		const float                  by    = shadow_dot3(bound->center, y_axis);
+		const float                  bz    = shadow_dot3(bound->center, light_dir);
+		if (!shadow_bounds_overlap_xy(&split_bounds, bx, by, bound->half[0], bound->half[1]) ||
+			bz + bound->half[2] < split_bounds.min[2] ||
+			bz - bound->half[2] > split_bounds.max[2] + desc->max_distance) {
+			continue;
+		}
+		float distance = FLT_MAX;
+		for (int view = 0; view < scene->view_count; view++) {
+			const float* eye      = scene->views[view].camera.pos;
+			const float  delta[3] = { bound->center[0] - eye[0], bound->center[1] - eye[1],
+									  bound->center[2] - eye[2] };
+			distance              = fminf(distance, sqrtf(shadow_dot3(delta, delta)) - bound->radius);
+		}
+		const float width = 2.0f * fmaxf(bound->half[0], bound->half[1]);
+		if (width < FOG_SHADOW_MIN_CELLS * cell_per_distance * fmaxf(distance, 0.0f)) {
+			continue;
+		}
+		scene->fog_shadow_casters[count++] = object_indices[candidate];
+		shadow_bounds_include_box(&caster_bounds, bound, x_axis, y_axis, light_dir);
+	}
+	if (count == 0) {
+		return;
+	}
+
+	ShadowBounds fit = split_bounds;
+	for (int axis = 0; axis < 2; axis++) {
+		fit.min[axis]   = fmaxf(split_bounds.min[axis], caster_bounds.min[axis]);
+		fit.max[axis]   = fminf(split_bounds.max[axis], caster_bounds.max[axis]);
+		const float pad = 2.0f * (fit.max[axis] - fit.min[axis]) / (float)FOG_SHADOW_MAP_SIZE;
+		fit.min[axis] -= pad;
+		fit.max[axis] += pad;
+	}
+	float center[2];
+	float extent[2];
+	float world_per_texel[2];
+	shadow_stabilize_fit(scene, &scene->fog_shadow_fit_history, FOG_SHADOW_MAP_SIZE, desc, light_dir, x_axis,
+						 y_axis, &fit, frustum.radius, FOG_SHADOW_MAP_SIZE, center, extent, world_per_texel);
+
+	/* As for the cascades, the depth range is snapped so that it doesn't
+	 * change with every small move. */
+	const float  max_world_per_texel = fmaxf(world_per_texel[0], world_per_texel[1]);
+	const float  depth_margin        = fmaxf(max_world_per_texel * 8.0f, 1.0f);
+	const float  depth_quantum       = fmaxf(max_world_per_texel * 16.0f, 1.0f);
+	const double origin_z            = shadow_dot_origin(desc->world_origin, light_dir);
+	const float  z_min = (float)(floor((origin_z + (double)split_bounds.min[2] - (double)depth_margin) /
+									   (double)depth_quantum) *
+									 (double)depth_quantum -
+								 origin_z);
+	const float  z_top = fmaxf(split_bounds.max[2], caster_bounds.max[2]) + depth_margin;
+	const float  z_max = z_min + ceilf(fmaxf(z_top - z_min, depth_quantum) / depth_quantum) * depth_quantum;
+	shadow_build_matrix(scene->fog_shadow_view_proj, x_axis, y_axis, light_dir, center[0], center[1],
+						extent[0], extent[1], z_min, z_max);
+	scene->fog_shadow_bias         = 2.0f * max_world_per_texel / (z_max - z_min);
+	scene->fog_shadow_caster_count = count;
+	scene->fog_shadow_active       = 1;
+}
+
+AeronTexture* AeronSceneDirectionalShadow_FogMap(struct AeronScene3D* scene, float view_proj[16],
+												 float params[4]) {
+	memset(view_proj, 0, 16 * sizeof(float));
+	memset(params, 0, 4 * sizeof(float));
+	if (scene->fog_shadow_active && scene->fog_shadow_map) {
+		memcpy(view_proj, scene->fog_shadow_view_proj, 16 * sizeof(float));
+		params[0] = 1.0f;
+		params[1] = scene->fog_shadow_bias;
+		return Aeron_DepthTargetGetTexture(scene->fog_shadow_map);
+	}
+	return scene->shadow_fallback ? Aeron_DepthTargetGetTexture(scene->shadow_fallback) : NULL;
+}
+
 void AeronSceneDirectionalShadow_EnterView(struct AeronScene3D* scene) {
 	if (!scene || !scene->shadow_stats.active) {
 		return;
@@ -1110,6 +1236,8 @@ int AeronSceneDirectionalShadow_Prepare(struct AeronScene3D* scene) {
 	scene->receiver_local_owned               = 0;
 	scene->receiver_local_empty               = 0;
 	scene->shadow_atlas_empty                 = 0;
+	scene->fog_shadow_active                  = 0;
+	scene->fog_shadow_caster_count            = 0;
 	if (!shadow_ensure_common(scene)) {
 		return 0;
 	}
@@ -1118,6 +1246,7 @@ int AeronSceneDirectionalShadow_Prepare(struct AeronScene3D* scene) {
 	float light_dir[3]                   = { desc.light_dir[0], desc.light_dir[1], desc.light_dir[2] };
 	if (!desc.enabled || !shadow_normalize3(light_dir)) {
 		memset(scene->shadow_fit_history, 0, sizeof scene->shadow_fit_history);
+		memset(&scene->fog_shadow_fit_history, 0, sizeof scene->fog_shadow_fit_history);
 		return 1;
 	}
 	desc.cascade_count = desc.cascade_count < 1 ? 1 : desc.cascade_count;
@@ -1265,6 +1394,18 @@ int AeronSceneDirectionalShadow_Prepare(struct AeronScene3D* scene) {
 		shadow_prepare_cascade(scene, &desc, light_dir, x_axis, y_axis, split_edges, cascade, usable_size,
 							   object_bounds, object_indices, bound_valid, caster_valid, combined_count);
 		cascade_casters += scene->shadow_caster_count[cascade];
+	}
+	shadow_prepare_fog(scene, &desc, light_dir, x_axis, y_axis, object_bounds, object_indices, caster_valid,
+					   combined_count);
+	if (scene->fog_shadow_active && !scene->fog_shadow_map) {
+		scene->fog_shadow_map    = Aeron_CreateDepthTarget(&(AeronDepthTargetDesc) {
+			.width      = (int)FOG_SHADOW_MAP_SIZE,
+			.height     = (int)FOG_SHADOW_MAP_SIZE,
+			.format     = AERON_TEXTURE_FORMAT_D32_FLOAT,
+			.sampled    = 1,
+			.debug_name = "scene.fog_shadow",
+		});
+		scene->fog_shadow_active = scene->fog_shadow_map != NULL;
 	}
 	/* The debug views read the atlas and the cascade metadata. */
 	scene->shadow_atlas_empty  = cascade_casters == 0 && !desc.debug_cascades && !desc.debug_atlas ? 1u : 0u;
@@ -1416,6 +1557,24 @@ int AeronSceneDirectionalShadow_Render(struct AeronScene3D* scene, AeronCommandB
 	/* An empty atlas is never sampled (the binds disable it). */
 	if (!scene->shadow_atlas_empty && !shadow_render_atlas(scene, command_buffer)) {
 		return 0;
+	}
+	if (scene->fog_shadow_active) {
+		AeronRenderPass* fog_pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
+			.depth_target      = scene->fog_shadow_map,
+			.viewport          = { 0, 0, (int)FOG_SHADOW_MAP_SIZE, (int)FOG_SHADOW_MAP_SIZE },
+			.scissor           = { 0, 0, (int)FOG_SHADOW_MAP_SIZE, (int)FOG_SHADOW_MAP_SIZE },
+			.clear_depth       = 1,
+			.clear_depth_value = 0.0f,
+			.command_buffer    = command_buffer,
+			.debug_label       = "Fog shadow",
+		});
+		if (!fog_pass) {
+			return 0;
+		}
+		uint32_t triangles = 0;
+		shadow_draw_list(scene, fog_pass, scene->fog_shadow_view_proj, scene->fog_shadow_casters,
+						 scene->fog_shadow_caster_count, &triangles);
+		Aeron_EndRenderPass(fog_pass);
 	}
 
 	if (!scene->shadow_stats.receiver_local_active || !scene->receiver_local_shadow_atlas) {
@@ -1648,6 +1807,9 @@ void AeronSceneDirectionalShadow_Release(struct AeronScene3D* scene) {
 	}
 	if (scene->receiver_local_shadow_atlas) {
 		Aeron_DestroyDepthTarget(scene->receiver_local_shadow_atlas);
+	}
+	if (scene->fog_shadow_map) {
+		Aeron_DestroyDepthTarget(scene->fog_shadow_map);
 	}
 	if (scene->shadow_fallback) {
 		Aeron_DestroyDepthTarget(scene->shadow_fallback);

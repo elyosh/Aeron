@@ -21,7 +21,9 @@ cbuffer FogVolumeIntegrate : register(b0, space2)
 };
 
 Texture3D<float4>   g_lit    : register(t0, space0);
-/* The spot lights' radiance, averaged over frames (scene_fog_spot.comp). */
+/* The spot lights' radiance in rgb, and in a the share of the cell that
+ * the sun lights when ships shadow it, both averaged over frames
+ * (scene_fog_spot.comp). */
 Texture3D<float4>   g_spot   : register(t1, space0);
 RWTexture3D<float4> g_volume : register(u0, space1);
 
@@ -52,7 +54,11 @@ void main(uint3 id : SV_DispatchThreadID)
     uint3 size = (uint3)fog.volume_size.xyz;
     if (any(id.xy >= size.xy))
         return;
-    float  stretch       = length(scene_fog_volume_ray(fog, ((float2)id.xy + 0.5f) / (float2)size.xy));
+    float3 ray           = scene_fog_volume_ray(fog, ((float2)id.xy + 0.5f) / (float2)size.xy);
+    float  stretch       = length(ray);
+    /* Without shadows, the light pass puts the sun in the cells' colour
+     * and a is 0. */
+    float3 sun           = scene_fog_sun(fog, ray / stretch);
     float3 light         = float3(0.0f, 0.0f, 0.0f);
     float  transmittance = 1.0f;
     float  depth         = 0.0f;
@@ -60,7 +66,8 @@ void main(uint3 id : SV_DispatchThreadID)
     for (uint k = 0; k < size.z; k++) {
         float  far     = scene_fog_boundary_depth(fog, (float)k + 1.0f) * stretch;
         float4 cell    = g_lit.Load(int4(id.xy, k, 0));
-        cell.rgb      += g_spot.Load(int4(id.xy, k, 0)).rgb;
+        float4 spot    = g_spot.Load(int4(id.xy, k, 0));
+        cell.rgb      += spot.rgb + sun * spot.a;
         float  density = fog.params.x * range_share(near, far, integrate_params.y) + integrate_params.z * cell.a;
         float  tau     = density * (far - near) * start_share(near, far, integrate_params.x);
         float  kept    = exp(-tau);

@@ -571,8 +571,9 @@ void AeronScene_SetFog(AeronScene3D* scene, const AeronSceneFogDesc* fog);
 /* How the fog is drawn, for every scene. 0 uses the formula above. 1 (low)
  * and 2 (high) fill a grid of cells that follows the view, 80 or 160 cells
  * across, up to the visibility distance. Meshes, effects and the sky read
- * the grid, and the formula covers the distance past it. The default is
- * 2. */
+ * the grid, and the formula covers the distance past it. 3 is 2, plus the
+ * shadows of the meshes in the key light's glow (`sun_glow`), from a shadow
+ * map of their own. The default is 2. */
 void AeronScene_SetFogQuality(int quality);
 int  AeronScene_FogQuality(void);
 

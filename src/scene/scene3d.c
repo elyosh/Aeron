@@ -2266,6 +2266,7 @@ static int scene_reserve_instances(AeronScene3D* s, int instance_capacity, int s
 			SCENE_GROW(s->shadow_casters[cascade], casters);
 		}
 		SCENE_GROW(s->receiver_local_shadow_casters, casters);
+		SCENE_GROW(s->fog_shadow_casters, casters);
 		SCENE_GROW(s->shadow_object_bounds, casters);
 		SCENE_GROW(s->shadow_object_indices, casters);
 		SCENE_GROW(s->shadow_bound_valid, casters);
@@ -2294,6 +2295,7 @@ static void scene_free_instances(AeronScene3D* s) {
 		free(s->shadow_casters[cascade]);
 	}
 	free(s->receiver_local_shadow_casters);
+	free(s->fog_shadow_casters);
 	free(s->shadow_object_bounds);
 	free(s->shadow_object_indices);
 	free(s->shadow_bound_valid);

@@ -48,6 +48,10 @@
  * a cone's base, so a larger weight made the fog flicker on a still view. A
  * change reaches half its new value in about 13 frames. */
 #define FOG_SPOT_WEIGHT 0.05f
+/* The weight of this frame's share of sunlight in its average over frames,
+ * at quality 3 (scene_fog_spot.comp). Each frame's share comes from 4 shadow
+ * tests per cell, which move from frame to frame. */
+#define FOG_SHADOW_WEIGHT (1.0f / 16.0f)
 /* The jittered lines of the spot lights repeat every this many frames. */
 #define FOG_SPOT_JITTER_FRAMES 16u
 /* The finer volume that the draws read has this many columns for each
@@ -73,7 +77,7 @@ static void fog_cloud_edges(float coverage, float edges[2]);
 
 static int g_fog_quality = 2;
 
-void AeronScene_SetFogQuality(int quality) { g_fog_quality = quality < 0 ? 0 : (quality > 2 ? 2 : quality); }
+void AeronScene_SetFogQuality(int quality) { g_fog_quality = quality < 0 ? 0 : (quality > 3 ? 3 : quality); }
 
 int AeronScene_FogQuality(void) { return g_fog_quality; }
 
@@ -90,6 +94,31 @@ static float fog_volume_end(const AeronScene3D* s) {
 	}
 	const float start = s->fog.start > 0.0f ? s->fog.start : 0.0f;
 	return range >= 0.5f * start ? range + 0.5f * start : sqrtf(2.0f * start * range);
+}
+
+/* The volume's range R, in view depth: up to where the fog stops, but no
+ * farther than FOG_VOLUME_REACH visibility distances, and at least the
+ * clouds' range. The fog past the volume takes the formula. */
+static float fog_volume_range(const AeronScene3D* s) {
+	const AeronSceneFogDesc* f     = &s->fog;
+	const float              end   = fog_volume_end(s);
+	const float              reach = FOG_VOLUME_REACH * f->visibility;
+	float                    range = end > 0.0f && end < reach ? end : reach;
+	if (f->clouds_size > 0.0f && f->clouds_range > range) {
+		range = f->clouds_range;
+	}
+	return range;
+}
+
+float AeronSceneInternal_FogShadowRange(const AeronScene3D* s) {
+	const AeronSceneFogDesc* f = &s->fog;
+	if (!s->fog_set || g_fog_quality < 3 || s->fog_volume_failed || !(f->sun_glow > 0.0f) ||
+		!(f->sun_direction[0] * f->sun_direction[0] + f->sun_direction[1] * f->sun_direction[1] +
+			  f->sun_direction[2] * f->sun_direction[2] >
+		  1e-12f)) {
+		return 0.0f;
+	}
+	return fog_volume_range(s);
 }
 
 void AeronScene_SetFog(AeronScene3D* s, const AeronSceneFogDesc* fog) {
@@ -157,15 +186,8 @@ void AeronSceneInternal_FogGPU(const AeronScene3D* s, AeronSceneFogGPU* out) {
 		const AeronSceneCamera* c = &s->camera;
 		float                   rows[9];
 		AeronSceneInternal_QuatToMat3(c->ori, rows);
-		/* Up to where the fog stops, but no farther than FOG_VOLUME_REACH
-		 * visibility distances, and at least the clouds' range. The fog
-		 * past the volume takes the formula. */
-		const float end   = fog_volume_end(s);
-		const float reach = FOG_VOLUME_REACH * f->visibility;
-		float       range = end > 0.0f && end < reach ? end : reach;
-		if (f->clouds_size > 0.0f && f->clouds_range > range) {
-			range = f->clouds_range;
-		}
+		const float end       = fog_volume_end(s);
+		const float range     = fog_volume_range(s);
 		const float first     = range / FOG_VOLUME_DEPTH_RATIO;
 		out->volume_origin[3] = range;
 		memcpy(out->volume_right, &rows[0], 3 * sizeof(float));
@@ -399,7 +421,7 @@ static int fog_volume_ensure(AeronScene3D* s) {
 		s->fog_volume_tried    = 1;
 		s->fog_light_pipe      = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 			.name                            = "scene_fog_light.comp",
-			.sampler_count                   = 3,
+			.sampler_count                   = 4,
 			.readonly_storage_buffer_count   = 2,
 			.readwrite_storage_texture_count = 2,
 			.uniform_buffer_count            = 2,
@@ -525,6 +547,8 @@ typedef struct FogLightUniforms {
 	AeronSceneFogGPU history;
 	float            lights_params[4];
 	float            spot_jitter[4];
+	float            sun_shadow[16];
+	float            sun_shadow_params[4];
 } FogLightUniforms;
 
 /* The radical inverse of `index` in `base`: the Halton sequence, from 0 to
@@ -572,6 +596,14 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	const uint32_t spot_frame = (uint32_t)(s->ao_frame % FOG_SPOT_JITTER_FRAMES) + 1u;
 	light.spot_jitter[0]      = fog_halton(spot_frame, 2u) - 0.5f;
 	light.spot_jitter[1]      = fog_halton(spot_frame, 3u) - 0.5f;
+	light.spot_jitter[2]      = fog_halton(spot_frame, 5u);
+	/* The ships' shadows in the sun's glow (directional_shadow.c). */
+	AeronTexture* sun_shadow =
+		AeronSceneDirectionalShadow_FogMap(s, light.sun_shadow, light.sun_shadow_params);
+	if (!sun_shadow || !s->shadow_depth_sampler) {
+		s->fog_volume_active = 0;
+		return;
+	}
 	if (clouds) {
 		const double tile = (double)f->clouds_size * FOG_NOISE_FEATURES;
 		for (int axis = 0; axis < 3; ++axis) {
@@ -612,6 +644,8 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	Aeron_BindComputeTextureSampler(pass, 1, s->fog_noise, s->fog_noise_sampler);
 	/* Read only when the history is valid. */
 	Aeron_BindComputeTextureSampler(pass, 2, h->lit[h->read], s->fog_history_sampler);
+	/* Read only when the map was drawn this frame. */
+	Aeron_BindComputeTextureSampler(pass, 3, sun_shadow, s->shadow_depth_sampler);
 	/* The clusters built for this view. The shader reads nothing from them
 	 * when there are no point lights. */
 	Aeron_BindComputeStorageBuffer(pass, 0, s->point_light_buffer);
@@ -635,6 +669,7 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	memset(&spot, 0, sizeof spot);
 	spot.fog       = light.fog;
 	spot.params[0] = FOG_SPOT_WEIGHT;
+	spot.params[1] = FOG_SHADOW_WEIGHT;
 	if (h->frame && h->frame + 1u == s->ao_frame) {
 		spot.history = h->mapping;
 		for (int axis = 0; axis < 3; ++axis) {
