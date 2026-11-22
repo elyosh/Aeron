@@ -1,7 +1,7 @@
 /* GTAO's history (post.c): averages each visibility texel's AO over the
  * last frames. GTAO varies its directions on every frame
  * (scene_ssao.hlsli), so the average takes many more of them than one
- * frame does. This plays the part that TAA plays for XeGTAO.
+ * frame does. It does the job that TAA does for XeGTAO.
  *
  * The texel's surface is found in the previous frame through the motion
  * vectors (or, when the prepass didn't write them this frame, through the

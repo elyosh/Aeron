@@ -1,27 +1,27 @@
 /* The fog volume's first pass (fog.c): the light that each cell scatters
- * toward the camera, and how much clump it holds.
+ * toward the camera, and how much cloud it holds.
  *
- * Output, per cell: rgb the fog's radiance in the cell, a how much of the
- * clumps' density it holds, from 0 to 1. The integration pass adds the fog
- * between the clumps itself, so it stays exact.
+ * Output, per cell: rgb is the fog's radiance in the cell, a how much cloud
+ * it holds, from 0 to 1. The integration pass adds the fog outside the
+ * clouds itself, so that part stays exact.
  *
  * The radiance is the fog's colour (scene_fog_color, in the direction of
- * the cell's column), plus the point lights. A cell takes the lights of
- * its cluster (scene_clustered_lights.hlsli), and each one's illuminance
- * averaged over the cell's length along the column, which has a closed
- * form. So a light that moves in depth lights the fog smoothly, and a
- * light inside a long cell doesn't flicker. The fog scatters their light
- * the same way in every direction.
+ * the cell's column), plus the point lights. A cell takes the lights of its
+ * cluster (scene_clustered_lights.hlsli). For each light, it takes the
+ * illuminance averaged over the cell's length along the column, which has
+ * a closed form. This way, a light moving in depth lights the fog smoothly,
+ * and a light inside a long cell doesn't flicker. The fog scatters the
+ * light equally in every direction.
  *
  * Each thread does FOG_CELLS cells of a column, one after the other in
- * depth. What depends only on the column, the fog's colour and most of
- * each light's terms, is then worked out once for all of them.
+ * depth, so the work that depends only on the column is done once for all
+ * of them: the fog's colour and most of each light's terms.
  *
- * The clumps come from a noise that stays in place in the world. Each frame
- * samples it at another depth in the cell, and blends the result with the
- * previous frame's, read where the same point of the world was in the
- * previous frame's volume. Only the clumps are blended: the radiance is
- * exact each frame, so moving lights leave no trail. */
+ * The clouds come from a noise that is fixed in the world. Each frame
+ * samples it at a different depth in the cell and blends the result with
+ * the previous frame's volume, at the same point of the world. Only the
+ * clouds are blended: the radiance is exact on each frame, so moving lights
+ * leave no trail. */
 
 #include "scene_fog.hlsli"
 #include "scene_point_light.hlsli"
@@ -35,22 +35,21 @@ cbuffer FogVolumeLight : register(b0, space2)
     /* World to the specular cube's frame, in rows. */
     float4 world_to_cube[3];
     /* xyz: where the scene's origin is in the noise, in tiles; w: tiles per
-     * world unit (0: no clumps). */
+     * world unit (0: no clouds). */
     float4 clouds_noise;
-    /* xy: the noise values over which a clump's edge goes from none to
-     * full. */
+    /* xy: the noise values where a cloud's edge starts and ends. */
     float4 clouds_shape;
-    /* x: the detail, y: the clumps' range in world units, z: where in its
-     * cell this frame samples (0 to 1), w: how much of this frame goes into
-     * the result. */
+    /* x: the detail, y: the clouds' range in world units, z: where in its
+     * cell this frame samples (0 to 1), w: the weight of this frame in the
+     * blend. */
     float4 clouds_params;
-    /* xyz: what moves a point into the previous frame's space; w: 1 when
-     * the previous frame can be read. */
+    /* xyz: the offset from this frame's scene space to the previous
+     * frame's; w: 1 when the previous frame can be read. */
     float4 history_shift;
-    /* The previous frame's volume (its volume fields only). */
+    /* The previous frame's fog. Only its volume fields are set. */
     SceneFog history;
-    /* x: how much the point lights light the fog, with the phase (0: they
-     * don't). */
+    /* x: the strength of the point lights in the fog, divided by 4 pi for
+     * the phase function (0: off). */
     float4 lights_params;
 };
 
@@ -69,15 +68,15 @@ RWTexture3D<float4> g_lit              : register(u0, space1);
 #define FOG_LIGHT_SPOT 1u
 #define FOG_LIGHT_TUBE 2u
 
-/* The cells of a column that a thread does. It divides the volume's depth
- * at both qualities (fog.c). */
+/* The cells of a column that each thread does. The volume's depth must be a
+ * multiple of it at both qualities (fog.c). */
 #define FOG_CELLS 8
 
-/* How much clump there is at scene position `p`, from 0 to 1. The noise's
- * values are spread evenly from 0 to 1, so a share `coverage` of space is
- * above 1 - coverage: that is inside the clumps. The detail, the same noise
- * at 4 times the frequency, makes their edges ragged. Past 70% of their
- * range from the camera, `distance` away, the clumps fade out. */
+/* How much cloud there is at scene position `p`, from 0 to 1. The noise's
+ * values are spread evenly from 0 to 1, so the fraction `coverage` of space
+ * is above 1 - coverage: that is inside the clouds. The detail, the same
+ * noise at 4 times the frequency, makes their edges ragged. `distance` is
+ * the distance from the camera: clouds fade out past 70% of their range. */
 float cloud_amount(float3 p, float distance)
 {
     float3 q      = p * clouds_noise.w + clouds_noise.xyz;
@@ -88,8 +87,8 @@ float cloud_amount(float3 p, float distance)
            (1.0f - smoothstep(0.7f * clouds_params.y, clouds_params.y, distance));
 }
 
-/* atan(x1) - atan(x0) for x1 >= x0, without the loss of precision of the
- * difference when both are large. */
+/* atan(x1) - atan(x0) for x1 >= x0. Subtracting the two loses precision
+ * when both are large. */
 float atan_difference(float x0, float x1)
 {
     float product = x0 * x1;
@@ -97,20 +96,20 @@ float atan_difference(float x0, float x1)
     return product < -1.0f ? angle + 3.14159265f : angle;
 }
 
-/* Adds light `index` to `lit`, the illuminance summed over each cell's
- * length: cell i spans the distances bounds[i] to bounds[i + 1] from the
- * camera, along the unit direction `u`. `spread` is a cell's half width at
- * a distance of 1.
+/* Adds the illuminance of light `index`, integrated over each cell's
+ * length, to `lit`. Cell i spans the distances bounds[i] to bounds[i + 1]
+ * from the camera, along the unit direction `u`. `spread` is a cell's half
+ * width at a distance of 1.
  *
  * A light at distance h from the line gives win / (h^2 + s^2) at distance
  * s along it from its nearest point, with win = 1 - d^4 / range^4 as on
- * surfaces. Its integral is atan(s / h) / h - (h^2 s + s^3 / 3) / range^4,
- * taken over the part of the segment inside the light's range. h is
- * widened by the light's radius and the cell's half width, so a column
- * passing through a small light stays finite. A tube is a sphere at its
- * point nearest the column's line. The cone of a spot light and the side of
- * a one-sided light are taken in each cell at its point nearest the
- * light. */
+ * surfaces. The integral is atan(s / h) / h - (h^2 s + s^3 / 3) / range^4,
+ * over the part of the segment inside the light's range. h is widened by
+ * the light's radius and the cell's half width, so the result stays finite
+ * when a column passes through a small light. A tube is treated as a sphere
+ * at the tube's point nearest the column's line. The cone of a spot light
+ * and the side of a one-sided light are evaluated once per cell, at the
+ * cell's point nearest the light. */
 void fog_point_light(uint index, uint kind, float3 u, float bounds[FOG_CELLS + 1], float spread,
                      inout float3 lit[FOG_CELLS])
 {
@@ -120,7 +119,7 @@ void fog_point_light(uint index, uint kind, float3 u, float bounds[FOG_CELLS + 1
     if (kind != FOG_LIGHT_SPHERE)
         direction = g_point_lights[index].direction;
     if (kind == FOG_LIGHT_TUBE) {
-        /* Where the line comes closest to the tube's axis, on the tube. */
+        /* The point of the tube nearest the line. */
         float3 axis   = g_point_lights[index].half_axis.xyz;
         float  along  = dot(u, axis);
         float  square = dot(axis, axis);
@@ -167,8 +166,8 @@ void fog_point_light(uint index, uint kind, float3 u, float bounds[FOG_CELLS + 1
     }
 }
 
-/* The lights of one kind in `range` (first | last << 16) that the tile's
- * mask at `mask_base` holds. */
+/* Adds the lights of one kind in `range` (first | last << 16) that are set
+ * in the tile's mask at `mask_base`. */
 void fog_light_range(uint range, uint mask_base, uint kind, float3 u, float bounds[FOG_CELLS + 1], float spread,
                      inout float3 lit[FOG_CELLS])
 {
@@ -186,11 +185,11 @@ void fog_light_range(uint range, uint mask_base, uint kind, float3 u, float boun
     }
 }
 
-/* Adds the point lights' illuminance, summed over each cell's length, to
- * `lit`, for the cells of column `uv` between view depths z[0] and
+/* Adds the point lights' illuminance, integrated over each cell's length,
+ * to `lit`, for the cells of column `uv` between view depths z[0] and
  * z[FOG_CELLS]. `ray` is the column's ray at a view depth of 1. A column is
- * narrower than a cluster tile, so it is in one tile; the cells take the
- * lights of the depth bins from the first cell's to the last cell's. */
+ * narrower than a cluster tile, so it is inside one tile. The cells take
+ * the lights of all the depth bins they span. */
 void fog_point_lights(float2 uv, float3 ray, float z[FOG_CELLS + 1], inout float3 lit[FOG_CELLS])
 {
     uint2 tile = (uint2)(uv * float2(fs_cluster_viewport_width, fs_cluster_viewport_height)) /
@@ -218,7 +217,8 @@ void fog_point_lights(float2 uv, float3 ray, float z[FOG_CELLS + 1], inout float
     fog_light_range(ranges.z, mask_base, FOG_LIGHT_TUBE, u, bounds, spread, lit);
 }
 
-/* A SIMD group of 32 threads covers 4 x 4 columns, 2 runs of cells deep. */
+/* A SIMD group of 32 threads covers 4 x 4 columns and 2 runs of cells in
+ * depth. */
 [numthreads(4, 4, 4)]
 void main(uint3 id : SV_DispatchThreadID)
 {

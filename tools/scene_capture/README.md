@@ -56,7 +56,7 @@ Presets that use game models need `asset_root` set to your game data.
 | `views` | 1 (default), 2 or 3. With 2, each frame is rendered into the two eyes of a stereo pair, 64 mm apart. With 3, it is rendered into the left, centre and right screens of a surround setup (screens 0.6 m wide, 0.7 m away, the side screens turned by 45 degrees). Each view is `width` by `height`, and is saved as `frame_NNN_viewK`. Each view is then rendered again alone, with the same camera, as `frame_NNN_viewK_alone`, and `frame_NNN_viewK_metrics.yaml` says how much the two differ. They are identical unless the scene has shadows, which are fitted to all the views together. It can't be used with `reference_samples`, bloom, benchmarks or temporal upscaling. |
 | `fixture` | `shapes` (default) or `bloom_chart`. |
 | `models`, `asset_root` | OPT or `.glb` models replacing the cuboids, and the folder they are read from. |
-| `effect_dir`, `time` | Material animation: the effects folder under `asset_root` (`mod/flight/effects`) and the start time in seconds. The fog's drifting clumps also start at `time`. |
+| `effect_dir`, `time` | Material animation: the effects folder under `asset_root` (`mod/flight/effects`) and the start time in seconds. The fog's drifting clouds also start at `time`. |
 | `anim` | Material animation state of every instance: `{ damage_stage, energy, state_mask, seed, energy_start, onset }`. Needs `effect_dir`. |
 | `blast_mark` | `{ image, center, size }`: a blast mark on the first model (not with `game_scene`). Needs `effect_dir`. |
 | `cull` | `none` (default), `front` or `back`. Use `back` for game models. |

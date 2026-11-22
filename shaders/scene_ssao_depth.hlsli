@@ -12,9 +12,9 @@ static const float kSsaoSkyDepth = 1.0e15f;
  * radius (XeGTAO's FalloffRange). */
 static const float kSsaoFalloffRange = 0.615f;
 
-/* The AO radius at view depth `z`: `radius_view`, kept on screen between
- * the fractions of the half-width that `min_frac` and `max_frac` give
- * (0 turns a limit off). */
+/* The AO radius at view depth `z`: `radius_view`, clamped so that on screen
+ * it stays between `min_frac` and `max_frac` of the half-width (0 turns a
+ * limit off). */
 float ssao_effective_radius(float radius_view, float min_frac, float max_frac, float tan_h_half, float z)
 {
     float radius = radius_view;

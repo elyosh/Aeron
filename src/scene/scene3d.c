@@ -1561,7 +1561,7 @@ static void scene_draw_fog_sky(AeronScene3D* s, AeronCommandBuffer* cmd, AeronRe
 			s->fog_sky_pipe = scene_sky_pipeline(s, s->fog_sky_fs, blend);
 		}
 		if (!s->fog_sky_pipe) {
-			Aeron_LogWarn("aeron.scene", "the fog over the sky can't be drawn; the sky stays clear");
+			Aeron_LogWarn("aeron.scene", "can't draw the fog over the sky; the sky stays clear");
 		}
 	}
 	if (!s->fog_sky_pipe) {

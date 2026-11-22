@@ -1,16 +1,17 @@
 /*
- * The fog over the sky (AeronScene_SetFog). Drawn with the sky's vertex
- * shader and depth state after everything that is drawn on the sky (the sky
- * cube, sun discs, stars, SKY billboards and the overlay), so it covers the
- * sky and leaves the meshes alone. The vertex shader's direction is in
- * world space here. The output blends with SRC_ALPHA.
+ * The fog over the sky (AeronScene_SetFog). It's drawn with the sky's vertex
+ * shader and depth state, after everything drawn on the sky (the sky cube,
+ * sun discs, stars, SKY billboards and the overlay), so it covers the sky
+ * and leaves the meshes alone. The vertex shader's direction is in world
+ * space here. The output blends with SRC_ALPHA.
  *
- * The sky is seen through the whole fog. Without the volume, the fog covers
- * fog.params.y of it: what the whole range hides, or all of it when the fog
- * has no end. With the volume, the sky keeps the volume's transmittance
- * along the pixel's column, which holds the clumps. Without a range, the fog goes on past the
- * volume and covers the sky: the pixel gets the volume's light, then the
- * fog's colour for what the volume lets through.
+ * The sky is seen through all of the fog. Without the volume, the fog
+ * covers fog.params.y of it: what the whole range hides, or all of it when
+ * the fog never stops. With the volume, the sky keeps the volume's
+ * transmittance along the pixel's column, which includes the clouds. When
+ * the fog never stops, it goes on past the volume and covers the sky: the
+ * pixel gets the volume's light, then the fog's colour for the light that
+ * gets through the volume.
  */
 
 #include "scene_fog.hlsli"

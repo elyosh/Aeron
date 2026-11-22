@@ -3,22 +3,22 @@
  * rest: colour * T + fog * (1 - T).
  *
  * The fog's colour is the sky in the same direction, read from the specular
- * cube, or a colour of its own. The sky is read heavily blurred: the fog is
- * lit by light from all around, so its colour changes slowly across the view
- * and has none of the sky's detail, which is far behind the fog. The key
+ * cube, or a colour of its own. The sky is read heavily blurred: light from
+ * all around lights the fog, so its colour changes slowly across the view
+ * and has none of the detail of the sky far behind it. The key
  * light adds a glow toward its direction.
  *
- * The fog ends at its range from the camera (sun_direction.w), when it has
- * one: everything past it is seen through all of the range.
+ * The fog can stop at a range from the camera (sun_direction.w). Anything
+ * farther is seen through the whole range of fog.
  *
- * With the volume (fog.c, AeronScene_SetFogQuality), the fog up to depth R
- * comes from a grid that follows the view: the light the fog adds in front
- * of a point, and how much of the point's light gets through. R is the
- * range, or without one the fog's visibility; past it, the formula covers
+ * With the volume (fog.c, AeronScene_SetFogQuality), a grid that follows the
+ * view holds the fog up to depth R: the light the fog adds in front of a
+ * point, and how much of the point's light gets through. R is the range,
+ * or the visibility when the fog has no range. Past R, the formula covers
  * the rest of the distance.
  *
- * Blended effects only fade by T (scene_fog_fade): what is behind them is
- * already in fog. */
+ * Blended effects only fade by T (scene_fog_fade), because what is behind
+ * them is already fogged. */
 
 #ifndef SCENE_FOG_HLSLI
 #define SCENE_FOG_HLSLI
@@ -32,8 +32,8 @@ struct SceneFog
     float4 params;
     /* rgb: the fog's own colour, w: the sun glow. */
     float4 color;
-    /* xyz: toward the key light, in world space; w: the fog's range (0: no
-     * end). */
+    /* xyz: toward the key light, in world space; w: the fog's range (0:
+     * none). */
     float4 sun_direction;
     /* rgb: the key light's illuminance. */
     float4 sun_color;
@@ -46,7 +46,7 @@ struct SceneFog
     float4 volume_down;
     float4 volume_forward;
     /* xy: the projection's offsets, z: the slices per unit of log depth,
-     * w: the density between the clumps (the density without them). */
+     * w: the density outside the clouds. */
     float4 volume_grid;
     /* xyz: the cells across, down and in depth. */
     float4 volume_size;
@@ -81,8 +81,7 @@ float3 scene_fog_apply(float3 color, float transmittance, float3 fog_color)
     return lerp(fog_color, color, transmittance);
 }
 
-/* What a blended effect at `world_position` keeps of its light, for the
- * fades. `camera` holds the camera position and the density
+/* What a blended effect at `world_position` keeps of its light. `camera` holds the camera position and the density
  * (AeronSceneInternal_FogCamera). */
 float scene_fog_fade(float4 camera, float3 world_position)
 {
@@ -93,11 +92,11 @@ float scene_fog_fade(float4 camera, float3 world_position)
 
 /* ---- The volume ----
  *
- * Each column of cells covers a patch of the view. Along a column, the
- * slice boundaries are at view depth 0, then at the first boundary z1, then
- * at depths that grow by the same factor up to R. Boundary b, counted from
- * 0 at the camera, has a fractional index between those. Cell k holds what
- * lies between the camera and boundary k + 1. */
+ * Each column of cells covers a patch of the view. Along a column, boundary 0
+ * is the camera, boundary 1 is at view depth z1, and the next boundaries
+ * are each deeper by the same factor, up to R. A depth between two
+ * boundaries has a fractional index. Cell k holds the fog between the
+ * camera and boundary k + 1. */
 
 bool scene_fog_volume_on(SceneFog fog)
 {
@@ -127,7 +126,7 @@ float3 scene_fog_volume_ray(SceneFog fog, float2 uv)
 }
 
 /* How much of the distance to `to_point` (from the camera, `distance` long)
- * is in fog past the volume. Without a volume, all of it up to the range. */
+ * is fog past the volume. Without a volume, all of it up to the range. */
 float scene_fog_distance_past_volume(SceneFog fog, float3 to_point, float distance)
 {
     float range = fog.sun_direction.w;
@@ -141,12 +140,13 @@ float scene_fog_distance_past_volume(SceneFog fog, float3 to_point, float distan
 }
 
 /* The functions below read the integrated volume (scene_fog_integrate.comp):
- * rgb the light the fog adds, a the optical depth: the transmittance is
- * exp(-a). Half floats can't hold the small transmittances of dense fog,
- * and the optical depth also interpolates more evenly. Shaders bind it as a
- * storage texture and pass it in. shadercross numbers a storage texture
- * after the sampled textures declared before it, whatever its register, so
- * a shader must declare the volume after all of its sampled textures. */
+ * rgb is the light the fog adds and a is the optical depth, so the
+ * transmittance is exp(-a). Half floats can't hold the small transmittances
+ * of dense fog, and the optical depth interpolates more evenly. Shaders
+ * bind the volume as a storage texture and pass it in. shadercross numbers
+ * a storage texture after the sampled textures declared before it,
+ * whatever its register, so a shader must declare the volume after all of
+ * its sampled textures. */
 
 float4 scene_fog_volume_slice(Texture3D<float4> volume, int2 p0, int2 p1, float2 f, int slice)
 {
@@ -158,7 +158,7 @@ float4 scene_fog_volume_slice(Texture3D<float4> volume, int2 p0, int2 p1, float2
 }
 
 /* The volume at view point `uv` and boundary index `boundary`, filtered
- * between the cells: rgb the light the fog adds in front of that point,
+ * between the cells: rgb is the light the fog adds in front of that point,
  * a its optical depth. */
 float4 scene_fog_volume_sample(Texture3D<float4> volume, SceneFog fog, float2 uv, float boundary)
 {
@@ -178,8 +178,8 @@ float4 scene_fog_volume_sample(Texture3D<float4> volume, SceneFog fog, float2 uv
                 t - (float)k0);
 }
 
-/* Where `to_point` (from the camera) is in the view: its view depth and
- * its view point. */
+/* Returns the view depth of `to_point` (from the camera) and its view
+ * point in `uv`. */
 float scene_fog_volume_locate(SceneFog fog, float3 to_point, out float2 uv)
 {
     float3 view  = float3(dot(to_point, fog.volume_right.xyz), dot(to_point, fog.volume_down.xyz),
@@ -208,16 +208,16 @@ float4 scene_fog_volume_read_far(Texture3D<float4> volume, SceneFog fog, float3 
     return scene_fog_volume_sample(volume, fog, uv, fog.volume_size.z);
 }
 
-/* `color` at `to_point` from the camera, seen through the fog. `fog_color`
- * is the fog's colour toward the point (scene_fog_color). It's needed only
- * for the distance past the volume, `past` (scene_fog_distance_past_volume),
- * so the caller reads it only when `past` is above 0. */
+/* `color` at `to_point` from the camera, seen through the fog. `past` is
+ * the distance past the volume (scene_fog_distance_past_volume). `fog_color`
+ * is the fog's colour toward the point (scene_fog_color). It's only used
+ * when `past` is above 0, so the caller can skip reading it otherwise. */
 float3 scene_fog_apply_point(Texture3D<float4> volume, SceneFog fog, float3 color, float3 to_point, float past,
                              float3 fog_color)
 {
-    /* Past the volume there are no clumps: only the fog between them.
-     * Without a volume, the fog has the average density everywhere, up to
-     * the range. */
+    /* There are no clouds past the volume, only the fog outside them.
+     * Without a volume, the fog has the same density everywhere, up to the
+     * range. */
     float density = scene_fog_volume_on(fog) ? fog.volume_grid.w : fog.params.x;
     if (past > 0.0f)
         color = scene_fog_apply(color, scene_fog_transmittance(density, past), fog_color);

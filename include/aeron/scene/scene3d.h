@@ -509,16 +509,16 @@ struct AeronPreparedEnvironment;
  * Its suns are not drawn; queue them with AeronScene_AddSkySun. */
 void AeronScene_SetSkyEnvironment(AeronScene3D* scene, const struct AeronPreparedEnvironment* environment);
 
-/* Fog for this frame. Begin removes it, and so does NULL. Between the
- * clumps, a surface at distance d keeps T = exp(-d * ln(20) / visibility)
+/* Fog for this frame. Begin removes it, and so does NULL. Outside the
+ * clouds, a surface at distance d keeps T = exp(-d * ln(20) / visibility)
  * of its light, and the fog's colour makes up the rest. `sky` (0 to 1) is how
- * much the fog hides the sky: the fog ends where it hides that much, and the
- * sky and everything past that are seen through all of it. At 1, the fog has
- * no end and covers the sky.
+ * much the fog hides the sky. The fog stops at the distance where it hides
+ * that much, so nothing is hidden more than the sky. At 1, the fog never
+ * stops and covers the sky.
  *
- * With `color_from_sky`, that colour is the PBR environment's specular cube
- * (AeronScene_SetPbrEnvironment), blurred, in the direction of the surface
- * and times `sky_radiance_scale`. Without it, or without a specular cube,
+ * With `color_from_sky`, the colour comes from the PBR environment's
+ * specular cube (AeronScene_SetPbrEnvironment), blurred, in the direction of
+ * the surface, times `sky_radiance_scale`. Without it, or without a specular cube,
  * the colour is `color`. `sun_glow` times `sun_color` makes it brighter
  * toward `sun_direction`.
  *
@@ -529,46 +529,46 @@ void AeronScene_SetSkyEnvironment(AeronScene3D* scene, const struct AeronPrepare
  * and the lens flare fade like the sky. */
 typedef struct AeronSceneFogDesc {
 	float visibility; /* world units, above 0 */
-	float sky;        /* 0 to 1; 1: no end */
+	float sky;        /* 0 to 1; 1: the fog never stops */
 	int   color_from_sky;
 	float sky_radiance_scale;
 	float color[3]; /* linear radiance */
 	float sun_glow;
 	float sun_direction[3]; /* toward the light, world space */
 	float sun_color[3];     /* illuminance in W/m^2 */
-	/* Clumps, a layer on top of the fog that changes nothing about it (0
-	 * size: none). `clouds_size` is the width of the large ones, in world
-	 * units, and `clouds_opacity` (0 to 1) how much of what is behind them
-	 * that width of clump hides. `clouds_coverage` (0 to 1) is the share of
-	 * space inside them, `clouds_detail` (0 to 1) how ragged their edges are,
-	 * and `drift` how fast they move, in world units per second. They exist up
-	 * to `clouds_range` from the camera, fading out over its last 30%. Only
-	 * the volume draws them (AeronScene_SetFogQuality); the formula and the
-	 * blended effects' fade see the fog without them. */
+	/* Clouds: denser patches added on top of the fog (size 0: none). They
+	 * don't change the fog itself. `clouds_size` is the width of the large
+	 * clouds, in world units. `clouds_opacity` (0 to 1) is how much a cloud
+	 * that thick hides. `clouds_coverage` (0 to 1) is the fraction of space
+	 * inside clouds, `clouds_detail` (0 to 1) makes their edges more ragged,
+	 * and `drift` is their speed in world units per second. Clouds exist up
+	 * to `clouds_range` from the camera and fade out over the last 30% of
+	 * it. Only the volume draws them (AeronScene_SetFogQuality). The formula
+	 * and the fade of blended effects ignore them. */
 	float clouds_size;
 	float clouds_opacity;
 	float clouds_coverage;
 	float clouds_range;
 	float clouds_detail;
 	float drift[3];
-	/* Clear space around the camera, in world units. The volume only. */
+	/* Clear space around the camera, in world units. Volume only. */
 	float start;
-	/* How much the point lights light the fog: 1 as physics says, 0 not at
-	 * all. The volume only. */
+	/* Scales how much the point lights light the fog: 1 is physically
+	 * correct, 0 turns it off. Volume only. */
 	float lights;
-	/* Where the scene's origin is in the world, in world units, and the
-	 * time in seconds. The clumps stay in place in the world, and move by
-	 * `drift` over time. */
+	/* The scene's origin in the world, in world units, and the time in
+	 * seconds. The clouds stay fixed in the world and move by `drift` over
+	 * time. */
 	double world_origin[3];
 	double time;
 } AeronSceneFogDesc;
 void AeronScene_SetFog(AeronScene3D* scene, const AeronSceneFogDesc* fog);
 
 /* How the fog is drawn, for every scene. 0 uses the formula above. 1 (low)
- * and 2 (high) fill a grid that follows the view, 80 and 160 cells across,
- * up to the visibility distance. The meshes and the sky read it; past it,
- * the formula covers the rest. Blended effects still fade by the formula.
- * The default is 2. */
+ * and 2 (high) fill a grid of cells that follows the view, 80 or 160 cells
+ * across, up to the visibility distance. Meshes and the sky read the grid,
+ * and the formula covers the distance past it. Blended effects still fade
+ * with the formula. The default is 2. */
 void AeronScene_SetFogQuality(int quality);
 int  AeronScene_FogQuality(void);
 
@@ -962,10 +962,9 @@ typedef enum AeronSceneSsaoMethod {
 typedef struct AeronScenePostDesc {
 	int   ssao_quality; /* 0=off, 1=low (8-tap), 2=high (rotated 16-tap + separable blur) */
 	int   ssao_method;  /* AeronSceneSsaoMethod */
-	/* Nonzero when the caller gives AeronScene_SetMotionContext the previous
+	/* Set it when the caller gives AeronScene_SetMotionContext the previous
 	 * camera on every frame and the motion vectors include the camera's
-	 * motion (mb_camera_blur). Without a temporal upscaler, GTAO then
-	 * averages its AO over frames. */
+	 * motion (mb_camera_blur). GTAO then averages its AO over frames. */
 	int   ssao_history;
 	float ssao_intensity;
 	float ssao_power;

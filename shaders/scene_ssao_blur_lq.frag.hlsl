@@ -24,8 +24,8 @@ cbuffer SSAOBlurUniforms : register(b0, space3)
 {
     float2 direction_uv;     /* (inv_w, 0) H pass; (0, inv_h) V pass */
     float  near_z;
-    /* 0: AO blurred here; 1: AO denoised by GTAO's denoiser, its last
-     * pass; 2: AO kept; 3: AO denoised, a pass before the last. */
+    /* 0: blur the AO here; 1: GTAO's denoiser, last pass; 2: keep the AO;
+     * 3: GTAO's denoiser, an earlier pass. */
     float  ao_mode;
     float2 view_texel_scale; /* AO-texel view size divided by center view Z */
     float2 _pad1;

@@ -1,19 +1,18 @@
 /* Fog (AeronScene_SetFog): the values the shaders read, and the volume
- * (AeronScene_SetFogQuality). The shaders are in scene_fog.hlsli; the pass
- * over the sky is in scene3d.c.
+ * (AeronScene_SetFogQuality). The shaders are in scene_fog.hlsli, and the
+ * pass over the sky is in scene3d.c.
  *
- * The fog has the same density everywhere and ends where it hides `sky` of
- * the sky. The clumps are a separate layer: their density adds to the
- * fog's, within their own range, and changes nothing about the fog.
+ * The fog has the same density everywhere and stops where it hides `sky`
+ * of the sky. The clouds add their density to the fog's within their own
+ * range, and don't change the fog itself.
  *
- * The volume is filled for each view by two compute passes:
- * scene_fog_light.comp lights each cell and finds how much clump it holds,
- * and scene_fog_integrate.comp adds the cells up along each column, from
- * the camera, with the fog. With clumps, each frame samples the cell at
- * another depth and blends it with the previous frame's, found where the
- * same point of the world was. The point lights light the cells through the
- * clusters built for the view (clustered_lights.c), so the volume is built
- * after them. */
+ * Two compute passes fill the volume for each view. scene_fog_light.comp
+ * lights each cell and finds how much cloud it holds, and
+ * scene_fog_integrate.comp adds the cells and the fog up along each column,
+ * from the camera. With clouds, each frame samples the cell at a different
+ * depth and blends it with the previous frame's, at the same point of the
+ * world. The point lights come from the clusters built for the view
+ * (clustered_lights.c), so the volume is filled after them. */
 
 #include "internal.h"
 
@@ -24,29 +23,29 @@
 /* ln(20): a surface at the visibility distance keeps 5% of its light. */
 #define FOG_LN_20 2.99573227f
 #define FOG_PI 3.14159265f
-/* The specular cube's mip that the fog reads, as a share of its mip chain:
- * close to the end, so the fog has the sky's colours but none of its
- * detail. */
+/* The specular cube's mip that the fog reads, as a fraction of its mip
+ * chain. It's close to the end, so the fog has the sky's colours but none of
+ * its detail. */
 #define FOG_SKY_BLUR 0.85f
-/* The volume's range over the depth of its first slice boundary. The
- * boundaries past it grow by the same factor: with 64 slices, each is about
- * 13% deeper than the one before. */
+/* The volume's range divided by the depth of its first slice boundary. Each
+ * later boundary is deeper by the same factor: about 13% with 64 slices. */
 #define FOG_VOLUME_DEPTH_RATIO 2048.0f
-/* How much of this frame's cells goes into the result when the previous
- * frame's can be used: the blend averages about 8 frames, as many as the
+/* The weight of this frame's cells when they are blended with the previous
+ * frame's. The blend averages about 8 frames, the number of frames the
  * depth samples take to cover a cell (fog_jitter). */
 #define FOG_HISTORY_WEIGHT 0.125f
 /* The cells of a column that each thread of the light pass does
- * (scene_fog_light.comp FOG_CELLS). It divides both qualities' depths. */
+ * (scene_fog_light.comp FOG_CELLS). The volume's depth must be a multiple of
+ * it at both qualities. */
 #define FOG_LIGHT_CELLS 8u
-/* The noise that makes the clumps tiles a cube FOG_NOISE_SIZE texels
- * across, which holds FOG_NOISE_FEATURES large clumps along each side. */
+/* The cloud noise tiles a cube FOG_NOISE_SIZE texels wide, with
+ * FOG_NOISE_FEATURES large clouds along each side. */
 #define FOG_NOISE_SIZE 64
 #define FOG_NOISE_FEATURES 4
-/* Half the width of a clump's edge, in noise values, as a share of the
+/* Half the width of a cloud's edge, in noise values, as a fraction of the
  * coverage (or of the clear space when it is smaller), up to 0.1. With a
- * fixed width, the edges of sparse clumps would fill more space than the
- * clumps. */
+ * fixed width, the edges of sparse clouds would take more space than the
+ * clouds. */
 #define FOG_CLOUD_EDGE 0.5f
 #define FOG_CLOUD_EDGE_MAX 0.1f
 
@@ -60,10 +59,10 @@ int AeronScene_FogQuality(void) { return g_fog_quality; }
 
 static float fog_clamp01(float value) { return value > 0.0f ? (value < 1.0f ? value : 1.0f) : 0.0f; }
 
-/* Where the volume's fog ends, from the camera: the range, pushed out by
- * the fog that the clear space around the camera removes (`start`, over
- * which the density rises from 0 to full). The fog in front of the sky then
- * adds up to the range's, as in the formula. 0 when the fog has no end. */
+/* The distance from the camera where the volume's fog stops, or 0 when it
+ * never stops. The density rises from 0 to full over `start`, which removes
+ * some fog near the camera. The end moves out to make up for it, so the
+ * sky is hidden as much as with the formula. */
 static float fog_volume_end(const AeronScene3D* s) {
 	const float range = s->fog_range;
 	if (!(range > 0.0f)) {
@@ -84,7 +83,7 @@ void AeronScene_SetFog(AeronScene3D* s, const AeronSceneFogDesc* fog) {
 	s->fog         = *fog;
 	s->fog_set     = 1;
 	s->fog_density = FOG_LN_20 / fog->visibility;
-	/* The fog ends where it hides `sky` of the sky. */
+	/* The fog stops where it hides `sky` of the sky. */
 	const float sky = s->fog.sky > 0.001f ? s->fog.sky : 0.001f;
 	if (sky < 1.0f) {
 		s->fog_range       = logf(1.0f / (1.0f - sky)) / s->fog_density;
@@ -93,8 +92,8 @@ void AeronScene_SetFog(AeronScene3D* s, const AeronSceneFogDesc* fog) {
 		s->fog_range       = 0.0f;
 		s->fog_sky_opacity = 1.0f;
 	}
-	/* `clouds_opacity` is what `clouds_size` of clump hides, on top of the
-	 * fog. */
+	/* `clouds_opacity` is how much a cloud `clouds_size` thick hides, on top
+	 * of the fog. */
 	s->fog.clouds_coverage = fog_clamp01(fog->clouds_coverage);
 	s->fog.clouds_detail   = fog_clamp01(fog->clouds_detail);
 	s->fog_cloud_extra     = 0.0f;
@@ -112,8 +111,8 @@ void AeronSceneInternal_FogGPU(const AeronScene3D* s, AeronSceneFogGPU* out) {
 		return;
 	}
 	const AeronSceneFogDesc* f = &s->fog;
-	/* Without a specular cube there is no sky to read: the fog then has its
-	 * own colour, as in the shaders without an environment. */
+	/* Without a specular cube there is no sky to read, so the fog uses its
+	 * own colour, as the shaders without an environment do. */
 	const AeronScenePbrEnvironment* e   = &s->pbr_environment;
 	const int                       sky = f->color_from_sky && f->sky_radiance_scale > 0.0f &&
 						s->pbr_environment_set && e->specular && e->specular_mip_count > 0;
@@ -137,8 +136,8 @@ void AeronSceneInternal_FogGPU(const AeronScene3D* s, AeronSceneFogGPU* out) {
 		const AeronSceneCamera* c = &s->camera;
 		float                   rows[9];
 		AeronSceneInternal_QuatToMat3(c->ori, rows);
-		/* Up to where the fog ends, or without an end its visibility, and
-		 * the clumps' range. */
+		/* Up to where the fog stops (or to its visibility when it never
+		 * stops), and at least the clouds' range. */
 		float range = s->fog_range > 0.0f ? fog_volume_end(s) : f->visibility;
 		if (f->clouds_size > 0.0f && f->clouds_range > range) {
 			range = f->clouds_range;
@@ -155,7 +154,8 @@ void AeronSceneInternal_FogGPU(const AeronScene3D* s, AeronSceneFogGPU* out) {
 		out->volume_grid[0]    = c->proj_x_offset;
 		out->volume_grid[1]    = c->proj_y_offset;
 		out->volume_grid[2]    = (float)(s->fog_volume_dims[2] - 1u) / logf(FOG_VOLUME_DEPTH_RATIO);
-		/* Past the volume: the fog without an end, or nothing. */
+		/* The density past the volume: the fog's when it never stops, else
+		 * 0. */
 		out->volume_grid[3] = s->fog_range > 0.0f ? 0.0f : s->fog_density;
 		for (int axis = 0; axis < 3; ++axis) {
 			out->volume_size[axis] = (float)s->fog_volume_dims[axis];
@@ -176,8 +176,8 @@ float AeronSceneInternal_SkyFogTransmittance(const AeronScene3D* s) {
 	return s->fog_set ? 1.0f - s->fog_sky_opacity : 1.0f;
 }
 
-/* The volume's cells for the view being rendered: across and in depth by
- * the quality, down by the view's shape. */
+/* The volume's cells for the view being rendered. The quality sets the
+ * cells across and in depth, and the view's shape sets the cells down. */
 static void fog_volume_dims(const AeronScene3D* s, uint32_t dims[3]) {
 	const uint32_t across = g_fog_quality >= 2 ? 160u : 80u;
 	const int      width  = s->camera.viewport.width > 0 ? s->camera.viewport.width : s->render_w;
@@ -208,9 +208,9 @@ static float fog_jitter(uint64_t frame) {
 /* ---- The noise ----
  *
  * Fractal gradient noise (three octaves of Perlin noise) that tiles. Its
- * values are then replaced by their rank, so they are spread evenly from 0
- * to 1. A share `coverage` of space is then above 1 - coverage, which is
- * where the clumps are. */
+ * values are replaced by their rank, so they are spread evenly from 0 to 1.
+ * The fraction `coverage` of space is then above 1 - coverage, which is
+ * where the clouds are. */
 
 static uint32_t fog_hash(uint32_t x, uint32_t y, uint32_t z) {
 	uint32_t h = x * 0x8da6b343u ^ y * 0xd8163841u ^ z * 0xcb1ab31fu;
@@ -222,8 +222,8 @@ static uint32_t fog_hash(uint32_t x, uint32_t y, uint32_t z) {
 	return h;
 }
 
-/* Gradient noise over the unit cube, which it tiles, with `period` lattice
- * cells along each side. */
+/* Gradient noise that tiles the unit cube, with `period` lattice cells
+ * along each side. */
 static float fog_perlin(const float p[3], int period, uint32_t seed) {
 	static const float gradients[12][3] = {
 		{ 1, 1, 0 },  { -1, 1, 0 },  { 1, -1, 0 }, { -1, -1, 0 }, { 1, 0, 1 },  { -1, 0, 1 },
@@ -313,9 +313,9 @@ static AeronTexture* fog_noise_create(void) {
 	return noise;
 }
 
-/* The noise values over which a clump's edge goes from the clear density to
- * the clump's (scene_fog_light.comp cloud_density). With no coverage or full
- * coverage, the edges are out of the noise's reach. */
+/* The noise values where a cloud's edge starts and ends (scene_fog_light.comp
+ * cloud_amount). With no coverage or full coverage, they are outside the
+ * noise's 0 to 1. */
 static void fog_cloud_edges(float coverage, float edges[2]) {
 	if (coverage <= 0.0f) {
 		edges[0] = 2.0f;
@@ -361,7 +361,7 @@ static void fog_volume_release_textures(AeronScene3D* s) {
 }
 
 static int fog_volume_fail(AeronScene3D* s, const char* what) {
-	Aeron_LogWarn("aeron.scene", "the fog's volume can't be used (%s); the fog uses its formula", what);
+	Aeron_LogWarn("aeron.scene", "can't use the fog volume (%s); using the fog formula instead", what);
 	s->fog_volume_failed = 1;
 	fog_volume_release_textures(s);
 	return 0;
@@ -446,14 +446,14 @@ static int fog_volume_ensure(AeronScene3D* s) {
 }
 
 void AeronSceneFogVolume_Prepare(AeronScene3D* s, int meshes) {
-	/* The PBR shaders declare the volume, so something must be bound even
-	 * when there is none. */
+	/* The PBR shaders declare the volume, so a texture must be bound even
+	 * without fog. */
 	if (!s->fog_volume_placeholder) {
 		const uint32_t one[3]     = { 1u, 1u, 1u };
 		s->fog_volume_placeholder = fog_volume_texture(one, AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ,
 													   "scene.fog_volume_placeholder");
 		if (!s->fog_volume_placeholder) {
-			Aeron_LogError("aeron.scene", "the fog volume's placeholder can't be made");
+			Aeron_LogError("aeron.scene", "can't create the fog volume's placeholder");
 		}
 	}
 	s->fog_volume_active = meshes && s->fog_set && g_fog_quality > 0 && fog_volume_ensure(s);
@@ -463,21 +463,12 @@ void AeronSceneFogVolume_Prepare(AeronScene3D* s, int meshes) {
 typedef struct FogLightUniforms {
 	AeronSceneFogGPU fog;
 	float            world_to_cube[3][4];
-	/* xyz: where the scene's origin is in the noise, in tiles; w: tiles per
-	 * world unit (0: no clumps). */
-	float clouds_noise[4];
-	/* xy: the noise values over which a clump's edge goes from none to
-	 * full. */
-	float clouds_shape[4];
-	/* The detail, the clumps' range in world units, where in its cell this
-	 * frame samples, and how much of this frame goes into the result. */
-	float clouds_params[4];
-	/* xyz: what moves a point into the previous frame's space; w: 1 when
-	 * the previous frame can be read. */
+	float            clouds_noise[4];
+	float            clouds_shape[4];
+	float            clouds_params[4];
 	float            history_shift[4];
 	AeronSceneFogGPU history;
-	/* x: how much the point lights light the fog, with the phase. */
-	float lights_params[4];
+	float            lights_params[4];
 } FogLightUniforms;
 
 void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
@@ -507,7 +498,7 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	}
 	light.clouds_params[2] = 0.5f;
 	light.clouds_params[3] = 1.0f;
-	/* The fog scatters the lights' light evenly in all directions. */
+	/* The fog scatters the light equally in all directions. */
 	light.lights_params[0] = f->lights > 0.0f ? f->lights / (4.0f * FOG_PI) : 0.0f;
 	if (clouds) {
 		const double tile = (double)f->clouds_size * FOG_NOISE_FEATURES;
@@ -549,8 +540,8 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	Aeron_BindComputeTextureSampler(pass, 1, s->fog_noise, s->fog_noise_sampler);
 	/* Read only when the history is valid. */
 	Aeron_BindComputeTextureSampler(pass, 2, h->lit[h->read], s->fog_history_sampler);
-	/* The clusters built for this view; the shader reads nothing when there
-	 * are no point lights. */
+	/* The clusters built for this view. The shader reads nothing from them
+	 * when there are no point lights. */
 	Aeron_BindComputeStorageBuffer(pass, 0, s->point_light_buffer);
 	Aeron_BindComputeStorageBuffer(pass, 1, s->cluster_data_buffer);
 	Aeron_BindComputeUniformData(pass, 0, &light, sizeof light);
@@ -562,8 +553,7 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 
 	struct {
 		AeronSceneFogGPU fog;
-		/* The clear space around the camera, where the fog ends (0: no end),
-		 * and the density inside a clump on top of the fog, in world units. */
+		/* See scene_fog_integrate.comp integrate_params. */
 		float params[4];
 	} integrate;
 

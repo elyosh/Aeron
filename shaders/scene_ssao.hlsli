@@ -327,12 +327,12 @@ float gtao_horizon(int2 source_pixel, float2 offset, int2 last_pixel, float2 dep
 float gtao_visibility(uint2 source_pixel, uint2 depth_size, float3 view_pos, float3 view_normal, float radius,
                       float2 noise, float final_power, bool low)
 {
-    /* XeGTAO's presets: High, 3 slices of 3 steps per side; the lower one,
-     * 2 of 2. */
+    /* XeGTAO's presets: High has 3 slices of 3 steps per side, and the
+     * lower one 2 of 2. */
     uint slice_count = low ? 2u : 3u;
     uint step_count = low ? 2u : 3u;
-    /* Pulled toward the eye against depth imprecision (XeGTAO's value for
-     * a 32-bit depth). */
+    /* Pulled toward the eye to avoid depth precision errors (XeGTAO's value
+     * for a 32-bit depth). */
     float3 center = view_pos * 0.99999f;
     float3 view_vec = normalize(-center);
     /* Full-resolution pixels per view unit at the receiver's depth. Pixels

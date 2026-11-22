@@ -1,13 +1,14 @@
 /* The fog volume's second pass (fog.c): walks each column of cells from the
  * camera and adds them up.
  *
- * Input: the lit cells (scene_fog_light.comp), which hold how much clump
- * each cell has. The fog between the clumps has the same density everywhere,
- * so it's added here exactly, up to where it ends. Output, per cell: rgb the
- * light the fog adds between the camera and the cell's far boundary, a the
- * optical depth up to there. A cell with radiance L and optical depth tau
- * adds L * (1 - exp(-tau)), times the transmittance in front of it. That is
- * exact when the density and the radiance are constant in the cell. */
+ * Input: the lit cells (scene_fog_light.comp), which hold how much cloud
+ * each cell has. The fog outside the clouds has the same density
+ * everywhere, so this pass adds it exactly, up to where the fog stops.
+ * Output, per cell: rgb is the light the fog adds between the camera and
+ * the cell's far boundary, a the optical depth up to there. A cell with
+ * radiance L and optical depth tau adds L * (1 - exp(-tau)), times the
+ * transmittance in front of it. This is exact when the density and the
+ * radiance are constant in the cell. */
 
 #include "scene_fog.hlsli"
 
@@ -15,15 +16,16 @@ cbuffer FogVolumeIntegrate : register(b0, space2)
 {
     SceneFog fog;
     /* In world units: x the clear space around the camera, y where the fog
-     * ends (0: no end), z the density inside a clump on top of the fog. */
+     * stops (0: never), z the density that clouds add to the fog. */
     float4 integrate_params;
 };
 
 Texture3D<float4>   g_lit    : register(t0, space0);
 RWTexture3D<float4> g_volume : register(u0, space1);
 
-/* The share of the density between distances a and b along a ray, when it
- * rises from 0 at the camera to full at distance `start`. */
+/* The average density between distances a and b along a ray, as a
+ * fraction of the full density, when it rises from 0 at the camera to full
+ * at distance `start`. */
 float start_share(float a, float b, float start)
 {
     if (start <= 0.0f || a >= start)
@@ -33,8 +35,8 @@ float start_share(float a, float b, float start)
     return (fb - fa) / max(b - a, 1.0e-6f);
 }
 
-/* The share of the distances a to b along a ray where the fog has not
- * ended. */
+/* The fraction of the distance from a to b along a ray that is before the
+ * fog stops. */
 float range_share(float a, float b, float range)
 {
     if (range <= 0.0f)

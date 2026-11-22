@@ -48,7 +48,7 @@ typedef struct SsaoUniforms {
 typedef struct SsaoBlurUniforms {
 	float direction_uv[2];
 	float near_z;
-	float ao_mode; /* 0: AO blurred; 1: denoised by GTAO's denoiser; 2: kept */
+	float ao_mode; /* see scene_ssao_blur.frag */
 	float view_texel_scale[2];
 	float _pad1[2];
 } SsaoBlurUniforms; /* 32 B */
