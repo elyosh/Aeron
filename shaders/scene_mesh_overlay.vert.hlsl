@@ -1,10 +1,16 @@
+#include "scene_fog.hlsli"
 cbuffer OverlayVS : register(b0, space1) {
 	row_major float4x4 view_proj;
 	row_major float4x4 model_to_world;
-	float4             params; /* x = view-space depth bias */
+	/* x = view-space depth bias, y = 1 when the fog fades the colour as
+	 * well as the alpha (additive and premultiplied blending) */
+	float4             params;
 	uint               mesh_table_base;
 	uint               table_component_count;
 	uint2              _pad;
+	/* The camera position and the fog's density, 0 for no fade
+	 * (scene_fog_fade). */
+	float4             fog_camera;
 };
 #include "mesh_table_layout.hlsli"
 StructuredBuffer<float4> mesh_tables : register(t0, space0);
@@ -14,12 +20,15 @@ struct VSIn {
 	float  component : COLOR0;
 	float3 normal : NORMAL;
 };
-/* The world position and normal are read by the lit overlays only. */
+/* The world position and normal are read by the lit overlays only. `fog`
+ * is what the colour and the alpha keep through the fog: what is under an
+ * overlay is already in fog, so the overlay only fades out. */
 struct VSOut {
 	float4 pos : SV_Position;
 	float2 uv : TEXCOORD0;
 	float3 world_pos : TEXCOORD1;
 	float3 world_normal : TEXCOORD2;
+	float2 fog : TEXCOORD3;
 };
 VSOut main(VSIn input) {
 	VSOut output;
@@ -29,6 +38,7 @@ VSOut main(VSIn input) {
 	output.uv           = input.uv;
 	output.world_pos    = float3(0, 0, 0);
 	output.world_normal = float3(0, 0, 1);
+	output.fog          = float2(1, 1);
 	if (mesh_tables[table_base + 3u * table_component_count +
 					AERON_MESH_LANE_VISIBILITY * AERON_MESH_LANE_VEC4(table_component_count) +
 					((uint)component >> 2u)][(uint)component & 3u] < 0.5f) {
@@ -55,5 +65,7 @@ VSOut main(VSIn input) {
 	output.pos          = clip_position;
 	output.world_pos    = world_position.xyz;
 	output.world_normal = length_sq > 1e-12f ? world_normal * rsqrt(length_sq) : float3(0, 0, 1);
+	float fade          = scene_fog_fade(fog_camera, world_position.xyz);
+	output.fog          = float2(lerp(1.0f, fade, params.y), fade);
 	return output;
 }

@@ -726,6 +726,28 @@ float3 detailed_environment(float3 world_direction)
 			   0.0f) * fs_environment_params.x;
 }
 
+/* `color`, seen through the fog (scene_fog.hlsli) from the camera. Shaders
+ * without an environment have no sky to read, so the scene gives the fog its
+ * own colour for them. */
+float3 pbr_fog(float3 color, float3 world_pos)
+{
+    if (fs_fog.params.x <= 0.0f)
+        return color;
+    float3 to_surface = world_pos - fs_cluster_camera_position;
+    float  distance = length(to_surface);
+    float3 direction = to_surface / max(distance, 1.0e-6f);
+    float  transmittance = scene_fog_transmittance(fs_fog.params.x, distance);
+    float3 sky = float3(0.0f, 0.0f, 0.0f);
+#if AERON_PBR_ENVIRONMENT
+    [branch] if (fs_fog.params.z > 0.0f)
+        sky = max(g_specular_environment.SampleLevel(g_specular_environment_sampler,
+                                                     normalize(environment_local(direction)),
+                                                     fs_fog.params.w).rgb,
+                  0.0f);
+#endif
+    return scene_fog_apply(color, transmittance, scene_fog_color(fs_fog, direction, sky));
+}
+
 
 struct FSOut
 {
@@ -757,7 +779,7 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
             return _out;
         }
         _out.color = screen_hologram(g_materials[mat], i.uv, holo_frame);
-        _out.color.rgb *= fs_emission.x * fs_emission.y;
+        _out.color.rgb = pbr_fog(_out.color.rgb * (fs_emission.x * fs_emission.y), i.world_pos);
         return _out;
     }
 #endif
@@ -908,7 +930,8 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
          * brightness only. */
         float3 display = image + glow_shown / max(fs_emission.y, 1e-6f);
         float  luma    = dot(AeronLinearToSrgb(saturate(display)), float3(0.333f, 0.333f, 0.333f));
-        _out.color = float4((image * fs_emission.y + glow_shown) * fs_emission.x, saturate(4.0f * luma));
+        _out.color = float4(pbr_fog((image * fs_emission.y + glow_shown) * fs_emission.x, i.world_pos),
+                            saturate(4.0f * luma));
         return _out;
     }
 #endif
@@ -1417,7 +1440,8 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
         float3 fresnel      = mp.F0 + (mp.F90 - mp.F0) * pow(1.0f - saturate(dot(N_spec, V)), 5.0f);
         float  covered = 1.0f - transmission * tint * (1.0f - saturate(dot(fresnel, 1.0f / 3.0f)));
         float3 specular = spec_rgb + spec_ibl_rgb;
-        _out.color = float4(((lit - specular) * coverage + specular) / max(covered, 1.0e-3f), covered);
+        _out.color = float4(pbr_fog(((lit - specular) * coverage + specular) / max(covered, 1.0e-3f), i.world_pos),
+                            covered);
         return _out;
     }
 #endif
@@ -1428,6 +1452,6 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     float alpha = ((g_materials[mat].flags & GLTF_MATERIAL_ALPHA_BLEND) != 0u)
                       ? saturate(albedo_tex.a * g_materials[mat].base_color_factor.a)
                       : 1.0f;
-    _out.color = float4(lit, alpha);
+    _out.color = float4(pbr_fog(lit, i.world_pos), alpha);
     return _out;
 }

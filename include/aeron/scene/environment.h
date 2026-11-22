@@ -21,6 +21,9 @@
  *     `rotation_degrees`. The overlay has its own rotation: a reference's
  *     rotation turns the sky only. It requires `radiance`, does not light
  *     anything, and is scaled by `intensity` like the sky.
+ *   - `fog`: fog that hides what is far away (AeronEnvironmentFog). It is a
+ *     map with `visibility` in metres, and optional `color`, `sun_glow` and
+ *     `sky_opacity`.
  * Model probes are not part of environments. They are cooked into the
  * model's GLB (see aeron/scene/probe_set.h). Texture paths are stored as written.
  * The game decides which VFS root and prefix they are resolved against.
@@ -90,6 +93,26 @@ typedef struct AeronEnvironmentLightDefinition {
 	float                     sprite_strength;                 /* sprite */
 } AeronEnvironmentLightDefinition;
 
+#define AERON_ENV_FOG_MIN_VISIBILITY 1.0f
+#define AERON_ENV_FOG_MAX_VISIBILITY 1000000.0f
+#define AERON_ENV_FOG_MAX_SUN_GLOW 16.0f
+
+/* Fog with the same density everywhere. An object at distance d keeps
+ * exp(-d * ln(20) / visibility) of its light, so 5% at the visibility
+ * distance, and the fog's colour makes up the rest. That colour is the
+ * blurred sky in the same direction when `color_from_sky` is set, and
+ * `color_linear` otherwise. `sun_glow` makes the fog brighter toward the key
+ * light. `sky_opacity` (0 to 1) is how much the fog covers the sky, with its
+ * stars, backdrops and suns. */
+typedef struct AeronEnvironmentFog {
+	bool  enabled;
+	float visibility_m;
+	bool  color_from_sky; /* requires a specular cube */
+	float color_linear[3];
+	float sun_glow;
+	float sky_opacity;
+} AeronEnvironmentFog;
+
 typedef struct AeronEnvironmentDefinition {
 	char                            name[AERON_ENV_NAME_MAX];
 	char                            radiance_path[AERON_ENV_PATH_MAX]; /* empty: no sky */
@@ -109,6 +132,7 @@ typedef struct AeronEnvironmentDefinition {
 	 * case with a sky. Its lights replace the game's lights, even when the
 	 * list is empty. Without the field, the game keeps its own lights. */
 	bool has_directional_lights;
+	AeronEnvironmentFog fog; /* disabled when the environment has none */
 } AeronEnvironmentDefinition;
 
 /* A set of parsed environment definitions, fixed once in use. */
@@ -142,18 +166,27 @@ bool AeronEnvironment_ParseLights(const AeronConfigNode* lights, const char* own
 								  AeronEnvironmentLightDefinition out[AERON_ENV_MAX_LIGHTS],
 								  uint32_t* out_count, int32_t* out_primary, AeronConfigError* error);
 
+/* Parses a `fog` value: a map with `visibility` and the optional `color`
+ * ("sky" or [r, g, b], "sky" by default), `sun_glow` (0 by default) and
+ * `sky_opacity` (0 by default), or `none` for no fog. `has_specular` says
+ * whether the environment has a specular cube, which `color: sky` needs.
+ * `owner` names the value in error messages. */
+bool AeronEnvironment_ParseFog(const AeronConfigNode* node, const char* owner, bool has_specular,
+							   AeronEnvironmentFog* out, AeronConfigError* error);
+
 /* Environment and light names: 1 to 63 characters of lower-case ASCII letters,
  * digits, '.' and '_'. */
 bool AeronEnvironment_IsValidName(const char* name);
 
-/* A game's use of an environment: its name and an optional rotation that
- * replaces the environment's own `rotation_degrees`, so one environment can
- * appear with different headings in different places while sharing
- * textures. */
+/* A game's use of an environment: its name, and optional values that
+ * replace the environment's own. The rotation lets one environment face
+ * different ways in different places while sharing textures. */
 typedef struct AeronEnvironmentReference {
-	char  environment[AERON_ENV_NAME_MAX];
-	bool  has_rotation;
-	float rotation_degrees[3]; /* yaw, pitch, roll; each in [0, 360) */
+	char                environment[AERON_ENV_NAME_MAX];
+	bool                has_rotation;
+	float               rotation_degrees[3]; /* yaw, pitch, roll; each in [0, 360) */
+	bool                has_fog;
+	AeronEnvironmentFog fog;
 } AeronEnvironmentReference;
 
 /* Normalizes degrees into [0, 360). */

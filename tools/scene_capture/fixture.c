@@ -785,6 +785,24 @@ static void add_game_instances(AeronScene3D* scene, const Fixture* f, double tim
 
 /* The PbrLightFS block as XwaRemasterShip_SetPbrEnv fills it; sun_color is
  * the illuminance in W/m^2. */
+/* The environment's fog, as flight.c sets it, with the scene's sun. */
+static void set_fog(AeronScene3D* scene, const CaptureConfig* config, const AeronPreparedEnvironment* environment) {
+	if (!environment || !environment->settings.fog.enabled)
+		return;
+	const AeronEnvironmentFog* fog  = &environment->settings.fog;
+	AeronSceneFogDesc          desc = {
+				 .visibility         = fog->visibility_m * AERON_OPT_UNITS_PER_METER,
+				 .color_from_sky     = fog->color_from_sky,
+				 .sky_radiance_scale = environment->settings.intensity,
+				 .sun_glow           = fog->sun_glow,
+				 .sky_opacity        = fog->sky_opacity,
+	 };
+	memcpy(desc.color, fog->color_linear, sizeof desc.color);
+	memcpy(desc.sun_direction, config->game.sun_direction, sizeof desc.sun_direction);
+	memcpy(desc.sun_color, config->game.sun_color, sizeof desc.sun_color);
+	AeronScene_SetFog(scene, &desc);
+}
+
 static void set_game_lighting(AeronScene3D* scene, const CaptureConfig* config) {
 	const CaptureGameScene* game         = &config->game;
 	float                   light[23][4] = {
@@ -1049,10 +1067,14 @@ static AeronScene3D* fixture_submit(Fixture* f, AeronScene3D* scene, double time
 		AeronScene_SetMotionContext(scene, previous_matrix, previous_ori, 1);
 		AeronScene_SetBackfaceFill(scene, f->config.backface_fill);
 		set_game_lighting(scene, &f->config);
-		if (f->environment_reference >= 0)
-			AeronScene_SetPbrPreparedEnvironment(
-				scene,
-				AeronEnvironmentLibrary_Find(f->environment_library, (uint32_t)f->environment_reference));
+		if (f->environment_reference >= 0) {
+			const AeronPreparedEnvironment* environment =
+				AeronEnvironmentLibrary_Find(f->environment_library, (uint32_t)f->environment_reference);
+			AeronScene_SetPbrPreparedEnvironment(scene, environment);
+			if (f->config.game.environment_sky)
+				AeronScene_SetSkyEnvironment(scene, environment);
+			set_fog(scene, &f->config, environment);
+		}
 		if (f->config.screen_test)
 			set_screen_sources(scene, f, time);
 		add_game_instances(scene, f, time, &seat, &previous_seat);

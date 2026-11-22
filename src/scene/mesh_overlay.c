@@ -10,13 +10,16 @@
 typedef struct OverlayVertexUniforms {
 	float    view_proj[16];
 	float    transform[16];
+	/* The depth bias, and 1 when the fog fades the colour as well as the
+	 * alpha. */
 	float    params[4];
 	uint32_t mesh_table_base;
 	uint32_t table_component_count;
 	uint32_t _pad[2];
+	float    fog_camera[4]; /* AeronSceneInternal_FogCamera */
 } OverlayVertexUniforms;
 
-typedef char OverlayVertexUniformsSizeCheck[sizeof(OverlayVertexUniforms) == 160 ? 1 : -1];
+typedef char OverlayVertexUniformsSizeCheck[sizeof(OverlayVertexUniforms) == 176 ? 1 : -1];
 
 typedef struct OverlayFragmentUniforms {
 	float uv_xform[4];
@@ -376,6 +379,7 @@ static void draw_projected_overlay(AeronScene3D* scene, AeronRenderPass* render_
 	vertex_uniforms.params[0]             = overlay->depth_bias;
 	vertex_uniforms.mesh_table_base       = overlay->mesh_table_base;
 	vertex_uniforms.table_component_count = overlay->table_component_count;
+	AeronSceneInternal_FogCamera(scene, vertex_uniforms.fog_camera);
 	Aeron_BindUniformData(render_pass, AERON_SHADER_STAGE_VERTEX, 0, &vertex_uniforms, sizeof vertex_uniforms);
 	OverlayProjectedUniforms images;
 	memset(&images, 0, sizeof images);
@@ -448,8 +452,10 @@ void AeronSceneMeshOverlay_Draw(AeronScene3D* scene, AeronRenderPass* render_pas
 		memcpy(vertex_uniforms.view_proj, scene->jittered_view_proj, sizeof vertex_uniforms.view_proj);
 		memcpy(vertex_uniforms.transform, overlay->transform, sizeof vertex_uniforms.transform);
 		vertex_uniforms.params[0]             = overlay->depth_bias;
+		vertex_uniforms.params[1] = overlay->blend != AERON_SCENE_MESH_OVERLAY_BLEND_ALPHA ? 1.0f : 0.0f;
 		vertex_uniforms.mesh_table_base       = overlay->mesh_table_base;
 		vertex_uniforms.table_component_count = overlay->table_component_count;
+		AeronSceneInternal_FogCamera(scene, vertex_uniforms.fog_camera);
 		Aeron_BindUniformData(render_pass, AERON_SHADER_STAGE_VERTEX, 0, &vertex_uniforms,
 							  sizeof vertex_uniforms);
 		OverlayFragmentUniforms fragment_uniforms;

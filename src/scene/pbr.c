@@ -108,9 +108,10 @@ typedef struct AeronScenePbrEmissionVsBlock {
 	float width_axis_b[3];
 	float _pad1;
 	float depth_map[4];         /* only for the bloom draw */
-} AeronScenePbrEmissionVsBlock; /* 96 B */
+	float fog_camera[4];        /* AeronSceneInternal_FogCamera */
+} AeronScenePbrEmissionVsBlock; /* 112 B */
 
-typedef char AeronScenePbrEmissionVsBlockSizeCheck[sizeof(AeronScenePbrEmissionVsBlock) == 96 ? 1 : -1];
+typedef char AeronScenePbrEmissionVsBlockSizeCheck[sizeof(AeronScenePbrEmissionVsBlock) == 112 ? 1 : -1];
 
 /* The widest an emission_only instance gets, as a multiple of its real
  * width. A ribbon seen almost edge-on is about invisible anyway, and
@@ -986,6 +987,7 @@ static void pbr_push_emission_uniforms(const struct AeronScene3D* s, AeronRender
 	block.emissive_scale = AeronScene_EmissiveScale() * scale;
 	if (bloom)
 		memcpy(block.depth_map, bloom->depth_map, sizeof block.depth_map);
+	AeronSceneInternal_FogCamera(s, block.fog_camera);
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 1, &block, sizeof block);
 }
 
@@ -1066,7 +1068,9 @@ int AeronScenePbr_Ensure(struct AeronScene3D* s) {
 	s->pbr_msaa_depth_mask_fs =
 		pbr_shader("scene_pbr_msaa_depth_mask.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 0, 2);
 	s->pbr_backface_vs     = pbr_shader("scene_pbr_backface.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
-	s->pbr_backface_fs     = pbr_shader("scene_pbr_backface.frag", AERON_SHADER_STAGE_FRAGMENT, 0, 0, 0);
+	/* It reads the scene lighting block and the specular cube that the
+	 * opaque draws bound (slots 2 and 8), for the fog. */
+	s->pbr_backface_fs     = pbr_shader("scene_pbr_backface.frag", AERON_SHADER_STAGE_FRAGMENT, 9, 3, 0);
 	/* Velocity stamping reads the same mesh-owned material resources. */
 	s->pbr_prepass_stamp_fs =
 		pbr_shader("scene_pbr_prepass_stamp.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 0, 2);

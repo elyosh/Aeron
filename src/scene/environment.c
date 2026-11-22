@@ -338,11 +338,62 @@ static bool parse_overlay(const AeronConfigNode* map, const char* what, AeronEnv
 	return true;
 }
 
+bool AeronEnvironment_ParseFog(const AeronConfigNode* node, const char* owner, bool has_specular,
+							   AeronEnvironmentFog* out, AeronConfigError* error) {
+	static const char* const fields[] = { "visibility", "color", "sun_glow", "sky_opacity" };
+
+	if (!out)
+		return env_error(error, node, "no output fog");
+	memset(out, 0, sizeof *out);
+	if (!owner)
+		owner = "environment";
+	char what[180];
+	snprintf(what, sizeof what, "%s fog", owner);
+	if (!node)
+		return env_error(error, NULL, "%s: missing", what);
+	if (AeronConfigNode_Type(node) == AERON_CONFIG_STRING) {
+		if (strcmp(AeronConfigNode_String(node, ""), "none") == 0)
+			return true;
+		return env_error(error, node, "%s: must be a map or 'none'", what);
+	}
+	if (AeronConfigNode_Type(node) != AERON_CONFIG_MAP)
+		return env_error(error, node, "%s: must be a map or 'none'", what);
+	out->color_from_sky = true;
+	if (!check_fields(node, what, fields, sizeof fields / sizeof fields[0], error) ||
+		!read_number(node, what, "visibility", true, AERON_ENV_FOG_MIN_VISIBILITY, AERON_ENV_FOG_MAX_VISIBILITY,
+					 &out->visibility_m, error) ||
+		!read_number(node, what, "sun_glow", false, 0.0, AERON_ENV_FOG_MAX_SUN_GLOW, &out->sun_glow, error) ||
+		!read_number(node, what, "sky_opacity", false, 0.0, 1.0, &out->sky_opacity, error))
+		return false;
+	const AeronConfigNode* color = AeronConfigNode_MapGet(node, "color");
+	if (color && AeronConfigNode_Type(color) == AERON_CONFIG_STRING) {
+		if (strcmp(AeronConfigNode_String(color, ""), "sky") != 0)
+			return env_error(error, color, "%s: 'color' must be 'sky' or [r, g, b]", what);
+	} else if (color) {
+		const AeronConfigNode* color_node = NULL;
+		if (!read_vec3(node, what, "color", out->color_linear, &color_node, error))
+			return false;
+		for (int i = 0; i < 3; ++i)
+			if (out->color_linear[i] < 0.0f || out->color_linear[i] > AERON_ENV_MAX_RADIANCE)
+				return env_error(error, color_node, "%s: 'color' values must be between 0 and %g", what,
+								 (double)AERON_ENV_MAX_RADIANCE);
+		out->color_from_sky = false;
+	}
+	if (out->color_from_sky && !has_specular)
+		return env_error(error, color ? color : node,
+						 "%s: the sky's colour needs the environment's 'specular' cube; give 'color' as "
+						 "[r, g, b]",
+						 what);
+	out->enabled = true;
+	return true;
+}
+
 static bool parse_definition(const char* name, const AeronConfigNode* map, AeronEnvironmentDefinition* def,
 							 AeronConfigError* error) {
 	static const char* const fields[] = {
 		"radiance",  "diffuse",      "diffuse_strength", "specular",           "specular_strength",
 		"intensity", "ambient_fill", "rotation_degrees", "directional_lights", "overlay",
+		"fog",
 	};
 
 	char what[160];
@@ -393,7 +444,9 @@ static bool parse_definition(const char* name, const AeronConfigNode* map, Aeron
 		 (!read_path(map, what, "specular", def->specular_path, sizeof def->specular_path, error) ||
 		  !read_number(map, what, "specular_strength", true, 0.0, 4.0, &def->specular_strength, error))) ||
 		(def->has_directional_lights && !parse_lights(map, def, error)) ||
-		!parse_overlay(map, what, def, error))
+		!parse_overlay(map, what, def, error) ||
+		(AeronConfigNode_MapGet(map, "fog") &&
+		 !AeronEnvironment_ParseFog(AeronConfigNode_MapGet(map, "fog"), what, has_specular, &def->fog, error)))
 		return false;
 	for (uint32_t i = 0; has_radiance && i < def->light_count; ++i)
 		if (def->lights[i].visual == AERON_ENV_SUN_NONE)
@@ -557,6 +610,15 @@ size_t AeronEnvironment_FormatDefinitionYaml(const AeronEnvironmentDefinition* d
 		yaml_printf(&y, "\n      rotation_degrees: ");
 		yaml_vec3(&y, d->overlay_rotation_degrees);
 		yaml_printf(&y, "\n");
+	}
+	if (d->fog.enabled) {
+		yaml_printf(&y, "    fog:\n      visibility: %.9g\n      color: ", (double)d->fog.visibility_m);
+		if (d->fog.color_from_sky)
+			yaml_printf(&y, "sky");
+		else
+			yaml_vec3(&y, d->fog.color_linear);
+		yaml_printf(&y, "\n      sun_glow: %.9g\n      sky_opacity: %.9g\n", (double)d->fog.sun_glow,
+					(double)d->fog.sky_opacity);
 	}
 	if (!d->has_directional_lights)
 		return y.length;

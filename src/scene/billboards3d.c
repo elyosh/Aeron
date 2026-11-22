@@ -380,8 +380,20 @@ int AeronSceneBb3d_Prepare(struct AeronScene3D* s, AeronCommandBuffer* cmd) {
 	s->bb_frame_verts    = 0;
 	s->bb_frame_has_vel  = 0;
 	s->bb_frame_has_lens = 0;
+	/* LENS billboards are flares of sources on the sky, so the fog hides
+	 * them as it hides the sky. */
+	const float lens_fade = AeronSceneInternal_SkyFogTransmittance(s);
 	for (int i = 0; i < s->bb_count; i++) {
 		bb3d_emit(&verts[s->bb_frame_verts], &s->bb_entries[i]);
+		if (s->bb_entries[i].stage == AERON_SCENE_BILLBOARD_STAGE_LENS && lens_fade < 1.0f) {
+			/* A straight-alpha sprite fades by its alpha alone. */
+			const int first = s->bb_entries[i].blend == AERON_SCENE_BILLBOARD_BLEND_ALPHA ? 3 : 0;
+			for (int v = 0; v < BB3D_VERTS_PER_ENTRY; v++) {
+				for (int c = first; c < 4; c++) {
+					verts[s->bb_frame_verts + v].color[c] *= lens_fade;
+				}
+			}
+		}
 		s->bb_frame_verts += BB3D_VERTS_PER_ENTRY;
 		if (s->bb_entries[i].has_prev && s->bb_entries[i].stage == AERON_SCENE_BILLBOARD_STAGE_OVERLAY) {
 			s->bb_frame_has_vel = 1;
@@ -446,15 +458,23 @@ static void bb3d_draw(struct AeronScene3D* s, AeronRenderPass* pass, int stage, 
 		u.params[0] = s->temporal_active || s->post.mb_camera_blur ? 1.0f : 0.0f;
 		u.params[1] = u.params[2] = u.params[3] = 0.0f;
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &u, sizeof u);
-	} else {
-		struct {
-			float view_proj[16];
-			float params[4];
-		} u;
+	}
+	/* The colour pipelines' block. The fog's fade depends on the blend, so
+	 * the block is sent again with each blend's pipeline. The sky is fogged
+	 * by its own pass (scene_draw_fog_sky), so SKY billboards don't fade. */
+	struct {
+		float view_proj[16];
+		float params[4];
+		float fog_camera[4];
+	} u;
 
-		memcpy(u.view_proj, s->jittered_view_proj, sizeof u.view_proj);
-		u.params[0] = stage == AERON_SCENE_BILLBOARD_STAGE_SKY ? 1.0f : 0.0f;
-		u.params[1] = u.params[2] = u.params[3] = 0.0f;
+	memset(&u, 0, sizeof u);
+	memcpy(u.view_proj, s->jittered_view_proj, sizeof u.view_proj);
+	u.params[0] = stage == AERON_SCENE_BILLBOARD_STAGE_SKY ? 1.0f : 0.0f;
+	if (stage != AERON_SCENE_BILLBOARD_STAGE_SKY) {
+		AeronSceneInternal_FogCamera(s, u.fog_camera);
+	}
+	if (!velocity) {
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &u, sizeof u);
 	}
 
@@ -504,6 +524,11 @@ static void bb3d_draw(struct AeronScene3D* s, AeronRenderPass* pass, int stage, 
 				if (p != bound) {
 					Aeron_BindGraphicsPipeline(pass, p);
 					bound = p;
+				}
+				const float fade_color = e->blend != AERON_SCENE_BILLBOARD_BLEND_ALPHA ? 1.0f : 0.0f;
+				if (u.params[1] != fade_color) {
+					u.params[1] = fade_color;
+					Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &u, sizeof u);
 				}
 				run_blend = (int)e->blend;
 			}

@@ -49,6 +49,7 @@ FSOut main(PbrEmissionVSOut i)
         emissive *= pbr_sample_channel(g_emissive, g_em_sampler, g_materials[mat], GLTF_ATLAS_EMISSIVE,
                                        g_materials[mat].emissive_rect, i.uv).rgb;
     }
-    o.color = float4(emissive * (g_materials[mat].emissive_packed.a * i.emissive_mul), alpha);
+    /* emissive_mul already holds the fog's fade (the vertex shader). */
+    o.color = float4(emissive * (g_materials[mat].emissive_packed.a * i.emissive_mul), alpha * i.fog);
     return o;
 }

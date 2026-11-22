@@ -61,6 +61,7 @@ struct VSOut {
 	float2 uv : TEXCOORD0;
 	float3 world_pos : TEXCOORD1;
 	float3 world_normal : TEXCOORD2;
+	float2 fog : TEXCOORD3;
 };
 
 /* The perceptual roughness of the overlay's surface. */
@@ -160,5 +161,6 @@ float4 main(VSOut input, bool is_front : SV_IsFrontFace) : SV_Target {
 		diffuse += inv_pi * accumulate_point_lights(N, N_spec, V, input.world_pos, input.pos.xy, mp, specular);
 	}
 	float3 lit = albedo * diffuse + specular;
-	return float4(premultiplied ? lit * image.a : lit, image.a);
+	/* The fog fades the overlay (scene_mesh_overlay.vert). */
+	return float4((premultiplied ? lit * image.a : lit) * input.fog.x, image.a * input.fog.y);
 }

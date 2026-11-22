@@ -2,13 +2,19 @@
  * the mesh's own vertices and computes each image's UV from the vertex
  * position, so no copy of the geometry is needed. */
 #include "scene_mesh_projection.hlsli"
+#include "scene_fog.hlsli"
 cbuffer OverlayVS : register(b0, space1) {
 	row_major float4x4 view_proj;
 	row_major float4x4 model_to_world;
-	float4             params; /* x = view-space depth bias */
+	/* x = view-space depth bias, y = 1 when the fog fades the colour as
+	 * well as the alpha (additive and premultiplied blending) */
+	float4             params;
 	uint               mesh_table_base;
 	uint               table_component_count;
 	uint2              _pad;
+	/* The camera position and the fog's density, 0 for no fade
+	 * (scene_fog_fade). */
+	float4             fog_camera;
 };
 cbuffer ProjectionVS : register(b1, space1) {
 	uint4      projection_count; /* x */
@@ -22,11 +28,14 @@ struct VSIn {
 	float  component : COLOR0;
 };
 /* uv01 holds the UVs of images 0 and 1, and uv23 those of images 2 and 3.
- * The fragment shaders for one or two images only read uv01. */
+ * The fragment shaders for one or two images only read uv01. `fog` is what
+ * the images keep through the fog: what is under them is already in fog,
+ * so they only fade out. */
 struct VSOut {
 	float4 pos : SV_Position;
 	float4 uv01 : TEXCOORD0;
 	float4 uv23 : TEXCOORD1;
+	float fog : TEXCOORD2;
 };
 VSOut main(VSIn input) {
 	VSOut output;
@@ -48,6 +57,7 @@ VSOut main(VSIn input) {
 	}
 	output.uv01 = float4(image_uv[0], image_uv[1]);
 	output.uv23 = float4(image_uv[2], image_uv[3]);
+	output.fog  = 1.0f;
 	if (mesh_tables[table_base + 3u * table_component_count +
 					AERON_MESH_LANE_VISIBILITY * AERON_MESH_LANE_VEC4(table_component_count) +
 					(component >> 2u)][component & 3u] < 0.5f) {
@@ -67,5 +77,6 @@ VSOut main(VSIn input) {
 		clip_position.z = clip_position.z * clip_position.w / (clip_position.w - params.x);
 	}
 	output.pos = clip_position;
+	output.fog = scene_fog_fade(fog_camera, world_position.xyz);
 	return output;
 }

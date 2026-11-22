@@ -365,6 +365,17 @@ typedef struct AeronSceneClusterUniformGPU {
 	uint32_t flags;
 } AeronSceneClusterUniformGPU;
 
+/* The fog's values for the shaders (scene_fog.hlsli SceneFog). */
+typedef struct AeronSceneFogGPU {
+	/* The density per world unit (0: no fog), the sky's opacity, the scale of
+	 * the specular cube's radiance (0: the fog has its own colour), and the
+	 * cube's mip to read. */
+	float params[4];
+	float color[4];         /* the fog's own colour; w: the sun glow */
+	float sun_direction[4]; /* toward the key light */
+	float sun_color[4];     /* its illuminance */
+} AeronSceneFogGPU;
+
 /* Fragment b2: the scene lighting block. Mirrors ClusteredLightUniform
  * with AERON_SCENE_LIGHTING_ENVIRONMENT; the cluster build compute pass
  * binds only the cluster part. */
@@ -404,14 +415,15 @@ typedef struct AeronSceneLightingUniformGPU {
 	uint32_t              light_list[4];
 	uint32_t              light_list_indices[4];
 	AeronSceneFarLightGPU far_lights[AERON_SCENE_LIGHT_LIST_FAR_MAX];
+	AeronSceneFogGPU      fog;
 } AeronSceneLightingUniformGPU;
 
 /* Layout checks against the HLSL blocks (ClusteredLightUniform, 96 bytes;
  * with the environment, the debug material, the emission, the render size,
- * the probe set, its occlusion grid, the reflecting floor and the light
- * list, 544 bytes). */
+ * the probe set, its occlusion grid, the reflecting floor, the light list
+ * and the fog, 608 bytes). */
 typedef char AeronSceneClusterUniformSizeCheck[sizeof(AeronSceneClusterUniformGPU) == 96 ? 1 : -1];
-typedef char AeronSceneLightingUniformSizeCheck[sizeof(AeronSceneLightingUniformGPU) == 544 ? 1 : -1];
+typedef char AeronSceneLightingUniformSizeCheck[sizeof(AeronSceneLightingUniformGPU) == 608 ? 1 : -1];
 typedef char AeronSceneLightListSizeCheck[AERON_SCENE_LIGHT_LIST_MAX == 8 ? 1 : -1];
 typedef char AeronSceneFarLightCountCheck[AERON_SCENE_LIGHT_LIST_FAR_MAX == 2 ? 1 : -1];
 
@@ -947,6 +959,14 @@ struct AeronScene3D {
 	AeronShader*           sky_overlay_fs;
 	AeronGraphicsPipeline* sky_overlay_pipe;
 
+	/* Fog (AeronScene_SetFog); reset by Begin. The pass over the sky is
+	 * built the first time it is drawn. */
+	AeronSceneFogDesc      fog;
+	int                    fog_set;
+	int                    fog_sky_tried;
+	AeronShader*           fog_sky_fs;
+	AeronGraphicsPipeline* fog_sky_pipe;
+
 	/* Sky-sun discs (AeronScene_AddSkySun); reset by Begin. Sprite suns
 	 * go through the SKY billboards instead. */
 	AeronSceneSkySun       sky_suns[AERON_SCENE_MAX_SKY_SUNS];
@@ -1355,6 +1375,14 @@ int AeronSceneInternal_InstanceBox(const AeronSceneMeshInstance* instance, const
 								   const float y_axis[3], const float z_axis[3], AeronSceneInstanceBox* out);
 /* Binds the frame uniforms the host set (AeronScene_SetFrameUniformData). */
 void AeronSceneInternal_BindFrameUniforms(struct AeronScene3D* s, AeronRenderPass* pass);
+
+/* The fog's shader values for the current view (zero without fog). */
+void AeronSceneInternal_FogGPU(const struct AeronScene3D* s, AeronSceneFogGPU* out);
+/* For the shaders that fade by the fog: the camera position and the
+ * density per world unit (0 without fog). */
+void AeronSceneInternal_FogCamera(const struct AeronScene3D* s, float out[4]);
+/* How much of the sky the fog leaves: 1 - sky_opacity, or 1 without fog. */
+float AeronSceneInternal_SkyFogTransmittance(const struct AeronScene3D* s);
 /* The probe set an instance's colour draws use; -1 for none. */
 int32_t AeronSceneInternal_InstanceProbeSet(const struct AeronScene3D*    s,
 											const AeronSceneMeshInstance* instance);

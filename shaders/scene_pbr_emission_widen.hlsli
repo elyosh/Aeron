@@ -38,6 +38,9 @@ cbuffer PbrEmissionVSUniforms : register(b1, space1) {
 	 * a pixel at p in the bloom target lies over the depth texture's
 	 * coordinate p * xy + zw. */
 	float4 emission_depth_map;
+	/* The camera position and the fog's density, 0 for no fade
+	 * (scene_fog_fade). */
+	float4 emission_fog_camera;
 };
 
 /* Half the width on screen, in render pixels, of `half_axis` (in the

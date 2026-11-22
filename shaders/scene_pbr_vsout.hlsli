@@ -103,6 +103,8 @@ struct PbrEmissionVSOut {
 	/* x=prim_id, y=variant_row_base, z=variant_group_count,
 	 * w=material_count. */
 	nointerpolation uint4 material_lookup : TEXCOORD1;
+	/* What the instance keeps of its light through the fog. */
+	float  fog : TEXCOORD2;
 };
 
 /* PbrEmissionVSOut, plus what the bloom draw needs for its depth test and

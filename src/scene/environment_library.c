@@ -231,6 +231,8 @@ void env_library_reset(AeronEnvironmentLibrary* library, EnvSlot* slot) {
 	if (slot->reference.has_rotation)
 		memcpy(slot->prepared.settings.rotation_degrees, slot->reference.rotation_degrees,
 			   sizeof slot->reference.rotation_degrees);
+	if (slot->reference.has_fog)
+		slot->prepared.settings.fog = slot->reference.fog;
 	slot->overridden = false;
 	env_library_apply(library, slot);
 }
@@ -238,7 +240,8 @@ void env_library_reset(AeronEnvironmentLibrary* library, EnvSlot* slot) {
 static bool same_reference(const AeronEnvironmentReference* a, const AeronEnvironmentReference* b) {
 	return strcmp(a->environment, b->environment) == 0 && a->has_rotation == b->has_rotation &&
 		   (!a->has_rotation ||
-			memcmp(a->rotation_degrees, b->rotation_degrees, sizeof a->rotation_degrees) == 0);
+			memcmp(a->rotation_degrees, b->rotation_degrees, sizeof a->rotation_degrees) == 0) &&
+		   a->has_fog == b->has_fog && (!a->has_fog || memcmp(&a->fog, &b->fog, sizeof a->fog) == 0);
 }
 
 /* Builds one slot's prepared environment from textures in `list`; false when

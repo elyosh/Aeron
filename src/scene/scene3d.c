@@ -477,6 +477,12 @@ void AeronScene_Destroy(AeronScene3D* s) {
 	if (s->sky_sun_fs) {
 		Aeron_DestroyShader(s->sky_sun_fs);
 	}
+	if (s->fog_sky_pipe) {
+		Aeron_DestroyGraphicsPipeline(s->fog_sky_pipe);
+	}
+	if (s->fog_sky_fs) {
+		Aeron_DestroyShader(s->fog_sky_fs);
+	}
 	if (s->sky_overlay_pipe) {
 		Aeron_DestroyGraphicsPipeline(s->sky_overlay_pipe);
 	}
@@ -612,6 +618,7 @@ int AeronScene_Begin(AeronScene3D* s, const AeronSceneCamera* camera) {
 	s->shadow_only_dropped   = 0;
 	s->sky_cube              = NULL;
 	s->sky_overlay           = NULL;
+	s->fog_set               = 0;
 	s->sky_sun_count         = 0;
 	s->bb_count              = 0;
 	s->bb_dropped            = 0;
@@ -1520,6 +1527,66 @@ static int scene_draw_sky_overlay(AeronScene3D* s, AeronCommandBuffer* cmd, Aero
 	Aeron_Draw(pass, 3, 0);
 	Aeron_GpuDebugPop(cmd);
 	return 1;
+}
+
+/* ---- fog over the sky (AeronScene_SetFog) ----
+ *
+ * Drawn after everything on the sky and before the meshes, with the sky's
+ * vertex shader and depth state, so it covers only the sky. The vertex
+ * shader gets the eye-to-world rotation, so the direction is in world
+ * space. Overwrites the stage-0 uniforms, so the caller binds the frame
+ * uniforms again. Leaves the sky as it is when the pass can't be built. */
+static void scene_draw_fog_sky(AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass) {
+	if (!s->fog_sky_tried) {
+		s->fog_sky_tried = 1;
+		s->fog_sky_fs =
+			scene_sky_ensure(s)
+				? AeronSceneInternal_CompileShader("scene_fog_sky.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0)
+				: NULL;
+		if (s->fog_sky_fs) {
+			const AeronBlendStateDesc blend = {
+				.enabled   = 1,
+				.src_color = AERON_BLEND_SRC_ALPHA,
+				.dst_color = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
+				.color_op  = AERON_BLEND_OP_ADD,
+				.src_alpha = AERON_BLEND_ZERO,
+				.dst_alpha = AERON_BLEND_ONE,
+				.alpha_op  = AERON_BLEND_OP_ADD,
+			};
+			s->fog_sky_pipe = scene_sky_pipeline(s, s->fog_sky_fs, blend);
+		}
+		if (!s->fog_sky_pipe) {
+			Aeron_LogWarn("aeron.scene", "the fog over the sky can't be drawn; the sky stays clear");
+		}
+	}
+	if (!s->fog_sky_pipe) {
+		return;
+	}
+	struct {
+		AeronSceneFogGPU fog;
+		float            world_to_cube[3][4];
+	} fsu;
+
+	memset(&fsu, 0, sizeof fsu);
+	AeronSceneInternal_FogGPU(s, &fsu.fog);
+	const int specular = s->pbr_environment_set && s->pbr_environment.specular;
+	if (specular) {
+		for (int row = 0; row < 3; ++row) {
+			for (int col = 0; col < 3; ++col) {
+				fsu.world_to_cube[row][col] = s->pbr_environment.world_to_local[row * 3 + col];
+			}
+		}
+	}
+	static const float identity[9] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f };
+	Aeron_GpuDebugPush(cmd, "Fog over the sky");
+	Aeron_BindGraphicsPipeline(pass, s->fog_sky_pipe);
+	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0,
+							 specular ? s->pbr_environment.specular : AeronSceneInternal_WhiteCubeTexture(),
+							 specular ? s->pbr_environment.sampler : s->pbr_sampler);
+	scene_sky_bind_vs(s, pass, identity);
+	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fsu, sizeof fsu);
+	Aeron_Draw(pass, 3, 0);
+	Aeron_GpuDebugPop(cmd);
 }
 
 int AeronScene_SetMeshSampler(AeronScene3D* s, AeronSampler* sampler) {
@@ -3643,6 +3710,10 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 			}
 			AeronSceneInternal_BindFrameUniforms(s, pass);
 		}
+		if (s->fog_set && s->fog.sky_opacity > 0.0f) {
+			scene_draw_fog_sky(s, cmd, pass);
+			AeronSceneInternal_BindFrameUniforms(s, pass);
+		}
 		Aeron_GpuDebugMarker(cmd, "PBR forward instances");
 		if (!AeronScenePbr_DrawInstances(s, cmd, pass, AERON_PBR_PIPE_FORWARD, /*depth_only=*/0,
 										 /*velocity=*/0,
@@ -3740,6 +3811,10 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 				Aeron_EndRenderPass(pass);
 				return scene_render_failure(s, cmd, "Scene sky overlay recording failed");
 			}
+			AeronSceneInternal_BindFrameUniforms(s, pass);
+		}
+		if (s->fog_set && s->fog.sky_opacity > 0.0f) {
+			scene_draw_fog_sky(s, cmd, pass);
 			AeronSceneInternal_BindFrameUniforms(s, pass);
 		}
 		Aeron_GpuDebugMarker(cmd, "PBR instances");

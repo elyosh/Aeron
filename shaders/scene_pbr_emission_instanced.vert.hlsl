@@ -6,6 +6,7 @@
 #include "scene_pbr_vsout.hlsli"
 
 #include "scene_pbr_emission_widen.hlsli"
+#include "scene_fog.hlsli"
 
 PbrEmissionVSOut main(VSIn input)
 {
@@ -17,6 +18,7 @@ PbrEmissionVSOut main(VSIn input)
 		output.uv = float2(0.0f, 0.0f);
 		output.emissive_mul = 0.0f;
 		output.material_lookup = uint4(0xFFFFFFFFu, 0u, 0u, 0u);
+		output.fog = 1.0f;
 		return output;
 	}
 	output.position = current.raster_position;
@@ -24,5 +26,9 @@ PbrEmissionVSOut main(VSIn input)
 	output.emissive_mul =
 		mesh_table_lane(AERON_MESH_LANE_EMISSIVE, current.component) * emissive_scale * width_factor;
 	output.material_lookup = uint4(input.prim_id, variant_row_base, variant_group_count, material_count);
+	/* What is behind a bolt is already in fog, so the bolt only fades out:
+	 * its emission and its alpha both, as it blends premultiplied. */
+	output.fog = scene_fog_fade(emission_fog_camera, current.world_position.xyz);
+	output.emissive_mul *= output.fog;
 	return output;
 }

@@ -10,6 +10,7 @@
 #include "scene_pbr_vsout.hlsli"
 
 #include "scene_pbr_emission_widen.hlsli"
+#include "scene_fog.hlsli"
 
 PbrEmissionBloomVSOut main(VSIn input)
 {
@@ -30,8 +31,9 @@ PbrEmissionBloomVSOut main(VSIn input)
 	}
 	output.position = current.raster_position;
 	output.uv = input.uv;
-	output.emissive_mul =
-		mesh_table_lane(AERON_MESH_LANE_EMISSIVE, current.component) * emissive_scale * width_factor;
+	/* The fog fades the bloom as it fades the bolt. */
+	output.emissive_mul = mesh_table_lane(AERON_MESH_LANE_EMISSIVE, current.component) * emissive_scale *
+						  width_factor * scene_fog_fade(emission_fog_camera, current.world_position.xyz);
 	output.material_lookup = uint4(input.prim_id, variant_row_base, variant_group_count, material_count);
 	return output;
 }

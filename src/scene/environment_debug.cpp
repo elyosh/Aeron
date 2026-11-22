@@ -1,7 +1,7 @@
 /*
  * Environment debug tool: the library's prepared set, the active environment,
- * and live overrides of intensity, strengths, ambient fill, rotation and
- * lights. Built only with AERON_DEBUG_UI. The overlay is built in
+ * and live overrides of intensity, strengths, ambient fill, rotation, lights
+ * and fog. Built only with AERON_DEBUG_UI. The overlay is built in
  * Aeron_Present, after the game recorded its frame, so edits apply between
  * frames.
  */
@@ -115,6 +115,46 @@ bool light_editor(EnvSlot* slot, uint32_t index) {
 	return changed;
 }
 
+/* The fog's settings. The sky's colour needs the specular cube. */
+bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
+	bool changed = false;
+	if (!ImGui::TreeNodeEx("Fog", ImGuiTreeNodeFlags_DefaultOpen))
+		return false;
+	if (ImGui::Checkbox("Enabled##fog", &fog->enabled)) {
+		if (fog->enabled && !(fog->visibility_m >= AERON_ENV_FOG_MIN_VISIBILITY)) {
+			fog->visibility_m   = 10000.0f;
+			fog->color_from_sky = has_specular;
+		}
+		changed = true;
+	}
+	ImGui::BeginDisabled(!fog->enabled);
+	changed |= ImGui::SliderFloat("Visibility", &fog->visibility_m, AERON_ENV_FOG_MIN_VISIBILITY,
+								  AERON_ENV_FOG_MAX_VISIBILITY, "%.0f m", ImGuiSliderFlags_Logarithmic);
+	ImGui::BeginDisabled(!has_specular);
+	bool from_sky = fog->color_from_sky && has_specular;
+	if (ImGui::Checkbox("Colour from the sky", &from_sky)) {
+		fog->color_from_sky = from_sky;
+		changed             = true;
+	}
+	ImGui::EndDisabled();
+	ImGui::BeginDisabled(fog->color_from_sky && has_specular);
+	if (ImGui::ColorEdit3("Colour (linear)##fog", fog->color_linear,
+						  ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR)) {
+		for (int c = 0; c < 3; ++c)
+			fog->color_linear[c] = fog->color_linear[c] < 0.0f ? 0.0f
+								   : fog->color_linear[c] > AERON_ENV_MAX_RADIANCE ? AERON_ENV_MAX_RADIANCE
+																					: fog->color_linear[c];
+		changed = true;
+	}
+	ImGui::EndDisabled();
+	changed |= ImGui::SliderFloat("Sun glow", &fog->sun_glow, 0.0f, AERON_ENV_FOG_MAX_SUN_GLOW, "%.3f",
+								  ImGuiSliderFlags_Logarithmic);
+	changed |= ImGui::SliderFloat("Sky opacity", &fog->sky_opacity, 0.0f, 1.0f, "%.2f");
+	ImGui::EndDisabled();
+	ImGui::TreePop();
+	return changed;
+}
+
 void slot_editor(AeronEnvironmentLibrary* library, EnvSlot* slot) {
 	AeronEnvironmentDefinition* s       = &slot->prepared.settings;
 	bool                        changed = false;
@@ -150,6 +190,7 @@ void slot_editor(AeronEnvironmentLibrary* library, EnvSlot* slot) {
 	}
 	for (uint32_t i = 0; i < s->light_count; ++i)
 		changed |= light_editor(slot, i);
+	changed |= fog_editor(&s->fog, s->specular_path[0] != '\0');
 	if (changed) {
 		slot->overridden = true;
 		env_library_apply(library, slot);

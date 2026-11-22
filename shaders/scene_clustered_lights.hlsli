@@ -1,6 +1,10 @@
 #ifndef AERON_SCENE_CLUSTERED_LIGHTS_INCLUDED
 #define AERON_SCENE_CLUSTERED_LIGHTS_INCLUDED
 
+#ifdef AERON_SCENE_LIGHTING_ENVIRONMENT
+#include "scene_fog.hlsli"
+#endif
+
 #ifndef AERON_CLUSTER_UNIFORM_BINDING
 #define AERON_CLUSTER_UNIFORM_BINDING register(b2, space3)
 #endif
@@ -82,6 +86,8 @@ cbuffer ClusteredLightUniform : AERON_CLUSTER_UNIFORM_BINDING {
 	uint4  fs_light_list;
 	uint4  fs_light_list_indices;
 	float4 fs_far_lights[6];
+	/* The fog (scene_fog.hlsli). */
+	SceneFog fs_fog;
 #endif
 };
 

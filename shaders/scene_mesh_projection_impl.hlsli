@@ -15,12 +15,12 @@ cbuffer ProjectionFS : register(b0, space3) {
 	uint4      projection_count; /* x */
 	Projection projections[PROJECTION_MAX];
 };
+/* As scene_mesh_projection.vert writes it. */
 struct VSOut {
 	float4 pos : SV_Position;
 	float4 uv01 : TEXCOORD0;
-#if PROJECTION_COUNT > 2
 	float4 uv23 : TEXCOORD1;
-#endif
+	float fog : TEXCOORD2;
 };
 /* Blends image `index` over the images before it. The texture is sampled
  * for every pixel, before the tests, because the GPU needs that to pick the
@@ -53,5 +53,6 @@ float4 main(VSOut input) : SV_Target {
 	if (!drawn) {
 		discard;
 	}
-	return float4(added, 1.0f - kept);
+	/* The images blend premultiplied, so the fog fades both. */
+	return float4(added, 1.0f - kept) * input.fog;
 }

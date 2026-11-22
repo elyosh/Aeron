@@ -509,6 +509,34 @@ struct AeronPreparedEnvironment;
  * Its suns are not drawn; queue them with AeronScene_AddSkySun. */
 void AeronScene_SetSkyEnvironment(AeronScene3D* scene, const struct AeronPreparedEnvironment* environment);
 
+/* Fog for this frame. Begin removes it, and so does NULL. The fog has the
+ * same density everywhere: a surface at distance d keeps
+ * T = exp(-d * ln(20) / visibility) of its light, and the fog's colour
+ * makes up the rest.
+ *
+ * With `color_from_sky`, that colour is the PBR environment's specular cube
+ * (AeronScene_SetPbrEnvironment), blurred, in the direction of the surface
+ * and times `sky_radiance_scale`. Without it, or without a specular cube,
+ * the colour is `color`. `sun_glow` times `sun_color` makes it brighter
+ * toward `sun_direction`.
+ *
+ * Meshes are fogged that way. Blended effects (billboards, mesh overlays,
+ * emission-only meshes) only fade by T, since what is behind them is already
+ * in fog. The sky and what is drawn on it (sun discs, the BEFORE_OPAQUE
+ * hook, SKY billboards and the overlay) get `sky_opacity` of the fog's
+ * colour. LENS billboards and the lens flare fade by 1 - sky_opacity. */
+typedef struct AeronSceneFogDesc {
+	float visibility; /* world units, above 0 */
+	int   color_from_sky;
+	float sky_radiance_scale;
+	float color[3]; /* linear radiance */
+	float sun_glow;
+	float sun_direction[3]; /* toward the light, world space */
+	float sun_color[3];     /* illuminance in W/m^2 */
+	float sky_opacity;      /* 0 to 1 */
+} AeronSceneFogDesc;
+void AeronScene_SetFog(AeronScene3D* scene, const AeronSceneFogDesc* fog);
+
 /* Queue one visible sun for this frame (reset by Begin), drawn on the sky
  * at infinity along the light's world direction, after the sky cube and
  * behind all geometry, additively:

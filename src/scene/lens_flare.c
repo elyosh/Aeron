@@ -227,6 +227,9 @@ int AeronSceneLensFlare_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	 * the intensity. */
 	float    packed[AERON_SCENE_LENS_FLARE_MAX_ELEMENTS * FLARE_ELEMENT_FLOATS];
 	uint32_t n = 0;
+	/* The source is on the sky, so the fog hides the flare as it hides the
+	 * sky. */
+	const float intensity = f->intensity * AeronSceneInternal_SkyFogTransmittance(s);
 	for (int shape = 0; shape < FLARE_SHAPES; ++shape) {
 		for (uint32_t i = 0; i < s->flare_element_count; ++i) {
 			const AeronSceneLensFlareElement* e = &s->flare_elements[i];
@@ -247,7 +250,7 @@ int AeronSceneLensFlare_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 				o[4] = 0.5f * e->power;
 			}
 			for (int c = 0; c < 3; ++c)
-				o[8 + c] = e->color[c] * (e->tinted ? f->tint[c] : 1.0f) * f->intensity;
+				o[8 + c] = e->color[c] * (e->tinted ? f->tint[c] : 1.0f) * intensity;
 			o[11] = 0.0f;
 			n++;
 		}

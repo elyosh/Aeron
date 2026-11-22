@@ -436,6 +436,7 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_cube.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_cube.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_overlay.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_fog_sky.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.frag.hlsl
     # aeron_scene bloom chain + the shared fullscreen-quad VS.
@@ -1176,6 +1177,7 @@ add_library(aeron_scene STATIC
     src/scene/util.c
     src/scene/present.c
     src/scene/exposure.c
+    src/scene/fog.c
     src/scene/post.c
     src/scene/temporal.c
     src/scene/draw_list2d.c

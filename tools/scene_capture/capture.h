@@ -111,6 +111,9 @@ typedef struct CaptureGameScene {
 	char environment_folder[1024];
 	char environment_manifest[1024];
 	char environment_name[64];
+	/* game_scene.environment.sky: draw the environment's sky. Its fog is
+	 * always on. */
+	int environment_sky;
 	/* Scene illuminance per lux of the models' authored lights (candela;
 	 * 0 = off), as point_lights.model_light_intensity in the game. */
 	float model_light_intensity;

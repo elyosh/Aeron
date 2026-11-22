@@ -18,10 +18,17 @@
  * submits 0).
  */
 
+#include "scene_fog.hlsli"
+
 cbuffer Billboard3DVS : register(b0, space1)
 {
     row_major float4x4 view_proj;
-    float4             params; /* x = force reversed-Z far depth */
+    /* x = force reversed-Z far depth, y = 1 when the fog fades the colour
+     * as well as the alpha (additive and premultiplied blending) */
+    float4             params;
+    /* The camera position and the fog's density, 0 for no fade
+     * (scene_fog_fade). */
+    float4             fog_camera;
 };
 
 struct VSIn
@@ -61,5 +68,11 @@ VSOut main(VSIn i)
         o.pos.z = cc.z * cc.w / (cc.w - i.bias);
     o.uv    = i.uv;
     o.color = i.color;
+    /* What is behind the sprite is already in fog, so the sprite only fades
+     * out. A fade per corner is enough: the corners are at about the same
+     * distance. */
+    float fade = scene_fog_fade(fog_camera, i.pos);
+    o.color.a   *= fade;
+    o.color.rgb *= lerp(1.0f, fade, params.y);
     return o;
 }
