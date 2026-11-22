@@ -1,6 +1,6 @@
 /*
- * Environment debug tool: the library's prepared set, the active environment,
- * and live overrides of intensity, strengths, ambient fill, rotation, lights
+ * Environment debug window: the prepared environments, the active one, and
+ * live edits of their intensity, strengths, ambient fill, rotation, lights
  * and fog. Built only with AERON_DEBUG_UI. The overlay is built in
  * Aeron_Present, after the game recorded its frame, so edits apply between
  * frames.
@@ -75,10 +75,11 @@ bool light_editor(EnvSlot* slot, uint32_t index) {
 	ImGui::PushID(static_cast<int>(index));
 	if (ImGui::TreeNodeEx("light", ImGuiTreeNodeFlags_DefaultOpen, "%s%s", d->name,
 						  d->primary ? " (primary)" : "")) {
-		changed |= ImGui::DragFloat3("Direction (cube)", d->direction_cube, 0.005f, -1.0f, 1.0f, "%.3f");
-		ImGui::Text("Direction (world): %.3f %.3f %.3f", (double)l->direction_world[0],
-					(double)l->direction_world[1], (double)l->direction_world[2]);
-		changed |= ImGui::ColorEdit3("Colour (linear)", d->color_linear,
+		changed |= ImGui::DragFloat3("Direction", d->direction_cube, 0.005f, -1.0f, 1.0f, "%.3f");
+		ImGui::SetItemTooltip("Toward the light, in the sky image's axes. In the world: %.3f %.3f %.3f.",
+							  (double)l->direction_world[0], (double)l->direction_world[1],
+							  (double)l->direction_world[2]);
+		changed |= ImGui::ColorEdit3("Color (linear)", d->color_linear,
 									 ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR);
 		changed |= ImGui::SliderFloat("Intensity", &d->intensity, 0.0f, AERON_ENV_MAX_LIGHT_INTENSITY,
 									  "%.3f W/m^2", ImGuiSliderFlags_Logarithmic);
@@ -98,17 +99,17 @@ bool light_editor(EnvSlot* slot, uint32_t index) {
 		ImGui::SameLine();
 		changed |= ImGui::Checkbox("Lens flare", &d->lens_flare);
 		if (d->visual == AERON_ENV_SUN_DISC) {
-			ImGui::TextUnformatted("Visual: disc");
+			ImGui::TextUnformatted("Drawn as a disc");
 			changed |= ImGui::SliderFloat("Radiance scale", &d->radiance_scale, 0.0f, 16.0f, "%.3f");
 			changed |= ImGui::SliderFloat("Glow radius", &d->glow_radius_degrees, 0.0f, 30.0f, "%.2f deg");
 			changed |= ImGui::SliderFloat("Glow strength", &d->glow_strength, 0.0f, 16.0f, "%.3f");
 		} else if (d->visual == AERON_ENV_SUN_SPRITE) {
-			ImGui::Text("Visual: sprite %s%s", d->sprite_path, l->sprite ? "" : " (not loaded)");
+			ImGui::Text("Drawn as the sprite %s%s", d->sprite_path, l->sprite ? "" : " (not loaded)");
 			changed |= ImGui::SliderFloat("Angular size", &d->angular_size_degrees, 0.01f, 60.0f, "%.2f deg");
 			changed |= ImGui::SliderFloat("Sprite strength", &d->sprite_strength, 0.0f,
 										  AERON_ENV_MAX_RADIANCE, "%.3f", ImGuiSliderFlags_Logarithmic);
 		} else {
-			ImGui::TextUnformatted("Visual: none");
+			ImGui::TextUnformatted("Not drawn");
 		}
 		ImGui::TreePop();
 	}
@@ -116,7 +117,8 @@ bool light_editor(EnvSlot* slot, uint32_t index) {
 	return changed;
 }
 
-/* The fog's settings. The sky's colour needs the specular cube. */
+/* The fog's settings. Taking the color from the sky needs the specular
+ * cube. */
 bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 	bool changed = false;
 	if (!ImGui::TreeNodeEx("Fog", ImGuiTreeNodeFlags_DefaultOpen))
@@ -134,38 +136,46 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 	ImGui::BeginDisabled(!fog->enabled);
 	changed |= ImGui::SliderFloat("Visibility", &fog->visibility_m, AERON_ENV_FOG_MIN_VISIBILITY,
 								  AERON_ENV_FOG_MAX_VISIBILITY, "%.0f m", ImGuiSliderFlags_Logarithmic);
+	ImGui::SetItemTooltip("Objects this far keep 5%% of their light.");
 	changed |= ImGui::SliderFloat("Sky", &fog->sky, AERON_ENV_FOG_MIN_SKY, 1.0f, "%.2f");
+	ImGui::SetItemTooltip("How much the fog hides the sky. The fog ends where it hides objects that\n"
+						  "much, except at 1, where it never ends.");
 	ImGui::BeginDisabled(!has_specular);
 	bool from_sky = fog->color_from_sky && has_specular;
-	if (ImGui::Checkbox("Colour from the sky", &from_sky)) {
+	if (ImGui::Checkbox("Color from the sky", &from_sky)) {
 		fog->color_from_sky = from_sky;
 		changed             = true;
 	}
 	ImGui::EndDisabled();
 	ImGui::BeginDisabled(fog->color_from_sky && has_specular);
-	if (ImGui::ColorEdit3("Colour (linear)##fog", fog->color_linear,
+	if (ImGui::ColorEdit3("Color (linear)##fog", fog->color_linear,
 						  ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR)) {
 		for (int c = 0; c < 3; ++c)
-			fog->color_linear[c] = fog->color_linear[c] < 0.0f ? 0.0f
+			fog->color_linear[c] = fog->color_linear[c] < 0.0f                     ? 0.0f
 								   : fog->color_linear[c] > AERON_ENV_MAX_RADIANCE ? AERON_ENV_MAX_RADIANCE
-																					: fog->color_linear[c];
+																				   : fog->color_linear[c];
 		changed = true;
 	}
 	ImGui::EndDisabled();
 	changed |= ImGui::SliderFloat("Sun glow", &fog->sun_glow, 0.0f, AERON_ENV_FOG_MAX_SUN_GLOW, "%.3f",
 								  ImGuiSliderFlags_Logarithmic);
+	ImGui::SetItemTooltip("Makes the fog brighter toward the primary light.");
 	changed |= ImGui::SliderFloat("Start", &fog->start_m, 0.0f, AERON_ENV_FOG_MAX_START, "%.1f m",
 								  ImGuiSliderFlags_Logarithmic);
+	ImGui::SetItemTooltip("No fog closer to the camera than this, so none inside the cockpit.\n"
+						  "Needs the fog volume.");
 	changed |= ImGui::SliderFloat("Lights", &fog->lights, 0.0f, AERON_ENV_FOG_MAX_LIGHTS, "%.2f",
 								  ImGuiSliderFlags_Logarithmic);
+	ImGui::SetItemTooltip("How much lasers, explosions and engines light the fog. 1 is physically\n"
+						  "correct. Needs the fog volume.");
 	AeronEnvironmentFogClouds* clouds = &fog->clouds;
 	if (ImGui::Checkbox("Clouds", &clouds->enabled)) {
 		if (clouds->enabled && !(clouds->size_m >= AERON_ENV_FOG_MIN_CLOUD_SIZE)) {
-			clouds->opacity      = AERON_ENV_FOG_DEFAULT_OPACITY;
-			clouds->coverage     = AERON_ENV_FOG_DEFAULT_COVERAGE;
-			clouds->range_m      = AERON_ENV_FOG_DEFAULT_CLOUD_RANGE;
-			clouds->size_m       = 400.0f;
-			clouds->detail       = AERON_ENV_FOG_DEFAULT_DETAIL;
+			clouds->opacity  = AERON_ENV_FOG_DEFAULT_OPACITY;
+			clouds->coverage = AERON_ENV_FOG_DEFAULT_COVERAGE;
+			clouds->range_m  = AERON_ENV_FOG_DEFAULT_CLOUD_RANGE;
+			clouds->size_m   = 400.0f;
+			clouds->detail   = AERON_ENV_FOG_DEFAULT_DETAIL;
 		}
 		changed = true;
 	}
@@ -174,22 +184,20 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 								  AERON_ENV_FOG_MAX_CLOUD_SIZE, "%.0f m", ImGuiSliderFlags_Logarithmic);
 	changed |=
 		ImGui::SliderFloat("Cloud opacity", &clouds->opacity, 0.0f, AERON_ENV_FOG_MAX_CLOUD_OPACITY, "%.3f");
+	ImGui::SetItemTooltip("How much a cloud as deep as the cloud size hides what's behind it.");
 	changed |= ImGui::SliderFloat("Coverage", &clouds->coverage, 0.0f, 1.0f, "%.2f");
+	ImGui::SetItemTooltip("The share of space that clouds fill.");
 	changed |= ImGui::SliderFloat("Cloud range", &clouds->range_m, AERON_ENV_FOG_MIN_CLOUD_RANGE,
 								  AERON_ENV_FOG_MAX_CLOUD_RANGE, "%.0f m", ImGuiSliderFlags_Logarithmic);
+	ImGui::SetItemTooltip("Clouds stop this far from the camera.");
 	changed |= ImGui::SliderFloat("Detail", &clouds->detail, 0.0f, 1.0f, "%.2f");
+	ImGui::SetItemTooltip("Makes the clouds' edges ragged.");
 	if (ImGui::DragFloat3("Drift", clouds->drift_mps, 0.1f, -AERON_ENV_FOG_MAX_DRIFT, AERON_ENV_FOG_MAX_DRIFT,
 						  "%.1f m/s")) {
 		changed = true;
 	}
 	ImGui::EndDisabled();
 	ImGui::EndDisabled();
-	/* A renderer setting, for every environment (AeronScene_SetFogQuality),
-	 * so it isn't part of the fog's settings. */
-	static const char* volume_names[] = { "Off", "Low", "High" };
-	int                volume         = AeronScene_FogQuality();
-	if (ImGui::Combo("Volume##fog", &volume, volume_names, 3))
-		AeronScene_SetFogQuality(volume);
 	ImGui::TreePop();
 	return changed;
 }
@@ -197,16 +205,17 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 void slot_editor(AeronEnvironmentLibrary* library, EnvSlot* slot) {
 	AeronEnvironmentDefinition* s       = &slot->prepared.settings;
 	bool                        changed = false;
-	/* One scale for everything derived from the sky image; the strengths
-	 * are relative adjustments, 1 = physically consistent. */
 	changed |= ImGui::SliderFloat("Intensity", &s->intensity, 0.0f, AERON_ENV_MAX_RADIANCE, "%.3f",
 								  ImGuiSliderFlags_Logarithmic);
-	if (s->diffuse_path[0])
-		changed |=
-			ImGui::SliderFloat("Diffuse strength (relative)", &s->diffuse_strength, 0.0f, 4.0f, "%.3f");
-	if (s->specular_path[0])
-		changed |=
-			ImGui::SliderFloat("Specular strength (relative)", &s->specular_strength, 0.0f, 4.0f, "%.3f");
+	ImGui::SetItemTooltip("Scales the sky and the light it gives together.");
+	if (s->diffuse_path[0]) {
+		changed |= ImGui::SliderFloat("Diffuse strength", &s->diffuse_strength, 0.0f, 4.0f, "%.3f");
+		ImGui::SetItemTooltip("1 is the light that the sky gives.");
+	}
+	if (s->specular_path[0]) {
+		changed |= ImGui::SliderFloat("Specular strength", &s->specular_strength, 0.0f, 4.0f, "%.3f");
+		ImGui::SetItemTooltip("1 is the reflection of the sky.");
+	}
 	if (ImGui::ColorEdit3("Ambient fill (linear)", s->ambient_fill,
 						  ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR)) {
 		for (int c = 0; c < 3; ++c)
@@ -243,22 +252,14 @@ void slot_editor(AeronEnvironmentLibrary* library, EnvSlot* slot) {
 		copy_yaml(slot);
 }
 
-void draw_tool(int* open, void* user) {
+void draw_window(void* user) {
 	(void)user;
-	ImGui::SetNextWindowSize(ImVec2(520, 560), ImGuiCond_FirstUseEver);
-	bool visible = *open != 0;
-	if (!ImGui::Begin("Environment", &visible)) {
-		ImGui::End();
-		*open = visible ? 1 : 0;
-		return;
-	}
 	AeronEnvironmentLibrary* library = g_library;
 	if (g_rows)
 		g_rows(g_rows_user);
 	if (!library) {
-		ImGui::TextDisabled("No environment library.");
-		ImGui::End();
-		*open = visible ? 1 : 0;
+		ImGui::TextDisabled(
+			"No environments yet. They load when a flight starts, if environment maps are on.");
 		return;
 	}
 	ImGui::Separator();
@@ -275,12 +276,20 @@ void draw_tool(int* open, void* user) {
 			if (library->slots[i].available)
 				env_library_apply(library, &library->slots[i]);
 	}
+	/* A renderer setting for every environment (AeronScene_SetFogQuality),
+	 * so it isn't part of the fog's settings. */
+	static const char* volume_names[] = { "Off", "Low", "High" };
+	int                volume         = AeronScene_FogQuality();
+	if (ImGui::Combo("Fog volume", &volume, volume_names, 3))
+		AeronScene_SetFogQuality(volume);
+	ImGui::SetItemTooltip("The fog volume adds the clouds, the fog's start, and the light of\n"
+						  "lasers, explosions and engines in the fog.");
 	ImGui::BeginDisabled(library->reload_requested);
 	if (ImGui::Button(library->reload_requested ? "Reload pending" : "Reload"))
 		AeronEnvironmentLibrary_RequestReload(library);
 	ImGui::EndDisabled();
 	if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-		ImGui::SetTooltip("Reads the environments' files again, after a new bake");
+		ImGui::SetTooltip("Reads the environment files again, after a new bake.");
 
 	for (uint32_t i = 0; i < library->slot_count; ++i) {
 		EnvSlot*   slot   = &library->slots[i];
@@ -298,8 +307,9 @@ void draw_tool(int* open, void* user) {
 			continue;
 		}
 		const AeronEnvironmentDefinition* d = slot->prepared.definition;
-		ImGui::Text("Sky: %s", d->radiance_path[0] ? "the environment's" : "the game's");
-		ImGui::Text("Directional lights: %s", d->has_directional_lights ? "the environment's" : "the game's");
+		ImGui::Text("Sky: %s", d->radiance_path[0] ? "from the environment" : "the game's backdrops");
+		ImGui::Text("Directional lights: from %s",
+					d->has_directional_lights ? "the environment" : "the game");
 		texture_row(library, "Radiance", d->radiance_path);
 		texture_row(library, "Diffuse", d->diffuse_path);
 		texture_row(library, "Specular", d->specular_path);
@@ -312,8 +322,6 @@ void draw_tool(int* open, void* user) {
 		slot_editor(library, slot);
 		ImGui::PopID();
 	}
-	ImGui::End();
-	*open = visible ? 1 : 0;
 }
 
 } // namespace
@@ -332,7 +340,13 @@ extern "C" void AeronEnvironmentLibrary_RegisterDebugTool(AeronEnvironmentLibrar
 	g_rows      = rows;
 	g_rows_user = user;
 	if (!g_registered && Aeron_DebugUiAvailable()) {
-		Aeron_DebugRegisterTool("Environment", draw_tool, nullptr);
+		AeronDebugWindowDesc desc = {};
+		desc.menu                 = "Lighting";
+		desc.title                = "Environment";
+		desc.draw                 = draw_window;
+		desc.width                = 520.0f;
+		desc.height               = 560.0f;
+		Aeron_DebugAddWindow(&desc);
 		g_registered = true;
 	}
 }

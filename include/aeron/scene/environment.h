@@ -357,7 +357,7 @@ void AeronEnvironmentLibrary_SetActive(AeronEnvironmentLibrary* library, int32_t
 /* Registers the `Environment` debug tool for this library when the debug UI
  * is compiled in (otherwise a no-op). `rows`, when set, emits the game's own
  * rows inside the tool window. One library is shown at a time; destroying it
- * detaches the tool. */
+ * detaches the tool. A NULL library adds the window before there is one. */
 typedef void (*AeronEnvironmentDebugRowsFn)(void* user);
 void AeronEnvironmentLibrary_RegisterDebugTool(AeronEnvironmentLibrary*    library,
 											   AeronEnvironmentDebugRowsFn rows, void* user);
