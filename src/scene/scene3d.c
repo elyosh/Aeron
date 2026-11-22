@@ -2594,11 +2594,13 @@ static uint32_t scene_prepare_batches(AeronScene3D* s) {
 /* How many pixels one model unit of the instance covers at the nearest point
  * of its bounds; 0 when it has no bounds. The scale is the largest of the
  * transform's axes, so that a stretched instance stays on the detailed
- * side. */
+ * side. `distance_out` receives the distance to that point (0 without
+ * bounds). */
 static float scene_instance_px_per_unit(const AeronScene3D* s, const AeronSceneMeshInstance* instance,
-										float focal_px) {
+										float focal_px, float* distance_out) {
 	AeronSceneInstanceBox        box_storage;
 	const AeronSceneInstanceBox* box = scene_instance_world_box(instance, &box_storage);
+	*distance_out                    = 0.0f;
 	if (!box) {
 		return 0.0f;
 	}
@@ -2609,6 +2611,7 @@ static float scene_instance_px_per_unit(const AeronScene3D* s, const AeronSceneM
 	}
 	const float  distance = fmaxf(sqrtf(d2) - box->radius, s->camera.near_z);
 	const float* t        = instance->transform;
+	*distance_out         = distance;
 	float        scale2   = 0.0f;
 	for (int a = 0; a < 3; a++) {
 		const float column = t[a] * t[a] + t[4 + a] * t[4 + a] + t[8 + a] * t[8 + a];
@@ -2618,8 +2621,28 @@ static float scene_instance_px_per_unit(const AeronScene3D* s, const AeronSceneM
 	return focal_px * sqrtf(scale2) / distance;
 }
 
+/* How many times larger fog can make the largest error of a level of
+ * detail (scene_lod_fog_share). */
+#define SCENE_LOD_FOG_MAX_SCALE 8.0f
+
+/* The share of an instance's contrast that the fog keeps at `distance` from
+ * the camera, from 0 to 1 (1 without fog). The fog blends the instance and
+ * what's behind it into its own colour, so an error in the instance's shape
+ * shows only this much. It counts the fog alone, without the clouds and with
+ * all of the clear space around the camera taken out, so the real share can
+ * only be smaller. */
+static float scene_lod_fog_share(const AeronScene3D* s, float distance) {
+	if (!s->fog_set || !(s->fog_density > 0.0f)) {
+		return 1.0f;
+	}
+	float fogged = s->fog_range > 0.0f ? fminf(distance, s->fog_range) : distance;
+	fogged -= s->fog.start > 0.0f ? s->fog.start : 0.0f;
+	return fogged > 0.0f ? expf(-s->fog_density * fogged) : 1.0f;
+}
+
 /* The level of detail of each instance (AeronScene_SetLodMaxError): its
- * mesh becomes the level's mesh, for every pass of the frame. */
+ * mesh becomes the level's mesh, for every pass of the frame. In fog, the
+ * largest error grows as the fog hides the instance (scene_lod_fog_share). */
 static void scene_choose_lods(AeronScene3D* s) {
 	memset(&s->lod_stats, 0, sizeof s->lod_stats);
 	const bool choose = s->lod_force >= 0 || (s->lod_max_error_px > 0.0f && s->render_h > 0);
@@ -2645,8 +2668,12 @@ static void scene_choose_lods(AeronScene3D* s) {
 		if (choose && mesh->lod_count && s->lod_force >= 0) {
 			level = (uint32_t)s->lod_force < mesh->lod_count ? (uint32_t)s->lod_force : mesh->lod_count;
 		} else if (choose && mesh->lod_count) {
-			const float px_per_unit = scene_instance_px_per_unit(s, instance, focal_px);
-			while (level < mesh->lod_count && mesh->lod_error[level] * px_per_unit <= s->lod_max_error_px) {
+			float       distance;
+			const float px_per_unit = scene_instance_px_per_unit(s, instance, focal_px, &distance);
+			const float max_error_px =
+				s->lod_max_error_px *
+				fminf(1.0f / fmaxf(scene_lod_fog_share(s, distance), 1e-6f), SCENE_LOD_FOG_MAX_SCALE);
+			while (level < mesh->lod_count && mesh->lod_error[level] * px_per_unit <= max_error_px) {
 				level++;
 			}
 		}

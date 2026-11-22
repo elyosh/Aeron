@@ -660,9 +660,11 @@ void AeronScene_SetSmallInstanceCull(AeronScene3D* scene, float prepass_min_px, 
 void AeronScene_SetShadowCasterMinSize(AeronScene3D* scene, float min_px);
 
 /* The largest error a level of detail may show, in render pixels; 0 (the
- * default) draws every model at full detail. Each instance gets the coarsest level of its mesh whose error,
- * at the distance of the nearest point of its bounds, covers at most this
- * many pixels. Every pass of the frame draws that level. */
+ * default) draws every model at full detail. Each instance gets the coarsest
+ * level of its mesh whose error covers at most this many pixels, measured at
+ * the nearest point of its bounds. Every pass of the frame draws that level.
+ * Fog makes errors harder to see, so the more the fog hides an instance, the
+ * larger the error it may show, up to 8 times this value. */
 void AeronScene_SetLodMaxError(AeronScene3D* scene, float max_error_px);
 
 /* For comparisons: draws every instance at this level of detail, or at its
