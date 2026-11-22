@@ -831,6 +831,8 @@ struct AeronScene3D {
 	AeronRenderTarget*     ao_history[AERON_MAX_VIEWS][2];
 	int                    ao_history_read[AERON_MAX_VIEWS];
 	uint64_t               ao_history_frame[AERON_MAX_VIEWS];
+	/* The temporal upscaler's jitter of the frame that wrote it, in UV. */
+	float ao_history_jitter[AERON_MAX_VIEWS][2];
 	/* Counts the frames, from 1; it varies GTAO's noise. */
 	uint64_t ao_frame;
 	/* Nonzero when the prepass wrote the motion vectors this frame. */

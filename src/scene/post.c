@@ -73,7 +73,8 @@ typedef struct SsaoHistoryUniforms {
 	float max_frames;
 	float depth_size[2];
 	float _pad[2];
-} SsaoHistoryUniforms; /* 96 B */
+	float jitter[4];   /* this frame's and the previous frame's, in UV */
+} SsaoHistoryUniforms; /* 112 B */
 
 typedef struct SsaoDebugUniforms {
 	float intensity;
@@ -568,6 +569,7 @@ void AeronScenePost_Release(struct AeronScene3D* s) {
 	memset(s->ao_history, 0, sizeof s->ao_history);
 	memset(s->ao_history_read, 0, sizeof s->ao_history_read);
 	memset(s->ao_history_frame, 0, sizeof s->ao_history_frame);
+	memset(s->ao_history_jitter, 0, sizeof s->ao_history_jitter);
 	s->ao_rt_w                      = 0;
 	s->ao_rt_h                      = 0;
 	s->ssao_noise_tex               = NULL;
@@ -661,6 +663,11 @@ static int resolve_ao_history(struct AeronScene3D* s, AeronCommandBuffer* cmd) {
 		.use_motion = s->ao_velocity_fresh && s->velocity_rt ? 1.0f : 0.0f,
 		.max_frames = AO_HISTORY_MAX_FRAMES,
 		.depth_size = { (float)s->render_w, (float)s->render_h },
+		/* The temporal upscaler's projection offset, which the motion vectors
+		 * leave out (scene_view_enter): a point is seen this much further
+		 * right and down. */
+		.jitter = { s->temporal_jitter[0] / (float)s->render_w, s->temporal_jitter[1] / (float)s->render_h,
+					s->ao_history_jitter[view][0], s->ao_history_jitter[view][1] },
 	};
 	/* The history holds this view's previous frame, and the caller gave
 	 * the previous camera: otherwise the camera jumped. */
@@ -709,6 +716,8 @@ static int resolve_ao_history(struct AeronScene3D* s, AeronCommandBuffer* cmd) {
 	s->ao_blur_rt             = swap;
 	s->ao_history_read[view]  = 1 - read;
 	s->ao_history_frame[view] = s->ao_frame;
+	s->ao_history_jitter[view][0] = u.jitter[0];
+	s->ao_history_jitter[view][1] = u.jitter[1];
 	return 1;
 }
 
@@ -736,7 +745,7 @@ int AeronScenePost_RunSsao(struct AeronScene3D* s, AeronCommandBuffer* cmd, int 
 	/* With its history or the temporal upscaler, GTAO varies its noise on
 	 * every frame and takes XeGTAO's one denoiser pass, which is meant to be
 	 * followed by TAA. Otherwise it takes two passes. */
-	const int   gtao_history       = gtao && s->post.ssao_history && !s->temporal_active;
+	const int   gtao_history       = gtao && s->post.ssao_history;
 	const int   gtao_temporal      = gtao_history || (gtao && s->temporal_active);
 	const float denoise_horizontal = !gtao ? 0.0f : gtao_temporal ? 1.0f : 3.0f;
 	const float denoise_vertical   = !gtao ? 0.0f : gtao_temporal ? 2.0f : 1.0f;

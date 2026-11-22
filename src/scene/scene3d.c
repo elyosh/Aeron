@@ -3478,11 +3478,12 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 					 !s->mb_camera_fill_pipeline)) {
 		return scene_render_failure(s, cmd, "Scene motion-blur resource preparation failed");
 	}
-	/* GTAO's history reads the motion vectors, which need the motion-blur
-	 * resources even without motion blur. */
-	const int ao_history = ssao_active && s->post.ssao_method == AERON_SCENE_SSAO_GTAO &&
-						   s->post.ssao_history && !s->temporal_active;
-	if (ao_history && !mb_active &&
+	/* GTAO's history reads the motion vectors. The temporal upscaler writes
+	 * them; otherwise they need the motion-blur resources, even without
+	 * motion blur. */
+	const int ao_history =
+		ssao_active && s->post.ssao_method == AERON_SCENE_SSAO_GTAO && s->post.ssao_history;
+	if (ao_history && !mb_active && !s->temporal_active &&
 		(!s->pbr_pipes[AERON_PBR_PIPE_PREPASS_VEL][AERON_CULL_NONE] || !AeronScenePost_EnsureMb(s) ||
 		 !s->mb_camera_fill_pipeline)) {
 		return scene_render_failure(s, cmd, "Scene AO history resource preparation failed");

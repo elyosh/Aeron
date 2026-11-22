@@ -35,6 +35,10 @@ cbuffer SsaoHistoryUniforms : register(b0, space3)
     /* The depth buffer's size, which the motion vectors share. */
     float2 depth_size;
     float2 _pad;
+    /* The temporal upscaler's jitter, in UV: xy this frame's, zw the
+     * previous frame's. A point is seen this much further right and down;
+     * the motion vectors and the reprojection leave it out. */
+    float4 jitter;
 };
 
 Texture2D<float4> g_visibility : register(t0, space2);
@@ -78,15 +82,17 @@ FSOut main(VSOut i)
     uint2 depth_pixels = uint2(depth_size);
     uint2 source = min(uint2(texel) * 2u + 1u, depth_pixels - 1u);
     float2 uv = (float2(source) + 0.5f) / depth_size;
-    float2 ndc = float2(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f);
+    float2 uv_unjittered = uv - jitter.xy;
+    float2 ndc = float2(uv_unjittered.x * 2.0f - 1.0f, 1.0f - uv_unjittered.y * 2.0f);
     float4 clip_before = mul(reprojection, float4(ndc, current.a, 1.0f));
     float2 uv_before;
     if (use_motion != 0.0f) {
-        uv_before = uv - g_motion.Load(int3(source, 0));
+        uv_before = uv_unjittered - g_motion.Load(int3(source, 0));
     } else {
         float2 ndc_before = clip_before.xy / clip_before.w;
         uv_before = float2(ndc_before.x * 0.5f + 0.5f, 0.5f - ndc_before.y * 0.5f);
     }
+    uv_before += jitter.zw;
     if (any(uv_before < 0.0f) || any(uv_before > 1.0f))
         return o;
 
