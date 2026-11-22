@@ -69,7 +69,11 @@ FSOut main(VSOut i)
     uint width, height;
     g_visibility.GetDimensions(width, height);
     int2 size = int2(width, height);
-    int2 texel = min(int2(i.position.xy), size - 1);
+    /* From uv, not SV_Position: the compiler drops unread inputs, and D3D12
+     * links a pixel shader's inputs to the vertex shader's outputs by
+     * register. Reading only SV_Position put it in register 0, where
+     * scene_fullscreen_quad.vert writes TEXCOORD0, and the pipeline failed. */
+    int2 texel = min(int2(i.uv * float2(size)), size - 1);
     float4 current = g_visibility.Load(int3(texel, 0));
 
     FSOut o;
