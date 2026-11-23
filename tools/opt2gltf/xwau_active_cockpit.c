@@ -145,7 +145,7 @@ bool XwauActiveCockpit_Load(const char* ac_path, const opt_file_t* opt, const ch
 			XwauActiveCockpitButton button;
 			char                    key[64];
 			const int               result =
-				XwauActiveCockpit_ParseAction(value, width, height, false, names, &button, key);
+				XwauActiveCockpit_ParseAction(value, width, height, true, names, &button, key);
 			if (result == 0) {
 				Report(label,
 					   "%s: the key %s has no action in the game's default key bindings, so its button is "

@@ -46,8 +46,9 @@ typedef struct XwauActiveCockpit {
 
 /* Reads the value of an `action` line, after its `=`. `width` and `height`
  * are the section's texture size. With `flip_v`, a rectangle's Y is counted
- * from the bottom of the image: XWAU's glove buttons are compared with the
- * texture coordinates of an OBJ file. Returns 1 with the button, 0 when the
+ * from the bottom of the image. XWAU flips the rectangles of the `.ac` files
+ * and doesn't flip those of the gloves and the VR keyboard (the `mirror`
+ * argument of LoadACAction). Returns 1 with the button, 0 when the
  * key has no action (`key` then has the key's normalised name), and -1 when
  * the line can't be read. */
 int XwauActiveCockpit_ParseAction(const char* value, float width, float height, bool flip_v,
