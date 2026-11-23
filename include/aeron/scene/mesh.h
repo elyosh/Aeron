@@ -285,10 +285,12 @@ AeronSceneMesh* AeronScene_MeshCreateEx(AeronCommandBuffer* cmd, const AeronScen
 
 void AeronScene_MeshDestroy(AeronSceneMesh* mesh);
 
-/* Where a ray first meets a mesh. */
+/* The result of AeronSceneMesh_Pick or AeronSceneMesh_Nearest. */
 typedef struct AeronSceneMeshPick {
-	float    distance; /* from the ray's origin, in units of the direction's length */
-	float    point[3]; /* in the model's frame, the one the instance's transform takes to the scene */
+	/* Pick: the distance from the ray's origin, in units of the direction's
+	 * length. Nearest: the distance from the query point. */
+	float    distance;
+	float    point[3]; /* in the model's frame; the instance's transform maps it to the scene */
 	float    uv[2];    /* the material's texture coordinates, wrapped to 0..1 */
 	uint32_t material;
 	/* Whether the material has buttons, and the button at the point: an
@@ -311,6 +313,16 @@ struct AeronSceneMeshTable;
 int AeronSceneMesh_Pick(const AeronSceneMesh* mesh, const struct AeronSceneMeshTable* table, uint32_t variant,
 						uint32_t hidden_tag_groups, const float origin[3], const float direction[3],
 						float max_distance, AeronSceneMeshPick* out);
+
+/* Finds the point of the mesh's most detailed level that is nearest to
+ * `point`, up to `max_distance` away. Only the triangles of materials that
+ * have buttons are tested. Triangles are posed and skipped as in
+ * AeronSceneMesh_Pick. The point, the distance and the result are in the
+ * model's frame. Returns 0 when no triangle is close enough, or when the
+ * mesh has no buttons. */
+int AeronSceneMesh_Nearest(const AeronSceneMesh* mesh, const struct AeronSceneMeshTable* table,
+						   uint32_t variant, uint32_t hidden_tag_groups, const float point[3],
+						   float max_distance, AeronSceneMeshPick* out);
 
 #ifdef __cplusplus
 }
