@@ -5,10 +5,12 @@
  * The asset. Every frame of the pack stays on the GPU (no streaming yet):
  *   - three brick atlases (scene_volume_bricks.hlsli): the finest level's
  *     density (BC4), the coarser levels' density and temperature (BC5), and
- *     every level's flames (BC4). The pack's blocks are placed as they are:
- *     a brick is a slot of 12^3 texels, 3 x 3 blocks per slice. Slots fill
- *     layers of ATLAS_SLOTS x ATLAS_SLOTS, one layer after the other, so the
- *     upload is a few large copies;
+ *     every level's flames (BC4). A brick is a slot of 12^3 texels, 3 x 3
+ *     blocks per slice. The pack stores each level's bricks as rows of
+ *     ATLAS_SLOTS slots, which are copied as they are into the next free rows
+ *     of a layer of ATLAS_SLOTS x ATLAS_SLOTS slots, one layer after the
+ *     other, so the upload is a few large copies. The indexes get the rows'
+ *     place added;
  *   - the index and flame index: per frame a region of
  *     (sum of the levels' bricks per axis) x (the finest level's bricks)^2
  *     texels; regions side by side along u, then in rows along w;
@@ -55,24 +57,21 @@
 #define SLOT 12
 #define BLOCKS_PER_SLOT PACK_BLOCKS_PER_SLOT
 #define MAX_LEVELS 8
-/* Atlas layers: ATLAS_SLOTS x ATLAS_SLOTS slots (768 texels, so a row of
- * blocks is a multiple of 256 bytes), at most MAX_LAYERS of them (2040 texels
- * deep, under the 2048 that every backend allows). */
-#define ATLAS_SLOTS 64
+/* Atlas layers: ATLAS_SLOTS x ATLAS_SLOTS slots, as the pack lays its bricks
+ * out (768 texels, so a row of blocks is a multiple of 256 bytes), at most
+ * MAX_LAYERS of them (2040 texels deep, under the 2048 that every backend
+ * allows). */
+#define ATLAS_SLOTS PACK_ATLAS_SLOTS
 #define MAX_LAYERS 170
 #define MAX_TEXTURE_SIZE 2048
-#define GLOW_TALL 56
+#define GLOW_TALL PACK_GLOW_TALL
 /* The tables per frame: 16 temperatures by 24 rows; the lighting table, 64
  * optical depths by 32 angles. */
-#define TABLE_W 16
-#define TABLE_ROWS 24
-#define LUT_TAU 64
-#define LUT_COS 32
-#define LUT_TAU_MAX 96.0f
-/* volume_fit's model: the fire tables are 16 temperatures by 8 flames. */
-#define FIT_NT 16
-#define FIT_NF 8
-#define FIT_ND 8
+#define TABLE_W PACK_TABLE_W
+#define TABLE_ROWS PACK_TABLE_ROWS
+#define LUT_TAU PACK_LUT_TAU
+#define LUT_COS PACK_LUT_COS
+#define LUT_TAU_MAX PACK_LUT_TAU_MAX
 
 /* Explosions per frame, and the light grids' atlas: the grids are stacked along its depth, and its width and
  * height are the largest grid's size (MAX_CELLS in scene_volume_light.comp.hlsl). */
@@ -267,34 +266,6 @@ static void cross3(const float a[3], const float b[3], float out[3]) {
 	out[2] = a[0] * b[1] - a[1] * b[0];
 }
 
-static uint16_t half_from_float(float f) {
-	union {
-		float    f;
-		uint32_t u;
-	} v = { f };
-	const uint32_t sign = (v.u >> 16) & 0x8000u;
-	int32_t        e    = (int32_t)((v.u >> 23) & 0xffu) - 127 + 15;
-	uint32_t       m    = v.u & 0x7fffffu;
-	if (((v.u >> 23) & 0xffu) == 0xffu)
-		return (uint16_t)(sign | 0x7c00u | (m ? 0x200u : 0));
-	if (e >= 31)
-		return (uint16_t)(sign | 0x7c00u);
-	if (e <= 0) {
-		if (e < -10)
-			return (uint16_t)sign;
-		m |= 0x800000u;
-		const uint32_t shift = (uint32_t)(14 - e);
-		uint32_t       h     = m >> shift;
-		if ((m >> (shift - 1)) & 1u)
-			++h;
-		return (uint16_t)(sign | h);
-	}
-	uint32_t h = sign | ((uint32_t)e << 10) | (m >> 13);
-	if (m & 0x1000u)
-		++h;
-	return (uint16_t)h;
-}
-
 /* ---- loading ---- */
 
 static const AeronConfigNode* node_at(const AeronConfigNode* n, const char* key) {
@@ -386,46 +357,31 @@ static int pack_unpack(const PackView* p, const PackChunk* c, uint8_t** out, siz
 	return !ZSTD_isError(z) && z == c->size;
 }
 
-/* A level chunk's brick and flame counts, from its first 16 bytes, without
- * unpacking the rest. */
-static int pack_level_counts(const PackView* p, const PackChunk* c, uint32_t* bricks, uint32_t* flames) {
-	if (!c || c->offset > p->size || c->packed > p->size - c->offset || c->size < 16)
-		return 0;
-	ZSTD_DCtx* dctx = ZSTD_createDCtx();
-	if (!dctx)
-		return 0;
-	uint32_t       head[4];
-	ZSTD_inBuffer  in  = { p->data + c->offset, c->packed, 0 };
-	ZSTD_outBuffer out = { head, sizeof head, 0 };
-	while (out.pos < out.size) {
-		const size_t r = ZSTD_decompressStream(dctx, &out, &in);
-		if (ZSTD_isError(r) || (r == 0 && out.pos < out.size) || (in.pos == in.size && out.pos < out.size))
-			break;
-	}
-	ZSTD_freeDCtx(dctx);
-	if (out.pos < out.size)
-		return 0;
-	*bricks = head[0], *flames = head[1];
-	return 1;
-}
-
-/* An atlas being filled, one layer at a time. */
+/* An atlas being filled one layer at a time. Each level's rows of slots go into one layer, at the next free row, as
+ * the pack lays them out; a level that doesn't fit in the rest of a layer starts the next one. */
 typedef struct AtlasFill {
 	AeronTexture* texture;
 	int           block_bytes, rows; /* rows of slots per layer */
-	uint32_t      next;               /* the next free slot */
-	uint8_t*      layer;              /* the layer being filled */
-	int           layer_index;        /* the layer it is, -1 for none */
+	int           layer_index;       /* the layer being filled, -1 before the first */
+	int           next_row;          /* its next free row */
+	int           dirty;             /* it holds rows not uploaded yet */
+	uint8_t*      layer;
 	const char*   name;
 } AtlasFill;
 
+/* One row of slots of one slice: 3 rows of blocks. */
+static size_t atlas_row_bytes(int block_bytes) {
+	return (size_t)3 * (ATLAS_SLOTS * 3) * (size_t)block_bytes;
+}
+
 static size_t atlas_layer_bytes(const AtlasFill* f) {
-	return (size_t)SLOT * (f->rows * 3) * (ATLAS_SLOTS * 3) * (size_t)f->block_bytes;
+	return (size_t)SLOT * f->rows * atlas_row_bytes(f->block_bytes);
 }
 
 static int atlas_flush(AtlasFill* f) {
-	if (f->layer_index < 0)
+	if (!f->dirty)
 		return 1;
+	f->dirty     = 0;
 	const int ok = Aeron_UploadTextureData(&(AeronTextureUploadDesc) {
 		.texture  = f->texture,
 		.width    = ATLAS_SLOTS * SLOT,
@@ -437,54 +393,66 @@ static int atlas_flush(AtlasFill* f) {
 	});
 	if (!ok)
 		Aeron_LogError(VFX_LOG, "the %s atlas's upload failed", f->name);
-	f->layer_index = -1;
 	return ok;
 }
 
-/* Places one brick's blocks in the next slot; its slot in *slot (u, v, w). */
-static int atlas_place(AtlasFill* f, const uint8_t* blocks, uint8_t slot[3]) {
-	const uint32_t per_layer = (uint32_t)(ATLAS_SLOTS * f->rows);
-	const int      L = (int)(f->next / per_layer), sx = (int)(f->next % per_layer % ATLAS_SLOTS),
-			  sy = (int)(f->next % per_layer / ATLAS_SLOTS);
-	if (L != f->layer_index) {
+/* Places a level's `rows` rows of slots (the pack's layout: per slice, its rows one after the other); the row of the
+ * layer they start at in *row0, the layer in *layer. */
+static int atlas_place(AtlasFill* f, const uint8_t* src, int rows, int* row0, int* layer) {
+	*row0 = *layer = 0;
+	if (rows <= 0)
+		return 1;
+	if (rows > f->rows)
+		return 0;
+	if (f->layer_index < 0 || f->next_row + rows > f->rows) {
 		if (!atlas_flush(f))
 			return 0;
 		memset(f->layer, 0, atlas_layer_bytes(f));
-		f->layer_index = L;
+		++f->layer_index;
+		f->next_row = 0;
 	}
-	const int bpr = ATLAS_SLOTS * 3, bh = f->rows * 3; /* blocks per row, block rows per slice */
+	const size_t rb = atlas_row_bytes(f->block_bytes);
 	for (int w = 0; w < SLOT; ++w)
-		for (int r = 0; r < 3; ++r)
-			memcpy(f->layer + (((size_t)w * bh + sy * 3 + r) * bpr + sx * 3) * f->block_bytes,
-				   blocks + ((size_t)(w * 3 + r) * 3) * f->block_bytes, (size_t)3 * f->block_bytes);
-	slot[0] = (uint8_t)sx, slot[1] = (uint8_t)sy, slot[2] = (uint8_t)L;
-	++f->next;
+		memcpy(f->layer + ((size_t)w * f->rows + f->next_row) * rb, src + (size_t)w * rows * rb, (size_t)rows * rb);
+	*row0 = f->next_row, *layer = f->layer_index;
+	f->next_row += rows;
+	f->dirty = 1;
 	return 1;
 }
 
-/* An atlas for `slots` bricks: its size in texels, and the texture. */
-static int atlas_create(AtlasFill* f, uint32_t slots, AeronTextureFormat format, int block_bytes, const char* name,
-						AeronTexture** out, int size[3]) {
+/* How many layers a series of levels takes, placed as atlas_place does, and the rows the last one uses. */
+typedef struct AtlasPlan {
+	int layers, next_row;
+} AtlasPlan;
+
+static void atlas_plan(AtlasPlan* p, int rows) {
+	if (rows <= 0)
+		return;
+	if (!p->layers || p->next_row + rows > ATLAS_SLOTS)
+		++p->layers, p->next_row = 0;
+	p->next_row += rows;
+}
+
+/* An atlas for the levels planned in *p: its size in texels, and the texture. One layer is only as tall as its rows. */
+static int atlas_create(AtlasFill* f, const AtlasPlan* p, AeronTextureFormat format, int block_bytes, const char* name, AeronTexture** out,
+						int size[3]) {
 	memset(f, 0, sizeof *f);
 	f->block_bytes = block_bytes, f->layer_index = -1, f->name = name;
-	const uint32_t per_layer = ATLAS_SLOTS * ATLAS_SLOTS;
-	const uint32_t layers    = slots ? (slots + per_layer - 1) / per_layer : 1;
+	const int layers = p->layers ? p->layers : 1;
 	if (layers > MAX_LAYERS) {
-		Aeron_LogError(VFX_LOG, "the %s atlas needs %u slots, more than %u", name, slots, per_layer * MAX_LAYERS);
+		Aeron_LogError(VFX_LOG, "the %s atlas needs %d layers, more than %d", name, layers, MAX_LAYERS);
 		return 0;
 	}
-	f->rows = layers > 1 ? ATLAS_SLOTS : (int)((slots + ATLAS_SLOTS - 1) / ATLAS_SLOTS);
-	if (f->rows < 1)
-		f->rows = 1;
-	size[0] = ATLAS_SLOTS * SLOT, size[1] = f->rows * SLOT, size[2] = (int)layers * SLOT;
+	f->rows = layers > 1 ? ATLAS_SLOTS : p->next_row > 0 ? p->next_row : 1;
+	size[0] = ATLAS_SLOTS * SLOT, size[1] = f->rows * SLOT, size[2] = layers * SLOT;
 	const AeronTextureDesc desc = { .width = size[0], .height = size[1], .depth = size[2], .mip_count = 1, .format = format,
 									.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST, .debug_name = name };
 	if (!Aeron_TextureDescSupported(&desc)) {
 		Aeron_LogError(VFX_LOG, "the GPU can't make the %s atlas (%d x %d x %d)", name, size[0], size[1], size[2]);
 		return 0;
 	}
-	*out     = Aeron_CreateTexture(&desc);
-	f->layer = malloc(atlas_layer_bytes(f));
+	*out       = Aeron_CreateTexture(&desc);
+	f->layer   = malloc(atlas_layer_bytes(f));
 	f->texture = *out;
 	if (!*out || !f->layer) {
 		Aeron_LogError(VFX_LOG, "the %s atlas can't be made", name);
@@ -503,39 +471,6 @@ static AeronTexture* plain_texture(int w, int h, int d, AeronTextureFormat forma
 	return Aeron_CreateTexture(&desc);
 }
 
-static float hg(float g, float c) {
-	return (1.0f - g * g) / (4.0f * 3.14159265f * powf(1.0f + g * g - 2.0f * g * c, 1.5f));
-}
-
-/* Frame f's tables and lighting table, as half floats, into its rows. */
-static void frame_tables(const FrameInfo* info, uint16_t* tables, uint16_t* lut) {
-	static const float shadow[6]  = { 0.0625f, 0.125f, 0.25f, 0.5f, 1.0f, 2.0f };
-	static const float phase_g[4] = { -0.3f, 0.0f, 0.3f, 0.6f };
-	/* rows 0-7 the fire per metre, 8-15 per extinction (over flames), 16-23 the albedo (over density) */
-	for (int iu = 0; iu < FIT_NT; ++iu)
-		for (int iv = 0; iv < 8; ++iv)
-			for (int c = 0; c < 4; ++c) {
-				tables[((size_t)iv * TABLE_W + iu) * 4 + c] = half_from_float(c < 3 ? info->fire[(iu * FIT_NF + iv) * 3 + c] : 0.0f);
-				tables[((size_t)(8 + iv) * TABLE_W + iu) * 4 + c] =
-					half_from_float(c < 3 ? info->fire[(FIT_NT * FIT_NF + iu * FIT_NF + iv) * 3 + c] : 0.0f);
-				tables[((size_t)(16 + iv) * TABLE_W + iu) * 4 + c] = half_from_float(c == 0 ? info->albedo[iu * FIT_ND + iv] : 0.0f);
-			}
-	for (int j = 0; j < LUT_COS; ++j)
-		for (int i = 0; i < LUT_TAU; ++i) {
-			const float cosv = -1.0f + 2.0f * j / (LUT_COS - 1);
-			const float s    = (float)i / (LUT_TAU - 1);
-			const float tau  = LUT_TAU_MAX * s * s;
-			for (int c = 0; c < 3; ++c) {
-				double v = 0.0;
-				for (int q = 0; q < 4; ++q)
-					for (int k = 0; k < 6; ++k)
-						v += info->light_mix[q * 6 + k] * hg(phase_g[q], cosv) * exp(-shadow[k] * info->light_alphas[c] * tau);
-				lut[((size_t)j * LUT_TAU + i) * 4 + c] = half_from_float((float)(v * info->light_tints[c]));
-			}
-			lut[((size_t)j * LUT_TAU + i) * 4 + 3] = 0;
-		}
-}
-
 /* Frame f's region of the index: its first texel along u and along w. */
 static void region_of(const AeronVolumeEffectAsset* a, int f, int* u, int* w) {
 	*u = (f % a->regions_per_row) * a->index_w;
@@ -547,25 +482,41 @@ static void glow_tile_of(const AeronVolumeEffectAsset* a, int f, int* tu, int* t
 	*tw = f / a->glow_per_row;
 }
 
+/* A level chunk's head, checked against the chunk's size and the asset; NULL if they don't match. */
+static const PackLevelHead* level_head(const AeronVolumeEffectAsset* a, const PackChunk* c, const uint8_t* chunk, int L) {
+	if (c->size < sizeof(PackLevelHead))
+		return NULL;
+	const PackLevelHead* h  = (const PackLevelHead*)chunk;
+	const uint32_t       bb = L == 0 ? 8 : 16;
+	const int            ok = (int)h->nb == a->level_nb[L] && h->index_rows >= h->nb && h->rows == c->rows && h->flame_rows == c->flame_rows &&
+					h->rows <= ATLAS_SLOTS && h->flame_rows <= h->rows && h->bricks <= h->rows * ATLAS_SLOTS &&
+					h->density_at % PACK_ALIGN == 0 && h->flames_at % PACK_ALIGN == 0 && h->index_at % PACK_ALIGN == 0 &&
+					h->flame_index_at % PACK_ALIGN == 0 && (size_t)h->density_at + pack_slots_bytes(h->rows, bb) <= c->size &&
+					(size_t)h->flames_at + pack_slots_bytes(h->flame_rows, 8) <= c->size &&
+					(size_t)h->index_at + pack_index_bytes(h->nb, h->index_rows) <= c->size &&
+					(size_t)h->flame_index_at + pack_index_bytes(h->nb, h->index_rows) <= c->size;
+	return ok ? h : NULL;
+}
+
 /* Places every frame's bricks and glow, and fills the index and the tables. */
 static int load_frames(AeronVolumeEffectAsset* a, const PackView* p, const char* path) {
-	const PackHeader* h = p->head;
-	uint32_t          fine_slots = 0, coarse_slots = 0, flame_slots = 0;
+	/* where the levels go, from the rows of slots the chunk table gives */
+	AtlasPlan plan[3] = { { 0 } }; /* density, coarser levels, flames */
 	for (int f = 0; f < a->frames; ++f)
 		for (int L = 0; L < a->levels; ++L) {
-			uint32_t b = 0, fl = 0;
-			if (!pack_level_counts(p, pack_find(p, f, L), &b, &fl)) {
-				Aeron_LogError(VFX_LOG, "%s: frame %d level %d is missing or broken", path, f, L);
+			const PackChunk* c = pack_find(p, f, L);
+			if (!c) {
+				Aeron_LogError(VFX_LOG, "%s: frame %d level %d is missing", path, f, L);
 				return 0;
 			}
-			*(L == 0 ? &fine_slots : &coarse_slots) += b;
-			flame_slots += fl;
+			atlas_plan(&plan[L == 0 ? 0 : 1], c->rows);
+			atlas_plan(&plan[2], c->flame_rows);
 		}
 	AtlasFill fine, coarse, flames;
-	int       ok = atlas_create(&fine, fine_slots, AERON_TEXTURE_FORMAT_BC4_R_UNORM, 8, "explosion density", &a->fine, a->fine_size) &&
-			 atlas_create(&coarse, coarse_slots, AERON_TEXTURE_FORMAT_BC5_RG_UNORM, 16, "explosion density and temperature", &a->coarse,
+	int       ok = atlas_create(&fine, &plan[0], AERON_TEXTURE_FORMAT_BC4_R_UNORM, 8, "explosion density", &a->fine, a->fine_size) &&
+			 atlas_create(&coarse, &plan[1], AERON_TEXTURE_FORMAT_BC5_RG_UNORM, 16, "explosion density and temperature", &a->coarse,
 						  a->coarse_size) &&
-			 atlas_create(&flames, flame_slots, AERON_TEXTURE_FORMAT_BC4_R_UNORM, 8, "explosion flames", &a->flames, a->flames_size);
+			 atlas_create(&flames, &plan[2], AERON_TEXTURE_FORMAT_BC4_R_UNORM, 8, "explosion flames", &a->flames, a->flames_size);
 	/* the index regions and glow tiles */
 	a->regions_per_row = MAX_TEXTURE_SIZE / a->index_w;
 	a->regions_per_row = a->regions_per_row > a->frames ? a->frames : a->regions_per_row;
@@ -590,23 +541,28 @@ static int load_frames(AeronVolumeEffectAsset* a, const PackView* p, const char*
 		ok        = a->index && a->flame_index && a->glow && a->tables && a->lut;
 	}
 	const size_t region_bytes = (size_t)a->index_w * a->level_nb[0] * a->level_nb[0] * 4;
+	const size_t glow_bytes   = (size_t)a->glow_size * a->glow_size * a->glow_size; /* BC7: one byte per texel */
 	uint8_t*     index        = ok ? malloc(region_bytes) : NULL;
 	uint8_t*     flame_index  = ok ? malloc(region_bytes) : NULL;
+	uint8_t*     glow         = ok ? malloc(glow_bytes) : NULL;
 	uint16_t*    tables       = ok ? malloc((size_t)TABLE_W * a->tables_h * 8) : NULL;
 	uint16_t*    lut          = ok ? malloc((size_t)LUT_TAU * a->lut_h * 8) : NULL;
 	uint8_t*     chunk        = NULL;
 	size_t       cap          = 0;
-	ok                        = ok && index && flame_index && tables && lut;
-	const size_t glow_bytes   = (size_t)a->glow_size * a->glow_size * a->glow_size; /* BC7: one byte per texel */
+	ok                        = ok && index && flame_index && glow && tables && lut;
+	uint32_t     bricks[3]    = { 0, 0, 0 };
 	for (int f = 0; ok && f < a->frames; ++f) {
-		/* the frame's own chunk: FrameInfo, then the glow */
-		FrameInfo info;
-		if (!pack_unpack(p, pack_find(p, f, 255), &chunk, &cap) || pack_find(p, f, 255)->size < sizeof info + glow_bytes) {
-			Aeron_LogError(VFX_LOG, "%s: frame %d's chunk is missing or broken", path, f);
+		/* the frame's tables: FrameInfo, the tables and the lighting table */
+		FrameInfo        info;
+		const PackChunk* tc = pack_find(p, f, PACK_LEVEL_TABLES);
+		if (!pack_unpack(p, tc, &chunk, &cap) || tc->size < pack_tables_chunk_bytes()) {
+			Aeron_LogError(VFX_LOG, "%s: frame %d's tables are missing or broken", path, f);
 			ok = 0;
 			break;
 		}
 		memcpy(&info, chunk, sizeof info);
+		memcpy(tables + (size_t)TABLE_W * TABLE_ROWS * 4 * f, chunk + pack_tables_at(), (size_t)TABLE_W * TABLE_ROWS * 8);
+		memcpy(lut + (size_t)LUT_TAU * LUT_COS * 4 * f, chunk + pack_lut_at(), (size_t)LUT_TAU * LUT_COS * 8);
 		VfxFrame* fr    = &a->frame[f];
 		fr->k           = info.k;
 		fr->density_max = info.density_max;
@@ -623,6 +579,18 @@ static int load_frames(AeronVolumeEffectAsset* a, const PackView* p, const char*
 			fr->box_min[2 - ax] = fmaxf(0.0f, (float)(info.box_lo[ax] - 1) / a->grid);
 			fr->box_max[2 - ax] = fminf(1.0f, (float)(info.box_hi[ax] + 2) / a->grid);
 		}
+		/* the glow, without the pack's padding: glow_size rows of glow_size texels per slice */
+		const PackChunk* gc = pack_find(p, f, PACK_LEVEL_GLOW);
+		if (!pack_unpack(p, gc, &chunk, &cap) || gc->size < pack_glow_bytes((uint32_t)a->glow_size)) {
+			Aeron_LogError(VFX_LOG, "%s: frame %d's glow is missing or broken", path, f);
+			ok = 0;
+			break;
+		}
+		const size_t glow_row = (size_t)a->glow_size / 4 * 16; /* a row of blocks */
+		for (int x = 0; x < a->glow_size; ++x)
+			for (int by = 0; by < a->glow_size / 4; ++by)
+				memcpy(glow + ((size_t)x * (a->glow_size / 4) + by) * glow_row,
+					   chunk + ((size_t)x * (PACK_GLOW_TALL / 4) + by) * (PACK_GLOW_ROW / 4) * 16, glow_row);
 		int tu, tw;
 		glow_tile_of(a, f, &tu, &tw);
 		ok = Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture  = a->glow,
@@ -631,63 +599,46 @@ static int load_frames(AeronVolumeEffectAsset* a, const PackView* p, const char*
 																  .height   = a->glow_size,
 																  .z        = tw * a->glow_size,
 																  .depth    = a->glow_size,
-																  .raw_data = chunk + sizeof info,
+																  .raw_data = glow,
 																  .raw_size = (uint32_t)glow_bytes });
-		frame_tables(&info, tables + (size_t)TABLE_W * TABLE_ROWS * 4 * f, lut + (size_t)LUT_TAU * LUT_COS * 4 * f);
-		/* the levels */
+		/* the levels: their rows of slots into the atlases, their indexes into the frame's region with the rows'
+		 * places added */
 		memset(index, 0, region_bytes);
 		memset(flame_index, 0, region_bytes);
 		const int nb0 = a->level_nb[0], iw = a->index_w;
 		for (int L = 0; ok && L < a->levels; ++L) {
-			const PackChunk* c = pack_find(p, f, L);
-			if (!pack_unpack(p, c, &chunk, &cap) || c->size < 16) {
+			const PackChunk*     c = pack_find(p, f, L);
+			const PackLevelHead* h = pack_unpack(p, c, &chunk, &cap) ? level_head(a, c, chunk, L) : NULL;
+			if (!h) {
 				Aeron_LogError(VFX_LOG, "%s: frame %d level %d is broken", path, f, L);
 				ok = 0;
 				break;
 			}
-			uint32_t head[4];
-			memcpy(head, chunk, sizeof head);
-			const uint32_t count = head[0], flame_count = head[1], nb = head[2];
-			const size_t   bsize = L == 0 ? 8 : 16;
-			const size_t   need  = 16 + (size_t)count * 8 + (size_t)count * BLOCKS_PER_SLOT * bsize +
-							   (size_t)flame_count * BLOCKS_PER_SLOT * 8 + (size_t)nb * nb * nb;
-			if ((int)nb != a->level_nb[L] || flame_count > count || need > c->size) {
-				Aeron_LogError(VFX_LOG, "%s: frame %d level %d doesn't match its header", path, f, L);
-				ok = 0;
+			int row0, layer, frow0, flayer;
+			ok = atlas_place(L == 0 ? &fine : &coarse, chunk + h->density_at, (int)h->rows, &row0, &layer) &&
+				 atlas_place(&flames, chunk + h->flames_at, (int)h->flame_rows, &frow0, &flayer);
+			if (!ok) {
+				Aeron_LogError(VFX_LOG, "%s: frame %d level %d: its bricks couldn't be placed", path, f, L);
 				break;
 			}
-			const uint8_t* rec    = chunk + 16;
-			const uint8_t* blocks = rec + (size_t)count * 8;
-			const uint8_t* fblk   = blocks + (size_t)count * BLOCKS_PER_SLOT * bsize;
-			const uint8_t* dist   = fblk + (size_t)flame_count * BLOCKS_PER_SLOT * 8;
-			/* the empty bricks' distances (numpy order), then the occupied bricks */
+			bricks[L == 0 ? 0 : 1] += h->bricks, bricks[2] += h->flame_bricks;
+			const uint8_t* src  = chunk + h->index_at;
+			const uint8_t* fsrc = chunk + h->flame_index_at;
+			const uint32_t nb   = h->nb;
 			for (uint32_t x = 0; x < nb; ++x)
 				for (uint32_t y = 0; y < nb; ++y)
 					for (uint32_t z = 0; z < nb; ++z) {
-						uint8_t* e = index + ((((size_t)x * nb0 + y) * iw) + a->level_offset[L] + z) * 4;
-						e[3]       = dist[((size_t)x * nb + y) * nb + z];
+						const size_t s  = (((size_t)x * h->index_rows + y) * PACK_INDEX_ROW + z) * 4;
+						const size_t at = ((((size_t)x * nb0 + y) * iw) + a->level_offset[L] + z) * 4;
+						memcpy(index + at, src + s, 4);
+						memcpy(flame_index + at, fsrc + s, 4);
+						if (src[s + 3] == 0) {
+							/* occupied: its slot's row and layer */
+							index[at + 1] = (uint8_t)(src[s + 1] + row0), index[at + 2] = (uint8_t)layer;
+							if (fsrc[s] != 255)
+								flame_index[at + 1] = (uint8_t)(fsrc[s + 1] + frow0), flame_index[at + 2] = (uint8_t)flayer;
+						}
 					}
-			uint32_t fi = 0;
-			for (uint32_t i = 0; ok && i < count; ++i) {
-				const uint8_t* r = rec + (size_t)i * 8;
-				if (r[0] >= nb || r[1] >= nb || r[2] >= nb) {
-					ok = 0;
-					break;
-				}
-				const size_t at = ((((size_t)r[0] * nb0 + r[1]) * iw) + a->level_offset[L] + r[2]) * 4;
-				uint8_t      slot[3];
-				ok = atlas_place(L == 0 ? &fine : &coarse, blocks + (size_t)i * BLOCKS_PER_SLOT * bsize, slot);
-				memcpy(index + at, slot, 3);
-				index[at + 3] = 0;
-				flame_index[at] = flame_index[at + 1] = flame_index[at + 2] = 255;
-				flame_index[at + 3]                                         = r[3];
-				if (ok && r[4] && fi < flame_count) {
-					ok = atlas_place(&flames, fblk + (size_t)(fi++) * BLOCKS_PER_SLOT * 8, slot);
-					memcpy(flame_index + at, slot, 3);
-				}
-			}
-			if (!ok)
-				Aeron_LogError(VFX_LOG, "%s: frame %d level %d: a brick couldn't be placed", path, f, L);
 		}
 		int ru, rw;
 		region_of(a, f, &ru, &rw);
@@ -704,11 +655,10 @@ static int load_frames(AeronVolumeEffectAsset* a, const PackView* p, const char*
 		 Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture = a->lut, .width = LUT_TAU, .height = a->lut_h, .raw_data = lut,
 															  .raw_size = (uint32_t)((size_t)LUT_TAU * a->lut_h * 8) });
 	if (ok)
-		Aeron_LogInfo(VFX_LOG, "%s: %d frames, %u + %u + %u bricks (density, coarser levels, flames)", path, a->frames, fine_slots, coarse_slots,
-					  flame_slots);
-	(void)h;
+		Aeron_LogInfo(VFX_LOG, "%s: %d frames, %u + %u + %u bricks (density, coarser levels, flames)", path, a->frames, bricks[0], bricks[1],
+					  bricks[2]);
 	free(fine.layer), free(coarse.layer), free(flames.layer);
-	free(index), free(flame_index), free(tables), free(lut), free(chunk);
+	free(index), free(flame_index), free(glow), free(tables), free(lut), free(chunk);
 	return ok;
 }
 
