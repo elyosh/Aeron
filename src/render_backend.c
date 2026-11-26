@@ -4268,6 +4268,187 @@ int Aeron_UploadTextureDataCmd(AeronCommandBuffer* command_buffer, const AeronTe
 	return Aeron_UploadTextureBatchCmd(command_buffer, desc, 1);
 }
 
+/* ===== Staging buffers ============================================== */
+
+struct AeronStagingBuffer {
+	SDL_GPUTransferBuffer* transfer;
+	uint32_t               size;
+	int                    mapped;
+};
+
+AeronStagingBuffer* Aeron_CreateStagingBuffer(uint32_t size, const char* debug_name) {
+	SDL_GPUTransferBufferCreateInfo info;
+	AeronStagingBuffer*             buffer;
+
+	(void)debug_name;
+	if (!g_aeron.gpu_device || size == 0) {
+		return NULL;
+	}
+	buffer = (AeronStagingBuffer*)SDL_calloc(1, sizeof(*buffer));
+	if (!buffer) {
+		return NULL;
+	}
+	SDL_zero(info);
+	info.usage       = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+	info.size        = size;
+	buffer->transfer = SDL_CreateGPUTransferBuffer(g_aeron.gpu_device, &info);
+	if (!buffer->transfer) {
+		Aeron_SetRenderError("SDL_CreateGPUTransferBuffer failed for a %u-byte staging buffer: %s", size,
+							 SDL_GetError());
+		SDL_free(buffer);
+		return NULL;
+	}
+	buffer->size = size;
+	return buffer;
+}
+
+void Aeron_DestroyStagingBuffer(AeronStagingBuffer* buffer) {
+	if (!buffer) {
+		return;
+	}
+	if (g_aeron.gpu_device) {
+		if (buffer->mapped) {
+			SDL_UnmapGPUTransferBuffer(g_aeron.gpu_device, buffer->transfer);
+		}
+		/* SDL defers the release until the GPU no longer reads it. */
+		SDL_ReleaseGPUTransferBuffer(g_aeron.gpu_device, buffer->transfer);
+	}
+	SDL_free(buffer);
+}
+
+void* Aeron_MapStagingBuffer(AeronStagingBuffer* buffer) {
+	void* mapped;
+
+	if (!g_aeron.gpu_device || !buffer || buffer->mapped) {
+		return NULL;
+	}
+	/* Cycling gives fresh memory when a submitted copy may still read it. */
+	mapped = SDL_MapGPUTransferBuffer(g_aeron.gpu_device, buffer->transfer, true);
+	if (!mapped) {
+		Aeron_SetRenderError("SDL_MapGPUTransferBuffer failed for a staging buffer: %s", SDL_GetError());
+		return NULL;
+	}
+	buffer->mapped = 1;
+	return mapped;
+}
+
+void Aeron_UnmapStagingBuffer(AeronStagingBuffer* buffer) {
+	if (!g_aeron.gpu_device || !buffer || !buffer->mapped) {
+		return;
+	}
+	SDL_UnmapGPUTransferBuffer(g_aeron.gpu_device, buffer->transfer);
+	buffer->mapped = 0;
+}
+
+/* The bytes a staged copy reads, or 0 if the copy isn't valid. */
+static uint64_t Aeron_StagedCopySize(const AeronStagedTextureCopy* copy) {
+	const AeronTexture* texture = copy->texture;
+	int                 mip_width, mip_height, mip_depth, depth;
+	uint32_t            row_length, rows, block, block_bytes;
+
+	if (!texture || !texture->texture || (texture->usage & AERON_TEXTURE_USAGE_TRANSFER_DST) == 0 ||
+		copy->mip_level < 0 || copy->mip_level >= texture->mip_count || copy->layer < 0 ||
+		copy->layer >= texture->layer_count || copy->x < 0 || copy->y < 0 || copy->z < 0 || copy->width <= 0 ||
+		copy->height <= 0 || copy->depth < 0) {
+		return 0;
+	}
+	mip_width  = SDL_max(texture->width >> copy->mip_level, 1);
+	mip_height = SDL_max(texture->height >> copy->mip_level, 1);
+	mip_depth  = texture->depth > 0 ? SDL_max(texture->depth >> copy->mip_level, 1) : 1;
+	depth      = copy->depth > 0 ? copy->depth : 1;
+	if (copy->x > mip_width || copy->width > mip_width - copy->x || copy->y > mip_height ||
+		copy->height > mip_height - copy->y || copy->z > mip_depth || depth > mip_depth - copy->z) {
+		return 0;
+	}
+	row_length = copy->row_length ? copy->row_length : (uint32_t)copy->width;
+	rows       = copy->rows_per_slice ? copy->rows_per_slice : (uint32_t)copy->height;
+	if (row_length < (uint32_t)copy->width || rows < (uint32_t)copy->height) {
+		return 0;
+	}
+	block       = Aeron_IsCompressedTextureFormat(texture->format) ? 4u : 1u;
+	block_bytes = SDL_GPUTextureFormatTexelBlockSize(Aeron_ToSdlTextureFormat(texture->format));
+	if (block_bytes == 0) {
+		return 0;
+	}
+	return (uint64_t)((row_length + block - 1u) / block) * block_bytes * ((rows + block - 1u) / block) * (uint64_t)depth;
+}
+
+int Aeron_UploadTextureFromStagingCmd(AeronCommandBuffer* command_buffer, const AeronStagedTextureCopy* copies,
+									  uint32_t copy_count) {
+	SDL_GPUCopyPass* copy_pass;
+	uint32_t         i;
+
+	if (!g_aeron.gpu_device || !command_buffer || !command_buffer->command_buffer || command_buffer->failed ||
+		!copies || copy_count == 0) {
+		return 0;
+	}
+	if (!command_buffer->owns_wrapper || command_buffer->compute_pass_active ||
+		command_buffer->render_pass_active) {
+		Aeron_CommandBufferFail(command_buffer,
+								"Staged texture copies need an owned command buffer with no open pass");
+		return 0;
+	}
+	for (i = 0; i < copy_count; ++i) {
+		const AeronStagingBuffer* buffer = copies[i].buffer;
+		const uint64_t            size   = Aeron_StagedCopySize(&copies[i]);
+		if (!buffer || buffer->mapped || size == 0 || copies[i].offset > buffer->size ||
+			size > buffer->size - copies[i].offset) {
+			Aeron_CommandBufferFail(command_buffer, "Invalid staged texture copy at index %u", i);
+			return 0;
+		}
+	}
+	AeronGpuDebug_Push(command_buffer->command_buffer, "Staged texture copies");
+	SDL_ClearError();
+	copy_pass = SDL_BeginGPUCopyPass(command_buffer->command_buffer);
+	if (!copy_pass) {
+		const char* error = SDL_GetError();
+		AeronGpuDebug_Pop(command_buffer->command_buffer);
+		Aeron_CommandBufferFail(command_buffer, "SDL_BeginGPUCopyPass failed for staged texture copies: %s",
+								error && error[0] ? error : "<no SDL error provided>");
+		return 0;
+	}
+	for (i = 0; i < copy_count; ++i) {
+		const AeronStagedTextureCopy* copy = &copies[i];
+		SDL_GPUTextureTransferInfo    source;
+		SDL_GPUTextureRegion          destination;
+		int                           cycle;
+
+		SDL_zero(source);
+		source.transfer_buffer = copy->buffer->transfer;
+		source.offset          = copy->offset;
+		source.pixels_per_row  = copy->row_length;
+		source.rows_per_layer  = copy->rows_per_slice;
+		SDL_zero(destination);
+		destination.texture   = copy->texture->texture;
+		destination.mip_level = (uint32_t)copy->mip_level;
+		destination.layer     = (uint32_t)copy->layer;
+		destination.x         = (uint32_t)copy->x;
+		destination.y         = (uint32_t)copy->y;
+		destination.z         = (uint32_t)copy->z;
+		destination.w         = (uint32_t)copy->width;
+		destination.h         = (uint32_t)copy->height;
+		destination.d         = copy->depth > 0 ? (uint32_t)copy->depth : 1u;
+		if (g_aeron.upload_whole_blocks && Aeron_IsCompressedTextureFormat(copy->texture->format)) {
+			/* As in Aeron_UploadTextureBatchCmd: whole blocks at a level's edge. */
+			destination.w = (destination.w + 3u) & ~3u;
+			destination.h = (destination.h + 3u) & ~3u;
+		}
+		/* Regions of a texture other copies may also update: never cycled. */
+		if (!Aeron_CommandBufferResolveCycle(command_buffer, copy->texture, 1, 0, &cycle)) {
+			SDL_EndGPUCopyPass(copy_pass);
+			AeronGpuDebug_Pop(command_buffer->command_buffer);
+			return 0;
+		}
+		SDL_UploadToGPUTexture(copy_pass, &source, &destination, cycle);
+	}
+	SDL_EndGPUCopyPass(copy_pass);
+	AeronGpuDebug_Pop(command_buffer->command_buffer);
+	command_buffer->upload_copy_count += copy_count;
+	command_buffer->upload_copy_pass_count++;
+	g_aeron.render_data_stats.upload_copy_pass_count++;
+	return 1;
+}
+
 int Aeron_UploadTextureData(const AeronTextureUploadDesc* desc) {
 	AeronCommandBuffer* command_buffer;
 	int                 staged;

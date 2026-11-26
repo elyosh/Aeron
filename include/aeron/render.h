@@ -766,6 +766,47 @@ int Aeron_UploadTextureDataCmd(AeronCommandBuffer* command_buffer, const AeronTe
 int Aeron_UploadTextureBatchCmd(AeronCommandBuffer* command_buffer, const AeronTextureUploadDesc* uploads,
 								uint32_t upload_count);
 
+/* Staging buffers: upload memory the application fills itself, for data
+ * prepared on another thread (such as frames a worker unpacks). The worker
+ * writes straight into the memory the GPU copies from, so the render thread
+ * doesn't copy the data again.
+ *   - Aeron_MapStagingBuffer (render thread) returns a pointer to the whole
+ *     buffer. Any thread may write through it until Aeron_UnmapStagingBuffer
+ *     (render thread). Mapping again gives fresh memory if the GPU may still
+ *     be reading the earlier contents, so a buffer can be refilled every
+ *     frame.
+ *   - Once unmapped, Aeron_UploadTextureFromStagingCmd records copies from it
+ *     into textures. One call records all its copies, from any number of
+ *     staging buffers, in one copy pass. No render or compute pass may be
+ *     open.
+ * Copies run without extra CPU work on every backend when each copy's offset
+ * is a multiple of 512 bytes and its rows (row_length texels) a multiple of
+ * 256 bytes. D3D12 needs both unless the driver supports unrestricted
+ * pitches; otherwise SDL copies the data again, row by row, on the CPU. */
+typedef struct AeronStagingBuffer AeronStagingBuffer;
+
+typedef struct AeronStagedTextureCopy {
+	AeronStagingBuffer* buffer; /* unmapped */
+	AeronTexture*       texture;
+	int           mip_level;
+	int           layer;
+	/* The destination region, in texels. depth 0 is 1. */
+	int x, y, z, width, height, depth;
+	/* Where the region's data starts in the staging buffer, in bytes. */
+	uint32_t offset;
+	/* Texels per row and rows per slice in the staging buffer, 0 for width
+	 * and height (for block-compressed formats, whole blocks). */
+	uint32_t row_length;
+	uint32_t rows_per_slice;
+} AeronStagedTextureCopy;
+
+AeronStagingBuffer* Aeron_CreateStagingBuffer(uint32_t size, const char* debug_name);
+void                Aeron_DestroyStagingBuffer(AeronStagingBuffer* buffer);
+void*               Aeron_MapStagingBuffer(AeronStagingBuffer* buffer);
+void                Aeron_UnmapStagingBuffer(AeronStagingBuffer* buffer);
+int Aeron_UploadTextureFromStagingCmd(AeronCommandBuffer* command_buffer, const AeronStagedTextureCopy* copies,
+									  uint32_t copy_count);
+
 /* Creates an Aeron-owned sampler state object. */
 AeronSampler* Aeron_CreateSampler(const AeronSamplerDesc* desc);
 
