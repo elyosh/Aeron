@@ -22,6 +22,19 @@
  * already in fog, so both its light and its opacity keep the fog's
  * transmittance, here at each ray's point nearest the explosion's centre.
  * The fade comes after the treatment, whose brightness curve would bend it.
+ *
+ * A second target, the explosion layer, tells what is drawn after the
+ * explosions how much smoke is in front of it (scene_volume_layer.hlsli).
+ * Each explosion's smoke along the ray is taken as a uniform slab with the
+ * same mean depth and spread as its optical depth, from `start` to `end`.
+ * The optical depth is added up per brick, at the brick's middle. The
+ * tracking costs about 0.04 ms on a close explosion, whether it's done per
+ * step, per brick, or as only a start and an end; the version with three
+ * sums took the march from 72 to 81 registers.
+ * The layer keeps, over all explosions, 1 / the nearest start (red, MAX
+ * blending), the farthest end (green, MAX, in 256 scene units), and the
+ * opacity (alpha, "over", as the march's own). 0 everywhere is no smoke, the
+ * target's clear value.
  */
 #include "scene_volume_bricks.hlsli"
 #include "scene_fog.hlsli"
@@ -131,8 +144,17 @@ cbuffer March : register(b0, space3)
 	float4 world_right;
 	float4 world_up;
 	float4 world_centre;
+	/* x the scene units per metre of the simulation, for the layer's
+	 * distances */
+	float4 layer;
 	/* zero without fog */
 	SceneFog fog;
+};
+
+struct MarchOut
+{
+	float4 color : SV_Target0;
+	float4 layer : SV_Target1;
 };
 
 /* The nearest scene depth over the render pixels this march pixel covers,
@@ -150,7 +172,7 @@ float scene_distance(float2 position, float ray_length)
 	return nearest > 0.0 ? viewport.w / nearest * ray_length : 1e30;
 }
 
-float4 main(float4 position : SV_Position) : SV_Target0
+MarchOut main(float4 position : SV_Position)
 {
 	float2 ndc = float2(position.x * viewport.x - 1.0, 1.0 - position.y * viewport.y);
 	float3 ray = ray_forward.xyz + ndc.x * ray_right.xyz + ndc.y * ray_up.xyz;
@@ -196,6 +218,8 @@ float4 main(float4 position : SV_Position) : SV_Target0
 	float3 offset_start = frac(jitter * float3(7.0, 13.0, 29.0) + float3(0.0, 0.333, 0.667));
 	float transmittance = 1.0;
 	float3 color = 0.0;
+	/* the optical depth's moments along the ray, from t_near, for the layer */
+	float m0 = 0.0, m1 = 0.0, m2 = 0.0;
 	bool finest = temp_level.w > 0.5;
 	float to_coarse = temp_level.x / n;
 
@@ -249,6 +273,7 @@ float4 main(float4 position : SV_Position) : SV_Target0
 			                             (float3(b1.x + level.z + temp_level.z, b1.y, b1.z + index_scale.w) + 0.5) * index_scale.xyz, 0) * 255.0;
 		}
 		bool coarse_temp = finest && entry1.a < 0.5;
+		float brick_t = t, brick_transmittance = transmittance;
 		[loop]
 		while (t < t_end && steps_left > 0) {
 			--steps_left;
@@ -288,6 +313,15 @@ float4 main(float4 position : SV_Position) : SV_Target0
 			}
 			t += dt_b;
 		}
+		/* the optical depth this brick added, at its middle, for the layer's
+		 * mean and spread; the bricks are small next to an explosion */
+		if (transmittance < brick_transmittance) {
+			float dtau = log(brick_transmittance / transmittance);
+			float tm = 0.5 * (brick_t + min(t, t_end)) - t_near;
+			m0 += dtau;
+			m1 += dtau * tm;
+			m2 += dtau * tm * tm;
+		}
 		if (transmittance < 0.02)
 			break;
 	}
@@ -295,5 +329,17 @@ float4 main(float4 position : SV_Position) : SV_Target0
 	float3 world_dir = normalize(world_forward.xyz + ndc.x * world_right.xyz + ndc.y * world_up.xyz);
 	float3 nearest = world_camera.xyz + world_dir * max(dot(world_centre.xyz - world_camera.xyz, world_dir), 0.0);
 	float fade = scene_fog_effect_transmittance(g_fog_volume, fog, nearest);
-	return float4(volume_treated(color), 1.0 - transmittance) * fade;
+	MarchOut o;
+	o.color = float4(volume_treated(color), 1.0 - transmittance) * fade;
+	/* the slab with the optical depth's mean and spread: a uniform slab from
+	 * a to b has the mean (a + b) / 2 and the variance (b - a)^2 / 12 */
+	o.layer = 0.0;
+	if (m0 > 1e-4) {
+		float mean = m1 / m0;
+		float spread = sqrt(max(m2 / m0 - mean * mean, 0.0)) * 1.7320508;
+		float start = (t_near + max(mean - spread, 0.0)) * layer.x;
+		float end = (t_near + mean + spread) * layer.x;
+		o.layer = float4(1.0 / max(start, 1e-3), end * (1.0 / 256.0), 0.0, o.color.a);
+	}
+	return o;
 }

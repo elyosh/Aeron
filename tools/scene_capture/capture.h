@@ -113,6 +113,15 @@ typedef struct CaptureVolumeLight {
 	float position[3], velocity[3], intensity[3], half_axis[3], range, radius;
 } CaptureVolumeLight;
 
+/* volume_effects.sprites: stand-ins for laser bolts, for the explosions'
+ * fade: additive OVERLAY billboards from `from` to `to`, `width` wide, in
+ * linear `color` (scene units, camera axes), moving at `velocity`. */
+#define CAPTURE_MAX_VOLUME_SPRITES 1024
+
+typedef struct CaptureVolumeSprite {
+	float from[3], to[3], velocity[3], color[3], width;
+} CaptureVolumeSprite;
+
 typedef struct CaptureVolumeEffects {
 	CaptureExplosion explosions[CAPTURE_MAX_EXPLOSIONS];
 	int              count;
@@ -121,6 +130,8 @@ typedef struct CaptureVolumeEffects {
 	int alone;
 	CaptureVolumeLight lights[CAPTURE_MAX_VOLUME_LIGHTS];
 	int                light_count;
+	CaptureVolumeSprite sprites[CAPTURE_MAX_VOLUME_SPRITES];
+	int                 sprite_count;
 	/* ambient: the radiance of a uniform environment around the scene (0: none) */
 	float                          ambient;
 	/* fog: a plain fog for the explosions' tests (visibility 0: none), drawn at
@@ -272,6 +283,8 @@ typedef struct Fixture {
 	struct AeronVolumeEffectAsset*        explosions[CAPTURE_MAX_EXPLOSIONS];
 	/* volume_effects.ambient's environment: a white cube, scaled by the ambient */
 	AeronTexture* volume_ambient_cube;
+	/* white, for volume_effects.sprites */
+	AeronTexture* volume_sprite_texture;
 	AeronSampler* volume_ambient_sampler;
 } Fixture;
 

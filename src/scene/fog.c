@@ -156,6 +156,7 @@ void AeronScene_SetFog(AeronScene3D* s, const AeronSceneFogDesc* fog) {
 
 void AeronSceneInternal_FogGPU(const AeronScene3D* s, AeronSceneFogGPU* out) {
 	memset(out, 0, sizeof *out);
+	AeronSceneVolumeFx_LayerGPU(s, out->volume_layer, out->volume_layer_camera);
 	if (!s->fog_set) {
 		return;
 	}

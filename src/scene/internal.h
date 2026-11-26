@@ -378,6 +378,10 @@ typedef struct AeronSceneFogGPU {
 	float volume_forward[4];
 	float volume_grid[4];
 	float volume_size[4];
+	/* The explosion layer (AeronSceneVolumeFx_LayerGPU), set also without
+	 * fog. */
+	float volume_layer[4];
+	float volume_layer_camera[4];
 } AeronSceneFogGPU;
 
 /* One view's lit fog cells (fog.c): two volumes that swap between this
@@ -443,9 +447,9 @@ typedef struct AeronSceneLightingUniformGPU {
 /* Layout checks against the HLSL blocks (ClusteredLightUniform, 96 bytes;
  * with the environment, the debug material, the emission, the render size,
  * the probe set, its occlusion grid, the reflecting floor, the light list
- * and the fog, 704 bytes). */
+ * and the fog with the explosion layer's values, 736 bytes). */
 typedef char AeronSceneClusterUniformSizeCheck[sizeof(AeronSceneClusterUniformGPU) == 96 ? 1 : -1];
-typedef char AeronSceneLightingUniformSizeCheck[sizeof(AeronSceneLightingUniformGPU) == 704 ? 1 : -1];
+typedef char AeronSceneLightingUniformSizeCheck[sizeof(AeronSceneLightingUniformGPU) == 736 ? 1 : -1];
 typedef char AeronSceneLightListSizeCheck[AERON_SCENE_LIGHT_LIST_MAX == 8 ? 1 : -1];
 typedef char AeronSceneFarLightCountCheck[AERON_SCENE_LIGHT_LIST_FAR_MAX == 2 ? 1 : -1];
 
@@ -1186,10 +1190,12 @@ struct AeronScene3D {
 /* Shared small helpers (util.c). */
 AeronShader* AeronSceneInternal_CompileShader(const char* name, AeronShaderStage stage, uint32_t samplers,
 											  uint32_t ubs, uint32_t sbs);
-/* The same, for a shader that declares the fog volume as its storage
- * texture 0 when `fog_volume` is nonzero (AeronSceneFogVolume_Bind). */
+/* The same, for a shader that declares `storage_textures` read-only storage
+ * textures: the fog volume first when it reads it (AeronSceneFogVolume_Bind,
+ * slot 0), then the explosion layer when it reads it
+ * (AeronSceneVolumeFx_BindLayer). */
 AeronShader* AeronSceneInternal_CompileFogShader(const char* name, AeronShaderStage stage, uint32_t samplers,
-												 uint32_t ubs, uint32_t sbs, int fog_volume);
+												 uint32_t ubs, uint32_t sbs, int storage_textures);
 AeronRenderTarget*  AeronSceneInternal_CreateColorRt(AeronTextureFormat fmt, int w, int h,
 													 const char* debug_name);
 AeronBlendStateDesc AeronSceneInternal_BlendOpaque(void);
@@ -1494,6 +1500,16 @@ uint32_t AeronSceneInternal_PackPointLight(const AeronSceneLight* light, AeronSc
 /* View `view`'s view-projection, without the temporal jitter. */
 void AeronSceneInternal_ViewProjection(const struct AeronScene3D* s, int view, float out[16]);
 void AeronSceneVolumeFx_Begin(struct AeronScene3D* s);
+/* The view's explosion layer (scene_volume_layer.hlsli), which blended
+ * effects read as a storage texture: a placeholder when the view has no
+ * explosions, which they don't read then. */
+AeronTexture* AeronSceneVolumeFx_Layer(const struct AeronScene3D* s);
+/* The layer's values in the fog's block (AeronSceneFogGPU.volume_layer and
+ * volume_layer_camera; AeronSceneInternal_FogGPU sets them). */
+void AeronSceneVolumeFx_LayerGPU(const struct AeronScene3D* s, float layer[4], float camera[4]);
+/* Binds the layer as storage texture `slot` of `stage`. */
+void AeronSceneVolumeFx_BindLayer(const struct AeronScene3D* s, AeronRenderPass* pass, AeronShaderStage stage,
+								  uint32_t slot);
 /* Once per frame, in AeronScene_PrepareFrame, with the centre camera: the
  * explosions' light grids, shared by the views. */
 int  AeronSceneVolumeFx_PrepareFrame(struct AeronScene3D* s, AeronCommandBuffer* cmd);

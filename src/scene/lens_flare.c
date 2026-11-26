@@ -52,7 +52,7 @@ static int flare_ensure(AeronScene3D* s) {
 	s->flare_visibility_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 		.name                           = "scene_lens_flare_visibility.comp",
 		.sampler_count                  = 1,
-		.readonly_storage_texture_count = 1,
+		.readonly_storage_texture_count = 2,
 		.readwrite_storage_buffer_count = 2,
 		.uniform_buffer_count           = 1,
 		.thread_count_x                 = FLARE_SAMPLES,
@@ -300,10 +300,12 @@ int AeronSceneLensFlare_Visibility(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		u.source[axis] = s->flare.anchor_world[axis] - s->camera.pos[axis];
 	}
 	AeronSceneInternal_FogGPU(s, &u.fog);
+	AeronTexture* layer = AeronSceneVolumeFx_Layer(s);
 
 	Aeron_BindComputePipeline(pass, s->flare_visibility_pipe);
 	Aeron_BindComputeTextureSampler(pass, 0, depth, s->flare_depth_sampler);
 	Aeron_BindComputeStorageTexture(pass, 0, volume);
+	Aeron_BindComputeStorageTexture(pass, 1, layer);
 	Aeron_BindComputeUniformData(pass, 0, &u, sizeof u);
 	Aeron_DispatchCompute(pass, 1, 1, 1);
 	Aeron_EndComputePass(pass);

@@ -54,6 +54,13 @@ struct SceneFog
     float4 volume_grid;
     /* xyz: the cells across, down and in depth. */
     float4 volume_size;
+    /* The explosion layer (scene_volume_layer.hlsli), which blended effects
+     * fade by as they fade by the fog: x the render pixels per layer texel,
+     * yz the viewport's first render pixel, w 1 when there is a layer (also
+     * without fog). */
+    float4 volume_layer;
+    /* xyz: the camera's position, for the layer (also without fog). */
+    float4 volume_layer_camera;
 };
 
 /* How much the glow leans toward the light (Henyey-Greenstein g). */

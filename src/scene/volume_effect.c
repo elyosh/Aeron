@@ -159,7 +159,7 @@ typedef struct VolumeMarchUniforms {
 	float density_min[4], density_max[4], march[4], level[4], atlas[4], flame_atlas[4], temp_atlas[4];
 	float to_light[4], light_origin[4], light_x[4], light_y[4], light_z[4], index_scale[4], thin[4], tables[4];
 	float temp_level[4], light_scale[4];
-	float world_camera[4], world_forward[4], world_right[4], world_up[4], world_centre[4];
+	float world_camera[4], world_forward[4], world_right[4], world_up[4], world_centre[4], layer[4];
 	AeronSceneFogGPU fog;
 } VolumeMarchUniforms;
 
@@ -218,6 +218,8 @@ typedef struct AeronSceneVolumeFx {
 	AeronBuffer*           jobs;
 	AeronBuffer*           point_lights;
 	AeronRenderTarget*     march_rt;
+	/* the explosion layer, beside march_rt (scene_volume_layer.hlsli) */
+	AeronRenderTarget* layer_rt;
 	int                    march_w, march_h, block;
 	/* the view being rendered */
 	VfxDraw                       draws[MAX_EFFECTS];
@@ -925,12 +927,24 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 										   .src_alpha = AERON_BLEND_ONE,
 										   .dst_alpha = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
 										   .alpha_op  = AERON_BLEND_OP_ADD };
+		/* the explosion layer: the nearest start and the farthest end with MAX, the opacity "over" */
+		const AeronColorTargetStateDesc targets[2] = {
+			{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, over },
+			{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
+			  { .enabled   = 1,
+				.src_color = AERON_BLEND_ONE,
+				.dst_color = AERON_BLEND_ONE,
+				.color_op  = AERON_BLEND_OP_MAX,
+				.src_alpha = AERON_BLEND_ONE,
+				.dst_alpha = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
+				.alpha_op  = AERON_BLEND_OP_ADD } },
+		};
 		fx->march_pipe = fx->vs ? AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
-									  .vertex_shader   = fx->vs,
-									  .fragment_shader = fx->march_fs,
-									  .color_format    = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
-									  .blend           = over,
-									  .sample_count    = AERON_SAMPLE_COUNT_1 })
+									  .vertex_shader      = fx->vs,
+									  .fragment_shader    = fx->march_fs,
+									  .color_target_count = 2,
+									  .color_targets      = targets,
+									  .sample_count       = AERON_SAMPLE_COUNT_1 })
 								: NULL;
 	}
 	fx->failed = !fx->light_pipe || !fx->density_pipe || !fx->shadow_pipe || !fx->vs || !fx->march_fs || !fx->composite_fs || !fx->linear || !fx->point || !fx->jobs || !fx->point_lights || !fx->march_pipe;
@@ -977,6 +991,8 @@ void AeronSceneVolumeFx_Release(AeronScene3D* s) {
 		Aeron_DestroyBuffer(fx->point_lights);
 	if (fx->march_rt)
 		Aeron_DestroyRenderTarget(fx->march_rt);
+	if (fx->layer_rt)
+		Aeron_DestroyRenderTarget(fx->layer_rt);
 	free(fx);
 	s->volume_fx = NULL;
 }
@@ -988,13 +1004,23 @@ static int fx_target(AeronSceneVolumeFx* fx, const AeronRectI* viewport) {
 	fx->block = (int)lroundf(1.0f / fx->resolution);
 	fx->block = fx->block < 1 ? 1 : fx->block > 4 ? 4 : fx->block;
 	const int w = (viewport->width + fx->block - 1) / fx->block, h = (viewport->height + fx->block - 1) / fx->block;
-	if (fx->march_rt && fx->march_w == w && fx->march_h == h)
+	if (fx->march_rt && fx->layer_rt && fx->march_w == w && fx->march_h == h)
 		return 1;
 	if (fx->march_rt)
 		Aeron_DestroyRenderTarget(fx->march_rt);
+	if (fx->layer_rt)
+		Aeron_DestroyRenderTarget(fx->layer_rt);
 	fx->march_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_RGBA16_FLOAT, w, h, "explosion march");
+	/* read as a storage texture by what is drawn after the explosions, as the fog volume is */
+	fx->layer_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
+		.width      = w,
+		.height     = h,
+		.format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
+		.usage      = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
+		.debug_name = "explosion layer",
+	});
 	fx->march_w = w, fx->march_h = h;
-	return fx->march_rt != NULL;
+	return fx->march_rt != NULL && fx->layer_rt != NULL;
 }
 
 /* The shadow grids' atlas, at least `depth` texels deep (32 at first, then
@@ -1695,6 +1721,7 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			u->temp_level[2] = (float)(a->level_offset[1] - a->level_offset[0]);
 			u->temp_level[3] = 1.0f;
 		}
+		u->layer[0] = d->scale;
 		/* the fog, at each ray's point nearest the explosion's centre */
 		for (int t = 0; t < 3; ++t) {
 			u->world_camera[t]  = cam->pos[t];
@@ -1718,6 +1745,54 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	return 1;
 }
 
+/* A 1 x 1 layer that nothing reads, for the views without explosions: the
+ * shaders that can read the layer always have one bound. */
+static AeronTexture* s_layer_placeholder;
+
+static void layer_placeholder_release(void) {
+	if (s_layer_placeholder)
+		Aeron_DestroyTexture(s_layer_placeholder);
+	s_layer_placeholder = NULL;
+}
+
+AeronTexture* AeronSceneVolumeFx_Layer(const AeronScene3D* s) {
+	const AeronSceneVolumeFx* fx = s->volume_fx;
+	if (fx && fx->marched && fx->layer_rt)
+		return Aeron_RenderTargetGetTexture(fx->layer_rt);
+	if (!s_layer_placeholder) {
+		Aeron_AddRenderShutdownHook(layer_placeholder_release);
+		s_layer_placeholder = Aeron_CreateTexture(&(AeronTextureDesc) {
+			.width      = 1,
+			.height     = 1,
+			.format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
+			.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ |
+						  AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
+			.debug_name = "explosion layer placeholder",
+		});
+	}
+	return s_layer_placeholder;
+}
+
+void AeronSceneVolumeFx_LayerGPU(const AeronScene3D* s, float layer[4], float camera[4]) {
+	const AeronSceneVolumeFx* fx = s->volume_fx;
+	memset(layer, 0, 4 * sizeof layer[0]);
+	memset(camera, 0, 4 * sizeof camera[0]);
+	for (int t = 0; t < 3; ++t)
+		camera[t] = s->camera.pos[t];
+	if (!fx || !fx->marched || !fx->layer_rt)
+		return;
+	layer[0] = (float)fx->block;
+	layer[1] = (float)s->camera.viewport.x;
+	layer[2] = (float)s->camera.viewport.y;
+	layer[3] = 1.0f;
+}
+
+void AeronSceneVolumeFx_BindLayer(const AeronScene3D* s, AeronRenderPass* pass, AeronShaderStage stage, uint32_t slot) {
+	AeronTexture* layer = AeronSceneVolumeFx_Layer(s);
+	if (layer)
+		Aeron_BindStorageTexture(pass, stage, slot, layer);
+}
+
 int AeronSceneVolumeFx_Drawn(const AeronScene3D* s) {
 	return s->volume_fx && s->volume_fx->draw_count > 0 && s->volume_fx->composite_pipe;
 }
@@ -1731,8 +1806,11 @@ int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	AeronTexture* depth = Aeron_DepthTargetGetTexture(s->depth_rt);
 	if (!depth)
 		return 1;
-	AeronRenderPass* pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-		.color_target     = fx->march_rt,
+	AeronRenderTarget* layer = fx->layer_rt;
+	AeronRenderPass*   pass  = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
+		.color_target              = fx->march_rt,
+		.extra_color_target_count  = 1,
+		.extra_color_targets       = &layer,
 		.viewport         = { 0, 0, fx->march_w, fx->march_h },
 		.clear_color      = 1,
 		.clear_color_rgba = { 0.0f, 0.0f, 0.0f, 0.0f },

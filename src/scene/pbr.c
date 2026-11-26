@@ -109,9 +109,9 @@ typedef struct AeronScenePbrEmissionVsBlock {
 	float _pad1;
 	float            depth_map[4]; /* only for the bloom draw */
 	AeronSceneFogGPU fog;
-} AeronScenePbrEmissionVsBlock; /* 256 B */
+} AeronScenePbrEmissionVsBlock; /* 288 B */
 
-typedef char AeronScenePbrEmissionVsBlockSizeCheck[sizeof(AeronScenePbrEmissionVsBlock) == 256 ? 1 : -1];
+typedef char AeronScenePbrEmissionVsBlockSizeCheck[sizeof(AeronScenePbrEmissionVsBlock) == 288 ? 1 : -1];
 
 /* The widest an emission_only instance gets, as a multiple of its real
  * width. A ribbon seen almost edge-on is about invisible anyway, and

@@ -435,6 +435,8 @@ void Fixture_Destroy(Fixture* f) {
 	}
 	if (f->volume_ambient_cube)
 		Aeron_DestroyTexture(f->volume_ambient_cube);
+	if (f->volume_sprite_texture)
+		Aeron_DestroyTexture(f->volume_sprite_texture);
 	if (f->volume_ambient_sampler)
 		Aeron_DestroySampler(f->volume_ambient_sampler);
 	AeronVfs_Destroy(f->vfs);
@@ -936,6 +938,23 @@ static int load_volume_effects(Fixture* f) {
 			return 0;
 		}
 	}
+	if (v->sprite_count > 0) {
+		static const uint8_t white[4] = { 0xFF, 0xFF, 0xFF, 0xFF };
+		f->volume_sprite_texture      = Aeron_CreateTexture(&(AeronTextureDesc) {
+			.width      = 1,
+			.height     = 1,
+			.format     = AERON_TEXTURE_FORMAT_RGBA8_UNORM,
+			.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+			.debug_name = "volume_effects sprites",
+		});
+		if (!f->volume_sprite_texture ||
+			!Aeron_UploadTextureData(&(AeronTextureUploadDesc) {
+				.texture = f->volume_sprite_texture, .width = 1, .height = 1, .raw_data = white, .raw_size = sizeof white })) {
+			Aeron_LogError("scene_capture", "volume_effects: the sprites' texture can't be made");
+			Fixture_Destroy(f);
+			return 0;
+		}
+	}
 	if (v->ambient > 0) {
 		/* a uniform environment: a white cube, its diffuse strength the ambient radiance */
 		f->volume_ambient_cube = Aeron_CreateTexture(&(AeronTextureDesc) {
@@ -990,6 +1009,38 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
 		/* without a range, where its illuminance falls under the scene's cutoff */
 		light.radius = l->range > 0 ? l->range : sqrtf(peak / AERON_SCENE_LIGHT_CUTOFF);
 		AeronScene_AddLight(scene, &light);
+	}
+	/* the sprites: quads from `from` to `to`, turned to face the camera (at the origin) */
+	for (int i = 0; i < v->sprite_count; ++i) {
+		const CaptureVolumeSprite* sp = &v->sprites[i];
+		float                      a[3], b[3], axis[3], mid[3], side[3];
+		for (int k = 0; k < 3; ++k) {
+			a[k]    = sp->from[k] + sp->velocity[k] * (float)time;
+			b[k]    = sp->to[k] + sp->velocity[k] * (float)time;
+			axis[k] = b[k] - a[k];
+			mid[k]  = 0.5f * (a[k] + b[k]);
+		}
+		side[0]           = axis[1] * mid[2] - axis[2] * mid[1];
+		side[1]           = axis[2] * mid[0] - axis[0] * mid[2];
+		side[2]           = axis[0] * mid[1] - axis[1] * mid[0];
+		const float len   = sqrtf(side[0] * side[0] + side[1] * side[1] + side[2] * side[2]);
+		const float scale = len > 0 ? 0.5f * sp->width / len : 0;
+		AeronSceneBillboardDesc desc = { 0 };
+		desc.texture = f->volume_sprite_texture;
+		desc.blend   = AERON_SCENE_BILLBOARD_BLEND_ADDITIVE;
+		desc.stage   = AERON_SCENE_BILLBOARD_STAGE_OVERLAY;
+		for (int k = 0; k < 3; ++k) {
+			desc.corners[0][k] = a[k] - side[k] * scale;
+			desc.corners[1][k] = b[k] - side[k] * scale;
+			desc.corners[2][k] = b[k] + side[k] * scale;
+			desc.corners[3][k] = a[k] + side[k] * scale;
+		}
+		for (int c = 0; c < 4; ++c) {
+			desc.uv[c][0] = 0.5f, desc.uv[c][1] = 0.5f;
+			desc.colors[c][0] = sp->color[0], desc.colors[c][1] = sp->color[1], desc.colors[c][2] = sp->color[2];
+			desc.colors[c][3] = 1.0f;
+		}
+		AeronScene_AddBillboard(scene, &desc);
 	}
 	if (v->fog_visibility > 0) {
 		AeronSceneFogDesc fog = { .visibility = v->fog_visibility };

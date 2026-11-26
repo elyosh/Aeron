@@ -456,7 +456,7 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 	const AeronConfigNode* node = AeronConfigFile_GetNode(yaml, "volume_effects");
 	if (!node)
 		return 1;
-	static const char* const keys[] = { "resolution", "sun", "explosions", "alone", "lights", "ambient", "lighting", "fog" };
+	static const char* const keys[] = { "resolution", "sun", "explosions", "alone", "lights", "ambient", "lighting", "fog", "sprites" };
 	if (!only_keys(node, "volume_effects", keys, sizeof keys / sizeof keys[0]))
 		return 0;
 	const AeronConfigNode* resolution = AeronConfigNode_MapGet(node, "resolution");
@@ -553,6 +553,27 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 		}
 	}
 	v->light_count = (int)light_count;
+	const AeronConfigNode* sprites      = AeronConfigNode_MapGet(node, "sprites");
+	const size_t           sprite_count = sprites ? AeronConfigNode_SequenceCount(sprites) : 0;
+	if (sprites && (AeronConfigNode_Type(sprites) != AERON_CONFIG_SEQUENCE || sprite_count > CAPTURE_MAX_VOLUME_SPRITES)) {
+		fprintf(stderr, "volume_effects.sprites must list at most %d sprites\n", CAPTURE_MAX_VOLUME_SPRITES);
+		return 0;
+	}
+	static const char* const sprite_keys[] = { "from", "to", "width", "color", "velocity" };
+	for (size_t i = 0; i < sprite_count; ++i) {
+		const AeronConfigNode* item = AeronConfigNode_SequenceGet(sprites, i);
+		CaptureVolumeSprite*   sp   = &v->sprites[i];
+		const AeronConfigNode* vel  = AeronConfigNode_MapGet(item, "velocity");
+		memset(sp, 0, sizeof *sp);
+		if (!only_keys(item, "volume_effects.sprites item", sprite_keys, sizeof sprite_keys / sizeof sprite_keys[0]) ||
+			!vec3(AeronConfigNode_MapGet(item, "from"), sp->from) || !vec3(AeronConfigNode_MapGet(item, "to"), sp->to) ||
+			!vec3(AeronConfigNode_MapGet(item, "color"), sp->color) ||
+			!scalar(AeronConfigNode_MapGet(item, "width"), &sp->width) || !(sp->width > 0) || (vel && !vec3(vel, sp->velocity))) {
+			fprintf(stderr, "volume_effects.sprites[%zu] needs from, to, color and width above 0; velocity is three numbers\n", i);
+			return 0;
+		}
+	}
+	v->sprite_count = (int)sprite_count;
 	const AeronConfigNode* list  = AeronConfigNode_MapGet(node, "explosions");
 	const size_t           count = list ? AeronConfigNode_SequenceCount(list) : 0;
 	if (list && (AeronConfigNode_Type(list) != AERON_CONFIG_SEQUENCE || count > CAPTURE_MAX_EXPLOSIONS)) {
