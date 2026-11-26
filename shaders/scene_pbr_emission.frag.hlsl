@@ -10,17 +10,29 @@
  * slot 1 (the scene binds it there for these batches), and the material and
  * variant storage at slots 0 and 1. The emissive scale is already in
  * emissive_mul, from the vertex shader.
+ *
+ * The explosions' smoke in front of the instance fades it per pixel, its
+ * emission and its alpha as for the fog (scene_volume_layer.hlsli): the
+ * layer is storage texture 0, its values in the fog's block.
  */
 
 #include "scene_pbr_atlas_sample.hlsli"
 #include "scene_pbr_vsout.hlsli"
+#include "scene_volume_layer.hlsli"
 
-#define AERON_PBR_MATERIAL_REGISTER t2
-#define AERON_PBR_VARIANT_REGISTER t3
+#define AERON_PBR_MATERIAL_REGISTER t3
+#define AERON_PBR_VARIANT_REGISTER t4
 #include "scene_pbr_material_alpha.hlsli"
 
 Texture2DArray g_emissive : register(t1, space2);
 SamplerState g_em_sampler : register(s1, space2);
+/* The explosion layer, storage texture 0, after the sampled textures. */
+Texture2D<float4> g_volume_layer : register(t2, space2);
+
+cbuffer PbrEmissionFS : register(b0, space3)
+{
+    SceneFog fog; /* for the explosion layer's values */
+};
 
 struct FSOut
 {
@@ -51,5 +63,6 @@ FSOut main(PbrEmissionVSOut i)
     }
     /* emissive_mul already holds the fog's fade (the vertex shader). */
     o.color = float4(emissive * (g_materials[mat].emissive_packed.a * i.emissive_mul), alpha * i.fog);
+    o.color *= scene_volume_layer_fade(g_volume_layer, fog, i.position.xy, i.world);
     return o;
 }
