@@ -61,7 +61,7 @@
 
 /* Explosions per frame, and the light grids' atlas: the grids are stacked along its depth, and its width and
  * height are the largest grid's size (MAX_CELLS in scene_volume_light.comp.hlsl). */
-#define MAX_EFFECTS 32
+#define MAX_EFFECTS AERON_SCENE_MAX_VOLUME_EFFECTS
 #define LIGHT_ATLAS_SIZE 64
 #define LIGHT_ATLAS_MAX_DEPTH 1024
 /* The shadow grids' atlas (scene_volume_shadow.comp): each grid has half its
@@ -748,6 +748,14 @@ void AeronVolumeEffect_Release(AeronVolumeEffectAsset* a) {
 
 int AeronVolumeEffect_FrameCount(const AeronVolumeEffectAsset* a) {
 	return a ? a->frames : 0;
+}
+
+float AeronVolumeEffect_Extent(const AeronVolumeEffectAsset* a) {
+	float extent = 0.0f;
+	for (int f = 0; a && f < a->frames; ++f)
+		for (int t = 0; t < 3 && !a->frame[f].empty; ++t)
+			extent = fmaxf(extent, (a->frame[f].box_max[t] - a->frame[f].box_min[t]) * (float)a->grid * a->voxel);
+	return extent;
 }
 
 float AeronVolumeEffect_FrameSeconds(const AeronVolumeEffectAsset* a) {

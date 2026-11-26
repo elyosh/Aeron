@@ -46,6 +46,12 @@ void                    AeronVolumeEffect_Release(AeronVolumeEffectAsset* asset)
 /* The stored frames, and how long each is shown, in seconds. */
 int   AeronVolumeEffect_FrameCount(const AeronVolumeEffectAsset* asset);
 float AeronVolumeEffect_FrameSeconds(const AeronVolumeEffectAsset* asset);
+/* The longest side of the box the smoke fills, over all frames, in metres of
+ * the simulation: to size an explosion that stands in for something else. */
+float AeronVolumeEffect_Extent(const AeronVolumeEffectAsset* asset);
+
+/* The most explosions a scene draws per frame. */
+#define AERON_SCENE_MAX_VOLUME_EFFECTS 32
 
 typedef struct AeronSceneVolumeEffectDesc {
 	const AeronVolumeEffectAsset* asset;
@@ -69,7 +75,8 @@ typedef struct AeronSceneVolumeEffectDesc {
 } AeronSceneVolumeEffectDesc;
 
 /* Adds an explosion to the frame being built (after AeronScene_Begin).
- * Returns 0 when the list is full or the description is invalid. */
+ * Returns 0 when the list is full (AERON_SCENE_MAX_VOLUME_EFFECTS) or the
+ * description is invalid. */
 int AeronScene_AddVolumeEffect(struct AeronScene3D* scene, const AeronSceneVolumeEffectDesc* desc);
 
 /* The sun that lights the volume effects: `to_sun` points from the scene
