@@ -8,6 +8,7 @@
 #include "aeron/scene/mesh_overlay.h"
 #include "aeron/scene/probe_set.h"
 #include "aeron/scene/view_rig.h"
+#include "aeron/scene/volume_effect.h"
 #include "capture.h"
 
 #include <SDL3/SDL.h>
@@ -65,6 +66,8 @@ static AeronSceneMesh* create_cube(AeronCommandBuffer* cmd) {
 }
 
 static int create_screen_textures(Fixture* f, AeronCommandBuffer* cmd);
+static int  load_volume_effects(Fixture* f);
+static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time);
 
 /* A model whose game_scene instances give markings values gets one variant
  * index per markings value up to the highest: a used value shows its
@@ -299,7 +302,9 @@ int Fixture_Create(Fixture* f, const CaptureConfig* config) {
 			return 0;
 		}
 	}
-	float       background = config->model_count ? 0 : .005f;
+	if (!load_volume_effects(f))
+		return 0;
+	float       background = config->model_count || config->volume_effects.alone ? 0 : .005f;
 	const float clear[4]   = { background, background, background, 1 };
 	AeronScene_SetClearColor(f->scene, clear);
 	AeronScene_SetClearColor(f->reference_scene, clear);
@@ -420,6 +425,18 @@ void Fixture_Destroy(Fixture* f) {
 		AeronScene_MeshDestroy(f->meshes[i].mesh);
 	AeronEffectData_Destroy(f->effect_data);
 	AeronEffectAtlas_Destroy(f->effect_atlas);
+	/* explosions with the same pack share it: release each once */
+	for (int i = 0; i < CAPTURE_MAX_EXPLOSIONS; ++i) {
+		int first = 1;
+		for (int k = 0; k < i && first; ++k)
+			first = f->explosions[k] != f->explosions[i];
+		if (first)
+			AeronVolumeEffect_Release(f->explosions[i]);
+	}
+	if (f->volume_ambient_cube)
+		Aeron_DestroyTexture(f->volume_ambient_cube);
+	if (f->volume_ambient_sampler)
+		Aeron_DestroySampler(f->volume_ambient_sampler);
 	AeronVfs_Destroy(f->vfs);
 	memset(f, 0, sizeof *f);
 }
@@ -430,7 +447,7 @@ static AeronSceneCamera camera_at(const CaptureConfig* c, double time) {
 	double           direction  = c->pan_direction * rad;
 	AeronSceneCamera camera = { .ori = { (float)cos(half_angle), (float)(-sin(direction) * sin(half_angle)),
 										 (float)(cos(direction) * sin(half_angle)), 0 },
-								.v_half_rad = .523598776f,
+								.v_half_rad = (float)(c->vertical_fov_degrees * 0.5 * rad),
 								/* The game's near plane is one OPT unit. */
 								.near_z   = c->game.enabled ? 1.0f : .1f,
 								.viewport = { 0, 0, c->width, c->height } };
@@ -894,6 +911,101 @@ static void set_game_effects(AeronScene3D* scene, const CaptureConfig* config, i
 /* The suns, as procedural stars on the sky, and the flare of the sun that
  * has one. The world's axes are the camera's at time 0, and the camera sits
  * at the origin. */
+/* volume_effects: the packs, each from its own folder. Explosions with the
+ * same pack share it, as the game's do: each asset holds all its frames on
+ * the GPU, about 300 MB for the example. */
+static int load_volume_effects(Fixture* f) {
+	const CaptureVolumeEffects* v = &f->config.volume_effects;
+	for (int i = 0; i < v->count; ++i) {
+		const CaptureExplosion* e = &v->explosions[i];
+		for (int k = 0; k < i && !f->explosions[i]; ++k)
+			if (!strcmp(v->explosions[k].dir, e->dir) && !strcmp(v->explosions[k].name, e->name))
+				f->explosions[i] = f->explosions[k];
+		if (f->explosions[i])
+			continue;
+		AeronVfs* vfs = AeronVfs_Create(&(AeronVfsConfig) {
+			.asset_root = e->dir, .resource_root = e->dir, .user_root = ".", .temp_root = "." });
+		char yaml[300], volume[300];
+		snprintf(yaml, sizeof yaml, "%s.yaml", e->name);
+		snprintf(volume, sizeof volume, "%s.volume", e->name);
+		f->explosions[i] = vfs ? AeronVolumeEffect_Load(vfs, AERON_VFS_ROOT_ASSET, yaml, volume) : NULL;
+		AeronVfs_Destroy(vfs);
+		if (!f->explosions[i]) {
+			Aeron_LogError("scene_capture", "volume_effects: %s/%s can't be loaded", e->dir, e->name);
+			Fixture_Destroy(f);
+			return 0;
+		}
+	}
+	if (v->ambient > 0) {
+		/* a uniform environment: a white cube, its diffuse strength the ambient radiance */
+		f->volume_ambient_cube = Aeron_CreateTexture(&(AeronTextureDesc) {
+			.width      = 1,
+			.height     = 1,
+			.format     = AERON_TEXTURE_FORMAT_RGBA8_UNORM,
+			.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+			.cube       = 1,
+			.debug_name = "volume_effects ambient",
+		});
+		f->volume_ambient_sampler = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_LINEAR,
+																			  .mag_filter = AERON_FILTER_LINEAR,
+																			  .mip_filter = AERON_FILTER_NEAREST,
+																			  .address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
+																			  .address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
+																			  .address_w  = AERON_ADDRESS_CLAMP_TO_EDGE });
+		static const uint8_t white[4] = { 0xFF, 0xFF, 0xFF, 0xFF };
+		int                  ok       = f->volume_ambient_cube && f->volume_ambient_sampler;
+		for (int face = 0; face < 6 && ok; ++face)
+			ok = Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture  = f->volume_ambient_cube,
+																	 .width    = 1,
+																	 .height   = 1,
+																	 .raw_data = white,
+																	 .raw_size = sizeof white,
+																	 .layer    = face });
+		if (!ok) {
+			Aeron_LogError("scene_capture", "volume_effects: the ambient light's cube can't be made");
+			Fixture_Destroy(f);
+			return 0;
+		}
+	}
+	return 1;
+}
+
+static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
+	const CaptureVolumeEffects* v = &f->config.volume_effects;
+	if (!v->count)
+		return;
+	AeronScene_SetVolumeEffectSun(scene, v->sun_direction, v->sun_color);
+	AeronScene_SetVolumeEffectResolution(scene, v->resolution);
+	AeronScene_SetVolumeEffectLighting(scene, &v->lighting);
+	for (int i = 0; i < v->light_count; ++i) {
+		const CaptureVolumeLight* l     = &v->lights[i];
+		AeronSceneLight           light = { .source_radius = l->radius };
+		float                     peak  = 0;
+		for (int k = 0; k < 3; ++k) {
+			light.pos[k]       = l->position[k] + l->velocity[k] * (float)time;
+			light.color[k]     = l->intensity[k];
+			light.half_axis[k] = l->half_axis[k];
+			peak               = fmaxf(peak, l->intensity[k]);
+		}
+		/* without a range, where its illuminance falls under the scene's cutoff */
+		light.radius = l->range > 0 ? l->range : sqrtf(peak / AERON_SCENE_LIGHT_CUTOFF);
+		AeronScene_AddLight(scene, &light);
+	}
+	if (f->volume_ambient_cube)
+		AeronScene_SetPbrEnvironment(scene, &(AeronScenePbrEnvironment) { .diffuse          = f->volume_ambient_cube,
+																		 .sampler          = f->volume_ambient_sampler,
+																		 .diffuse_strength = v->ambient,
+																		 .world_to_local   = { 1, 0, 0, 0, 1, 0, 0, 0, 1 } });
+	for (int i = 0; i < v->count; ++i) {
+		const CaptureExplosion*    e = &v->explosions[i];
+		AeronSceneVolumeEffectDesc d = { .asset = f->explosions[i], .time = e->time, .scale = e->scale,
+										 .smoke_brightness = e->smoke_brightness, .id = (uint32_t)i + 1 };
+		memcpy(d.position, e->position, sizeof d.position);
+		memcpy(d.rotation, e->rotation, sizeof d.rotation);
+		AeronScene_AddVolumeEffect(scene, &d);
+	}
+}
+
 static void add_suns(AeronScene3D* scene, const CaptureConfig* c, double time) {
 	static const float uvs[4][2]   = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
 	static const float signs[4][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
@@ -1076,6 +1188,7 @@ static AeronScene3D* fixture_submit(Fixture* f, AeronScene3D* scene, double time
 	}
 	AeronScene_SetAnimationTime(scene, f->config.animation_time + time);
 	add_suns(scene, &f->config, time);
+	add_volume_effects(f, scene, time);
 	if (f->config.game.enabled) {
 		set_game_effects(scene, &f->config, blur);
 		AeronScene_SetMotionContext(scene, previous_matrix, previous_ori, 1);
@@ -1117,7 +1230,8 @@ static AeronScene3D* fixture_submit(Fixture* f, AeronScene3D* scene, double time
 	set_lighting(scene, &f->config);
 	if (f->config.screen_test)
 		set_screen_sources(scene, f, time);
-	add_objects(scene, f, time);
+	if (!f->config.volume_effects.alone)
+		add_objects(scene, f, time);
 	return scene;
 }
 

@@ -460,6 +460,7 @@ void AeronScene_Destroy(AeronScene3D* s) {
 	AeronSceneDirectionalShadow_Release(s);
 	AeronSceneClusteredLights_Release(s);
 	AeronSceneFogVolume_Release(s);
+	AeronSceneVolumeFx_Release(s);
 	AeronSceneProbeOcclusion_Release(s);
 	AeronScenePlanarReflection_Release(s);
 	AeronSceneViewArea_Release(s);
@@ -598,6 +599,7 @@ int AeronScene_Begin(AeronScene3D* s, const AeronSceneCamera* camera) {
 	s->emission_frame_valid = 0;
 	s->instances_dropped    = 0;
 	s->light_count          = 0;
+	AeronSceneVolumeFx_Begin(s);
 	s->lights_dropped       = 0;
 	s->cluster_active       = 0;
 	s->cluster_ready        = 0;
@@ -3538,6 +3540,9 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		return scene_render_failure(s, cmd, "Scene clustered-light preparation failed");
 	}
 	AeronSceneFogVolume_Build(s, cmd);
+	if (!AeronSceneVolumeFx_Prepare(s, cmd)) {
+		return scene_render_failure(s, cmd, "Scene volume effect light pass recording failed");
+	}
 	/* The cluster build can change the depth range. Save it for the view's
 	 * next frame. */
 	s->views[view].cluster_far_z             = s->cluster_far_z;
@@ -3593,7 +3598,9 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		return scene_render_failure(s, cmd, "Scene AO history resource preparation failed");
 	}
 	const int msaa_active    = s->sample_count != AERON_SAMPLE_COUNT_1;
-	const int prepass_active = visibility_active || mb_active || s->temporal_active || msaa_active;
+	/* Volume effects read the scene's depth before the colour pass. */
+	const int prepass_active =
+		visibility_active || mb_active || s->temporal_active || msaa_active || AeronSceneVolumeFx_Drawn(s);
 	s->screen_layer_active   = scene_screen_layer_wanted(s);
 	const int mb_regen       = mb_active && s->mb_velocity_regen;
 	const int velocity_write = mb_regen || s->temporal_active || (ao_history && s->mb_velocity_regen);
@@ -3695,6 +3702,9 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 				return scene_render_failure(s, cmd, "Scene visibility recording failed");
 			}
 		}
+		if (!AeronSceneVolumeFx_March(s, cmd)) {
+			return scene_render_failure(s, cmd, "Scene volume effect recording failed");
+		}
 
 		/* ---- Forward color pass. At 1x it reuses the prepass depth, and the
 		 * opaque instances test it with EQUAL and don't write it. With MSAA
@@ -3767,6 +3777,8 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		Aeron_GpuDebugMarker(cmd, "Mesh overlays");
 		AeronSceneMeshOverlay_Draw(s, pass,
 								   visibility_active ? Aeron_RenderTargetGetTexture(s->ao_rt) : NULL);
+		/* Explosions over the opaque meshes and their overlays, under everything transparent. */
+		AeronSceneVolumeFx_Composite(s, cmd, pass);
 		Aeron_GpuDebugMarker(cmd, "PBR transparent instances");
 		if (!AeronScenePbr_DrawTransparentInstances(s, pass, AERON_PBR_PIPE_FORWARD,
 													visibility_active ? Aeron_RenderTargetGetTexture(s->ao_rt)
@@ -3868,6 +3880,7 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		run_hook(s, AERON_SCENE_HOOK_AFTER_OPAQUE, cmd, pass);
 		Aeron_GpuDebugMarker(cmd, "Mesh overlays");
 		AeronSceneMeshOverlay_Draw(s, pass, NULL);
+		AeronSceneVolumeFx_Composite(s, cmd, pass);
 		Aeron_GpuDebugMarker(cmd, "PBR transparent instances");
 		if (!AeronScenePbr_DrawTransparentInstances(s, pass, AERON_PBR_PIPE_MESH, NULL, /*layer=*/0)) {
 			Aeron_EndRenderPass(pass);

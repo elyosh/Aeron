@@ -441,6 +441,12 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_fog_integrate.comp.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_fog_upsample.comp.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_fog_spot.comp.hlsl
+    # Volume effects: explosions (src/scene/volume_effect.c).
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_density.comp.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_shadow.comp.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_light.comp.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_march.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_composite.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.frag.hlsl
     # aeron_scene bloom chain + the shared fullscreen-quad VS.
@@ -1182,6 +1188,7 @@ add_library(aeron_scene STATIC
     src/scene/present.c
     src/scene/exposure.c
     src/scene/fog.c
+    src/scene/volume_effect.c
     src/scene/post.c
     src/scene/temporal.c
     src/scene/draw_list2d.c

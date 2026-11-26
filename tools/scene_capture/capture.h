@@ -8,6 +8,7 @@
 #include "aeron/scene/present.h"
 #include "aeron/scene/scene3d.h"
 #include "aeron/scene/settings.h"
+#include "aeron/scene/volume_effect.h"
 #include "aeron/temporal.h"
 
 #define CAPTURE_MAX_MODELS 16
@@ -85,6 +86,45 @@ typedef struct CaptureSun {
 	float size_degrees, radiance, core_brightness;
 	int   flare;
 } CaptureSun;
+
+/* volume_effects: explosions (aeron/scene/volume_effect.h). Each is a pack,
+ * `name`.yaml and `name`.volume in `dir`, shown at stored frame `time`,
+ * placed at `position` (camera axes, scene units), turned by `rotation`
+ * (a quaternion w, x, y, z, from the volume's axes to the camera's), and
+ * `scale` scene units per metre of the simulation. The sun points from the
+ * scene toward the sun (camera axes); its colour is relative to the light the
+ * look was fitted under. `resolution` is the march's fraction of the render
+ * size. `alone` draws the explosions over black, without the fixture's
+ * shapes. */
+#define CAPTURE_MAX_EXPLOSIONS 32
+
+typedef struct CaptureExplosion {
+	char  dir[1024], name[256];
+	float time, position[3], rotation[4], scale, smoke_brightness;
+} CaptureExplosion;
+
+/* volume_effects.lights: point lights for the explosions' tests, in scene
+ * units and camera axes. `intensity` is the illuminance 1 unit away; the
+ * light is at `position` + `velocity` x the capture time, ends at `range`,
+ * and is a tube with `half_axis`. */
+#define CAPTURE_MAX_VOLUME_LIGHTS 16
+
+typedef struct CaptureVolumeLight {
+	float position[3], velocity[3], intensity[3], half_axis[3], range, radius;
+} CaptureVolumeLight;
+
+typedef struct CaptureVolumeEffects {
+	CaptureExplosion explosions[CAPTURE_MAX_EXPLOSIONS];
+	int              count;
+	float            resolution, sun_direction[3], sun_color[3];
+	/* alone: only the explosions, over black, without the fixture's shapes */
+	int alone;
+	CaptureVolumeLight lights[CAPTURE_MAX_VOLUME_LIGHTS];
+	int                light_count;
+	/* ambient: the radiance of a uniform environment around the scene (0: none) */
+	float                          ambient;
+	AeronSceneVolumeEffectLighting lighting;
+} CaptureVolumeEffects;
 
 /* lens_flare: the procedural flare's elements and intensity. */
 typedef struct CaptureLensFlare {
@@ -191,6 +231,9 @@ typedef struct CaptureConfig {
 	int                    sun_count;
 	CaptureLensFlare       lens_flare;
 	CaptureGameScene       game;
+	CaptureVolumeEffects   volume_effects;
+	/* The camera's vertical field of view (60 by default). */
+	float vertical_fov_degrees;
 } CaptureConfig;
 
 typedef struct CaptureMesh {
@@ -222,6 +265,10 @@ typedef struct Fixture {
 	AeronRenderTarget*                    chart_rt;
 	AeronDrawList2D*                      chart_draws;
 	AeronTexture *                        screen_graphics, *screen_text;
+	struct AeronVolumeEffectAsset*        explosions[CAPTURE_MAX_EXPLOSIONS];
+	/* volume_effects.ambient's environment: a white cube, scaled by the ambient */
+	AeronTexture* volume_ambient_cube;
+	AeronSampler* volume_ambient_sampler;
 } Fixture;
 
 typedef struct CaptureBloom {

@@ -446,6 +446,133 @@ static int load_game_lights(const AeronConfigNode* list, CaptureGameScene* game)
 	return 1;
 }
 
+static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* config) {
+	CaptureVolumeEffects* v = &config->volume_effects;
+	v->resolution           = 0.5f;
+	v->sun_direction[0] = 1, v->sun_direction[1] = 0, v->sun_direction[2] = 0;
+	v->sun_color[0] = v->sun_color[1] = v->sun_color[2] = 1;
+	v->lighting = (AeronSceneVolumeEffectLighting) { .fitted_illuminance = 1, .point_lights = 1, .ambient = 1, .shadowed_lights = 4,
+													 .weak_light = 0.01f };
+	const AeronConfigNode* node = AeronConfigFile_GetNode(yaml, "volume_effects");
+	if (!node)
+		return 1;
+	static const char* const keys[] = { "resolution", "sun", "explosions", "alone", "lights", "ambient", "lighting" };
+	if (!only_keys(node, "volume_effects", keys, sizeof keys / sizeof keys[0]))
+		return 0;
+	const AeronConfigNode* resolution = AeronConfigNode_MapGet(node, "resolution");
+	if (resolution && (!scalar(resolution, &v->resolution) || !(v->resolution > 0 && v->resolution <= 1))) {
+		fprintf(stderr, "volume_effects.resolution must be above 0 and at most 1\n");
+		return 0;
+	}
+	const AeronConfigNode* alone = AeronConfigNode_MapGet(node, "alone");
+	if (alone && AeronConfigNode_Type(alone) != AERON_CONFIG_BOOL) {
+		fprintf(stderr, "volume_effects.alone must be true or false\n");
+		return 0;
+	}
+	v->alone                   = alone && AeronConfigNode_Bool(alone, 0);
+	const AeronConfigNode* sun = AeronConfigNode_MapGet(node, "sun");
+	if (sun) {
+		static const char* const sun_keys[] = { "direction", "color" };
+		if (!only_keys(sun, "volume_effects.sun", sun_keys, 2) ||
+			!vec3(AeronConfigNode_MapGet(sun, "direction"), v->sun_direction) ||
+			(AeronConfigNode_MapGet(sun, "color") && !vec3(AeronConfigNode_MapGet(sun, "color"), v->sun_color))) {
+			fprintf(stderr, "volume_effects.sun needs a direction, and its color is three numbers\n");
+			return 0;
+		}
+	}
+	const AeronConfigNode* ambient = AeronConfigNode_MapGet(node, "ambient");
+	if (ambient && (!scalar(ambient, &v->ambient) || !(v->ambient >= 0))) {
+		fprintf(stderr, "volume_effects.ambient must be a number of 0 or more\n");
+		return 0;
+	}
+	const AeronConfigNode* lighting = AeronConfigNode_MapGet(node, "lighting");
+	if (lighting) {
+		static const char* const lighting_keys[] = { "fitted_illuminance", "point_lights", "ambient", "shadow_steps", "shadowed_lights",
+													 "weak_light" };
+		const AeronConfigNode*   fitted          = AeronConfigNode_MapGet(lighting, "fitted_illuminance");
+		const AeronConfigNode*   points          = AeronConfigNode_MapGet(lighting, "point_lights");
+		const AeronConfigNode*   amb             = AeronConfigNode_MapGet(lighting, "ambient");
+		const AeronConfigNode*   steps           = AeronConfigNode_MapGet(lighting, "shadow_steps");
+		const AeronConfigNode*   shadowed        = AeronConfigNode_MapGet(lighting, "shadowed_lights");
+		const AeronConfigNode*   weak            = AeronConfigNode_MapGet(lighting, "weak_light");
+		float                    steps_value = 0, shadowed_value = 4;
+		if (!only_keys(lighting, "volume_effects.lighting", lighting_keys, 6) ||
+			(weak && (!scalar(weak, &v->lighting.weak_light) || !(v->lighting.weak_light >= 0))) ||
+			(shadowed && (!scalar(shadowed, &shadowed_value) || !(shadowed_value >= 0 && shadowed_value <= 16))) ||
+			(fitted && (!scalar(fitted, &v->lighting.fitted_illuminance) || !(v->lighting.fitted_illuminance > 0))) ||
+			(points && (!scalar(points, &v->lighting.point_lights) || !(v->lighting.point_lights >= 0))) ||
+			(amb && (!scalar(amb, &v->lighting.ambient) || !(v->lighting.ambient >= 0))) ||
+			(steps && (!scalar(steps, &steps_value) || !(steps_value >= 0 && steps_value <= 16)))) {
+			fprintf(stderr, "volume_effects.lighting: fitted_illuminance above 0, point_lights and ambient 0 or more, "
+							"shadow_steps and shadowed_lights 0 to 16, weak_light 0 or more\n");
+			return 0;
+		}
+		v->lighting.shadow_steps    = (int)steps_value;
+		v->lighting.shadowed_lights = (int)shadowed_value;
+	}
+	const AeronConfigNode* lights      = AeronConfigNode_MapGet(node, "lights");
+	const size_t           light_count = lights ? AeronConfigNode_SequenceCount(lights) : 0;
+	if (lights && (AeronConfigNode_Type(lights) != AERON_CONFIG_SEQUENCE || light_count > CAPTURE_MAX_VOLUME_LIGHTS)) {
+		fprintf(stderr, "volume_effects.lights must list at most %d lights\n", CAPTURE_MAX_VOLUME_LIGHTS);
+		return 0;
+	}
+	static const char* const light_keys[] = { "position", "velocity", "intensity", "half_axis", "range", "radius" };
+	for (size_t i = 0; i < light_count; ++i) {
+		const AeronConfigNode* item = AeronConfigNode_SequenceGet(lights, i);
+		CaptureVolumeLight*    l    = &v->lights[i];
+		const AeronConfigNode* vel  = AeronConfigNode_MapGet(item, "velocity");
+		const AeronConfigNode* axis = AeronConfigNode_MapGet(item, "half_axis");
+		const AeronConfigNode* rng  = AeronConfigNode_MapGet(item, "range");
+		const AeronConfigNode* rad  = AeronConfigNode_MapGet(item, "radius");
+		memset(l, 0, sizeof *l);
+		l->radius = 0.25f;
+		if (!only_keys(item, "volume_effects.lights item", light_keys, sizeof light_keys / sizeof light_keys[0]) ||
+			!vec3(AeronConfigNode_MapGet(item, "position"), l->position) ||
+			!vec3(AeronConfigNode_MapGet(item, "intensity"), l->intensity) || (vel && !vec3(vel, l->velocity)) ||
+			(axis && !vec3(axis, l->half_axis)) || (rng && (!scalar(rng, &l->range) || !(l->range > 0))) ||
+			(rad && (!scalar(rad, &l->radius) || !(l->radius > 0)))) {
+			fprintf(stderr,
+					"volume_effects.lights[%zu] needs position and intensity; velocity and half_axis are three "
+					"numbers, range and radius above 0\n",
+					i);
+			return 0;
+		}
+	}
+	v->light_count = (int)light_count;
+	const AeronConfigNode* list  = AeronConfigNode_MapGet(node, "explosions");
+	const size_t           count = list ? AeronConfigNode_SequenceCount(list) : 0;
+	if (list && (AeronConfigNode_Type(list) != AERON_CONFIG_SEQUENCE || count > CAPTURE_MAX_EXPLOSIONS)) {
+		fprintf(stderr, "volume_effects.explosions must list at most %d explosions\n", CAPTURE_MAX_EXPLOSIONS);
+		return 0;
+	}
+	static const char* const item_keys[] = { "dir", "name", "time", "position", "rotation", "scale", "smoke_brightness" };
+	for (size_t i = 0; i < count; ++i) {
+		const AeronConfigNode* item = AeronConfigNode_SequenceGet(list, i);
+		CaptureExplosion*      e    = &v->explosions[i];
+		const char*            dir  = AeronConfigNode_String(AeronConfigNode_MapGet(item, "dir"), NULL);
+		const char*            name = AeronConfigNode_String(AeronConfigNode_MapGet(item, "name"), NULL);
+		const AeronConfigNode* rot  = AeronConfigNode_MapGet(item, "rotation");
+		const AeronConfigNode* sc   = AeronConfigNode_MapGet(item, "scale");
+		const AeronConfigNode* sb   = AeronConfigNode_MapGet(item, "smoke_brightness");
+		e->rotation[0] = 1, e->rotation[1] = e->rotation[2] = e->rotation[3] = 0;
+		e->scale = 1, e->smoke_brightness = 1;
+		if (!only_keys(item, "volume_effects.explosions item", item_keys, sizeof item_keys / sizeof item_keys[0]) || !dir ||
+			!name || !copy_path(e->dir, sizeof e->dir, dir) || strlen(name) >= sizeof e->name ||
+			!scalar(AeronConfigNode_MapGet(item, "time"), &e->time) || !vec3(AeronConfigNode_MapGet(item, "position"), e->position) ||
+			(rot && !floats(rot, e->rotation, 4)) || (sc && (!scalar(sc, &e->scale) || !(e->scale > 0))) ||
+			(sb && !scalar(sb, &e->smoke_brightness))) {
+			fprintf(stderr,
+					"volume_effects.explosions[%zu] needs dir, name, time and position; rotation is four numbers, scale "
+					"is above 0\n",
+					i);
+			return 0;
+		}
+		strcpy(e->name, name);
+	}
+	v->count = (int)count;
+	return 1;
+}
+
 static int load_suns(const AeronConfigFile* yaml, CaptureConfig* config) {
 	const AeronConfigNode* list  = AeronConfigFile_GetNode(yaml, "suns");
 	const size_t           count = AeronConfigNode_SequenceCount(list);
@@ -863,7 +990,9 @@ int CaptureConfig_Load(const char* path, CaptureConfig* config) {
 									  "benchmark",
 									  "suns",
 									  "lens_flare",
-									  "game_scene" };
+									  "game_scene",
+									  "volume_effects",
+									  "vertical_fov_degrees" };
 	const AeronConfigNode* root   = AeronConfigFile_Root(yaml);
 	int                    ok     = AeronConfigNode_Type(root) == AERON_CONFIG_MAP;
 	for (size_t i = 0; ok && i < AeronConfigNode_MapCount(root); ++i) {
@@ -893,7 +1022,13 @@ int CaptureConfig_Load(const char* path, CaptureConfig* config) {
 	if (ok)
 		ok = load_models(yaml, config) && load_effects(yaml, config) &&
 			 load_benchmark(yaml, &config->benchmark) && load_lens_flare(yaml, &config->lens_flare) &&
-			 load_suns(yaml, config) && load_game_scene(vfs, yaml, config);
+			 load_suns(yaml, config) && load_game_scene(vfs, yaml, config) && load_volume_effects(yaml, config);
+	config->vertical_fov_degrees = 60.0f;
+	if (ok && AeronConfigFile_Has(yaml, "vertical_fov_degrees")) {
+		double fov = 0;
+		ok         = number(yaml, "vertical_fov_degrees", 1, 170, &fov);
+		config->vertical_fov_degrees = (float)fov;
+	}
 	if (ok && config->views > 1 &&
 		(config->bloom_chart || config->bloom_enabled || config->reference_samples ||
 		 config->game.temporal_mode != AERON_TEMPORAL_OFF)) {

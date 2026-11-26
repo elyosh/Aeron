@@ -1178,6 +1178,9 @@ struct AeronScene3D {
 	AeronShader*           hidden_area_ps;
 	AeronGraphicsPipeline* hidden_area_prepass_pipeline;
 	AeronGraphicsPipeline* hidden_area_color_pipeline;
+
+	/* volume_effect.c: the frame's explosions and their GPU objects */
+	struct AeronSceneVolumeFx* volume_fx;
 };
 
 /* Shared small helpers (util.c). */
@@ -1478,5 +1481,18 @@ int32_t AeronSceneInternal_InstanceProbeSet(const struct AeronScene3D*    s,
 /* The culling planes (left, right, bottom, top, near; inward, normalized)
  * of a view-projection over a viewport, widened by the culling margin. */
 void AeronSceneInternal_FrustumPlanes(const float view_proj[16], int width, int height, float planes[5][4]);
+
+/* volume_effect.c (aeron/scene/volume_effect.h). Begin clears the frame's
+ * list (AeronScene_Begin). Prepare picks the view's explosions, their levels
+ * and light grids, and records the light pass; before the view's render
+ * passes. Drawn is nonzero when the view has explosions to draw, so the
+ * scene runs its depth prepass. March records the march after the prepass;
+ * Composite blends the result in the forward pass after the opaque meshes. */
+void AeronSceneVolumeFx_Begin(struct AeronScene3D* s);
+int  AeronSceneVolumeFx_Prepare(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+int  AeronSceneVolumeFx_Drawn(const struct AeronScene3D* s);
+int  AeronSceneVolumeFx_March(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+void AeronSceneVolumeFx_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
+void AeronSceneVolumeFx_Release(struct AeronScene3D* s);
 
 #endif /* AERON_SCENE_INTERNAL_H */
