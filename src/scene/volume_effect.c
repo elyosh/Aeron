@@ -39,10 +39,10 @@
  */
 #include "internal.h"
 
+#include "volume_internal.h"
+
 #include "aeron/config_file.h"
 #include "aeron/log.h"
-#include "aeron/scene/volume_effect.h"
-#include "aeron/scene/volume_pack.h"
 
 #include <zstd.h>
 
@@ -50,20 +50,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define VFX_LOG "aeron.volume"
-
-/* The pack's bricks: 10^3 voxels stored as 12^3 texels. */
-#define BRICK 10
-#define SLOT 12
-#define BLOCKS_PER_SLOT PACK_BLOCKS_PER_SLOT
-#define MAX_LEVELS 8
-/* Atlas layers: ATLAS_SLOTS x ATLAS_SLOTS slots, as the pack lays its bricks
- * out (768 texels, so a row of blocks is a multiple of 256 bytes), at most
- * MAX_LAYERS of them (2040 texels deep, under the 2048 that every backend
- * allows). */
-#define ATLAS_SLOTS PACK_ATLAS_SLOTS
-#define MAX_LAYERS 170
-#define MAX_TEXTURE_SIZE 2048
 #define GLOW_TALL PACK_GLOW_TALL
 /* The tables per frame: 16 temperatures by 24 rows; the lighting table, 64
  * optical depths by 32 angles. */
@@ -93,39 +79,6 @@
  * Anything wider also drops other lights: a bolt flying through the centre
  * went dark for 4 frames with 5%. */
 #define OWN_LIGHT_FRACTION 1e-4f
-
-#define GRADE_POINTS 32
-#define SAT_BANDS 12
-#define SAT_POINTS 64
-
-typedef struct VfxFrame {
-	float k, density_max, glow_scale;
-	/* The smoke's light per unit of albedo, at no optical depth, averaged
-	 * over the directions, under the light the asset was fitted under: the
-	 * sum of the lighting table's weights times its tints, over 4 pi. */
-	float fitted_light[3];
-	/* the box of the voxels with smoke, one voxel of margin, in texture
-	 * coordinates (u, v, w) */
-	float box_min[3], box_max[3];
-	int   empty;
-} VfxFrame;
-
-struct AeronVolumeEffectAsset {
-	int       frames, levels, grid, glow_size;
-	float     voxel, origin[3], frame_seconds;
-	float     density_top; /* the albedo table's density axis: the asset's densest voxel */
-	int       level_n[MAX_LEVELS], level_nb[MAX_LEVELS], level_offset[MAX_LEVELS], index_w;
-	int       regions_per_row, glow_per_row;
-	VfxFrame* frame;
-	/* textures, and their sizes in texels (u, v, w) */
-	AeronTexture *fine, *coarse, *flames, *index, *flame_index, *glow, *tables, *lut;
-	int           fine_size[3], coarse_size[3], flames_size[3], index_size[3], glow_size3[3];
-	int           tables_h, lut_h;
-	/* the colour treatment */
-	int   has_treatment, grade_count, band_count, band_points;
-	float grade_x[GRADE_POINTS], grade_y[GRADE_POINTS], sat_lum[SAT_BANDS], sat_x[SAT_POINTS], sat_k[SAT_POINTS];
-	float weights[3], exposure;
-};
 
 /* ---- the GPU blocks (the shaders' cbuffers and structs) ---- */
 
@@ -175,6 +128,7 @@ typedef struct VolumeCompositeUniforms {
 /* One explosion of the view being rendered. */
 typedef struct VfxDraw {
 	const AeronVolumeEffectAsset* asset;
+	VfxPlace                      place; /* where its level is */
 	VolumeMarchUniforms           u;
 	AeronRectI                    rect; /* in march pixels */
 	float                         distance;
@@ -187,6 +141,10 @@ typedef struct VfxDraw {
 typedef struct VfxGrid {
 	int                           ok;
 	const AeronVolumeEffectAsset* asset;
+	/* the frame shown (the one before the explosion's time when that isn't on the GPU yet), and where the light
+	 * grid's level is: in the pool (streamed) or the asset's textures */
+	int                           frame, streamed;
+	VfxPlace                      place;
 	VolumeLightJob                job;
 	float                         to_light[3], light_origin[3], light_x[3], light_y[3], light_z[3];
 } VfxGrid;
@@ -357,14 +315,13 @@ static int pack_unpack(const PackView* p, const PackChunk* c, uint8_t** out, siz
 	return !ZSTD_isError(z) && z == c->size;
 }
 
-/* An atlas being filled one layer at a time. Each level's rows of slots go into one layer, at the next free row, as
- * the pack lays them out; a level that doesn't fit in the rest of a layer starts the next one. */
+/* An atlas of the resident levels, filled one layer at a time, a brick per slot, one after the other. */
 typedef struct AtlasFill {
 	AeronTexture* texture;
 	int           block_bytes, rows; /* rows of slots per layer */
-	int           layer_index;       /* the layer being filled, -1 before the first */
-	int           next_row;          /* its next free row */
-	int           dirty;             /* it holds rows not uploaded yet */
+	uint32_t      next;               /* the next free slot */
+	int           layer_index;        /* the layer being filled, -1 for none */
+	int           dirty;              /* it holds bricks not uploaded yet */
 	uint8_t*      layer;
 	const char*   name;
 } AtlasFill;
@@ -396,55 +353,47 @@ static int atlas_flush(AtlasFill* f) {
 	return ok;
 }
 
-/* Places a level's `rows` rows of slots (the pack's layout: per slice, its rows one after the other); the row of the
- * layer they start at in *row0, the layer in *layer. */
-static int atlas_place(AtlasFill* f, const uint8_t* src, int rows, int* row0, int* layer) {
-	*row0 = *layer = 0;
-	if (rows <= 0)
-		return 1;
-	if (rows > f->rows)
+/* Places one brick in the next slot, from a level's rows of slots as the pack lays them out (`src`, `rows` rows; the
+ * brick at column c and row r); its slot (u, v, w) in slot[3]. */
+static int atlas_place(AtlasFill* f, const uint8_t* src, int rows, int c, int r, uint8_t slot[3]) {
+	const uint32_t per_layer = (uint32_t)(ATLAS_SLOTS * f->rows);
+	const int      L = (int)(f->next / per_layer), sx = (int)(f->next % per_layer % ATLAS_SLOTS),
+			  sy = (int)(f->next % per_layer / ATLAS_SLOTS);
+	if (c < 0 || c >= ATLAS_SLOTS || r < 0 || r >= rows || L >= MAX_LAYERS)
 		return 0;
-	if (f->layer_index < 0 || f->next_row + rows > f->rows) {
+	if (L != f->layer_index) {
 		if (!atlas_flush(f))
 			return 0;
 		memset(f->layer, 0, atlas_layer_bytes(f));
-		++f->layer_index;
-		f->next_row = 0;
+		f->layer_index = L;
 	}
-	const size_t rb = atlas_row_bytes(f->block_bytes);
+	const size_t bb = (size_t)f->block_bytes, bpr = ATLAS_SLOTS * 3;
+	const size_t bh = (size_t)f->rows * 3, sh = (size_t)rows * 3; /* rows of blocks per slice: the layer's, the source's */
 	for (int w = 0; w < SLOT; ++w)
-		memcpy(f->layer + ((size_t)w * f->rows + f->next_row) * rb, src + (size_t)w * rows * rb, (size_t)rows * rb);
-	*row0 = f->next_row, *layer = f->layer_index;
-	f->next_row += rows;
+		for (int b = 0; b < 3; ++b)
+			memcpy(f->layer + ((w * bh + (size_t)sy * 3 + b) * bpr + (size_t)sx * 3) * bb, src + ((w * sh + (size_t)r * 3 + b) * bpr + (size_t)c * 3) * bb,
+				   3 * bb);
+	slot[0] = (uint8_t)sx, slot[1] = (uint8_t)sy, slot[2] = (uint8_t)L;
+	++f->next;
 	f->dirty = 1;
 	return 1;
 }
 
-/* How many layers a series of levels takes, placed as atlas_place does, and the rows the last one uses. */
-typedef struct AtlasPlan {
-	int layers, next_row;
-} AtlasPlan;
-
-static void atlas_plan(AtlasPlan* p, int rows) {
-	if (rows <= 0)
-		return;
-	if (!p->layers || p->next_row + rows > ATLAS_SLOTS)
-		++p->layers, p->next_row = 0;
-	p->next_row += rows;
-}
-
-/* An atlas for the levels planned in *p: its size in texels, and the texture. One layer is only as tall as its rows. */
-static int atlas_create(AtlasFill* f, const AtlasPlan* p, AeronTextureFormat format, int block_bytes, const char* name, AeronTexture** out,
+/* An atlas for `slots` bricks: its size in texels, and the texture. */
+static int atlas_create(AtlasFill* f, uint32_t slots, AeronTextureFormat format, int block_bytes, const char* name, AeronTexture** out,
 						int size[3]) {
 	memset(f, 0, sizeof *f);
 	f->block_bytes = block_bytes, f->layer_index = -1, f->name = name;
-	const int layers = p->layers ? p->layers : 1;
+	const uint32_t per_layer = ATLAS_SLOTS * ATLAS_SLOTS;
+	const uint32_t layers    = slots ? (slots + per_layer - 1) / per_layer : 1;
 	if (layers > MAX_LAYERS) {
-		Aeron_LogError(VFX_LOG, "the %s atlas needs %d layers, more than %d", name, layers, MAX_LAYERS);
+		Aeron_LogError(VFX_LOG, "the %s atlas needs %u slots, more than %u", name, slots, per_layer * MAX_LAYERS);
 		return 0;
 	}
-	f->rows = layers > 1 ? ATLAS_SLOTS : p->next_row > 0 ? p->next_row : 1;
-	size[0] = ATLAS_SLOTS * SLOT, size[1] = f->rows * SLOT, size[2] = layers * SLOT;
+	f->rows = layers > 1 ? ATLAS_SLOTS : (int)((slots + ATLAS_SLOTS - 1) / ATLAS_SLOTS);
+	if (f->rows < 1)
+		f->rows = 1;
+	size[0] = ATLAS_SLOTS * SLOT, size[1] = f->rows * SLOT, size[2] = (int)layers * SLOT;
 	const AeronTextureDesc desc = { .width = size[0], .height = size[1], .depth = size[2], .mip_count = 1, .format = format,
 									.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST, .debug_name = name };
 	if (!Aeron_TextureDescSupported(&desc)) {
@@ -471,10 +420,10 @@ static AeronTexture* plain_texture(int w, int h, int d, AeronTextureFormat forma
 	return Aeron_CreateTexture(&desc);
 }
 
-/* Frame f's region of the index: its first texel along u and along w. */
+/* Frame f's region of the resident index: its first texel along u and along w. */
 static void region_of(const AeronVolumeEffectAsset* a, int f, int* u, int* w) {
-	*u = (f % a->regions_per_row) * a->index_w;
-	*w = (f / a->regions_per_row) * a->level_nb[0];
+	*u = (f % a->regions_per_row) * a->res_w;
+	*w = (f / a->regions_per_row) * a->res_h;
 }
 
 static void glow_tile_of(const AeronVolumeEffectAsset* a, int f, int* tu, int* tw) {
@@ -482,46 +431,95 @@ static void glow_tile_of(const AeronVolumeEffectAsset* a, int f, int* tu, int* t
 	*tw = f / a->glow_per_row;
 }
 
-/* A level chunk's head, checked against the chunk's size and the asset; NULL if they don't match. */
-static const PackLevelHead* level_head(const AeronVolumeEffectAsset* a, const PackChunk* c, const uint8_t* chunk, int L) {
+const PackLevelHead* VfxLevelHead(const AeronVolumeEffectAsset* a, const PackChunk* c, const uint8_t* chunk, int L) {
 	if (c->size < sizeof(PackLevelHead))
 		return NULL;
 	const PackLevelHead* h  = (const PackLevelHead*)chunk;
 	const uint32_t       bb = L == 0 ? 8 : 16;
-	const int            ok = (int)h->nb == a->level_nb[L] && h->index_rows >= h->nb && h->rows == c->rows && h->flame_rows == c->flame_rows &&
-					h->rows <= ATLAS_SLOTS && h->flame_rows <= h->rows && h->bricks <= h->rows * ATLAS_SLOTS &&
-					h->density_at % PACK_ALIGN == 0 && h->flames_at % PACK_ALIGN == 0 && h->index_at % PACK_ALIGN == 0 &&
-					h->flame_index_at % PACK_ALIGN == 0 && (size_t)h->density_at + pack_slots_bytes(h->rows, bb) <= c->size &&
+	const int            ok = (int)h->nb == a->level_nb[L] && h->nb <= PACK_INDEX_ROW && h->index_rows >= h->nb && h->rows == c->rows &&
+					h->flame_rows == c->flame_rows && h->rows <= ATLAS_SLOTS && h->flame_rows <= h->rows &&
+					h->bricks <= h->rows * ATLAS_SLOTS && h->flame_bricks <= h->flame_rows * ATLAS_SLOTS && h->density_at % PACK_ALIGN == 0 &&
+					h->flames_at % PACK_ALIGN == 0 && h->index_at % PACK_ALIGN == 0 && h->flame_index_at % PACK_ALIGN == 0 &&
+					(size_t)h->density_at + pack_slots_bytes(h->rows, bb) <= c->size &&
 					(size_t)h->flames_at + pack_slots_bytes(h->flame_rows, 8) <= c->size &&
 					(size_t)h->index_at + pack_index_bytes(h->nb, h->index_rows) <= c->size &&
 					(size_t)h->flame_index_at + pack_index_bytes(h->nb, h->index_rows) <= c->size;
 	return ok ? h : NULL;
 }
 
-/* Places every frame's bricks and glow, and fills the index and the tables. */
+/* Where frame f's level L is on the GPU: a resident level in the asset's textures, a streamed one in the pool (0 if
+ * it isn't there). */
+static int frame_place(const AeronVolumeEffectAsset* a, int f, int L, VfxPlace* p) {
+	if (L < STREAMED_LEVELS)
+		return VfxStream_Place(a, f, L, p);
+	memset(p, 0, sizeof *p);
+	p->density = p->coarse = a->coarse;
+	p->flames               = a->flames;
+	p->index                = a->index;
+	p->flame_index          = a->flame_index;
+	for (int t = 0; t < 3; ++t) {
+		p->density_size[t] = p->coarse_size[t] = a->coarse_size[t];
+		p->flames_size[t]                      = a->flames_size[t];
+		p->index_size[t]                       = a->index_size[t];
+	}
+	region_of(a, f, &p->u, &p->w);
+	p->u += a->res_offset[L];
+	return 1;
+}
+
+/* The finest level from `want` on that frame f has on the GPU (level 0 needs level 1 too, for its temperature). */
+static int usable_level(const AeronVolumeEffectAsset* a, int f, int want) {
+	for (int L = want; L < a->levels; ++L)
+		if (L >= STREAMED_LEVELS || (VfxStream_Resident(a, f, L) && (L != 0 || VfxStream_Resident(a, f, 1))))
+			return L;
+	return a->levels - 1;
+}
+
+/* The pack's chunks, checked against the file; the resident levels' bricks and indexes, the glow, the tables. The
+ * streamed levels stay in the pack, unpacked when an explosion needs them (volume_stream.c). */
 static int load_frames(AeronVolumeEffectAsset* a, const PackView* p, const char* path) {
-	/* where the levels go, from the rows of slots the chunk table gives */
-	AtlasPlan plan[3] = { { 0 } }; /* density, coarser levels, flames */
+	a->level_chunk = calloc((size_t)a->frames * a->levels, sizeof *a->level_chunk);
+	if (!a->level_chunk)
+		return 0;
 	for (int f = 0; f < a->frames; ++f)
 		for (int L = 0; L < a->levels; ++L) {
 			const PackChunk* c = pack_find(p, f, L);
-			if (!c) {
-				Aeron_LogError(VFX_LOG, "%s: frame %d level %d is missing", path, f, L);
+			if (!c || c->offset > p->size || c->packed > p->size - c->offset || c->size < sizeof(PackLevelHead)) {
+				Aeron_LogError(VFX_LOG, "%s: frame %d level %d is missing or broken", path, f, L);
 				return 0;
 			}
-			atlas_plan(&plan[L == 0 ? 0 : 1], c->rows);
-			atlas_plan(&plan[2], c->flame_rows);
+			a->level_chunk[(size_t)f * a->levels + L] = c;
+			if (L < STREAMED_LEVELS && c->size > a->largest_streamed)
+				a->largest_streamed = c->size;
 		}
-	AtlasFill fine, coarse, flames;
-	int       ok = atlas_create(&fine, &plan[0], AERON_TEXTURE_FORMAT_BC4_R_UNORM, 8, "explosion density", &a->fine, a->fine_size) &&
-			 atlas_create(&coarse, &plan[1], AERON_TEXTURE_FORMAT_BC5_RG_UNORM, 16, "explosion density and temperature", &a->coarse,
-						  a->coarse_size) &&
-			 atlas_create(&flames, &plan[2], AERON_TEXTURE_FORMAT_BC4_R_UNORM, 8, "explosion flames", &a->flames, a->flames_size);
-	/* the index regions and glow tiles */
-	a->regions_per_row = MAX_TEXTURE_SIZE / a->index_w;
+	uint8_t* chunk = NULL;
+	size_t   cap   = 0;
+	/* the resident levels' bricks, counted first to size their atlases */
+	uint32_t bricks = 0, flame_bricks = 0;
+	for (int f = 0; f < a->frames; ++f)
+		for (int L = STREAMED_LEVELS; L < a->levels; ++L) {
+			const PackChunk*     c = a->level_chunk[(size_t)f * a->levels + L];
+			const PackLevelHead* h = pack_unpack(p, c, &chunk, &cap) ? VfxLevelHead(a, c, chunk, L) : NULL;
+			if (!h) {
+				Aeron_LogError(VFX_LOG, "%s: frame %d level %d is broken", path, f, L);
+				free(chunk);
+				return 0;
+			}
+			bricks += h->bricks, flame_bricks += h->flame_bricks;
+		}
+	AtlasFill coarse, flames;
+	int       ok = atlas_create(&coarse, bricks, AERON_TEXTURE_FORMAT_BC5_RG_UNORM, 16, "explosion density and temperature", &a->coarse,
+								a->coarse_size) &&
+			 atlas_create(&flames, flame_bricks, AERON_TEXTURE_FORMAT_BC4_R_UNORM, 8, "explosion flames", &a->flames, a->flames_size);
+	/* the resident index: per frame a region with the resident levels side by side */
+	a->res_w = 0;
+	for (int L = STREAMED_LEVELS; L < a->levels; ++L)
+		a->res_offset[L] = a->res_w, a->res_w += a->level_nb[L];
+	a->res_h           = a->level_nb[STREAMED_LEVELS];
+	a->regions_per_row = MAX_TEXTURE_SIZE / a->res_w;
 	a->regions_per_row = a->regions_per_row > a->frames ? a->frames : a->regions_per_row;
 	const int region_rows = (a->frames + a->regions_per_row - 1) / a->regions_per_row;
-	a->index_size[0] = a->regions_per_row * a->index_w, a->index_size[1] = a->level_nb[0], a->index_size[2] = region_rows * a->level_nb[0];
+	a->index_size[0] = a->regions_per_row * a->res_w, a->index_size[1] = a->res_h, a->index_size[2] = region_rows * a->res_h;
 	a->glow_per_row  = MAX_TEXTURE_SIZE / a->glow_size;
 	a->glow_per_row  = a->glow_per_row > a->frames ? a->frames : a->glow_per_row;
 	const int glow_rows = (a->frames + a->glow_per_row - 1) / a->glow_per_row;
@@ -540,17 +538,16 @@ static int load_frames(AeronVolumeEffectAsset* a, const PackView* p, const char*
 		a->lut    = plain_texture(LUT_TAU, a->lut_h, 0, AERON_TEXTURE_FORMAT_RGBA16_FLOAT, "explosion lighting table");
 		ok        = a->index && a->flame_index && a->glow && a->tables && a->lut;
 	}
-	const size_t region_bytes = (size_t)a->index_w * a->level_nb[0] * a->level_nb[0] * 4;
+	const size_t region_bytes = (size_t)a->res_w * a->res_h * a->res_h * 4;
 	const size_t glow_bytes   = (size_t)a->glow_size * a->glow_size * a->glow_size; /* BC7: one byte per texel */
+	const int    max_bricks   = ATLAS_SLOTS * ATLAS_SLOTS;
 	uint8_t*     index        = ok ? malloc(region_bytes) : NULL;
 	uint8_t*     flame_index  = ok ? malloc(region_bytes) : NULL;
 	uint8_t*     glow         = ok ? malloc(glow_bytes) : NULL;
 	uint16_t*    tables       = ok ? malloc((size_t)TABLE_W * a->tables_h * 8) : NULL;
 	uint16_t*    lut          = ok ? malloc((size_t)LUT_TAU * a->lut_h * 8) : NULL;
-	uint8_t*     chunk        = NULL;
-	size_t       cap          = 0;
-	ok                        = ok && index && flame_index && glow && tables && lut;
-	uint32_t     bricks[3]    = { 0, 0, 0 };
+	size_t*      brick_at     = ok ? malloc(sizeof(size_t) * max_bricks * 2) : NULL; /* per brick, its entries in the region */
+	ok                        = ok && index && flame_index && glow && tables && lut && brick_at;
 	for (int f = 0; ok && f < a->frames; ++f) {
 		/* the frame's tables: FrameInfo, the tables and the lighting table */
 		FrameInfo        info;
@@ -601,64 +598,67 @@ static int load_frames(AeronVolumeEffectAsset* a, const PackView* p, const char*
 																  .depth    = a->glow_size,
 																  .raw_data = glow,
 																  .raw_size = (uint32_t)glow_bytes });
-		/* the levels: their rows of slots into the atlases, their indexes into the frame's region with the rows'
-		 * places added */
+		/* The resident levels: each brick in the next free slot, in the pack's order (Morton), and its index entry
+		 * with that slot. */
 		memset(index, 0, region_bytes);
 		memset(flame_index, 0, region_bytes);
-		const int nb0 = a->level_nb[0], iw = a->index_w;
-		for (int L = 0; ok && L < a->levels; ++L) {
-			const PackChunk*     c = pack_find(p, f, L);
-			const PackLevelHead* h = pack_unpack(p, c, &chunk, &cap) ? level_head(a, c, chunk, L) : NULL;
+		for (int L = STREAMED_LEVELS; ok && L < a->levels; ++L) {
+			const PackChunk*     c = a->level_chunk[(size_t)f * a->levels + L];
+			const PackLevelHead* h = pack_unpack(p, c, &chunk, &cap) ? VfxLevelHead(a, c, chunk, L) : NULL;
 			if (!h) {
 				Aeron_LogError(VFX_LOG, "%s: frame %d level %d is broken", path, f, L);
 				ok = 0;
 				break;
 			}
-			int row0, layer, frow0, flayer;
-			ok = atlas_place(L == 0 ? &fine : &coarse, chunk + h->density_at, (int)h->rows, &row0, &layer) &&
-				 atlas_place(&flames, chunk + h->flames_at, (int)h->flame_rows, &frow0, &flayer);
-			if (!ok) {
-				Aeron_LogError(VFX_LOG, "%s: frame %d level %d: its bricks couldn't be placed", path, f, L);
-				break;
-			}
-			bricks[L == 0 ? 0 : 1] += h->bricks, bricks[2] += h->flame_bricks;
 			const uint8_t* src  = chunk + h->index_at;
 			const uint8_t* fsrc = chunk + h->flame_index_at;
 			const uint32_t nb   = h->nb;
+			for (int k = 0; k < max_bricks * 2; ++k)
+				brick_at[k] = (size_t)-1;
 			for (uint32_t x = 0; x < nb; ++x)
 				for (uint32_t y = 0; y < nb; ++y)
 					for (uint32_t z = 0; z < nb; ++z) {
 						const size_t s  = (((size_t)x * h->index_rows + y) * PACK_INDEX_ROW + z) * 4;
-						const size_t at = ((((size_t)x * nb0 + y) * iw) + a->level_offset[L] + z) * 4;
+						const size_t at = ((((size_t)x * a->res_h + y) * a->res_w) + a->res_offset[L] + z) * 4;
 						memcpy(index + at, src + s, 4);
 						memcpy(flame_index + at, fsrc + s, 4);
 						if (src[s + 3] == 0) {
-							/* occupied: its slot's row and layer */
-							index[at + 1] = (uint8_t)(src[s + 1] + row0), index[at + 2] = (uint8_t)layer;
+							const int i = src[s + 1] * ATLAS_SLOTS + src[s];
+							brick_at[i] = at;
 							if (fsrc[s] != 255)
-								flame_index[at + 1] = (uint8_t)(fsrc[s + 1] + frow0), flame_index[at + 2] = (uint8_t)flayer;
+								brick_at[max_bricks + fsrc[s + 1] * ATLAS_SLOTS + fsrc[s]] = at;
 						}
 					}
+			for (uint32_t i = 0; ok && i < h->bricks; ++i)
+				ok = brick_at[i] != (size_t)-1 && atlas_place(&coarse, chunk + h->density_at, (int)h->rows, (int)(i % ATLAS_SLOTS),
+															  (int)(i / ATLAS_SLOTS), index + brick_at[i]);
+			for (uint32_t i = 0; ok && i < h->flame_bricks; ++i) {
+				const size_t at = brick_at[max_bricks + i];
+				ok = at != (size_t)-1 && atlas_place(&flames, chunk + h->flames_at, (int)h->flame_rows, (int)(i % ATLAS_SLOTS),
+													 (int)(i / ATLAS_SLOTS), flame_index + at);
+			}
+			if (!ok)
+				Aeron_LogError(VFX_LOG, "%s: frame %d level %d: its bricks don't match its index", path, f, L);
 		}
 		int ru, rw;
 		region_of(a, f, &ru, &rw);
 		ok = ok &&
-			 Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture = a->index, .x = ru, .width = iw, .height = nb0, .z = rw,
-																  .depth = nb0, .raw_data = index, .raw_size = (uint32_t)region_bytes }) &&
-			 Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture = a->flame_index, .x = ru, .width = iw, .height = nb0, .z = rw,
-																  .depth = nb0, .raw_data = flame_index, .raw_size = (uint32_t)region_bytes });
+			 Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture = a->index, .x = ru, .width = a->res_w, .height = a->res_h, .z = rw,
+																  .depth = a->res_h, .raw_data = index, .raw_size = (uint32_t)region_bytes }) &&
+			 Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture = a->flame_index, .x = ru, .width = a->res_w, .height = a->res_h,
+																  .z = rw, .depth = a->res_h, .raw_data = flame_index, .raw_size = (uint32_t)region_bytes });
 	}
-	ok = ok && atlas_flush(&fine) && atlas_flush(&coarse) && atlas_flush(&flames);
+	ok = ok && atlas_flush(&coarse) && atlas_flush(&flames);
 	ok = ok &&
 		 Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture = a->tables, .width = TABLE_W, .height = a->tables_h, .raw_data = tables,
 															  .raw_size = (uint32_t)((size_t)TABLE_W * a->tables_h * 8) }) &&
 		 Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture = a->lut, .width = LUT_TAU, .height = a->lut_h, .raw_data = lut,
 															  .raw_size = (uint32_t)((size_t)LUT_TAU * a->lut_h * 8) });
 	if (ok)
-		Aeron_LogInfo(VFX_LOG, "%s: %d frames, %u + %u + %u bricks (density, coarser levels, flames)", path, a->frames, bricks[0], bricks[1],
-					  bricks[2]);
-	free(fine.layer), free(coarse.layer), free(flames.layer);
-	free(index), free(flame_index), free(glow), free(tables), free(lut), free(chunk);
+		Aeron_LogInfo(VFX_LOG, "%s: %d frames; resident: %u + %u bricks (levels %d to %d, their flames)", path, a->frames, bricks, flame_bricks,
+					  STREAMED_LEVELS, a->levels - 1);
+	free(coarse.layer), free(flames.layer);
+	free(index), free(flame_index), free(glow), free(tables), free(lut), free(brick_at), free(chunk);
 	return ok;
 }
 
@@ -707,35 +707,41 @@ AeronVolumeEffectAsset* AeronVolumeEffect_Load(AeronVfs* vfs, AeronVfsRoot root,
 		if (dax && strcmp(AeronConfigNode_String(dax, "asset"), "asset") != 0)
 			a->density_top = 0.0f; /* over each frame's densest voxel */
 		a->has_treatment = read_treatment(a, node_at(r, "colour_treatment"), yaml_path);
-		a->index_w       = 0;
 		for (int L = 0; L < a->levels; ++L) {
-			a->level_n[L]      = a->grid >> L;
-			a->level_nb[L]     = (a->level_n[L] + BRICK - 1) / BRICK;
-			a->level_offset[L] = a->index_w;
-			a->index_w += a->level_nb[L];
+			a->level_n[L]  = a->grid >> L;
+			a->level_nb[L] = (a->level_n[L] + BRICK - 1) / BRICK;
 		}
-		ok = a->level_nb[0] <= 255 && a->index_w <= MAX_TEXTURE_SIZE && (int)AeronConfigNode_Int(node_at(r, "frames"), a->frames) == a->frames;
+		ok = a->levels > STREAMED_LEVELS && a->level_nb[0] <= PACK_INDEX_ROW && a->level_nb[0] + a->level_nb[1] <= MAX_TEXTURE_SIZE &&
+			 (int)AeronConfigNode_Int(node_at(r, "frames"), a->frames) == a->frames;
 		if (!ok)
-			Aeron_LogError(VFX_LOG, "%s and %s don't match", yaml_path, volume_path);
+			Aeron_LogError(VFX_LOG, "%s and %s don't match, or the pack has fewer than %d levels", yaml_path, volume_path,
+						   STREAMED_LEVELS + 1);
 		a->frame = ok ? calloc((size_t)a->frames, sizeof *a->frame) : NULL;
 		ok       = ok && a->frame && load_frames(a, &p, volume_path);
 	}
-	free(data);
 	AeronConfigFile_Destroy(cfg);
 	if (!ok) {
+		free(data);
 		AeronVolumeEffect_Release(a);
 		return NULL;
 	}
+	/* the pack stays in memory: the streamed levels are unpacked from it */
+	a->pack      = data;
+	a->pack_size = size;
+	VfxStream_Register(a);
 	return a;
 }
 
 void AeronVolumeEffect_Release(AeronVolumeEffectAsset* a) {
 	if (!a)
 		return;
-	AeronTexture* t[] = { a->fine, a->coarse, a->flames, a->index, a->flame_index, a->glow, a->tables, a->lut };
+	VfxStream_Forget(a);
+	AeronTexture* t[] = { a->coarse, a->flames, a->index, a->flame_index, a->glow, a->tables, a->lut };
 	for (size_t i = 0; i < sizeof t / sizeof t[0]; ++i)
 		if (t[i])
 			Aeron_DestroyTexture(t[i]);
+	free(a->level_chunk);
+	free(a->pack);
 	free(a->frame);
 	free(a);
 }
@@ -1238,6 +1244,99 @@ static int box_visible(const float view_proj[16], float near_z, const float cent
 	return hi[0] >= -1.0f && lo[0] <= 1.0f && hi[1] >= -1.0f && lo[1] <= 1.0f;
 }
 
+/* An explosion's frame in the scene: its orientation and box, how far it is, its light grid's axes and size, and the
+ * levels the light grid and the march read (the march's from the centre camera, as each view picks its own in
+ * AeronSceneVolumeFx_Prepare). */
+typedef struct VfxSetup {
+	float rot[9], centre[3], axes[3][3], box_half_local[3], dist;
+	float to_light[3], gaxes[3][3], half[3], box_centre[3], cell_m;
+	int   res, light_level, march_level;
+} VfxSetup;
+
+/* 0 when no view sees frame f of explosion d. */
+static int effect_setup(const AeronScene3D* s, const AeronSceneVolumeFx* fx, const AeronSceneVolumeEffectDesc* d, int f,
+						const float (*view_proj)[16], int views, VfxSetup* o) {
+	const AeronVolumeEffectAsset* a   = d->asset;
+	const VfxFrame*               fr  = &a->frame[f];
+	const AeronSceneCamera*       cam = &s->camera;
+	float                         q[4] = { d->rotation[0], d->rotation[1], d->rotation[2], d->rotation[3] };
+	const float                   qn   = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+	if (!(qn > 0.0f))
+		q[0] = 1.0f, q[1] = q[2] = q[3] = 0.0f;
+	else
+		q[0] /= qn, q[1] /= qn, q[2] /= qn, q[3] /= qn;
+	quat_to_mat3(q, o->rot); /* volume -> scene */
+	const float n = (float)a->grid, size_m = n * a->voxel;
+	/* the box: texture coordinates to volume metres (texture axis t is volume axis 2 - t) */
+	float box_c_local[3];
+	for (int t = 0; t < 3; ++t) {
+		box_c_local[2 - t]       = a->origin[2 - t] + (0.5f * (fr->box_min[t] + fr->box_max[t]) * n - 0.5f) * a->voxel;
+		o->box_half_local[2 - t] = 0.5f * (fr->box_max[t] - fr->box_min[t]) * size_m;
+	}
+	mat3_mul(o->rot, box_c_local, o->centre);
+	for (int a3 = 0; a3 < 3; ++a3)
+		o->centre[a3] = o->centre[a3] * d->scale + d->position[a3];
+	for (int ax = 0; ax < 3; ++ax) {
+		const float e[3] = { ax == 0 ? o->box_half_local[0] : 0.0f, ax == 1 ? o->box_half_local[1] : 0.0f, ax == 2 ? o->box_half_local[2] : 0.0f };
+		mat3_mul(o->rot, e, o->axes[ax]);
+		for (int a3 = 0; a3 < 3; ++a3)
+			o->axes[ax][a3] *= d->scale;
+	}
+	int seen = 0;
+	for (int v = 0; v < views && v < AERON_MAX_VIEWS && !seen; ++v)
+		seen = box_visible(view_proj[v], cam->near_z, o->centre, (const float(*)[3])o->axes);
+	if (!seen)
+		return 0;
+	const float dv[3] = { o->centre[0] - cam->pos[0], o->centre[1] - cam->pos[1], o->centre[2] - cam->pos[2] };
+	o->dist           = fmaxf(sqrtf(dot3(dv, dv)), 1e-3f);
+	/* the light grid: 64^3 above 12% of the march's width, 32^3 below. 128^3 for close explosions cost 0.16 ms more
+	 * for barely visible differences (docs/explosion_volume.md, "The light grid's size"). */
+	const float tan_h  = tanf(cam->h_half_rad);
+	float       extent = 0.0f;
+	for (int t = 0; t < 3; ++t)
+		extent = fmaxf(extent, (fr->box_max[t] - fr->box_min[t]) * size_m);
+	const float fraction = 0.5f * extent * d->scale / (o->dist * tan_h);
+	o->res               = fraction > 0.12f ? LIGHT_ATLAS_SIZE : 32;
+	mat3_tmul(o->rot, fx->to_sun, o->to_light);
+	normalize3(o->to_light);
+	/* the light grid's axes in texture coordinates: z along the light's travel */
+	float* az = o->gaxes[2];
+	float* ax = o->gaxes[0];
+	float* ay = o->gaxes[1];
+	az[0] = -o->to_light[2], az[1] = -o->to_light[1], az[2] = -o->to_light[0];
+	const float ref[3] = { fabsf(az[0]) < 0.9f ? 1.0f : 0.0f, fabsf(az[0]) < 0.9f ? 0.0f : 1.0f, 0.0f };
+	cross3(ref, az, ax);
+	normalize3(ax);
+	cross3(az, ax, ay);
+	for (int t = 0; t < 3; ++t)
+		o->box_centre[t] = 0.5f * (fr->box_min[t] + fr->box_max[t]);
+	for (int g = 0; g < 3; ++g) {
+		o->half[g] = 0.0f;
+		for (int t = 0; t < 3; ++t)
+			o->half[g] += fabsf(o->gaxes[g][t]) * 0.5f * (fr->box_max[t] - fr->box_min[t]);
+		o->half[g] = fmaxf(o->half[g], 1e-4f);
+	}
+	o->cell_m      = fmaxf(fmaxf(o->half[0], o->half[1]), o->half[2]) * 2.0f * size_m / (float)o->res;
+	o->light_level = (int)fminf(fmaxf(roundf(log2f(o->cell_m / a->voxel)), 0.0f), (float)(a->levels - 1));
+	/* the march's level: one step per march pixel's width at the explosion's centre, at least one voxel */
+	int block = (int)lroundf(1.0f / fx->resolution);
+	block     = block < 1 ? 1 : block > 4 ? 4 : block;
+	const float march_px = 2.0f * tan_h * (float)block / (float)(cam->viewport.width > 0 ? cam->viewport.width : 1);
+	const float pixel_m  = o->dist * march_px / d->scale;
+	const float lod      = fminf(fmaxf(0.0f, log2f(pixel_m / a->voxel)), (float)(a->levels - 1));
+	o->march_level       = (int)fminf(fmaxf(roundf(lod), 0.0f), (float)(a->levels - 1));
+	return 1;
+}
+
+/* Asks for the streamed levels a frame is read at with the march at level `march` and the light grid at `light`:
+ * those levels, and level 1 for the temperature at level 0. */
+static void want_levels(const AeronVolumeEffectAsset* a, int f, int march, int light, float seconds_until_due) {
+	const int want[4] = { march, march == 0 ? 1 : -1, light, light == 0 ? 1 : -1 };
+	for (int k = 0; k < 4; ++k)
+		if (want[k] >= 0 && want[k] < STREAMED_LEVELS)
+			VfxStream_Want(a, f, want[k], seconds_until_due);
+}
+
 int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	AeronSceneVolumeFx* fx = s->volume_fx;
 	if (fx) {
@@ -1251,89 +1350,66 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		return 1;
 	/* The centre camera picks the grids' sizes, as it picks the levels of detail for all views. An explosion gets
 	 * a grid when some view can see it. */
-	const AeronSceneCamera* cam   = &s->camera;
-	const float             tan_h = tanf(cam->h_half_rad);
-	const int               views = s->view_count > 0 ? s->view_count : 1;
-	float                   view_proj[AERON_MAX_VIEWS][16];
+	const int views = s->view_count > 0 ? s->view_count : 1;
+	float     view_proj[AERON_MAX_VIEWS][16];
 	for (int v = 0; v < views && v < AERON_MAX_VIEWS; ++v)
 		AeronSceneInternal_ViewProjection(s, v, view_proj[v]);
+	/* The frames the explosions show and the ones after: their streamed levels are asked for, then copied when
+	 * they're due (volume_stream.c). */
+	for (int i = 0; i < fx->count; ++i) {
+		const AeronSceneVolumeEffectDesc* d = &fx->list[i];
+		const AeronVolumeEffectAsset*     a = d->asset;
+		const int                         f = (int)floorf(d->time);
+		VfxSetup                          su;
+		if (f < 0 || f >= a->frames || a->frame[f].empty || !effect_setup(s, fx, d, f, (const float(*)[16])view_proj, views, &su))
+			continue;
+		want_levels(a, f, su.march_level, su.light_level, 0.0f);
+		if (f + 1 < a->frames && !a->frame[f + 1].empty)
+			want_levels(a, f + 1, su.march_level, su.light_level, ((float)(f + 1) - d->time) * a->frame_seconds);
+	}
+	if (!VfxStream_Update(cmd))
+		return 0;
 	int light_z = 0, shadow_z = 0, grid_count = 0;
 	for (int i = 0; i < fx->count; ++i) {
 		const AeronSceneVolumeEffectDesc* d = &fx->list[i];
 		const AeronVolumeEffectAsset*     a = d->asset;
-		int                               f = (int)floorf(d->time);
-		if (f < 0 || f >= a->frames || a->frame[f].empty)
+		const int                         f = (int)floorf(d->time);
+		VfxSetup                          su;
+		if (f < 0 || f >= a->frames || a->frame[f].empty || !effect_setup(s, fx, d, f, (const float(*)[16])view_proj, views, &su))
 			continue;
-		const VfxFrame* fr = &a->frame[f];
-		float           rot[9];
-		float           q[4] = { d->rotation[0], d->rotation[1], d->rotation[2], d->rotation[3] };
-		const float     qn   = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
-		if (!(qn > 0.0f))
-			q[0] = 1.0f, q[1] = q[2] = q[3] = 0.0f;
-		else
-			q[0] /= qn, q[1] /= qn, q[2] /= qn, q[3] /= qn;
-		quat_to_mat3(q, rot); /* volume -> scene */
-		const float n = (float)a->grid, size_m = n * a->voxel;
-		/* the box: texture coordinates to volume metres (texture axis t is volume axis 2 - t) */
-		float box_c_local[3], box_half_local[3];
-		for (int t = 0; t < 3; ++t) {
-			box_c_local[2 - t]    = a->origin[2 - t] + (0.5f * (fr->box_min[t] + fr->box_max[t]) * n - 0.5f) * a->voxel;
-			box_half_local[2 - t] = 0.5f * (fr->box_max[t] - fr->box_min[t]) * size_m;
+		/* When the frame isn't on the GPU at the levels it's read at yet, the explosion keeps the frame before if that
+		 * one still is (it's late), else it shows this one at a coarser level meanwhile. */
+		int shown = f;
+		if ((usable_level(a, f, su.march_level) != su.march_level || usable_level(a, f, su.light_level) != su.light_level) && f > 0 &&
+			!a->frame[f - 1].empty && usable_level(a, f - 1, su.march_level) == su.march_level &&
+			usable_level(a, f - 1, su.light_level) == su.light_level) {
+			const int march = su.march_level, light = su.light_level;
+			if (!effect_setup(s, fx, d, f - 1, (const float(*)[16])view_proj, views, &su))
+				continue;
+			shown = f - 1;
+			VfxStream_CountLate();
+			want_levels(a, shown, march, light, 0.0f);
 		}
-		float centre[3], axes[3][3];
-		mat3_mul(rot, box_c_local, centre);
-		for (int a3 = 0; a3 < 3; ++a3)
-			centre[a3] = centre[a3] * d->scale + d->position[a3];
-		for (int ax = 0; ax < 3; ++ax) {
-			const float e[3] = { ax == 0 ? box_half_local[0] : 0.0f, ax == 1 ? box_half_local[1] : 0.0f, ax == 2 ? box_half_local[2] : 0.0f };
-			mat3_mul(rot, e, axes[ax]);
-			for (int a3 = 0; a3 < 3; ++a3)
-				axes[ax][a3] *= d->scale;
-		}
-		int seen = 0;
-		for (int v = 0; v < views && v < AERON_MAX_VIEWS && !seen; ++v)
-			seen = box_visible(view_proj[v], cam->near_z, centre, (const float(*)[3])axes);
-		if (!seen)
-			continue;
-		const float dv[3] = { centre[0] - cam->pos[0], centre[1] - cam->pos[1], centre[2] - cam->pos[2] };
-		const float dist  = fmaxf(sqrtf(dot3(dv, dv)), 1e-3f);
-		/* the light grid: 64^3 above 12% of the march's width, 32^3 below. 128^3 for close explosions cost
-		 * 0.16 ms more for barely visible differences (docs/explosion_volume.md, "The light grid's size"). */
-		float extent = 0.0f;
-		for (int t = 0; t < 3; ++t)
-			extent = fmaxf(extent, (fr->box_max[t] - fr->box_min[t]) * size_m);
-		const float fraction = 0.5f * extent * d->scale / (dist * tan_h);
-		const int   res      = fraction > 0.12f ? LIGHT_ATLAS_SIZE : 32;
-		if (!fx_light_atlas(fx, light_z + res)) {
+		const VfxFrame* fr = &a->frame[shown];
+		if (!fx_light_atlas(fx, light_z + su.res)) {
 			Aeron_LogWarn(VFX_LOG, "the light grids' atlas is full; an explosion is skipped");
 			continue;
 		}
-		VfxGrid* gr = &fx->grids[i];
-		float*   to_light = gr->to_light;
-		mat3_tmul(rot, fx->to_sun, to_light);
-		normalize3(to_light);
-		/* the light grid's axes in texture coordinates: z along the light's travel */
-		float az[3] = { -to_light[2], -to_light[1], -to_light[0] }, ax_[3], ay[3];
-		const float ref[3] = { fabsf(az[0]) < 0.9f ? 1.0f : 0.0f, fabsf(az[0]) < 0.9f ? 0.0f : 1.0f, 0.0f };
-		cross3(ref, az, ax_);
-		normalize3(ax_);
-		cross3(az, ax_, ay);
-		const float* gaxes[3] = { ax_, ay, az };
-		float        half[3], box_centre[3];
-		for (int t = 0; t < 3; ++t)
-			box_centre[t] = 0.5f * (fr->box_min[t] + fr->box_max[t]);
-		for (int g = 0; g < 3; ++g) {
-			half[g] = 0.0f;
-			for (int t = 0; t < 3; ++t)
-				half[g] += fabsf(gaxes[g][t]) * 0.5f * (fr->box_max[t] - fr->box_min[t]);
-			half[g] = fmaxf(half[g], 1e-4f);
-		}
-		const float cell_m = fmaxf(fmaxf(half[0], half[1]), half[2]) * 2.0f * size_m / (float)res;
-		const int   LL     = (int)fminf(fmaxf(roundf(log2f(cell_m / a->voxel)), 0.0f), (float)(a->levels - 1));
-		int         ru, rw, tu, tw;
-		region_of(a, f, &ru, &rw);
-		glow_tile_of(a, f, &tu, &tw);
-		const int* ls = LL == 0 ? a->fine_size : a->coarse_size;
+		const int   res    = su.res;
+		const float size_m = (float)a->grid * a->voxel;
+		VfxGrid*    gr     = &fx->grids[i];
+		memcpy(gr->to_light, su.to_light, sizeof gr->to_light);
+		const float* ax_ = su.gaxes[0];
+		const float* ay  = su.gaxes[1];
+		const float* az  = su.gaxes[2];
+		const float* half = su.half, *box_centre = su.box_centre;
+		const float  cell_m = su.cell_m;
+		const int    LL     = usable_level(a, shown, su.light_level);
+		VfxPlace     pl;
+		if (!frame_place(a, shown, LL, &pl))
+			continue;
+		int tu, tw;
+		glow_tile_of(a, shown, &tu, &tw);
 		VolumeLightJob* job = &gr->job;
 		memset(job, 0, sizeof *job);
 		for (int t = 0; t < 3; ++t) {
@@ -1341,36 +1417,36 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			job->centre[t]      = box_centre[t];
 			job->half_size[t]   = half[t];
 			job->axis_x[t] = ax_[t], job->axis_y[t] = ay[t], job->axis_z[t] = az[t];
-			job->atlas_scale[t] = 1.0f / (float)ls[t];
+			job->atlas_scale[t] = 1.0f / (float)pl.density_size[t];
 		}
 		job->params[0]       = fr->k * fr->density_max * 2.0f * half[2] * size_m / (float)(res - 1);
 		job->params[3]       = fr->glow_scale;
 		job->level[0]        = (float)a->level_n[LL];
 		job->level[1]        = (float)a->level_nb[LL];
-		job->level[2]        = (float)(a->level_offset[LL] + ru);
+		job->level[2]        = (float)pl.u;
 		job->level[3]        = LL == 0 ? 1.0f : 0.0f;
 		job->atlas_offset[2] = (float)light_z;
 		job->atlas_offset[3] = (float)res;
-		job->region[0]       = (float)rw;
+		job->region[0]       = (float)pl.w;
 		job->region[1]       = (float)tu;
 		job->region[2]       = (float)tw;
-		if (LL == 0 && a->levels > 1) {
+		if (LL == 0) {
 			job->temp_level[0] = (float)a->level_n[1];
 			job->temp_level[1] = (float)a->level_nb[1];
-			job->temp_level[2] = (float)(a->level_offset[1] - a->level_offset[0]);
+			job->temp_level[2] = (float)pl.temp_u;
 			job->temp_level[3] = 1.0f;
 		}
 		for (int t = 0; t < 3; ++t)
-			job->temp_atlas[t] = 1.0f / (float)a->coarse_size[t];
+			job->temp_atlas[t] = 1.0f / (float)pl.coarse_size[t];
 		job->tables[0] = 1.0f / (float)a->tables_h;
-		job->tables[1] = (float)(TABLE_ROWS * f);
+		job->tables[1] = (float)(TABLE_ROWS * shown);
 		job->tables[2] = a->density_top > 0.0f ? fr->density_max / a->density_top : 1.0f;
 		/* The point lights and the ambient light, in the asset's units: a light giving the fitted illuminance
 		 * lights the smoke as the fitted sun does without shadows, fr->fitted_light per unit of albedo. The
 		 * environment's mean radiance L gives as much light as an illuminance of 4 pi L from one direction. */
 		const AeronSceneVolumeEffectLighting* lt     = &fx->lighting;
-		const float                           radius = d->scale * sqrtf(dot3(box_half_local, box_half_local));
-		const int                             nl     = effect_lights(s, fx, d, a, rot, centre, radius);
+		const float                           radius = d->scale * sqrtf(dot3(su.box_half_local, su.box_half_local));
+		const int                             nl     = effect_lights(s, fx, d, a, su.rot, su.centre, radius);
 		const int ambient = s->pbr_environment_set && s->pbr_environment.diffuse && s->pbr_environment.sampler;
 		job->point_lights[0] = (float)fx->light_count;
 		job->point_lights[1] = (float)nl;
@@ -1408,14 +1484,17 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		for (int g = 0; g < 3; ++g) {
 			float dot_centre = 0.0f;
 			for (int t = 0; t < 3; ++t) {
-				rows[g][t] = gaxes[g][t] / (2.0f * half[g]) * (float)(res - 1) * scale_atlas[g];
+				rows[g][t] = su.gaxes[g][t] / (2.0f * half[g]) * (float)(res - 1) * scale_atlas[g];
 				dot_centre += box_centre[t] * rows[g][t];
 			}
 			gr->light_origin[g] = scale_atlas[g] * (offset[g] + 0.5f * (float)res) - dot_centre;
 		}
 		light_z += res;
-		gr->ok    = 1;
-		gr->asset = a;
+		gr->ok          = 1;
+		gr->asset       = a;
+		gr->frame       = shown;
+		gr->streamed    = LL < STREAMED_LEVELS;
+		gr->place       = pl;
 		++grid_count;
 	}
 	if (grid_count == 0)
@@ -1429,27 +1508,35 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			gr->light_z[t] /= (float)fx->light_depth;
 		gr->light_origin[2] /= (float)fx->light_depth;
 	}
-	/* The passes' jobs, grouped by asset and grid size, one dispatch per group: each dispatch is sized to its
-	 * grids, as threads past a grid's size still cost their launch (32 explosions with 32^3 grids in dispatches
-	 * sized for 64^3 spent 0.9 ms in the density and light passes). */
+	/* The passes' jobs, grouped by asset, grid size and where their level is (the asset's textures or the pool),
+	 * one dispatch per group: each dispatch is sized to its grids, as threads past a grid's size still cost their
+	 * launch (32 explosions with 32^3 grids in dispatches sized for 64^3 spent 0.9 ms in the density and light
+	 * passes). */
 	VolumeLightJob                jobs[MAX_EFFECTS];
 	const AeronVolumeEffectAsset* group[MAX_EFFECTS];
-	int                           group_res[MAX_EFFECTS], group_first[MAX_EFFECTS + 1], groups = 0, job_count = 0;
+	const VfxPlace*               group_place[MAX_EFFECTS];
+	int                           group_res[MAX_EFFECTS], group_streamed[MAX_EFFECTS], group_first[MAX_EFFECTS + 1], groups = 0,
+		job_count = 0;
 	for (int i = 0; i < fx->count; ++i) {
-		if (!fx->grids[i].ok)
+		const VfxGrid* gi = &fx->grids[i];
+		if (!gi->ok)
 			continue;
-		const int res  = (int)fx->grids[i].job.atlas_offset[3];
+		const int res  = (int)gi->job.atlas_offset[3];
 		int       seen = 0;
 		for (int g = 0; g < groups; ++g)
-			seen |= group[g] == fx->grids[i].asset && group_res[g] == res;
+			seen |= group[g] == gi->asset && group_res[g] == res && group_streamed[g] == gi->streamed;
 		if (seen)
 			continue;
-		group[groups]       = fx->grids[i].asset;
-		group_res[groups]   = res;
-		group_first[groups] = job_count;
-		for (int k = i; k < fx->count; ++k)
-			if (fx->grids[k].ok && fx->grids[k].asset == group[groups] && (int)fx->grids[k].job.atlas_offset[3] == res)
-				jobs[job_count++] = fx->grids[k].job;
+		group[groups]          = gi->asset;
+		group_res[groups]      = res;
+		group_streamed[groups] = gi->streamed;
+		group_place[groups]    = &gi->place;
+		group_first[groups]    = job_count;
+		for (int k = i; k < fx->count; ++k) {
+			const VfxGrid* gk = &fx->grids[k];
+			if (gk->ok && gk->asset == group[groups] && (int)gk->job.atlas_offset[3] == res && gk->streamed == gi->streamed)
+				jobs[job_count++] = gk->job;
+		}
 		++groups;
 	}
 	group_first[groups] = job_count;
@@ -1470,13 +1557,13 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		return 0;
 	Aeron_BindComputePipeline(dp, fx->density_pipe);
 	for (int g = 0; g < groups; ++g) {
-		const AeronVolumeEffectAsset* a     = group[g];
-		const int                     count = group_first[g + 1] - group_first[g];
-		VolumeDensityUniforms du = { .index_scale = { 1.0f / a->index_size[0], 1.0f / a->index_size[1], 1.0f / a->index_size[2], 0.0f },
+		const VfxPlace* pl    = group_place[g];
+		const int       count = group_first[g + 1] - group_first[g];
+		VolumeDensityUniforms du = { .index_scale = { 1.0f / pl->index_size[0], 1.0f / pl->index_size[1], 1.0f / pl->index_size[2], 0.0f },
 									 .jobs        = { (float)group_first[g], (float)count, 0.0f, 0.0f } };
-		Aeron_BindComputeTextureSampler(dp, 0, a->coarse, fx->linear);
-		Aeron_BindComputeTextureSampler(dp, 1, a->fine, fx->linear);
-		Aeron_BindComputeTextureSampler(dp, 2, a->index, fx->point);
+		Aeron_BindComputeTextureSampler(dp, 0, pl->coarse, fx->linear);
+		Aeron_BindComputeTextureSampler(dp, 1, pl->density, fx->linear);
+		Aeron_BindComputeTextureSampler(dp, 2, pl->index, fx->point);
 		Aeron_BindComputeStorageBuffer(dp, 0, fx->jobs);
 		Aeron_BindComputeUniformData(dp, 0, &du, sizeof du);
 		Aeron_DispatchCompute(dp, (uint32_t)group_res[g], (uint32_t)group_res[g], (uint32_t)count);
@@ -1513,14 +1600,15 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	Aeron_BindComputePipeline(cp, fx->light_pipe);
 	for (int g = 0; g < groups; ++g) {
 		const AeronVolumeEffectAsset* a     = group[g];
+		const VfxPlace*               pl    = group_place[g];
 		const int                     count = group_first[g + 1] - group_first[g];
-		VolumeLightUniforms lu = { .index_scale = { 1.0f / a->index_size[0], 1.0f / a->index_size[1], 1.0f / a->index_size[2], 0.0f },
+		VolumeLightUniforms lu = { .index_scale = { 1.0f / pl->index_size[0], 1.0f / pl->index_size[1], 1.0f / pl->index_size[2], 0.0f },
 								   .glow        = { (float)a->glow_size, 1.0f / a->glow_size3[0], 1.0f / a->glow_size3[2], (float)GLOW_TALL },
 								   .jobs        = { (float)group_first[g], (float)count, (float)group_res[g], 0.0f },
 								   .shadow_scale = { 1.0f / SHADOW_ATLAS_SIZE, 1.0f / SHADOW_ATLAS_SIZE, 1.0f / (float)fx->shadow_depth, 0.0f },
 								   .density_scale = { 1.0f / LIGHT_ATLAS_SIZE, 1.0f / LIGHT_ATLAS_SIZE, 1.0f / (float)fx->light_depth, 0.0f } };
-		Aeron_BindComputeTextureSampler(cp, 0, a->coarse, fx->linear);
-		Aeron_BindComputeTextureSampler(cp, 1, a->index, fx->point);
+		Aeron_BindComputeTextureSampler(cp, 0, pl->coarse, fx->linear);
+		Aeron_BindComputeTextureSampler(cp, 1, pl->index, fx->point);
 		Aeron_BindComputeTextureSampler(cp, 2, a->glow, fx->linear);
 		Aeron_BindComputeTextureSampler(cp, 3, a->tables, fx->linear);
 		Aeron_BindComputeTextureSampler(cp, 4, env_cube, env_sampler);
@@ -1567,14 +1655,12 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	const float march_px = 2.0f * tan_h * (float)fx->block / (float)cam->viewport.width;
 
 	for (int i = 0; i < fx->count; ++i) {
-		const AeronSceneVolumeEffectDesc* d = &fx->list[i];
-		const AeronVolumeEffectAsset*     a = d->asset;
-		int                               f = (int)floorf(d->time);
-		if (f < 0 || f >= a->frames || a->frame[f].empty)
-			continue;
-		const VfxGrid* gr = &fx->grids[i];
+		const AeronSceneVolumeEffectDesc* d  = &fx->list[i];
+		const AeronVolumeEffectAsset*     a  = d->asset;
+		const VfxGrid*                    gr = &fx->grids[i];
 		if (!gr->ok || fx->draw_count >= MAX_EFFECTS)
 			continue;
+		const int       f  = gr->frame; /* the frame PrepareFrame chose */
 		const VfxFrame* fr = &a->frame[f];
 		float           rot[9];
 		float           q[4] = { d->rotation[0], d->rotation[1], d->rotation[2], d->rotation[3] };
@@ -1608,12 +1694,14 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		const float dist  = fmaxf(sqrtf(dot3(dv, dv)), 1e-3f);
 		dr->asset         = a;
 		dr->distance      = dist;
-		/* the level: one step per march pixel's width at the explosion's centre, at least one voxel */
+		/* the level: one step per march pixel's width at the explosion's centre, at least one voxel; or the finest
+		 * coarser one on the GPU, while a streamed level isn't there yet */
 		const float pixel_m = dist * march_px / d->scale; /* in simulation metres */
 		const float lod     = fminf(fmaxf(0.0f, log2f(pixel_m / a->voxel)), (float)(a->levels - 1));
-		const int   L       = (int)fminf(fmaxf(roundf(lod), 0.0f), (float)(a->levels - 1));
-		int         ru, rw;
-		region_of(a, f, &ru, &rw);
+		const int   L       = usable_level(a, f, (int)fminf(fmaxf(roundf(lod), 0.0f), (float)(a->levels - 1)));
+		if (!frame_place(a, f, L, &dr->place))
+			continue;
+		const VfxPlace* pl = &dr->place;
 		/* the camera in the volume's axes; the sun's direction and the light grid's place come from the frame */
 		const float* to_light = gr->to_light;
 		float        cam_local[3], r_fwd[3], r_right[3], r_up[3];
@@ -1648,16 +1736,15 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		u->march[3]      = LUT_TAU_MAX;
 		u->level[0]      = (float)a->level_n[L];
 		u->level[1]      = (float)a->level_nb[L];
-		u->level[2]      = (float)(a->level_offset[L] + ru);
+		u->level[2]      = (float)pl->u;
 		u->level[3]      = BRICK * a->voxel * (float)(a->grid / a->level_n[L]);
-		const int* ms    = L == 0 ? a->fine_size : a->coarse_size;
 		for (int t = 0; t < 3; ++t) {
-			u->atlas[t]       = 1.0f / (float)ms[t];
-			u->flame_atlas[t] = 1.0f / (float)a->flames_size[t];
-			u->temp_atlas[t]  = 1.0f / (float)a->coarse_size[t];
-			u->index_scale[t] = 1.0f / (float)a->index_size[t];
+			u->atlas[t]       = 1.0f / (float)pl->density_size[t];
+			u->flame_atlas[t] = 1.0f / (float)pl->flames_size[t];
+			u->temp_atlas[t]  = 1.0f / (float)pl->coarse_size[t];
+			u->index_scale[t] = 1.0f / (float)pl->index_size[t];
 		}
-		u->index_scale[3] = (float)rw;
+		u->index_scale[3] = (float)pl->w;
 		u->thin[0]        = 0.4f;
 		u->thin[2]        = 1.0f;
 		u->thin[3]        = a->density_top > 0.0f ? fr->density_max / a->density_top : 1.0f;
@@ -1665,10 +1752,10 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		u->tables[1]      = (float)(TABLE_ROWS * f);
 		u->tables[2]      = 1.0f / (float)a->lut_h;
 		u->tables[3]      = (float)(LUT_COS * f);
-		if (L == 0 && a->levels > 1) {
+		if (L == 0) {
 			u->temp_level[0] = (float)a->level_n[1];
 			u->temp_level[1] = (float)a->level_nb[1];
-			u->temp_level[2] = (float)(a->level_offset[1] - a->level_offset[0]);
+			u->temp_level[2] = (float)pl->temp_u;
 			u->temp_level[3] = 1.0f;
 		}
 		u->layer[0] = d->scale;
@@ -1715,8 +1802,9 @@ AeronTexture* AeronSceneVolumeFx_Layer(const AeronScene3D* s) {
 			.width      = 1,
 			.height     = 1,
 			.format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
-			.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ |
-						  AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
+			/* read as a storage texture only, as the layer is; SDL refuses a texture both sampled and read as a
+			 * graphics storage texture */
+			.usage      = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
 			.debug_name = "explosion layer placeholder",
 		});
 	}
@@ -1774,15 +1862,17 @@ int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	for (int i = 0; i < fx->draw_count; ++i) {
 		const VfxDraw*                dr = &fx->draws[i];
 		const AeronVolumeEffectAsset* a  = dr->asset;
-		const int                     L0 = dr->u.temp_level[3] > 0.5f;
-		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, a->coarse, fx->linear);
-		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 1, a->flames, fx->linear);
-		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 2, a->index, fx->point);
-		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 3, a->flame_index, fx->point);
+		const VfxPlace*               pl = &dr->place;
+		/* the level's textures: the BC5 atlas (its own, or level 1's for the temperature at level 0), the flames,
+		 * the indexes, and level 0's density (bound at every level; only read at level 0) */
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, pl->coarse, fx->linear);
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 1, pl->flames, fx->linear);
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 2, pl->index, fx->point);
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 3, pl->flame_index, fx->point);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 4, fx->light_atlas, fx->linear);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 5, a->tables, fx->linear);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 6, a->lut, fx->linear);
-		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 7, a->fine, fx->linear);
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 7, pl->density, fx->linear);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 8, depth, fx->point);
 		AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &dr->u, sizeof dr->u);
@@ -1804,7 +1894,6 @@ int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 1, &tu, sizeof tu);
 		Aeron_SetScissor(pass, &dr->rect);
 		AeronSceneFullscreen_Draw(pass, NULL);
-		(void)L0;
 		lo[0] = dr->rect.x < lo[0] ? dr->rect.x : lo[0];
 		lo[1] = dr->rect.y < lo[1] ? dr->rect.y : lo[1];
 		hi[0] = dr->rect.x + dr->rect.width > hi[0] ? dr->rect.x + dr->rect.width : hi[0];

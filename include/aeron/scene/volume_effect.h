@@ -6,8 +6,13 @@
  * and flames, ray-marched every frame.
  *
  * An asset is one pack (NAME.yaml and NAME.volume, written by OpenXWA's
- * volume_bake; the layout is in aeron/scene/volume_pack.h). All its frames
- * stay on the GPU while it is loaded: about 300 MB for a 100-frame asset.
+ * volume_bake; the layout is in aeron/scene/volume_pack.h). The pack stays in
+ * memory, compressed (about 70 MB for a 100-frame asset). Its coarse levels
+ * (2 and coarser), the glow and the tables of every frame stay on the GPU
+ * while it is loaded (about 42 MB). The two finest levels are streamed: a
+ * worker thread unpacks the frames the explosions will show next, and they're
+ * copied into a pool shared by all assets, spread over the display frames
+ * before they're due (AeronVolumeEffect_SetStreaming).
  *
  * Each frame, the caller adds the explosions to draw. The scene then:
  *   - fills each explosion's light grid, laid out along the sun: the optical
@@ -33,7 +38,7 @@ struct AeronScene3D;
 
 typedef struct AeronVolumeEffectAsset AeronVolumeEffectAsset;
 
-/* Loads an asset and uploads all its frames. NULL on failure, with the
+/* Loads an asset and uploads its resident levels. NULL on failure, with the
  * reason logged. Needs the render device. */
 AeronVolumeEffectAsset* AeronVolumeEffect_Load(AeronVfs* vfs, AeronVfsRoot root, const char* yaml_path,
 											   const char* volume_path);
@@ -44,7 +49,10 @@ float AeronVolumeEffect_FrameSeconds(const AeronVolumeEffectAsset* asset);
 
 typedef struct AeronSceneVolumeEffectDesc {
 	const AeronVolumeEffectAsset* asset;
-	/* In stored frames: 3.4 shows frame 3. Frames aren't blended. */
+	/* In stored frames: 3.4 shows frame 3. Frames aren't blended. The frame
+	 * after the one shown is unpacked ahead, so an explosion should play
+	 * forward at its frame rate; when a frame isn't on the GPU in time, the
+	 * explosion keeps showing the one before. */
 	float time;
 	/* Where the simulation's origin goes, in scene units. */
 	float position[3];
@@ -113,6 +121,42 @@ void AeronScene_SetVolumeEffectLighting(struct AeronScene3D* scene, const AeronS
 /* The march's resolution, as a fraction of the render size along each axis
  * (0.5 by default, at most 1). 0 turns volume effects off. */
 void AeronScene_SetVolumeEffectResolution(struct AeronScene3D* scene, float scale);
+
+/* How the streamed levels (0 and 1) are kept, for all assets. */
+typedef struct AeronVolumeEffectStreaming {
+	/* The GPU memory of the pool they're copied into, in MB (0: the default,
+	 * 128). Changing it empties the pool. */
+	int pool_mb;
+	/* 1: each frame an explosion shows is unpacked and copied before it's
+	 * drawn, on the render thread, so the picture never depends on timing
+	 * (captures, tests). 0 (the default): a worker thread unpacks ahead. */
+	int synchronous;
+	/* The time between display frames, in seconds, to spread the copies
+	 * over (0, the default: measured). For runs that don't draw in real
+	 * time, such as benchmarks. */
+	float display_seconds;
+} AeronVolumeEffectStreaming;
+
+void AeronVolumeEffect_SetStreaming(const AeronVolumeEffectStreaming* streaming);
+
+/* For a debug display. */
+typedef struct AeronVolumeEffectStreamingStats {
+	/* The pool's atlases (level 0's density, level 1's density and
+	 * temperature, both levels' flames): rows of slots in use and in all. */
+	int rows_used[3], rows[3];
+	/* The index regions: one per frame with a streamed level on the GPU. */
+	int regions_used, regions;
+	/* Streamed levels on the GPU, and asked for but not there yet. */
+	int resident, waiting;
+	/* Since the start: levels that didn't fit in the pool (drawn coarser
+	 * meanwhile), and explosions shown late (held on the frame before). */
+	uint64_t overflows, late;
+	/* The last display frame's copies, and since the start. */
+	uint32_t copies, copied_bytes;
+	uint64_t copied_total;
+} AeronVolumeEffectStreamingStats;
+
+void AeronVolumeEffect_GetStreamingStats(AeronVolumeEffectStreamingStats* stats);
 
 #ifdef __cplusplus
 }

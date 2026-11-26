@@ -21,6 +21,10 @@ int Capture_Compare(const char* baseline, const char* candidate);
 typedef struct CaptureBenchmarkConfig {
 	double warmup_seconds, sample_seconds;
 	int    samples, min_frames, frames_in_flight;
+	/* real_time: each frame starts no sooner than 1 / fps after the one
+	 * before, as in the game (for work spread over real time, such as the
+	 * explosions' streaming); the timings then measure the pacing */
+	int real_time;
 } CaptureBenchmarkConfig;
 
 /* game_scene instance roles: a lit ship, the cockpit at the screen_test eye
@@ -101,6 +105,9 @@ typedef struct CaptureSun {
 typedef struct CaptureExplosion {
 	char  dir[1024], name[256];
 	float time, position[3], rotation[4], scale, smoke_brightness;
+	/* play: the explosion plays from `time` at its pack's rate as the
+	 * capture's time goes on, looping */
+	int play;
 } CaptureExplosion;
 
 /* volume_effects.lights: point lights for the explosions' tests, in scene
@@ -128,6 +135,11 @@ typedef struct CaptureVolumeEffects {
 	float            resolution, sun_direction[3], sun_color[3];
 	/* alone: only the explosions, over black, without the fixture's shapes */
 	int alone;
+	/* streaming: the streamed levels are unpacked ahead on a worker thread,
+	 * as in the game, instead of before each frame is drawn (the default,
+	 * so the pictures don't depend on timing); and the pool's size in MB
+	 * (0: aeron's default) */
+	int stream_async, pool_mb;
 	CaptureVolumeLight lights[CAPTURE_MAX_VOLUME_LIGHTS];
 	int                light_count;
 	CaptureVolumeSprite sprites[CAPTURE_MAX_VOLUME_SPRITES];

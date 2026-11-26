@@ -652,7 +652,9 @@ typedef struct AeronRenderTargetDesc {
 	AeronSampleCount   sample_count;
 	/* Optional additional AeronTextureUsage bits (for example compute read
 	 * on a temporal input or compute write on an upscaler output).
-	 * Multisample targets are attachment-only and require zero here. */
+	 * Multisample targets are attachment-only and require zero here.
+	 * Single-sample targets can be sampled, except with
+	 * AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ: SDL doesn't allow both. */
 	uint32_t usage;
 	/* Optional name shown by GPU capture and debugging tools. */
 	const char* debug_name;

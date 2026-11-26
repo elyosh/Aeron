@@ -995,6 +995,9 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
 		return;
 	AeronScene_SetVolumeEffectSun(scene, v->sun_direction, v->sun_color);
 	AeronScene_SetVolumeEffectResolution(scene, v->resolution);
+	/* the capture's frames are its display frames, whatever time they take to draw */
+	AeronVolumeEffect_SetStreaming(&(AeronVolumeEffectStreaming) {
+		.pool_mb = v->pool_mb, .synchronous = !v->stream_async, .display_seconds = 1.0f / (float)f->config.fps });
 	AeronScene_SetVolumeEffectLighting(scene, &v->lighting);
 	for (int i = 0; i < v->light_count; ++i) {
 		const CaptureVolumeLight* l     = &v->lights[i];
@@ -1055,7 +1058,14 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
 																		 .world_to_local   = { 1, 0, 0, 0, 1, 0, 0, 0, 1 } });
 	for (int i = 0; i < v->count; ++i) {
 		const CaptureExplosion*    e = &v->explosions[i];
-		AeronSceneVolumeEffectDesc d = { .asset = f->explosions[i], .time = e->time, .scale = e->scale,
+		float time_frames = e->time;
+		if (e->play && f->explosions[i]) {
+			/* playing at the pack's rate, looping over its frames */
+			const int   frames = AeronVolumeEffect_FrameCount(f->explosions[i]);
+			const float fs     = AeronVolumeEffect_FrameSeconds(f->explosions[i]);
+			time_frames        = fmodf(e->time + (float)(time / (fs > 0.0f ? fs : 1.0f / 24.0f)), (float)frames);
+		}
+		AeronSceneVolumeEffectDesc d = { .asset = f->explosions[i], .time = time_frames, .scale = e->scale,
 										 .smoke_brightness = e->smoke_brightness, .id = (uint32_t)i + 1 };
 		memcpy(d.position, e->position, sizeof d.position);
 		memcpy(d.rotation, e->rotation, sizeof d.rotation);

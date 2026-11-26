@@ -1,6 +1,9 @@
 #include "aeron/main.h"
 #include "capture.h"
 
+#include "aeron/log.h"
+#include "aeron/scene/volume_effect.h"
+
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -70,6 +73,16 @@ int main(int argc, char** argv) {
 	int     ok = Fixture_Create(&fixture, &c);
 	if (ok) {
 		ok = Capture_SaveConfig(&c) && (benchmark ? Capture_Benchmark(&fixture) : Capture_Run(&fixture));
+		if (c.volume_effects.count) {
+			AeronVolumeEffectStreamingStats st;
+			AeronVolumeEffect_GetStreamingStats(&st);
+			Aeron_LogInfo("scene_capture",
+						  "explosions' streamed levels: pool rows %d/%d, %d/%d, %d/%d, regions %d/%d; %d resident, %d waiting; "
+						  "%llu overflows, %llu late; %.1f MB copied",
+						  st.rows_used[0], st.rows[0], st.rows_used[1], st.rows[1], st.rows_used[2], st.rows[2], st.regions_used,
+						  st.regions, st.resident, st.waiting, (unsigned long long)st.overflows, (unsigned long long)st.late,
+						  st.copied_total / 1e6);
+		}
 		Fixture_Destroy(&fixture);
 	}
 	if (!ok) {

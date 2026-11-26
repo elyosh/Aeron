@@ -1189,6 +1189,7 @@ add_library(aeron_scene STATIC
     src/scene/exposure.c
     src/scene/fog.c
     src/scene/volume_effect.c
+    src/scene/volume_stream.c
     src/scene/post.c
     src/scene/temporal.c
     src/scene/draw_list2d.c

@@ -5058,8 +5058,10 @@ AeronRenderTarget* Aeron_CreateRenderTarget(const AeronRenderTargetDesc* desc) {
 	SDL_zero(texture_info);
 	texture_info.type   = SDL_GPU_TEXTURETYPE_2D;
 	texture_info.format = format;
-	texture_info.usage  = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET |
-						  (sample_count == AERON_SAMPLE_COUNT_1 ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0) |
+	/* Single-sample targets can be sampled, unless graphics shaders read them as storage textures: SDL refuses a
+	 * texture with both uses. */
+	const int sampled   = sample_count == AERON_SAMPLE_COUNT_1 && !(desc->usage & AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ);
+	texture_info.usage  = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | (sampled ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0) |
 						  Aeron_ToSdlTextureUsage(desc->usage);
 	texture_info.width  = (uint32_t)desc->width;
 	texture_info.height = (uint32_t)desc->height;

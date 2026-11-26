@@ -456,7 +456,8 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 	const AeronConfigNode* node = AeronConfigFile_GetNode(yaml, "volume_effects");
 	if (!node)
 		return 1;
-	static const char* const keys[] = { "resolution", "sun", "explosions", "alone", "lights", "ambient", "lighting", "fog", "sprites" };
+	static const char* const keys[] = { "resolution", "sun", "explosions", "alone", "lights", "ambient", "lighting", "fog", "sprites",
+										"streaming" };
 	if (!only_keys(node, "volume_effects", keys, sizeof keys / sizeof keys[0]))
 		return 0;
 	const AeronConfigNode* resolution = AeronConfigNode_MapGet(node, "resolution");
@@ -470,6 +471,20 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 		return 0;
 	}
 	v->alone                   = alone && AeronConfigNode_Bool(alone, 0);
+	const AeronConfigNode* streaming = AeronConfigNode_MapGet(node, "streaming");
+	if (streaming) {
+		static const char* const streaming_keys[] = { "async", "pool_mb" };
+		const AeronConfigNode*   async            = AeronConfigNode_MapGet(streaming, "async");
+		const AeronConfigNode*   pool             = AeronConfigNode_MapGet(streaming, "pool_mb");
+		float                    pool_mb          = 0;
+		if (!only_keys(streaming, "volume_effects.streaming", streaming_keys, 2) ||
+			(async && AeronConfigNode_Type(async) != AERON_CONFIG_BOOL) || (pool && (!scalar(pool, &pool_mb) || pool_mb < 0))) {
+			fprintf(stderr, "volume_effects.streaming: async is true or false, pool_mb a number of 0 or more\n");
+			return 0;
+		}
+		v->stream_async = async && AeronConfigNode_Bool(async, 0);
+		v->pool_mb      = (int)pool_mb;
+	}
 	const AeronConfigNode* sun = AeronConfigNode_MapGet(node, "sun");
 	if (sun) {
 		static const char* const sun_keys[] = { "direction", "color" };
@@ -580,7 +595,7 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 		fprintf(stderr, "volume_effects.explosions must list at most %d explosions\n", CAPTURE_MAX_EXPLOSIONS);
 		return 0;
 	}
-	static const char* const item_keys[] = { "dir", "name", "time", "position", "rotation", "scale", "smoke_brightness" };
+	static const char* const item_keys[] = { "dir", "name", "time", "position", "rotation", "scale", "smoke_brightness", "play" };
 	for (size_t i = 0; i < count; ++i) {
 		const AeronConfigNode* item = AeronConfigNode_SequenceGet(list, i);
 		CaptureExplosion*      e    = &v->explosions[i];
@@ -589,20 +604,22 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 		const AeronConfigNode* rot  = AeronConfigNode_MapGet(item, "rotation");
 		const AeronConfigNode* sc   = AeronConfigNode_MapGet(item, "scale");
 		const AeronConfigNode* sb   = AeronConfigNode_MapGet(item, "smoke_brightness");
+		const AeronConfigNode* play = AeronConfigNode_MapGet(item, "play");
 		e->rotation[0] = 1, e->rotation[1] = e->rotation[2] = e->rotation[3] = 0;
 		e->scale = 1, e->smoke_brightness = 1;
 		if (!only_keys(item, "volume_effects.explosions item", item_keys, sizeof item_keys / sizeof item_keys[0]) || !dir ||
 			!name || !copy_path(e->dir, sizeof e->dir, dir) || strlen(name) >= sizeof e->name ||
 			!scalar(AeronConfigNode_MapGet(item, "time"), &e->time) || !vec3(AeronConfigNode_MapGet(item, "position"), e->position) ||
 			(rot && !floats(rot, e->rotation, 4)) || (sc && (!scalar(sc, &e->scale) || !(e->scale > 0))) ||
-			(sb && !scalar(sb, &e->smoke_brightness))) {
+			(sb && !scalar(sb, &e->smoke_brightness)) || (play && AeronConfigNode_Type(play) != AERON_CONFIG_BOOL)) {
 			fprintf(stderr,
 					"volume_effects.explosions[%zu] needs dir, name, time and position; rotation is four numbers, scale "
-					"is above 0\n",
+					"is above 0, play is true or false\n",
 					i);
 			return 0;
 		}
 		strcpy(e->name, name);
+		e->play = play && AeronConfigNode_Bool(play, 0);
 	}
 	v->count = (int)count;
 	return 1;
@@ -968,11 +985,17 @@ static int load_benchmark(const AeronConfigFile* yaml, CaptureBenchmarkConfig* c
 	for (size_t i = 0; i < AeronConfigNode_MapCount(node); ++i) {
 		const char* key = AeronConfigNode_MapKeyAt(node, i);
 		if (strcmp(key, "warmup_seconds") && strcmp(key, "sample_seconds") && strcmp(key, "samples") &&
-			strcmp(key, "min_frames") && strcmp(key, "frames_in_flight")) {
+			strcmp(key, "min_frames") && strcmp(key, "frames_in_flight") && strcmp(key, "real_time")) {
 			fprintf(stderr, "Unknown benchmark setting: %s\n", key);
 			return 0;
 		}
 	}
+	const AeronConfigNode* real_time = AeronConfigFile_GetNode(yaml, "benchmark.real_time");
+	if (real_time && AeronConfigNode_Type(real_time) != AERON_CONFIG_BOOL) {
+		fprintf(stderr, "benchmark.real_time must be true or false\n");
+		return 0;
+	}
+	config->real_time = real_time && AeronConfigNode_Bool(real_time, 0);
 	return (!AeronConfigFile_GetNode(yaml, "benchmark.warmup_seconds") ||
 			number(yaml, "benchmark.warmup_seconds", .1, 60, &config->warmup_seconds)) &&
 		   (!AeronConfigFile_GetNode(yaml, "benchmark.sample_seconds") ||
