@@ -1488,7 +1488,15 @@ void AeronSceneInternal_FrustumPlanes(const float view_proj[16], int width, int 
  * passes. Drawn is nonzero when the view has explosions to draw, so the
  * scene runs its depth prepass. March records the march after the prepass;
  * Composite blends the result in the forward pass after the opaque meshes. */
+/* `light` as the shaders read it, in world space. Returns its kind: 0 a
+ * sphere, 1 a spot light, 2 a tube (the order of the scene's upload). */
+uint32_t AeronSceneInternal_PackPointLight(const AeronSceneLight* light, AeronScenePointLightGPU* out);
+/* View `view`'s view-projection, without the temporal jitter. */
+void AeronSceneInternal_ViewProjection(const struct AeronScene3D* s, int view, float out[16]);
 void AeronSceneVolumeFx_Begin(struct AeronScene3D* s);
+/* Once per frame, in AeronScene_PrepareFrame, with the centre camera: the
+ * explosions' light grids, shared by the views. */
+int  AeronSceneVolumeFx_PrepareFrame(struct AeronScene3D* s, AeronCommandBuffer* cmd);
 int  AeronSceneVolumeFx_Prepare(struct AeronScene3D* s, AeronCommandBuffer* cmd);
 int  AeronSceneVolumeFx_Drawn(const struct AeronScene3D* s);
 int  AeronSceneVolumeFx_March(struct AeronScene3D* s, AeronCommandBuffer* cmd);

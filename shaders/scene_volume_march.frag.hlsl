@@ -14,8 +14,18 @@
  *
  * At the finest level, the density is read from the BC4 atlas and the
  * temperature from the next level's brick around the current one.
+ *
+ * The explosion's colour then gets its asset's colour treatment
+ * (scene_volume_treatment.hlsli), which puts it in the scene's values. The
+ * fog in front of the explosion fades the result, as it fades the other
+ * blended effects (scene_fog_effect_transmittance): what is behind it is
+ * already in fog, so both its light and its opacity keep the fog's
+ * transmittance, here at each ray's point nearest the explosion's centre.
+ * The fade comes after the treatment, whose brightness curve would bend it.
  */
 #include "scene_volume_bricks.hlsli"
+#include "scene_fog.hlsli"
+#include "scene_volume_treatment.hlsli"
 
 Texture3D<float2> g_density_temp : register(t0, space2);
 Texture3D<float> g_flames : register(t1, space2);
@@ -28,6 +38,9 @@ Texture3D<float> g_density_fine : register(t7, space2);
 /* the scene's depth (reverse-Z: 1 at the near plane, 0 for the sky), read
  * with Load */
 Texture2D<float> g_depth : register(t8, space2);
+/* the fog volume, storage texture 0, after the nine sampled textures
+ * (AeronSceneFogVolume_Bind) */
+Texture3D<float4> g_fog_volume : register(t9, space2);
 SamplerState g_density_temp_sampler : register(s0, space2);
 SamplerState g_flames_sampler : register(s1, space2);
 SamplerState g_index_sampler : register(s2, space2);
@@ -110,6 +123,16 @@ cbuffer March : register(b0, space3)
 	/* rgb the sunlight on the smoke, relative to the light it was fitted
 	 * under (the sun's colour times smoke_brightness). */
 	float4 light_scale;
+	/* For the fog, in the scene's space: the camera, a pixel's ray as
+	 * world_forward + ndc.x * world_right + ndc.y * world_up, and the
+	 * explosion's centre. */
+	float4 world_camera;
+	float4 world_forward;
+	float4 world_right;
+	float4 world_up;
+	float4 world_centre;
+	/* zero without fog */
+	SceneFog fog;
 };
 
 /* The nearest scene depth over the render pixels this march pixel covers,
@@ -268,5 +291,9 @@ float4 main(float4 position : SV_Position) : SV_Target0
 		if (transmittance < 0.02)
 			break;
 	}
-	return float4(color, 1.0 - transmittance);
+	/* the fog in front of the explosion, at the ray's point nearest its centre */
+	float3 world_dir = normalize(world_forward.xyz + ndc.x * world_right.xyz + ndc.y * world_up.xyz);
+	float3 nearest = world_camera.xyz + world_dir * max(dot(world_centre.xyz - world_camera.xyz, world_dir), 0.0);
+	float fade = scene_fog_effect_transmittance(g_fog_volume, fog, nearest);
+	return float4(volume_treated(color), 1.0 - transmittance) * fade;
 }

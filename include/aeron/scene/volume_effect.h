@@ -14,9 +14,10 @@
  *     depth toward the sun, and the fire's glow, the point lights and the
  *     ambient light on the smoke (a compute pass);
  *   - marches every explosion at a reduced resolution, after the depth
- *     prepass, each ray stopping at the scene's depth;
- *   - blends the result over the scene after the opaque meshes, with the
- *     asset's colour treatment (its brightness and saturation curves).
+ *     prepass, each ray stopping at the scene's depth, with its asset's
+ *     colour treatment (its brightness and saturation curves), faded by
+ *     the fog in front of it;
+ *   - blends the result over the scene after the opaque meshes.
  * The scene runs its depth prepass on frames with volume effects.
  */
 

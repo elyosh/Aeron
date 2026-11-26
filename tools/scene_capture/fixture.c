@@ -991,6 +991,12 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
 		light.radius = l->range > 0 ? l->range : sqrtf(peak / AERON_SCENE_LIGHT_CUTOFF);
 		AeronScene_AddLight(scene, &light);
 	}
+	if (v->fog_visibility > 0) {
+		AeronSceneFogDesc fog = { .visibility = v->fog_visibility };
+		memcpy(fog.color, v->fog_color, sizeof fog.color);
+		AeronScene_SetFogQuality(v->fog_quality);
+		AeronScene_SetFog(scene, &fog);
+	}
 	if (f->volume_ambient_cube)
 		AeronScene_SetPbrEnvironment(scene, &(AeronScenePbrEnvironment) { .diffuse          = f->volume_ambient_cube,
 																		 .sampler          = f->volume_ambient_sampler,

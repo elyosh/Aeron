@@ -19,14 +19,18 @@
  *     each), the fitted light of the smoke over the optical depth toward the
  *     sun and the angle between the view and the sun.
  *
- * Each frame, per view:
- *   1. the light pass (scene_volume_light.comp), before the scene's passes:
- *      every explosion's light grid in one dispatch, into one atlas;
- *   2. the march (scene_volume_march.frag), after the depth prepass, into a
+ * Each frame, once for all views (AeronSceneVolumeFx_PrepareFrame), with
+ * the centre camera: the light grids, in one atlas, from three compute
+ * passes: the density and the sun's optical depth at the grids' cells
+ * (scene_volume_density.comp), the shadowed point lights on grids half as
+ * fine (scene_volume_shadow.comp), and the light at each cell
+ * (scene_volume_light.comp). Then per view:
+ *   1. the march (scene_volume_march.frag), after the depth prepass, into a
  *      target at a fraction of the render size, one draw per explosion with
- *      its scissor, the farthest first;
- *   3. the composite (scene_volume_composite.frag), in the forward pass
- *      after the opaque meshes.
+ *      its scissor, the farthest first; each explosion gets its asset's
+ *      colour treatment and the fog's fade;
+ *   2. the composite (scene_volume_composite.frag), in the forward pass
+ *      after the opaque meshes: the march's image scaled up.
  *
  * Coordinates: the volume's axes are the simulation grid's (numpy) x, y, z,
  * in metres; its textures' u, v, w are the grid's z, y, x.
@@ -155,21 +159,38 @@ typedef struct VolumeMarchUniforms {
 	float density_min[4], density_max[4], march[4], level[4], atlas[4], flame_atlas[4], temp_atlas[4];
 	float to_light[4], light_origin[4], light_x[4], light_y[4], light_z[4], index_scale[4], thin[4], tables[4];
 	float temp_level[4], light_scale[4];
+	float world_camera[4], world_forward[4], world_right[4], world_up[4], world_centre[4];
+	AeronSceneFogGPU fog;
 } VolumeMarchUniforms;
 
-typedef struct VolumeCompositeUniforms {
+/* An asset's colour treatment, for the march (scene_volume_treatment.hlsli). */
+typedef struct VolumeTreatmentUniforms {
 	float grade_x[GRADE_POINTS], grade_y[GRADE_POINTS], sat_lum[SAT_BANDS], sat_x[SAT_POINTS], sat_k[SAT_POINTS];
-	float weights[4], counts[4], uv_scale[4];
+	float weights[4], counts[4];
+} VolumeTreatmentUniforms;
+
+typedef struct VolumeCompositeUniforms {
+	float uv_scale[4];
 } VolumeCompositeUniforms;
 
 /* One explosion of the view being rendered. */
 typedef struct VfxDraw {
 	const AeronVolumeEffectAsset* asset;
-	VolumeLightJob                job;
 	VolumeMarchUniforms           u;
 	AeronRectI                    rect; /* in march pixels */
 	float                         distance;
 } VfxDraw;
+
+/* An explosion's light grid for the frame (AeronSceneVolumeFx_PrepareFrame),
+ * shared by the views: its job, and for the march, the sun's direction in
+ * the volume's axes and the grid's place in the light atlas
+ * (VolumeMarchUniforms' fields of the same names). */
+typedef struct VfxGrid {
+	int                           ok;
+	const AeronVolumeEffectAsset* asset;
+	VolumeLightJob                job;
+	float                         to_light[3], light_origin[3], light_x[3], light_y[3], light_z[3];
+} VfxGrid;
 
 typedef struct AeronSceneVolumeFx {
 	AeronSceneVolumeEffectDesc list[MAX_EFFECTS];
@@ -201,10 +222,12 @@ typedef struct AeronSceneVolumeFx {
 	/* the view being rendered */
 	VfxDraw                       draws[MAX_EFFECTS];
 	int                           draw_count;
+	/* the frame's light grids, by explosion (fx->list), and whether they're made */
+	VfxGrid grids[MAX_EFFECTS];
+	int     frame_ready;
 	/* the draws' point lights, POINT_LIGHTS_PER_EFFECT per draw */
 	VolumePointLight              lights[MAX_EFFECTS * POINT_LIGHTS_PER_EFFECT];
 	int                           light_count;
-	const AeronVolumeEffectAsset* treatment;
 	AeronRectI                    composite_rect;
 	int                           marched;
 } AeronSceneVolumeFx;
@@ -874,7 +897,7 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 		.thread_count_z                  = LIGHT_ATLAS_SIZE,
 	});
 	fx->vs           = AeronSceneInternal_CompileShader("scene_fullscreen_quad.vert", AERON_SHADER_STAGE_VERTEX, 0, 0, 0);
-	fx->march_fs     = AeronSceneInternal_CompileShader("scene_volume_march.frag", AERON_SHADER_STAGE_FRAGMENT, 9, 1, 0);
+	fx->march_fs     = AeronSceneInternal_CompileFogShader("scene_volume_march.frag", AERON_SHADER_STAGE_FRAGMENT, 9, 2, 0, 1);
 	fx->composite_fs = AeronSceneInternal_CompileShader("scene_volume_composite.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
 	fx->linear       = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_LINEAR,
 																 .mag_filter = AERON_FILTER_LINEAR,
@@ -1058,25 +1081,25 @@ static int fx_light_atlas(AeronSceneVolumeFx* fx, int depth) {
 /* The scene's point lights that reach an explosion, into fx->lights from
  * fx->light_count on, in its texture coordinates: `rot` turns the volume's
  * axes into the scene's, `centre` and `radius` bound its box (scene units).
- * The lights come from the scene's upload for this view
- * (AeronSceneStorage_PrepareView), without the merged spot lights, which
- * stand for lights already there. With more than POINT_LIGHTS_PER_EFFECT,
+ * The lights are the scene's own, packed as its upload packs them (the
+ * merged spot lights it adds for far views stand for these). With more than POINT_LIGHTS_PER_EFFECT,
  * the ones giving the most light at the centre are kept. They are sorted
  * by that light, the brightest first, so the shadow budget
  * (AeronSceneVolumeEffectLighting.shadowed_lights) goes to the first ones.
  * Returns how many. */
 static int effect_lights(const AeronScene3D* s, AeronSceneVolumeFx* fx, const AeronSceneVolumeEffectDesc* d,
 						 const AeronVolumeEffectAsset* a, const float rot[9], const float centre[3], float radius) {
-	if (fx->lighting.point_lights <= 0.0f || !s->point_light_staging || !s->cluster_light_staging)
+	if (fx->lighting.point_lights <= 0.0f)
 		return 0;
 	VolumePointLight* out = &fx->lights[fx->light_count];
 	float             score[POINT_LIGHTS_PER_EFFECT];
 	int               count = 0;
 	const float       n = (float)a->grid, scale = d->scale;
-	for (uint32_t i = 0; i < s->point_light_count; ++i) {
-		const AeronScenePointLightGPU* l = &s->point_light_staging[i];
-		if (s->cluster_light_staging[i].view_merge[3] < 0.0f || !(l->position_range[3] < INFINITY) ||
-			!(l->position_range[3] > 0.0f))
+	for (int i = 0; i < s->light_count; ++i) {
+		AeronScenePointLightGPU  packed;
+		const AeronScenePointLightGPU* l    = &packed;
+		const uint32_t                 kind = AeronSceneInternal_PackPointLight(&s->lights[i], &packed);
+		if (!(l->position_range[3] < INFINITY) || !(l->position_range[3] > 0.0f))
 			continue;
 		const float to[3] = { l->position_range[0] - centre[0], l->position_range[1] - centre[1],
 							  l->position_range[2] - centre[2] };
@@ -1126,7 +1149,7 @@ static int effect_lights(const AeronScene3D* s, AeronSceneVolumeFx* fx, const Ae
 		g->spot[2]      = weak < INFINITY ? (weak / scale) * (weak / scale) : 1e30f;
 		g->color[3]     = (l->color[3] / scale) * (l->color[3] / scale);
 		g->half_axis[3] = l->half_axis[3] > 0.0f ? scale / l->half_axis[3] : 0.0f;
-		if (i >= s->point_spot_start && i < s->point_tube_start) {
+		if (kind == 1) {
 			g->direction[3] = 2.0f;
 			g->spot[0]      = l->direction[3];
 			g->spot[1]      = l->half_axis[0];
@@ -1217,37 +1240,49 @@ static int fx_composite_pipeline(const AeronScene3D* s, AeronSceneVolumeFx* fx) 
 
 /* Sets up the view's explosions and records their light pass. Before the
  * scene's render passes. */
-int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
+/* Whether a box (centre and half extents along three axes, scene space)
+ * can be seen with view-projection `view_proj`: some of it is in front of
+ * the near plane and inside the viewport. */
+static int box_visible(const float view_proj[16], float near_z, const float centre[3], const float axes[3][3]) {
+	float lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f };
+	for (int c = 0; c < 8; ++c) {
+		float p[3];
+		for (int a = 0; a < 3; ++a)
+			p[a] = centre[a] + ((c & 1) ? 1.0f : -1.0f) * axes[0][a] + ((c & 2) ? 1.0f : -1.0f) * axes[1][a] +
+				   ((c & 4) ? 1.0f : -1.0f) * axes[2][a];
+		const float* m = view_proj;
+		const float  w = m[12] * p[0] + m[13] * p[1] + m[14] * p[2] + m[15];
+		if (w <= near_z * 0.5f)
+			return 1;
+		const float x = (m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3]) / w;
+		const float y = (m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7]) / w;
+		lo[0] = fminf(lo[0], x), hi[0] = fmaxf(hi[0], x);
+		lo[1] = fminf(lo[1], y), hi[1] = fmaxf(hi[1], y);
+	}
+	return hi[0] >= -1.0f && lo[0] <= 1.0f && hi[1] >= -1.0f && lo[1] <= 1.0f;
+}
+
+int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	AeronSceneVolumeFx* fx = s->volume_fx;
-	if (fx)
-		fx->draw_count = 0, fx->marched = 0, fx->treatment = NULL, fx->light_count = 0;
+	if (fx) {
+		fx->frame_ready = 0, fx->light_count = 0;
+		for (int i = 0; i < MAX_EFFECTS; ++i)
+			fx->grids[i].ok = 0;
+	}
 	if (!AeronSceneVolumeFx_Wanted(s))
 		return 1;
-	if (!fx_create(fx) || !fx_target(fx, &s->camera.viewport))
+	if (!fx_create(fx))
 		return 1;
-	const AeronSceneCamera* cam = &s->camera;
-	float                   eye_to_world[9]; /* rows: the world->eye rotation */
-	quat_to_mat3(cam->ori, eye_to_world);
-	/* the projection's offsets, the temporal jitter included, as the scene's depth was drawn */
-	float off_x = cam->proj_x_offset, off_y = cam->proj_y_offset;
-	if (cam->viewport.width > 0 && cam->viewport.height > 0) {
-		off_x += 2.0f * s->temporal_jitter[0] / (float)cam->viewport.width;
-		off_y -= 2.0f * s->temporal_jitter[1] / (float)cam->viewport.height;
-	}
-	const float tan_h = tanf(cam->h_half_rad), tan_v = tanf(cam->v_half_rad);
-	/* a pixel's ray in eye space: forward + ndc.x * right + ndc.y * up (eye y points down) */
-	const float  eye_fwd[3] = { -off_x * tan_h, off_y * tan_v, 1.0f }, eye_right[3] = { tan_h, 0.0f, 0.0f }, eye_up[3] = { 0.0f, -tan_v, 0.0f };
-	float        w_fwd[3], w_right[3], w_up[3];
-	mat3_tmul(eye_to_world, eye_fwd, w_fwd);
-	mat3_tmul(eye_to_world, eye_right, w_right);
-	mat3_tmul(eye_to_world, eye_up, w_up);
-	const float* view_proj = s->jittered_view_proj;
-	/* a march pixel's width per unit of view depth */
-	const float march_px = 2.0f * tan_h * (float)fx->block / (float)cam->viewport.width;
-
-	int                           light_z     = 0, shadow_z = 0;
-	const AeronVolumeEffectAsset* first_asset = NULL;
-	for (int i = 0; i < fx->count && fx->draw_count < MAX_EFFECTS; ++i) {
+	/* The centre camera picks the grids' sizes, as it picks the levels of detail for all views. An explosion gets
+	 * a grid when some view can see it. */
+	const AeronSceneCamera* cam   = &s->camera;
+	const float             tan_h = tanf(cam->h_half_rad);
+	const int               views = s->view_count > 0 ? s->view_count : 1;
+	float                   view_proj[AERON_MAX_VIEWS][16];
+	for (int v = 0; v < views && v < AERON_MAX_VIEWS; ++v)
+		AeronSceneInternal_ViewProjection(s, v, view_proj[v]);
+	int light_z = 0, shadow_z = 0, grid_count = 0;
+	for (int i = 0; i < fx->count; ++i) {
 		const AeronSceneVolumeEffectDesc* d = &fx->list[i];
 		const AeronVolumeEffectAsset*     a = d->asset;
 		int                               f = (int)floorf(d->time);
@@ -1279,17 +1314,13 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			for (int a3 = 0; a3 < 3; ++a3)
 				axes[ax][a3] *= d->scale;
 		}
-		VfxDraw* dr = &fx->draws[fx->draw_count];
-		if (!box_rect(s, fx, view_proj, centre, (const float(*)[3])axes, &dr->rect))
+		int seen = 0;
+		for (int v = 0; v < views && v < AERON_MAX_VIEWS && !seen; ++v)
+			seen = box_visible(view_proj[v], cam->near_z, centre, (const float(*)[3])axes);
+		if (!seen)
 			continue;
 		const float dv[3] = { centre[0] - cam->pos[0], centre[1] - cam->pos[1], centre[2] - cam->pos[2] };
 		const float dist  = fmaxf(sqrtf(dot3(dv, dv)), 1e-3f);
-		dr->asset         = a;
-		dr->distance      = dist;
-		/* the level: one step per march pixel's width at the explosion's centre, at least one voxel */
-		const float pixel_m = dist * march_px / d->scale; /* in simulation metres */
-		const float lod     = fminf(fmaxf(0.0f, log2f(pixel_m / a->voxel)), (float)(a->levels - 1));
-		const int   L       = (int)fminf(fmaxf(roundf(lod), 0.0f), (float)(a->levels - 1));
 		/* the light grid: 64^3 above 12% of the march's width, 32^3 below. 128^3 for close explosions cost
 		 * 0.16 ms more for barely visible differences (docs/explosion_volume.md, "The light grid's size"). */
 		float extent = 0.0f;
@@ -1301,16 +1332,10 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			Aeron_LogWarn(VFX_LOG, "the light grids' atlas is full; an explosion is skipped");
 			continue;
 		}
-		/* the sun and the camera in the volume's axes */
-		float to_light[3], cam_local[3], r_fwd[3], r_right[3], r_up[3];
+		VfxGrid* gr = &fx->grids[i];
+		float*   to_light = gr->to_light;
 		mat3_tmul(rot, fx->to_sun, to_light);
 		normalize3(to_light);
-		const float rel[3] = { (cam->pos[0] - d->position[0]) / d->scale, (cam->pos[1] - d->position[1]) / d->scale,
-							   (cam->pos[2] - d->position[2]) / d->scale };
-		mat3_tmul(rot, rel, cam_local);
-		mat3_tmul(rot, w_fwd, r_fwd);
-		mat3_tmul(rot, w_right, r_right);
-		mat3_tmul(rot, w_up, r_up);
 		/* the light grid's axes in texture coordinates: z along the light's travel */
 		float az[3] = { -to_light[2], -to_light[1], -to_light[0] }, ax_[3], ay[3];
 		const float ref[3] = { fabsf(az[0]) < 0.9f ? 1.0f : 0.0f, fabsf(az[0]) < 0.9f ? 0.0f : 1.0f, 0.0f };
@@ -1333,7 +1358,7 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		region_of(a, f, &ru, &rw);
 		glow_tile_of(a, f, &tu, &tw);
 		const int* ls = LL == 0 ? a->fine_size : a->coarse_size;
-		VolumeLightJob* job = &dr->job;
+		VolumeLightJob* job = &gr->job;
 		memset(job, 0, sizeof *job);
 		for (int t = 0; t < 3; ++t) {
 			job->density_min[t] = fr->box_min[t], job->density_max[t] = fr->box_max[t];
@@ -1399,104 +1424,56 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		job->point_scale[3]   = fr->k * fr->density_max;
 		job->ambient_scale[3] = 0.25f * cell_m * cell_m;
 
-		/* the march */
-		VolumeMarchUniforms* u = &dr->u;
-		memset(u, 0, sizeof *u);
-		for (int t = 0; t < 3; ++t) {
-			u->camera_tex[t]  = ((cam_local[2 - t] - a->origin[2 - t]) / a->voxel + 0.5f) / n;
-			u->ray_forward[t] = r_fwd[t], u->ray_right[t] = r_right[t], u->ray_up[t] = r_up[t];
-			u->density_min[t] = fr->box_min[t], u->density_max[t] = fr->box_max[t];
-			u->to_light[t]    = to_light[t];
-			u->light_scale[t] = fx->sun_color[t] * d->smoke_brightness;
-		}
-		/* march pixel m covers the viewport's pixels from m * block: its centre's NDC */
-		u->viewport[0]   = 2.0f * (float)fx->block / (float)cam->viewport.width;
-		u->viewport[1]   = 2.0f * (float)fx->block / (float)cam->viewport.height;
-		u->viewport[2]   = (float)fx->block;
-		u->viewport[3]   = cam->near_z / d->scale;
-		u->depth_rect[0] = (float)cam->viewport.x;
-		u->depth_rect[1] = (float)cam->viewport.y;
-		u->depth_rect[2] = (float)s->render_w;
-		u->depth_rect[3] = (float)s->render_h;
-		const float level_scale = exp2f((float)L);
-		u->march[0]      = a->voxel * level_scale;
-		u->march[1]      = fr->k * fr->density_max;
-		u->march[2]      = 1.0f / size_m;
-		u->march[3]      = LUT_TAU_MAX;
-		u->level[0]      = (float)a->level_n[L];
-		u->level[1]      = (float)a->level_nb[L];
-		u->level[2]      = (float)(a->level_offset[L] + ru);
-		u->level[3]      = BRICK * a->voxel * (float)(a->grid / a->level_n[L]);
-		const int* ms    = L == 0 ? a->fine_size : a->coarse_size;
-		for (int t = 0; t < 3; ++t) {
-			u->atlas[t]       = 1.0f / (float)ms[t];
-			u->flame_atlas[t] = 1.0f / (float)a->flames_size[t];
-			u->temp_atlas[t]  = 1.0f / (float)a->coarse_size[t];
-			u->index_scale[t] = 1.0f / (float)a->index_size[t];
-		}
-		u->index_scale[3] = (float)rw;
-		u->thin[0]        = 0.4f;
-		u->thin[2]        = 1.0f;
-		u->thin[3]        = a->density_top > 0.0f ? fr->density_max / a->density_top : 1.0f;
-		u->tables[0]      = 1.0f / (float)a->tables_h;
-		u->tables[1]      = (float)(TABLE_ROWS * f);
-		u->tables[2]      = 1.0f / (float)a->lut_h;
-		u->tables[3]      = (float)(LUT_COS * f);
-		if (L == 0 && a->levels > 1) {
-			u->temp_level[0] = (float)a->level_n[1];
-			u->temp_level[1] = (float)a->level_nb[1];
-			u->temp_level[2] = (float)(a->level_offset[1] - a->level_offset[0]);
-			u->temp_level[3] = 1.0f;
-		}
 		/* the light grid's place in the atlas (the faces of the box on the outer cells' centres); along z in
 		 * texels for now, as the atlas may still grow (divided by its depth below) */
 		const float scale_atlas[3] = { 1.0f / LIGHT_ATLAS_SIZE, 1.0f / LIGHT_ATLAS_SIZE, 1.0f };
 		const float offset[3]      = { 0.0f, 0.0f, (float)light_z };
-		float*      rows[3]        = { u->light_x, u->light_y, u->light_z };
+		float*      rows[3]        = { gr->light_x, gr->light_y, gr->light_z };
 		for (int g = 0; g < 3; ++g) {
 			float dot_centre = 0.0f;
 			for (int t = 0; t < 3; ++t) {
 				rows[g][t] = gaxes[g][t] / (2.0f * half[g]) * (float)(res - 1) * scale_atlas[g];
 				dot_centre += box_centre[t] * rows[g][t];
 			}
-			u->light_origin[g] = scale_atlas[g] * (offset[g] + 0.5f * (float)res) - dot_centre;
+			gr->light_origin[g] = scale_atlas[g] * (offset[g] + 0.5f * (float)res) - dot_centre;
 		}
 		light_z += res;
-		if (!first_asset)
-			first_asset = a;
-		++fx->draw_count;
+		gr->ok    = 1;
+		gr->asset = a;
+		++grid_count;
 	}
-	if (fx->draw_count == 0)
+	if (grid_count == 0)
 		return 1;
-	for (int i = 0; i < fx->draw_count; ++i) {
-		VolumeMarchUniforms* u = &fx->draws[i].u;
+	/* the grids' z along the atlas's depth, now that it's final */
+	for (int i = 0; i < fx->count; ++i) {
+		VfxGrid* gr = &fx->grids[i];
+		if (!gr->ok)
+			continue;
 		for (int t = 0; t < 3; ++t)
-			u->light_z[t] /= (float)fx->light_depth;
-		u->light_origin[2] /= (float)fx->light_depth;
+			gr->light_z[t] /= (float)fx->light_depth;
+		gr->light_origin[2] /= (float)fx->light_depth;
 	}
-	/* One colour treatment for the layer the explosions are blended in: the first explosion's. */
-	fx->treatment = first_asset;
-	if (!fx_composite_pipeline(s, fx))
-		return 1;
 	/* The passes' jobs, grouped by asset and grid size, one dispatch per group: each dispatch is sized to its
 	 * grids, as threads past a grid's size still cost their launch (32 explosions with 32^3 grids in dispatches
 	 * sized for 64^3 spent 0.9 ms in the density and light passes). */
 	VolumeLightJob                jobs[MAX_EFFECTS];
 	const AeronVolumeEffectAsset* group[MAX_EFFECTS];
 	int                           group_res[MAX_EFFECTS], group_first[MAX_EFFECTS + 1], groups = 0, job_count = 0;
-	for (int i = 0; i < fx->draw_count; ++i) {
-		const int res  = (int)fx->draws[i].job.atlas_offset[3];
+	for (int i = 0; i < fx->count; ++i) {
+		if (!fx->grids[i].ok)
+			continue;
+		const int res  = (int)fx->grids[i].job.atlas_offset[3];
 		int       seen = 0;
 		for (int g = 0; g < groups; ++g)
-			seen |= group[g] == fx->draws[i].asset && group_res[g] == res;
+			seen |= group[g] == fx->grids[i].asset && group_res[g] == res;
 		if (seen)
 			continue;
-		group[groups]       = fx->draws[i].asset;
+		group[groups]       = fx->grids[i].asset;
 		group_res[groups]   = res;
 		group_first[groups] = job_count;
-		for (int k = i; k < fx->draw_count; ++k)
-			if (fx->draws[k].asset == group[groups] && (int)fx->draws[k].job.atlas_offset[3] == res)
-				jobs[job_count++] = fx->draws[k].job;
+		for (int k = i; k < fx->count; ++k)
+			if (fx->grids[k].ok && fx->grids[k].asset == group[groups] && (int)fx->grids[k].job.atlas_offset[3] == res)
+				jobs[job_count++] = fx->grids[k].job;
 		++groups;
 	}
 	group_first[groups] = job_count;
@@ -1580,6 +1557,163 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		Aeron_DispatchCompute(cp, (uint32_t)(group_res[g] + 7) / 8, (uint32_t)(group_res[g] + 7) / 8, (uint32_t)(count * group_res[g]));
 	}
 	Aeron_EndComputePass(cp);
+	fx->frame_ready = 1;
+	return 1;
+}
+
+int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
+	(void)cmd;
+	AeronSceneVolumeFx* fx = s->volume_fx;
+	if (fx)
+		fx->draw_count = 0, fx->marched = 0;
+	if (!fx || !fx->frame_ready || !AeronSceneVolumeFx_Wanted(s))
+		return 1;
+	if (!fx_target(fx, &s->camera.viewport))
+		return 1;
+	const AeronSceneCamera* cam = &s->camera;
+	float                   eye_to_world[9]; /* rows: the world->eye rotation */
+	quat_to_mat3(cam->ori, eye_to_world);
+	/* the projection's offsets, the temporal jitter included, as the scene's depth was drawn */
+	float off_x = cam->proj_x_offset, off_y = cam->proj_y_offset;
+	if (cam->viewport.width > 0 && cam->viewport.height > 0) {
+		off_x += 2.0f * s->temporal_jitter[0] / (float)cam->viewport.width;
+		off_y -= 2.0f * s->temporal_jitter[1] / (float)cam->viewport.height;
+	}
+	const float tan_h = tanf(cam->h_half_rad), tan_v = tanf(cam->v_half_rad);
+	/* a pixel's ray in eye space: forward + ndc.x * right + ndc.y * up (eye y points down) */
+	const float  eye_fwd[3] = { -off_x * tan_h, off_y * tan_v, 1.0f }, eye_right[3] = { tan_h, 0.0f, 0.0f }, eye_up[3] = { 0.0f, -tan_v, 0.0f };
+	float        w_fwd[3], w_right[3], w_up[3];
+	mat3_tmul(eye_to_world, eye_fwd, w_fwd);
+	mat3_tmul(eye_to_world, eye_right, w_right);
+	mat3_tmul(eye_to_world, eye_up, w_up);
+	const float* view_proj = s->jittered_view_proj;
+	/* a march pixel's width per unit of view depth */
+	const float march_px = 2.0f * tan_h * (float)fx->block / (float)cam->viewport.width;
+
+	for (int i = 0; i < fx->count; ++i) {
+		const AeronSceneVolumeEffectDesc* d = &fx->list[i];
+		const AeronVolumeEffectAsset*     a = d->asset;
+		int                               f = (int)floorf(d->time);
+		if (f < 0 || f >= a->frames || a->frame[f].empty)
+			continue;
+		const VfxGrid* gr = &fx->grids[i];
+		if (!gr->ok || fx->draw_count >= MAX_EFFECTS)
+			continue;
+		const VfxFrame* fr = &a->frame[f];
+		float           rot[9];
+		float           q[4] = { d->rotation[0], d->rotation[1], d->rotation[2], d->rotation[3] };
+		const float     qn   = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+		if (!(qn > 0.0f))
+			q[0] = 1.0f, q[1] = q[2] = q[3] = 0.0f;
+		else
+			q[0] /= qn, q[1] /= qn, q[2] /= qn, q[3] /= qn;
+		quat_to_mat3(q, rot); /* volume -> scene */
+		const float n = (float)a->grid, size_m = n * a->voxel;
+		/* the box: texture coordinates to volume metres (texture axis t is volume axis 2 - t) */
+		float box_c_local[3], box_half_local[3];
+		for (int t = 0; t < 3; ++t) {
+			box_c_local[2 - t]    = a->origin[2 - t] + (0.5f * (fr->box_min[t] + fr->box_max[t]) * n - 0.5f) * a->voxel;
+			box_half_local[2 - t] = 0.5f * (fr->box_max[t] - fr->box_min[t]) * size_m;
+		}
+		float centre[3], axes[3][3];
+		mat3_mul(rot, box_c_local, centre);
+		for (int a3 = 0; a3 < 3; ++a3)
+			centre[a3] = centre[a3] * d->scale + d->position[a3];
+		for (int ax = 0; ax < 3; ++ax) {
+			const float e[3] = { ax == 0 ? box_half_local[0] : 0.0f, ax == 1 ? box_half_local[1] : 0.0f, ax == 2 ? box_half_local[2] : 0.0f };
+			mat3_mul(rot, e, axes[ax]);
+			for (int a3 = 0; a3 < 3; ++a3)
+				axes[ax][a3] *= d->scale;
+		}
+		VfxDraw* dr = &fx->draws[fx->draw_count];
+		if (!box_rect(s, fx, view_proj, centre, (const float(*)[3])axes, &dr->rect))
+			continue;
+		const float dv[3] = { centre[0] - cam->pos[0], centre[1] - cam->pos[1], centre[2] - cam->pos[2] };
+		const float dist  = fmaxf(sqrtf(dot3(dv, dv)), 1e-3f);
+		dr->asset         = a;
+		dr->distance      = dist;
+		/* the level: one step per march pixel's width at the explosion's centre, at least one voxel */
+		const float pixel_m = dist * march_px / d->scale; /* in simulation metres */
+		const float lod     = fminf(fmaxf(0.0f, log2f(pixel_m / a->voxel)), (float)(a->levels - 1));
+		const int   L       = (int)fminf(fmaxf(roundf(lod), 0.0f), (float)(a->levels - 1));
+		int         ru, rw;
+		region_of(a, f, &ru, &rw);
+		/* the camera in the volume's axes; the sun's direction and the light grid's place come from the frame */
+		const float* to_light = gr->to_light;
+		float        cam_local[3], r_fwd[3], r_right[3], r_up[3];
+		const float  rel[3] = { (cam->pos[0] - d->position[0]) / d->scale, (cam->pos[1] - d->position[1]) / d->scale,
+								(cam->pos[2] - d->position[2]) / d->scale };
+		mat3_tmul(rot, rel, cam_local);
+		mat3_tmul(rot, w_fwd, r_fwd);
+		mat3_tmul(rot, w_right, r_right);
+		mat3_tmul(rot, w_up, r_up);
+		VolumeMarchUniforms* u = &dr->u;
+		memset(u, 0, sizeof *u);
+		for (int t = 0; t < 3; ++t) {
+			u->camera_tex[t]  = ((cam_local[2 - t] - a->origin[2 - t]) / a->voxel + 0.5f) / n;
+			u->ray_forward[t] = r_fwd[t], u->ray_right[t] = r_right[t], u->ray_up[t] = r_up[t];
+			u->density_min[t] = fr->box_min[t], u->density_max[t] = fr->box_max[t];
+			u->to_light[t]    = to_light[t];
+			u->light_scale[t] = fx->sun_color[t] * d->smoke_brightness;
+		}
+		/* march pixel m covers the viewport's pixels from m * block: its centre's NDC */
+		u->viewport[0]   = 2.0f * (float)fx->block / (float)cam->viewport.width;
+		u->viewport[1]   = 2.0f * (float)fx->block / (float)cam->viewport.height;
+		u->viewport[2]   = (float)fx->block;
+		u->viewport[3]   = cam->near_z / d->scale;
+		u->depth_rect[0] = (float)cam->viewport.x;
+		u->depth_rect[1] = (float)cam->viewport.y;
+		u->depth_rect[2] = (float)s->render_w;
+		u->depth_rect[3] = (float)s->render_h;
+		const float level_scale = exp2f((float)L);
+		u->march[0]      = a->voxel * level_scale;
+		u->march[1]      = fr->k * fr->density_max;
+		u->march[2]      = 1.0f / size_m;
+		u->march[3]      = LUT_TAU_MAX;
+		u->level[0]      = (float)a->level_n[L];
+		u->level[1]      = (float)a->level_nb[L];
+		u->level[2]      = (float)(a->level_offset[L] + ru);
+		u->level[3]      = BRICK * a->voxel * (float)(a->grid / a->level_n[L]);
+		const int* ms    = L == 0 ? a->fine_size : a->coarse_size;
+		for (int t = 0; t < 3; ++t) {
+			u->atlas[t]       = 1.0f / (float)ms[t];
+			u->flame_atlas[t] = 1.0f / (float)a->flames_size[t];
+			u->temp_atlas[t]  = 1.0f / (float)a->coarse_size[t];
+			u->index_scale[t] = 1.0f / (float)a->index_size[t];
+		}
+		u->index_scale[3] = (float)rw;
+		u->thin[0]        = 0.4f;
+		u->thin[2]        = 1.0f;
+		u->thin[3]        = a->density_top > 0.0f ? fr->density_max / a->density_top : 1.0f;
+		u->tables[0]      = 1.0f / (float)a->tables_h;
+		u->tables[1]      = (float)(TABLE_ROWS * f);
+		u->tables[2]      = 1.0f / (float)a->lut_h;
+		u->tables[3]      = (float)(LUT_COS * f);
+		if (L == 0 && a->levels > 1) {
+			u->temp_level[0] = (float)a->level_n[1];
+			u->temp_level[1] = (float)a->level_nb[1];
+			u->temp_level[2] = (float)(a->level_offset[1] - a->level_offset[0]);
+			u->temp_level[3] = 1.0f;
+		}
+		/* the fog, at each ray's point nearest the explosion's centre */
+		for (int t = 0; t < 3; ++t) {
+			u->world_camera[t]  = cam->pos[t];
+			u->world_forward[t] = w_fwd[t], u->world_right[t] = w_right[t], u->world_up[t] = w_up[t];
+			u->world_centre[t]  = centre[t];
+		}
+		AeronSceneInternal_FogGPU(s, &u->fog);
+		for (int t = 0; t < 3; ++t) {
+			u->light_origin[t] = gr->light_origin[t];
+			u->light_x[t]      = gr->light_x[t];
+			u->light_y[t]      = gr->light_y[t];
+			u->light_z[t]      = gr->light_z[t];
+		}
+		++fx->draw_count;
+	}
+	if (fx->draw_count == 0)
+		return 1;
+	if (!fx_composite_pipeline(s, fx))
+		return 1;
 	qsort(fx->draws, (size_t)fx->draw_count, sizeof fx->draws[0], cmp_draw_far_first);
 	return 1;
 }
@@ -1622,7 +1756,24 @@ int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 6, a->lut, fx->linear);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 7, a->fine, fx->linear);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 8, depth, fx->point);
+		AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &dr->u, sizeof dr->u);
+		/* the asset's colour treatment */
+		VolumeTreatmentUniforms tu;
+		memset(&tu, 0, sizeof tu);
+		tu.weights[3] = 1.0f;
+		if (a->has_treatment) {
+			memcpy(tu.grade_x, a->grade_x, sizeof tu.grade_x);
+			memcpy(tu.grade_y, a->grade_y, sizeof tu.grade_y);
+			memcpy(tu.sat_lum, a->sat_lum, sizeof tu.sat_lum);
+			memcpy(tu.sat_x, a->sat_x, sizeof tu.sat_x);
+			memcpy(tu.sat_k, a->sat_k, sizeof tu.sat_k);
+			tu.weights[0] = a->weights[0], tu.weights[1] = a->weights[1], tu.weights[2] = a->weights[2];
+			tu.weights[3] = a->exposure;
+			tu.counts[0] = (float)a->grade_count, tu.counts[1] = (float)a->band_count, tu.counts[2] = (float)a->band_points;
+			tu.counts[3] = 1.0f;
+		}
+		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 1, &tu, sizeof tu);
 		Aeron_SetScissor(pass, &dr->rect);
 		AeronSceneFullscreen_Draw(pass, NULL);
 		(void)L0;
@@ -1649,21 +1800,8 @@ void AeronSceneVolumeFx_Composite(AeronScene3D* s, AeronCommandBuffer* cmd, Aero
 	AeronSceneVolumeFx* fx = s->volume_fx;
 	if (!fx || !fx->marched || !fx->composite_pipe)
 		return;
-	const AeronVolumeEffectAsset* a = fx->treatment;
-	VolumeCompositeUniforms       u;
+	VolumeCompositeUniforms u;
 	memset(&u, 0, sizeof u);
-	if (a && a->has_treatment) {
-		memcpy(u.grade_x, a->grade_x, sizeof u.grade_x);
-		memcpy(u.grade_y, a->grade_y, sizeof u.grade_y);
-		memcpy(u.sat_lum, a->sat_lum, sizeof u.sat_lum);
-		memcpy(u.sat_x, a->sat_x, sizeof u.sat_x);
-		memcpy(u.sat_k, a->sat_k, sizeof u.sat_k);
-		u.weights[0] = a->weights[0], u.weights[1] = a->weights[1], u.weights[2] = a->weights[2];
-		u.weights[3] = a->exposure;
-		u.counts[0] = (float)a->grade_count, u.counts[1] = (float)a->band_count, u.counts[2] = (float)a->band_points;
-		u.counts[3] = 1.0f;
-	} else
-		u.weights[3] = 1.0f;
 	/* the viewport's uv to the march target's (it is rounded up to whole blocks) */
 	u.uv_scale[0] = (float)s->camera.viewport.width / (float)(fx->march_w * fx->block);
 	u.uv_scale[1] = (float)s->camera.viewport.height / (float)(fx->march_h * fx->block);

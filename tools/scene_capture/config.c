@@ -456,7 +456,7 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 	const AeronConfigNode* node = AeronConfigFile_GetNode(yaml, "volume_effects");
 	if (!node)
 		return 1;
-	static const char* const keys[] = { "resolution", "sun", "explosions", "alone", "lights", "ambient", "lighting" };
+	static const char* const keys[] = { "resolution", "sun", "explosions", "alone", "lights", "ambient", "lighting", "fog" };
 	if (!only_keys(node, "volume_effects", keys, sizeof keys / sizeof keys[0]))
 		return 0;
 	const AeronConfigNode* resolution = AeronConfigNode_MapGet(node, "resolution");
@@ -484,6 +484,20 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 	if (ambient && (!scalar(ambient, &v->ambient) || !(v->ambient >= 0))) {
 		fprintf(stderr, "volume_effects.ambient must be a number of 0 or more\n");
 		return 0;
+	}
+	const AeronConfigNode* fog = AeronConfigNode_MapGet(node, "fog");
+	if (fog) {
+		static const char* const fog_keys[] = { "visibility", "color", "quality" };
+		const AeronConfigNode*   quality    = AeronConfigNode_MapGet(fog, "quality");
+		float                    q          = 0;
+		if (!only_keys(fog, "volume_effects.fog", fog_keys, 3) ||
+			!scalar(AeronConfigNode_MapGet(fog, "visibility"), &v->fog_visibility) || !(v->fog_visibility > 0) ||
+			!vec3(AeronConfigNode_MapGet(fog, "color"), v->fog_color) ||
+			(quality && (!scalar(quality, &q) || !(q >= 0 && q <= 3)))) {
+			fprintf(stderr, "volume_effects.fog needs visibility above 0 and color [r, g, b]; quality is 0 to 3\n");
+			return 0;
+		}
+		v->fog_quality = (int)q;
 	}
 	const AeronConfigNode* lighting = AeronConfigNode_MapGet(node, "lighting");
 	if (lighting) {

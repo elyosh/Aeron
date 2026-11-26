@@ -3057,6 +3057,66 @@ static void scene_build_light_lists(AeronScene3D* s, const float view_rotation[9
 	}
 }
 
+/* `source` as the shaders read it (AeronScenePointLightGPU), in world
+ * space; `kind` is its SCENE_LIGHT_* from the light's shape. */
+static void scene_pack_point_light(const AeronSceneLight* source, uint32_t kind, AeronScenePointLightGPU* destination) {
+	destination->position_range[0] = source->pos[0];
+	destination->position_range[1] = source->pos[1];
+	destination->position_range[2] = source->pos[2];
+	/* Infinite for no range: the shader then treats every surface as
+	 * out of range. */
+	destination->position_range[3] = source->radius > 0.0f ? 1.0f / (source->radius * source->radius) : INFINITY;
+	destination->color[0]          = source->color[0];
+	destination->color[1]          = source->color[1];
+	destination->color[2]          = source->color[2];
+	const float source_radius      = source->source_radius > 1e-3f ? source->source_radius : 1e-3f;
+	/* A tube's segment; clusters bound it with a sphere around its
+	 * centre. */
+	const int is_tube     = scene_light_is_tube(source);
+	float     half_length = 0.0f;
+	for (int axis = 0; axis < 3; ++axis) {
+		destination->half_axis[axis] = is_tube ? source->half_axis[axis] : 0.0f;
+		half_length += destination->half_axis[axis] * destination->half_axis[axis];
+	}
+	half_length               = sqrtf(half_length);
+	destination->half_axis[3] = half_length;
+	memset(destination->direction, 0, sizeof destination->direction);
+	const int one_sided       = scene_light_direction(source, is_tube, destination->direction);
+	destination->direction[3] = is_tube ? 1.0f / half_length : 0.0f;
+	/* w: the sphere radius, negative for a one-sided sphere or tube. */
+	destination->color[3] = one_sided ? -source_radius : source_radius;
+	/* A spot light's falloff, saturate(cos * scale + offset)^2 as
+	 * KHR_lights_punctual suggests: the scale in direction.w and the
+	 * offset in the sphere's unused half axis. Its loop knows it has a
+	 * direction, so its radius stays positive. */
+	float cos_inner, cos_outer;
+	if (kind == SCENE_LIGHT_SPOT && scene_light_spot_cosines(source, &cos_inner, &cos_outer)) {
+		const float scale         = 1.0f / fmaxf(cos_inner - cos_outer, 1e-3f);
+		destination->direction[3] = scale;
+		destination->half_axis[0] = -cos_outer * scale;
+		destination->color[3]     = source_radius;
+	}
+}
+
+uint32_t AeronSceneInternal_PackPointLight(const AeronSceneLight* light, AeronScenePointLightGPU* out) {
+	float    cos_inner, cos_outer, direction[3];
+	uint32_t kind = SCENE_LIGHT_SPHERE;
+	if (scene_light_is_tube(light)) {
+		kind = SCENE_LIGHT_TUBE;
+	} else if (scene_light_spot_cosines(light, &cos_inner, &cos_outer) && scene_light_direction(light, 0, direction)) {
+		kind = SCENE_LIGHT_SPOT;
+	}
+	scene_pack_point_light(light, kind, out);
+	return kind;
+}
+
+void AeronSceneInternal_ViewProjection(const AeronScene3D* s, int view, float out[16]) {
+	AeronSceneCamera output_camera, render_camera;
+	float            proj[16], view_matrix[16];
+	scene_camera_matrices(s, &s->views[view].camera, &output_camera, &render_camera, proj, view_matrix);
+	scene_mat4_mul(out, proj, view_matrix);
+}
+
 int AeronSceneStorage_PrepareView(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	if (!s || !cmd || !s->storage_ready) {
 		return 0;
@@ -3124,44 +3184,11 @@ int AeronSceneStorage_PrepareView(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		const float*               bound       = bounds[index];
 		AeronScenePointLightGPU*   destination = &s->point_light_staging[i];
 		AeronSceneClusterLightGPU* cluster     = &s->cluster_light_staging[i];
-		destination->position_range[0]         = source->pos[0];
-		destination->position_range[1]         = source->pos[1];
-		destination->position_range[2]         = source->pos[2];
-		/* Infinite for no range: the shader then treats every surface as
-		 * out of range. */
-		destination->position_range[3] =
-			source->radius > 0.0f ? 1.0f / (source->radius * source->radius) : INFINITY;
-		destination->color[0]     = source->color[0];
-		destination->color[1]     = source->color[1];
-		destination->color[2]     = source->color[2];
-		const float source_radius = source->source_radius > 1e-3f ? source->source_radius : 1e-3f;
-		/* A tube's segment; clusters bound it with a sphere around its
-		 * centre. */
-		const int is_tube     = scene_light_is_tube(source);
-		float     half_length = 0.0f;
-		for (int axis = 0; axis < 3; ++axis) {
-			destination->half_axis[axis] = is_tube ? source->half_axis[axis] : 0.0f;
-			half_length += destination->half_axis[axis] * destination->half_axis[axis];
-		}
-		half_length               = sqrtf(half_length);
-		destination->half_axis[3] = half_length;
-		memset(destination->direction, 0, sizeof destination->direction);
-		const int one_sided       = scene_light_direction(source, is_tube, destination->direction);
-		destination->direction[3] = is_tube ? 1.0f / half_length : 0.0f;
-		/* w: the sphere radius, negative for a one-sided sphere or tube. */
-		destination->color[3] = one_sided ? -source_radius : source_radius;
-		/* A spot light's falloff, saturate(cos * scale + offset)^2 as
-		 * KHR_lights_punctual suggests: the scale in direction.w and the
-		 * offset in the sphere's unused half axis. Its loop knows it has a
-		 * direction, so its radius stays positive. */
+		scene_pack_point_light(source, order[i].kind, destination);
 		float cos_inner, cos_outer;
 		memset(cluster, 0, sizeof *cluster);
 		cluster->view_spot_direction_cos[3] = -1.0f;
 		if (order[i].kind == SCENE_LIGHT_SPOT && scene_light_spot_cosines(source, &cos_inner, &cos_outer)) {
-			const float scale         = 1.0f / fmaxf(cos_inner - cos_outer, 1e-3f);
-			destination->direction[3] = scale;
-			destination->half_axis[0] = -cos_outer * scale;
-			destination->color[3]     = source_radius;
 			/* The cluster build culls the depth bins outside the cone. */
 			const float px = source->pos[0] - s->camera.pos[0];
 			const float py = source->pos[1] - s->camera.pos[1];
@@ -3482,6 +3509,11 @@ int AeronScene_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	if (s->overlay_count > 0 && !AeronSceneMeshOverlay_Prepare(s, cmd)) {
 		return scene_render_failure(s, cmd, "Scene mesh-overlay preparation failed");
 	}
+	/* The explosions' light grids don't depend on the camera: one light pass
+	 * for all views. */
+	if (!AeronSceneVolumeFx_PrepareFrame(s, cmd)) {
+		return scene_render_failure(s, cmd, "Scene volume effect light pass recording failed");
+	}
 	/* A failure only costs the saving: the views are drawn in full. */
 	(void)AeronSceneViewArea_Prepare(s, cmd);
 	const uint32_t draws_before_shadows = scene_recorded_draws();
@@ -3541,7 +3573,7 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 	}
 	AeronSceneFogVolume_Build(s, cmd);
 	if (!AeronSceneVolumeFx_Prepare(s, cmd)) {
-		return scene_render_failure(s, cmd, "Scene volume effect light pass recording failed");
+		return scene_render_failure(s, cmd, "Scene volume effect preparation failed");
 	}
 	/* The cluster build can change the depth range. Save it for the view's
 	 * next frame. */
