@@ -429,12 +429,13 @@ void AeronScenePlanarReflection_Render(AeronScene3D* s, AeronCommandBuffer* cmd)
 	p->screen[2] = hi[0] + PLANAR_READ;
 	p->screen[3] = hi[1] + PLANAR_READ;
 
-	/* The image and its mips, each written by its own binding. A fresh
-	 * image each frame: the last frame's floor, maybe still in flight, reads
-	 * the last one. The floor reads only the region written. */
+	/* The image and its mips, each written by its own binding. Not cycled:
+	 * the GPU runs the passes in order, so this write waits for the last
+	 * frame's floor to read the last image. The floor reads only the region
+	 * written. */
 	AeronComputeTextureBinding levels[PLANAR_MIPS];
 	for (int level = 0; level < PLANAR_MIPS; ++level) {
-		levels[level] = (AeronComputeTextureBinding) { p->image, (uint32_t)level, 0, level == 0 };
+		levels[level] = (AeronComputeTextureBinding) { p->image, (uint32_t)level, 0, 0 };
 	}
 	AeronComputePass* resolve = Aeron_BeginComputePass(&(AeronComputePassDesc) {
 		.command_buffer      = cmd,

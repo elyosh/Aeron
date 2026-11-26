@@ -2008,8 +2008,6 @@ typedef struct AeronComposeTarget {
 	float      output_rgb_scale;
 	float      sdr_decode_gamma;
 	SDL_FColor clear_color;
-	/* Let SDL give the texture new memory when it is still in use. */
-	int cycle;
 } AeronComposeTarget;
 
 /* An open render pass on a compose target, with the Aeron objects that a
@@ -2037,7 +2035,13 @@ static int Aeron_BeginComposePass(AeronComposePass* pass, SDL_GPUCommandBuffer* 
 	color_target.clear_color = target->clear_color;
 	color_target.load_op     = SDL_GPU_LOADOP_CLEAR;
 	color_target.store_op    = SDL_GPU_STOREOP_STORE;
-	color_target.cycle       = target->cycle != 0;
+	/* Render targets are never cycled. SDL's cycling gives a texture a new copy when the GPU may still be using it, so
+	 * the next frame can write it before the last frame's reads are done. Without it, the passes still run in order on
+	 * SDL's one queue, and its Metal, Vulkan and Direct3D 12 backends put a barrier before each write. Measured on an
+	 * XWA flight frame (M4 Pro, 3108 x 1748, 4x MSAA): cycling every render target kept 700 MB of copies (the MSAA
+	 * targets 254 MB, the shadow atlases 193 MB) and saved under 0.02 ms of the 5.7 ms frame. Compute passes can still
+	 * ask for it per texture: the fog volumes do (fog.c). */
+	color_target.cycle = false;
 
 	AeronGpuDebug_Push(command_buffer, label);
 	SDL_ClearError();
@@ -2532,7 +2536,6 @@ static int Aeron_PresentFrame(void) {
 		target.height           = g_aeron.xr_screen_height;
 		target.content_rect     = (SDL_Rect) { 0, 0, target.width, target.height };
 		target.output_rgb_scale = 1.0f;
-		target.cycle            = 1;
 		if (!g_aeron.xr_screen_transparent) {
 			target.clear_color = (SDL_FColor) { g_aeron.clear_color_rgba[0], g_aeron.clear_color_rgba[1],
 												g_aeron.clear_color_rgba[2], 1.0f };
@@ -2897,7 +2900,7 @@ int Aeron_ComposePixelLayerToRenderTarget(AeronRenderTarget* target, const Aeron
 	}
 	color_target.load_op  = clear_color ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
 	color_target.store_op = SDL_GPU_STOREOP_STORE;
-	color_target.cycle    = clear_color && !target->color.external;
+	color_target.cycle    = false; /* see Aeron_BeginComposePass */
 
 	SDL_ClearError();
 	render_pass = SDL_BeginGPURenderPass(command_buffer, &color_target, 1, NULL);
@@ -5610,9 +5613,10 @@ AeronRenderPass* Aeron_BeginRenderPass(const AeronRenderPassDesc* desc) {
 									   : desc->discard_color ? SDL_GPU_LOADOP_DONT_CARE
 															 : SDL_GPU_LOADOP_LOAD;
 		color_targets[t].store_op    = resolve_rt ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_STORE;
-		color_targets[t].cycle       = (desc->clear_color || desc->discard_color) && !rt->color.external;
+		/* Not cycled: see Aeron_BeginComposePass. */
+		color_targets[t].cycle                 = false;
 		color_targets[t].resolve_texture       = resolve_rt ? resolve_rt->color.texture : NULL;
-		color_targets[t].cycle_resolve_texture = resolve_rt != NULL && !resolve_rt->color.external;
+		color_targets[t].cycle_resolve_texture = false;
 	}
 
 	depth_target_ptr = NULL;
@@ -5624,7 +5628,7 @@ AeronRenderPass* Aeron_BeginRenderPass(const AeronRenderPassDesc* desc) {
 		depth_target.store_op    = desc->discard_depth ? SDL_GPU_STOREOP_DONT_CARE : SDL_GPU_STOREOP_STORE;
 		depth_target.stencil_load_op  = SDL_GPU_LOADOP_DONT_CARE;
 		depth_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-		depth_target.cycle            = desc->clear_depth || desc->discard_depth;
+		depth_target.cycle            = false;
 		depth_target_ptr              = &depth_target;
 	}
 

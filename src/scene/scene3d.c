@@ -319,8 +319,7 @@ static int scene_draw_screen_layer(AeronScene3D* s, AeronCommandBuffer* cmd, int
 		.viewport             = s->camera.viewport,
 		.clear_color          = 1,
 		.clear_color_rgba     = { 0.0f, 0.0f, 0.0f, 0.0f },
-		/* The depth is loaded, so it is stored too: a discarded depth target
-		 * is cycled, which SDL doesn't allow with a load. */
+		/* The depth is loaded, so it is stored too. */
 		.command_buffer = cmd,
 		.debug_label    = "Scene screen layer",
 	});
