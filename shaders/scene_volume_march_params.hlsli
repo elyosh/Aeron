@@ -85,8 +85,10 @@ struct VolumeMarchParams
 	/* x the scene units per metre of the simulation, for the layer's
 	 * distances */
 	float4 layer;
-	/* x 1 when g_occlusion holds the explosions drawn before; y the share of
-	 * the pixel under which a ray stops (OCCLUSION_CUT) */
+	/* x 1 when the fragment march's g_occlusion says which pixels to march; y
+	 * the share of the pixel under which a ray stops (OCCLUSION_CUT); z for
+	 * the compute march, 1 when the explosion's level is in its asset's
+	 * textures, 0 in the streaming pool's */
 	float4 occlusion;
 	/* zero without fog */
 	SceneFog fog;

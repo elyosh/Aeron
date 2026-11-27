@@ -1,8 +1,10 @@
 /*
- * The march of one volume effect (src/scene/volume_effect.c), at a reduced
+ * The march of one volume effect (src/scene/volume_effect.c) at the march's
  * resolution, inside the explosion's scissor: scene_volume_march.hlsli along
- * this pixel's ray. The output has premultiplied alpha and is blended under
- * the explosions already drawn, the nearest first.
+ * this pixel's ray. Only for an explosion marched coarse
+ * (scene_volume_march.comp), on the march pixels where the scene's depth
+ * changes within a coarse pixel, which g_occlusion marks. The output has
+ * premultiplied alpha and is blended under what is drawn.
  */
 Texture3D<float2> g_density_temp : register(t0, space2);
 Texture3D<float> g_flames : register(t1, space2);
@@ -19,9 +21,9 @@ Texture2D<float> g_depth : register(t8, space2);
 /* the fog volume, storage texture 0, after the nine sampled textures
  * (AeronSceneFogVolume_Bind) */
 Texture3D<float4> g_fog_volume : register(t9, space2);
-/* storage texture 1: the march's image after the batches before this
- * explosion's (volume_effect.c, MAX_BATCHES); its opacity is what they hide,
- * read with Load when occlusion.x is 1 */
+/* storage texture 1: the coarse march's edge marks
+ * (scene_volume_upsample.frag), alpha 0 where the explosion is marched here;
+ * its opacity is what hides the pixel, read with Load when occlusion.x is 1 */
 Texture2D<float4> g_occlusion : register(t10, space2);
 SamplerState g_density_temp_sampler : register(s0, space2);
 SamplerState g_flames_sampler : register(s1, space2);
@@ -57,10 +59,8 @@ struct MarchOut
 
 MarchOut main(float4 position : SV_Position)
 {
-	/* What the explosions in front let through: a ray stops when that, times
-	 * what its own smoke lets through, is under occlusion.y. Smaller than the
-	 * 2% a ray stops at in its own smoke: bright young fire behind another
-	 * explosion's dark smoke still showed at 2%. */
+	/* What g_occlusion lets through: nothing on the pixels the scaled-up
+	 * coarse image already has, everything on its edges. */
 	float in_front = 1.0;
 	if (march_params.occlusion.x > 0.5) {
 		in_front = 1.0 - g_occlusion.Load(int3((int2)position.xy, 0)).a;

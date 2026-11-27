@@ -1,6 +1,7 @@
 /*
- * The march of the explosions not drawn coarse (src/scene/volume_effect.c): each thread is a march pixel, and
- * marches the explosions whose rectangles touch its 8 x 8 tile, the nearest first (scene_volume_march.hlsli), each
+ * The march of the explosions (src/scene/volume_effect.c), into the march's image, or for the explosions close to the
+ * camera into the coarse march's: each thread is a pixel, and marches the explosions whose rectangles touch its 8 x 8
+ * tile, the nearest first (scene_volume_march.hlsli), each
  * under the ones before. A ray stops where what is in front, times what its own smoke lets through, falls under the
  * cut, so an explosion behind another's smoke costs only what shows of it, with no passes or copies between them.
  *
@@ -41,7 +42,7 @@ SamplerState g_flame_index_asset_sampler : register(s8, space0);
 SamplerState g_light_sampler : register(s9, space0);
 SamplerState g_tables_sampler : register(s10, space0);
 SamplerState g_lut_sampler : register(s11, space0);
-/* the scene's nearest depth per march pixel, storage texture 0, read with Load */
+/* the scene's nearest depth per pixel of the image, storage texture 0, read with Load */
 Texture2D<float> g_depth : register(t12, space0);
 /* the fog volume, storage texture 1 (AeronSceneFogVolume_Texture) */
 Texture3D<float4> g_fog_volume : register(t13, space0);
@@ -62,7 +63,7 @@ Texture3D<float4> g_fog_volume : register(t13, space0);
 #include "scene_volume_march_params.hlsli"
 
 /* the explosions, in draw order (the nearest first), and per tile the explosions whose rectangles touch it, one bit
- * each (storage buffers 0 and 1) */
+ * each, the coarse image's tiles first (storage buffers 0 and 1) */
 StructuredBuffer<VolumeMarchParams> g_params : register(t14, space0);
 StructuredBuffer<uint2> g_masks : register(t15, space0);
 
@@ -77,7 +78,7 @@ cbuffer Dispatch : register(b0, space2)
 {
 	/* xy the first tile, z the tiles across in g_masks, w 1 to start from the image and layer (the coarse march's) */
 	uint4 tiles;
-	/* xy the march's size in pixels */
+	/* xy the image's size in pixels, z its first tile in g_masks */
 	uint4 size;
 	/* x the share of the pixel under which a ray stops (OCCLUSION_CUT) */
 	float4 settings;
@@ -91,7 +92,7 @@ cbuffer Dispatch : register(b0, space2)
 	uint2 pixel = tile * 8u + thread.xy;
 	if (pixel.x >= size.x || pixel.y >= size.y)
 		return;
-	uint2 mask = g_masks[tile.y * tiles.z + tile.x] & run.xy;
+	uint2 mask = g_masks[size.z + tile.y * tiles.z + tile.x] & run.xy;
 	float4 color = 0.0, layer = 0.0;
 	if (tiles.w != 0u) {
 		color = g_march[pixel];
