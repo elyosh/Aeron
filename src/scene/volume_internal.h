@@ -34,6 +34,8 @@
 
 typedef struct VfxFrame {
 	float k, density_max, glow_scale;
+	/* the share of the smoke box's cross-section that is opaque (FrameInfo's opaque) */
+	float opaque;
 	/* The smoke's light per unit of albedo, at no optical depth, averaged over the directions, under the light the
 	 * asset was fitted under: the sum of the lighting table's weights times its tints, over 4 pi. */
 	float fitted_light[3];

@@ -54,6 +54,10 @@ Texture2D<float> g_depth : register(t8, space2);
 /* the fog volume, storage texture 0, after the nine sampled textures
  * (AeronSceneFogVolume_Bind) */
 Texture3D<float4> g_fog_volume : register(t9, space2);
+/* storage texture 1: the march's image after the batches before this
+ * explosion's (volume_effect.c, MAX_BATCHES); its opacity is what they hide,
+ * read with Load when occlusion.x is 1 */
+Texture2D<float4> g_occlusion : register(t10, space2);
 SamplerState g_density_temp_sampler : register(s0, space2);
 SamplerState g_flames_sampler : register(s1, space2);
 SamplerState g_index_sampler : register(s2, space2);
@@ -147,6 +151,9 @@ cbuffer March : register(b0, space3)
 	/* x the scene units per metre of the simulation, for the layer's
 	 * distances */
 	float4 layer;
+	/* x 1 when g_occlusion holds the explosions drawn before; y the share of
+	 * the pixel under which a ray stops (OCCLUSION_CUT) */
+	float4 occlusion;
 	/* zero without fog */
 	SceneFog fog;
 };
@@ -186,6 +193,16 @@ MarchOut main(float4 position : SV_Position)
 
 	float3 ta = (density_min.xyz - ro) * inv_rd;
 	float3 tb = (density_max.xyz - ro) * inv_rd;
+	/* What the explosions in front let through: a ray stops when that, times
+	 * what its own smoke lets through, is under occlusion.y. Smaller than the
+	 * 2% a ray stops at in its own smoke: bright young fire behind another
+	 * explosion's dark smoke still showed at 2%. */
+	float in_front = 1.0;
+	if (occlusion.x > 0.5) {
+		in_front = 1.0 - g_occlusion.Load(int3((int2)position.xy, 0)).a;
+		if (in_front < occlusion.y)
+			discard;
+	}
 	float3 tmin = min(ta, tb);
 	float3 tmax = max(ta, tb);
 	float t_near = max(max(tmin.x, tmin.y), max(tmin.z, 0.0));
@@ -322,7 +339,7 @@ MarchOut main(float4 position : SV_Position)
 			m1 += dtau * tm;
 			m2 += dtau * tm * tm;
 		}
-		if (transmittance < 0.02)
+		if (transmittance < 0.02 || transmittance * in_front < occlusion.y)
 			break;
 	}
 	/* the fog in front of the explosion, at the ray's point nearest its centre */

@@ -49,7 +49,11 @@
 
 #include <stdint.h>
 
-#define PACK_VERSION 3           /* 2: the glow in BC7; 3: everything in the GPU's copy layout, the tables baked */
+#define PACK_VERSION 4           /* 2: the glow in BC7; 3: everything in the GPU's copy layout, the tables baked;
+                                    4: each frame's opaque share */
+/* What a column of smoke lets through, under which it counts as opaque (FrameInfo's opaque): the share of light
+ * under which the march stops a ray behind other explosions (volume_effect.c). */
+#define PACK_OPAQUE_TRANSMITTANCE 0.001
 #define PACK_BLOCKS_PER_SLOT 108 /* 12 slices of 3 x 3 blocks of 4 x 4 texels */
 #define PACK_FIRE 259            /* volume_fit's fire_x entries per colour */
 #define PACK_ALBEDO 128
@@ -98,7 +102,9 @@ typedef struct FrameInfo {
 	float   k;           /* extinction per unit of density and metre */
 	float   density_max; /* the stored densities are over this (the frame's densest voxel) */
 	float   glow_scale;
-	float   pad;
+	/* the share of the smoke box's cross-section whose column lets through less than PACK_OPAQUE_TRANSMITTANCE,
+	 * the mean over the three axes: how much of what is behind the frame it hides */
+	float   opaque;
 	int32_t box_lo[3], box_hi[3];   /* the voxels with smoke, numpy axes, inclusive; box_hi < box_lo when empty */
 	float   fire[PACK_FIRE * 3];    /* volume_fit's fire_x: per colour, the fire per metre and per extinction tables, the glow's weights */
 	float   albedo[PACK_ALBEDO];
