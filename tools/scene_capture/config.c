@@ -600,7 +600,7 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 		fprintf(stderr, "volume_effects.explosions must list at most %d explosions\n", CAPTURE_MAX_EXPLOSIONS);
 		return 0;
 	}
-	static const char* const item_keys[] = { "dir", "name", "time", "position", "rotation", "scale", "smoke_lighting", "play" };
+	static const char* const item_keys[] = { "dir", "name", "time", "position", "rotation", "scale", "smoke_lighting", "play", "sixway", "roll" };
 	for (size_t i = 0; i < count; ++i) {
 		const AeronConfigNode* item = AeronConfigNode_SequenceGet(list, i);
 		CaptureExplosion*      e    = &v->explosions[i];
@@ -610,21 +610,25 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 		const AeronConfigNode* sc   = AeronConfigNode_MapGet(item, "scale");
 		const AeronConfigNode* sb   = AeronConfigNode_MapGet(item, "smoke_lighting");
 		const AeronConfigNode* play = AeronConfigNode_MapGet(item, "play");
+		const AeronConfigNode* six  = AeronConfigNode_MapGet(item, "sixway");
+		const AeronConfigNode* roll = AeronConfigNode_MapGet(item, "roll");
 		e->rotation[0] = 1, e->rotation[1] = e->rotation[2] = e->rotation[3] = 0;
 		e->scale = 1, e->smoke_lighting = 1;
 		if (!only_keys(item, "volume_effects.explosions item", item_keys, sizeof item_keys / sizeof item_keys[0]) || !dir ||
 			!name || !copy_path(e->dir, sizeof e->dir, dir) || strlen(name) >= sizeof e->name ||
 			!scalar(AeronConfigNode_MapGet(item, "time"), &e->time) || !vec3(AeronConfigNode_MapGet(item, "position"), e->position) ||
 			(rot && !floats(rot, e->rotation, 4)) || (sc && (!scalar(sc, &e->scale) || !(e->scale > 0))) ||
-			(sb && !scalar(sb, &e->smoke_lighting)) || (play && AeronConfigNode_Type(play) != AERON_CONFIG_BOOL)) {
+			(sb && !scalar(sb, &e->smoke_lighting)) || (play && AeronConfigNode_Type(play) != AERON_CONFIG_BOOL) ||
+			(six && AeronConfigNode_Type(six) != AERON_CONFIG_BOOL) || (roll && !scalar(roll, &e->roll))) {
 			fprintf(stderr,
 					"volume_effects.explosions[%zu] needs dir, name, time and position; rotation is four numbers, scale "
-					"is above 0, play is true or false\n",
+					"is above 0, play and sixway are true or false, roll is a number\n",
 					i);
 			return 0;
 		}
 		strcpy(e->name, name);
-		e->play = play && AeronConfigNode_Bool(play, 0);
+		e->play   = play && AeronConfigNode_Bool(play, 0);
+		e->sixway = six && AeronConfigNode_Bool(six, 0);
 	}
 	v->count = (int)count;
 	return 1;
@@ -1071,7 +1075,7 @@ int CaptureConfig_Load(const char* path, CaptureConfig* config) {
 	}
 	ok = ok && integer(yaml, "width", 64, 8192, &config->width) &&
 		 integer(yaml, "height", 64, 8192, &config->height) &&
-		 integer(yaml, "frames", 1, 120, &config->frames) &&
+		 integer(yaml, "frames", 1, 4096, &config->frames) &&
 		 integer(yaml, "reference_samples", 0, 256, &config->reference_samples) &&
 		 integer(yaml, "quality", 0, 2, &config->quality) && number(yaml, "fps", 1, 1000, &config->fps) &&
 		 number(yaml, "pan_degrees_per_second", -720, 720, &config->pan_speed) &&

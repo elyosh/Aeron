@@ -433,6 +433,13 @@ void Fixture_Destroy(Fixture* f) {
 		if (first)
 			AeronVolumeEffect_Release(f->explosions[i]);
 	}
+	for (int i = 0; i < CAPTURE_MAX_EXPLOSIONS; ++i) {
+		int first = 1;
+		for (int k = 0; k < i && first; ++k)
+			first = f->sixways[k] != f->sixways[i];
+		if (first)
+			AeronSixwayEffect_Release(f->sixways[i]);
+	}
 	if (f->volume_ambient_cube)
 		Aeron_DestroyTexture(f->volume_ambient_cube);
 	if (f->volume_sprite_texture)
@@ -920,13 +927,25 @@ static int load_volume_effects(Fixture* f) {
 	const CaptureVolumeEffects* v = &f->config.volume_effects;
 	for (int i = 0; i < v->count; ++i) {
 		const CaptureExplosion* e = &v->explosions[i];
-		for (int k = 0; k < i && !f->explosions[i]; ++k)
-			if (!strcmp(v->explosions[k].dir, e->dir) && !strcmp(v->explosions[k].name, e->name))
-				f->explosions[i] = f->explosions[k];
-		if (f->explosions[i])
+		for (int k = 0; k < i && !f->explosions[i] && !f->sixways[i]; ++k)
+			if (!strcmp(v->explosions[k].dir, e->dir) && !strcmp(v->explosions[k].name, e->name) && v->explosions[k].sixway == e->sixway)
+				f->explosions[i] = f->explosions[k], f->sixways[i] = f->sixways[k];
+		if (f->explosions[i] || f->sixways[i])
 			continue;
 		AeronVfs* vfs = AeronVfs_Create(&(AeronVfsConfig) {
 			.asset_root = e->dir, .resource_root = e->dir, .user_root = ".", .temp_root = "." });
+		if (e->sixway) {
+			char six[300];
+			snprintf(six, sizeof six, "%s_sixway.yaml", e->name);
+			f->sixways[i] = vfs ? AeronSixwayEffect_Load(vfs, AERON_VFS_ROOT_ASSET, six) : NULL;
+			AeronVfs_Destroy(vfs);
+			if (!f->sixways[i]) {
+				Aeron_LogError("scene_capture", "volume_effects: %s/%s can't be loaded", e->dir, six);
+				Fixture_Destroy(f);
+				return 0;
+			}
+			continue;
+		}
 		char yaml[300], volume[300];
 		snprintf(yaml, sizeof yaml, "%s.yaml", e->name);
 		snprintf(volume, sizeof volume, "%s.volume", e->name);
@@ -1056,8 +1075,40 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
 																		 .sampler          = f->volume_ambient_sampler,
 																		 .diffuse_strength = v->ambient,
 																		 .world_to_local   = { 1, 0, 0, 0, 1, 0, 0, 0, 1 } });
+	/* the six-way sprites, from the farthest (along the view) to the nearest, as the scene draws them in that order */
+	int order[CAPTURE_MAX_EXPLOSIONS], six = 0;
+	for (int i = 0; i < v->count; ++i)
+		if (v->explosions[i].sixway && f->sixways[i]) {
+			int k = six++;
+			for (; k > 0 && v->explosions[order[k - 1]].position[2] < v->explosions[i].position[2]; --k)
+				order[k] = order[k - 1];
+			order[k] = i;
+		}
+	for (int n = 0; n < six; ++n) {
+		const CaptureExplosion* e = &v->explosions[order[n]];
+		AeronSixwayEffectAsset*  a = f->sixways[order[n]];
+		float                    t = e->time;
+		if (e->play) {
+			const float duration = AeronSixwayEffect_Duration(a);
+			t                    = duration > 0.0f ? fmodf(e->time + (float)time, duration) : e->time;
+		}
+		/* the picture faces the camera (camera axes: +Y down), turned by `roll`; its width is the picture's */
+		const float half = 0.5f * AeronSixwayEffect_PictureSize(a) * e->scale;
+		const float r = e->roll * 3.14159265f / 180.0f, cr = cosf(r), sr = sinf(r);
+		const float right[3] = { cr * half, sr * half, 0.0f }, up[3] = { sr * half, -cr * half, 0.0f };
+		AeronSceneSixwayEffectDesc d = { .asset = a, .time = t, .smoke_lighting = e->smoke_lighting };
+		for (int k = 0; k < 3; ++k) {
+			d.corners[0][k] = e->position[k] - right[k] + up[k];
+			d.corners[1][k] = e->position[k] + right[k] + up[k];
+			d.corners[2][k] = e->position[k] + right[k] - up[k];
+			d.corners[3][k] = e->position[k] - right[k] - up[k];
+		}
+		AeronScene_AddSixwayEffect(scene, &d);
+	}
 	for (int i = 0; i < v->count; ++i) {
 		const CaptureExplosion*    e = &v->explosions[i];
+		if (e->sixway)
+			continue;
 		float time_frames = e->time;
 		if (e->play && f->explosions[i]) {
 			/* playing at the pack's rate, looping over its frames */

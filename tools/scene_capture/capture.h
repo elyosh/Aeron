@@ -8,6 +8,7 @@
 #include "aeron/scene/present.h"
 #include "aeron/scene/scene3d.h"
 #include "aeron/scene/settings.h"
+#include "aeron/scene/sixway_effect.h"
 #include "aeron/scene/volume_effect.h"
 #include "aeron/temporal.h"
 
@@ -108,6 +109,11 @@ typedef struct CaptureExplosion {
 	/* play: the explosion plays from `time` at its pack's rate as the
 	 * capture's time goes on, looping */
 	int play;
+	/* sixway: a six-way flipbook (aeron/scene/sixway_effect.h), `name`_sixway.yaml in `dir`, instead of a pack:
+	 * `time` is in seconds, `scale` scene units per metre of the simulation, and the sprite faces the camera,
+	 * turned by `roll` degrees; `rotation` doesn't apply */
+	int   sixway;
+	float roll;
 } CaptureExplosion;
 
 /* volume_effects.lights: point lights for the explosions' tests, in scene
@@ -295,6 +301,8 @@ typedef struct Fixture {
 	AeronDrawList2D*                      chart_draws;
 	AeronTexture *                        screen_graphics, *screen_text;
 	struct AeronVolumeEffectAsset*        explosions[CAPTURE_MAX_EXPLOSIONS];
+	/* the six-way flipbooks, for the explosions with sixway */
+	struct AeronSixwayEffectAsset* sixways[CAPTURE_MAX_EXPLOSIONS];
 	/* volume_effects.ambient's environment: a white cube, scaled by the ambient */
 	AeronTexture* volume_ambient_cube;
 	/* white, for volume_effects.sprites */
