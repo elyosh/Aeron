@@ -10,6 +10,9 @@
  * blur-length clamp) or the object's silhouette softens over a shorter
  * band than its interior smears — reading as a sharp edge. ±2 tiles
  * covers the ~1.5-tile gather reach used by the resolve.
+ *
+ * The output's z is how far any velocity of the neighbourhood can be from
+ * the chosen vector, in output pixels (see scene_mb_tilemax.comp.hlsl).
  */
 #define MB_NEIGHBOR_RADIUS 2
 
@@ -30,7 +33,7 @@ struct VSOut
     float2 uv       : TEXCOORD0;
 };
 
-float2 main(VSOut i) : SV_Target0
+float4 main(VSOut i) : SV_Target0
 {
     float2 best     = float2(0.0f, 0.0f);
     float  best_len = -1.0f;
@@ -43,5 +46,16 @@ float2 main(VSOut i) : SV_Target0
             if (l > best_len) { best_len = l; best = v; }
         }
     }
-    return best;
+
+    /* A velocity of a tile lies within the tile's spread of its vector,
+     * so within that spread plus the vector's distance from `best`. */
+    float spread = 0.0f;
+    [unroll] for (int sy = -MB_NEIGHBOR_RADIUS; sy <= MB_NEIGHBOR_RADIUS; sy++) {
+        [unroll] for (int sx = -MB_NEIGHBOR_RADIUS; sx <= MB_NEIGHBOR_RADIUS; sx++) {
+            float2 uv = i.uv + float2(sx, sy) * tile_texel;
+            float3 t  = g_tile.SampleLevel(g_sampler, uv, 0.0f).rgb;
+            spread = max(spread, length((t.rg - best) * output_size) + t.b);
+        }
+    }
+    return float4(best, spread, 0.0f);
 }
