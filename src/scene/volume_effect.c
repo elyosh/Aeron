@@ -152,7 +152,7 @@ typedef struct VfxGrid {
 typedef struct AeronSceneVolumeFx {
 	AeronSceneVolumeEffectDesc list[MAX_EFFECTS];
 	int                        count;
-	float                      to_sun[3], sun_color[3], resolution;
+	float                      to_sun[3], sun_color[3], resolution, brightness;
 	AeronSceneVolumeEffectLighting lighting;
 	/* GPU objects, made at the first frame with effects; `failed` turns the
 	 * effects off for good after a failure */
@@ -707,6 +707,18 @@ AeronVolumeEffectAsset* AeronVolumeEffect_Load(AeronVfs* vfs, AeronVfsRoot root,
 		if (dax && strcmp(AeronConfigNode_String(dax, "asset"), "asset") != 0)
 			a->density_top = 0.0f; /* over each frame's densest voxel */
 		a->has_treatment = read_treatment(a, node_at(r, "colour_treatment"), yaml_path);
+		/* the light curve, if the pack has one: one RGB value per frame */
+		const AeronConfigNode* light = node_at(r, "light");
+		a->light_peak                = (float)node_float(r, "light_peak_fit_units", 0.0);
+		if (light && a->light_peak > 0.0f && AeronConfigNode_SequenceCount(light) == (size_t)a->frames &&
+			(a->light = calloc((size_t)a->frames, sizeof *a->light)) != NULL) {
+			for (int f = 0; f < a->frames && a->light; ++f)
+				if (node_floats(AeronConfigNode_SequenceGet(light, (size_t)f), a->light[f], 3) != 3) {
+					Aeron_LogWarn(VFX_LOG, "%s: the light curve's frame %d isn't three numbers; the explosion gives no light", yaml_path, f);
+					free(a->light);
+					a->light = NULL;
+				}
+		}
 		for (int L = 0; L < a->levels; ++L) {
 			a->level_n[L]  = a->grid >> L;
 			a->level_nb[L] = (a->level_n[L] + BRICK - 1) / BRICK;
@@ -741,6 +753,7 @@ void AeronVolumeEffect_Release(AeronVolumeEffectAsset* a) {
 		if (t[i])
 			Aeron_DestroyTexture(t[i]);
 	free(a->level_chunk);
+	free(a->light);
 	free(a->pack);
 	free(a->frame);
 	free(a);
@@ -748,6 +761,26 @@ void AeronVolumeEffect_Release(AeronVolumeEffectAsset* a) {
 
 int AeronVolumeEffect_FrameCount(const AeronVolumeEffectAsset* a) {
 	return a ? a->frames : 0;
+}
+
+int AeronVolumeEffect_Light(const AeronVolumeEffectAsset* a, float time, float rgb[3], float* radius) {
+	if (!a || !a->light || !rgb)
+		return 0;
+	const float t  = fminf(fmaxf(time, 0.0f), (float)(a->frames - 1));
+	const int   f0 = (int)t, f1 = f0 + 1 < a->frames ? f0 + 1 : f0;
+	const float w  = t - (float)f0;
+	/* the fire's radiance in the units the march draws it: times the colour treatment's exposure */
+	const float scale = a->light_peak * (a->has_treatment ? a->exposure : 1.0f);
+	for (int c = 0; c < 3; ++c)
+		rgb[c] = ((1.0f - w) * a->light[f0][c] + w * a->light[f1][c]) * scale;
+	if (radius) {
+		const VfxFrame* fr = &a->frame[w < 0.5f ? f0 : f1];
+		float           side = 0.0f;
+		for (int c = 0; c < 3 && !fr->empty; ++c)
+			side = fmaxf(side, (fr->box_max[c] - fr->box_min[c]) * (float)a->grid * a->voxel);
+		*radius = 0.5f * side;
+	}
+	return 1;
 }
 
 float AeronVolumeEffect_Extent(const AeronVolumeEffectAsset* a) {
@@ -769,6 +802,7 @@ static AeronSceneVolumeFx* fx_of(AeronScene3D* s) {
 		s->volume_fx = calloc(1, sizeof *s->volume_fx);
 		if (s->volume_fx) {
 			s->volume_fx->resolution  = 0.5f;
+			s->volume_fx->brightness  = 1.0f;
 			s->volume_fx->to_sun[0]   = 1.0f;
 			s->volume_fx->sun_color[0] = s->volume_fx->sun_color[1] = s->volume_fx->sun_color[2] = 1.0f;
 			s->volume_fx->lighting = (AeronSceneVolumeEffectLighting) {
@@ -812,6 +846,12 @@ void AeronScene_SetVolumeEffectLighting(AeronScene3D* s, const AeronSceneVolumeE
 	fx->lighting.shadow_steps       = lighting->shadow_steps < 0 ? 0 : lighting->shadow_steps > MAX_SHADOW_STEPS ? MAX_SHADOW_STEPS : lighting->shadow_steps;
 	fx->lighting.shadowed_lights    = lighting->shadowed_lights < 0 ? 0 : lighting->shadowed_lights > POINT_LIGHTS_PER_EFFECT ? POINT_LIGHTS_PER_EFFECT : lighting->shadowed_lights;
 	fx->lighting.weak_light         = fmaxf(lighting->weak_light, 0.0f);
+}
+
+void AeronScene_SetVolumeEffectBrightness(AeronScene3D* s, float brightness) {
+	AeronSceneVolumeFx* fx = s ? fx_of(s) : NULL;
+	if (fx)
+		fx->brightness = isfinite(brightness) && brightness >= 0.0f ? brightness : 1.0f;
 }
 
 void AeronScene_SetVolumeEffectResolution(AeronScene3D* s, float scale) {
@@ -1477,7 +1517,7 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			shadow_z += ((shadowed + 3) / 4) * cres;
 		fx->light_count += nl;
 		for (int c = 0; c < 3; ++c) {
-			const float unit       = fr->fitted_light[c] * d->smoke_brightness / lt->fitted_illuminance;
+			const float unit       = fr->fitted_light[c] * d->smoke_lighting / lt->fitted_illuminance;
 			job->point_scale[c]    = unit * lt->point_lights;
 			job->ambient_scale[c]  = ambient ? unit * 4.0f * 3.14159265f * lt->ambient * s->pbr_environment.diffuse_strength : 0.0f;
 		}
@@ -1726,7 +1766,7 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			u->ray_forward[t] = r_fwd[t], u->ray_right[t] = r_right[t], u->ray_up[t] = r_up[t];
 			u->density_min[t] = fr->box_min[t], u->density_max[t] = fr->box_max[t];
 			u->to_light[t]    = to_light[t];
-			u->light_scale[t] = fx->sun_color[t] * d->smoke_brightness;
+			u->light_scale[t] = fx->sun_color[t] * d->smoke_lighting;
 		}
 		/* march pixel m covers the viewport's pixels from m * block: its centre's NDC */
 		u->viewport[0]   = 2.0f * (float)fx->block / (float)cam->viewport.width;
@@ -1887,7 +1927,7 @@ int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		/* the asset's colour treatment */
 		VolumeTreatmentUniforms tu;
 		memset(&tu, 0, sizeof tu);
-		tu.weights[3] = 1.0f;
+		tu.weights[3] = fx->brightness;
 		if (a->has_treatment) {
 			memcpy(tu.grade_x, a->grade_x, sizeof tu.grade_x);
 			memcpy(tu.grade_y, a->grade_y, sizeof tu.grade_y);
@@ -1895,7 +1935,7 @@ int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			memcpy(tu.sat_x, a->sat_x, sizeof tu.sat_x);
 			memcpy(tu.sat_k, a->sat_k, sizeof tu.sat_k);
 			tu.weights[0] = a->weights[0], tu.weights[1] = a->weights[1], tu.weights[2] = a->weights[2];
-			tu.weights[3] = a->exposure;
+			tu.weights[3] = a->exposure * fx->brightness;
 			tu.counts[0] = (float)a->grade_count, tu.counts[1] = (float)a->band_count, tu.counts[2] = (float)a->band_points;
 			tu.counts[3] = 1.0f;
 		}

@@ -1066,7 +1066,7 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
 			time_frames        = fmodf(e->time + (float)(time / (fs > 0.0f ? fs : 1.0f / 24.0f)), (float)frames);
 		}
 		AeronSceneVolumeEffectDesc d = { .asset = f->explosions[i], .time = time_frames, .scale = e->scale,
-										 .smoke_brightness = e->smoke_brightness, .id = (uint32_t)i + 1 };
+										 .smoke_lighting = e->smoke_lighting, .id = (uint32_t)i + 1 };
 		memcpy(d.position, e->position, sizeof d.position);
 		memcpy(d.rotation, e->rotation, sizeof d.rotation);
 		AeronScene_AddVolumeEffect(scene, &d);

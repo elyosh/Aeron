@@ -50,6 +50,18 @@ float AeronVolumeEffect_FrameSeconds(const AeronVolumeEffectAsset* asset);
  * the simulation: to size an explosion that stands in for something else. */
 float AeronVolumeEffect_Extent(const AeronVolumeEffectAsset* asset);
 
+/* The light the explosion gives at `time` (in stored frames), from the light
+ * curve its pack measured, in the colour of its fire: the illuminance per
+ * channel one scene unit away for an explosion of scale 1 and brightness 1
+ * (AeronScene_SetVolumeEffectBrightness). An explosion of scale s and
+ * brightness b gives this times s^2 b, as an AeronSceneLight's colour. It's
+ * in the units the explosion is drawn in (its fire's radiance times its
+ * colour treatment's exposure, without the treatment's curves), so the
+ * light matches the fire on screen. `radius`, if given, gets half the
+ * longest side of the frame's smoke box, in metres of the simulation: the
+ * light's size. Returns 0 when the pack has no light curve. */
+int AeronVolumeEffect_Light(const AeronVolumeEffectAsset* asset, float time, float rgb[3], float* radius);
+
 /* The most explosions a scene draws per frame. */
 #define AERON_SCENE_MAX_VOLUME_EFFECTS 32
 
@@ -69,7 +81,7 @@ typedef struct AeronSceneVolumeEffectDesc {
 	float scale;
 	/* Multiplies the light on the smoke: the sun's, the point lights' and
 	 * the ambient light (1: as fitted). */
-	float smoke_brightness;
+	float smoke_lighting;
 	/* Stable over the explosion's life. */
 	uint32_t id;
 } AeronSceneVolumeEffectDesc;
@@ -122,12 +134,18 @@ typedef struct AeronSceneVolumeEffectLighting {
 	float weak_light;
 } AeronSceneVolumeEffectLighting;
 
-/* Kept until changed. `smoke_brightness` scales these lights too. */
+/* Kept until changed. `smoke_lighting` scales these lights too. */
 void AeronScene_SetVolumeEffectLighting(struct AeronScene3D* scene, const AeronSceneVolumeEffectLighting* lighting);
 
 /* The march's resolution, as a fraction of the render size along each axis
  * (0.5 by default, at most 1). 0 turns volume effects off. */
 void AeronScene_SetVolumeEffectResolution(struct AeronScene3D* scene, float scale);
+
+/* Multiplies how bright the explosions are drawn, their fire and their lit
+ * smoke, against the scene (1 by default: an asset's fitted look at an
+ * exposure where 1 is shown as 1). Their light (AeronVolumeEffect_Light)
+ * scales the same way. Kept until changed. */
+void AeronScene_SetVolumeEffectBrightness(struct AeronScene3D* scene, float brightness);
 
 /* How the streamed levels (0 and 1) are kept, for all assets. */
 typedef struct AeronVolumeEffectStreaming {

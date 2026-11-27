@@ -134,7 +134,7 @@ cbuffer March : register(b0, space3)
 	 * brick finds it. */
 	float4 temp_level;
 	/* rgb the sunlight on the smoke, relative to the light it was fitted
-	 * under (the sun's colour times smoke_brightness). */
+	 * under (the sun's colour times smoke_lighting). */
 	float4 light_scale;
 	/* For the fog, in the scene's space: the camera, a pixel's ray as
 	 * world_forward + ndc.x * world_right + ndc.y * world_up, and the

@@ -66,6 +66,10 @@ struct AeronVolumeEffectAsset {
 	int           coarse_size[3], flames_size[3], index_size[3], glow_size3[3];
 	int           res_offset[MAX_LEVELS], res_w, res_h, regions_per_row, glow_per_row;
 	int           tables_h, lut_h;
+	/* the light curve: per frame, linear RGB over its peak, and the peak (NAME.yaml's light, light_peak_fit_units);
+	 * NULL without one */
+	float (*light)[3];
+	float light_peak;
 	/* the colour treatment */
 	int   has_treatment, grade_count, band_count, band_points;
 	float grade_x[GRADE_POINTS], grade_y[GRADE_POINTS], sat_lum[SAT_BANDS], sat_x[SAT_POINTS], sat_k[SAT_POINTS];

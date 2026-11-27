@@ -104,7 +104,7 @@ typedef struct CaptureSun {
 
 typedef struct CaptureExplosion {
 	char  dir[1024], name[256];
-	float time, position[3], rotation[4], scale, smoke_brightness;
+	float time, position[3], rotation[4], scale, smoke_lighting;
 	/* play: the explosion plays from `time` at its pack's rate as the
 	 * capture's time goes on, looping */
 	int play;
