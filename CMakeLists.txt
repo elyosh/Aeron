@@ -447,6 +447,8 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_light.comp.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_march.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_composite.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_coarse_depth.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_upsample.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.frag.hlsl
     # aeron_scene bloom chain + the shared fullscreen-quad VS.
