@@ -1,8 +1,10 @@
 /*
- * Six-way sprites (src/scene/sixway_effect.c), drawn from the farthest to
- * the nearest into an image of the render's size, which is then blended over
- * the scene ("over", premultiplied). A second target is the explosion layer
- * (scene_volume_layer.hlsli).
+ * Six-way sprites (src/scene/sixway_effect.c), drawn from the nearest to the
+ * farthest into an image of the render's size, each under what's drawn
+ * ("under", premultiplied), which is then blended over the scene. A second
+ * target is the explosion layer (scene_volume_layer.hlsli). The nearest,
+ * when much magnified, are drawn at a fraction of the resolution first, then
+ * again here only along the edges of what's in front of them.
  *
  * Per pixel:
  *   - the two stored frames around the moment shown, each moved along the
@@ -21,7 +23,7 @@
  *   - the fog in front of the smoke fades the result, light and opacity, as
  *     for the volume effects.
  * The layer keeps 1 / the nearest start (red, MAX), the farthest end in 256
- * scene units (green, MAX), and the opacity (alpha, "over").
+ * scene units (green, MAX), and the opacity (alpha, "under").
  */
 #include "scene_sixway_light.hlsli"
 #include "scene_treatment_tables.hlsli"
@@ -53,6 +55,9 @@ Texture3D<float4> g_light_grid : register(t9, space2);
 SamplerState s_light_grid : register(s9, space2);
 /* the fog volume, storage texture 0 (AeronSceneFogVolume_Bind) */
 Texture3D<float4> g_fog_volume : register(t10, space2);
+/* the coarse drawing's edges, storage texture 1 (scene_volume_upsample.frag): alpha 0 where the sprites drawn coarse
+ * are drawn again at full resolution */
+Texture2D<float4> g_edges : register(t11, space2);
 
 struct PSIn
 {
@@ -111,6 +116,9 @@ PSOut main(PSIn i)
 {
 	float2 q = i.picture * timing.y;
 	float2 dqx = ddx(q), dqy = ddy(q);
+	/* a sprite drawn coarse, again at full resolution: only on the marked edges */
+	if (viewport.z > 0.5 && g_edges.Load(int3((int2)i.position.xy, 0)).a > 0.5)
+		discard;
 	float s = timing.x;
 	float2 motion = sixway_flow(g_flow, s_flow, q);
 	float2 gx = dqx * timing.z, gy = dqy * timing.z;
