@@ -171,12 +171,19 @@ float3 environment_mean()
 	return sum * (1.0 / 6.0);
 }
 
+/* The environment's mean radiance, read once per thread group (environment_mean): the same for every cell. */
+groupshared float3 g_environment_mean;
+
 /* One thread per cell: thread z is the job's cell along its grid's third
  * axis, jobs.z per job; x and y the cells across. Walking a column
  * per thread, as the optical depth needs, left most of the GPU idle once
  * each cell added up several lights. */
-[numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID)
+[numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex)
 {
+	/* every thread reaches the barrier: the threads outside a grid stop after it */
+	if (gi == 0)
+		g_environment_mean = environment_mean();
+	GroupMemoryBarrierWithGroupSync();
 	uint cells = max((uint)jobs.z, 1u);
 	uint j = id.z / cells, z = id.z % cells;
 	if (j >= (uint)jobs.y)
@@ -203,7 +210,7 @@ float3 environment_mean()
 			float tu = (temperature_at(p, job) * 15.0 + 0.5) / 16.0;
 			float tv = (16.5 + saturate(dens * job.tables.z) * 7.0 + job.tables.y) * job.tables.x;
 			float albedo = g_tables.SampleLevel(g_tables_sampler, float2(tu, tv), 0).r;
-			float3 light = ambient ? environment_mean() * job.ambient_scale.rgb : 0.0;
+			float3 light = ambient ? g_environment_mean * job.ambient_scale.rgb : 0.0;
 			if (lights)
 				light += point_light_at(p, float3(id.xy, z), job, (float)res) * job.point_scale.rgb;
 			g += light * albedo;

@@ -48,8 +48,9 @@ Texture3D<float4> g_light : register(t4, space2);
 Texture2D<float4> g_tables : register(t5, space2);
 Texture2D<float4> g_light_lut : register(t6, space2);
 Texture3D<float> g_density_fine : register(t7, space2);
-/* the scene's depth (reverse-Z: 1 at the near plane, 0 for the sky), read
- * with Load */
+/* the scene's nearest depth over the render pixels of each march pixel
+ * (reverse-Z: 1 at the near plane, 0 for the sky; scene_volume_coarse_depth),
+ * or of each coarse march pixel; read with Load */
 Texture2D<float> g_depth : register(t8, space2);
 /* the fog volume, storage texture 0, after the nine sampled textures
  * (AeronSceneFogVolume_Bind) */
@@ -83,12 +84,12 @@ cbuffer March : register(b0, space3)
 	float4 ray_forward;
 	float4 ray_right;
 	float4 ray_up;
-	/* x 2 / the march target's width, y 2 / its height, z the render pixels
+	/* x 2 / the march target's width, y 2 / its height, z g_depth's pixels
 	 * per march pixel along each axis, w the depth's near plane over the
 	 * explosion's scale (metres of the simulation per unit of view depth,
 	 * times the depth value). */
 	float4 viewport;
-	/* xy the viewport's first render pixel, zw the depth texture's size. */
+	/* xy g_depth's first pixel for this march, zw its size. */
 	float4 depth_rect;
 	/* The box of this frame's density, in texture coordinates. */
 	float4 density_min;
@@ -164,9 +165,10 @@ struct MarchOut
 	float4 layer : SV_Target1;
 };
 
-/* The nearest scene depth over the render pixels this march pixel covers,
- * as the ray's length in metres of the simulation; a very large value where
- * they all show the sky. */
+/* The nearest scene depth over the g_depth pixels this march pixel covers
+ * (one: g_depth already has the nearest over its render pixels), as the ray's
+ * length in metres of the simulation; a very large value where they all show
+ * the sky. */
 float scene_distance(float2 position, float ray_length)
 {
 	int block = (int)viewport.z;

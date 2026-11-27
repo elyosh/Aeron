@@ -47,6 +47,7 @@
 #include <zstd.h>
 
 #include <math.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -251,6 +252,15 @@ typedef struct AeronSceneVolumeFx {
 	int           shadow_depth, shadow_full_logged, light_full_logged;
 	int                    light_depth;
 	AeronBuffer*           jobs;
+	/* The density pass's jobs: only the grids whose density and optical depth aren't in the atlases yet. A grid keeps
+	 * them while its job's place, frame, level and axes stay the same (density_key_equal): last frame's jobs, the
+	 * atlases' generation then, and each one's asset and level source. The volume frames change 24 times a second,
+	 * slower than the display. */
+	AeronBuffer*                  density_jobs;
+	VolumeLightJob                density_done[MAX_EFFECTS];
+	const AeronVolumeEffectAsset* density_done_asset[MAX_EFFECTS];
+	int                           density_done_streamed[MAX_EFFECTS], density_done_count;
+	uint32_t                      atlas_generation, density_done_generation;
 	AeronBuffer*           point_lights;
 	AeronRenderTarget*     march_rt;
 	/* a copy of march_rt between the march's batches: what the explosions drawn so far let through */
@@ -258,6 +268,8 @@ typedef struct AeronSceneVolumeFx {
 	/* the coarse march (COARSE_MAX): its image, layer and scene depth, at half the march's size (a quarter-resolution
 	 * march uses their top-left corner), and the march pixels where the coarse explosions are marched again (alpha 0) */
 	AeronRenderTarget *coarse_rt, *coarse_layer_rt, *coarse_depth_rt, *edge_rt;
+	/* the scene's nearest depth over the render pixels of each march pixel, made once for every explosion's rays */
+	AeronRenderTarget* march_depth_rt;
 	AeronTexture*      coarse_occlusion; /* occlusion's, for the coarse march's batches */
 	/* the explosion layer, beside march_rt (scene_volume_layer.hlsli) */
 	AeronRenderTarget* layer_rt;
@@ -989,6 +1001,9 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 	fx->jobs         = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof(VolumeLightJob) * MAX_EFFECTS,
 															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
 															   .debug_name = "explosion light jobs" });
+	fx->density_jobs = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof(VolumeLightJob) * MAX_EFFECTS,
+															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
+															   .debug_name = "explosion density jobs" });
 	fx->point_lights = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof fx->lights,
 															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
 															   .debug_name = "explosion point lights" });
@@ -1036,7 +1051,7 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 			.sample_count = AERON_SAMPLE_COUNT_1 });
 	}
 	fx->failed = !fx->light_pipe || !fx->density_pipe || !fx->shadow_pipe || !fx->vs || !fx->march_fs || !fx->composite_fs || !fx->linear ||
-				 !fx->point || !fx->jobs || !fx->point_lights || !fx->march_pipe || !fx->coarse_depth_pipe ||
+				 !fx->point || !fx->jobs || !fx->density_jobs || !fx->point_lights || !fx->march_pipe || !fx->coarse_depth_pipe ||
 				 !fx->upsample_pipe;
 	if (fx->failed)
 		Aeron_LogError(VFX_LOG, "the volume effects' shaders or buffers can't be made; they are off");
@@ -1044,8 +1059,8 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 }
 
 static void fx_destroy_coarse(AeronSceneVolumeFx* fx) {
-	AeronRenderTarget** rts[4] = { &fx->coarse_rt, &fx->coarse_layer_rt, &fx->coarse_depth_rt, &fx->edge_rt };
-	for (int i = 0; i < 4; ++i)
+	AeronRenderTarget** rts[5] = { &fx->coarse_rt, &fx->coarse_layer_rt, &fx->coarse_depth_rt, &fx->edge_rt, &fx->march_depth_rt };
+	for (int i = 0; i < 5; ++i)
 		if (*rts[i]) {
 			Aeron_DestroyRenderTarget(*rts[i]);
 			*rts[i] = NULL;
@@ -1097,6 +1112,8 @@ void AeronSceneVolumeFx_Release(AeronScene3D* s) {
 		Aeron_DestroyTexture(fx->shadow_atlas);
 	if (fx->jobs)
 		Aeron_DestroyBuffer(fx->jobs);
+	if (fx->density_jobs)
+		Aeron_DestroyBuffer(fx->density_jobs);
 	if (fx->point_lights)
 		Aeron_DestroyBuffer(fx->point_lights);
 	if (fx->march_rt)
@@ -1117,7 +1134,7 @@ static int fx_target(AeronSceneVolumeFx* fx, const AeronRectI* viewport) {
 	fx->block = (int)lroundf(1.0f / fx->resolution);
 	fx->block = fx->block < 1 ? 1 : fx->block > 4 ? 4 : fx->block;
 	const int w = (viewport->width + fx->block - 1) / fx->block, h = (viewport->height + fx->block - 1) / fx->block;
-	if (fx->march_rt && fx->layer_rt && fx->occlusion && fx->coarse_rt && fx->march_w == w && fx->march_h == h)
+	if (fx->march_rt && fx->layer_rt && fx->occlusion && fx->coarse_rt && fx->march_depth_rt && fx->march_w == w && fx->march_h == h)
 		return 1;
 	fx_destroy_coarse(fx);
 	if (fx->march_rt)
@@ -1163,9 +1180,10 @@ static int fx_target(AeronSceneVolumeFx* fx, const AeronRectI* viewport) {
 		.usage      = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ,
 		.debug_name = "explosion coarse march's edges",
 	});
+	fx->march_depth_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_R32_FLOAT, w, h, "explosion march depth");
 	fx->march_w = w, fx->march_h = h;
 	return fx->march_rt != NULL && fx->layer_rt != NULL && fx->occlusion != NULL && fx->coarse_rt != NULL && fx->coarse_layer_rt != NULL &&
-		   fx->coarse_depth_rt != NULL && fx->edge_rt != NULL && fx->coarse_occlusion != NULL;
+		   fx->coarse_depth_rt != NULL && fx->edge_rt != NULL && fx->coarse_occlusion != NULL && fx->march_depth_rt != NULL;
 }
 
 /* The shadow grids' atlas, at least `depth` texels deep (32 at first, then
@@ -1194,6 +1212,12 @@ static int fx_shadow_atlas(AeronSceneVolumeFx* fx, int depth) {
 	return fx->shadow_atlas != NULL;
 }
 
+/* Whether two light jobs give the same density and optical depth toward the sun (scene_volume_density.comp): the same
+ * fields but the lights (point_lights, point_scale, ambient_scale, shadows). */
+static int density_key_equal(const VolumeLightJob* a, const VolumeLightJob* b) {
+	return memcmp(a, b, offsetof(VolumeLightJob, point_lights)) == 0 && memcmp(a->tables, b->tables, sizeof a->tables) == 0;
+}
+
 static int fx_light_atlas(AeronSceneVolumeFx* fx, int depth) {
 	if (fx->light_atlas && fx->light_depth >= depth)
 		return 1;
@@ -1207,6 +1231,7 @@ static int fx_light_atlas(AeronSceneVolumeFx* fx, int depth) {
 		Aeron_DestroyTexture(fx->density_atlas);
 	if (fx->tau_atlas)
 		Aeron_DestroyTexture(fx->tau_atlas);
+	++fx->atlas_generation;
 	fx->light_atlas = Aeron_CreateTexture(&(AeronTextureDesc) {
 		.width      = LIGHT_ATLAS_SIZE,
 		.height     = LIGHT_ATLAS_SIZE,
@@ -1935,26 +1960,57 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	const int     environment = s->pbr_environment_set && s->pbr_environment.diffuse && s->pbr_environment.sampler;
 	AeronTexture* env_cube    = environment ? s->pbr_environment.diffuse : AeronSceneInternal_WhiteCubeTexture();
 	AeronSampler* env_sampler = environment ? s->pbr_environment.sampler : fx->linear;
-	/* the density at the grids' cells, then the grids */
-	AeronComputeTextureBinding density_write[2] = { { fx->density_atlas, 0, 0, 0 }, { fx->tau_atlas, 0, 0, 0 } };
-	AeronComputePass*          dp               = Aeron_BeginComputePass(&(AeronComputePassDesc) {
-		.command_buffer = cmd, .write_textures = density_write, .write_texture_count = 2, .debug_label = "Explosion light grids' density" });
-	if (!dp)
-		return 0;
-	Aeron_BindComputePipeline(dp, fx->density_pipe);
+	/* the density at the grids' cells, for the grids whose density and optical depth aren't in the atlases yet, then
+	 * the grids */
+	VolumeLightJob dense_jobs[MAX_EFFECTS];
+	int            dense_first[MAX_EFFECTS + 1], dense_count = 0;
+	const int      kept_valid = fx->density_done_generation == fx->atlas_generation;
 	for (int g = 0; g < groups; ++g) {
+		dense_first[g] = dense_count;
+		for (int k = group_first[g]; k < group_first[g + 1]; ++k) {
+			int done = 0;
+			for (int m = 0; kept_valid && m < fx->density_done_count && !done; ++m)
+				done = fx->density_done_asset[m] == group[g] && fx->density_done_streamed[m] == group_streamed[g] &&
+					   density_key_equal(&fx->density_done[m], &jobs[k]);
+			if (!done)
+				dense_jobs[dense_count++] = jobs[k];
+		}
+	}
+	dense_first[groups] = dense_count;
+	for (int g = 0; g < groups; ++g)
+		for (int k = group_first[g]; k < group_first[g + 1]; ++k) {
+			fx->density_done[k]          = jobs[k];
+			fx->density_done_asset[k]    = group[g];
+			fx->density_done_streamed[k] = group_streamed[g];
+		}
+	fx->density_done_count      = job_count;
+	fx->density_done_generation = fx->atlas_generation;
+	if (dense_count > 0 &&
+		!Aeron_UploadBufferDataCmd(cmd, fx->density_jobs, 0, dense_jobs, (uint32_t)(sizeof(VolumeLightJob) * (size_t)dense_count)))
+		return 0;
+	AeronComputeTextureBinding density_write[2] = { { fx->density_atlas, 0, 0, 0 }, { fx->tau_atlas, 0, 0, 0 } };
+	AeronComputePass*          dp               = dense_count == 0 ? NULL : Aeron_BeginComputePass(&(AeronComputePassDesc) {
+		.command_buffer = cmd, .write_textures = density_write, .write_texture_count = 2, .debug_label = "Explosion light grids' density" });
+	if (dense_count > 0 && !dp)
+		return 0;
+	if (dp)
+		Aeron_BindComputePipeline(dp, fx->density_pipe);
+	for (int g = 0; dp && g < groups; ++g) {
 		const VfxPlace* pl    = group_place[g];
-		const int       count = group_first[g + 1] - group_first[g];
+		const int       count = dense_first[g + 1] - dense_first[g];
+		if (count == 0)
+			continue;
 		VolumeDensityUniforms du = { .index_scale = { 1.0f / pl->index_size[0], 1.0f / pl->index_size[1], 1.0f / pl->index_size[2], 0.0f },
-									 .jobs        = { (float)group_first[g], (float)count, 0.0f, 0.0f } };
+									 .jobs        = { (float)dense_first[g], (float)count, 0.0f, 0.0f } };
 		Aeron_BindComputeTextureSampler(dp, 0, pl->coarse, fx->linear);
 		Aeron_BindComputeTextureSampler(dp, 1, pl->density, fx->linear);
 		Aeron_BindComputeTextureSampler(dp, 2, pl->index, fx->point);
-		Aeron_BindComputeStorageBuffer(dp, 0, fx->jobs);
+		Aeron_BindComputeStorageBuffer(dp, 0, fx->density_jobs);
 		Aeron_BindComputeUniformData(dp, 0, &du, sizeof du);
 		Aeron_DispatchCompute(dp, (uint32_t)group_res[g], (uint32_t)group_res[g], (uint32_t)count);
 	}
-	Aeron_EndComputePass(dp);
+	if (dp)
+		Aeron_EndComputePass(dp);
 	/* the shadowed lights, on grids half as fine; skipped when no explosion has any */
 	if (!fx_shadow_atlas(fx, 1))
 		return 0;
@@ -2265,13 +2321,14 @@ static void march_draw(AeronScene3D* s, AeronSceneVolumeFx* fx, AeronRenderPass*
 	u.occlusion[0]        = occluded ? 1.0f : 0.0f;
 	u.occlusion[1]        = OCCLUSION_CUT;
 	AeronRectI rect       = dr->rect;
+	/* `depth` has one nearest depth per pixel drawn: the march's (march_depth_rt), or the coarse march's */
+	u.viewport[2]   = 1.0f;
+	u.depth_rect[0] = u.depth_rect[1] = 0.0f;
+	u.depth_rect[2] = (float)(coarse > 1 ? cw : fx->march_w), u.depth_rect[3] = (float)(coarse > 1 ? ch : fx->march_h);
 	if (coarse > 1) {
-		/* a pixel's centre in the march's pixels is (x + 0.5) * coarse; one coarse depth per pixel */
+		/* a pixel's centre in the march's pixels is (x + 0.5) * coarse */
 		u.viewport[0] *= (float)coarse;
 		u.viewport[1] *= (float)coarse;
-		u.viewport[2]   = 1.0f;
-		u.depth_rect[0] = u.depth_rect[1] = 0.0f;
-		u.depth_rect[2] = (float)cw, u.depth_rect[3] = (float)ch;
 		int x0 = rect.x / coarse, y0 = rect.y / coarse;
 		int x1 = (rect.x + rect.width + coarse - 1) / coarse, y1 = (rect.y + rect.height + coarse - 1) / coarse;
 		x1 = x1 > cw ? cw : x1, y1 = y1 > ch ? ch : y1;
@@ -2367,12 +2424,39 @@ int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	/* the draws' rectangles together, which the composite's scissor and the copies cover */
 	const AeronRectI all = draws_rect(fx, 0, fx->draw_count, 1, 0, 0, 0);
 	const AeronRectI* vp  = &s->camera.viewport;
+	/* 0. the scene's nearest depth in each march pixel, over the draws' rectangles: every explosion's rays stop there,
+	 * and the coarse depth is made from it, over the coarse draws' rectangles grown by a coarse pixel */
+	{
+		AeronRectI around_all = all;
+		around_all.x -= COARSE_MAX, around_all.y -= COARSE_MAX;
+		around_all.width += 2 * COARSE_MAX, around_all.height += 2 * COARSE_MAX;
+		if (around_all.x < 0)
+			around_all.width += around_all.x, around_all.x = 0;
+		if (around_all.y < 0)
+			around_all.height += around_all.y, around_all.y = 0;
+		around_all.width  = around_all.x + around_all.width > fx->march_w ? fx->march_w - around_all.x : around_all.width;
+		around_all.height = around_all.y + around_all.height > fx->march_h ? fx->march_h - around_all.y : around_all.height;
+		const VolumeCoarseDepthUniforms du = { .block      = { (float)fx->block, (float)vp->x, (float)vp->y, 0.0f },
+											   .depth_size = { (float)s->render_w, (float)s->render_h, 0.0f, 0.0f } };
+		AeronRenderPass* pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
+			.color_target = fx->march_depth_rt, .viewport = { 0, 0, fx->march_w, fx->march_h }, .command_buffer = cmd,
+			.debug_label = "Explosions depth" });
+		if (!pass)
+			return 0;
+		Aeron_BindGraphicsPipeline(pass, fx->coarse_depth_pipe);
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, depth, fx->point);
+		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &du, sizeof du);
+		Aeron_SetScissor(pass, &around_all);
+		AeronSceneFullscreen_Draw(pass, NULL);
+		Aeron_EndRenderPass(pass);
+	}
+	AeronTexture* march_depth = Aeron_RenderTargetGetTexture(fx->march_depth_rt);
 	if (coarse_n > 0) {
 		const AeronRectI coarse_all = draws_rect(fx, 0, coarse_n, 1, 0, 0, 0);
 		/* 1. the scene's nearest depth in each coarse pixel, over the coarse draws' rectangles grown by one pixel, for the
 		 * upsample pass */
-		const VolumeCoarseDepthUniforms du = { .block      = { (float)(fx->block * coarse), (float)vp->x, (float)vp->y, 0.0f },
-											   .depth_size = { (float)s->render_w, (float)s->render_h, 0.0f, 0.0f } };
+		const VolumeCoarseDepthUniforms du = { .block      = { (float)coarse, 0.0f, 0.0f, 0.0f },
+											   .depth_size = { (float)fx->march_w, (float)fx->march_h, 0.0f, 0.0f } };
 		const AeronRectI around = draws_rect(fx, 0, coarse_n, coarse, 1, cw, ch);
 		AeronRenderPass* pass   = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
 			  .color_target = fx->coarse_depth_rt, .viewport = { 0, 0, cw, ch }, .command_buffer = cmd,
@@ -2380,7 +2464,7 @@ int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		if (!pass)
 			return 0;
 		Aeron_BindGraphicsPipeline(pass, fx->coarse_depth_pipe);
-		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, depth, fx->point);
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, march_depth, fx->point);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &du, sizeof du);
 		Aeron_SetScissor(pass, &around);
 		AeronSceneFullscreen_Draw(pass, NULL);
@@ -2407,8 +2491,8 @@ int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			Aeron_EndRenderPass(pass);
 		}
 		/* 3. scaled up into the march's image and layer, the edges marked */
-		const VolumeUpsampleUniforms uu = { .coarse     = { (float)coarse, (float)cw, (float)ch, (float)fx->block },
-											.depth_rect = { (float)vp->x, (float)vp->y, (float)s->render_w, (float)s->render_h },
+		const VolumeUpsampleUniforms uu = { .coarse     = { (float)coarse, (float)cw, (float)ch, 1.0f },
+											.depth_rect = { 0.0f, 0.0f, (float)fx->march_w, (float)fx->march_h },
 											.edge       = { EDGE_DEPTH_RATIO, 0.0f, 0.0f, 0.0f } };
 		AeronRenderTarget* up_extra[2] = { layer, fx->edge_rt };
 		pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
@@ -2421,7 +2505,7 @@ int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, Aeron_RenderTargetGetTexture(fx->coarse_rt), fx->point);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 1, Aeron_RenderTargetGetTexture(fx->coarse_layer_rt), fx->point);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 2, Aeron_RenderTargetGetTexture(fx->coarse_depth_rt), fx->point);
-		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 3, depth, fx->point);
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 3, march_depth, fx->point);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &uu, sizeof uu);
 		Aeron_SetScissor(pass, &coarse_all);
 		AeronSceneFullscreen_Draw(pass, NULL);
@@ -2433,7 +2517,7 @@ int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		if (!pass)
 			return 0;
 		for (int i = 0; i < coarse_n; ++i)
-			march_draw(s, fx, pass, &fx->draws[i], depth, Aeron_RenderTargetGetTexture(fx->edge_rt), 1, 1, 0, 0);
+			march_draw(s, fx, pass, &fx->draws[i], march_depth, Aeron_RenderTargetGetTexture(fx->edge_rt), 1, 1, 0, 0);
 		Aeron_EndRenderPass(pass);
 	}
 	for (int batch = 0; batch < batches; ++batch) {
@@ -2460,7 +2544,7 @@ int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		if (!pass)
 			return 0;
 		for (int i = first[batch]; i < first[batch + 1]; ++i)
-			march_draw(s, fx, pass, &fx->draws[i], depth, fx->occlusion, occluded, 1, 0, 0);
+			march_draw(s, fx, pass, &fx->draws[i], march_depth, fx->occlusion, occluded, 1, 0, 0);
 		Aeron_EndRenderPass(pass);
 	}
 	/* the composite's scissor: the explosions' rectangles, in the viewport's pixels */
