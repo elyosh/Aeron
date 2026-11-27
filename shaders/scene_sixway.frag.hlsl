@@ -9,10 +9,12 @@
  *     flow toward it (frame A read back along the motion, frame B forward),
  *     blended;
  *   - the light on the smoke: for each response, the sun on it and the
- *     ambient light on it (from the vertex shader), plus each point light,
- *     whose share goes to the responses on its side by the squares of its
- *     direction's components. Point lights are taken at the middle of the
- *     smoke along the pixel's ray, between its start and end. The lit grey
+ *     ambient light on it (from the vertex shader), plus each light of the
+ *     sprite's light list (picked on the CPU: its near point lights and the
+ *     far ones combined), whose share goes to the responses on its side by
+ *     the squares of its direction's components.
+ *     Point lights are taken at the middle of the smoke along the pixel's
+ *     ray, between its start and end. The lit grey
  *     times the pixel's colour, plus the fire, then the asset's colour
  *     treatment (scene_volume_treatment.hlsli), as the volume effects do;
  *   - only the share of the smoke between the near plane and the scene's
@@ -23,11 +25,8 @@
  * The layer keeps 1 / the nearest start (red, MAX), the farthest end in 256
  * scene units (green, MAX), and the opacity (alpha, "over").
  */
-#define AERON_CLUSTER_DATA_REGISTER t9
-#include "scene_clustered_lights.hlsli"
 #include "scene_point_light.hlsli"
-#include "scene_fog.hlsli"
-#include "scene_volume_treatment.hlsli"
+#include "scene_treatment_tables.hlsli"
 #include "scene_sixway.hlsli"
 
 Texture2DArray<float4> g_responses_a : register(t0, space2);
@@ -46,50 +45,26 @@ SamplerState s_colour : register(s3, space2);
 SamplerState s_depth_maps : register(s4, space2);
 SamplerState s_flow : register(s5, space2);
 SamplerState s_scene_depth : register(s6, space2);
+/* the asset's colour treatment as tables (scene_treatment_tables.hlsli) */
+Texture2D<float> g_grade : register(t7, space2);
+Texture2D<float> g_saturation : register(t8, space2);
+SamplerState s_grade : register(s7, space2);
+SamplerState s_saturation : register(s8, space2);
 /* the fog volume, storage texture 0 (AeronSceneFogVolume_Bind) */
-Texture3D<float4> g_fog_volume : register(t7, space2);
-StructuredBuffer<PbrPointLight> g_point_lights : register(t8, space2);
+Texture3D<float4> g_fog_volume : register(t9, space2);
 
-/* SixwaySpriteFS in sixway_effect.c. */
-cbuffer Sprite : register(b0, space3)
+/* the view's point lights, storage buffer 0 */
+StructuredBuffer<PbrPointLight> g_point_lights : register(t10, space2);
+
+/* The sprite's light list (sixway_effect.c, light_list.h): its near lights as indices into g_point_lights, the
+ * brightest at it, and the far ones combined into lights from one direction. */
+cbuffer SpriteLights : register(b1, space3)
 {
-	/* the two frames: xy the crop's first texel in its page, z the page, w 1
-	 * when the frame has smoke */
-	float4 frame_a;
-	/* xy where the crop starts in the picture, zw its size, in pixels */
-	float4 frame_a_box;
-	float4 frame_b;
-	float4 frame_b_box;
-	/* frame A's flow to frame B: xy its first texel in its page, z the page,
-	 * w 1 when there is one */
-	float4 flow;
-	/* xy where it starts in the picture at a quarter of the size, zw its
-	 * size */
-	float4 flow_box;
-	/* x how far between the frames (0 frame A, 1 frame B), y the pictures'
-	 * width in pixels, z 1 / the pages' size, w 1 / the flow pages' size */
-	float4 timing;
-	/* x the motion a stored 1 is, in the picture's pixels; y half the
-	 * picture's width in scene units */
-	float4 scales;
-	/* the sprite's axes in world space: toward the picture's right (+X), its
-	 * top (+Y) and the camera (+Z) */
-	float4 axis_right;
-	float4 axis_up;
-	float4 axis_toward;
-	/* rgb the sunlight on the responses to +X, -X, +Y, -Y, +Z, -Z */
-	float4 sun[6];
-	/* x what turns a point light's illuminance into the asset's units (0: no
-	 * point lights) */
-	float4 lights;
-	/* xyz the camera, w its near plane */
-	float4 camera;
-	/* xyz the camera's forward direction */
-	float4 forward;
-	/* xy the viewport's first render pixel */
-	float4 viewport;
-	/* zero without fog */
-	SceneFog fog;
+	/* x the near lights, y the combined far lights, z the first spot light, w the first tube */
+	float4 light_counts;
+	uint4 light_indices[2];
+	/* per combined light: xyz toward it; rgb its illuminance on a surface facing it; unused */
+	float4 far_lights[6];
 };
 
 struct PSIn
@@ -111,36 +86,38 @@ struct PSOut
 	float4 layer : SV_Target1;
 };
 
-/* Frame `frame` (box `box`) at the picture's point q, its level picked from
- * the gradients of q. */
-SixwayMaps read_frame(float4 frame, float4 box, float2 q, float2 dqx, float2 dqy)
+/* A frame's colour map at q (red and blue over the luminance, the opacity): read first, to skip the other maps
+ * where nothing shows. 1 and no opacity outside its crop. */
+float4 read_colour(float4 frame, float4 box, float2 q, float2 gx, float2 gy, bool inside)
 {
-	if (frame.w < 0.5)
+	if (!inside)
+		return float4(0.5, 0.5, 0.0, 0.0);
+	return g_colour.SampleGrad(s_colour, sixway_page_uv(frame, box, q, timing.z), gx, gy);
+}
+
+float3 read_fire(float4 frame, float4 box, float2 q, float2 gx, float2 gy, bool inside)
+{
+	if (!inside)
+		return 0.0;
+	return g_fire.SampleGrad(s_fire, sixway_page_uv(frame, box, q, timing.z), gx, gy).rgb;
+}
+
+/* The rest of a frame's maps at q, with its colour map `c` and its fire, already read. */
+SixwayMaps read_frame(float4 frame, float4 box, float2 q, float2 gx, float2 gy, bool inside, float4 c, float3 fire)
+{
+	if (!inside)
 		return sixway_zero();
 	float3 uv = sixway_page_uv(frame, box, q, timing.z);
-	float2 gx = dqx * timing.z, gy = dqy * timing.z;
 	float3 a = g_responses_a.SampleGrad(s_responses_a, uv, gx, gy).rgb;
 	float3 b = g_responses_b.SampleGrad(s_responses_b, uv, gx, gy).rgb;
-	float4 c = g_colour.SampleGrad(s_colour, uv, gx, gy);
 	SixwayMaps m;
 	m.plus = float3(a.x, a.z, b.y);
 	m.minus = float3(a.y, b.x, b.z);
-	m.fire = g_fire.SampleGrad(s_fire, uv, gx, gy).rgb;
+	m.fire = fire;
 	m.colour = c.rg * 2.0;
 	m.opacity = c.b;
 	m.depth = g_depth_maps.SampleGrad(s_depth_maps, uv, gx, gy).rg * 2.0 - 1.0;
 	return m;
-}
-
-/* Frame A's motion to frame B at the picture's point q, in its pixels. */
-float2 read_flow(float2 q)
-{
-	if (flow.w < 0.5)
-		return 0.0;
-	float2 quarter = q * 0.25;
-	float2 inside = clamp(quarter - flow_box.xy, 0.5, flow_box.zw - 0.5);
-	float2 v = g_flow.SampleLevel(s_flow, float3((flow.xy + inside) * timing.w, flow.z), 0.0).rg;
-	return (v * 2.0 - 1.0) * scales.x;
 }
 
 #define AERON_LIGHT_KIND_SPHERE 0u
@@ -151,9 +128,8 @@ float2 read_flow(float2 q)
  * mesh shaders light a surface facing the light (scene_pbr_lighting.hlsli),
  * without the surface: spheres and spot lights from their centre, tubes
  * with their light spread evenly along them, toward their nearest point. */
-float3 point_light_at(uint index, uint kind, float3 p, out float3 L)
+float3 point_light_at(PbrPointLight light, uint kind, float3 p, out float3 L)
 {
-	PbrPointLight light = g_point_lights[index];
 	float3 to_centre = light.position_range.xyz - p;
 	float source_r = abs(light.color.w);
 	float3 to_near = to_centre;
@@ -188,26 +164,30 @@ float3 point_light_at(uint index, uint kind, float3 p, out float3 L)
 	return light.color.rgb * e;
 }
 
-/* The point lights of one kind in the pixel's range, on the responses m. */
-float3 light_range(uint range, uint mask_base, uint kind, float3 p, SixwayMaps m)
+/* Light of illuminance e from direction L (toward it, world space) on the responses m: its share goes to the
+ * responses on its side, by the squares of its direction's components. */
+float3 light_on(float3 e, float3 L, SixwayMaps m)
+{
+	float3 d = float3(dot(L, axis_right.xyz), dot(L, axis_up.xyz), dot(L, axis_toward.xyz));
+	return e * dot(d * d, lerp(m.minus, m.plus, step(0.0, d)));
+}
+
+/* The sprite's point lights at p, on the responses m. */
+float3 point_lights_on(float3 p, SixwayMaps m)
 {
 	float3 sum = 0.0;
-	uint first = range & 0xffffu;
-	uint last = range >> 16u;
-	if (first > last)
-		return sum;
-	for (uint word = first >> 5u; word <= (last >> 5u); ++word) {
-		uint mask = fs_cluster_data[mask_base + word] & clustered_light_range_bits(word, first, last);
-		while (mask != 0u) {
-			uint index = (word << 5u) + firstbitlow(mask);
-			mask &= mask - 1u;
-			float3 L;
-			float3 e = point_light_at(index, kind, p, L);
-			float3 d = float3(dot(L, axis_right.xyz), dot(L, axis_up.xyz), dot(L, axis_toward.xyz));
-			float3 response = lerp(m.minus, m.plus, step(0.0, d));
-			sum += e * dot(d * d, response);
-		}
+	uint n = min((uint)light_counts.x, 8u);
+	uint spot_start = (uint)light_counts.z, tube_start = (uint)light_counts.w;
+	for (uint k = 0; k < n; ++k) {
+		uint index = light_indices[k >> 2][k & 3];
+		uint kind = index >= tube_start ? AERON_LIGHT_KIND_TUBE : index >= spot_start ? AERON_LIGHT_KIND_SPOT : AERON_LIGHT_KIND_SPHERE;
+		float3 L;
+		float3 e = point_light_at(g_point_lights[index], kind, p, L);
+		sum += light_on(e, L, m);
 	}
+	uint far_n = min((uint)light_counts.y, 2u);
+	for (uint f = 0; f < far_n; ++f)
+		sum += light_on(far_lights[f * 3 + 1].rgb, far_lights[f * 3].xyz, m);
 	return sum;
 }
 
@@ -216,58 +196,54 @@ PSOut main(PSIn i)
 	float2 q = i.picture * timing.y;
 	float2 dqx = ddx(q), dqy = ddy(q);
 	float s = timing.x;
-	float2 motion = read_flow(q);
-	SixwayMaps m = read_frame(frame_a, frame_a_box, q - s * motion, dqx, dqy);
-	[branch] if (s > 0.0)
-		m = sixway_lerp(m, read_frame(frame_b, frame_b_box, q + (1.0 - s) * motion, dqx, dqy), s);
-	if (m.opacity < 1.0 / 1024.0 && max(m.fire.r, max(m.fire.g, m.fire.b)) <= 0.0)
+	float2 motion = sixway_flow(g_flow, s_flow, q);
+	float2 gx = dqx * timing.z, gy = dqy * timing.z;
+	/* Where nothing shows, stop early: outside both frames' crops, then where neither has smoke nor fire. */
+	SixwayAt at = sixway_at(q, motion);
+	if (!at.in_a && !at.in_b)
 		discard;
-
-	/* the smoke's start, middle and end along the pixel's ray (start toward
-	 * the camera), and their view depths */
-	float3 start = i.world + axis_toward.xyz * (m.depth.x * scales.y);
-	float3 end = i.world + axis_toward.xyz * (m.depth.y * scales.y);
-	float3 middle = 0.5 * (start + end);
-	float depth_a = dot(start - camera.xyz, forward.xyz);
-	float depth_b = dot(end - camera.xyz, forward.xyz);
-	float near_d = min(depth_a, depth_b), far_d = max(depth_a, depth_b);
-	/* the scene's depth: the share of the smoke in front of it */
-	int2 pixel = (int2)i.position.xy + (int2)viewport.xy;
-	float scene_z = g_scene_depth.Load(int3(pixel, 0));
-	float scene_d = scene_z > 0.0 ? camera.w / scene_z : 1e30;
-	/* the share of the smoke between the near plane and the scene's depth: with the camera inside the smoke, what
-	 * is behind it doesn't count */
-	float slab = max(far_d - near_d, 1e-3 * max(abs(near_d), 1e-3));
-	float share = saturate((scene_d - near_d) / slab) - saturate((camera.w - near_d) / slab);
-	if (share <= 0.0)
+	float4 ca = read_colour(frame_a, frame_a_box, at.qa, gx, gy, at.in_a);
+	float4 cb = read_colour(frame_b, frame_b_box, at.qb, gx, gy, at.in_b);
+	float3 fa = read_fire(frame_a, frame_a_box, at.qa, gx, gy, at.in_a);
+	float3 fb = read_fire(frame_b, frame_b_box, at.qb, gx, gy, at.in_b);
+	float3 fire = lerp(fa, fb, s);
+	if (lerp(ca.b, cb.b, s) < 1.0 / 1024.0 && max(fire.r, max(fire.g, fire.b)) <= 0.0)
 		discard;
-	float opacity = 1.0 - exp2(share * log2(max(1.0 - m.opacity, 1e-6)));
-	float keep = m.opacity > 1e-4 ? opacity / m.opacity : share;
+	SixwayMaps ma = read_frame(frame_a, frame_a_box, at.qa, gx, gy, at.in_a, ca, fa);
+	SixwayMaps m = ma;
+	[branch] if (s > 0.0) {
+		SixwayMaps mb = read_frame(frame_b, frame_b_box, at.qb, gx, gy, at.in_b, cb, fb);
+		m = sixway_lerp(ma, mb, s);
+		m.depth = sixway_depth(ma.depth, ma.opacity, mb.depth, mb.opacity);
+	}
+	SixwayCut cut = sixway_cut(i.world, m.depth, i.position.xy, g_scene_depth);
+	if (cut.share <= 0.0)
+		discard;
+	float3 middle = cut.middle;
+	float opacity = sixway_cut_opacity(m.opacity, cut.share);
+	float keep = m.opacity > 1e-4 ? opacity / m.opacity : cut.share;
 
 	/* the light on the responses */
 	float3 lit = i.ambient_px * m.plus.x + i.ambient_nx * m.minus.x + i.ambient_py * m.plus.y + i.ambient_ny * m.minus.y +
 	             i.ambient_pz * m.plus.z + i.ambient_nz * m.minus.z;
 	lit += sun[0].rgb * m.plus.x + sun[1].rgb * m.minus.x + sun[2].rgb * m.plus.y + sun[3].rgb * m.minus.y +
 	       sun[4].rgb * m.plus.z + sun[5].rgb * m.minus.z;
-	[branch] if (lights.x > 0.0 && fs_cluster_point_count > 0u) {
-		uint3 ranges;
-		uint mask_base = clustered_light_fragment((float2)pixel + 0.5, middle, ranges);
-		float3 points = light_range(ranges.x, mask_base, AERON_LIGHT_KIND_SPHERE, middle, m);
-		points += light_range(ranges.y, mask_base, AERON_LIGHT_KIND_SPOT, middle, m);
-		points += light_range(ranges.z, mask_base, AERON_LIGHT_KIND_TUBE, middle, m);
-		lit += points * lights.x;
-	}
+	[branch] if (light_counts.x + light_counts.y > 0.5)
+		lit += point_lights_on(middle, m) * lights.x;
 	float3 color = (m.fire + sixway_colour(m.colour) * lit) * keep;
 
 	float fade = scene_fog_effect_transmittance(g_fog_volume, fog, middle);
 	PSOut o;
-	o.color = float4(volume_treated(color), opacity) * fade;
+	o.color = float4(treatment_from_tables(color, g_grade, s_grade, g_saturation, s_saturation, treatment_weights, treatment_range,
+	                                       treatment_on.x),
+	                 opacity) * fade;
 	o.layer = 0.0;
 	if (o.color.a > 1.0 / 255.0) {
 		/* distances along the ray, in scene units */
 		float3 ray = normalize(i.world - camera.xyz);
 		float along = max(dot(ray, forward.xyz), 1e-3);
-		o.layer = float4(1.0 / max(max(near_d, camera.w) / along, 1e-3), min(far_d, scene_d) / along * (1.0 / 256.0), 0.0, o.color.a);
+		o.layer = float4(1.0 / max(max(cut.near_d, camera.w) / along, 1e-3), min(cut.far_d, cut.scene_d) / along * (1.0 / 256.0), 0.0,
+		                 o.color.a);
 	}
 	return o;
 }

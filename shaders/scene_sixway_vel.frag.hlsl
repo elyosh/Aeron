@@ -8,15 +8,7 @@
 Texture2DArray<float4> g_colour : register(t0, space2);
 SamplerState s_colour : register(s0, space2);
 
-cbuffer SixwayVelFS : register(b0, space3)
-{
-	/* frame A's crop: xy its first texel in its page, z the page; where it
-	 * starts in the picture and its size (scene_sixway.frag's) */
-	float4 frame_a;
-	float4 frame_a_box;
-	/* y the pictures' width in pixels, z 1 / the pages' size */
-	float4 timing;
-};
+/* the sprite's block is scene_sixway.hlsli's: frame A's crop, the pictures' width and the pages' size */
 
 struct PSIn
 {
