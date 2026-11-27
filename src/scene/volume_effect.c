@@ -27,10 +27,13 @@
  * (scene_volume_density.comp), the shadowed point lights on grids half as
  * fine (scene_volume_shadow.comp), and the light at each cell
  * (scene_volume_light.comp). Then per view:
- *   1. the march (scene_volume_march.frag), after the depth prepass, into a
- *      target at a fraction of the render size, one draw per explosion with
- *      its scissor, the farthest first; each explosion gets its asset's
- *      colour treatment and the fog's fade;
+ *   1. the march, after the depth prepass, into a target at a fraction of
+ *      the render size, the nearest explosions first: those close enough
+ *      drawn at a coarser resolution (scene_volume_march.frag, one draw per
+ *      explosion with its scissor), then the others in a compute dispatch
+ *      (scene_volume_march.comp), each pixel marching the explosions of its
+ *      tile in turn; each explosion gets its asset's colour treatment and
+ *      the fog's fade;
  *   2. the composite (scene_volume_composite.frag), in the forward pass
  *      after the opaque meshes: the march's image scaled up.
  *
@@ -67,6 +70,8 @@
  * 16 * 64 + 48 / 4 * 32 = 1408 deep. 64^3 grids for 16 explosions and 32^3 for the rest of a busy battle filled the
  * old atlas of 1024 deep, and the explosions past it weren't drawn. */
 #define MAX_EFFECTS AERON_SCENE_MAX_VOLUME_EFFECTS
+/* the compute march gives each explosion a bit of a tile's two 32-bit words */
+typedef char VfxMaxEffectsCheck[MAX_EFFECTS <= 64 ? 1 : -1];
 #define LIGHT_ATLAS_SIZE 64
 #define SMALL_GRID 32
 #define MAX_LARGE_GRIDS 16
@@ -94,8 +99,9 @@
  * back. Their smoke boxes' centres move from one volume frame to the next, so the order uses the explosions'
  * positions. */
 #define ORDER_OVERLAP 0.25f
-/* The march draws the explosions nearest first, in batches. Each batch reads what the batches before let through
- * (fx->occlusion), and its rays stop where that, times what their own smoke lets through, falls under OCCLUSION_CUT.
+/* Without the compute march (march_compute), the march draws the explosions nearest first in batches. Each batch
+ * reads what the batches before let through (fx->occlusion), and its rays stop where that, times what their own
+ * smoke lets through, falls under OCCLUSION_CUT.
  * A new batch starts at a draw whose rectangle the current batch's rectangles cover by at least BATCH_COVERAGE. This
  * skips the parts of explosions hidden behind nearer ones: in a battle of 30 explosions, most of the march's time went
  * to explosions behind the nearest large one, and the batches took the frame from 19.3 to 13.6 ms. Frames with fewer
@@ -239,6 +245,14 @@ typedef struct AeronSceneVolumeFx {
 	AeronShader *          vs, *march_fs, *composite_fs, *coarse_depth_fs, *upsample_fs;
 	AeronGraphicsPipeline *coarse_depth_pipe, *upsample_pipe;
 	AeronGraphicsPipeline* march_pipe;
+	/* the compute march (scene_volume_march.comp): its explosions' settings, and per 8 x 8 tile of the march the
+	 * explosions whose rectangles touch it, one bit each */
+	AeronComputePipeline* march_comp_pipe;
+	AeronBuffer*          march_params;
+	AeronBuffer*          march_masks;
+	uint32_t*             masks; /* two words per tile, march_tiles_x * march_tiles_y tiles */
+	int                   march_tiles_x, march_tiles_y;
+	VolumeMarchUniforms   comp_params[MAX_EFFECTS];
 	AeronGraphicsPipeline* composite_pipe;
 	AeronTextureFormat     composite_format;
 	AeronSampleCount       composite_samples;
@@ -1007,6 +1021,20 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 	fx->point_lights = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof fx->lights,
 															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
 															   .debug_name = "explosion point lights" });
+	fx->march_comp_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
+		.name                            = "scene_volume_march.comp",
+		.sampler_count                   = 12,
+		.readonly_storage_texture_count  = 2,
+		.readonly_storage_buffer_count   = 2,
+		.readwrite_storage_texture_count = 2,
+		.uniform_buffer_count            = 2,
+		.thread_count_x                  = 8,
+		.thread_count_y                  = 8,
+		.thread_count_z                  = 1,
+	});
+	fx->march_params = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof fx->comp_params,
+															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
+															   .debug_name = "explosion march settings" });
 	if (fx->march_fs) {
 		/* the nearest first: each explosion goes under what is drawn (premultiplied colour and opacity) */
 		const AeronBlendStateDesc under = { .enabled   = 1,
@@ -1080,6 +1108,13 @@ void AeronSceneVolumeFx_Release(AeronScene3D* s) {
 		Aeron_DestroyComputePipeline(fx->density_pipe);
 	if (fx->shadow_pipe)
 		Aeron_DestroyComputePipeline(fx->shadow_pipe);
+	if (fx->march_comp_pipe)
+		Aeron_DestroyComputePipeline(fx->march_comp_pipe);
+	if (fx->march_params)
+		Aeron_DestroyBuffer(fx->march_params);
+	if (fx->march_masks)
+		Aeron_DestroyBuffer(fx->march_masks);
+	free(fx->masks);
 	if (fx->march_pipe)
 		Aeron_DestroyGraphicsPipeline(fx->march_pipe);
 	if (fx->composite_pipe)
@@ -1151,13 +1186,19 @@ static int fx_target(AeronSceneVolumeFx* fx, const AeronRectI* viewport) {
 		.usage      = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ,
 		.debug_name = "explosion march, earlier batches",
 	});
-	fx->march_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_RGBA16_FLOAT, w, h, "explosion march");
+	/* written by the compute march too */
+	fx->march_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) { .width      = w,
+																	   .height     = h,
+																	   .format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
+																	   .usage      = AERON_TEXTURE_USAGE_COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE,
+																	   .debug_name = "explosion march" });
 	/* read as a storage texture by what is drawn after the explosions, as the fog volume is */
 	fx->layer_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
 		.width      = w,
 		.height     = h,
 		.format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
-		.usage      = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
+		.usage      = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ |
+				 AERON_TEXTURE_USAGE_COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE,
 		.debug_name = "explosion layer",
 	});
 	/* the coarse march's targets, at half the march's size, and the edge marks, which the march reads as a storage
@@ -1180,7 +1221,21 @@ static int fx_target(AeronSceneVolumeFx* fx, const AeronRectI* viewport) {
 		.usage      = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ,
 		.debug_name = "explosion coarse march's edges",
 	});
-	fx->march_depth_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_R32_FLOAT, w, h, "explosion march depth");
+	fx->march_depth_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) { .width      = w,
+																			 .height     = h,
+																			 .format     = AERON_TEXTURE_FORMAT_R32_FLOAT,
+																			 .usage      = AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
+																			 .debug_name = "explosion march depth" });
+	/* the compute march's tiles */
+	fx->march_tiles_x = (w + 7) / 8, fx->march_tiles_y = (h + 7) / 8;
+	free(fx->masks);
+	fx->masks = calloc((size_t)fx->march_tiles_x * (size_t)fx->march_tiles_y * 2u, sizeof *fx->masks);
+	if (fx->march_masks)
+		Aeron_DestroyBuffer(fx->march_masks);
+	fx->march_masks = Aeron_CreateBuffer(&(AeronBufferDesc) {
+		.size       = (uint32_t)((size_t)fx->march_tiles_x * (size_t)fx->march_tiles_y * 2u * sizeof *fx->masks),
+		.usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
+		.debug_name = "explosion march tiles" });
 	fx->march_w = w, fx->march_h = h;
 	return fx->march_rt != NULL && fx->layer_rt != NULL && fx->occlusion != NULL && fx->coarse_rt != NULL && fx->coarse_layer_rt != NULL &&
 		   fx->coarse_depth_rt != NULL && fx->edge_rt != NULL && fx->coarse_occlusion != NULL && fx->march_depth_rt != NULL;
@@ -2392,8 +2447,116 @@ static int plan_batches(const AeronSceneVolumeFx* fx, int begin, int end, int fi
 	return batches;
 }
 
+/* The compute march (scene_volume_march.comp) of draws `first` to the last, over the draws' rectangles `all`: each
+ * pixel marches the explosions of its 8 x 8 tile nearest first, starting from the coarse march's image when
+ * `from_image`. One dispatch per run of draws of the same asset (its textures, tables and colour treatment), each
+ * taking its draws' bits of the tiles' masks and starting from the image the runs before left. Returns 1 when done, 0
+ * when the batches must draw them (the GPU couldn't make the pipeline), -1 on failure. */
+static int march_compute(AeronScene3D* s, AeronSceneVolumeFx* fx, AeronCommandBuffer* cmd, int first, AeronRectI all, int from_image,
+						 AeronTexture* march_depth) {
+	const int n   = fx->draw_count - first;
+	AeronTexture* fog = AeronSceneFogVolume_Texture(s);
+	if (!fx->march_comp_pipe || !fx->march_params || !fx->march_masks || !fx->masks || !fog || n < 1 ||
+		n > (int)(sizeof fx->comp_params / sizeof fx->comp_params[0]))
+		return 0;
+	/* the streaming pool's textures (the same for every asset), from a draw whose level is in it; level 0's
+	 * density from one at level 0 */
+	const VfxPlace* pool = NULL;
+	AeronTexture*   fine = NULL;
+	for (int i = first; i < fx->draw_count; ++i) {
+		const VfxDraw* d = &fx->draws[i];
+		if (d->place.index != d->asset->index) {
+			pool = &d->place;
+			if (d->u.temp_level[3] > 0.5f)
+				fine = d->place.density;
+		}
+	}
+	/* the settings, which set the textures are in (occlusion.z), and the depth as march_draw sets it */
+	for (int k = 0; k < n; ++k) {
+		const VfxDraw*       d = &fx->draws[first + k];
+		VolumeMarchUniforms* u = &fx->comp_params[k];
+		*u                     = d->u;
+		u->occlusion[0]        = 0.0f;
+		u->occlusion[1]        = OCCLUSION_CUT;
+		u->occlusion[2]        = d->place.index == d->asset->index ? 1.0f : 0.0f;
+		u->viewport[2]         = 1.0f;
+		u->depth_rect[0] = u->depth_rect[1] = 0.0f;
+		u->depth_rect[2] = (float)fx->march_w, u->depth_rect[3] = (float)fx->march_h;
+	}
+	/* the tiles each explosion's rectangle touches */
+	const int tx = fx->march_tiles_x, ty = fx->march_tiles_y;
+	memset(fx->masks, 0, (size_t)tx * (size_t)ty * 2u * sizeof *fx->masks);
+	for (int k = 0; k < n; ++k) {
+		const AeronRectI* r = &fx->draws[first + k].rect;
+		if (r->width <= 0 || r->height <= 0)
+			continue;
+		for (int y = r->y / 8; y <= (r->y + r->height - 1) / 8 && y < ty; ++y)
+			for (int x = r->x / 8; x <= (r->x + r->width - 1) / 8 && x < tx; ++x)
+				fx->masks[((size_t)y * (size_t)tx + (size_t)x) * 2u + (size_t)(k >> 5)] |= 1u << (k & 31);
+	}
+	const int x0 = all.x / 8, y0 = all.y / 8, x1 = (all.x + all.width + 7) / 8, y1 = (all.y + all.height + 7) / 8;
+	if (x1 <= x0 || y1 <= y0)
+		return 1;
+	if (!Aeron_UploadBufferDataCmd(cmd, fx->march_params, 0, fx->comp_params, (uint32_t)(sizeof fx->comp_params[0] * (size_t)n)) ||
+		!Aeron_UploadBufferDataCmd(cmd, fx->march_masks, 0, fx->masks, (uint32_t)((size_t)tx * (size_t)ty * 2u * sizeof *fx->masks)))
+		return -1;
+	for (int run = 0; run < n;) {
+		const AeronVolumeEffectAsset* a   = fx->draws[first + run].asset;
+		int                           end = run + 1;
+		while (end < n && fx->draws[first + end].asset == a)
+			++end;
+		/* the pool's textures, or the asset's when no draw reads the pool (bound, not read) */
+		AeronTexture* pool_coarse = pool ? pool->coarse : a->coarse, *pool_flames = pool ? pool->flames : a->flames;
+		AeronTexture* pool_index = pool ? pool->index : a->index, *pool_flame_index = pool ? pool->flame_index : a->flame_index;
+		AeronComputeTextureBinding rw[2] = { { Aeron_RenderTargetGetTexture(fx->march_rt), 0, 0, 0 },
+											 { Aeron_RenderTargetGetTexture(fx->layer_rt), 0, 0, 0 } };
+		AeronComputePass*          cp    = Aeron_BeginComputePass(&(AeronComputePassDesc) {
+			   .command_buffer = cmd, .write_textures = rw, .write_texture_count = 2, .debug_label = "Explosions compute" });
+		if (!cp)
+			return -1;
+		Aeron_BindComputePipeline(cp, fx->march_comp_pipe);
+		Aeron_BindComputeTextureSampler(cp, 0, fine ? fine : pool_coarse, fx->linear);
+		Aeron_BindComputeTextureSampler(cp, 1, pool_coarse, fx->linear);
+		Aeron_BindComputeTextureSampler(cp, 2, pool_flames, fx->linear);
+		Aeron_BindComputeTextureSampler(cp, 3, pool_index, fx->point);
+		Aeron_BindComputeTextureSampler(cp, 4, pool_flame_index, fx->point);
+		Aeron_BindComputeTextureSampler(cp, 5, a->coarse, fx->linear);
+		Aeron_BindComputeTextureSampler(cp, 6, a->flames, fx->linear);
+		Aeron_BindComputeTextureSampler(cp, 7, a->index, fx->point);
+		Aeron_BindComputeTextureSampler(cp, 8, a->flame_index, fx->point);
+		Aeron_BindComputeTextureSampler(cp, 9, fx->light_atlas, fx->linear);
+		Aeron_BindComputeTextureSampler(cp, 10, a->tables, fx->linear);
+		Aeron_BindComputeTextureSampler(cp, 11, a->lut, fx->linear);
+		Aeron_BindComputeStorageTexture(cp, 0, march_depth);
+		Aeron_BindComputeStorageTexture(cp, 1, fog);
+		Aeron_BindComputeStorageBuffer(cp, 0, fx->march_params);
+		Aeron_BindComputeStorageBuffer(cp, 1, fx->march_masks);
+		/* this run's bits: run to end - 1 */
+		uint32_t bits[2] = { 0u, 0u };
+		for (int k = run; k < end; ++k)
+			bits[k >> 5] |= 1u << (k & 31);
+		const struct {
+			uint32_t tiles[4], size[4];
+			float    settings[4];
+			uint32_t run[4];
+		} du = { { (uint32_t)x0, (uint32_t)y0, (uint32_t)tx, from_image || run > 0 ? 1u : 0u },
+				 { (uint32_t)fx->march_w, (uint32_t)fx->march_h, 0u, 0u },
+				 { OCCLUSION_CUT, 0.0f, 0.0f, 0.0f },
+				 { bits[0], bits[1], 0u, 0u } };
+		Aeron_BindComputeUniformData(cp, 0, &du, sizeof du);
+		AeronColourTreatmentGPU tu;
+		AeronColourTreatment_GPU(&a->treatment, fx->brightness, &tu);
+		Aeron_BindComputeUniformData(cp, 1, &tu, sizeof tu);
+		Aeron_DispatchCompute(cp, (uint32_t)(x1 - x0), (uint32_t)(y1 - y0), 1u);
+		Aeron_EndComputePass(cp);
+		run = end;
+	}
+	return 1;
+}
+
 /* The march of the view's explosions, after the depth prepass and before the forward pass: the coarse march of the
- * nearest (COARSE_MAX), then the others, the nearest first in batches (MAX_BATCHES). */
+ * nearest (COARSE_MAX), then the others, the nearest first, in the compute march (march_compute), or in batches
+ * (MAX_BATCHES) when the GPU couldn't make its pipeline. */
 int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	AeronSceneVolumeFx* fx = s->volume_fx;
 	if (!AeronSceneVolumeFx_Drawn(s))
@@ -2520,7 +2683,10 @@ int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			march_draw(s, fx, pass, &fx->draws[i], march_depth, Aeron_RenderTargetGetTexture(fx->edge_rt), 1, 1, 0, 0);
 		Aeron_EndRenderPass(pass);
 	}
-	for (int batch = 0; batch < batches; ++batch) {
+	const int computed = coarse_n < fx->draw_count ? march_compute(s, fx, cmd, coarse_n, all, coarse_n > 0, march_depth) : 0;
+	if (computed < 0)
+		return 0;
+	for (int batch = 0; !computed && batch < batches; ++batch) {
 		/* what the coarse march and the earlier batches let through, copied over every rectangle a later batch reads
 		 * (the march target is cleared there; elsewhere the copy still holds the previous frame's) */
 		const int occluded = batch > 0 || coarse_n > 0;

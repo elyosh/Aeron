@@ -19,7 +19,12 @@
 
 /* VolumeTreatmentUniforms in volume_effect.c, the asset's. Arrays of
  * scalars are packed four to a float4. */
-cbuffer Treatment : register(b1, space3)
+/* in a fragment shader's uniform space, unless the includer sets another
+ * (a compute shader's is space2) */
+#ifndef VOLUME_TREATMENT_SPACE
+#define VOLUME_TREATMENT_SPACE space3
+#endif
+cbuffer Treatment : register(b1, VOLUME_TREATMENT_SPACE)
 {
 	float4 grade_x[GRADE_POINTS / 4];
 	float4 grade_y[GRADE_POINTS / 4];
