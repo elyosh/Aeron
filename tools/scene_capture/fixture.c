@@ -304,7 +304,7 @@ int Fixture_Create(Fixture* f, const CaptureConfig* config) {
 	}
 	if (!load_volume_effects(f))
 		return 0;
-	float       background = config->model_count || config->volume_effects.alone ? 0 : .005f;
+	float       background = config->volume_effects.alone ? config->volume_effects.background : config->model_count ? 0 : .005f;
 	const float clear[4]   = { background, background, background, 1 };
 	AeronScene_SetClearColor(f->scene, clear);
 	AeronScene_SetClearColor(f->reference_scene, clear);

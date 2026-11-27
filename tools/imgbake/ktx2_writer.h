@@ -129,6 +129,13 @@ typedef enum {
 bool write_ktx2_bc7_with_generated_mips(const char* path, int base_w, int base_h, const uint8_t* base_rgba,
 										Ktx2Bc7Quality quality, Ktx2TransferFn tf, bool zstd);
 
+/* The same for an image that is already premultiplied: its colour is stored as given, not multiplied by its alpha
+ * again. With KTX2_TF_SRGB, each byte is the sRGB encoding of the premultiplied linear colour, so colour can be
+ * brighter than alpha allows in straight form (light from thin smoke). */
+bool write_ktx2_bc7_premultiplied_with_generated_mips(const char* path, int base_w, int base_h,
+													  const uint8_t* base_rgba, Ktx2Bc7Quality quality,
+													  Ktx2TransferFn tf, bool zstd);
+
 /* Buffer-mode sibling: build the same BC7 KTX2 image in memory and
  * hand the caller a fresh malloc'd buffer (free with `free()`). Used by
  * aeron_gltf_cook to embed cooked KTX2 payloads into the GLB BIN chunk without

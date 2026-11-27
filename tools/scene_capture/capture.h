@@ -133,8 +133,10 @@ typedef struct CaptureVolumeEffects {
 	CaptureExplosion explosions[CAPTURE_MAX_EXPLOSIONS];
 	int              count;
 	float            resolution, sun_direction[3], sun_color[3];
-	/* alone: only the explosions, over black, without the fixture's shapes */
-	int alone;
+	/* alone: only the explosions, without the fixture's shapes, over `background`, a linear grey (0 by default). Two
+	 * captures over different greys give the explosions' colour and alpha: a flipbook's frames. */
+	int   alone;
+	float background;
 	/* streaming: the streamed levels are unpacked ahead on a worker thread,
 	 * as in the game, instead of before each frame is drawn (the default,
 	 * so the pictures don't depend on timing); and the pool's size in MB

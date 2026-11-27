@@ -490,9 +490,10 @@ static Bc7Quality bc7_quality_map(Ktx2Bc7Quality q) {
 }
 
 /* Core of the path-based BC7 with-generated-mips writer. */
+/* `as_given`: the base image is already in `alpha_encoding`, so it's stored as it is. */
 static bool bc7_with_generated_mips_core(int base_w, int base_h, const uint8_t* base_rgba,
 										 Ktx2Bc7Quality quality, Ktx2TransferFn tf, bool zstd, int max_levels,
-										 Ktx2AlphaEncoding alpha_encoding, const char* path) {
+										 Ktx2AlphaEncoding alpha_encoding, bool as_given, const char* path) {
 	if (!base_rgba || base_w < 1 || base_h < 1 || !path)
 		return false;
 	if (max_levels < 0)
@@ -502,7 +503,8 @@ static bool bc7_with_generated_mips_core(int base_w, int base_h, const uint8_t* 
 	Bc7Quality bcq = bc7_quality_map(quality);
 
 	/* Copy into the requested representation before mip generation. */
-	uint8_t* alpha_base = make_alpha_encoded_copy(base_rgba, base_w, base_h, alpha_encoding);
+	uint8_t* alpha_base =
+		make_alpha_encoded_copy(base_rgba, base_w, base_h, as_given ? KTX2_ALPHA_INDEPENDENT : alpha_encoding);
 	if (!alpha_base)
 		return false;
 
@@ -575,7 +577,16 @@ bool write_ktx2_bc7_with_generated_mips(const char* path, int base_w, int base_h
 	if (!path)
 		return false;
 	return bc7_with_generated_mips_core(base_w, base_h, base_rgba, quality, tf, zstd, 0,
-										KTX2_ALPHA_PREMULTIPLIED, path);
+										KTX2_ALPHA_PREMULTIPLIED, false, path);
+}
+
+bool write_ktx2_bc7_premultiplied_with_generated_mips(const char* path, int base_w, int base_h,
+													  const uint8_t* base_rgba, Ktx2Bc7Quality quality,
+													  Ktx2TransferFn tf, bool zstd) {
+	if (!path)
+		return false;
+	return bc7_with_generated_mips_core(base_w, base_h, base_rgba, quality, tf, zstd, 0,
+										KTX2_ALPHA_PREMULTIPLIED, true, path);
 }
 
 typedef enum {

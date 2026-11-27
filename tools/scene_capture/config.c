@@ -456,8 +456,8 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 	const AeronConfigNode* node = AeronConfigFile_GetNode(yaml, "volume_effects");
 	if (!node)
 		return 1;
-	static const char* const keys[] = { "resolution", "sun", "explosions", "alone", "lights", "ambient", "lighting", "fog", "sprites",
-										"streaming" };
+	static const char* const keys[] = { "resolution", "sun", "explosions", "alone", "background", "lights", "ambient", "lighting", "fog",
+										"sprites", "streaming" };
 	if (!only_keys(node, "volume_effects", keys, sizeof keys / sizeof keys[0]))
 		return 0;
 	const AeronConfigNode* resolution = AeronConfigNode_MapGet(node, "resolution");
@@ -471,6 +471,11 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 		return 0;
 	}
 	v->alone                   = alone && AeronConfigNode_Bool(alone, 0);
+	const AeronConfigNode* background = AeronConfigNode_MapGet(node, "background");
+	if (background && (!v->alone || !scalar(background, &v->background) || !(v->background >= 0))) {
+		fprintf(stderr, "volume_effects.background needs alone: true, and is a number of 0 or more\n");
+		return 0;
+	}
 	const AeronConfigNode* streaming = AeronConfigNode_MapGet(node, "streaming");
 	if (streaming) {
 		static const char* const streaming_keys[] = { "async", "pool_mb" };
