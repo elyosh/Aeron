@@ -27,9 +27,11 @@ RWTexture2D<float4> g_output         : register(u0, space1);
 #define SPLIT 8
 #define CHUNK (64 * SPLIT)
 
+/* The source texels of the chunk, then each thread's two sums: 16 KB, so
+ * the shader still fits Metal's 32 KB of thread group memory with its
+ * shader validation, which doubles it. */
 groupshared float4 g_directions[CHUNK];
 groupshared float4 g_radiance[CHUNK];
-groupshared float3 g_sums[2 * CHUNK];
 
 /* Returns one atan2 term of the exact texel solid angle
  * (envmap_texel_solid_angle). */
@@ -79,15 +81,16 @@ void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint index :
         }
         GroupMemoryBarrierWithGroupSync();
     }
-    g_sums[index]         = sum0;
-    g_sums[CHUNK + index] = sum1;
+    /* the chunk's texels are no longer read: the arrays take the sums */
+    g_directions[index] = float4(sum0, 0.0f);
+    g_radiance[index]   = float4(sum1, 0.0f);
     GroupMemoryBarrierWithGroupSync();
     if (local.z == 0u) {
         float3 total0 = sum0;
         float3 total1 = sum1;
         for (uint z = 1u; z < SPLIT; ++z) {
-            total0 += g_sums[index + 64u * z];
-            total1 += g_sums[CHUNK + index + 64u * z];
+            total0 += g_directions[index + 64u * z].xyz;
+            total1 += g_radiance[index + 64u * z].xyz;
         }
         g_output[uint2(face * size + texel.x, texel.y)]     = float4(total0 / ENV_BUILD_PI, 1.0f);
         g_output[uint2(face * size + texel.x, texel.y + 8)] = float4(total1 / ENV_BUILD_PI, 1.0f);
