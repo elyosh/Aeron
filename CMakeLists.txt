@@ -452,6 +452,7 @@ set(AERON_SHADER_SOURCES
     # Six-way effects: explosions as lit sprites (src/scene/sixway_effect.c).
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_light.comp.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_vel.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_vel.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.vert.hlsl

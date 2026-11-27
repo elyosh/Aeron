@@ -8,13 +8,11 @@
  *   - the two stored frames around the moment shown, each moved along the
  *     flow toward it (frame A read back along the motion, frame B forward),
  *     blended;
- *   - the light on the smoke: for each response, the sun on it and the
- *     ambient light on it (from the vertex shader), plus each light of the
- *     sprite's light list (picked on the CPU: its near point lights and the
- *     far ones combined), whose share goes to the responses on its side by
- *     the squares of its direction's components.
- *     Point lights are taken at the middle of the smoke along the pixel's
- *     ray, between its start and end. The lit grey
+ *   - the light on the smoke: for each response, the sun on it, the
+ *     ambient light on it (from the vertex shader), and the sprite's point
+ *     lights on it, read from its light grid (scene_sixway_light.comp) at
+ *     the middle of the smoke along the pixel's ray, between its start and
+ *     end. The lit grey
  *     times the pixel's colour, plus the fire, then the asset's colour
  *     treatment (scene_volume_treatment.hlsli), as the volume effects do;
  *   - only the share of the smoke between the near plane and the scene's
@@ -25,7 +23,7 @@
  * The layer keeps 1 / the nearest start (red, MAX), the farthest end in 256
  * scene units (green, MAX), and the opacity (alpha, "over").
  */
-#include "scene_point_light.hlsli"
+#include "scene_sixway_light.hlsli"
 #include "scene_treatment_tables.hlsli"
 #include "scene_sixway.hlsli"
 
@@ -50,22 +48,11 @@ Texture2D<float> g_grade : register(t7, space2);
 Texture2D<float> g_saturation : register(t8, space2);
 SamplerState s_grade : register(s7, space2);
 SamplerState s_saturation : register(s8, space2);
+/* the frame's light grids (scene_sixway_light.hlsli) */
+Texture3D<float4> g_light_grid : register(t9, space2);
+SamplerState s_light_grid : register(s9, space2);
 /* the fog volume, storage texture 0 (AeronSceneFogVolume_Bind) */
-Texture3D<float4> g_fog_volume : register(t9, space2);
-
-/* the view's point lights, storage buffer 0 */
-StructuredBuffer<PbrPointLight> g_point_lights : register(t10, space2);
-
-/* The sprite's light list (sixway_effect.c, light_list.h): its near lights as indices into g_point_lights, the
- * brightest at it, and the far ones combined into lights from one direction. */
-cbuffer SpriteLights : register(b1, space3)
-{
-	/* x the near lights, y the combined far lights, z the first spot light, w the first tube */
-	float4 light_counts;
-	uint4 light_indices[2];
-	/* per combined light: xyz toward it; rgb its illuminance on a surface facing it; unused */
-	float4 far_lights[6];
-};
+Texture3D<float4> g_fog_volume : register(t10, space2);
 
 struct PSIn
 {
@@ -120,77 +107,6 @@ SixwayMaps read_frame(float4 frame, float4 box, float2 q, float2 gx, float2 gy, 
 	return m;
 }
 
-#define AERON_LIGHT_KIND_SPHERE 0u
-#define AERON_LIGHT_KIND_SPOT 1u
-#define AERON_LIGHT_KIND_TUBE 2u
-
-/* A point light's illuminance at p, and the direction toward it. As the
- * mesh shaders light a surface facing the light (scene_pbr_lighting.hlsli),
- * without the surface: spheres and spot lights from their centre, tubes
- * with their light spread evenly along them, toward their nearest point. */
-float3 point_light_at(PbrPointLight light, uint kind, float3 p, out float3 L)
-{
-	float3 to_centre = light.position_range.xyz - p;
-	float source_r = abs(light.color.w);
-	float3 to_near = to_centre;
-	float inv_d2 = 0.0;
-	if (kind == AERON_LIGHT_KIND_TUBE) {
-		/* s runs along the axis from the point of its line nearest p, at
-		 * distance h: the integral of 1 / (h^2 + s^2) is atan(s / h) / h */
-		float half_len = light.half_axis.w;
-		float3 u = light.half_axis.xyz * light.direction.w;
-		float t0 = -dot(to_centre, u);
-		to_near = to_centre + u * clamp(t0, -half_len, half_len);
-		float3 perp = to_centre + u * t0;
-		float h = sqrt(dot(perp, perp) + source_r * source_r);
-		inv_d2 = (atan((half_len - t0) / h) - atan((-half_len - t0) / h)) / h * (0.5 * light.direction.w);
-	}
-	float d2 = dot(to_near, to_near);
-	float q2 = d2 * light.position_range.w;
-	L = to_near * rsqrt(max(d2, 1e-6));
-	if (!(q2 < 1.0))
-		return 0.0;
-	if (kind != AERON_LIGHT_KIND_TUBE) {
-		float near_d = max(sqrt(d2), source_r);
-		inv_d2 = 1.0 / (near_d * near_d);
-	}
-	float e = (1.0 - q2 * q2) * inv_d2;
-	if (kind == AERON_LIGHT_KIND_SPOT) {
-		float cone = saturate(-dot(light.direction.xyz, L) * light.direction.w + light.half_axis.x);
-		e *= cone * cone;
-	} else if (light.color.w < 0.0) {
-		e *= saturate(-dot(light.direction.xyz, L));
-	}
-	return light.color.rgb * e;
-}
-
-/* Light of illuminance e from direction L (toward it, world space) on the responses m: its share goes to the
- * responses on its side, by the squares of its direction's components. */
-float3 light_on(float3 e, float3 L, SixwayMaps m)
-{
-	float3 d = float3(dot(L, axis_right.xyz), dot(L, axis_up.xyz), dot(L, axis_toward.xyz));
-	return e * dot(d * d, lerp(m.minus, m.plus, step(0.0, d)));
-}
-
-/* The sprite's point lights at p, on the responses m. */
-float3 point_lights_on(float3 p, SixwayMaps m)
-{
-	float3 sum = 0.0;
-	uint n = min((uint)light_counts.x, 8u);
-	uint spot_start = (uint)light_counts.z, tube_start = (uint)light_counts.w;
-	for (uint k = 0; k < n; ++k) {
-		uint index = light_indices[k >> 2][k & 3];
-		uint kind = index >= tube_start ? AERON_LIGHT_KIND_TUBE : index >= spot_start ? AERON_LIGHT_KIND_SPOT : AERON_LIGHT_KIND_SPHERE;
-		float3 L;
-		float3 e = point_light_at(g_point_lights[index], kind, p, L);
-		sum += light_on(e, L, m);
-	}
-	uint far_n = min((uint)light_counts.y, 2u);
-	for (uint f = 0; f < far_n; ++f)
-		sum += light_on(far_lights[f * 3 + 1].rgb, far_lights[f * 3].xyz, m);
-	return sum;
-}
-
 PSOut main(PSIn i)
 {
 	float2 q = i.picture * timing.y;
@@ -228,8 +144,19 @@ PSOut main(PSIn i)
 	             i.ambient_pz * m.plus.z + i.ambient_nz * m.minus.z;
 	lit += sun[0].rgb * m.plus.x + sun[1].rgb * m.minus.x + sun[2].rgb * m.plus.y + sun[3].rgb * m.minus.y +
 	       sun[4].rgb * m.plus.z + sun[5].rgb * m.minus.z;
-	[branch] if (light_counts.x + light_counts.y > 0.5)
-		lit += point_lights_on(middle, m) * lights.x;
+	/* the point lights, from the sprite's light grid at the smoke's middle */
+	[branch] if (light_grid.x > 0.5) {
+		float3 local = float3(dot(middle - grid_centre.xyz, axis_right.xyz), dot(middle - grid_centre.xyz, axis_up.xyz),
+		                      dot(middle - grid_centre.xyz, axis_toward.xyz)) * grid_centre.w;
+		float3 c = clamp((local * 0.5 + 0.5) * SIXWAY_GRID, 0.5, SIXWAY_GRID - 0.5);
+		float3 scale = 1.0 / float3(SIXWAY_GRID * SIXWAY_GRID_TEXELS, SIXWAY_GRID, light_grid.z);
+		float4 v[SIXWAY_GRID_TEXELS];
+		[unroll] for (int k = 0; k < SIXWAY_GRID_TEXELS; ++k)
+			v[k] = g_light_grid.SampleLevel(s_light_grid, (c + float3(k * SIXWAY_GRID, 0.0, light_grid.y)) * scale, 0.0);
+		/* +X, -X, +Y, -Y, +Z, -Z, three values each */
+		lit += (v[0].rgb * m.plus.x + float3(v[0].a, v[1].rg) * m.minus.x + float3(v[1].ba, v[2].r) * m.plus.y +
+		        v[2].gba * m.minus.y + v[3].rgb * m.plus.z + float3(v[3].a, v[4].rg) * m.minus.z) * lights.x;
+	}
 	float3 color = (m.fire + sixway_colour(m.colour) * lit) * keep;
 
 	float fade = scene_fog_effect_transmittance(g_fog_volume, fog, middle);
