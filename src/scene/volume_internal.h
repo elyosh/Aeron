@@ -5,7 +5,7 @@
  * An asset keeps its pack in memory, compressed. Levels STREAMED_LEVELS and coarser, the glow and the tables of
  * every frame are on the GPU from the load on, in the asset's own textures. The finer levels are streamed: a worker
  * thread unpacks the frames the explosions will show into staging buffers, and they're copied into one pool shared by
- * all assets (docs/explosion_volume_plan.md, section 6.2).
+ * all assets.
  */
 #ifndef AERON_SCENE_VOLUME_INTERNAL_H
 #define AERON_SCENE_VOLUME_INTERNAL_H

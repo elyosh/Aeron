@@ -77,13 +77,30 @@
 /* An explosion moves to a finer level than the budget gave it the frame before only when that fits with this share
  * of the pool to spare, so one at the edge of the budget doesn't switch levels as the frames' sizes vary. */
 #define POOL_HYSTERESIS 0.08f
-/* The march draws the explosions the nearest first, in batches: each batch reads what the batches before let through
+/* Hysteresis, so an explosion doesn't switch back and forth between two choices from frame to frame, which shows as
+ * flicker. An explosion that had a large light grid last frame competes for one as if it were GRID_HYSTERESIS times
+ * larger on screen: without it, two explosions near the last large grid's place can swap grid sizes for single
+ * frames. A level (of the march or of the light grid) changes only when the level of detail moves LEVEL_HYSTERESIS
+ * past the halfway point to the next level: without it, an explosion whose distance jitters around that point
+ * switches levels every few frames. */
+#define GRID_HYSTERESIS 1.15f
+#define LEVEL_HYSTERESIS 0.1f
+/* The march draws the explosions nearest first, by the distance from the camera to each explosion's position. When two
+ * distances differ by less than ORDER_OVERLAP of the smaller explosion's radius, the two keep last frame's order. A new
+ * explosion goes behind those that are as large or larger, and in front of smaller ones. A destroyed craft often has
+ * several explosions at the same place. Ordered by distance alone, such explosions swap order whenever their
+ * distances change by a little, and the smaller one jumps from in front of the larger one's smoke to behind it, and
+ * back. Their smoke boxes' centres move from one volume frame to the next, so the order uses the explosions'
+ * positions. */
+#define ORDER_OVERLAP 0.25f
+/* The march draws the explosions nearest first, in batches. Each batch reads what the batches before let through
  * (fx->occlusion), and its rays stop where that, times what their own smoke lets through, falls under OCCLUSION_CUT.
- * A new batch starts at a draw whose rectangle the current batch's rectangles cover by at least BATCH_COVERAGE. In a
- * battle of 30 explosions (the film explostress, docs/explosion_volume_plan.md section 8.3), 10 ms of the march's 17
- * went to explosions behind the nearest large one, which barely showed: the batches took the frame from 19.3 to
- * 13.6 ms; frames of 7 and 8 explosions without much overlap kept their time (3.9 and 2.4 ms). A cut of 0.02, the one a ray uses in its own smoke, changed
- * pixels by up to 48 levels of 255 where bright young fire was behind dark smoke; 0.001 by up to 4. */
+ * A new batch starts at a draw whose rectangle the current batch's rectangles cover by at least BATCH_COVERAGE. This
+ * skips the parts of explosions hidden behind nearer ones: in a battle of 30 explosions, most of the march's time went
+ * to explosions behind the nearest large one, and the batches took the frame from 19.3 to 13.6 ms. Frames with fewer
+ * explosions and little overlap keep their time. OCCLUSION_CUT is lower than the cut a ray uses in its own smoke
+ * (0.02), which changed pixels by up to 48 levels of 255 where bright young fire was behind dark smoke; 0.001 changes
+ * them by up to 4. */
 #define MAX_BATCHES 4
 #define OCCLUSION_CUT ((float)PACK_OPAQUE_TRANSMITTANCE)
 #define BATCH_COVERAGE 0.5
@@ -163,8 +180,11 @@ typedef struct VfxDraw {
 	VfxPlace                      place; /* where its level is */
 	VolumeMarchUniforms           u;
 	AeronRectI                    rect; /* in march pixels */
-	float                         distance;
-	float                         opaque; /* its frame's opaque share (VfxFrame) */
+	float                         distance;  /* from the camera to its position, in scene units */
+	float                         opaque;    /* its frame's opaque share (VfxFrame) */
+	uint32_t                      id;        /* AeronSceneVolumeEffectDesc.id */
+	float                         radius;    /* of its box, in scene units */
+	int                           last_rank; /* its place in last frame's draw order, or -1 */
 } VfxDraw;
 
 /* An explosion's light grid for the frame (AeronSceneVolumeFx_PrepareFrame),
@@ -183,6 +203,13 @@ typedef struct VfxGrid {
 	/* the finest level the streaming pool's budget gives it this frame (PrepareFrame) */
 	int min_level;
 } VfxGrid;
+
+/* What an explosion got last frame (AeronSceneVolumeFx_PrepareFrame), for the hysteresis: the finest level the pool's
+ * budget allowed, whether its light grid was large, and its march and light grid levels before the budget's limit. */
+typedef struct VfxLast {
+	uint32_t id;
+	int      budget_level, large, march_level, light_level;
+} VfxLast;
 
 typedef struct AeronSceneVolumeFx {
 	AeronSceneVolumeEffectDesc list[MAX_EFFECTS];
@@ -216,7 +243,7 @@ typedef struct AeronSceneVolumeFx {
 	AeronRenderTarget* layer_rt;
 	int                    march_w, march_h, block;
 	/* the view being rendered */
-	VfxDraw                       draws[MAX_EFFECTS];
+	VfxDraw                       draws[MAX_EFFECTS], sorted[MAX_EFFECTS];
 	int                           draw_count;
 	/* the frame's light grids, by explosion (fx->list), and whether they're made */
 	VfxGrid grids[MAX_EFFECTS];
@@ -226,9 +253,11 @@ typedef struct AeronSceneVolumeFx {
 	int                           light_count;
 	AeronRectI                    composite_rect;
 	int                           marched;
-	/* the last frame's budgeted levels, by explosion id (AeronSceneVolumeEffectDesc.id) */
-	uint32_t budget_id[MAX_EFFECTS];
-	int      budget_level[MAX_EFFECTS], budget_count;
+	/* last frame's choices, by explosion id (AeronSceneVolumeEffectDesc.id), and last frame's draw order */
+	VfxLast  last[MAX_EFFECTS];
+	int      last_count;
+	uint32_t order_id[MAX_EFFECTS];
+	int      order_count;
 } AeronSceneVolumeFx;
 
 /* ---- small maths ---- */
@@ -1287,9 +1316,63 @@ static int box_rect(const AeronScene3D* s, const AeronSceneVolumeFx* fx, const f
 	return 1;
 }
 
-static int cmp_draw_near_first(const void* a, const void* b) {
-	const float da = ((const VfxDraw*)a)->distance, db = ((const VfxDraw*)b)->distance;
-	return da < db ? -1 : da > db ? 1 : 0;
+/* Whether draw a goes before draw b (ORDER_OVERLAP). */
+static int draw_before(const VfxDraw* a, const VfxDraw* b) {
+	if (fabsf(a->distance - b->distance) > ORDER_OVERLAP * fminf(a->radius, b->radius))
+		return a->distance < b->distance;
+	if (a->last_rank >= 0 && b->last_rank >= 0)
+		return a->last_rank < b->last_rank;
+	if (a->radius != b->radius)
+		return a->radius > b->radius;
+	return a->id < b->id;
+}
+
+/* Sorts the draws into the march's order (ORDER_OVERLAP) and remembers it for the next frame. The rule isn't a strict
+ * ordering when three explosions are close in depth, so a plain sort can't be used. Instead, this starts from last
+ * frame's order, inserts the new draws by the rule, then runs an insertion sort, which only compares neighbours, to
+ * move the draws that came clearly nearer. */
+static void order_draws(AeronSceneVolumeFx* fx) {
+	int order[MAX_EFFECTS], n = 0;
+	for (int i = 0; i < fx->draw_count; ++i) {
+		VfxDraw* dr   = &fx->draws[i];
+		dr->last_rank = -1;
+		for (int k = 0; k < fx->order_count && dr->id && dr->last_rank < 0; ++k)
+			if (fx->order_id[k] == dr->id)
+				dr->last_rank = k;
+	}
+	/* last frame's order */
+	for (int i = 0; i < fx->draw_count; ++i) {
+		if (fx->draws[i].last_rank < 0)
+			continue;
+		int j = n++;
+		for (; j > 0 && fx->draws[order[j - 1]].last_rank > fx->draws[i].last_rank; --j)
+			order[j] = order[j - 1];
+		order[j] = i;
+	}
+	/* each new draw goes before the first draw it goes before */
+	for (int i = 0; i < fx->draw_count; ++i) {
+		if (fx->draws[i].last_rank >= 0)
+			continue;
+		int at = 0;
+		while (at < n && !draw_before(&fx->draws[i], &fx->draws[order[at]]))
+			++at;
+		for (int j = n++; j > at; --j)
+			order[j] = order[j - 1];
+		order[at] = i;
+	}
+	for (int i = 1; i < n; ++i) {
+		const int x = order[i];
+		int       j = i;
+		for (; j > 0 && draw_before(&fx->draws[x], &fx->draws[order[j - 1]]); --j)
+			order[j] = order[j - 1];
+		order[j] = x;
+	}
+	for (int i = 0; i < n; ++i)
+		fx->sorted[i] = fx->draws[order[i]];
+	memcpy(fx->draws, fx->sorted, sizeof fx->draws[0] * (size_t)n);
+	fx->order_count = fx->draw_count;
+	for (int i = 0; i < fx->draw_count; ++i)
+		fx->order_id[i] = fx->draws[i].id;
 }
 
 /* The composite's pipeline, for the forward pass's format and samples. */
@@ -1345,6 +1428,22 @@ static int box_visible(const float view_proj[16], float near_z, const float cent
 	return hi[0] >= -1.0f && lo[0] <= 1.0f && hi[1] >= -1.0f && lo[1] <= 1.0f;
 }
 
+/* What explosion `id` got the frame before, or NULL. */
+static const VfxLast* last_of(const AeronSceneVolumeFx* fx, uint32_t id) {
+	for (int k = 0; k < fx->last_count && id; ++k)
+		if (fx->last[k].id == id)
+			return &fx->last[k];
+	return NULL;
+}
+
+/* The level for level of detail `lod`: the nearest one, or `before` (-1: none) until `lod` moves LEVEL_HYSTERESIS past
+ * the halfway point to another level. */
+static int stable_level(float lod, int before) {
+	if (before >= 0 && fabsf(lod - (float)before) < 0.5f + LEVEL_HYSTERESIS)
+		return before;
+	return (int)roundf(lod);
+}
+
 /* An explosion's frame in the scene: its orientation and box, how far it is, its light grid's axes and size, and the
  * levels the light grid and the march read (the march's from the centre camera, as each view picks its own in
  * AeronSceneVolumeFx_Prepare). */
@@ -1392,7 +1491,7 @@ static int effect_setup(const AeronScene3D* s, const AeronSceneVolumeFx* fx, con
 	const float dv[3] = { o->centre[0] - cam->pos[0], o->centre[1] - cam->pos[1], o->centre[2] - cam->pos[2] };
 	o->dist           = fmaxf(sqrtf(dot3(dv, dv)), 1e-3f);
 	/* the light grid: 64^3 above 12% of the march's width, 32^3 below. 128^3 for close explosions cost 0.16 ms more
-	 * for barely visible differences (docs/explosion_volume.md, "The light grid's size"). */
+	 * for barely visible differences. */
 	const float tan_h  = tanf(cam->h_half_rad);
 	float       extent = 0.0f;
 	for (int t = 0; t < 3; ++t)
@@ -1420,14 +1519,16 @@ static int effect_setup(const AeronScene3D* s, const AeronSceneVolumeFx* fx, con
 		o->half[g] = fmaxf(o->half[g], 1e-4f);
 	}
 	o->cell_m      = fmaxf(fmaxf(o->half[0], o->half[1]), o->half[2]) * 2.0f * size_m / (float)o->res;
-	o->light_level = (int)fminf(fmaxf(roundf(log2f(o->cell_m / a->voxel)), 0.0f), (float)(a->levels - 1));
+	const VfxLast* before = last_of(fx, d->id);
+	const float    light  = fminf(fmaxf(log2f(o->cell_m / a->voxel), 0.0f), (float)(a->levels - 1));
+	o->light_level        = stable_level(light, before ? before->light_level : -1);
 	/* the march's level: one step per march pixel's width at the explosion's centre, at least one voxel */
 	int block = (int)lroundf(1.0f / fx->resolution);
 	block     = block < 1 ? 1 : block > 4 ? 4 : block;
 	const float march_px = 2.0f * tan_h * (float)block / (float)(cam->viewport.width > 0 ? cam->viewport.width : 1);
 	const float pixel_m  = o->dist * march_px / d->scale;
 	const float lod      = fminf(fmaxf(0.0f, log2f(pixel_m / a->voxel)), (float)(a->levels - 1));
-	o->march_level       = (int)fminf(fmaxf(roundf(lod), 0.0f), (float)(a->levels - 1));
+	o->march_level       = stable_level(lod, before ? before->march_level : -1);
 	return 1;
 }
 
@@ -1475,11 +1576,21 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			order[k] = order[k - 1];
 		order[k] = i;
 	}
+	/* the large grids go to the MAX_LARGE_GRIDS largest explosions over LARGE_GRID_FRACTION; those that had one last
+	 * frame count as larger (GRID_HYSTERESIS) */
+	float grid_rank_size[MAX_EFFECTS];
+	for (int k = 0; k < seen; ++k) {
+		const VfxLast* before   = last_of(fx, fx->list[order[k]].id);
+		grid_rank_size[order[k]] = fraction[order[k]] * (before && before->large ? GRID_HYSTERESIS : 1.0f);
+	}
 	for (int k = 0; k < seen; ++k) {
 		const int                         i = order[k];
 		const AeronSceneVolumeEffectDesc* d = &fx->list[i];
 		VfxSetup                          su;
-		grid_res[i] = k < MAX_LARGE_GRIDS && fraction[i] > LARGE_GRID_FRACTION ? LIGHT_ATLAS_SIZE : SMALL_GRID;
+		int                               larger = 0;
+		for (int m = 0; m < seen; ++m)
+			larger += grid_rank_size[order[m]] > grid_rank_size[i] || (grid_rank_size[order[m]] == grid_rank_size[i] && m < k);
+		grid_res[i] = larger < MAX_LARGE_GRIDS && grid_rank_size[i] > LARGE_GRID_FRACTION ? LIGHT_ATLAS_SIZE : SMALL_GRID;
 		if (!effect_setup(s, fx, d, (int)floorf(d->time), (const float(*)[16])view_proj, views, grid_res[i], &su))
 			grid_res[i] = 0;
 		lod_march[i] = su.march_level, lod_light[i] = su.light_level;
@@ -1501,10 +1612,8 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		if (!grid_res[i])
 			continue;
 		/* the level it had the frame before, if it was drawn */
-		int before = -1;
-		for (int q = 0; q < fx->budget_count && before < 0 && fx->list[i].id; ++q)
-			if (fx->budget_id[q] == fx->list[i].id)
-				before = fx->budget_level[q];
+		const VfxLast* last   = last_of(fx, fx->list[i].id);
+		const int      before = last ? last->budget_level : -1;
 		int lv = 0;
 		for (; lv < STREAMED_LEVELS; ++lv) {
 			const float share = lv < before ? POOL_BUDGET - POOL_HYSTERESIS : POOL_BUDGET;
@@ -1537,12 +1646,18 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		}
 		floor_level[i] = lv;
 	}
-	fx->budget_count = 0;
-	for (int k = 0; k < seen && cap[0] > 0; ++k)
-		if (fx->list[order[k]].id && grid_res[order[k]]) {
-			fx->budget_id[fx->budget_count]      = fx->list[order[k]].id;
-			fx->budget_level[fx->budget_count++] = floor_level[order[k]];
-		}
+	/* this frame's choices, for next frame's hysteresis. AeronSceneVolumeFx_Prepare also takes the march levels from
+	 * here, so it uses the levels that are streamed. */
+	fx->last_count = 0;
+	for (int k = 0; k < seen; ++k) {
+		const int i = order[k];
+		if (fx->list[i].id && grid_res[i])
+			fx->last[fx->last_count++] = (VfxLast) { .id           = fx->list[i].id,
+													 .budget_level = cap[0] > 0 ? floor_level[i] : -1,
+													 .large        = grid_res[i] == LIGHT_ATLAS_SIZE,
+													 .march_level  = lod_march[i],
+													 .light_level  = lod_light[i] };
+	}
 	/* The frames the explosions show and the ones after: their streamed levels are asked for, then copied when
 	 * they're due (volume_stream.c). */
 	for (int k = 0; k < seen; ++k) {
@@ -1905,15 +2020,19 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			continue;
 		const float dv[3] = { centre[0] - cam->pos[0], centre[1] - cam->pos[1], centre[2] - cam->pos[2] };
 		const float dist  = fmaxf(sqrtf(dot3(dv, dv)), 1e-3f);
+		const float dp[3] = { d->position[0] - cam->pos[0], d->position[1] - cam->pos[1], d->position[2] - cam->pos[2] };
 		dr->asset         = a;
-		dr->distance      = dist;
+		dr->distance      = sqrtf(dot3(dp, dp));
+		dr->id            = d->id;
+		dr->radius        = d->scale * sqrtf(dot3(box_half_local, box_half_local));
 		dr->opaque        = fr->opaque;
 		/* the level: one step per march pixel's width at the explosion's centre, at least one voxel; or the finest
 		 * coarser one on the GPU, while a streamed level isn't there yet */
-		const float pixel_m = dist * march_px / d->scale; /* in simulation metres */
-		const float lod     = fminf(fmaxf(0.0f, log2f(pixel_m / a->voxel)), (float)(a->levels - 1));
-		const int   want    = (int)fminf(fmaxf(roundf(lod), 0.0f), (float)(a->levels - 1));
-		const int   L       = usable_level(a, f, want > gr->min_level ? want : gr->min_level);
+		const float    pixel_m = dist * march_px / d->scale; /* in simulation metres */
+		const float    lod     = fminf(fmaxf(0.0f, log2f(pixel_m / a->voxel)), (float)(a->levels - 1));
+		const VfxLast* last    = last_of(fx, d->id);
+		const int      want    = stable_level(lod, last ? last->march_level : -1);
+		const int      L       = usable_level(a, f, want > gr->min_level ? want : gr->min_level);
 		if (!frame_place(a, f, L, &dr->place))
 			continue;
 		const VfxPlace* pl = &dr->place;
@@ -1993,7 +2112,7 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		return 1;
 	if (!fx_composite_pipeline(s, fx))
 		return 1;
-	qsort(fx->draws, (size_t)fx->draw_count, sizeof fx->draws[0], cmp_draw_near_first);
+	order_draws(fx);
 	return 1;
 }
 

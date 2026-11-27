@@ -1,5 +1,5 @@
 /*
- * The explosions' streamed levels (volume_internal.h; docs/explosion_volume_plan.md, section 6.2).
+ * The explosions' streamed levels (volume_internal.h).
  *
  * Levels 0 and 1 of the frames the explosions show, and of the frames they'll show next, are copied into a pool
  * shared by all assets:
@@ -40,9 +40,8 @@
 #define MAX_ENTRIES 512
 #define MAX_ASSETS 64
 #define MAX_STAGES 24
-/* 256 MB held the busiest moment of a battle of 30 explosions (the film explostress, docs/explosion_volume_plan.md
- * section 8.3) with every explosion at the level it wanted; 160 MB left up to 4 at level 1, 128 MB up to 7 at
- * level 2. */
+/* 256 MB holds the busiest moment of a battle of 30 explosions with every explosion at the level it wants; 160 MB
+ * left up to 4 at level 1, 128 MB up to 7 at level 2. */
 #define DEFAULT_POOL_MB 256
 /* The atlas that holds the flames: the BC4 one, with level 0's density. */
 #define FLAME_ATLAS 0
