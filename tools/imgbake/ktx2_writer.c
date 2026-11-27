@@ -455,6 +455,11 @@ bool write_ktx2_bc7_levels(const char* path, int face_count, int layer_count, co
 							 alpha == KTX2_ALPHA_PREMULTIPLIED);
 }
 
+bool write_ktx2_bc5_levels(const char* path, int face_count, int layer_count, const Ktx2WriteLevel* levels,
+						   int level_count, bool zstd) {
+	return write_ktx2_levels(path, VK_FORMAT_BC5_UNORM_BLOCK, face_count, layer_count, levels, level_count, zstd, false);
+}
+
 bool write_ktx2_bc7_mips(const char* path, const Ktx2WriteLevel* levels, int level_count, Ktx2TransferFn tf,
 						 bool zstd, Ktx2AlphaEncoding alpha) {
 	uint32_t vk = (tf == KTX2_TF_SRGB) ? VK_FORMAT_BC7_SRGB_BLOCK : VK_FORMAT_BC7_UNORM_BLOCK;
