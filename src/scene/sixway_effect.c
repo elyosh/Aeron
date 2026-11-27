@@ -4,11 +4,14 @@
  *
  * Loading: the YAML file gives the pictures' size, the frames (their time,
  * their crop's page and rectangle, where the crop is in the picture, and the
- * same for their flow to the next frame), the light the explosion casts and
- * the colour treatment. The six texture arrays are uploaded whole.
+ * same for their fire, where it shows, and for their flow to the next frame),
+ * the light the explosion casts and the colour treatment. The six texture
+ * arrays and the cells are uploaded whole.
  *
  * Each view: Prepare picks each sprite's two frames, AeronSceneSixwayFx_Draw
  * draws them after the depth prepass into an image and the explosion layer,
+ * each sprite as the cells of frame A's step (NAME_cells.bin) where either
+ * frame has something,
  * both of the viewport's size (scene_sixway.vert/.frag), and Composite
  * blends the image over the scene (scene_volume_composite.frag). The sprites
  * with corners on the previous frame stamp their motion in the prepass
@@ -48,11 +51,18 @@ typedef struct SixFrame {
 	 * picture; its flow to the next frame, the same at a quarter of the size (page -1: none) */
 	int page, rect[4], at[2];
 	int flow_page, flow_rect[4], flow_at[2];
+	/* the fire's own crop, where it shows (page -1: none) */
+	int fire_page, fire_rect[4], fire_at[2];
+	/* the cells its step to the next frame draws: its first rectangle in the asset's cells and how many */
+	uint32_t cell_first, cell_count;
 	float light[3];
 } SixFrame;
 
 struct AeronSixwayEffectAsset {
-	int                  frames, pixels, page_size, pages, levels, flow_size, flow_pages;
+	int                  frames, pixels, page_size, pages, levels, flow_size, flow_pages, fire_pages;
+	/* the cells' rectangles (NAME_cells.bin), for the vertex shader, and a cell's width in pixels */
+	AeronBuffer*         cells;
+	int                  cell_size;
 	float                picture_m, box_m, duration, flow_range;
 	SixFrame*            frame;
 	AeronTexture*        maps[MAP_COUNT];
@@ -67,6 +77,8 @@ struct AeronSixwayEffectAsset {
 typedef struct SixwayVS {
 	float view_proj[16];
 	float corners[4][4];
+	/* x the frame step's first rectangle in the cells, y a cell's share of the picture's width */
+	float cells[4];
 	float axis_right[4], axis_up[4], axis_toward[4];
 	float environment_basis[3][4];
 	float ambient[4];
@@ -78,6 +90,7 @@ typedef struct SixwaySpriteFS {
 	float            sun[6][4];
 	float            lights[4], camera[4], forward[4], viewport[4];
 	float            treatment_weights[4], treatment_range[4], treatment_on[4];
+	float            fire_a[4], fire_a_box[4], fire_b[4], fire_b_box[4];
 	AeronSceneFogGPU fog;
 } SixwaySpriteFS;
 
@@ -167,7 +180,8 @@ static AeronTexture* load_map(AeronVfs* vfs, AeronVfsRoot root, const char* fold
 	}
 	const AeronTextureFormat f       = ktx2_format(ktx);
 	const int                is_flow = m == MAP_FLOW;
-	const int                side = is_flow ? a->flow_size : a->page_size, layers = is_flow ? a->flow_pages : a->pages;
+	const int                side   = is_flow ? a->flow_size : a->page_size;
+	const int                layers = is_flow ? a->flow_pages : m == MAP_FIRE ? a->fire_pages : a->pages;
 	const int                levels = is_flow ? 1 : a->levels;
 	const int format_ok = m == MAP_COLOUR ? f == AERON_TEXTURE_FORMAT_BC7_RGBA_UNORM
 					   : (m == MAP_DEPTH || is_flow) ? f == AERON_TEXTURE_FORMAT_BC5_RG_UNORM
@@ -186,6 +200,51 @@ static AeronTexture* load_map(AeronVfs* vfs, AeronVfsRoot root, const char* fold
 	return tex;
 }
 
+/* The cells (`file` beside the YAML file): "SIXCELL1", then little-endian uint32 values: the version (1), a cell's
+ * size in pixels, the cells across the picture, the frames, the rectangles; per frame its first rectangle and how
+ * many; then the rectangles, four bytes each: x0, y0, x1, y1 in cells, the ends excluded. The rectangles go to a
+ * storage buffer, uploaded with `cmd`, which the vertex shader reads. */
+static int load_cells(AeronVfs* vfs, AeronVfsRoot root, const char* folder, const char* file, AeronSixwayEffectAsset* a,
+					  AeronCommandBuffer* cmd) {
+	char path[512];
+	snprintf(path, sizeof path, "%s%s", folder, file);
+	uint8_t* bytes = NULL;
+	size_t   size  = 0;
+	if (!AeronVfs_ReadAll(vfs, root, path, MAX_MAP_BYTES, &bytes, &size)) {
+		Aeron_LogError(SIX_LOG, "%s: can't read it", path);
+		return 0;
+	}
+	uint32_t head[5] = { 0 };
+	int      ok      = size >= 28 && !memcmp(bytes, "SIXCELL1", 8);
+	if (ok)
+		memcpy(head, bytes + 8, sizeof head);
+	const size_t table = 28, rects = table + (size_t)a->frames * 8;
+	ok = ok && head[0] == 1 && head[1] > 0 && head[2] * head[1] == (uint32_t)a->pixels && head[2] <= 255 &&
+		 head[3] == (uint32_t)a->frames && head[4] > 0 && size == rects + (size_t)head[4] * 4;
+	for (int f = 0; ok && f < a->frames; ++f) {
+		memcpy(&a->frame[f].cell_first, bytes + table + (size_t)f * 8, 4);
+		memcpy(&a->frame[f].cell_count, bytes + table + (size_t)f * 8 + 4, 4);
+		ok = a->frame[f].cell_first <= head[4] && a->frame[f].cell_count <= head[4] - a->frame[f].cell_first;
+	}
+	for (uint32_t r = 0; ok && r < head[4]; ++r) {
+		const uint8_t* q = bytes + rects + (size_t)r * 4;
+		ok = q[0] < q[2] && q[1] < q[3] && q[2] <= head[2] && q[3] <= head[2];
+	}
+	if (!ok) {
+		Aeron_LogError(SIX_LOG, "%s: not cells for these %d frames of %d pixels", path, a->frames, a->pixels);
+		free(bytes);
+		return 0;
+	}
+	a->cell_size = (int)head[1];
+	a->cells     = Aeron_CreateBuffer(&(AeronBufferDesc) {
+		.size = head[4] * 4, .usage = AERON_BUFFER_USAGE_STORAGE, .debug_name = "six-way cells" });
+	ok = a->cells && Aeron_UploadBufferDataCmd(cmd, a->cells, 0, bytes + rects, head[4] * 4);
+	free(bytes);
+	if (!ok)
+		Aeron_LogError(SIX_LOG, "%s: the cells can't be uploaded", path);
+	return ok;
+}
+
 /* Frame f of the YAML file's `frames`; 0 when it doesn't fit the pages. */
 static int read_frame(const AeronConfigNode* n, AeronSixwayEffectAsset* a, int f) {
 	SixFrame* fr = &a->frame[f];
@@ -199,6 +258,16 @@ static int read_frame(const AeronConfigNode* n, AeronSixwayEffectAsset* a, int f
 	if (fr->page >= 0 && (fr->rect[2] <= 8 || fr->rect[3] <= 8 || fr->rect[0] < 0 || fr->rect[1] < 0 ||
 						  fr->rect[0] + fr->rect[2] > a->page_size || fr->rect[1] + fr->rect[3] > a->page_size))
 		return 0;
+	fr->fire_page              = -1;
+	const AeronConfigNode* ff = node_at(n, "fire_page");
+	if (ff) {
+		fr->fire_page = (int)AeronConfigNode_Int(ff, -1);
+		if (!node_ints(node_at(n, "fire_rect"), fr->fire_rect, 4) || !node_ints(node_at(n, "fire_at"), fr->fire_at, 2) ||
+			fr->fire_page < 0 || fr->fire_page >= a->fire_pages || fr->fire_rect[2] <= 8 || fr->fire_rect[3] <= 8 ||
+			fr->fire_rect[0] < 0 || fr->fire_rect[1] < 0 || fr->fire_rect[0] + fr->fire_rect[2] > a->page_size ||
+			fr->fire_rect[1] + fr->fire_rect[3] > a->page_size)
+			return 0;
+	}
 	const AeronConfigNode* fp = node_at(n, "flow_page");
 	if (fp) {
 		fr->flow_page = (int)AeronConfigNode_Int(fp, -1);
@@ -227,6 +296,7 @@ AeronSixwayEffectAsset* AeronSixwayEffect_Load(AeronVfs* vfs, AeronVfsRoot root,
 	}
 	const AeronConfigNode* pages  = node_at(r, "pages");
 	const AeronConfigNode* fpages = node_at(r, "flow_pages");
+	const AeronConfigNode* firep  = node_at(r, "fire_pages");
 	const AeronConfigNode* frames = node_at(r, "frames");
 	const AeronConfigNode* maps   = node_at(r, "maps");
 	a->pixels     = (int)AeronConfigNode_Int(node_at(r, "pixels"), 0);
@@ -239,11 +309,17 @@ AeronSixwayEffectAsset* AeronSixwayEffect_Load(AeronVfs* vfs, AeronVfsRoot root,
 	a->flow_size  = (int)AeronConfigNode_Int(node_at(fpages, "size"), 0);
 	a->flow_pages = (int)AeronConfigNode_Int(node_at(fpages, "count"), 0);
 	a->flow_range = (float)AeronConfigNode_Float(node_at(fpages, "range"), 0.0);
+	a->fire_pages = (int)AeronConfigNode_Int(node_at(firep, "count"), 0);
 	a->frames     = frames && AeronConfigNode_Type(frames) == AERON_CONFIG_SEQUENCE ? (int)AeronConfigNode_SequenceCount(frames) : 0;
 	int ok = a->pixels > 0 && a->picture_m > 0.0f && a->duration > 0.0f && a->page_size >= a->pixels && a->pages > 0 &&
-			 a->levels >= 1 && a->flow_size > 0 && a->flow_pages > 0 && a->flow_range > 0.0f && a->frames >= 1 && maps;
+			 a->levels >= 1 && a->flow_size > 0 && a->flow_pages > 0 && a->flow_range > 0.0f && a->frames >= 1 && maps &&
+			 a->fire_pages > 0 && (int)AeronConfigNode_Int(node_at(firep, "size"), 0) == a->page_size &&
+			 (int)AeronConfigNode_Int(node_at(firep, "levels"), 0) == a->levels;
 	if (!ok)
-		Aeron_LogError(SIX_LOG, "%s: it needs pixels, picture_m, duration_s, pages, flow_pages, maps and frames", yaml_path);
+		Aeron_LogError(SIX_LOG,
+					   "%s: it needs pixels, picture_m, duration_s, pages, fire_pages (the pages' size and levels), flow_pages, maps "
+					   "and frames",
+					   yaml_path);
 	a->frame = ok ? calloc((size_t)a->frames, sizeof *a->frame) : NULL;
 	ok       = ok && a->frame;
 	for (int f = 0; ok && f < a->frames; ++f)
@@ -293,6 +369,14 @@ AeronSixwayEffectAsset* AeronSixwayEffect_Load(AeronVfs* vfs, AeronVfsRoot root,
 			a->maps[m] = load_map(vfs, root, folder, name, m, a, cmd);
 			ok         = a->maps[m] != NULL;
 		}
+		const AeronConfigNode* cells = node_at(maps, "cells");
+		const char*            cells_name = cells ? AeronConfigNode_String(cells, NULL) : NULL;
+		if (ok && (!cells_name || strchr(cells_name, '/') || strchr(cells_name, '\\'))) {
+			Aeron_LogError(SIX_LOG, "%s: maps needs cells, a file name in the same folder", yaml_path);
+			ok = 0;
+		}
+		if (ok)
+			ok = load_cells(vfs, root, folder, cells_name, a, cmd);
 		if (cmd && ok)
 			ok = Aeron_SubmitCommandBuffer(cmd);
 		else if (cmd)
@@ -312,6 +396,8 @@ void AeronSixwayEffect_Release(AeronSixwayEffectAsset* a) {
 	for (int m = 0; m < MAP_COUNT; ++m)
 		if (a->maps[m])
 			Aeron_DestroyTexture(a->maps[m]);
+	if (a->cells)
+		Aeron_DestroyBuffer(a->cells);
 	AeronColourTreatment_FreeTables(&a->treatment_tables);
 	free(a->frame);
 	free(a);
@@ -423,7 +509,8 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 	if (fx->tried)
 		return !fx->failed;
 	fx->tried = 1;
-	fx->vs    = AeronSceneInternal_CompileShader("scene_sixway.vert", AERON_SHADER_STAGE_VERTEX, 1, 1, 0);
+	/* the environment; the sprite's block; the asset's cells */
+	fx->vs    = AeronSceneInternal_CompileShader("scene_sixway.vert", AERON_SHADER_STAGE_VERTEX, 1, 1, 1);
 	/* the six maps, the scene's depth and the colour treatment's two tables; the sprite and the sprite's lights
 	 * blocks; the view's point lights; the fog volume */
 	fx->fs = AeronSceneInternal_CompileFogShader("scene_sixway.frag", AERON_SHADER_STAGE_FRAGMENT, 9, 2, 1, 1);
@@ -648,6 +735,13 @@ int AeronSceneSixwayFx_Wanted(const AeronScene3D* s) {
 	return s->sixway_fx && !s->sixway_fx->failed && s->sixway_fx->shown > 0;
 }
 
+/* A frame's fire crop for the shaders, as crop_gpu gives its crop (w 0 without fire). */
+static void fire_gpu(const SixFrame* f, float frame[4], float box[4]) {
+	frame[0] = (float)f->fire_rect[0], frame[1] = (float)f->fire_rect[1], frame[2] = (float)(f->fire_page >= 0 ? f->fire_page : 0);
+	frame[3] = f->fire_page >= 0 ? 1.0f : 0.0f;
+	box[0] = (float)f->fire_at[0], box[1] = (float)f->fire_at[1], box[2] = (float)f->fire_rect[2], box[3] = (float)f->fire_rect[3];
+}
+
 /* A frame's crop for the shaders: its first texel and page (w 1 with smoke), and its place in the picture and size. */
 static void crop_gpu(const SixFrame* f, float frame[4], float box[4]) {
 	frame[0] = (float)f->rect[0], frame[1] = (float)f->rect[1], frame[2] = (float)(f->page >= 0 ? f->page : 0);
@@ -785,6 +879,7 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		if (a != bound) {
 			for (int m = 0; m < MAP_COUNT; ++m)
 				Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, (uint32_t)m, a->maps[m], fx->linear);
+			Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_VERTEX, 0, a->cells);
 			const int treat = a->treatment.on && a->treatment_tables.grade;
 			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 7,
 									 treat ? a->treatment_tables.grade : AeronSceneInternal_WhiteTexture(), fx->linear);
@@ -829,6 +924,8 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		const SixFrame* fa = &a->frame[d->a];
 		crop_gpu(fa, fu.frame_a, fu.frame_a_box);
 		crop_gpu(&a->frame[d->b], fu.frame_b, fu.frame_b_box);
+		fire_gpu(fa, fu.fire_a, fu.fire_a_box);
+		fire_gpu(&a->frame[d->b], fu.fire_b, fu.fire_b_box);
 		memset(fu.flow, 0, sizeof fu.flow);
 		memset(fu.flow_box, 0, sizeof fu.flow_box);
 		if (fa->flow_page >= 0 && d->s > 0.0f) {
@@ -843,9 +940,13 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		fu.timing[3] = 1.0f / (float)a->flow_size;
 		fu.scales[0] = a->flow_range * (float)a->pixels;
 		fu.scales[1] = d->half_width;
+		/* the cells of frame A's step to frame B, six vertices each */
+		vu.cells[0] = (float)fa->cell_first;
+		vu.cells[1] = (float)a->cell_size / (float)a->pixels;
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &vu, sizeof vu);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fu, sizeof fu);
-		Aeron_Draw(pass, 6, 0);
+		if (fa->cell_count > 0)
+			Aeron_Draw(pass, fa->cell_count * 6, 0);
 	}
 	Aeron_EndRenderPass(pass);
 	fx->drawn = 1;

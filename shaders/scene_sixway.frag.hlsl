@@ -95,13 +95,13 @@ float4 read_colour(float4 frame, float4 box, float2 q, float2 gx, float2 gy, boo
 	return g_colour.SampleGrad(s_colour, sixway_page_uv(frame, box, q, timing.z), gx, gy);
 }
 
-float3 read_fire(float4 frame, float4 box, float2 q, float2 gx, float2 gy, bool inside)
+/* A frame's fire at q, from its own crop: none outside it, or without one. */
+float3 read_fire(float4 fire_frame, float4 fire_box, float2 q, float2 gx, float2 gy)
 {
-	if (!inside)
+	if (!sixway_in_frame(fire_frame, fire_box, q))
 		return 0.0;
-	return g_fire.SampleGrad(s_fire, sixway_page_uv(frame, box, q, timing.z), gx, gy).rgb;
+	return g_fire.SampleGrad(s_fire, sixway_page_uv(fire_frame, fire_box, q, timing.z), gx, gy).rgb;
 }
-
 /* The rest of a frame's maps at q, with its colour map `c` and its fire, already read. */
 SixwayMaps read_frame(float4 frame, float4 box, float2 q, float2 gx, float2 gy, bool inside, float4 c, float3 fire)
 {
@@ -204,8 +204,8 @@ PSOut main(PSIn i)
 		discard;
 	float4 ca = read_colour(frame_a, frame_a_box, at.qa, gx, gy, at.in_a);
 	float4 cb = read_colour(frame_b, frame_b_box, at.qb, gx, gy, at.in_b);
-	float3 fa = read_fire(frame_a, frame_a_box, at.qa, gx, gy, at.in_a);
-	float3 fb = read_fire(frame_b, frame_b_box, at.qb, gx, gy, at.in_b);
+	float3 fa = read_fire(fire_a, fire_a_box, at.qa, gx, gy);
+	float3 fb = s > 0.0 ? read_fire(fire_b, fire_b_box, at.qb, gx, gy) : 0.0;
 	float3 fire = lerp(fa, fb, s);
 	if (lerp(ca.b, cb.b, s) < 1.0 / 1024.0 && max(fire.r, max(fire.g, fire.b)) <= 0.0)
 		discard;

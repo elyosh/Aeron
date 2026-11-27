@@ -68,6 +68,12 @@ cbuffer Sprite : register(b0, space3)
 	float4 treatment_weights;
 	float4 treatment_range;
 	float4 treatment_on;
+	/* the two frames' fire crops, as frame_a and frame_a_box (w 0 without
+	 * fire) */
+	float4 fire_a;
+	float4 fire_a_box;
+	float4 fire_b;
+	float4 fire_b_box;
 	/* zero without fog */
 	SceneFog fog;
 };

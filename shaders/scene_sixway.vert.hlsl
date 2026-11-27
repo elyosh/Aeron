@@ -1,7 +1,8 @@
 /*
- * Six-way sprites (src/scene/sixway_effect.c): one sprite's quad, two
- * triangles from SV_VertexID, and the ambient light on each of its six
- * responses.
+ * Six-way sprites (src/scene/sixway_effect.c): one sprite's cells, the
+ * rectangles of its picture where either frame of its step has something
+ * (NAME_cells.bin), two triangles each from SV_VertexID, and the ambient
+ * light on each of its six responses.
  *
  * The ambient light is the scene's diffuse environment. The responses are
  * mixed by the squares of the light's direction in the sprite's axes, so
@@ -16,6 +17,9 @@ cbuffer SixwayVS : register(b0, space1)
 	/* the picture's corners in world space: top left, top right, bottom
 	 * right, bottom left */
 	float4 corners[4];
+	/* x the frame step's first rectangle in g_cells, y a cell's share of
+	 * the picture's width */
+	float4 cells;
 	/* the sprite's axes in world space: toward the picture's right (+X), its
 	 * top (+Y) and the camera (+Z) */
 	float4 axis_right;
@@ -30,6 +34,9 @@ cbuffer SixwayVS : register(b0, space1)
 
 TextureCube<float4> g_environment : register(t0, space0);
 SamplerState s_environment : register(s0, space0);
+/* the asset's cells, storage buffer 0: x0, y0, x1, y1 in cells, a byte
+ * each, the ends excluded */
+StructuredBuffer<uint> g_cells : register(t1, space0);
 
 struct VSOut
 {
@@ -55,14 +62,17 @@ float3 environment_along(float3 world_direction)
 
 VSOut main(uint vid : SV_VertexID)
 {
-	/* (top left, top right, bottom right) and (top left, bottom right, bottom left) */
+	/* each cell rectangle: (top left, top right, bottom right) and (top left, bottom right, bottom left) */
 	static const uint index[6] = { 0, 1, 2, 0, 2, 3 };
-	static const float2 uv[4] = { float2(0.0, 0.0), float2(1.0, 0.0), float2(1.0, 1.0), float2(0.0, 1.0) };
 	uint c = index[vid % 6];
+	uint rect = g_cells[(uint)cells.x + vid / 6];
+	float2 lo = float2(rect & 0xffu, (rect >> 8) & 0xffu), hi = float2((rect >> 16) & 0xffu, rect >> 24);
+	float2 uv = float2(c == 1 || c == 2 ? hi.x : lo.x, c >= 2 ? hi.y : lo.y) * cells.y;
 	VSOut o;
-	o.world = corners[c].xyz;
+	/* on the picture's quad: from its top left along its top and its left side */
+	o.world = corners[0].xyz + uv.x * (corners[1].xyz - corners[0].xyz) + uv.y * (corners[3].xyz - corners[0].xyz);
 	o.position = mul(view_proj, float4(o.world, 1.0));
-	o.picture = uv[c];
+	o.picture = uv;
 	o.ambient_px = environment_along(axis_right.xyz);
 	o.ambient_nx = environment_along(-axis_right.xyz);
 	o.ambient_py = environment_along(axis_up.xyz);
