@@ -77,9 +77,9 @@ int main(int argc, char** argv) {
 			AeronVolumeEffectStreamingStats st;
 			AeronVolumeEffect_GetStreamingStats(&st);
 			Aeron_LogInfo("scene_capture",
-						  "explosions' streamed levels: pool rows %d/%d, %d/%d, %d/%d, regions %d/%d; %d resident, %d waiting; "
+						  "explosions' streamed levels: pool rows %d/%d (BC4), %d/%d (BC5), regions %d/%d; %d resident, %d waiting; "
 						  "%llu overflows, %llu late; %.1f MB copied",
-						  st.rows_used[0], st.rows[0], st.rows_used[1], st.rows[1], st.rows_used[2], st.rows[2], st.regions_used,
+						  st.rows_used[0], st.rows[0], st.rows_used[1], st.rows[1], st.regions_used,
 						  st.regions, st.resident, st.waiting, (unsigned long long)st.overflows, (unsigned long long)st.late,
 						  st.copied_total / 1e6);
 		}

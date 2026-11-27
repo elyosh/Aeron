@@ -4373,7 +4373,10 @@ static uint64_t Aeron_StagedCopySize(const AeronStagedTextureCopy* copy) {
 	if (block_bytes == 0) {
 		return 0;
 	}
-	return (uint64_t)((row_length + block - 1u) / block) * block_bytes * ((rows + block - 1u) / block) * (uint64_t)depth;
+	/* the bytes read: whole slices, then the region's rows of the last one */
+	const uint64_t row_bytes = (uint64_t)((row_length + block - 1u) / block) * block_bytes;
+	return row_bytes * ((rows + block - 1u) / block) * (uint64_t)(depth - 1) +
+		   row_bytes * (((uint32_t)copy->height + block - 1u) / block);
 }
 
 int Aeron_UploadTextureFromStagingCmd(AeronCommandBuffer* command_buffer, const AeronStagedTextureCopy* copies,

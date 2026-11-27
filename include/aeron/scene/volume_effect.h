@@ -63,7 +63,7 @@ float AeronVolumeEffect_Extent(const AeronVolumeEffectAsset* asset);
 int AeronVolumeEffect_Light(const AeronVolumeEffectAsset* asset, float time, float rgb[3], float* radius);
 
 /* The most explosions a scene draws per frame. */
-#define AERON_SCENE_MAX_VOLUME_EFFECTS 32
+#define AERON_SCENE_MAX_VOLUME_EFFECTS 64
 
 typedef struct AeronSceneVolumeEffectDesc {
 	const AeronVolumeEffectAsset* asset;
@@ -150,7 +150,8 @@ void AeronScene_SetVolumeEffectBrightness(struct AeronScene3D* scene, float brig
 /* How the streamed levels (0 and 1) are kept, for all assets. */
 typedef struct AeronVolumeEffectStreaming {
 	/* The GPU memory of the pool they're copied into, in MB (0: the default,
-	 * 128). Changing it empties the pool. */
+	 * 256). It's all made when the first explosion needs it. Changing it
+	 * empties the pool. */
 	int pool_mb;
 	/* 1: each frame an explosion shows is unpacked and copied before it's
 	 * drawn, on the render thread, so the picture never depends on timing
@@ -166,9 +167,10 @@ void AeronVolumeEffect_SetStreaming(const AeronVolumeEffectStreaming* streaming)
 
 /* For a debug display. */
 typedef struct AeronVolumeEffectStreamingStats {
-	/* The pool's atlases (level 0's density, level 1's density and
-	 * temperature, both levels' flames): rows of slots in use and in all. */
-	int rows_used[3], rows[3];
+	/* The pool's atlases (BC4: level 0's density and both levels' flames;
+	 * BC5: level 1's density and temperature): rows of slots in use and in
+	 * all. */
+	int rows_used[2], rows[2];
 	/* The index regions: one per frame with a streamed level on the GPU. */
 	int regions_used, regions;
 	/* Streamed levels on the GPU, and asked for but not there yet. */

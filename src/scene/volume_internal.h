@@ -107,6 +107,10 @@ int VfxStream_Want(const AeronVolumeEffectAsset* asset, int frame, int level, fl
  * they're needed. In synchronous mode, everything wanted now is unpacked and copied before it returns. */
 int VfxStream_Update(AeronCommandBuffer* cmd);
 
+/* The pool's rows of slots per atlas (BC4: level 0's density and the flames; BC5: level 1's density and
+ * temperature), making the pool if it isn't; 0s when it can't be made. */
+void VfxStream_Capacity(int rows[2]);
+
 /* Whether frame `frame`'s streamed level `level` is on the GPU, and where. */
 int VfxStream_Resident(const AeronVolumeEffectAsset* asset, int frame, int level);
 int VfxStream_Place(const AeronVolumeEffectAsset* asset, int frame, int level, VfxPlace* place);

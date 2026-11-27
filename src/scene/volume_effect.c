@@ -59,11 +59,24 @@
 #define LUT_COS PACK_LUT_COS
 #define LUT_TAU_MAX PACK_LUT_TAU_MAX
 
-/* Explosions per frame, and the light grids' atlas: the grids are stacked along its depth, and its width and
- * height are the largest grid's size (MAX_CELLS in scene_volume_light.comp.hlsl). */
+/* Explosions per frame, and the light grids' atlas. Its width and height are the largest grid's size (MAX_CELLS in
+ * scene_volume_light.comp.hlsl). A large grid takes a slab of the atlas as deep as it is; small grids (SMALL_GRID^3)
+ * share slabs of SMALL_GRID deep, four side by side. Only the MAX_LARGE_GRIDS explosions largest on screen, over
+ * LARGE_GRID_FRACTION of the march's width, get a large grid, so the atlas holds MAX_EFFECTS grids at most
+ * 16 * 64 + 48 / 4 * 32 = 1408 deep. 64^3 grids for 16 explosions and 32^3 for the rest of a busy battle filled the
+ * old atlas of 1024 deep, and the explosions past it weren't drawn. */
 #define MAX_EFFECTS AERON_SCENE_MAX_VOLUME_EFFECTS
 #define LIGHT_ATLAS_SIZE 64
-#define LIGHT_ATLAS_MAX_DEPTH 1024
+#define SMALL_GRID 32
+#define MAX_LARGE_GRIDS 16
+#define LARGE_GRID_FRACTION 0.12f
+#define LIGHT_ATLAS_MAX_DEPTH 2048
+/* The streamed levels the explosions ask for each frame stay under this share of the pool: the rest holds the levels
+ * of the frames they've just left, which are kept for KEEP_EPOCHS display frames, and the gaps between levels. */
+#define POOL_BUDGET 0.85f
+/* An explosion moves to a finer level than the budget gave it the frame before only when that fits with this share
+ * of the pool to spare, so one at the edge of the budget doesn't switch levels as the frames' sizes vary. */
+#define POOL_HYSTERESIS 0.08f
 /* The shadow grids' atlas (scene_volume_shadow.comp): each grid has half its
  * light grid's cells per axis, and a block of that depth per four shadowed
  * lights, stacked along the atlas's depth. */
@@ -147,6 +160,8 @@ typedef struct VfxGrid {
 	VfxPlace                      place;
 	VolumeLightJob                job;
 	float                         to_light[3], light_origin[3], light_x[3], light_y[3], light_z[3];
+	/* the finest level the streaming pool's budget gives it this frame (PrepareFrame) */
+	int min_level;
 } VfxGrid;
 
 typedef struct AeronSceneVolumeFx {
@@ -170,7 +185,7 @@ typedef struct AeronSceneVolumeFx {
 	AeronTexture *density_atlas, *tau_atlas;
 	/* how much of each shadowed light gets through (scene_volume_shadow.comp) */
 	AeronTexture* shadow_atlas;
-	int           shadow_depth, shadow_full_logged;
+	int           shadow_depth, shadow_full_logged, light_full_logged;
 	int                    light_depth;
 	AeronBuffer*           jobs;
 	AeronBuffer*           point_lights;
@@ -189,6 +204,9 @@ typedef struct AeronSceneVolumeFx {
 	int                           light_count;
 	AeronRectI                    composite_rect;
 	int                           marched;
+	/* the last frame's budgeted levels, by explosion id (AeronSceneVolumeEffectDesc.id) */
+	uint32_t budget_id[MAX_EFFECTS];
+	int      budget_level[MAX_EFFECTS], budget_count;
 } AeronSceneVolumeFx;
 
 /* ---- small maths ---- */
@@ -1056,9 +1074,8 @@ static int fx_shadow_atlas(AeronSceneVolumeFx* fx, int depth) {
 static int fx_light_atlas(AeronSceneVolumeFx* fx, int depth) {
 	if (fx->light_atlas && fx->light_depth >= depth)
 		return 1;
-	int d = 128;
-	while (d < depth)
-		d *= 2;
+	/* in steps of 256: doubling would make 2048 for 1100 */
+	const int d = (depth + 255) / 256 * 256;
 	if (d > LIGHT_ATLAS_MAX_DEPTH)
 		return 0;
 	if (fx->light_atlas)
@@ -1298,12 +1315,13 @@ static int box_visible(const float view_proj[16], float near_z, const float cent
 typedef struct VfxSetup {
 	float rot[9], centre[3], axes[3][3], box_half_local[3], dist;
 	float to_light[3], gaxes[3][3], half[3], box_centre[3], cell_m;
+	float fraction; /* half its largest side over the half width the centre camera sees at its distance */
 	int   res, light_level, march_level;
 } VfxSetup;
 
-/* 0 when no view sees frame f of explosion d. */
+/* 0 when no view sees frame f of explosion d. `res` is its light grid's size (0: by its size on screen). */
 static int effect_setup(const AeronScene3D* s, const AeronSceneVolumeFx* fx, const AeronSceneVolumeEffectDesc* d, int f,
-						const float (*view_proj)[16], int views, VfxSetup* o) {
+						const float (*view_proj)[16], int views, int res, VfxSetup* o) {
 	const AeronVolumeEffectAsset* a   = d->asset;
 	const VfxFrame*               fr  = &a->frame[f];
 	const AeronSceneCamera*       cam = &s->camera;
@@ -1344,7 +1362,8 @@ static int effect_setup(const AeronScene3D* s, const AeronSceneVolumeFx* fx, con
 	for (int t = 0; t < 3; ++t)
 		extent = fmaxf(extent, (fr->box_max[t] - fr->box_min[t]) * size_m);
 	const float fraction = 0.5f * extent * d->scale / (o->dist * tan_h);
-	o->res               = fraction > 0.12f ? LIGHT_ATLAS_SIZE : 32;
+	o->fraction          = fraction;
+	o->res               = res > 0 ? res : fraction > LARGE_GRID_FRACTION ? LIGHT_ATLAS_SIZE : SMALL_GRID;
 	mat3_tmul(o->rot, fx->to_sun, o->to_light);
 	normalize3(o->to_light);
 	/* the light grid's axes in texture coordinates: z along the light's travel */
@@ -1402,29 +1421,119 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	float     view_proj[AERON_MAX_VIEWS][16];
 	for (int v = 0; v < views && v < AERON_MAX_VIEWS; ++v)
 		AeronSceneInternal_ViewProjection(s, v, view_proj[v]);
-	/* The frames the explosions show and the ones after: their streamed levels are asked for, then copied when
-	 * they're due (volume_stream.c). */
+	/* The explosions some view sees, the largest on screen first: they get the large light grids, and the streaming
+	 * pool's budget. */
+	int   grid_res[MAX_EFFECTS], lod_march[MAX_EFFECTS], lod_light[MAX_EFFECTS], floor_level[MAX_EFFECTS], order[MAX_EFFECTS], seen = 0;
+	float fraction[MAX_EFFECTS];
 	for (int i = 0; i < fx->count; ++i) {
 		const AeronSceneVolumeEffectDesc* d = &fx->list[i];
 		const AeronVolumeEffectAsset*     a = d->asset;
 		const int                         f = (int)floorf(d->time);
 		VfxSetup                          su;
-		if (f < 0 || f >= a->frames || a->frame[f].empty || !effect_setup(s, fx, d, f, (const float(*)[16])view_proj, views, &su))
+		grid_res[i] = 0, floor_level[i] = 0;
+		if (f < 0 || f >= a->frames || a->frame[f].empty || !effect_setup(s, fx, d, f, (const float(*)[16])view_proj, views, 0, &su))
 			continue;
-		want_levels(a, f, su.march_level, su.light_level, 0.0f);
+		fraction[i] = su.fraction;
+		int k = seen++;
+		for (; k > 0 && fraction[order[k - 1]] < su.fraction; --k)
+			order[k] = order[k - 1];
+		order[k] = i;
+	}
+	for (int k = 0; k < seen; ++k) {
+		const int                         i = order[k];
+		const AeronSceneVolumeEffectDesc* d = &fx->list[i];
+		VfxSetup                          su;
+		grid_res[i] = k < MAX_LARGE_GRIDS && fraction[i] > LARGE_GRID_FRACTION ? LIGHT_ATLAS_SIZE : SMALL_GRID;
+		if (!effect_setup(s, fx, d, (int)floorf(d->time), (const float(*)[16])view_proj, views, grid_res[i], &su))
+			grid_res[i] = 0;
+		lod_march[i] = su.march_level, lod_light[i] = su.light_level;
+	}
+	/* The streaming pool's budget: in that order, each explosion gets the finest levels whose rows still fit in what
+	 * the larger ones left, for the frame it shows and the next one. Explosions showing the same frame share its
+	 * levels. When the explosions ask for more than the pool holds, the smallest are read a level coarser, the same
+	 * ones from frame to frame, instead of whichever got into the pool first, which made explosions flicker between
+	 * their levels. */
+	int cap[2];
+	VfxStream_Capacity(cap);
+	typedef struct { const AeronVolumeEffectAsset* a; int f, L; } Key;
+	Key keys[MAX_EFFECTS * 8];
+	int key_count = 0, used[3] = { 0, 0, 0 };
+	for (int k = 0; k < seen && cap[0] > 0; ++k) {
+		const int                     i = order[k];
+		const AeronVolumeEffectAsset* a = fx->list[i].asset;
+		const int                     f = (int)floorf(fx->list[i].time);
+		if (!grid_res[i])
+			continue;
+		/* the level it had the frame before, if it was drawn */
+		int before = -1;
+		for (int q = 0; q < fx->budget_count && before < 0 && fx->list[i].id; ++q)
+			if (fx->budget_id[q] == fx->list[i].id)
+				before = fx->budget_level[q];
+		int lv = 0;
+		for (; lv < STREAMED_LEVELS; ++lv) {
+			const float share = lv < before ? POOL_BUDGET - POOL_HYSTERESIS : POOL_BUDGET;
+			const int m = lod_march[i] > lv ? lod_march[i] : lv, l = lod_light[i] > lv ? lod_light[i] : lv;
+			const int want[4] = { m, m == 0 ? 1 : -1, l, l == 0 ? 1 : -1 };
+			int       add[3]  = { 0, 0, 0 }, n = key_count;
+			for (int ff = f; ff <= f + 1 && ff < a->frames; ++ff)
+				for (int w = 0; w < 4; ++w) {
+					const int L = want[w];
+					if (L < 0 || L >= STREAMED_LEVELS || a->frame[ff].empty)
+						continue;
+					int dup = 0;
+					for (int q = 0; q < n && !dup; ++q)
+						dup = keys[q].a == a && keys[q].f == ff && keys[q].L == L;
+					if (dup)
+						continue;
+					const PackChunk* c = a->level_chunk[(size_t)ff * a->levels + L];
+					add[L] += c->rows, add[2] += c->flame_rows;
+					keys[n++] = (Key) { a, ff, L };
+				}
+			/* level 0's density and the flames share the BC4 atlas */
+			const int fits = used[0] + used[2] + add[0] + add[2] <= (int)(share * (float)cap[0]) &&
+							 used[1] + add[1] <= (int)(share * (float)cap[1]);
+			if (fits) {
+				key_count = n;
+				for (int t = 0; t < 3; ++t)
+					used[t] += add[t];
+				break;
+			}
+		}
+		floor_level[i] = lv;
+	}
+	fx->budget_count = 0;
+	for (int k = 0; k < seen && cap[0] > 0; ++k)
+		if (fx->list[order[k]].id && grid_res[order[k]]) {
+			fx->budget_id[fx->budget_count]      = fx->list[order[k]].id;
+			fx->budget_level[fx->budget_count++] = floor_level[order[k]];
+		}
+	/* The frames the explosions show and the ones after: their streamed levels are asked for, then copied when
+	 * they're due (volume_stream.c). */
+	for (int k = 0; k < seen; ++k) {
+		const int                         i = order[k];
+		const AeronSceneVolumeEffectDesc* d = &fx->list[i];
+		const AeronVolumeEffectAsset*     a = d->asset;
+		const int                         f = (int)floorf(d->time);
+		if (!grid_res[i])
+			continue;
+		const int m = lod_march[i] > floor_level[i] ? lod_march[i] : floor_level[i], l = lod_light[i] > floor_level[i] ? lod_light[i] : floor_level[i];
+		want_levels(a, f, m, l, 0.0f);
 		if (f + 1 < a->frames && !a->frame[f + 1].empty)
-			want_levels(a, f + 1, su.march_level, su.light_level, ((float)(f + 1) - d->time) * a->frame_seconds);
+			want_levels(a, f + 1, m, l, ((float)(f + 1) - d->time) * a->frame_seconds);
 	}
 	if (!VfxStream_Update(cmd))
 		return 0;
-	int light_z = 0, shadow_z = 0, grid_count = 0;
+	/* the light grids' places: large grids in slabs of their own, small ones four to a slab */
+	int light_z = 0, small_z = 0, small_q = 4, shadow_z = 0, grid_count = 0;
 	for (int i = 0; i < fx->count; ++i) {
 		const AeronSceneVolumeEffectDesc* d = &fx->list[i];
 		const AeronVolumeEffectAsset*     a = d->asset;
 		const int                         f = (int)floorf(d->time);
 		VfxSetup                          su;
-		if (f < 0 || f >= a->frames || a->frame[f].empty || !effect_setup(s, fx, d, f, (const float(*)[16])view_proj, views, &su))
+		if (!grid_res[i] || !effect_setup(s, fx, d, f, (const float(*)[16])view_proj, views, grid_res[i], &su))
 			continue;
+		su.march_level = su.march_level > floor_level[i] ? su.march_level : floor_level[i];
+		su.light_level = su.light_level > floor_level[i] ? su.light_level : floor_level[i];
 		/* When the frame isn't on the GPU at the levels it's read at yet, the explosion keeps the frame before if that
 		 * one still is (it's late), else it shows this one at a coarser level meanwhile. */
 		int shown = f;
@@ -1432,17 +1541,35 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			!a->frame[f - 1].empty && usable_level(a, f - 1, su.march_level) == su.march_level &&
 			usable_level(a, f - 1, su.light_level) == su.light_level) {
 			const int march = su.march_level, light = su.light_level;
-			if (!effect_setup(s, fx, d, f - 1, (const float(*)[16])view_proj, views, &su))
+			if (!effect_setup(s, fx, d, f - 1, (const float(*)[16])view_proj, views, grid_res[i], &su))
 				continue;
+			su.march_level = march, su.light_level = light;
 			shown = f - 1;
 			VfxStream_CountLate();
 			want_levels(a, shown, march, light, 0.0f);
 		}
 		const VfxFrame* fr = &a->frame[shown];
-		if (!fx_light_atlas(fx, light_z + su.res)) {
-			Aeron_LogWarn(VFX_LOG, "the light grids' atlas is full; an explosion is skipped");
+		/* its light grid's place */
+		int at[3] = { 0, 0, light_z }, depth = light_z + su.res;
+		if (su.res != LIGHT_ATLAS_SIZE) {
+			const int z = small_q < 4 ? small_z : light_z;
+			const int q = small_q < 4 ? small_q : 0;
+			at[0] = (q & 1) * SMALL_GRID, at[1] = (q >> 1) * SMALL_GRID, at[2] = z;
+			depth = small_q < 4 ? light_z : light_z + SMALL_GRID;
+		}
+		if (!fx_light_atlas(fx, depth)) {
+			/* MAX_EFFECTS grids always fit; this is when the GPU can't make the atlas */
+			if (!fx->light_full_logged)
+				Aeron_LogWarn(VFX_LOG, "the light grids' atlas can't grow to %d; explosions past it are skipped", depth);
+			fx->light_full_logged = 1;
 			continue;
 		}
+		if (su.res != LIGHT_ATLAS_SIZE) {
+			if (small_q >= 4)
+				small_z = light_z, small_q = 0;
+			++small_q;
+		}
+		light_z = depth;
 		const int   res    = su.res;
 		const float size_m = (float)a->grid * a->voxel;
 		VfxGrid*    gr     = &fx->grids[i];
@@ -1473,7 +1600,9 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		job->level[1]        = (float)a->level_nb[LL];
 		job->level[2]        = (float)pl.u;
 		job->level[3]        = LL == 0 ? 1.0f : 0.0f;
-		job->atlas_offset[2] = (float)light_z;
+		job->atlas_offset[0] = (float)at[0];
+		job->atlas_offset[1] = (float)at[1];
+		job->atlas_offset[2] = (float)at[2];
 		job->atlas_offset[3] = (float)res;
 		job->region[0]       = (float)pl.w;
 		job->region[1]       = (float)tu;
@@ -1527,7 +1656,7 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		/* the light grid's place in the atlas (the faces of the box on the outer cells' centres); along z in
 		 * texels for now, as the atlas may still grow (divided by its depth below) */
 		const float scale_atlas[3] = { 1.0f / LIGHT_ATLAS_SIZE, 1.0f / LIGHT_ATLAS_SIZE, 1.0f };
-		const float offset[3]      = { 0.0f, 0.0f, (float)light_z };
+		const float offset[3]      = { (float)at[0], (float)at[1], (float)at[2] };
 		float*      rows[3]        = { gr->light_x, gr->light_y, gr->light_z };
 		for (int g = 0; g < 3; ++g) {
 			float dot_centre = 0.0f;
@@ -1537,8 +1666,8 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			}
 			gr->light_origin[g] = scale_atlas[g] * (offset[g] + 0.5f * (float)res) - dot_centre;
 		}
-		light_z += res;
 		gr->ok          = 1;
+		gr->min_level   = floor_level[i];
 		gr->asset       = a;
 		gr->frame       = shown;
 		gr->streamed    = LL < STREAMED_LEVELS;
@@ -1746,7 +1875,8 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		 * coarser one on the GPU, while a streamed level isn't there yet */
 		const float pixel_m = dist * march_px / d->scale; /* in simulation metres */
 		const float lod     = fminf(fmaxf(0.0f, log2f(pixel_m / a->voxel)), (float)(a->levels - 1));
-		const int   L       = usable_level(a, f, (int)fminf(fmaxf(roundf(lod), 0.0f), (float)(a->levels - 1)));
+		const int   want    = (int)fminf(fmaxf(roundf(lod), 0.0f), (float)(a->levels - 1));
+		const int   L       = usable_level(a, f, want > gr->min_level ? want : gr->min_level);
 		if (!frame_place(a, f, L, &dr->place))
 			continue;
 		const VfxPlace* pl = &dr->place;
