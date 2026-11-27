@@ -11,6 +11,8 @@
 #include "aeron/scene/mesh_overlay.h"
 #include "aeron/scene/probe_set.h"
 #include "aeron/scene/scene3d.h"
+#include "aeron/scene/sixway_effect.h"
+#include "aeron/scene/volume_effect.h"
 
 #include "light_list.h"
 
@@ -1185,6 +1187,8 @@ struct AeronScene3D {
 
 	/* volume_effect.c: the frame's explosions and their GPU objects */
 	struct AeronSceneVolumeFx* volume_fx;
+	/* sixway_effect.c: the frame's six-way sprites and their GPU objects */
+	struct AeronSceneSixwayFx* sixway_fx;
 };
 
 /* Shared small helpers (util.c). */
@@ -1518,5 +1522,25 @@ int  AeronSceneVolumeFx_Drawn(const struct AeronScene3D* s);
 int  AeronSceneVolumeFx_March(struct AeronScene3D* s, AeronCommandBuffer* cmd);
 void AeronSceneVolumeFx_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
 void AeronSceneVolumeFx_Release(struct AeronScene3D* s);
+/* The volume effects' lighting settings, which the six-way sprites share. */
+void AeronSceneVolumeFx_Settings(struct AeronScene3D* s, float to_sun[3], float sun_color[3],
+								 AeronSceneVolumeEffectLighting* lighting, float* brightness);
+
+/* sixway_effect.c (aeron/scene/sixway_effect.h). Begin clears the frame's
+ * list (AeronScene_Begin). Prepare picks the view's sprites and their frames,
+ * before the view's render passes; Wanted is then nonzero when the view has
+ * sprites, so the scene runs its depth prepass. DrawVelocity stamps their
+ * motion in the prepass. Draw draws them after the prepass, into their image
+ * and the explosion layer; Composite blends the image in the forward pass,
+ * after the volume effects'. Layer is the view's explosion layer when Draw
+ * wrote it, else NULL. */
+void          AeronSceneSixwayFx_Begin(struct AeronScene3D* s);
+int           AeronSceneSixwayFx_Prepare(struct AeronScene3D* s);
+int           AeronSceneSixwayFx_Wanted(const struct AeronScene3D* s);
+void          AeronSceneSixwayFx_DrawVelocity(struct AeronScene3D* s, AeronRenderPass* pass);
+int           AeronSceneSixwayFx_Draw(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+void          AeronSceneSixwayFx_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
+AeronTexture* AeronSceneSixwayFx_Layer(const struct AeronScene3D* s);
+void          AeronSceneSixwayFx_Release(struct AeronScene3D* s);
 
 #endif /* AERON_SCENE_INTERNAL_H */

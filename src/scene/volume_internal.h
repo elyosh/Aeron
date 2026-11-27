@@ -13,6 +13,7 @@
 #include "aeron/render.h"
 #include "aeron/scene/volume_effect.h"
 #include "aeron/scene/volume_pack.h"
+#include "colour_treatment.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -44,10 +45,6 @@ typedef struct VfxFrame {
 	int   empty;
 } VfxFrame;
 
-#define GRADE_POINTS 32
-#define SAT_BANDS 12
-#define SAT_POINTS 64
-
 struct AeronVolumeEffectAsset {
 	int       frames, levels, grid, glow_size;
 	float     voxel, origin[3], frame_seconds;
@@ -72,10 +69,7 @@ struct AeronVolumeEffectAsset {
 	 * NULL without one */
 	float (*light)[3];
 	float light_peak;
-	/* the colour treatment */
-	int   has_treatment, grade_count, band_count, band_points;
-	float grade_x[GRADE_POINTS], grade_y[GRADE_POINTS], sat_lum[SAT_BANDS], sat_x[SAT_POINTS], sat_k[SAT_POINTS];
-	float weights[3], exposure;
+	AeronColourTreatment treatment;
 };
 
 /* Where a frame's level is on the GPU, for the march and the light passes: the level's density atlas (BC4 at level

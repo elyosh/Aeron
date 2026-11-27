@@ -175,12 +175,6 @@ typedef struct VolumeMarchUniforms {
 	AeronSceneFogGPU fog;
 } VolumeMarchUniforms;
 
-/* An asset's colour treatment, for the march (scene_volume_treatment.hlsli). */
-typedef struct VolumeTreatmentUniforms {
-	float grade_x[GRADE_POINTS], grade_y[GRADE_POINTS], sat_lum[SAT_BANDS], sat_x[SAT_POINTS], sat_k[SAT_POINTS];
-	float weights[4], counts[4];
-} VolumeTreatmentUniforms;
-
 typedef struct VolumeCompositeUniforms {
 	float uv_scale[4];
 } VolumeCompositeUniforms;
@@ -340,46 +334,6 @@ static int node_floats(const AeronConfigNode* n, float* out, int max) {
 	for (int i = 0; i < count; ++i)
 		out[i] = (float)AeronConfigNode_Float(AeronConfigNode_SequenceGet(n, (size_t)i), 0.0);
 	return count;
-}
-
-/* The colour treatment of NAME.yaml (volume_bake's colour_treatment, the
- * study's look_params.json): 0 when it isn't there or doesn't fit. */
-static int read_treatment(AeronVolumeEffectAsset* a, const AeronConfigNode* t, const char* path) {
-	if (!t)
-		return 0;
-	const AeronConfigNode* lg = node_at(t, "luminance_grade");
-	const AeronConfigNode* sg = node_at(t, "saturation_grade");
-	a->exposure               = (float)node_float(t, "exposure", 1.0);
-	a->grade_count            = node_floats(node_at(lg, "log_in"), a->grade_x, GRADE_POINTS);
-	const int out_count       = node_floats(node_at(lg, "log_out"), a->grade_y, GRADE_POINTS);
-	a->band_count             = node_floats(node_at(sg, "log_lum_centres"), a->sat_lum, SAT_BANDS);
-	const AeronConfigNode* xs = node_at(sg, "sat_centres");
-	const AeronConfigNode* ks = node_at(sg, "factors");
-	const int              wc = node_floats(node_at(sg, "luminance_weights"), a->weights, 3);
-	if (a->grade_count < 2 || out_count != a->grade_count || a->band_count < 1 || wc != 3 || !xs || !ks ||
-		(int)AeronConfigNode_SequenceCount(xs) != a->band_count || (int)AeronConfigNode_SequenceCount(ks) != a->band_count) {
-		Aeron_LogWarn(VFX_LOG, "%s: the colour treatment is incomplete; the explosion is drawn without it", path);
-		return 0;
-	}
-	a->band_points = 0;
-	for (int b = 0; b < a->band_count; ++b) {
-		float     x[16], k[16];
-		const int nx = node_floats(AeronConfigNode_SequenceGet(xs, (size_t)b), x, 16);
-		const int nk = node_floats(AeronConfigNode_SequenceGet(ks, (size_t)b), k, 16);
-		if (nx < 1 || nx != nk || (b && nx != a->band_points) || a->band_count * nx > SAT_POINTS) {
-			Aeron_LogWarn(VFX_LOG, "%s: the saturation grade doesn't fit; the explosion is drawn without the colour treatment",
-						  path);
-			return 0;
-		}
-		a->band_points = nx;
-		memcpy(a->sat_x + b * nx, x, sizeof(float) * (size_t)nx);
-		memcpy(a->sat_k + b * nx, k, sizeof(float) * (size_t)nx);
-	}
-	const AeronConfigNode* agx = node_at(t, "agx");
-	const AeronConfigNode* ramp = node_at(agx, "highlight_ramp");
-	if (ramp && AeronConfigNode_Bool(ramp, 0))
-		Aeron_LogWarn(VFX_LOG, "%s: the colour treatment was fitted with AgX's highlight ramp on", path);
-	return 1;
 }
 
 typedef struct PackView {
@@ -802,7 +756,7 @@ AeronVolumeEffectAsset* AeronVolumeEffect_Load(AeronVfs* vfs, AeronVfsRoot root,
 		a->density_top              = (float)node_float(axes, "density_top", 0.0);
 		if (dax && strcmp(AeronConfigNode_String(dax, "asset"), "asset") != 0)
 			a->density_top = 0.0f; /* over each frame's densest voxel */
-		a->has_treatment = read_treatment(a, node_at(r, "colour_treatment"), yaml_path);
+		AeronColourTreatment_Read(&a->treatment, node_at(r, "colour_treatment"), yaml_path, VFX_LOG);
 		/* the light curve, if the pack has one: one RGB value per frame */
 		const AeronConfigNode* light = node_at(r, "light");
 		a->light_peak                = (float)node_float(r, "light_peak_fit_units", 0.0);
@@ -866,7 +820,7 @@ int AeronVolumeEffect_Light(const AeronVolumeEffectAsset* a, float time, float r
 	const int   f0 = (int)t, f1 = f0 + 1 < a->frames ? f0 + 1 : f0;
 	const float w  = t - (float)f0;
 	/* the fire's radiance in the units the march draws it: times the colour treatment's exposure */
-	const float scale = a->light_peak * (a->has_treatment ? a->exposure : 1.0f);
+	const float scale = a->light_peak * AeronColourTreatment_Exposure(&a->treatment);
 	for (int c = 0; c < 3; ++c)
 		rgb[c] = ((1.0f - w) * a->light[f0][c] + w * a->light[f1][c]) * scale;
 	if (radius) {
@@ -954,6 +908,23 @@ void AeronScene_SetVolumeEffectResolution(AeronScene3D* s, float scale) {
 	AeronSceneVolumeFx* fx = s ? fx_of(s) : NULL;
 	if (fx)
 		fx->resolution = scale < 0.0f ? 0.0f : scale > 1.0f ? 1.0f : scale;
+}
+
+void AeronSceneVolumeFx_Settings(AeronScene3D* s, float to_sun[3], float sun_color[3], AeronSceneVolumeEffectLighting* lighting,
+								 float* brightness) {
+	AeronSceneVolumeFx* fx = fx_of(s);
+	if (!fx) {
+		static const float x[3] = { 1.0f, 0.0f, 0.0f }, white[3] = { 1.0f, 1.0f, 1.0f };
+		memcpy(to_sun, x, sizeof x);
+		memcpy(sun_color, white, sizeof white);
+		*lighting   = (AeronSceneVolumeEffectLighting) { .fitted_illuminance = 1.0f, .point_lights = 1.0f, .ambient = 1.0f };
+		*brightness = 1.0f;
+		return;
+	}
+	memcpy(to_sun, fx->to_sun, sizeof fx->to_sun);
+	memcpy(sun_color, fx->sun_color, sizeof fx->sun_color);
+	*lighting   = fx->lighting;
+	*brightness = fx->brightness;
 }
 
 int AeronSceneVolumeFx_Wanted(const AeronScene3D* s) {
@@ -2219,6 +2190,9 @@ AeronTexture* AeronSceneVolumeFx_Layer(const AeronScene3D* s) {
 	const AeronSceneVolumeFx* fx = s->volume_fx;
 	if (fx && fx->marched && fx->layer_rt)
 		return Aeron_RenderTargetGetTexture(fx->layer_rt);
+	AeronTexture* sixway = AeronSceneSixwayFx_Layer(s);
+	if (sixway)
+		return sixway;
 	if (!s_layer_placeholder) {
 		Aeron_AddRenderShutdownHook(layer_placeholder_release);
 		s_layer_placeholder = Aeron_CreateTexture(&(AeronTextureDesc) {
@@ -2240,8 +2214,16 @@ void AeronSceneVolumeFx_LayerGPU(const AeronScene3D* s, float layer[4], float ca
 	memset(camera, 0, 4 * sizeof camera[0]);
 	for (int t = 0; t < 3; ++t)
 		camera[t] = s->camera.pos[t];
-	if (!fx || !fx->marched || !fx->layer_rt)
+	if (!fx || !fx->marched || !fx->layer_rt) {
+		/* the six-way sprites' layer, at the render's resolution */
+		if (AeronSceneSixwayFx_Layer(s)) {
+			layer[0] = 1.0f;
+			layer[1] = (float)s->camera.viewport.x;
+			layer[2] = (float)s->camera.viewport.y;
+			layer[3] = 1.0f;
+		}
 		return;
+	}
 	layer[0] = (float)fx->block;
 	layer[1] = (float)s->camera.viewport.x;
 	layer[2] = (float)s->camera.viewport.y;
@@ -2297,20 +2279,8 @@ static void march_draw(AeronScene3D* s, AeronSceneVolumeFx* fx, AeronRenderPass*
 	}
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &u, sizeof u);
 	/* the asset's colour treatment */
-	VolumeTreatmentUniforms tu;
-	memset(&tu, 0, sizeof tu);
-	tu.weights[3] = fx->brightness;
-	if (a->has_treatment) {
-		memcpy(tu.grade_x, a->grade_x, sizeof tu.grade_x);
-		memcpy(tu.grade_y, a->grade_y, sizeof tu.grade_y);
-		memcpy(tu.sat_lum, a->sat_lum, sizeof tu.sat_lum);
-		memcpy(tu.sat_x, a->sat_x, sizeof tu.sat_x);
-		memcpy(tu.sat_k, a->sat_k, sizeof tu.sat_k);
-		tu.weights[0] = a->weights[0], tu.weights[1] = a->weights[1], tu.weights[2] = a->weights[2];
-		tu.weights[3] = a->exposure * fx->brightness;
-		tu.counts[0] = (float)a->grade_count, tu.counts[1] = (float)a->band_count, tu.counts[2] = (float)a->band_points;
-		tu.counts[3] = 1.0f;
-	}
+	AeronColourTreatmentGPU tu;
+	AeronColourTreatment_GPU(&a->treatment, fx->brightness, &tu);
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 1, &tu, sizeof tu);
 	Aeron_SetScissor(pass, &rect);
 	AeronSceneFullscreen_Draw(pass, NULL);
