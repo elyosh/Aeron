@@ -28,14 +28,18 @@
  *     the temperature's) at the others. The bricks are in Morton order: brick i is at column i % PACK_ATLAS_SLOTS,
  *     row i / PACK_ATLAS_SLOTS;
  *   - the flame blocks of the bricks with flames, in the same order and layout (flame_rows rows), BC4;
- *   - the index: per brick (numpy x, y, z), one RGBA8 texel at slice x, row y, texel z, in slices of index_rows rows
- *     of PACK_INDEX_ROW texels (index_rows is nb made even, so a slice is a multiple of 512 bytes). An occupied
- *     brick holds (column, row, 0, 0); an empty one (0, 0, 0, the Chebyshev distance in bricks to the nearest
- *     occupied one, 255 past 254). A reader adds the row of the atlas layer the level was copied to to the second
- *     byte and puts the layer in the third, for the occupied bricks (alpha 0);
- *   - the flame index, laid out the same: an occupied brick holds its flame slot (column, row, 0) or (255, 255, 255)
- *     without flames, and in alpha the densest 8-bit density of its slot; an empty one 0. A reader places its rows
- *     as for the index, for the occupied bricks with flames.
+ *   - the index: per brick (numpy x, y, z), one RGBA16 texel at slice x, row y, texel z, in slices of index_rows
+ *     rows of PACK_INDEX_ROW texels (index_rows is nb made even, so a slice is a multiple of 512 bytes). An occupied
+ *     brick holds its slot (column, row, 0) in the low bytes of r, g and b, and in their high bytes its smoke box
+ *     along texture u, v and w: bits 8-11 where the box starts and 12-15 where it ends, in voxels from the brick's
+ *     first face (0 to 10). The box holds every point of the brick from which a sample can read smoke (the start
+ *     not below the end when none can). Its alpha is 0x8000, plus 0x100 when the brick has flames, plus the densest
+ *     8-bit density of its slot. An empty brick holds (0, 0, 0, 1 + how many voxels a ray can go past its far side
+ *     before a sample could read smoke, 255 past 254). A reader adds the row of the atlas layer the level was
+ *     copied to to g's low byte and puts the layer in b's, for the occupied bricks;
+ *   - the flame index, laid out as the index but in RGBA8: an occupied brick holds its flame slot (column, row, 0)
+ *     or (255, 255, 255) without flames, and in alpha the densest 8-bit density of its slot; an empty one 0. A
+ *     reader places its rows as for the index, for the occupied bricks with flames.
  * The rows past the level's bricks, and the texels past nb in the indexes, are 0.
  * A streaming reader unpacks a chunk into ordinary memory, adds the rows' place to a level's indexes there, then
  * writes the chunk into a staging buffer in one pass. Unpacking straight into the staging buffer is much slower:
@@ -49,8 +53,9 @@
 
 #include <stdint.h>
 
-#define PACK_VERSION 4           /* 2: the glow in BC7; 3: everything in the GPU's copy layout, the tables baked;
-                                    4: each frame's opaque share */
+#define PACK_VERSION 5           /* 2: the glow in BC7; 3: everything in the GPU's copy layout, the tables baked;
+                                    4: each frame's opaque share; 5: the index in RGBA16 with each brick's smoke
+                                    box, the empty bricks' jumps in voxels */
 /* What a column of smoke lets through, under which it counts as opaque (FrameInfo's opaque): the share of light
  * under which the march stops a ray behind other explosions (volume_effect.c). */
 #define PACK_OPAQUE_TRANSMITTANCE 0.001
@@ -121,8 +126,13 @@ static inline uint32_t pack_slots_bytes(uint32_t rows, uint32_t block_bytes) {
 	return 12u * rows * 3u * PACK_ATLAS_SLOTS * 3u * block_bytes;
 }
 
-/* Bytes of a level's index or flame index. */
+/* Bytes of a level's index (RGBA16). */
 static inline uint32_t pack_index_bytes(uint32_t nb, uint32_t index_rows) {
+	return nb * index_rows * PACK_INDEX_ROW * 8u;
+}
+
+/* Bytes of a level's flame index (RGBA8), and of the index before version 5. */
+static inline uint32_t pack_flame_index_bytes(uint32_t nb, uint32_t index_rows) {
 	return nb * index_rows * PACK_INDEX_ROW * 4u;
 }
 

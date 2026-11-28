@@ -516,7 +516,7 @@ const PackLevelHead* VfxLevelHead(const AeronVolumeEffectAsset* a, const PackChu
 					(size_t)h->density_at + pack_slots_bytes(h->rows, bb) <= c->size &&
 					(size_t)h->flames_at + pack_slots_bytes(h->flame_rows, 8) <= c->size &&
 					(size_t)h->index_at + pack_index_bytes(h->nb, h->index_rows) <= c->size &&
-					(size_t)h->flame_index_at + pack_index_bytes(h->nb, h->index_rows) <= c->size;
+					(size_t)h->flame_index_at + pack_flame_index_bytes(h->nb, h->index_rows) <= c->size;
 	return ok ? h : NULL;
 }
 
@@ -603,7 +603,7 @@ static int load_frames(AeronVolumeEffectAsset* a, const PackView* p, const char*
 		ok = 0;
 	}
 	if (ok) {
-		a->index       = plain_texture(a->index_size[0], a->index_size[1], a->index_size[2], AERON_TEXTURE_FORMAT_RGBA8_UNORM, "explosion index");
+		a->index       = plain_texture(a->index_size[0], a->index_size[1], a->index_size[2], AERON_TEXTURE_FORMAT_RGBA16_UNORM, "explosion index");
 		a->flame_index = plain_texture(a->index_size[0], a->index_size[1], a->index_size[2], AERON_TEXTURE_FORMAT_RGBA8_UNORM,
 									   "explosion flame index");
 		a->glow   = plain_texture(a->glow_size3[0], a->glow_size3[1], a->glow_size3[2], AERON_TEXTURE_FORMAT_BC7_RGBA_UNORM, "explosion glow");
@@ -611,11 +611,12 @@ static int load_frames(AeronVolumeEffectAsset* a, const PackView* p, const char*
 		a->lut    = plain_texture(LUT_TAU, a->lut_h, 0, AERON_TEXTURE_FORMAT_RGBA16_FLOAT, "explosion lighting table");
 		ok        = a->index && a->flame_index && a->glow && a->tables && a->lut;
 	}
-	const size_t region_bytes = (size_t)a->res_w * a->res_h * a->res_h * 4;
+	/* a frame's region of the index (RGBA16) and of the flame index (RGBA8) */
+	const size_t region_bytes = (size_t)a->res_w * a->res_h * a->res_h * 8, flame_region_bytes = region_bytes / 2;
 	const size_t glow_bytes   = (size_t)a->glow_size * a->glow_size * a->glow_size; /* BC7: one byte per texel */
 	const int    max_bricks   = ATLAS_SLOTS * ATLAS_SLOTS;
 	uint8_t*     index        = ok ? malloc(region_bytes) : NULL;
-	uint8_t*     flame_index  = ok ? malloc(region_bytes) : NULL;
+	uint8_t*     flame_index  = ok ? malloc(flame_region_bytes) : NULL;
 	uint8_t*     glow         = ok ? malloc(glow_bytes) : NULL;
 	uint16_t*    tables       = ok ? malloc((size_t)TABLE_W * a->tables_h * 8) : NULL;
 	uint16_t*    lut          = ok ? malloc((size_t)LUT_TAU * a->lut_h * 8) : NULL;
@@ -675,7 +676,7 @@ static int load_frames(AeronVolumeEffectAsset* a, const PackView* p, const char*
 		/* The resident levels: each brick in the next free slot, in the pack's order (Morton), and its index entry
 		 * with that slot. */
 		memset(index, 0, region_bytes);
-		memset(flame_index, 0, region_bytes);
+		memset(flame_index, 0, flame_region_bytes);
 		for (int L = STREAMED_LEVELS; ok && L < a->levels; ++L) {
 			const PackChunk*     c = a->level_chunk[(size_t)f * a->levels + L];
 			const PackLevelHead* h = pack_unpack(p, c, &chunk, &cap) ? VfxLevelHead(a, c, chunk, L) : NULL;
@@ -689,27 +690,35 @@ static int load_frames(AeronVolumeEffectAsset* a, const PackView* p, const char*
 			const uint32_t nb   = h->nb;
 			for (int k = 0; k < max_bricks * 2; ++k)
 				brick_at[k] = (size_t)-1;
+			/* the index's texels are 8 bytes (an occupied brick's slot in the low bytes of r, g and b, alpha 0x8000 and
+			 * more), the flame index's 4 */
 			for (uint32_t x = 0; x < nb; ++x)
 				for (uint32_t y = 0; y < nb; ++y)
 					for (uint32_t z = 0; z < nb; ++z) {
-						const size_t s  = (((size_t)x * h->index_rows + y) * PACK_INDEX_ROW + z) * 4;
-						const size_t at = ((((size_t)x * a->res_h + y) * a->res_w) + a->res_offset[L] + z) * 4;
-						memcpy(index + at, src + s, 4);
-						memcpy(flame_index + at, fsrc + s, 4);
-						if (src[s + 3] == 0) {
-							const int i = src[s + 1] * ATLAS_SLOTS + src[s];
+						const size_t s  = ((size_t)x * h->index_rows + y) * PACK_INDEX_ROW + z;
+						const size_t at = (((size_t)x * a->res_h + y) * a->res_w) + a->res_offset[L] + z;
+						memcpy(index + at * 8, src + s * 8, 8);
+						memcpy(flame_index + at * 4, fsrc + s * 4, 4);
+						if (src[s * 8 + 7] & 0x80) {
+							const int i = src[s * 8 + 2] * ATLAS_SLOTS + src[s * 8];
 							brick_at[i] = at;
-							if (fsrc[s] != 255)
-								brick_at[max_bricks + fsrc[s + 1] * ATLAS_SLOTS + fsrc[s]] = at;
+							if (fsrc[s * 4] != 255)
+								brick_at[max_bricks + fsrc[s * 4 + 1] * ATLAS_SLOTS + fsrc[s * 4]] = at;
 						}
 					}
-			for (uint32_t i = 0; ok && i < h->bricks; ++i)
+			for (uint32_t i = 0; ok && i < h->bricks; ++i) {
+				uint8_t slot[3];
 				ok = brick_at[i] != (size_t)-1 && atlas_place(&coarse, chunk + h->density_at, (int)h->rows, (int)(i % ATLAS_SLOTS),
-															  (int)(i / ATLAS_SLOTS), index + brick_at[i]);
+															  (int)(i / ATLAS_SLOTS), slot);
+				if (ok) {
+					uint8_t* e = index + brick_at[i] * 8;
+					e[0] = slot[0], e[2] = slot[1], e[4] = slot[2];
+				}
+			}
 			for (uint32_t i = 0; ok && i < h->flame_bricks; ++i) {
 				const size_t at = brick_at[max_bricks + i];
 				ok = at != (size_t)-1 && atlas_place(&flames, chunk + h->flames_at, (int)h->flame_rows, (int)(i % ATLAS_SLOTS),
-													 (int)(i / ATLAS_SLOTS), flame_index + at);
+													 (int)(i / ATLAS_SLOTS), flame_index + at * 4);
 			}
 			if (!ok)
 				Aeron_LogError(VFX_LOG, "%s: frame %d level %d: its bricks don't match its index", path, f, L);
@@ -720,7 +729,7 @@ static int load_frames(AeronVolumeEffectAsset* a, const PackView* p, const char*
 			 Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture = a->index, .x = ru, .width = a->res_w, .height = a->res_h, .z = rw,
 																  .depth = a->res_h, .raw_data = index, .raw_size = (uint32_t)region_bytes }) &&
 			 Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture = a->flame_index, .x = ru, .width = a->res_w, .height = a->res_h,
-																  .z = rw, .depth = a->res_h, .raw_data = flame_index, .raw_size = (uint32_t)region_bytes });
+																  .z = rw, .depth = a->res_h, .raw_data = flame_index, .raw_size = (uint32_t)flame_region_bytes });
 	}
 	ok = ok && atlas_flush(&coarse) && atlas_flush(&flames);
 	ok = ok &&

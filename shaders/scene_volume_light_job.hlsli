@@ -136,10 +136,10 @@ float density_at(float3 p, LightJob job)
 	float3 pv = p * job.level.x;
 	int3 b = volume_brick_of(pv, job.level.y);
 	float3 index_uvw = (float3(b.x + job.level.z, b.y, b.z + job.region.x) + 0.5) * index_scale.xyz;
-	float4 entry = g_index.SampleLevel(g_index_sampler, index_uvw, 0) * 255.0;
-	if (entry.a > 0.5)
+	uint4 entry = volume_index(g_index.SampleLevel(g_index_sampler, index_uvw, 0));
+	if (!volume_index_occupied(entry))
 		return 0.0;
-	float3 uvw = volume_atlas_texel(pv, b, entry.rgb) * job.atlas_scale.xyz;
+	float3 uvw = volume_atlas_texel(pv, b, volume_index_slot(entry)) * job.atlas_scale.xyz;
 	[branch] if (job.level.w > 0.5)
 		return g_density_fine.SampleLevel(g_density_fine_sampler, uvw, 0);
 	return g_density_temp.SampleLevel(g_density_temp_sampler, uvw, 0).x;
@@ -158,11 +158,11 @@ float temperature_at(float3 p, LightJob job)
 	float3 pv = p * lv.x;
 	int3 b = volume_brick_of(pv, lv.y);
 	float3 index_uvw = (float3(b.x + lv.z, b.y, b.z + job.region.x) + 0.5) * index_scale.xyz;
-	float4 entry = g_index.SampleLevel(g_index_sampler, index_uvw, 0) * 255.0;
-	if (entry.a > 0.5)
+	uint4 entry = volume_index(g_index.SampleLevel(g_index_sampler, index_uvw, 0));
+	if (!volume_index_occupied(entry))
 		return 0.0;
 	float3 scale = fine ? job.temp_atlas.xyz : job.atlas_scale.xyz;
-	return g_density_temp.SampleLevel(g_density_temp_sampler, volume_atlas_texel(pv, b, entry.rgb) * scale, 0).y;
+	return g_density_temp.SampleLevel(g_density_temp_sampler, volume_atlas_texel(pv, b, volume_index_slot(entry)) * scale, 0).y;
 }
 
 #endif

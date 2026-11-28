@@ -6,9 +6,10 @@
  *
  * The march walks the bricks of one level, picked from the explosion's size
  * on screen (scene_volume_bricks.hlsli). An empty brick is crossed in one
- * jump, past every brick its distance guarantees empty. An occupied brick is
- * stepped through, every step reading the density and temperature, and in a
- * brick with flames, where there is smoke, the flames. Thin bricks take
+ * jump, as far past it as the index says no sample can read smoke. An
+ * occupied brick is stepped through within its smoke box, every step reading
+ * the density and temperature, and in a brick with flames, where there is
+ * smoke, the flames. Thin bricks take
  * longer steps (see thin). The steps keep an even spacing across bricks. The
  * march stops once nearly opaque, and at the scene's depth: the nearest
  * depth of the render pixels this pixel covers.
@@ -138,15 +139,15 @@ bool volume_march(float2 position, float in_front, out float4 out_color, out flo
 		float3 pv = (ro + (t + 0.001) * rd) * n;
 		int3 b = volume_brick_of(pv, nb);
 		float3 index_uvw = (float3(b.x + VM_U.level.z, b.y, b.z + VM_U.index_scale.w) + 0.5) * VM_U.index_scale.xyz;
-		float4 entry = VM_INDEX(index_uvw, 0) * 255.0;
+		uint4 entry = volume_index(VM_INDEX(index_uvw, 0));
 		/* where the ray leaves the brick */
 		float3 face = (b + step(0.0, rd)) * BRICK / n;
 		float3 tt = (face - ro) * inv_rd;
 		float t_exit = max(min(tt.x, min(tt.y, tt.z)), t);
-		if (entry.a > 0.5) {
-			/* Empty: cross the bricks its distance guarantees empty, always
-			 * moving forward. */
-			t = t_exit + max(entry.a - 1.0, 0.0) * brick_m + 0.01 * brick_m;
+		if (!volume_index_occupied(entry)) {
+			/* Empty: jump past it as many voxels as the index gives (a voxel
+			 * is brick_m / BRICK), always moving forward. */
+			t = t_exit + max((float)entry.a - 1.0, 0.0) * (brick_m / BRICK) + 0.01 * brick_m;
 			continue;
 		}
 		float t_end = min(t_exit, t_far);
@@ -155,9 +156,13 @@ bool volume_march(float2 position, float in_front, out float4 out_color, out flo
 			t += 0.01 * brick_m;
 			continue;
 		}
-		/* the brick's flames, if it has any, and its densest point */
-		float4 flame_entry = VM_FLAME_INDEX(index_uvw, 0) * 255.0;
-		bool has_flames = flame_entry.r < 254.5;
+		/* the brick's slot, its flames' slot if it has flames, and its densest
+		 * point */
+		float3 slot = volume_index_slot(entry);
+		bool has_flames = (entry.a & 256u) != 0u;
+		float3 flame_slot = 0.0;
+		if (has_flames)
+			flame_slot = VM_FLAME_INDEX(index_uvw, 0).rgb * 255.0;
 		/* Thin bricks get longer steps: 2 or 4 times the base step, when even
 		 * the densest point stays under the optical depth thin.x per step.
 		 * Each step's light is integrated over its length, so only detail is
@@ -165,41 +170,58 @@ bool volume_march(float2 position, float in_front, out float4 out_color, out flo
 		 * that loss shows in_front times less, so the limit is thin.x /
 		 * in_front, and where less than half gets through, steps can be 8
 		 * times the base step. */
-		float tau_base = flame_entry.a / 255.0 * k * dt;
+		float tau_base = (float)(entry.a & 255u) / 255.0 * k * dt;
 		float tau_seen = tau_base * in_front;
 		float mult = in_front < 0.5 && tau_seen * 8.0 <= VM_U.thin.x ? 8.0
 		           : tau_seen * 4.0 <= VM_U.thin.x                   ? 4.0
 		           : tau_seen * 2.0 <= VM_U.thin.x                   ? 2.0
 		                                                             : 1.0;
 		float dt_b = dt * mult;
+		/* The brick's smoke box: no step outside it reads smoke. The steps
+		 * before and after it are skipped, whole and counted, so every step
+		 * left and every step after the brick falls where it would have. */
+		uint3 box_lo = (entry.rgb >> 8) & 15u, box_hi = entry.rgb >> 12;
+		float3 ta = (((float3)b * BRICK + (float3)box_lo) / n - ro) * inv_rd;
+		float3 tb = (((float3)b * BRICK + (float3)box_hi) / n - ro) * inv_rd;
+		bool box_empty = any(box_lo >= box_hi);
+		float box_in = box_empty ? t_end : max(max(min(ta.x, tb.x), min(ta.y, tb.y)), min(ta.z, tb.z));
+		float box_out = box_empty ? t_end : min(min(max(ta.x, tb.x), max(ta.y, tb.y)), max(ta.z, tb.z));
+		float t_smoke = min(t_end, box_out);
 		/* at the finest level, the next level's brick around this one (its
 		 * index entry; occupied whenever this one is, unless its density
 		 * rounds to zero, in which case the temperature reads 0) */
 		int3 b1 = 0;
-		float4 entry1 = float4(0.0, 0.0, 0.0, 255.0);
+		float3 slot1 = 0.0;
+		bool coarse_temp = false;
 		if (finest) {
 			b1 = volume_brick_of(pv * to_coarse, VM_U.temp_level.y);
-			entry1 = VM_INDEX((float3(b1.x + VM_U.level.z + VM_U.temp_level.z, b1.y, b1.z + VM_U.index_scale.w) + 0.5) * VM_U.index_scale.xyz, 0) * 255.0;
+			uint4 entry1 = volume_index(VM_INDEX((float3(b1.x + VM_U.level.z + VM_U.temp_level.z, b1.y, b1.z + VM_U.index_scale.w) + 0.5) * VM_U.index_scale.xyz, 0));
+			coarse_temp = volume_index_occupied(entry1);
+			slot1 = volume_index_slot(entry1);
 		}
-		bool coarse_temp = finest && entry1.a < 0.5;
 		float brick_t = t, brick_transmittance = transmittance;
+		if (box_in > t) {
+			float skip = min(ceil((min(box_in, t_end) - t) / dt_b), (float)steps_left);
+			t += skip * dt_b;
+			steps_left -= (int)skip;
+		}
 		[loop]
-		while (t < t_end && steps_left > 0) {
+		while (t < t_smoke && steps_left > 0) {
 			--steps_left;
 			float3 p = (ro + t * rd) * n + (frac(offset_start + (float)steps_left * 0.6180339887) - 0.5) * offset_width;
 			float dens;
 			float temperature = 0.0;
 			[branch] if (finest) {
-				dens = VM_DENSITY_FINE(volume_atlas_texel(p, b, entry.rgb) * VM_U.atlas.xyz, 0);
+				dens = VM_DENSITY_FINE(volume_atlas_texel(p, b, slot) * VM_U.atlas.xyz, 0);
 			} else {
-				float2 dt2 = VM_DENSITY_TEMP(volume_atlas_texel(p, b, entry.rgb) * VM_U.atlas.xyz, 0);
+				float2 dt2 = VM_DENSITY_TEMP(volume_atlas_texel(p, b, slot) * VM_U.atlas.xyz, 0);
 				dens = dt2.x;
 				temperature = dt2.y;
 			}
 			if (dens > 0.002) {
-				float flames = has_flames ? VM_FLAMES(volume_atlas_texel(p, b, flame_entry.rgb) * VM_U.flame_atlas.xyz, 0) : 0.0;
+				float flames = has_flames ? VM_FLAMES(volume_atlas_texel(p, b, flame_slot) * VM_U.flame_atlas.xyz, 0) : 0.0;
 				if (coarse_temp)
-					temperature = VM_DENSITY_TEMP(volume_atlas_texel(p * to_coarse, b1, entry1.rgb) * VM_U.temp_atlas.xyz, 0).y;
+					temperature = VM_DENSITY_TEMP(volume_atlas_texel(p * to_coarse, b1, slot1) * VM_U.temp_atlas.xyz, 0).y;
 				float sig = dens * k;
 				/* The step's smoke, over its length; the last one ends at t_far,
 				 * so a step that starts just before a hull doesn't count the
@@ -221,6 +243,11 @@ bool volume_march(float2 position, float in_front, out float4 out_color, out flo
 				transmittance *= 1.0 - a;
 			}
 			t += dt_b;
+		}
+		if (t < t_end) {
+			float skip = min(ceil((t_end - t) / dt_b), (float)steps_left);
+			t += skip * dt_b;
+			steps_left -= (int)skip;
 		}
 		/* the optical depth this brick added, at its middle, for the layer's
 		 * mean and spread; the bricks are small next to an explosion */

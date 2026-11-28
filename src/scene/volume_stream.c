@@ -356,7 +356,7 @@ static int pool_make(void) {
 	g.index_size[0]   = g.regions_per_row * g.region_w;
 	g.index_size[1]   = g.region_h;
 	g.index_size[2]   = (REGIONS + g.regions_per_row - 1) / g.regions_per_row * g.region_d;
-	g.index           = pool_texture(g.index_size[0], g.index_size[1], g.index_size[2], AERON_TEXTURE_FORMAT_RGBA8_UNORM,
+	g.index           = pool_texture(g.index_size[0], g.index_size[1], g.index_size[2], AERON_TEXTURE_FORMAT_RGBA16_UNORM,
 									 "explosion streamed index");
 	g.flame_index     = pool_texture(g.index_size[0], g.index_size[1], g.index_size[2], AERON_TEXTURE_FORMAT_RGBA8_UNORM,
 									 "explosion streamed flame index");
@@ -389,22 +389,24 @@ static int unpack(Entry* e, ZSTD_DCtx* dctx, uint8_t** local, size_t* cap, uint8
 	const PackLevelHead* h = VfxLevelHead(a, c, *local, e->level);
 	if (!h)
 		return 0;
+	/* the index's texels are 8 bytes (an occupied brick's slot in the low bytes of r, g and b, alpha 0x8000 and more),
+	 * the flame index's 4 */
 	uint8_t *index = *local + h->index_at, *fidx = *local + h->flame_index_at;
 	for (uint32_t x = 0; x < h->nb; ++x)
 		for (uint32_t y = 0; y < h->nb; ++y)
 			for (uint32_t zz = 0; zz < h->nb; ++zz) {
-				const size_t s = (((size_t)x * h->index_rows + y) * PACK_INDEX_ROW + zz) * 4;
-				if (index[s + 3])
+				const size_t s = ((size_t)x * h->index_rows + y) * PACK_INDEX_ROW + zz;
+				if (!(index[s * 8 + 7] & 0x80))
 					continue;
-				run_place(e->run[0], index[s + 1], &index[s + 1], &index[s + 2]);
-				if (fidx[s] != 255)
-					run_place(e->run[1], fidx[s + 1], &fidx[s + 1], &fidx[s + 2]);
+				run_place(e->run[0], index[s * 8 + 2], &index[s * 8 + 2], &index[s * 8 + 4]);
+				if (fidx[s * 4] != 255)
+					run_place(e->run[1], fidx[s * 4 + 1], &fidx[s * 4 + 1], &fidx[s * 4 + 2]);
 			}
 	memcpy(mapped, *local, c->size);
 	e->density_at = h->density_at, e->flames_at = h->flames_at, e->index_at = h->index_at, e->flame_index_at = h->flame_index_at;
 	e->index_rows = h->index_rows;
 	e->bytes      = pack_slots_bytes(h->rows, e->level == 0 ? 8 : 16) + pack_slots_bytes(h->flame_rows, 8) +
-				2 * pack_index_bytes(h->nb, h->index_rows);
+				pack_index_bytes(h->nb, h->index_rows) + pack_flame_index_bytes(h->nb, h->index_rows);
 	return 1;
 }
 
