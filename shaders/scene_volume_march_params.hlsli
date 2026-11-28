@@ -58,8 +58,9 @@ struct VolumeMarchParams
 	/* x the optical depth a step may reach at a brick's densest point before
 	 * steps get longer: a brick whose densest point stays under it with a
 	 * step of 2 or 4 is marched with that step (0: always the base step).
-	 * Behind other explosions, the limit is divided by what they let
-	 * through, and where that is less than half, a step of 8 is allowed. z
+	 * Behind smoke (other explosions' and this one's), the limit is
+	 * divided by what it lets through, and where that is less than half, a
+	 * step of 8 is allowed. z
 	 * the width of the sample offsets, in voxels (0: none, at most 1); see
 	 * main. w the stored density times w is the albedo table's density
 	 * coordinate. */

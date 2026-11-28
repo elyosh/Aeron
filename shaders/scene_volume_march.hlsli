@@ -166,13 +166,14 @@ bool volume_march(float2 position, float in_front, out float4 out_color, out flo
 		/* Thin bricks get longer steps: 2 or 4 times the base step, when even
 		 * the densest point stays under the optical depth thin.x per step.
 		 * Each step's light is integrated over its length, so only detail is
-		 * lost. Behind other explosions, whose smoke lets in_front through,
-		 * that loss shows in_front times less, so the limit is thin.x /
-		 * in_front, and where less than half gets through, steps can be 8
-		 * times the base step. */
+		 * lost. Behind smoke, that loss shows only as much as the smoke lets
+		 * through: the other explosions' in front (in_front) and this one's
+		 * so far (transmittance). So the limit is thin.x over that share, and
+		 * where it is less than half, steps can be 8 times the base step. */
 		float tau_base = (float)(entry.a & 255u) / 255.0 * k * dt;
-		float tau_seen = tau_base * in_front;
-		float mult = in_front < 0.5 && tau_seen * 8.0 <= VM_U.thin.x ? 8.0
+		float seen = in_front * transmittance;
+		float tau_seen = tau_base * seen;
+		float mult = seen < 0.5 && tau_seen * 8.0 <= VM_U.thin.x ? 8.0
 		           : tau_seen * 4.0 <= VM_U.thin.x                   ? 4.0
 		           : tau_seen * 2.0 <= VM_U.thin.x                   ? 2.0
 		                                                             : 1.0;
