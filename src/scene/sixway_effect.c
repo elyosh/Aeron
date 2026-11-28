@@ -134,11 +134,8 @@ typedef struct SixDraw {
 	float right[3], up[3], toward[3], half_width;
 	/* its light grid's first texel along z, or -1 without one */
 	int grid;
-	/* its rectangle on screen, in the viewport's pixels; the screen pixels a texel of its pictures covers; drawn
-	 * coarse this view */
-	int   rect[4];
-	float texel_px;
-	int   coarse;
+	/* its rectangle on screen, in the viewport's pixels */
+	int rect[4];
 } SixDraw;
 
 typedef struct AeronSceneSixwayFx {
@@ -158,16 +155,6 @@ typedef struct AeronSceneSixwayFx {
 	AeronSampler *         linear, *point;
 	AeronRenderTarget *    color_rt, *layer_rt;
 	int                    w, h;
-	/* The coarse drawing (COARSE_MAX), as the volume effects' coarse march: the leading sprites, the nearest, whose
-	 * texels cover `coarse` screen pixels or more, drawn at 1 / coarse of the resolution into coarse_rt and
-	 * coarse_layer_rt, against the nearest scene depth of each coarse pixel (coarse_depth_rt), then scaled up into the
-	 * image and the layer (scene_volume_upsample.frag). Along the edges of what's in front of them it marks edge_rt,
-	 * where those sprites are drawn again at full resolution. The targets are made at half the viewport's size; a
-	 * quarter uses their top left. */
-	AeronRenderTarget *coarse_rt, *coarse_layer_rt, *coarse_depth_rt, *edge_rt;
-	AeronShader *      coarse_depth_fs, *upsample_fs;
-	AeronGraphicsPipeline *coarse_depth_pipe, *upsample_pipe;
-	int coarse_used; /* this view's coarse factor, 1 for none */
 	/* this view's blocks of each sprite (fx->list), the same in every pass */
 	SixwayVS       sprite_vs[MAX_SPRITES];
 	SixwaySpriteFS sprite_fs[MAX_SPRITES];
@@ -518,13 +505,6 @@ static const AeronBlendStateDesc UNDER = { .enabled   = 1,
 										   .dst_alpha = AERON_BLEND_ONE,
 										   .alpha_op  = AERON_BLEND_OP_ADD };
 
-/* The coarse drawing: at 1 / 2 or 1 / 4 of the resolution (the one that saves the most screen pixels, if it saves
- * COARSE_MIN_SAVING of the viewport's), for the nearest sprites whose texels cover that many pixels; along edges, a
- * scene depth that differs by more than EDGE_DEPTH_RATIO is another surface. */
-#define COARSE_MAX 4
-#define COARSE_MIN_SAVING 0.1
-#define EDGE_DEPTH_RATIO 1.01f
-
 /* The prepass's velocity pipeline: `targets` 2 (normal, velocity) or 3 (and the temporal depth), as the billboards'. */
 static AeronGraphicsPipeline* velocity_pipeline(AeronSceneSixwayFx* fx, int targets) {
 	AeronColorTargetStateDesc cts[3]     = { 0 };
@@ -555,10 +535,8 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 	/* the environment; the sprite's block; the asset's cells */
 	fx->vs    = AeronSceneInternal_CompileShader("scene_sixway.vert", AERON_SHADER_STAGE_VERTEX, 1, 1, 1);
 	/* the six maps, the scene's depth, the colour treatment's two tables and the light grids; the sprite's block; the
-	 * fog volume and the coarse drawing's edges */
-	fx->fs = AeronSceneInternal_CompileFogShader("scene_sixway.frag", AERON_SHADER_STAGE_FRAGMENT, 10, 1, 0, 2);
-	fx->coarse_depth_fs = AeronSceneInternal_CompileShader("scene_volume_coarse_depth.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
-	fx->upsample_fs     = AeronSceneInternal_CompileShader("scene_volume_upsample.frag", AERON_SHADER_STAGE_FRAGMENT, 4, 1, 0);
+	 * fog volume */
+	fx->fs = AeronSceneInternal_CompileFogShader("scene_sixway.frag", AERON_SHADER_STAGE_FRAGMENT, 10, 1, 0, 1);
 	fx->light_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 		.name                            = "scene_sixway_light.comp",
 		.readonly_storage_buffer_count   = 2,
@@ -619,25 +597,11 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 			.sample_count       = AERON_SAMPLE_COUNT_1,
 		});
 	}
-	if (fx->quad_vs && fx->coarse_depth_fs) {
-		const AeronColorTargetStateDesc target = { AERON_TEXTURE_FORMAT_R32_FLOAT, AeronSceneInternal_BlendOpaque() };
-		fx->coarse_depth_pipe = AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
-			.vertex_shader = fx->quad_vs, .fragment_shader = fx->coarse_depth_fs, .color_target_count = 1, .color_targets = &target,
-			.sample_count = AERON_SAMPLE_COUNT_1 });
-	}
-	if (fx->quad_vs && fx->upsample_fs) {
-		const AeronColorTargetStateDesc targets[3] = { { AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneInternal_BlendOpaque() },
-													   { AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneInternal_BlendOpaque() },
-													   { AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneInternal_BlendOpaque() } };
-		fx->upsample_pipe = AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
-			.vertex_shader = fx->quad_vs, .fragment_shader = fx->upsample_fs, .color_target_count = 3, .color_targets = targets,
-			.sample_count = AERON_SAMPLE_COUNT_1 });
-	}
 	if (fx->vel_vs && fx->vel_fs) {
 		fx->vel_pipe          = velocity_pipeline(fx, 2);
 		fx->temporal_vel_pipe = velocity_pipeline(fx, 3);
 	}
-	fx->failed = !fx->pipe || !fx->coarse_depth_pipe || !fx->upsample_pipe || !fx->light_pipe || !fx->grids || !fx->jobs || !fx->quad_vs || !fx->composite_fs || !fx->linear || !fx->point;
+	fx->failed = !fx->pipe || !fx->light_pipe || !fx->grids || !fx->jobs || !fx->quad_vs || !fx->composite_fs || !fx->linear || !fx->point;
 	if (fx->failed)
 		Aeron_LogError(SIX_LOG, "the six-way sprites' shaders can't be made; they are off");
 	return !fx->failed;
@@ -645,21 +609,12 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 
 /* The image and the layer, of the viewport's size. */
 static int fx_targets(AeronSceneSixwayFx* fx, int w, int h) {
-	if (fx->color_rt && fx->layer_rt && fx->coarse_rt && fx->w == w && fx->h == h)
+	if (fx->color_rt && fx->layer_rt && fx->w == w && fx->h == h)
 		return 1;
-	AeronRenderTarget* old[] = { fx->color_rt, fx->layer_rt, fx->coarse_rt, fx->coarse_layer_rt, fx->coarse_depth_rt, fx->edge_rt };
+	AeronRenderTarget* old[] = { fx->color_rt, fx->layer_rt };
 	for (size_t i = 0; i < sizeof old / sizeof old[0]; ++i)
 		if (old[i])
 			Aeron_DestroyRenderTarget(old[i]);
-	const int cw = (w + 1) / 2, ch = (h + 1) / 2;
-	fx->coarse_rt       = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_RGBA16_FLOAT, cw, ch, "six-way sprites, coarse");
-	fx->coarse_layer_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_RGBA16_FLOAT, cw, ch, "six-way layer, coarse");
-	fx->coarse_depth_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_R32_FLOAT, cw, ch, "six-way scene depth, coarse");
-	/* read as a storage texture by the sprites drawn again along the edges */
-	fx->edge_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
-		.width = w, .height = h, .format = AERON_TEXTURE_FORMAT_RGBA16_FLOAT, .usage = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ,
-		.debug_name = "six-way coarse drawing's edges" });
-
 	fx->color_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_RGBA16_FLOAT, w, h, "six-way sprites");
 	/* read as a storage texture by what is drawn after the explosions, as the volume effects' layer */
 	fx->layer_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
@@ -670,7 +625,7 @@ static int fx_targets(AeronSceneSixwayFx* fx, int w, int h) {
 		.debug_name = "six-way explosion layer",
 	});
 	fx->w = w, fx->h = h;
-	return fx->color_rt && fx->layer_rt && fx->coarse_rt && fx->coarse_layer_rt && fx->coarse_depth_rt && fx->edge_rt;
+	return fx->color_rt && fx->layer_rt;
 }
 
 /* The composite's pipeline, for the forward pass's format and samples. */
@@ -706,13 +661,11 @@ void AeronSceneSixwayFx_Release(AeronScene3D* s) {
 	AeronSceneSixwayFx* fx = s ? s->sixway_fx : NULL;
 	if (!fx)
 		return;
-	AeronGraphicsPipeline* pipes[] = { fx->pipe, fx->vel_pipe, fx->temporal_vel_pipe, fx->composite_pipe, fx->coarse_depth_pipe,
-									   fx->upsample_pipe };
+	AeronGraphicsPipeline* pipes[] = { fx->pipe, fx->vel_pipe, fx->temporal_vel_pipe, fx->composite_pipe };
 	for (size_t i = 0; i < sizeof pipes / sizeof pipes[0]; ++i)
 		if (pipes[i])
 			Aeron_DestroyGraphicsPipeline(pipes[i]);
-	AeronShader* shaders[] = { fx->vs,	   fx->fs,			 fx->vel_vs,		 fx->vel_fs, fx->quad_vs,
-							   fx->composite_fs, fx->coarse_depth_fs, fx->upsample_fs };
+	AeronShader* shaders[] = { fx->vs, fx->fs, fx->vel_vs, fx->vel_fs, fx->quad_vs, fx->composite_fs };
 	for (size_t i = 0; i < sizeof shaders / sizeof shaders[0]; ++i)
 		if (shaders[i])
 			Aeron_DestroyShader(shaders[i]);
@@ -726,7 +679,7 @@ void AeronSceneSixwayFx_Release(AeronScene3D* s) {
 		Aeron_DestroySampler(fx->linear);
 	if (fx->point)
 		Aeron_DestroySampler(fx->point);
-	AeronRenderTarget* rts[] = { fx->color_rt, fx->layer_rt, fx->coarse_rt, fx->coarse_layer_rt, fx->coarse_depth_rt, fx->edge_rt };
+	AeronRenderTarget* rts[] = { fx->color_rt, fx->layer_rt };
 	for (size_t i = 0; i < sizeof rts / sizeof rts[0]; ++i)
 		if (rts[i])
 			Aeron_DestroyRenderTarget(rts[i]);
@@ -789,7 +742,7 @@ int AeronSceneSixwayFx_Prepare(AeronScene3D* s) {
 			d->toward[0] = -d->toward[0], d->toward[1] = -d->toward[1], d->toward[2] = -d->toward[2];
 		/* its rectangle on screen; the whole viewport when a corner is near or behind the camera */
 		int lo[2] = { cam->viewport.width, cam->viewport.height }, hi[2] = { 0, 0 }, whole = 0, seen = 1;
-		float nlo[2] = { 1e30f, 1e30f }, nhi[2] = { -1e30f, -1e30f }, ndc[4][2];
+		float nlo[2] = { 1e30f, 1e30f }, nhi[2] = { -1e30f, -1e30f };
 		for (int k = 0; k < 4 && !whole; ++k) {
 			const float* p = c[k];
 			const float  x = m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3];
@@ -801,15 +754,6 @@ int AeronSceneSixwayFx_Prepare(AeronScene3D* s) {
 			}
 			nlo[0] = fminf(nlo[0], x / w), nhi[0] = fmaxf(nhi[0], x / w);
 			nlo[1] = fminf(nlo[1], y / w), nhi[1] = fmaxf(nhi[1], y / w);
-			ndc[k][0] = x / w, ndc[k][1] = y / w;
-		}
-		/* the screen pixels a texel covers: the picture's top edge on screen over its pixels; any amount when a corner
-		 * is near or behind the camera */
-		d->texel_px = 1e30f;
-		if (!whole) {
-			const float dx = (ndc[1][0] - ndc[0][0]) * 0.5f * (float)cam->viewport.width;
-			const float dy = (ndc[1][1] - ndc[0][1]) * 0.5f * (float)cam->viewport.height;
-			d->texel_px    = sqrtf(dx * dx + dy * dy) / (float)a->pixels;
 		}
 		if (whole) {
 			lo[0] = lo[1] = 0, hi[0] = cam->viewport.width, hi[1] = cam->viewport.height;
@@ -945,13 +889,9 @@ static int sprite_lights(AeronScene3D* s, const AeronSceneVolumeEffectLighting* 
 	return kept > 0 || far_count > 0;
 }
 
-/* How draw_sprites draws: at full resolution, coarse (against the coarse depth, in the coarse targets), or at full
- * resolution only on the coarse drawing's marked edges. */
-enum { SIXWAY_DRAW_FULL, SIXWAY_DRAW_COARSE, SIXWAY_DRAW_EDGES };
-
-/* Draws sprites order[first] to order[end - 1] in `pass`, with their blocks (sprite_vs, sprite_fs); `depth` is the
- * scene's depth the pass reads (the coarse depth for a coarse pass). */
-static void draw_sprites(AeronScene3D* s, AeronSceneSixwayFx* fx, AeronRenderPass* pass, const int* order, int first, int end, int mode,
+/* Draws sprites order[first] to order[end - 1] in `pass`, with their blocks (sprite_vs, sprite_fs), against the scene's
+ * depth `depth`. */
+static void draw_sprites(AeronScene3D* s, AeronSceneSixwayFx* fx, AeronRenderPass* pass, const int* order, int first, int end,
 						 AeronTexture* depth, AeronTexture* environment_cube, AeronSampler* environment_sampler) {
 	if (first >= end)
 		return;
@@ -960,7 +900,6 @@ static void draw_sprites(AeronScene3D* s, AeronSceneSixwayFx* fx, AeronRenderPas
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 6, depth, fx->point);
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 9, fx->grids, fx->linear);
 	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
-	Aeron_BindStorageTexture(pass, AERON_SHADER_STAGE_FRAGMENT, 1, Aeron_RenderTargetGetTexture(fx->edge_rt));
 	const AeronSixwayEffectAsset* bound = NULL;
 	for (int k = first; k < end; ++k) {
 		const int                     i = order[k];
@@ -980,12 +919,8 @@ static void draw_sprites(AeronScene3D* s, AeronSceneSixwayFx* fx, AeronRenderPas
 									 treat ? a->treatment_tables.saturation : AeronSceneInternal_WhiteTexture(), fx->linear);
 			bound = a;
 		}
-		SixwaySpriteFS fu = fx->sprite_fs[i];
-		if (mode == SIXWAY_DRAW_COARSE)
-			fu.viewport[0] = fu.viewport[1] = 0.0f; /* the coarse depth starts at the viewport's corner */
-		fu.viewport[2] = mode == SIXWAY_DRAW_EDGES ? 1.0f : 0.0f;
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &fx->sprite_vs[i], sizeof fx->sprite_vs[i]);
-		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fu, sizeof fu);
+		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fx->sprite_fs[i], sizeof fx->sprite_fs[i]);
 		Aeron_Draw(pass, fa->cell_count * 6, 0);
 	}
 }
@@ -1134,100 +1069,21 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		fx->sprite_fs[i] = fu;
 	}
 
-	/* The coarse drawing: the leading sprites whose texels cover f screen pixels or more, at 1 / f of the resolution,
-	 * for the f that saves the most screen pixels. */
-	int          coarse = 1, coarse_n = 0;
-	const double view_area = (double)fx->w * fx->h;
-	double       best      = COARSE_MIN_SAVING * view_area;
-	for (int f = 2; f <= COARSE_MAX; f *= 2) {
-		double area = 0.0;
-		int    n    = 0;
-		for (; n < shown && fx->list[order[n]].texel_px >= (float)f; ++n) {
-			const int* r = fx->list[order[n]].rect;
-			area += (double)(r[2] - r[0]) * (r[3] - r[1]);
-		}
-		const double saving = area * (1.0 - 1.0 / (double)(f * f));
-		if (n > 0 && saving > best)
-			best = saving, coarse = f, coarse_n = n;
-	}
-	for (int k = 0; k < shown; ++k)
-		fx->list[order[k]].coarse = k < coarse_n;
-	fx->coarse_used = coarse_n > 0 ? coarse : 1;
-	const int cw = (fx->w + coarse - 1) / coarse, ch = (fx->h + coarse - 1) / coarse;
-	AeronRectI around = { 0, 0, 0, 0 };
-	if (coarse_n > 0) {
-		/* the coarse sprites' rectangles together, in the viewport's pixels */
-		int x0 = fx->w, y0 = fx->h, x1 = 0, y1 = 0;
-		for (int k = 0; k < coarse_n; ++k) {
-			const int* r = fx->list[order[k]].rect;
-			x0 = r[0] < x0 ? r[0] : x0, y0 = r[1] < y0 ? r[1] : y0, x1 = r[2] > x1 ? r[2] : x1, y1 = r[3] > y1 ? r[3] : y1;
-		}
-		around = (AeronRectI) { x0, y0, x1 - x0, y1 - y0 };
-		/* 1. the scene's nearest depth in each coarse pixel, over their rectangles grown by one coarse pixel */
-		const int  cx0 = x0 / coarse - 1 < 0 ? 0 : x0 / coarse - 1, cy0 = y0 / coarse - 1 < 0 ? 0 : y0 / coarse - 1;
-		const int  cx1 = (x1 + coarse - 1) / coarse + 1 > cw ? cw : (x1 + coarse - 1) / coarse + 1;
-		const int  cy1 = (y1 + coarse - 1) / coarse + 1 > ch ? ch : (y1 + coarse - 1) / coarse + 1;
-		const AeronRectI coarse_rect = { cx0, cy0, cx1 - cx0, cy1 - cy0 };
-		const float      du[8] = { (float)coarse, (float)cam->viewport.x, (float)cam->viewport.y, 0.0f, (float)s->render_w, (float)s->render_h,
-								   0.0f, 0.0f };
-		AeronRenderPass* dp = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-			.color_target = fx->coarse_depth_rt, .viewport = { 0, 0, cw, ch }, .command_buffer = cmd, .debug_label = "Six-way coarse depth" });
-		if (!dp)
-			return 0;
-		Aeron_BindGraphicsPipeline(dp, fx->coarse_depth_pipe);
-		Aeron_BindTextureSampler(dp, AERON_SHADER_STAGE_FRAGMENT, 0, depth, fx->point);
-		Aeron_BindUniformData(dp, AERON_SHADER_STAGE_FRAGMENT, 0, du, sizeof du);
-		Aeron_SetScissor(dp, &coarse_rect);
-		AeronSceneFullscreen_Draw(dp, NULL);
-		Aeron_EndRenderPass(dp);
-		/* 2. the coarse sprites, against that depth */
-		AeronRenderTarget* coarse_layer = fx->coarse_layer_rt;
-		AeronRenderPass*   cp           = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-			.color_target = fx->coarse_rt, .extra_color_target_count = 1, .extra_color_targets = &coarse_layer,
-			.viewport = { 0, 0, cw, ch }, .clear_color = 1, .clear_color_rgba = { 0.0f, 0.0f, 0.0f, 0.0f }, .command_buffer = cmd,
-			.debug_label = "Six-way sprites, coarse" });
-		if (!cp)
-			return 0;
-		draw_sprites(s, fx, cp, order, 0, coarse_n, SIXWAY_DRAW_COARSE, Aeron_RenderTargetGetTexture(fx->coarse_depth_rt),
-					 environment_cube, environment_sampler);
-		Aeron_EndRenderPass(cp);
-		/* 3. scaled up into the image and the layer, the edges marked */
-		const float uu[12] = { (float)coarse, (float)cw, (float)ch, 1.0f, (float)cam->viewport.x, (float)cam->viewport.y,
-							   (float)s->render_w, (float)s->render_h, EDGE_DEPTH_RATIO, 0.0f, 0.0f, 0.0f };
-		AeronRenderTarget* up_extra[2] = { fx->layer_rt, fx->edge_rt };
-		AeronRenderPass*   up          = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-			.color_target = fx->color_rt, .extra_color_target_count = 2, .extra_color_targets = up_extra,
-			.viewport = { 0, 0, fx->w, fx->h }, .clear_color = 1, .clear_color_rgba = { 0.0f, 0.0f, 0.0f, 0.0f }, .command_buffer = cmd,
-			.debug_label = "Six-way coarse upsample" });
-		if (!up)
-			return 0;
-		Aeron_BindGraphicsPipeline(up, fx->upsample_pipe);
-		Aeron_BindTextureSampler(up, AERON_SHADER_STAGE_FRAGMENT, 0, Aeron_RenderTargetGetTexture(fx->coarse_rt), fx->point);
-		Aeron_BindTextureSampler(up, AERON_SHADER_STAGE_FRAGMENT, 1, Aeron_RenderTargetGetTexture(fx->coarse_layer_rt), fx->point);
-		Aeron_BindTextureSampler(up, AERON_SHADER_STAGE_FRAGMENT, 2, Aeron_RenderTargetGetTexture(fx->coarse_depth_rt), fx->point);
-		Aeron_BindTextureSampler(up, AERON_SHADER_STAGE_FRAGMENT, 3, depth, fx->point);
-		Aeron_BindUniformData(up, AERON_SHADER_STAGE_FRAGMENT, 0, uu, sizeof uu);
-		Aeron_SetScissor(up, &around);
-		AeronSceneFullscreen_Draw(up, NULL);
-		Aeron_EndRenderPass(up);
-	}
-	/* 4. at full resolution: the coarse sprites again on the marked edges, then the others */
+	/* every sprite at full resolution, the nearest first */
 	AeronRenderTarget* layer = fx->layer_rt;
 	AeronRenderPass*   pass  = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
 		   .color_target             = fx->color_rt,
 		   .extra_color_target_count = 1,
 		   .extra_color_targets      = &layer,
 		   .viewport                 = { 0, 0, fx->w, fx->h },
-		   .clear_color              = coarse_n == 0,
+		   .clear_color              = 1,
 		   .clear_color_rgba         = { 0.0f, 0.0f, 0.0f, 0.0f },
 		   .command_buffer           = cmd,
 		   .debug_label              = "Six-way sprites",
 	   });
 	if (!pass)
 		return 0;
-	if (coarse_n > 0)
-		draw_sprites(s, fx, pass, order, 0, coarse_n, SIXWAY_DRAW_EDGES, depth, environment_cube, environment_sampler);
-	draw_sprites(s, fx, pass, order, coarse_n, shown, SIXWAY_DRAW_FULL, depth, environment_cube, environment_sampler);
+	draw_sprites(s, fx, pass, order, 0, shown, depth, environment_cube, environment_sampler);
 	Aeron_EndRenderPass(pass);
 	fx->drawn = 1;
 	return 1;

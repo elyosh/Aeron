@@ -21,7 +21,7 @@ Texture2D<float4> g_coarse : register(t0, space2);
 Texture2D<float4> g_coarse_layer : register(t1, space2);
 Texture2D<float> g_coarse_depth : register(t2, space2);
 /* the scene's nearest depth per march pixel (reverse-Z: 1 at the near plane,
- * 0 for the sky; scene_volume_coarse_depth) */
+ * 0 for the sky; scene_volume_depth.comp) */
 Texture2D<float> g_depth : register(t3, space2);
 SamplerState g_coarse_sampler : register(s0, space2);
 SamplerState g_coarse_layer_sampler : register(s1, space2);

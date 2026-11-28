@@ -15,7 +15,7 @@ Texture2D<float4> g_tables : register(t5, space2);
 Texture2D<float4> g_light_lut : register(t6, space2);
 Texture3D<float> g_density_fine : register(t7, space2);
 /* the scene's nearest depth over the render pixels of each march pixel
- * (reverse-Z: 1 at the near plane, 0 for the sky; scene_volume_coarse_depth),
+ * (reverse-Z: 1 at the near plane, 0 for the sky; scene_volume_depth.comp),
  * or of each coarse march pixel; read with Load */
 Texture2D<float> g_depth : register(t8, space2);
 /* the fog volume, storage texture 0, after the nine sampled textures

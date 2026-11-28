@@ -449,7 +449,6 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_depth.comp.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_march.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_composite.frag.hlsl
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_coarse_depth.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_upsample.frag.hlsl
     # Six-way effects: explosions as lit sprites (src/scene/sixway_effect.c).
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway.vert.hlsl

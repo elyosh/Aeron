@@ -61,9 +61,7 @@ cbuffer Sprite : register(b0, space3)
 	float4 camera;
 	/* xyz the camera's forward direction */
 	float4 forward;
-	/* xy the viewport's first render pixel (0 for the coarse drawing, whose
-	 * scene depth starts at the viewport's corner); z 1 to draw only on the
-	 * coarse drawing's marked edges */
+	/* xy the viewport's first render pixel; zw unused */
 	float4 viewport;
 	/* the colour treatment: xyz the luminance weights, w the exposure times
 	 * the brightness; the tables' ranges; x 1 to apply it */
