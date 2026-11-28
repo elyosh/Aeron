@@ -92,6 +92,8 @@ const PackLevelHead* VfxLevelHead(const AeronVolumeEffectAsset* asset, const Pac
  * worker is done with them). */
 void VfxStream_Register(const AeronVolumeEffectAsset* asset);
 void VfxStream_Forget(const AeronVolumeEffectAsset* asset);
+/* Makes the pool for the assets loaded so far (AeronVolumeEffect_PrepareGpu); 1 when there are none. */
+int VfxStream_Prepare(void);
 
 /* Asks for frame `frame`'s streamed level `level` of `asset`, needed in `seconds_until_due` (0: now). Called each
  * display frame for what the explosions show and will show next; what isn't asked for again can be evicted. Returns

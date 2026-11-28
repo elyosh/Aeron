@@ -820,6 +820,8 @@ int VfxStream_Update(AeronCommandBuffer* cmd) {
 	return ok;
 }
 
+int VfxStream_Prepare(void) { return g.asset_count == 0 || pool_make(); }
+
 void VfxStream_Capacity(int rows[2]) {
 	rows[0] = rows[1] = 0;
 	if (!pool_make())

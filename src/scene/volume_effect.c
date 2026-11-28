@@ -259,8 +259,9 @@ typedef struct AeronSceneVolumeFx {
 	int                        count;
 	float                      to_sun[3], sun_color[3], resolution, brightness;
 	AeronSceneVolumeEffectLighting lighting;
-	/* GPU objects, made at the first frame with effects; `failed` turns the
-	 * effects off for good after a failure */
+	/* GPU objects: the shared shaders, pipelines and samplers (gpu_make), and the
+	 * scene's own buffers, made at the first frame with effects; `failed` turns
+	 * the effects off for good after a failure */
 	int                    tried, failed;
 	AeronComputePipeline * light_pipe, *density_pipe, *shadow_pipe;
 	AeronShader *          vs, *march_fs, *composite_fs, *upsample_fs;
@@ -1030,11 +1031,51 @@ int AeronSceneVolumeFx_Wanted(const AeronScene3D* s) {
 
 /* ---- GPU objects ---- */
 
-static int fx_create(AeronSceneVolumeFx* fx) {
-	if (fx->tried)
-		return !fx->failed;
-	fx->tried      = 1;
-	fx->light_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
+/* The volume effects' shaders, pipelines and samplers, which don't depend on a scene: made once, by
+ * AeronVolumeEffect_PrepareGpu while loading or at the first frame with effects, and released with the renderer. The
+ * pipelines took 5.4 ms on an M4 Pro, and 220 ms under Metal's shader validation: made at the first explosion, they
+ * held up its frame. */
+static struct {
+	int                    tried, failed, hooked;
+	AeronComputePipeline * light_pipe, *shadow_pipe, *density_pipe, *march_comp_pipe, *depth_pipe;
+	AeronShader *          vs, *march_fs, *composite_fs, *upsample_fs;
+	AeronGraphicsPipeline *march_pipe, *upsample_pipe;
+	AeronSampler *         linear, *point;
+} g_gpu;
+
+static void gpu_release(void) {
+	AeronComputePipeline* computes[5] = { g_gpu.light_pipe, g_gpu.shadow_pipe, g_gpu.density_pipe, g_gpu.march_comp_pipe,
+										  g_gpu.depth_pipe };
+	for (int i = 0; i < 5; ++i)
+		if (computes[i])
+			Aeron_DestroyComputePipeline(computes[i]);
+	if (g_gpu.march_pipe)
+		Aeron_DestroyGraphicsPipeline(g_gpu.march_pipe);
+	if (g_gpu.upsample_pipe)
+		Aeron_DestroyGraphicsPipeline(g_gpu.upsample_pipe);
+	AeronShader* shaders[4] = { g_gpu.vs, g_gpu.march_fs, g_gpu.composite_fs, g_gpu.upsample_fs };
+	for (int i = 0; i < 4; ++i)
+		if (shaders[i])
+			Aeron_DestroyShader(shaders[i]);
+	if (g_gpu.linear)
+		Aeron_DestroySampler(g_gpu.linear);
+	if (g_gpu.point)
+		Aeron_DestroySampler(g_gpu.point);
+	const int hooked = g_gpu.hooked;
+	memset(&g_gpu, 0, sizeof g_gpu);
+	g_gpu.hooked = hooked;
+}
+
+/* Makes the shared shaders, pipelines and samplers, once; 0 if they can't be made. */
+static int gpu_make(void) {
+	if (g_gpu.tried)
+		return !g_gpu.failed;
+	g_gpu.tried = 1;
+	if (!g_gpu.hooked) {
+		Aeron_AddRenderShutdownHook(gpu_release);
+		g_gpu.hooked = 1;
+	}
+	g_gpu.light_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 		.name                            = "scene_volume_light.comp",
 		.sampler_count                   = 8,
 		.readonly_storage_buffer_count   = 2,
@@ -1044,7 +1085,7 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 		.thread_count_y                  = 8,
 		.thread_count_z                  = 1,
 	});
-	fx->shadow_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
+	g_gpu.shadow_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 		.name                            = "scene_volume_shadow.comp",
 		.sampler_count                   = 1,
 		.readonly_storage_buffer_count   = 2,
@@ -1054,7 +1095,7 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 		.thread_count_y                  = 8,
 		.thread_count_z                  = 1,
 	});
-	fx->density_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
+	g_gpu.density_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 		.name                            = "scene_volume_density.comp",
 		.sampler_count                   = 3,
 		.readonly_storage_buffer_count   = 1,
@@ -1065,32 +1106,23 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 		.thread_count_y                  = 1,
 		.thread_count_z                  = LIGHT_ATLAS_SIZE,
 	});
-	fx->vs           = AeronSceneInternal_CompileShader("scene_fullscreen_quad.vert", AERON_SHADER_STAGE_VERTEX, 0, 0, 0);
-	fx->march_fs     = AeronSceneInternal_CompileFogShader("scene_volume_march.frag", AERON_SHADER_STAGE_FRAGMENT, 9, 2, 0, 2);
-	fx->composite_fs = AeronSceneInternal_CompileShader("scene_volume_composite.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
-	fx->upsample_fs     = AeronSceneInternal_CompileShader("scene_volume_upsample.frag", AERON_SHADER_STAGE_FRAGMENT, 4, 1, 0);
-	fx->linear       = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_LINEAR,
+	g_gpu.vs           = AeronSceneInternal_CompileShader("scene_fullscreen_quad.vert", AERON_SHADER_STAGE_VERTEX, 0, 0, 0);
+	g_gpu.march_fs     = AeronSceneInternal_CompileFogShader("scene_volume_march.frag", AERON_SHADER_STAGE_FRAGMENT, 9, 2, 0, 2);
+	g_gpu.composite_fs = AeronSceneInternal_CompileShader("scene_volume_composite.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
+	g_gpu.upsample_fs     = AeronSceneInternal_CompileShader("scene_volume_upsample.frag", AERON_SHADER_STAGE_FRAGMENT, 4, 1, 0);
+	g_gpu.linear       = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_LINEAR,
 																 .mag_filter = AERON_FILTER_LINEAR,
 																 .mip_filter = AERON_FILTER_NEAREST,
 																 .address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
 																 .address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
 																 .address_w  = AERON_ADDRESS_CLAMP_TO_EDGE });
-	fx->point        = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_NEAREST,
+	g_gpu.point        = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_NEAREST,
 																 .mag_filter = AERON_FILTER_NEAREST,
 																 .mip_filter = AERON_FILTER_NEAREST,
 																 .address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
 																 .address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
 																 .address_w  = AERON_ADDRESS_CLAMP_TO_EDGE });
-	fx->jobs         = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof(VolumeLightJob) * MAX_EFFECTS,
-															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
-															   .debug_name = "explosion light jobs" });
-	fx->density_jobs = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof(VolumeLightJob) * MAX_EFFECTS,
-															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
-															   .debug_name = "explosion density jobs" });
-	fx->point_lights = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof fx->lights,
-															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
-															   .debug_name = "explosion point lights" });
-	fx->march_comp_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
+	g_gpu.march_comp_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 		.name                            = "scene_volume_march.comp",
 		.sampler_count                   = 12,
 		.readonly_storage_texture_count  = 2,
@@ -1102,14 +1134,7 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 		.thread_count_y                  = 8,
 		.thread_count_z                  = 1,
 	});
-	fx->work_buf     = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = 2 * sizeof(uint32_t),
-															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_WRITE,
-															   .debug_name = "explosion march work" });
-	fx->work_rb      = Aeron_CreateBufferReadback(2 * sizeof(uint32_t));
-	fx->march_params = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof fx->comp_params,
-															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
-															   .debug_name = "explosion march settings" });
-	if (fx->march_fs) {
+	if (g_gpu.march_fs) {
 		/* the nearest first: each explosion goes under what is drawn (premultiplied colour and opacity) */
 		const AeronBlendStateDesc under = { .enabled   = 1,
 											.src_color = AERON_BLEND_ONE_MINUS_DST_ALPHA,
@@ -1130,35 +1155,72 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 				.dst_alpha = AERON_BLEND_ONE,
 				.alpha_op  = AERON_BLEND_OP_ADD } },
 		};
-		fx->march_pipe = fx->vs ? AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
-									  .vertex_shader      = fx->vs,
-									  .fragment_shader    = fx->march_fs,
+		g_gpu.march_pipe = g_gpu.vs ? AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
+									  .vertex_shader      = g_gpu.vs,
+									  .fragment_shader    = g_gpu.march_fs,
 									  .color_target_count = 2,
 									  .color_targets      = targets,
 									  .sample_count       = AERON_SAMPLE_COUNT_1 })
 								: NULL;
 	}
-	fx->depth_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) { .name                            = "scene_volume_depth.comp",
+	g_gpu.depth_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) { .name                            = "scene_volume_depth.comp",
 																			 .sampler_count                   = 1,
 																			 .readwrite_storage_texture_count = 2,
 																			 .uniform_buffer_count            = 1,
 																			 .thread_count_x                  = 8,
 																			 .thread_count_y                  = 8,
 																			 .thread_count_z                  = 1 });
-	if (fx->vs && fx->upsample_fs) {
+	if (g_gpu.vs && g_gpu.upsample_fs) {
 		const AeronColorTargetStateDesc targets[3] = { { AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneInternal_BlendOpaque() },
 													   { AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneInternal_BlendOpaque() },
 													   { AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneInternal_BlendOpaque() } };
-		fx->upsample_pipe = AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
-			.vertex_shader = fx->vs, .fragment_shader = fx->upsample_fs, .color_target_count = 3, .color_targets = targets,
+		g_gpu.upsample_pipe = AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
+			.vertex_shader = g_gpu.vs, .fragment_shader = g_gpu.upsample_fs, .color_target_count = 3, .color_targets = targets,
 			.sample_count = AERON_SAMPLE_COUNT_1 });
 	}
-	fx->failed = !fx->light_pipe || !fx->density_pipe || !fx->shadow_pipe || !fx->vs || !fx->march_fs || !fx->composite_fs || !fx->linear ||
-				 !fx->point || !fx->jobs || !fx->density_jobs || !fx->point_lights || !fx->march_pipe || !fx->march_comp_pipe ||
-				 !fx->march_params || !fx->work_buf || !fx->work_rb || !fx->depth_pipe ||
-				 !fx->upsample_pipe;
+	g_gpu.failed = !g_gpu.light_pipe || !g_gpu.density_pipe || !g_gpu.shadow_pipe || !g_gpu.vs || !g_gpu.march_fs ||
+				   !g_gpu.composite_fs || !g_gpu.linear || !g_gpu.point || !g_gpu.march_pipe || !g_gpu.march_comp_pipe ||
+				   !g_gpu.depth_pipe || !g_gpu.upsample_pipe;
+	if (g_gpu.failed)
+		Aeron_LogError(VFX_LOG, "the volume effects' shaders can't be made; they are off");
+	return !g_gpu.failed;
+}
+
+int AeronVolumeEffect_PrepareGpu(void) { return gpu_make() && VfxStream_Prepare(); }
+
+/* The scene's GPU objects: the shared ones (gpu_make), and its own buffers. */
+static int fx_create(AeronSceneVolumeFx* fx) {
+	if (fx->tried)
+		return !fx->failed;
+	fx->tried = 1;
+	if (!gpu_make()) {
+		fx->failed = 1;
+		return 0;
+	}
+	fx->light_pipe = g_gpu.light_pipe, fx->shadow_pipe = g_gpu.shadow_pipe, fx->density_pipe = g_gpu.density_pipe;
+	fx->march_comp_pipe = g_gpu.march_comp_pipe, fx->depth_pipe = g_gpu.depth_pipe;
+	fx->vs = g_gpu.vs, fx->march_fs = g_gpu.march_fs, fx->composite_fs = g_gpu.composite_fs, fx->upsample_fs = g_gpu.upsample_fs;
+	fx->march_pipe = g_gpu.march_pipe, fx->upsample_pipe = g_gpu.upsample_pipe;
+	fx->linear = g_gpu.linear, fx->point = g_gpu.point;
+	fx->jobs         = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof(VolumeLightJob) * MAX_EFFECTS,
+															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
+															   .debug_name = "explosion light jobs" });
+	fx->density_jobs = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof(VolumeLightJob) * MAX_EFFECTS,
+															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
+															   .debug_name = "explosion density jobs" });
+	fx->point_lights = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof fx->lights,
+															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
+															   .debug_name = "explosion point lights" });
+	fx->work_buf     = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = 2 * sizeof(uint32_t),
+															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_WRITE,
+															   .debug_name = "explosion march work" });
+	fx->work_rb      = Aeron_CreateBufferReadback(2 * sizeof(uint32_t));
+	fx->march_params = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof fx->comp_params,
+															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
+															   .debug_name = "explosion march settings" });
+	fx->failed = !fx->jobs || !fx->density_jobs || !fx->point_lights || !fx->march_params || !fx->work_buf || !fx->work_rb;
 	if (fx->failed)
-		Aeron_LogError(VFX_LOG, "the volume effects' shaders or buffers can't be made; they are off");
+		Aeron_LogError(VFX_LOG, "the volume effects' buffers can't be made; they are off");
 	return !fx->failed;
 }
 
@@ -1171,18 +1233,11 @@ static void fx_destroy_coarse(AeronSceneVolumeFx* fx) {
 		}
 }
 
+/* Releases the scene's own objects: the shaders, pipelines and samplers are shared (gpu_make). */
 void AeronSceneVolumeFx_Release(AeronScene3D* s) {
 	AeronSceneVolumeFx* fx = s->volume_fx;
 	if (!fx)
 		return;
-	if (fx->light_pipe)
-		Aeron_DestroyComputePipeline(fx->light_pipe);
-	if (fx->density_pipe)
-		Aeron_DestroyComputePipeline(fx->density_pipe);
-	if (fx->shadow_pipe)
-		Aeron_DestroyComputePipeline(fx->shadow_pipe);
-	if (fx->march_comp_pipe)
-		Aeron_DestroyComputePipeline(fx->march_comp_pipe);
 	if (fx->march_params)
 		Aeron_DestroyBuffer(fx->march_params);
 	if (fx->march_masks)
@@ -1192,26 +1247,8 @@ void AeronSceneVolumeFx_Release(AeronScene3D* s) {
 	if (fx->work_rb)
 		Aeron_DestroyBufferReadback(fx->work_rb);
 	free(fx->masks);
-	if (fx->march_pipe)
-		Aeron_DestroyGraphicsPipeline(fx->march_pipe);
 	if (fx->composite_pipe)
 		Aeron_DestroyGraphicsPipeline(fx->composite_pipe);
-	if (fx->vs)
-		Aeron_DestroyShader(fx->vs);
-	if (fx->march_fs)
-		Aeron_DestroyShader(fx->march_fs);
-	if (fx->composite_fs)
-		Aeron_DestroyShader(fx->composite_fs);
-	if (fx->depth_pipe)
-		Aeron_DestroyComputePipeline(fx->depth_pipe);
-	if (fx->upsample_pipe)
-		Aeron_DestroyGraphicsPipeline(fx->upsample_pipe);
-	if (fx->upsample_fs)
-		Aeron_DestroyShader(fx->upsample_fs);
-	if (fx->linear)
-		Aeron_DestroySampler(fx->linear);
-	if (fx->point)
-		Aeron_DestroySampler(fx->point);
 	if (fx->light_atlas)
 		Aeron_DestroyTexture(fx->light_atlas);
 	if (fx->density_atlas)

@@ -43,6 +43,13 @@ typedef struct AeronVolumeEffectAsset AeronVolumeEffectAsset;
 AeronVolumeEffectAsset* AeronVolumeEffect_Load(AeronVfs* vfs, AeronVfsRoot root, const char* yaml_path,
 											   const char* volume_path);
 void                    AeronVolumeEffect_Release(AeronVolumeEffectAsset* asset);
+/* Makes what drawing volume effects needs, for every scene: the shaders and
+ * pipelines, and the streaming pool for the assets loaded so far. Call it
+ * while loading, after AeronVolumeEffect_Load: otherwise they're made at the
+ * first frame that draws an effect, which then takes longer (5 ms on an M4
+ * Pro, much more when the shaders aren't in the system's cache yet). Returns
+ * 0 if they can't be made, with the reason logged. */
+int AeronVolumeEffect_PrepareGpu(void);
 /* The stored frames, and how long each is shown, in seconds. */
 int   AeronVolumeEffect_FrameCount(const AeronVolumeEffectAsset* asset);
 float AeronVolumeEffect_FrameSeconds(const AeronVolumeEffectAsset* asset);
