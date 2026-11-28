@@ -173,10 +173,14 @@ typedef struct VolumeCompositeUniforms {
 	float uv_scale[4];
 } VolumeCompositeUniforms;
 
-/* scene_volume_coarse_depth.frag's and scene_volume_upsample.frag's blocks */
-typedef struct VolumeCoarseDepthUniforms {
-	float block[4], depth_size[4];
-} VolumeCoarseDepthUniforms;
+/* scene_volume_depth.comp's block */
+typedef struct VolumeDepthUniforms {
+	int32_t area[4], block[4];
+	float   depth_size[4];
+	int32_t coarse_size[4];
+} VolumeDepthUniforms;
+
+/* scene_volume_upsample.frag's block */
 
 typedef struct VolumeUpsampleUniforms {
 	float coarse[4], depth_rect[4], edge[4];
@@ -229,8 +233,10 @@ typedef struct AeronSceneVolumeFx {
 	 * effects off for good after a failure */
 	int                    tried, failed;
 	AeronComputePipeline * light_pipe, *density_pipe, *shadow_pipe;
-	AeronShader *          vs, *march_fs, *composite_fs, *coarse_depth_fs, *upsample_fs;
-	AeronGraphicsPipeline *coarse_depth_pipe, *upsample_pipe;
+	AeronShader *          vs, *march_fs, *composite_fs, *upsample_fs;
+	AeronGraphicsPipeline* upsample_pipe;
+	/* the scene's nearest depth per march pixel and per coarse pixel (scene_volume_depth.comp) */
+	AeronComputePipeline* depth_pipe;
 	AeronGraphicsPipeline* march_pipe;
 	/* the compute march (scene_volume_march.comp): the draws' settings, and per 8 x 8 tile the draws whose rectangles
 	 * touch it, one bit each, two words per tile: the coarse image's tiles, then the march's (mask_tiles in all) */
@@ -278,6 +284,14 @@ typedef struct AeronSceneVolumeFx {
 	/* the frame's light grids, by explosion (fx->list), and whether they're made */
 	VfxGrid grids[MAX_EFFECTS];
 	int     frame_ready;
+	/* the scene's point lights, packed once per frame for every explosion's choice (effect_lights): as the shaders
+	 * read them, their kind, their range, their peak and where they fall under the weak share */
+	struct {
+		AeronScenePointLightGPU l;
+		uint32_t                kind;
+		float                   range, peak, weak;
+	} scene_lights[AERON_SCENE_MAX_LIGHTS];
+	int scene_light_count;
 	/* the draws' point lights, POINT_LIGHTS_PER_EFFECT per draw */
 	VolumePointLight              lights[MAX_EFFECTS * POINT_LIGHTS_PER_EFFECT];
 	int                           light_count;
@@ -982,7 +996,6 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 	fx->vs           = AeronSceneInternal_CompileShader("scene_fullscreen_quad.vert", AERON_SHADER_STAGE_VERTEX, 0, 0, 0);
 	fx->march_fs     = AeronSceneInternal_CompileFogShader("scene_volume_march.frag", AERON_SHADER_STAGE_FRAGMENT, 9, 2, 0, 2);
 	fx->composite_fs = AeronSceneInternal_CompileShader("scene_volume_composite.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
-	fx->coarse_depth_fs = AeronSceneInternal_CompileShader("scene_volume_coarse_depth.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
 	fx->upsample_fs     = AeronSceneInternal_CompileShader("scene_volume_upsample.frag", AERON_SHADER_STAGE_FRAGMENT, 4, 1, 0);
 	fx->linear       = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_LINEAR,
 																 .mag_filter = AERON_FILTER_LINEAR,
@@ -1048,12 +1061,13 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 									  .sample_count       = AERON_SAMPLE_COUNT_1 })
 								: NULL;
 	}
-	if (fx->vs && fx->coarse_depth_fs) {
-		const AeronColorTargetStateDesc target = { AERON_TEXTURE_FORMAT_R32_FLOAT, AeronSceneInternal_BlendOpaque() };
-		fx->coarse_depth_pipe = AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
-			.vertex_shader = fx->vs, .fragment_shader = fx->coarse_depth_fs, .color_target_count = 1, .color_targets = &target,
-			.sample_count = AERON_SAMPLE_COUNT_1 });
-	}
+	fx->depth_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) { .name                            = "scene_volume_depth.comp",
+																			 .sampler_count                   = 1,
+																			 .readwrite_storage_texture_count = 2,
+																			 .uniform_buffer_count            = 1,
+																			 .thread_count_x                  = 8,
+																			 .thread_count_y                  = 8,
+																			 .thread_count_z                  = 1 });
 	if (fx->vs && fx->upsample_fs) {
 		const AeronColorTargetStateDesc targets[3] = { { AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneInternal_BlendOpaque() },
 													   { AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneInternal_BlendOpaque() },
@@ -1064,7 +1078,7 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 	}
 	fx->failed = !fx->light_pipe || !fx->density_pipe || !fx->shadow_pipe || !fx->vs || !fx->march_fs || !fx->composite_fs || !fx->linear ||
 				 !fx->point || !fx->jobs || !fx->density_jobs || !fx->point_lights || !fx->march_pipe || !fx->march_comp_pipe ||
-				 !fx->march_params || !fx->coarse_depth_pipe ||
+				 !fx->march_params || !fx->depth_pipe ||
 				 !fx->upsample_pipe;
 	if (fx->failed)
 		Aeron_LogError(VFX_LOG, "the volume effects' shaders or buffers can't be made; they are off");
@@ -1107,12 +1121,10 @@ void AeronSceneVolumeFx_Release(AeronScene3D* s) {
 		Aeron_DestroyShader(fx->march_fs);
 	if (fx->composite_fs)
 		Aeron_DestroyShader(fx->composite_fs);
-	if (fx->coarse_depth_pipe)
-		Aeron_DestroyGraphicsPipeline(fx->coarse_depth_pipe);
+	if (fx->depth_pipe)
+		Aeron_DestroyComputePipeline(fx->depth_pipe);
 	if (fx->upsample_pipe)
 		Aeron_DestroyGraphicsPipeline(fx->upsample_pipe);
-	if (fx->coarse_depth_fs)
-		Aeron_DestroyShader(fx->coarse_depth_fs);
 	if (fx->upsample_fs)
 		Aeron_DestroyShader(fx->upsample_fs);
 	if (fx->linear)
@@ -1183,7 +1195,8 @@ static int fx_target(AeronSceneVolumeFx* fx, const AeronRectI* viewport) {
 	fx->coarse_depth_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) { .width      = cw,
 																			  .height     = ch,
 																			  .format     = AERON_TEXTURE_FORMAT_R32_FLOAT,
-																			  .usage      = AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
+																			  .usage      = AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ |
+																					   AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
 																			  .debug_name = "explosion coarse depth" });
 	fx->edge_rt         = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
 		.width      = w,
@@ -1195,7 +1208,8 @@ static int fx_target(AeronSceneVolumeFx* fx, const AeronRectI* viewport) {
 	fx->march_depth_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) { .width      = w,
 																			 .height     = h,
 																			 .format     = AERON_TEXTURE_FORMAT_R32_FLOAT,
-																			 .usage      = AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
+																			 .usage      = AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ |
+																					  AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
 																			 .debug_name = "explosion march depth" });
 	/* the compute march's tiles: the march's, and the coarse image's at most */
 	fx->mask_tiles = ((w + 7) / 8) * ((h + 7) / 8) + ((cw + 7) / 8) * ((ch + 7) / 8);
@@ -1302,13 +1316,14 @@ static int fx_light_atlas(AeronSceneVolumeFx* fx, int depth) {
 /* The scene's point lights that reach an explosion, into fx->lights from
  * fx->light_count on, in its texture coordinates: `rot` turns the volume's
  * axes into the scene's, `centre` and `radius` bound its box (scene units).
- * The lights are the scene's own, packed as its upload packs them (the
- * merged spot lights it adds for far views stand for these). With more than POINT_LIGHTS_PER_EFFECT,
+ * The lights are the scene's own, packed once per frame as its upload packs
+ * them (fx->scene_lights; the merged spot lights it adds for far views stand
+ * for these). With more than POINT_LIGHTS_PER_EFFECT,
  * the ones giving the most light at the centre are kept. They are sorted
  * by that light, the brightest first, so the shadow budget
  * (AeronSceneVolumeEffectLighting.shadowed_lights) goes to the first ones.
  * Returns how many. */
-static int effect_lights(const AeronScene3D* s, AeronSceneVolumeFx* fx, const AeronSceneVolumeEffectDesc* d,
+static int effect_lights(AeronSceneVolumeFx* fx, const AeronSceneVolumeEffectDesc* d,
 						 const AeronVolumeEffectAsset* a, const float rot[9], const float centre[3], float radius) {
 	if (fx->lighting.point_lights <= 0.0f)
 		return 0;
@@ -1316,24 +1331,21 @@ static int effect_lights(const AeronScene3D* s, AeronSceneVolumeFx* fx, const Ae
 	float             score[POINT_LIGHTS_PER_EFFECT];
 	int               count = 0;
 	const float       n = (float)a->grid, scale = d->scale;
-	for (int i = 0; i < s->light_count; ++i) {
-		AeronScenePointLightGPU  packed;
-		const AeronScenePointLightGPU* l    = &packed;
-		const uint32_t                 kind = AeronSceneInternal_PackPointLight(&s->lights[i], &packed);
-		if (!(l->position_range[3] < INFINITY) || !(l->position_range[3] > 0.0f))
-			continue;
+	for (int i = 0; i < fx->scene_light_count; ++i) {
+		const AeronScenePointLightGPU* l     = &fx->scene_lights[i].l;
+		const uint32_t                 kind  = fx->scene_lights[i].kind;
+		const float                    range = fx->scene_lights[i].range, peak = fx->scene_lights[i].peak, weak = fx->scene_lights[i].weak;
 		const float to[3] = { l->position_range[0] - centre[0], l->position_range[1] - centre[1],
 							  l->position_range[2] - centre[2] };
-		const float dist  = sqrtf(dot3(to, to));
-		const float range = 1.0f / sqrtf(l->position_range[3]);
+		/* beyond its reach: what it lights, up to its range or where it falls under the weak share */
+		const float reach = radius + fminf(range, weak) + l->half_axis[3];
+		const float dist2 = dot3(to, to);
+		if (dist2 > reach * reach)
+			continue;
+		const float dist   = sqrtf(dist2);
 		const float own[3] = { l->position_range[0] - d->position[0], l->position_range[1] - d->position[1],
 							   l->position_range[2] - d->position[2] };
-		const float peak  = fmaxf(fmaxf(l->color[0], l->color[1]), l->color[2]);
-		/* where its light falls under the weak share of the fitted illuminance: farther, it's skipped */
-		const float weak = fx->lighting.weak_light > 0.0f
-							   ? sqrtf(peak * fx->lighting.point_lights / (fx->lighting.weak_light * fx->lighting.fitted_illuminance))
-							   : INFINITY;
-		if (dist > radius + fminf(range, weak) + l->half_axis[3] || sqrtf(dot3(own, own)) < OWN_LIGHT_FRACTION * radius)
+		if (dist > reach || sqrtf(dot3(own, own)) < OWN_LIGHT_FRACTION * radius)
 			continue;
 		/* how much light it gives at the centre, to keep the brightest */
 		const float near = fmaxf(dist - l->half_axis[3], 0.5f * radius);
@@ -1563,6 +1575,18 @@ typedef struct VfxSetup {
 	int   res, light_level, march_level;
 } VfxSetup;
 
+/* What of explosion `d`'s setup depends on its light grid's size `res`: the cells' width and the level the grid
+ * reads. */
+static void setup_grid(const AeronSceneVolumeFx* fx, const AeronSceneVolumeEffectDesc* d, VfxSetup* o, int res) {
+	const AeronVolumeEffectAsset* a      = d->asset;
+	const float                   size_m = (float)a->grid * a->voxel;
+	o->res                               = res;
+	o->cell_m                            = fmaxf(fmaxf(o->half[0], o->half[1]), o->half[2]) * 2.0f * size_m / (float)o->res;
+	const VfxLast* before                = last_of(fx, d->id);
+	const float    light                 = fminf(fmaxf(log2f(o->cell_m / a->voxel), 0.0f), (float)(a->levels - 1));
+	o->light_level                       = stable_level(light, before ? before->light_level : -1);
+}
+
 /* 0 when no view sees frame f of explosion d. `res` is its light grid's size (0: by its size on screen). */
 static int effect_setup(const AeronScene3D* s, const AeronSceneVolumeFx* fx, const AeronSceneVolumeEffectDesc* d, int f,
 						const float (*view_proj)[16], int views, int res, VfxSetup* o) {
@@ -1627,10 +1651,8 @@ static int effect_setup(const AeronScene3D* s, const AeronSceneVolumeFx* fx, con
 			o->half[g] += fabsf(o->gaxes[g][t]) * 0.5f * (fr->box_max[t] - fr->box_min[t]);
 		o->half[g] = fmaxf(o->half[g], 1e-4f);
 	}
-	o->cell_m      = fmaxf(fmaxf(o->half[0], o->half[1]), o->half[2]) * 2.0f * size_m / (float)o->res;
+	setup_grid(fx, d, o, o->res);
 	const VfxLast* before = last_of(fx, d->id);
-	const float    light  = fminf(fmaxf(log2f(o->cell_m / a->voxel), 0.0f), (float)(a->levels - 1));
-	o->light_level        = stable_level(light, before ? before->light_level : -1);
 	/* the march's level: one step per march pixel's width at the explosion's centre, at least one voxel */
 	int block = (int)lroundf(1.0f / fx->resolution);
 	block     = block < 1 ? 1 : block > 4 ? 4 : block;
@@ -1661,6 +1683,25 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		return 1;
 	if (!fx_create(fx))
 		return 1;
+	/* the scene's point lights, packed once for every explosion's choice; those without a finite range never are */
+	fx->scene_light_count = 0;
+	for (int i = 0; i < s->light_count && fx->lighting.point_lights > 0.0f && fx->scene_light_count < AERON_SCENE_MAX_LIGHTS; ++i) {
+		AeronScenePointLightGPU l;
+		const uint32_t          kind = AeronSceneInternal_PackPointLight(&s->lights[i], &l);
+		if (!(l.position_range[3] < INFINITY) || !(l.position_range[3] > 0.0f))
+			continue;
+		const float peak = fmaxf(fmaxf(l.color[0], l.color[1]), l.color[2]);
+		/* where its light falls under the weak share of the fitted illuminance: farther, it's skipped */
+		const float weak = fx->lighting.weak_light > 0.0f
+							   ? sqrtf(peak * fx->lighting.point_lights / (fx->lighting.weak_light * fx->lighting.fitted_illuminance))
+							   : INFINITY;
+		fx->scene_lights[fx->scene_light_count].l     = l;
+		fx->scene_lights[fx->scene_light_count].kind  = kind;
+		fx->scene_lights[fx->scene_light_count].range = 1.0f / sqrtf(l.position_range[3]);
+		fx->scene_lights[fx->scene_light_count].peak  = peak;
+		fx->scene_lights[fx->scene_light_count].weak  = weak;
+		++fx->scene_light_count;
+	}
 	/* The centre camera picks the grids' sizes, as it picks the levels of detail for all views. An explosion gets
 	 * a grid when some view can see it. */
 	const int views = s->view_count > 0 ? s->view_count : 1;
@@ -1671,6 +1712,8 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	 * pool's budget. */
 	int   grid_res[MAX_EFFECTS], lod_march[MAX_EFFECTS], lod_light[MAX_EFFECTS], floor_level[MAX_EFFECTS], order[MAX_EFFECTS], seen = 0;
 	float fraction[MAX_EFFECTS];
+	/* each explosion's setup for the frame it shows, made once: then its light grid's size, then its grid's place */
+	VfxSetup setups[MAX_EFFECTS];
 	for (int i = 0; i < fx->count; ++i) {
 		const AeronSceneVolumeEffectDesc* d = &fx->list[i];
 		const AeronVolumeEffectAsset*     a = d->asset;
@@ -1679,6 +1722,7 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		grid_res[i] = 0, floor_level[i] = 0;
 		if (f < 0 || f >= a->frames || a->frame[f].empty || !effect_setup(s, fx, d, f, (const float(*)[16])view_proj, views, 0, &su))
 			continue;
+		setups[i]   = su;
 		fraction[i] = su.fraction;
 		int k = seen++;
 		for (; k > 0 && fraction[order[k - 1]] < su.fraction; --k)
@@ -1695,14 +1739,12 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	for (int k = 0; k < seen; ++k) {
 		const int                         i = order[k];
 		const AeronSceneVolumeEffectDesc* d = &fx->list[i];
-		VfxSetup                          su;
 		int                               larger = 0;
 		for (int m = 0; m < seen; ++m)
 			larger += grid_rank_size[order[m]] > grid_rank_size[i] || (grid_rank_size[order[m]] == grid_rank_size[i] && m < k);
 		grid_res[i] = larger < MAX_LARGE_GRIDS && grid_rank_size[i] > LARGE_GRID_FRACTION ? LIGHT_ATLAS_SIZE : SMALL_GRID;
-		if (!effect_setup(s, fx, d, (int)floorf(d->time), (const float(*)[16])view_proj, views, grid_res[i], &su))
-			grid_res[i] = 0;
-		lod_march[i] = su.march_level, lod_light[i] = su.light_level;
+		setup_grid(fx, d, &setups[i], grid_res[i]);
+		lod_march[i] = setups[i].march_level, lod_light[i] = setups[i].light_level;
 	}
 	/* The streaming pool's budget: in that order, each explosion gets the finest levels whose rows still fit in what
 	 * the larger ones left, for the frame it shows and the next one. Explosions showing the same frame share its
@@ -1789,9 +1831,10 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		const AeronSceneVolumeEffectDesc* d = &fx->list[i];
 		const AeronVolumeEffectAsset*     a = d->asset;
 		const int                         f = (int)floorf(d->time);
-		VfxSetup                          su;
-		if (!grid_res[i] || !effect_setup(s, fx, d, f, (const float(*)[16])view_proj, views, grid_res[i], &su))
+		/* its setup from the first loop: the levels it reads now are this frame's choices, which it made */
+		if (!grid_res[i])
 			continue;
+		VfxSetup su    = setups[i];
 		su.march_level = su.march_level > floor_level[i] ? su.march_level : floor_level[i];
 		su.light_level = su.light_level > floor_level[i] ? su.light_level : floor_level[i];
 		/* When the frame isn't on the GPU at the levels it's read at yet, the explosion keeps the frame before if that
@@ -1883,7 +1926,7 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		 * environment's mean radiance L gives as much light as an illuminance of 4 pi L from one direction. */
 		const AeronSceneVolumeEffectLighting* lt     = &fx->lighting;
 		const float                           radius = d->scale * sqrtf(dot3(su.box_half_local, su.box_half_local));
-		const int                             nl     = effect_lights(s, fx, d, a, su.rot, su.centre, radius);
+		const int                             nl     = effect_lights(fx, d, a, su.rot, su.centre, radius);
 		const int ambient = s->pbr_environment_set && s->pbr_environment.diffuse && s->pbr_environment.sampler;
 		job->point_lights[0] = (float)fx->light_count;
 		job->point_lights[1] = (float)nl;
@@ -2400,13 +2443,23 @@ static AeronRectI draws_rect(const AeronSceneVolumeFx* fx, int first, int end, i
 /* The compute march's (scene_volume_march.comp) settings and tiles for the frame, in one upload: every draw's
  * settings, the first `coarse_n` for the coarse image (`coarse` march pixels per pixel, `cw` x `ch`); then per 8 x 8
  * tile the draws whose rectangles touch it, one bit per draw: the coarse image's tiles first, then the march's from
- * *march_base. */
-static int march_upload(AeronSceneVolumeFx* fx, AeronCommandBuffer* cmd, int coarse_n, int coarse, int cw, int ch, int* march_base) {
+ * *march_base. Only the rows of tiles the dispatches read are filled and uploaded: the coarse image's over
+ * `coarse_area`, the march's over `area`. */
+static int march_upload(AeronSceneVolumeFx* fx, AeronCommandBuffer* cmd, int coarse_n, int coarse, int cw, int ch, AeronRectI coarse_area,
+						AeronRectI area, int* march_base) {
 	const int ctx = (cw + 7) / 8, cty = (ch + 7) / 8, tx = (fx->march_w + 7) / 8, ty = (fx->march_h + 7) / 8;
 	const int base = coarse_n > 0 ? ctx * cty : 0;
 	if (base + tx * ty > fx->mask_tiles)
 		return 0;
-	memset(fx->masks, 0, (size_t)(base + tx * ty) * 2u * sizeof *fx->masks);
+	/* the rows: [first, end) of each grid, in tiles from the start of the masks */
+	const int coarse_first = coarse_n > 0 ? (coarse_area.y / 8) * ctx : 0;
+	const int coarse_end   = coarse_n > 0 ? ((coarse_area.y + coarse_area.height + 7) / 8 < cty ? (coarse_area.y + coarse_area.height + 7) / 8 : cty) * ctx : 0;
+	const int march_first  = base + (area.y / 8) * tx;
+	const int march_end    = base + ((area.y + area.height + 7) / 8 < ty ? (area.y + area.height + 7) / 8 : ty) * tx;
+	if (coarse_end > coarse_first)
+		memset(fx->masks + (size_t)coarse_first * 2u, 0, (size_t)(coarse_end - coarse_first) * 2u * sizeof *fx->masks);
+	if (march_end > march_first)
+		memset(fx->masks + (size_t)march_first * 2u, 0, (size_t)(march_end - march_first) * 2u * sizeof *fx->masks);
 	for (int i = 0; i < fx->draw_count; ++i) {
 		const int  in_coarse = i < coarse_n;
 		AeronRectI r         = in_coarse ? coarse_rect(fx->draws[i].rect, coarse, cw, ch) : fx->draws[i].rect;
@@ -2414,13 +2467,27 @@ static int march_upload(AeronSceneVolumeFx* fx, AeronCommandBuffer* cmd, int coa
 		fx->comp_params[i] = in_coarse ? march_settings(&fx->draws[i], coarse, cw, ch) : march_settings(&fx->draws[i], 1, fx->march_w, fx->march_h);
 		if (r.width <= 0 || r.height <= 0)
 			continue;
-		for (int y = r.y / 8; y <= (r.y + r.height - 1) / 8 && y < down; ++y)
+		const uint32_t bit = 1u << (i & 31);
+		for (int y = r.y / 8; y <= (r.y + r.height - 1) / 8 && y < down; ++y) {
+			uint32_t* row = fx->masks + ((size_t)first + (size_t)y * (size_t)across) * 2u + (size_t)(i >> 5);
 			for (int x = r.x / 8; x <= (r.x + r.width - 1) / 8 && x < across; ++x)
-				fx->masks[((size_t)first + (size_t)y * (size_t)across + (size_t)x) * 2u + (size_t)(i >> 5)] |= 1u << (i & 31);
+				row[(size_t)x * 2u] |= bit;
+		}
 	}
 	*march_base = base;
-	return Aeron_UploadBufferDataCmd(cmd, fx->march_params, 0, fx->comp_params, (uint32_t)(sizeof fx->comp_params[0] * (size_t)fx->draw_count)) &&
-		   Aeron_UploadBufferDataCmd(cmd, fx->march_masks, 0, fx->masks, (uint32_t)((size_t)(base + tx * ty) * 2u * sizeof *fx->masks));
+	AeronBufferUploadDesc uploads[3] = {
+		{ fx->march_params, 0, fx->comp_params, (uint32_t)(sizeof fx->comp_params[0] * (size_t)fx->draw_count) },
+	};
+	uint32_t n = 1;
+	if (coarse_end > coarse_first)
+		uploads[n++] = (AeronBufferUploadDesc) { fx->march_masks, (uint32_t)((size_t)coarse_first * 2u * sizeof *fx->masks),
+												 fx->masks + (size_t)coarse_first * 2u,
+												 (uint32_t)((size_t)(coarse_end - coarse_first) * 2u * sizeof *fx->masks) };
+	if (march_end > march_first)
+		uploads[n++] = (AeronBufferUploadDesc) { fx->march_masks, (uint32_t)((size_t)march_first * 2u * sizeof *fx->masks),
+												 fx->masks + (size_t)march_first * 2u,
+												 (uint32_t)((size_t)(march_end - march_first) * 2u * sizeof *fx->masks) };
+	return Aeron_UploadBufferBatchCmd(cmd, uploads, n);
 }
 
 /* The compute march (scene_volume_march.comp) of draws `first` to `end` - 1 into `image` and `layer` (`w` x `h`, the
@@ -2529,54 +2596,46 @@ int AeronSceneVolumeFx_March(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	/* the draws' rectangles together, which the composite's scissor covers */
 	const AeronRectI  all = draws_rect(fx, 0, fx->draw_count, 1, 0, 0, 0);
 	const AeronRectI* vp  = &s->camera.viewport;
-	int               march_base;
-	if (!march_upload(fx, cmd, coarse_n, coarse, cw, ch, &march_base))
+	/* the coarse image's pixels its dispatch writes: every one the scaling up reads, around the close explosions */
+	const AeronRectI around = coarse_n > 0 ? draws_rect(fx, 0, coarse_n, coarse, 1, cw, ch) : (AeronRectI) { 0, 0, 0, 0 };
+	int              march_base;
+	if (!march_upload(fx, cmd, coarse_n, coarse, cw, ch, around, all, &march_base))
 		return 0;
-	/* 0. the scene's nearest depth in each march pixel, over the draws' rectangles: every explosion's rays stop there,
-	 * and the coarse depth is made from it, over the coarse draws' rectangles grown by a coarse pixel */
+	/* 0. the scene's nearest depth in each march pixel, which every explosion's rays stop at, over the draws'
+	 * rectangles grown by COARSE_MAX march pixels, and in each coarse pixel, over the coarse draws' rectangles grown by
+	 * one: one dispatch from a multiple of 8 march pixels, so each coarse pixel's march pixels are in one group */
 	{
-		AeronRectI around_all = all;
-		around_all.x -= COARSE_MAX, around_all.y -= COARSE_MAX;
-		around_all.width += 2 * COARSE_MAX, around_all.height += 2 * COARSE_MAX;
-		if (around_all.x < 0)
-			around_all.width += around_all.x, around_all.x = 0;
-		if (around_all.y < 0)
-			around_all.height += around_all.y, around_all.y = 0;
-		around_all.width  = around_all.x + around_all.width > fx->march_w ? fx->march_w - around_all.x : around_all.width;
-		around_all.height = around_all.y + around_all.height > fx->march_h ? fx->march_h - around_all.y : around_all.height;
-		const VolumeCoarseDepthUniforms du = { .block      = { (float)fx->block, (float)vp->x, (float)vp->y, 0.0f },
-											   .depth_size = { (float)s->render_w, (float)s->render_h, 0.0f, 0.0f } };
-		AeronRenderPass* pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-			.color_target = fx->march_depth_rt, .viewport = { 0, 0, fx->march_w, fx->march_h }, .command_buffer = cmd,
-			.debug_label = "Explosions depth" });
-		if (!pass)
-			return 0;
-		Aeron_BindGraphicsPipeline(pass, fx->coarse_depth_pipe);
-		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, depth, fx->point);
-		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &du, sizeof du);
-		Aeron_SetScissor(pass, &around_all);
-		AeronSceneFullscreen_Draw(pass, NULL);
-		Aeron_EndRenderPass(pass);
+		int lo[2] = { all.x - COARSE_MAX, all.y - COARSE_MAX }, hi[2] = { all.x + all.width + COARSE_MAX, all.y + all.height + COARSE_MAX };
+		if (coarse_n > 0) {
+			lo[0] = around.x * coarse < lo[0] ? around.x * coarse : lo[0], lo[1] = around.y * coarse < lo[1] ? around.y * coarse : lo[1];
+			hi[0] = (around.x + around.width) * coarse > hi[0] ? (around.x + around.width) * coarse : hi[0];
+			hi[1] = (around.y + around.height) * coarse > hi[1] ? (around.y + around.height) * coarse : hi[1];
+		}
+		lo[0] = (lo[0] < 0 ? 0 : lo[0]) / 8 * 8, lo[1] = (lo[1] < 0 ? 0 : lo[1]) / 8 * 8;
+		hi[0] = hi[0] > fx->march_w ? fx->march_w : hi[0], hi[1] = hi[1] > fx->march_h ? fx->march_h : hi[1];
+		if (hi[0] > lo[0] && hi[1] > lo[1]) {
+			const VolumeDepthUniforms du = { .area        = { lo[0], lo[1], fx->march_w, fx->march_h },
+											 .block       = { fx->block, vp->x, vp->y, coarse_n > 0 ? coarse : 0 },
+											 .depth_size  = { 1.0f / (float)s->render_w, 1.0f / (float)s->render_h, (float)s->render_w,
+															  (float)s->render_h },
+											 .coarse_size = { cw, ch, 0, 0 } };
+			AeronComputeTextureBinding rw[2] = { { Aeron_RenderTargetGetTexture(fx->march_depth_rt), 0, 0, 0 },
+												 { Aeron_RenderTargetGetTexture(fx->coarse_depth_rt), 0, 0, 0 } };
+			AeronComputePass*          cp    = Aeron_BeginComputePass(&(AeronComputePassDesc) {
+				   .command_buffer = cmd, .write_textures = rw, .write_texture_count = 2, .debug_label = "Explosions depth" });
+			if (!cp)
+				return 0;
+			Aeron_BindComputePipeline(cp, fx->depth_pipe);
+			Aeron_BindComputeTextureSampler(cp, 0, depth, fx->point);
+			Aeron_BindComputeUniformData(cp, 0, &du, sizeof du);
+			Aeron_DispatchCompute(cp, (uint32_t)((hi[0] - lo[0] + 7) / 8), (uint32_t)((hi[1] - lo[1] + 7) / 8), 1u);
+			Aeron_EndComputePass(cp);
+		}
 	}
 	AeronTexture* march_depth = Aeron_RenderTargetGetTexture(fx->march_depth_rt);
 	if (coarse_n > 0) {
 		const AeronRectI coarse_all = draws_rect(fx, 0, coarse_n, 1, 0, 0, 0);
-		/* 1. the scene's nearest depth in each coarse pixel, over the coarse draws' rectangles grown by one pixel, for the
-		 * upsample pass */
-		const VolumeCoarseDepthUniforms du = { .block      = { (float)coarse, 0.0f, 0.0f, 0.0f },
-											   .depth_size = { (float)fx->march_w, (float)fx->march_h, 0.0f, 0.0f } };
-		const AeronRectI around = draws_rect(fx, 0, coarse_n, coarse, 1, cw, ch);
-		AeronRenderPass* pass   = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-			  .color_target = fx->coarse_depth_rt, .viewport = { 0, 0, cw, ch }, .command_buffer = cmd,
-			  .debug_label = "Explosions coarse depth" });
-		if (!pass)
-			return 0;
-		Aeron_BindGraphicsPipeline(pass, fx->coarse_depth_pipe);
-		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, march_depth, fx->point);
-		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &du, sizeof du);
-		Aeron_SetScissor(pass, &around);
-		AeronSceneFullscreen_Draw(pass, NULL);
-		Aeron_EndRenderPass(pass);
+		AeronRenderPass* pass       = NULL;
 		/* 2. the coarse march, over every coarse pixel the scaling up reads */
 		if (!march_dispatch(s, fx, cmd, 0, coarse_n, fx->coarse_rt, fx->coarse_layer_rt, Aeron_RenderTargetGetTexture(fx->coarse_depth_rt),
 							cw, ch, 0, around, 0))
