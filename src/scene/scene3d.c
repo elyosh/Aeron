@@ -514,7 +514,7 @@ int AeronScene_PrepareMesh(AeronScene3D* s, const AeronSceneMesh* mesh, AeronCul
 
 int AeronScene_PrepareResources(AeronScene3D* s, AeronCullMode mesh_cull) {
 	if (!s || (unsigned)mesh_cull > AERON_CULL_BACK || !AeronScenePbr_Ensure(s) ||
-		!AeronSceneBb3d_Ensure(s) || !AeronSceneClusteredLights_Ensure(s))
+		!AeronSceneBb3d_Ensure(s) || !AeronSceneClusteredLights_Ensure(s) || !AeronScene_PrepareMeshOverlays(s))
 		return 0;
 	for (int kind = 0; kind < AERON_PBR_PIPE_KIND_COUNT; ++kind)
 		if (!AeronScenePbr_Pipeline(s, kind, mesh_cull))

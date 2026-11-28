@@ -305,6 +305,8 @@ static int ensure_overlay_resources(AeronScene3D* scene) {
 	return scene->overlay_pipes[0][0] != NULL;
 }
 
+int AeronScene_PrepareMeshOverlays(AeronScene3D* scene) { return scene && ensure_overlay_resources(scene); }
+
 int AeronSceneMeshOverlay_Prepare(AeronScene3D* scene, AeronCommandBuffer* command_buffer) {
 	if (!scene || scene->overlay_count == 0 || !ensure_overlay_resources(scene)) {
 		return 0;
