@@ -104,13 +104,18 @@ bool volume_march(float2 position, float in_front, out float4 out_color, out flo
 	float k = VM_U.march.y;
 	float n = VM_U.level.x;
 	float nb = VM_U.level.y;
-	float brick_m = VM_U.level.w;
 	float lut_v = ((dot(dir, VM_U.to_light.xyz) * 0.5 + 0.5) * 31.0 + 0.5 + VM_U.tables.w) * VM_U.tables.z;
 	float inv_tau_max = 1.0 / VM_U.march.w;
 	float albedo_scale = VM_U.thin.w > 0.0 ? VM_U.thin.w : 1.0;
 
 	float jitter = frac(52.9829189 * frac(dot(position.xy, float2(0.06711056, 0.00583715))));
-	float t = t_near + jitter * dt;
+	/* The ray's steps are t0 plus whole steps (dt, a voxel of this level),
+	 * from a start that differs from pixel to pixel. A jump over empty space
+	 * lands back on them: landing at the jump's end instead lined every
+	 * ray's steps up with the bricks, and the layers of samples showed as
+	 * stripes on close explosions. */
+	float t0 = t_near + jitter * dt;
+	float t = t0;
 	/* Trilinear filtering has a kink at every voxel layer, which shows as
 	 * lines where a ray runs along the layers. Along those axes only
 	 * (crossing a layer every 10 voxels or less), each step's sample moves by
@@ -122,7 +127,7 @@ bool volume_march(float2 position, float in_front, out float4 out_color, out flo
 	float3 offset_start = frac(jitter * float3(7.0, 13.0, 29.0) + float3(0.0, 0.333, 0.667));
 	float transmittance = 1.0;
 	float3 color = 0.0;
-	/* the optical depth's moments along the ray, from t_near, for the layer */
+	/* the optical depth's moments along the ray, from t0, for the layer */
 	float m0 = 0.0, m1 = 0.0, m2 = 0.0;
 	bool finest = VM_U.temp_level.w > 0.5;
 	float to_coarse = VM_U.temp_level.x / n;
@@ -145,15 +150,17 @@ bool volume_march(float2 position, float in_front, out float4 out_color, out flo
 		float3 tt = (face - ro) * inv_rd;
 		float t_exit = max(min(tt.x, min(tt.y, tt.z)), t);
 		if (!volume_index_occupied(entry)) {
-			/* Empty: jump past it as many voxels as the index gives (a voxel
-			 * is brick_m / BRICK), always moving forward. */
-			t = t_exit + max((float)entry.a - 1.0, 0.0) * (brick_m / BRICK) + 0.01 * brick_m;
+			/* Empty: jump past it as many voxels as the index gives, always
+			 * moving forward: from the ray's first step a tenth of a voxel
+			 * past the brick, as many steps as voxels. */
+			t = t0 + (ceil((t_exit - t0) / dt + 0.1) + max((float)entry.a - 1.0, 0.0)) * dt;
 			continue;
 		}
 		float t_end = min(t_exit, t_far);
 		if (t_end <= t) {
-			/* rounding: no step fits in this brick, move on */
-			t += 0.01 * brick_m;
+			/* rounding: no step fits in this brick, move on to the ray's next
+			 * step */
+			t = t0 + ceil((t - t0) / dt + 0.1) * dt;
 			continue;
 		}
 		/* the brick's slot, its flames' slot if it has flames, and its densest
@@ -254,7 +261,7 @@ bool volume_march(float2 position, float in_front, out float4 out_color, out flo
 		 * mean and spread; the bricks are small next to an explosion */
 		if (transmittance < brick_transmittance) {
 			float dtau = log(brick_transmittance / transmittance);
-			float tm = 0.5 * (brick_t + min(t, t_end)) - t_near;
+			float tm = 0.5 * (brick_t + min(t, t_end)) - t0;
 			m0 += dtau;
 			m1 += dtau * tm;
 			m2 += dtau * tm * tm;
@@ -272,8 +279,8 @@ bool volume_march(float2 position, float in_front, out float4 out_color, out flo
 	if (m0 > 1e-4) {
 		float mean = m1 / m0;
 		float spread = sqrt(max(m2 / m0 - mean * mean, 0.0)) * 1.7320508;
-		float start = (t_near + max(mean - spread, 0.0)) * VM_U.layer.x;
-		float end = (t_near + mean + spread) * VM_U.layer.x;
+		float start = (t0 + max(mean - spread, 0.0)) * VM_U.layer.x;
+		float end = (t0 + mean + spread) * VM_U.layer.x;
 		out_layer = float4(1.0 / max(start, 1e-3), end * (1.0 / 256.0), 0.0, out_color.a);
 	}
 	return true;
