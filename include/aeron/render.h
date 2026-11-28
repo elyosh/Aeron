@@ -990,6 +990,13 @@ int Aeron_UploadBufferDataCmd(AeronCommandBuffer* command_buffer, AeronBuffer* b
  * copy pass. No pass may be open on command_buffer. */
 int Aeron_UploadBufferBatchCmd(AeronCommandBuffer* command_buffer, const AeronBufferUploadDesc* uploads,
 							   uint32_t upload_count);
+/* As Aeron_UploadBufferBatchCmd, and in the same copy pass, after the
+ * uploads, a copy of `download` into `readback` (as Aeron_DownloadBufferCmd,
+ * which records nothing when every copy is still in flight). A copy pass costs
+ * the CPU much more than a small copy, so a readback that can go with an
+ * upload costs almost nothing more. */
+int Aeron_UploadBufferBatchAndDownloadCmd(AeronCommandBuffer* command_buffer, const AeronBufferUploadDesc* uploads,
+										  uint32_t upload_count, AeronBuffer* download, AeronBufferReadback* readback);
 
 /* ===== Output / swapchain ===== */
 

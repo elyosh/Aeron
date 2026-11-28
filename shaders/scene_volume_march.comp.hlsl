@@ -12,8 +12,16 @@
  *
  * An explosion's level is in the streaming pool (the finest levels, set 0) or in its asset's textures (set 1,
  * occlusion.z): both sets are bound.
+ *
+ * The march's work, for the automatic quality (AeronScene_SetVolumeEffectQuality): the first pixel of each tile adds
+ * the steps its rays used, times run.z, to g_work's first word, a running total, and the first tile of each dispatch
+ * stores the frame's number (run.w) in its second. One pixel in 64 is enough for the frame's total, and an atomic add
+ * per pixel or per explosion cost several times more.
  */
 #define VOLUME_TREATMENT_SPACE space2
+/* the steps the last volume_march used (scene_volume_march.hlsli) */
+#define VM_WORK
+static uint g_vm_work;
 
 /* set 0: the streaming pool */
 Texture3D<float> g_density_fine : register(t0, space0);
@@ -73,6 +81,7 @@ static uint g_current;
 #include "scene_volume_march.hlsli"
 RWTexture2D<float4> g_march : register(u0, space1);
 RWTexture2D<float4> g_layer : register(u1, space1);
+RWByteAddressBuffer g_work : register(u2, space1);
 
 cbuffer Dispatch : register(b0, space2)
 {
@@ -82,7 +91,8 @@ cbuffer Dispatch : register(b0, space2)
 	uint4 size;
 	/* x the share of the pixel under which a ray stops (OCCLUSION_CUT) */
 	float4 settings;
-	/* xy this dispatch's explosions' bits in the masks */
+	/* xy this dispatch's explosions' bits in the masks, z the work's weight (the square of a march pixel's width in
+	 * render pixels), w the frame's number */
 	uint4 run;
 };
 
@@ -99,6 +109,7 @@ cbuffer Dispatch : register(b0, space2)
 		layer = g_layer[pixel];
 	}
 	float2 position = float2(pixel) + 0.5;
+	uint work = 0u;
 	[loop] for (uint word = 0u; word < 2u; ++word) {
 		uint bits = word == 0u ? mask.x : mask.y;
 		[loop] while (bits != 0u && 1.0 - color.a >= settings.x) {
@@ -107,14 +118,23 @@ cbuffer Dispatch : register(b0, space2)
 			float in_front = 1.0 - color.a;
 			float4 c, l;
 			g_current = i;
+			g_vm_work = 0u;
 			if (volume_march(position, in_front, c, l)) {
 				/* under what is in front: premultiplied colour and opacity; the layer's start and end with MAX */
 				color += in_front * c;
 				layer.rgb = max(layer.rgb, l.rgb);
 				layer.a += (1.0 - layer.a) * l.a;
 			}
+			work += g_vm_work;
 		}
 	}
 	g_march[pixel] = color;
 	g_layer[pixel] = layer;
+	/* the tile's first pixel, which is always in the image, so it never returns early; found from `pixel`, which
+	 * the writes above keep anyway: keeping the group's index through the march as well cost 5% */
+	if (((pixel.x | pixel.y) & 7u) == 0u) {
+		g_work.InterlockedAdd(0u, work * run.z);
+		if (pixel.x == tiles.x * 8u && pixel.y == tiles.y * 8u)
+			g_work.Store(4u, run.w);
+	}
 }

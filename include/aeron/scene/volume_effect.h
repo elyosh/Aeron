@@ -141,6 +141,31 @@ void AeronScene_SetVolumeEffectLighting(struct AeronScene3D* scene, const AeronS
  * (0.5 by default, at most 1). 0 turns volume effects off. */
 void AeronScene_SetVolumeEffectResolution(struct AeronScene3D* scene, float scale);
 
+/* How the explosions trade detail for speed, for every scene.
+ * - HIGH (the default): the march always runs at the resolution
+ *   AeronScene_SetVolumeEffectResolution sets.
+ * - AUTOMATIC: in heavy scenes, the march's pixels grow up to 4 render
+ *   pixels wide (with the default resolution, a third or a quarter of the
+ *   render's instead of half), so the frames keep up with the display. The
+ *   GPU counts the march's work, and the last count predicts the next
+ *   frame's: each frame takes the finest resolution whose work fits a
+ *   budget. The budget starts at what an M4 Pro can take at 120 Hz, scaled
+ *   to the refresh rate, and only falls: when frames come out late while
+ *   the explosions are heavy enough to be the likely cause. So a GPU slower
+ *   than that can drop a few frames in the session's first heavy scene, and
+ *   a faster one lowers the resolution sooner than it would need to. The explosions keep the levels
+ *   they have at the set resolution, so they only lose sharpness.
+ * - PERFORMANCE: as AUTOMATIC, with half the budget, so the lower
+ *   resolutions come sooner. */
+typedef enum AeronVolumeEffectQuality {
+	AERON_VOLUME_EFFECT_QUALITY_PERFORMANCE = 0,
+	AERON_VOLUME_EFFECT_QUALITY_AUTOMATIC,
+	AERON_VOLUME_EFFECT_QUALITY_HIGH,
+} AeronVolumeEffectQuality;
+
+void                     AeronScene_SetVolumeEffectQuality(AeronVolumeEffectQuality quality);
+AeronVolumeEffectQuality AeronScene_VolumeEffectQuality(void);
+
 /* Multiplies how bright the explosions are drawn, their fire and their lit
  * smoke, against the scene (1 by default: an asset's fitted look at an
  * exposure where 1 is shown as 1). Their light (AeronVolumeEffect_Light)

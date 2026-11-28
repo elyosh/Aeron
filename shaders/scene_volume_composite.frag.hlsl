@@ -11,8 +11,9 @@ SamplerState g_march_sampler : register(s0, space2);
 
 cbuffer Composite : register(b0, space3)
 {
-	/* xy the viewport's uv to the march target's, which is rounded up to
-	 * whole blocks of pixels */
+	/* xy the viewport's uv to the march target's, zw the largest uv: the
+	 * centre of the last pixel marched, in the target's top-left (wider
+	 * march pixels march only part of it) */
 	float4 uv_scale;
 };
 
@@ -24,7 +25,7 @@ struct PSIn
 
 float4 main(PSIn input) : SV_Target0
 {
-	float4 c = g_march.SampleLevel(g_march_sampler, input.uv * uv_scale.xy, 0);
+	float4 c = g_march.SampleLevel(g_march_sampler, min(input.uv * uv_scale.xy, uv_scale.zw), 0);
 	if (c.a <= 0.0 && max(c.r, max(c.g, c.b)) <= 0.0)
 		discard;
 	return c;

@@ -3528,21 +3528,19 @@ void Aeron_DestroyBufferReadback(AeronBufferReadback* readback) {
 	SDL_free(readback);
 }
 
-int Aeron_DownloadBufferCmd(AeronCommandBuffer* command_buffer, AeronBuffer* buffer,
-							AeronBufferReadback* readback) {
-	if (!command_buffer || !command_buffer->command_buffer || !buffer || !readback ||
-		buffer->size < readback->size || command_buffer->compute_pass_active ||
-		command_buffer->render_pass_active) {
-		Aeron_SetRenderError("Invalid buffer readback");
-		return 0;
-	}
+/* The slot of `readback` a download into it can use, with its transfer buffer made: NULL when every copy is still in
+ * flight or the command buffer holds its most readbacks, so there's nothing to record, and on failure, which sets
+ * *failed. */
+static AeronReadbackSlot* Aeron_ReadbackSlotForDownload(AeronCommandBuffer* command_buffer, AeronBufferReadback* readback,
+														int* failed) {
+	*failed = 0;
 	Aeron_CollectReadback(readback);
 	AeronReadbackSlot* slot = NULL;
 	for (int i = 0; i < AERON_READBACK_SLOTS && !slot; ++i)
 		if (readback->slots[i].state == AERON_READBACK_IDLE)
 			slot = &readback->slots[i];
 	if (!slot || command_buffer->readback_slot_count == AERON_COMMAND_READBACK_MAX)
-		return 1;
+		return NULL;
 	if (!slot->transfer) {
 		SDL_GPUTransferBufferCreateInfo info;
 		SDL_zero(info);
@@ -3552,22 +3550,44 @@ int Aeron_DownloadBufferCmd(AeronCommandBuffer* command_buffer, AeronBuffer* buf
 		if (!slot->transfer) {
 			Aeron_SetRenderError("SDL_CreateGPUTransferBuffer failed for buffer readback: %s",
 								 SDL_GetError());
-			return 0;
+			*failed = 1;
+			return NULL;
 		}
 	}
+	return slot;
+}
+
+/* Records the copy of `buffer` into `slot` of `readback`, in an open copy pass. */
+static void Aeron_RecordReadbackCopy(AeronCommandBuffer* command_buffer, SDL_GPUCopyPass* copy_pass, AeronBuffer* buffer,
+									 AeronBufferReadback* readback, AeronReadbackSlot* slot) {
+	const SDL_GPUBufferRegion           source      = { .buffer = buffer->buffer, .size = readback->size };
+	const SDL_GPUTransferBufferLocation destination = { .transfer_buffer = slot->transfer };
+	SDL_DownloadFromGPUBuffer(copy_pass, &source, &destination);
+	slot->state                                                           = AERON_READBACK_RECORDED;
+	slot->serial                                                          = ++readback->next_serial;
+	command_buffer->readback_slots[command_buffer->readback_slot_count++] = slot;
+}
+
+int Aeron_DownloadBufferCmd(AeronCommandBuffer* command_buffer, AeronBuffer* buffer,
+							AeronBufferReadback* readback) {
+	if (!command_buffer || !command_buffer->command_buffer || !buffer || !readback ||
+		buffer->size < readback->size || command_buffer->compute_pass_active ||
+		command_buffer->render_pass_active) {
+		Aeron_SetRenderError("Invalid buffer readback");
+		return 0;
+	}
+	int                failed = 0;
+	AeronReadbackSlot* slot   = Aeron_ReadbackSlotForDownload(command_buffer, readback, &failed);
+	if (!slot)
+		return !failed;
 	SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(command_buffer->command_buffer);
 	if (!copy_pass) {
 		Aeron_CommandBufferFail(command_buffer, "SDL_BeginGPUCopyPass failed for buffer readback: %s",
 								SDL_GetError());
 		return 0;
 	}
-	const SDL_GPUBufferRegion           source      = { .buffer = buffer->buffer, .size = readback->size };
-	const SDL_GPUTransferBufferLocation destination = { .transfer_buffer = slot->transfer };
-	SDL_DownloadFromGPUBuffer(copy_pass, &source, &destination);
+	Aeron_RecordReadbackCopy(command_buffer, copy_pass, buffer, readback, slot);
 	SDL_EndGPUCopyPass(copy_pass);
-	slot->state                                                           = AERON_READBACK_RECORDED;
-	slot->serial                                                          = ++readback->next_serial;
-	command_buffer->readback_slots[command_buffer->readback_slot_count++] = slot;
 	return 1;
 }
 
@@ -3848,15 +3868,32 @@ int Aeron_UploadBufferDataCmd(AeronCommandBuffer* command_buffer, AeronBuffer* b
 
 int Aeron_UploadBufferBatchCmd(AeronCommandBuffer* command_buffer, const AeronBufferUploadDesc* uploads,
 							   uint32_t upload_count) {
-	SDL_GPUCopyPass* copy_pass;
-	AeronUploadSlice slice;
-	uint32_t         transfer_size;
-	uint32_t         transfer_offset;
-	uint32_t         i;
+	return Aeron_UploadBufferBatchAndDownloadCmd(command_buffer, uploads, upload_count, NULL, NULL);
+}
+
+int Aeron_UploadBufferBatchAndDownloadCmd(AeronCommandBuffer* command_buffer, const AeronBufferUploadDesc* uploads,
+										  uint32_t upload_count, AeronBuffer* download, AeronBufferReadback* readback) {
+	SDL_GPUCopyPass*   copy_pass;
+	AeronUploadSlice   slice;
+	uint32_t           transfer_size;
+	uint32_t           transfer_offset;
+	uint32_t           i;
+	AeronReadbackSlot* readback_slot = NULL;
 
 	if (!g_aeron.gpu_device || !command_buffer || !command_buffer->command_buffer || command_buffer->failed ||
 		!uploads || upload_count == 0) {
 		return 0;
+	}
+	if (download || readback) {
+		int failed = 0;
+		if (!download || !readback || download->size < readback->size) {
+			Aeron_SetRenderError("Invalid buffer readback");
+			return 0;
+		}
+		readback_slot = Aeron_ReadbackSlotForDownload(command_buffer, readback, &failed);
+		if (failed) {
+			return 0;
+		}
 	}
 	if (!command_buffer->owns_wrapper || command_buffer->compute_pass_active ||
 		command_buffer->render_pass_active) {
@@ -3933,6 +3970,9 @@ int Aeron_UploadBufferBatchCmd(AeronCommandBuffer* command_buffer, const AeronBu
 		}
 		SDL_UploadToGPUBuffer(copy_pass, &source, &destination, cycle);
 		transfer_offset += uploads[i].size;
+	}
+	if (readback_slot) {
+		Aeron_RecordReadbackCopy(command_buffer, copy_pass, download, readback, readback_slot);
 	}
 	SDL_EndGPUCopyPass(copy_pass);
 	AeronGpuDebug_Pop(command_buffer->command_buffer);

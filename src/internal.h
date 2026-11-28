@@ -284,6 +284,8 @@ typedef struct AeronPacingState {
 	uint32_t acquire_wait_us[AERON_PACING_HISTORY];
 	uint8_t  late[AERON_PACING_HISTORY];
 	uint8_t  busy[AERON_PACING_HISTORY];
+	/* Every present that was late while the GPU was still busy, since the start (Aeron_GpuLatePresentCount). */
+	uint32_t gpu_late_count;
 } AeronPacingState;
 
 typedef struct AeronRuntime {

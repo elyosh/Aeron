@@ -274,6 +274,11 @@ bool volume_march(float2 position, float in_front, out float4 out_color, out flo
 		float end = (t0 + mean + spread) * VM_U.layer.x;
 		out_layer = float4(1.0 / max(start, 1e-3), end * (1.0 / 256.0), 0.0, out_color.a);
 	}
+#ifdef VM_WORK
+	/* the steps this ray used, the ones skipped around the bricks' smoke boxes included: read once, here, so the
+	 * count costs nothing in the loops */
+	g_vm_work = (uint)(MAX_STEPS - steps_left);
+#endif
 	return true;
 }
 

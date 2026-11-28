@@ -40,6 +40,12 @@ typedef struct AeronPacingStats {
 
 void Aeron_GetPacingStats(AeronPacingStats* out);
 
+/* How many frames, since the start, were shown more than 1.5 intervals after
+ * the one before while their GPU work wasn't done at the vsync: frames the
+ * GPU made late. It only grows (and wraps), so a caller compares it with the
+ * value it saw last. Cheap enough to read every frame. */
+uint32_t Aeron_GpuLatePresentCount(void);
+
 #ifdef __cplusplus
 }
 #endif

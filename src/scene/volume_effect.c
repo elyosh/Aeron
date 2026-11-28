@@ -46,6 +46,7 @@
 
 #include "aeron/config_file.h"
 #include "aeron/log.h"
+#include "aeron/time.h"
 
 #include <zstd.h>
 
@@ -117,6 +118,35 @@ typedef char VfxMaxEffectsCheck[MAX_EFFECTS <= 64 ? 1 : -1];
 #define COARSE_MIN_VOXEL_PX 1.0f
 #define COARSE_MIN_SAVING 0.5
 #define EDGE_DEPTH_RATIO 1.01f
+/* The automatic quality (AeronScene_SetVolumeEffectQuality). The march's work is the steps its rays use, counted for
+ * the first pixel of each 8 x 8 tile and scaled to the set resolution (quality_update): the work of a march pixel
+ * shrinks with its area. Each frame takes the finest march pixels, from the set resolution's to QUALITY_MAX_BLOCK
+ * render pixels wide, whose work fits the budget. The budget is a rate, the work a frame can take per second of
+ * frame (Aeron_PresentationRate), so it holds at any refresh rate. It starts at QUALITY_START_RATE: 30 million steps a
+ * frame at 120 Hz. On an M4 Pro at 3108 x 1748, frames with 33 million missed 120 Hz, and frames with up to 62 million
+ * kept up: the cost of a step varies with the scene. It only falls, never rises, so it never makes a frame late to
+ * find the GPU's limit. It falls after QUALITY_LATE_FRAMES frames the GPU made late (Aeron_GpuLatePresentCount)
+ * within QUALITY_LATE_WINDOW_S, each while the explosions' work at the set resolution was at least QUALITY_LATE_MIN
+ * of the budget: then they are a likely cause, and a single stall doesn't count. It falls to QUALITY_LATE_SHARE of
+ * the work being marched then, at the march pixels' width then, if that's lower. The work at the set resolution, not
+ * the work being marched, decides whether a late frame counts: on a GPU much slower than the budget expects, the
+ * march goes to wider pixels and its work falls far under the budget, while frames are still late. For
+ * QUALITY_SETTLE_S after a fall, late frames don't count: the frames rendered before it can still show late.
+ * Coarser pixels come at once; finer ones come back one step at a time, once their work stays under
+ * QUALITY_FINER_SHARE of the budget for QUALITY_FINER_S, so the resolution doesn't flicker between two.
+ * The count is read back once per frame, in the copy pass of the march's uploads (march_upload): a read in a copy
+ * pass of its own cost about 16 us of the main thread, mostly to open the pass. The count is a running total, so the
+ * work per frame is its change over the frames between the two newest reads. */
+#define QUALITY_MAX_BLOCK 4
+#define QUALITY_START_RATE 3.6e9
+#define QUALITY_MIN_RATE (QUALITY_START_RATE / 4.0)
+#define QUALITY_LATE_MIN 0.75
+#define QUALITY_LATE_FRAMES 2
+#define QUALITY_LATE_WINDOW_S 1.0
+#define QUALITY_LATE_SHARE 0.8
+#define QUALITY_SETTLE_S 0.25
+#define QUALITY_FINER_SHARE 0.8
+#define QUALITY_FINER_S 0.5
 /* The shadow grids' atlas (scene_volume_shadow.comp): each grid has half its
  * light grid's cells per axis, and a block of that depth per four shadowed
  * lights, stacked along the atlas's depth. */
@@ -277,7 +307,21 @@ typedef struct AeronSceneVolumeFx {
 	AeronRenderTarget* march_depth_rt;
 	/* the explosion layer, beside march_rt (scene_volume_layer.hlsli) */
 	AeronRenderTarget* layer_rt;
-	int                    march_w, march_h, block;
+	/* march_w x march_h march pixels, `block` render pixels wide, in the top-left of the march targets, which are
+	 * alloc_w x alloc_h: the set resolution's march pixels, base_block render pixels wide. The automatic quality makes
+	 * the march pixels wider in heavy scenes (quality_update). */
+	int                    march_w, march_h, block, alloc_w, alloc_h, base_block;
+	/* The automatic quality (quality_update): the march pixels' width it chose, in render pixels; the march's work as
+	 * the GPU counts it (scene_volume_march.comp: the running total, and the frame that last added to it), its
+	 * readback, and the last count read; this frame's number, and the last one downloaded; the work per frame at the
+	 * set resolution; and since when finer march pixels would fit. */
+	int                    quality_block;
+	AeronBuffer*           work_buf;
+	AeronBufferReadback*   work_rb;
+	uint32_t               work_total, work_serial, frame_serial, downloaded_serial;
+	int                    work_known;
+	double                 work;
+	uint64_t               finer_since_us;
 	/* the view being rendered */
 	VfxDraw                       draws[MAX_EFFECTS], sorted[MAX_EFFECTS];
 	int                           draw_count;
@@ -937,6 +981,25 @@ void AeronScene_SetVolumeEffectBrightness(AeronScene3D* s, float brightness) {
 		fx->brightness = isfinite(brightness) && brightness >= 0.0f ? brightness : 1.0f;
 }
 
+/* AeronScene_SetVolumeEffectQuality, and the automatic quality's budget (QUALITY_*), for every scene and the whole
+ * session: the work a frame can take per second of frames, Aeron_GpuLatePresentCount when last read, the late frames
+ * that count toward a fall and when the first of them came, and until when late frames don't count. */
+static AeronVolumeEffectQuality g_quality = AERON_VOLUME_EFFECT_QUALITY_HIGH;
+static struct {
+	double   rate;
+	uint32_t late_seen;
+	int      started, late_frames;
+	uint64_t settle_until_us, first_late_us;
+} g_budget = { QUALITY_START_RATE, 0, 0, 0, 0, 0 };
+
+void AeronScene_SetVolumeEffectQuality(AeronVolumeEffectQuality quality) {
+	g_quality = quality < AERON_VOLUME_EFFECT_QUALITY_PERFORMANCE ? AERON_VOLUME_EFFECT_QUALITY_PERFORMANCE
+			  : quality > AERON_VOLUME_EFFECT_QUALITY_HIGH       ? AERON_VOLUME_EFFECT_QUALITY_HIGH
+																	: quality;
+}
+
+AeronVolumeEffectQuality AeronScene_VolumeEffectQuality(void) { return g_quality; }
+
 void AeronScene_SetVolumeEffectResolution(AeronScene3D* s, float scale) {
 	AeronSceneVolumeFx* fx = s ? fx_of(s) : NULL;
 	if (fx)
@@ -1033,11 +1096,16 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 		.readonly_storage_texture_count  = 2,
 		.readonly_storage_buffer_count   = 2,
 		.readwrite_storage_texture_count = 2,
+		.readwrite_storage_buffer_count  = 1,
 		.uniform_buffer_count            = 2,
 		.thread_count_x                  = 8,
 		.thread_count_y                  = 8,
 		.thread_count_z                  = 1,
 	});
+	fx->work_buf     = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = 2 * sizeof(uint32_t),
+															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_WRITE,
+															   .debug_name = "explosion march work" });
+	fx->work_rb      = Aeron_CreateBufferReadback(2 * sizeof(uint32_t));
 	fx->march_params = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof fx->comp_params,
 															   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
 															   .debug_name = "explosion march settings" });
@@ -1087,7 +1155,7 @@ static int fx_create(AeronSceneVolumeFx* fx) {
 	}
 	fx->failed = !fx->light_pipe || !fx->density_pipe || !fx->shadow_pipe || !fx->vs || !fx->march_fs || !fx->composite_fs || !fx->linear ||
 				 !fx->point || !fx->jobs || !fx->density_jobs || !fx->point_lights || !fx->march_pipe || !fx->march_comp_pipe ||
-				 !fx->march_params || !fx->depth_pipe ||
+				 !fx->march_params || !fx->work_buf || !fx->work_rb || !fx->depth_pipe ||
 				 !fx->upsample_pipe;
 	if (fx->failed)
 		Aeron_LogError(VFX_LOG, "the volume effects' shaders or buffers can't be made; they are off");
@@ -1119,6 +1187,10 @@ void AeronSceneVolumeFx_Release(AeronScene3D* s) {
 		Aeron_DestroyBuffer(fx->march_params);
 	if (fx->march_masks)
 		Aeron_DestroyBuffer(fx->march_masks);
+	if (fx->work_buf)
+		Aeron_DestroyBuffer(fx->work_buf);
+	if (fx->work_rb)
+		Aeron_DestroyBufferReadback(fx->work_rb);
 	free(fx->masks);
 	if (fx->march_pipe)
 		Aeron_DestroyGraphicsPipeline(fx->march_pipe);
@@ -1165,12 +1237,19 @@ void AeronSceneVolumeFx_Release(AeronScene3D* s) {
 
 /* ---- per view ---- */
 
-/* The march target at the view's size; 0 on failure. */
+/* The set resolution's march pixels, in render pixels. */
+static int fx_base_block(const AeronSceneVolumeFx* fx) {
+	const int block = (int)lroundf(1.0f / fx->resolution);
+	return block < 1 ? 1 : block > 4 ? 4 : block;
+}
+
+/* The march targets at the view's size, and the part this frame marches; 0 on failure. */
 static int fx_target(AeronSceneVolumeFx* fx, const AeronRectI* viewport) {
-	fx->block = (int)lroundf(1.0f / fx->resolution);
-	fx->block = fx->block < 1 ? 1 : fx->block > 4 ? 4 : fx->block;
-	const int w = (viewport->width + fx->block - 1) / fx->block, h = (viewport->height + fx->block - 1) / fx->block;
-	if (fx->march_rt && fx->layer_rt && fx->coarse_rt && fx->march_depth_rt && fx->march_w == w && fx->march_h == h)
+	fx->base_block = fx_base_block(fx);
+	fx->block      = fx->quality_block > fx->base_block ? fx->quality_block : fx->base_block;
+	fx->march_w = (viewport->width + fx->block - 1) / fx->block, fx->march_h = (viewport->height + fx->block - 1) / fx->block;
+	const int w = (viewport->width + fx->base_block - 1) / fx->base_block, h = (viewport->height + fx->base_block - 1) / fx->base_block;
+	if (fx->march_rt && fx->layer_rt && fx->coarse_rt && fx->march_depth_rt && fx->alloc_w == w && fx->alloc_h == h)
 		return 1;
 	fx_destroy_coarse(fx);
 	if (fx->march_rt)
@@ -1230,7 +1309,7 @@ static int fx_target(AeronSceneVolumeFx* fx, const AeronRectI* viewport) {
 		.size       = (uint32_t)((size_t)fx->mask_tiles * 2u * sizeof *fx->masks),
 		.usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
 		.debug_name = "explosion march tiles" });
-	fx->march_w = w, fx->march_h = h;
+	fx->alloc_w = w, fx->alloc_h = h;
 	return fx->march_rt != NULL && fx->layer_rt != NULL && fx->coarse_rt != NULL && fx->coarse_layer_rt != NULL &&
 		   fx->coarse_depth_rt != NULL && fx->edge_rt != NULL && fx->march_depth_rt != NULL && fx->masks != NULL && fx->march_masks != NULL;
 }
@@ -1693,12 +1772,78 @@ static void want_levels(const AeronVolumeEffectAsset* a, int f, int march, int l
 			VfxStream_Want(a, f, want[k], seconds_until_due);
 }
 
+/* The automatic quality, once per frame before the views (QUALITY_*): reads the march's work, updates the budget, and
+ * chooses the march pixels' width for this frame's views. */
+static void quality_update(AeronSceneVolumeFx* fx) {
+	const int base = fx_base_block(fx);
+	++fx->frame_serial;
+	if (g_quality == AERON_VOLUME_EFFECT_QUALITY_HIGH) {
+		fx->quality_block = base, fx->work_known = 0, fx->finer_since_us = 0;
+		return;
+	}
+	/* the work per frame since the last count read, at the set resolution: each tile's first pixel was counted, times
+	 * the square of its march pixels' width (march_dispatch) */
+	uint32_t got[2];
+	if (Aeron_PollBufferReadback(fx->work_rb, got) && got[1] != fx->work_serial) {
+		if (fx->work_known && got[1] - fx->work_serial < 1000u)
+			fx->work = (double)(uint32_t)(got[0] - fx->work_total) * 64.0 / (double)(base * base) / (double)(got[1] - fx->work_serial);
+		fx->work_total = got[0], fx->work_serial = got[1], fx->work_known = 1;
+	}
+	if (fx->count == 0)
+		fx->work = 0.0;
+	/* the budget */
+	const uint64_t now        = Aeron_NowUs();
+	const uint32_t late_count = Aeron_GpuLatePresentCount();
+	const uint32_t late       = g_budget.started ? late_count - g_budget.late_seen : 0u;
+	g_budget.late_seen = late_count, g_budget.started = 1;
+	const double rate   = Aeron_PresentationRate() > 1.0 ? Aeron_PresentationRate() : 60.0;
+	const int    block  = fx->quality_block > base ? fx->quality_block : base;
+	const double cost   = fx->work * (double)(base * base) / (double)(block * block);
+	const double budget = g_budget.rate / rate;
+	/* late frames the explosions likely caused: their work at the set resolution is near the budget or over it */
+	if (late && now >= g_budget.settle_until_us && fx->work >= QUALITY_LATE_MIN * budget) {
+		if (!g_budget.late_frames || now - g_budget.first_late_us > (uint64_t)(QUALITY_LATE_WINDOW_S * 1e6))
+			g_budget.late_frames = 0, g_budget.first_late_us = now;
+		g_budget.late_frames += (int)(late < 100u ? late : 100u);
+		const double lower = fmax(QUALITY_MIN_RATE, QUALITY_LATE_SHARE * cost * rate);
+		if (g_budget.late_frames >= QUALITY_LATE_FRAMES) {
+			g_budget.late_frames = 0;
+			if (lower < g_budget.rate) {
+				g_budget.rate            = lower;
+				g_budget.settle_until_us = now + (uint64_t)(QUALITY_SETTLE_S * 1e6);
+				Aeron_LogDebug(VFX_LOG, "explosions' budget: %.0f steps a frame, after late frames", g_budget.rate / rate);
+			}
+		}
+	}
+	/* the finest march pixels whose work fits: coarser ones at once, finer ones one step at a time */
+	const double fit  = (g_quality == AERON_VOLUME_EFFECT_QUALITY_PERFORMANCE ? 0.5 : 1.0) * g_budget.rate / rate;
+	int          want = base;
+	while (want < QUALITY_MAX_BLOCK && fx->work * (double)(base * base) / (double)(want * want) > fit)
+		++want;
+	int next = block;
+	if (want > block) {
+		next = want, fx->finer_since_us = 0;
+	} else if (want < block &&
+			   fx->work * (double)(base * base) / (double)((block - 1) * (block - 1)) <= QUALITY_FINER_SHARE * fit) {
+		if (!fx->finer_since_us)
+			fx->finer_since_us = now;
+		else if (now - fx->finer_since_us >= (uint64_t)(QUALITY_FINER_S * 1e6))
+			next = block - 1, fx->finer_since_us = 0;
+	} else {
+		fx->finer_since_us = 0;
+	}
+	if (next != block)
+		Aeron_LogDebug(VFX_LOG, "march pixels %d render pixels wide (work %.0f a frame, budget %.0f)", next, fx->work, fit);
+	fx->quality_block = next;
+}
+
 int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	AeronSceneVolumeFx* fx = s->volume_fx;
 	if (fx) {
 		fx->frame_ready = 0, fx->light_count = 0;
 		for (int i = 0; i < MAX_EFFECTS; ++i)
 			fx->grids[i].ok = 0;
+		quality_update(fx);
 	}
 	if (!AeronSceneVolumeFx_Wanted(s))
 		return 1;
@@ -2185,8 +2330,10 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	mat3_tmul(eye_to_world, eye_right, w_right);
 	mat3_tmul(eye_to_world, eye_up, w_up);
 	const float* view_proj = s->jittered_view_proj;
-	/* a march pixel's width per unit of view depth */
+	/* a march pixel's width per unit of view depth, and the set resolution's, which the levels follow: wider march
+	 * pixels (the automatic quality) keep the explosions' detail and only lose sharpness */
 	const float march_px = 2.0f * tan_h * (float)fx->block / (float)cam->viewport.width;
+	const float level_px = 2.0f * tan_h * (float)fx->base_block / (float)cam->viewport.width;
 
 	for (int i = 0; i < fx->count; ++i) {
 		const AeronSceneVolumeEffectDesc* d  = &fx->list[i];
@@ -2234,7 +2381,7 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		dr->opaque        = fr->opaque;
 		/* the level: one step per march pixel's width at the explosion's centre, at least one voxel; or the finest
 		 * coarser one on the GPU, while a streamed level isn't there yet */
-		const float    pixel_m = dist * march_px / d->scale; /* in simulation metres */
+		const float    pixel_m = dist * level_px / d->scale; /* in simulation metres */
 		const float    lod     = fminf(fmaxf(0.0f, log2f(pixel_m / a->voxel)), (float)(a->levels - 1));
 		const VfxLast* last    = last_of(fx, d->id);
 		const int      want    = stable_level(lod, last ? last->march_level : -1);
@@ -2509,7 +2656,12 @@ static int march_upload(AeronSceneVolumeFx* fx, AeronCommandBuffer* cmd, int coa
 		uploads[n++] = (AeronBufferUploadDesc) { fx->march_masks, (uint32_t)((size_t)march_first * 2u * sizeof *fx->masks),
 												 fx->masks + (size_t)march_first * 2u,
 												 (uint32_t)((size_t)(march_end - march_first) * 2u * sizeof *fx->masks) };
-	return Aeron_UploadBufferBatchCmd(cmd, uploads, n);
+	/* the work counted so far, for the automatic quality (quality_update), once per frame (a frame can have several
+	 * views): read in this copy pass, before this frame's march adds to it */
+	const int read = g_quality != AERON_VOLUME_EFFECT_QUALITY_HIGH && fx->downloaded_serial != fx->frame_serial;
+	if (read)
+		fx->downloaded_serial = fx->frame_serial;
+	return Aeron_UploadBufferBatchAndDownloadCmd(cmd, uploads, n, read ? fx->work_buf : NULL, read ? fx->work_rb : NULL);
 }
 
 /* The compute march (scene_volume_march.comp) of draws `first` to `end` - 1 into `image` and `layer` (`w` x `h`, the
@@ -2546,8 +2698,10 @@ static int march_dispatch(AeronScene3D* s, AeronSceneVolumeFx* fx, AeronCommandB
 		AeronTexture* pool_coarse = pool ? pool->coarse : a->coarse, *pool_flames = pool ? pool->flames : a->flames;
 		AeronTexture* pool_index = pool ? pool->index : a->index, *pool_flame_index = pool ? pool->flame_index : a->flame_index;
 		AeronComputeTextureBinding rw[2] = { { Aeron_RenderTargetGetTexture(image), 0, 0, 0 }, { Aeron_RenderTargetGetTexture(layer), 0, 0, 0 } };
+		AeronComputeBufferBinding  work  = { fx->work_buf, 0 };
 		AeronComputePass*          cp    = Aeron_BeginComputePass(&(AeronComputePassDesc) {
-			   .command_buffer = cmd, .write_textures = rw, .write_texture_count = 2, .debug_label = "Explosions" });
+			   .command_buffer = cmd, .write_textures = rw, .write_texture_count = 2, .write_buffers = &work, .write_buffer_count = 1,
+			   .debug_label = "Explosions" });
 		if (!cp)
 			return 0;
 		Aeron_BindComputePipeline(cp, fx->march_comp_pipe);
@@ -2578,7 +2732,7 @@ static int march_dispatch(AeronScene3D* s, AeronSceneVolumeFx* fx, AeronCommandB
 		} du = { { (uint32_t)x0, (uint32_t)y0, (uint32_t)((w + 7) / 8), from_image || run > first ? 1u : 0u },
 				 { (uint32_t)w, (uint32_t)h, (uint32_t)mask_base, 0u },
 				 { OCCLUSION_CUT, 0.0f, 0.0f, 0.0f },
-				 { bits[0], bits[1], 0u, 0u } };
+				 { bits[0], bits[1], (uint32_t)(fx->block * fx->block), fx->frame_serial } };
 		Aeron_BindComputeUniformData(cp, 0, &du, sizeof du);
 		AeronColourTreatmentGPU tu;
 		AeronColourTreatment_GPU(&a->treatment, fx->brightness, &tu);
@@ -2715,9 +2869,12 @@ void AeronSceneVolumeFx_Composite(AeronScene3D* s, AeronCommandBuffer* cmd, Aero
 		return;
 	VolumeCompositeUniforms u;
 	memset(&u, 0, sizeof u);
-	/* the viewport's uv to the march target's (it is rounded up to whole blocks) */
-	u.uv_scale[0] = (float)s->camera.viewport.width / (float)(fx->march_w * fx->block);
-	u.uv_scale[1] = (float)s->camera.viewport.height / (float)(fx->march_h * fx->block);
+	/* the viewport's uv to the march target's (the march is rounded up to whole march pixels, in the targets'
+	 * top-left), and the largest, the last marched pixel's centre, so the filtering never reads past it */
+	u.uv_scale[0] = (float)s->camera.viewport.width / (float)(fx->alloc_w * fx->block);
+	u.uv_scale[1] = (float)s->camera.viewport.height / (float)(fx->alloc_h * fx->block);
+	u.uv_scale[2] = ((float)fx->march_w - 0.5f) / (float)fx->alloc_w;
+	u.uv_scale[3] = ((float)fx->march_h - 0.5f) / (float)fx->alloc_h;
 	Aeron_GpuDebugPush(cmd, "Explosions composite");
 	Aeron_BindGraphicsPipeline(pass, fx->composite_pipe);
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, Aeron_RenderTargetGetTexture(fx->march_rt), fx->linear);
