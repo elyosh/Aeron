@@ -1237,7 +1237,8 @@ void AeronSceneSixwayFx_Composite(AeronScene3D* s, AeronCommandBuffer* cmd, Aero
 	AeronSceneSixwayFx* fx = s->sixway_fx;
 	if (!fx || !fx->drawn || !fx->composite_pipe)
 		return;
-	const SixwayCompositeUniforms u = { { 1.0f, 1.0f, 0.0f, 0.0f } };
+	/* the image is the viewport's size: uv as it is, and no clamp below the far edges */
+	const SixwayCompositeUniforms u = { { 1.0f, 1.0f, 1.0f, 1.0f } };
 	Aeron_GpuDebugPush(cmd, "Six-way sprites composite");
 	Aeron_BindGraphicsPipeline(pass, fx->composite_pipe);
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, Aeron_RenderTargetGetTexture(fx->color_rt), fx->point);
