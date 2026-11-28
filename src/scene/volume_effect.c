@@ -2288,7 +2288,6 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		}
 		u->index_scale[3] = (float)pl->w;
 		u->thin[0]        = 0.4f;
-		u->thin[2]        = 1.0f;
 		u->thin[3]        = a->density_top > 0.0f ? fr->density_max / a->density_top : 1.0f;
 		u->tables[0]      = 1.0f / (float)a->tables_h;
 		u->tables[1]      = (float)(TABLE_ROWS * f);

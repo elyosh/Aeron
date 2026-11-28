@@ -60,10 +60,8 @@ struct VolumeMarchParams
 	 * step of 2 or 4 is marched with that step (0: always the base step).
 	 * Behind smoke (other explosions' and this one's), the limit is
 	 * divided by what it lets through, and where that is less than half, a
-	 * step of 8 is allowed. z
-	 * the width of the sample offsets, in voxels (0: none, at most 1); see
-	 * main. w the stored density times w is the albedo table's density
-	 * coordinate. */
+	 * step of 8 is allowed. z unused. w the stored density times w is the
+	 * albedo table's density coordinate. */
 	float4 thin;
 	/* The frame's rows in g_tables (24) and g_light_lut (32): x 1 / g_tables'
 	 * height, y its first row; z 1 / g_light_lut's height, w its first row. */

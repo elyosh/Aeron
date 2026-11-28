@@ -116,15 +116,6 @@ bool volume_march(float2 position, float in_front, out float4 out_color, out flo
 	 * stripes on close explosions. */
 	float t0 = t_near + jitter * dt;
 	float t = t0;
-	/* Trilinear filtering has a kink at every voxel layer, which shows as
-	 * lines where a ray runs along the layers. Along those axes only
-	 * (crossing a layer every 10 voxels or less), each step's sample moves by
-	 * an offset within thin.z voxels, spread evenly over the steps from a
-	 * start per pixel: along the ray they average the kinks out, as a
-	 * smoother filter would. At most half a voxel each way, so the brick's
-	 * one-voxel border is never passed. */
-	float3 offset_width = min(VM_U.thin.z, 1.0) * saturate(1.0 - abs(rd * n) * 10.0);
-	float3 offset_start = frac(jitter * float3(7.0, 13.0, 29.0) + float3(0.0, 0.333, 0.667));
 	float transmittance = 1.0;
 	float3 color = 0.0;
 	/* the optical depth's moments along the ray, from t0, for the layer */
@@ -216,7 +207,7 @@ bool volume_march(float2 position, float in_front, out float4 out_color, out flo
 		[loop]
 		while (t < t_smoke && steps_left > 0) {
 			--steps_left;
-			float3 p = (ro + t * rd) * n + (frac(offset_start + (float)steps_left * 0.6180339887) - 0.5) * offset_width;
+			float3 p = (ro + t * rd) * n;
 			float dens;
 			float temperature = 0.0;
 			[branch] if (finest) {
