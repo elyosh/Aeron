@@ -38,6 +38,8 @@
 #include <string.h>
 
 #define MAX_ENTRIES 512
+/* the buckets that find looks entries up in by asset, frame and level: a power of 2, twice MAX_ENTRIES */
+#define BUCKETS 1024
 #define MAX_ASSETS 64
 #define MAX_STAGES 24
 /* 256 MB holds the busiest moment of a battle of 30 explosions with every explosion at the level it wants; 160 MB
@@ -75,6 +77,7 @@ typedef struct Entry {
 	uint32_t density_at, flames_at, index_at, flame_index_at, index_rows;
 	uint32_t bytes;   /* what its copies carry */
 	volatile int done; /* set by whoever unpacks it: 1 done, -1 failed */
+	int          next; /* the next entry in its bucket, plus 1 (0: none) */
 } Entry;
 
 typedef struct Stage {
@@ -104,6 +107,7 @@ static struct {
 	const AeronVolumeEffectAsset* region_asset[REGIONS];
 	int                           region_frame[REGIONS], region_levels[REGIONS];
 	Entry   entries[MAX_ENTRIES];
+	int     bucket[BUCKETS]; /* the first entry in each bucket, plus 1 (0: none) */
 	Stage   stages[MAX_STAGES];
 	uint64_t epoch, last_ns;
 	float    display_dt;
@@ -204,10 +208,21 @@ static void run_place(const Run run[2], int row, uint8_t* out_row, uint8_t* out_
 	*out_layer       = (uint8_t)run[second].layer;
 }
 
+/* The bucket of the entries for frame `frame` of asset `a` at level `level`. */
+static int bucket_of(const AeronVolumeEffectAsset* a, int frame, int level) {
+	return (int)(((uint32_t)((uintptr_t)a >> 4) * 31u + (uint32_t)frame * STREAMED_LEVELS + (uint32_t)level) & (BUCKETS - 1));
+}
+
 /* Frees what an entry holds (not while the worker has it). */
 static void entry_release(Entry* e) {
 	if (e->state == E_FREE)
 		return;
+	/* out of its bucket */
+	int* link = &g.bucket[bucket_of(e->asset, e->frame, e->level)];
+	while (*link && *link != (int)(e - g.entries) + 1)
+		link = &g.entries[*link - 1].next;
+	if (*link)
+		*link = e->next;
 	if (e->state >= E_QUEUED) {
 		atlas_free(&g.atlas[e->level], e->run[0]);
 		atlas_free(&g.atlas[FLAME_ATLAS], e->run[1]);
@@ -433,9 +448,9 @@ static int worker_start(void) {
 /* ---- entries ---- */
 
 static Entry* find(const AeronVolumeEffectAsset* a, int frame, int level) {
-	for (int i = 0; i < MAX_ENTRIES; ++i) {
-		Entry* e = &g.entries[i];
-		if (e->state != E_FREE && e->asset == a && e->frame == frame && e->level == level)
+	for (int i = g.bucket[bucket_of(a, frame, level)]; i; i = g.entries[i - 1].next) {
+		Entry* e = &g.entries[i - 1];
+		if (e->asset == a && e->frame == frame && e->level == level)
 			return e;
 	}
 	return NULL;
@@ -576,6 +591,9 @@ int VfxStream_Want(const AeronVolumeEffectAsset* a, int frame, int level, float 
 		e->asset = a, e->frame = frame, e->level = level, e->state = E_WANTED;
 		e->region = e->stage = -1;
 		e->due    = frames_until_due;
+		const int b = bucket_of(a, frame, level);
+		e->next     = g.bucket[b];
+		g.bucket[b] = (int)(e - g.entries) + 1;
 	}
 	e->due  = e->used == g.epoch ? fminf(e->due, frames_until_due) : frames_until_due;
 	e->used = g.epoch;

@@ -1328,13 +1328,14 @@ static int effect_lights(AeronSceneVolumeFx* fx, const AeronSceneVolumeEffectDes
 	if (fx->lighting.point_lights <= 0.0f)
 		return 0;
 	VolumePointLight* out = &fx->lights[fx->light_count];
+	/* the brightest lights' numbers in fx->scene_lights and how much light each gives; only those are packed */
 	float             score[POINT_LIGHTS_PER_EFFECT];
-	int               count = 0;
+	int               pick[POINT_LIGHTS_PER_EFFECT];
+	int               count = 0, weakest = -1;
 	const float       n = (float)a->grid, scale = d->scale;
 	for (int i = 0; i < fx->scene_light_count; ++i) {
 		const AeronScenePointLightGPU* l     = &fx->scene_lights[i].l;
-		const uint32_t                 kind  = fx->scene_lights[i].kind;
-		const float                    range = fx->scene_lights[i].range, peak = fx->scene_lights[i].peak, weak = fx->scene_lights[i].weak;
+		const float                    range = fx->scene_lights[i].range, weak = fx->scene_lights[i].weak;
 		const float to[3] = { l->position_range[0] - centre[0], l->position_range[1] - centre[1],
 							  l->position_range[2] - centre[2] };
 		/* beyond its reach: what it lights, up to its range or where it falls under the weak share */
@@ -1349,20 +1350,39 @@ static int effect_lights(AeronSceneVolumeFx* fx, const AeronSceneVolumeEffectDes
 			continue;
 		/* how much light it gives at the centre, to keep the brightest */
 		const float near = fmaxf(dist - l->half_axis[3], 0.5f * radius);
-		const float e    = peak / (near * near);
+		const float e    = fx->scene_lights[i].peak / (near * near);
 		int         slot = count;
 		if (count == POINT_LIGHTS_PER_EFFECT) {
-			slot = 0;
-			for (int k = 1; k < count; ++k)
-				if (score[k] < score[slot])
-					slot = k;
-			if (score[slot] >= e)
+			/* the weakest kept light, found again only after one was replaced */
+			if (weakest < 0) {
+				weakest = 0;
+				for (int k = 1; k < count; ++k)
+					if (score[k] < score[weakest])
+						weakest = k;
+			}
+			if (score[weakest] >= e)
 				continue;
+			slot    = weakest;
+			weakest = -1;
 		} else {
 			++count;
 		}
-		score[slot]        = e;
-		VolumePointLight* g = &out[slot];
+		score[slot] = e;
+		pick[slot]  = i;
+	}
+	/* the brightest first (insertion sort: at most POINT_LIGHTS_PER_EFFECT) */
+	for (int i = 1; i < count; ++i)
+		for (int k = i; k > 0 && score[k] > score[k - 1]; --k) {
+			const float sk = score[k];
+			const int   pk = pick[k];
+			score[k] = score[k - 1], pick[k] = pick[k - 1];
+			score[k - 1] = sk, pick[k - 1] = pk;
+		}
+	for (int k = 0; k < count; ++k) {
+		const AeronScenePointLightGPU* l    = &fx->scene_lights[pick[k]].l;
+		const uint32_t                 kind = fx->scene_lights[pick[k]].kind;
+		const float                    weak = fx->scene_lights[pick[k]].weak;
+		VolumePointLight*              g    = &out[k];
 		memset(g, 0, sizeof *g);
 		/* the position: scene -> volume metres -> texture coordinates (texture axis t is volume axis 2 - t) */
 		const float rel[3] = { (l->position_range[0] - d->position[0]) / scale, (l->position_range[1] - d->position[1]) / scale,
@@ -1391,14 +1411,6 @@ static int effect_lights(AeronSceneVolumeFx* fx, const AeronSceneVolumeEffectDes
 			g->direction[3] = 1.0f;
 		}
 	}
-	/* the brightest first (insertion sort: at most POINT_LIGHTS_PER_EFFECT) */
-	for (int i = 1; i < count; ++i)
-		for (int k = i; k > 0 && score[k] > score[k - 1]; --k) {
-			const float            sk = score[k];
-			const VolumePointLight lk = out[k];
-			score[k] = score[k - 1], out[k] = out[k - 1];
-			score[k - 1] = sk, out[k - 1] = lk;
-		}
 	return count;
 }
 
@@ -2037,7 +2049,9 @@ int AeronSceneVolumeFx_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	for (int g = 0; g < groups; ++g) {
 		dense_first[g] = dense_count;
 		for (int k = group_first[g]; k < group_first[g + 1]; ++k) {
-			int done = 0;
+			/* the jobs usually come in last frame's order, so the job in the same place is checked first */
+			int done = kept_valid && k < fx->density_done_count && fx->density_done_asset[k] == group[g] &&
+					   fx->density_done_streamed[k] == group_streamed[g] && density_key_equal(&fx->density_done[k], &jobs[k]);
 			for (int m = 0; kept_valid && m < fx->density_done_count && !done; ++m)
 				done = fx->density_done_asset[m] == group[g] && fx->density_done_streamed[m] == group_streamed[g] &&
 					   density_key_equal(&fx->density_done[m], &jobs[k]);
