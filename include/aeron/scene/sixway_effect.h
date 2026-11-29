@@ -75,7 +75,8 @@ float AeronSixwayEffect_BoxSize(const AeronSixwayEffectAsset* asset);
  * curve. */
 int AeronSixwayEffect_Light(const AeronSixwayEffectAsset* asset, float time, float rgb[3], float* radius);
 
-/* The most six-way sprites a scene draws per frame. */
+/* The most six-way sprites a view draws per frame. A scene's list holds this
+ * many for each of its views (AERON_MAX_VIEWS). */
 #define AERON_SCENE_MAX_SIXWAY_EFFECTS 128
 
 typedef struct AeronSceneSixwayEffectDesc {
@@ -97,11 +98,15 @@ typedef struct AeronSceneSixwayEffectDesc {
 	/* The views that draw the sprite, one bit for each view of
 	 * AeronScene_SetViews; 0 for every view. */
 	uint32_t view_mask;
+	/* The sprites of one effect share a light list, chosen for all of their
+	 * smoke: give them the same nonzero group. 0: the sprite has its own. */
+	uint32_t group;
 } AeronSceneSixwayEffectDesc;
 
 /* Adds a sprite to the frame being built (after AeronScene_Begin), drawn
- * in the order added, so add them from the farthest to the nearest. Returns
- * 0 when the list is full (AERON_SCENE_MAX_SIXWAY_EFFECTS) or the
+ * in the order added, so add them from the farthest to the nearest. Each
+ * view draws at most AERON_SCENE_MAX_SIXWAY_EFFECTS of them: past that, the
+ * smallest on screen are dropped. Returns 0 when the list is full or the
  * description is invalid. */
 int AeronScene_AddSixwayEffect(struct AeronScene3D* scene, const AeronSceneSixwayEffectDesc* desc);
 
