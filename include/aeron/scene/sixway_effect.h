@@ -27,6 +27,8 @@
  *     are taken at the middle of the smoke along each pixel's ray;
  *   - plus the fire, then the asset's colour treatment, as for the volume
  *     effects, faded by the fog in front of the smoke;
+ *   - changed by the sprite's look, if it has one: tints, fire brightness,
+ *     fire colour ramp, opacity and mirroring;
  *   - faded where the scene's depth is inside the smoke, which is taken as
  *     even between its start and its end;
  *   - writing the explosion layer, which what is drawn after them reads.
@@ -37,8 +39,13 @@
  * AeronScene_SetVolumeEffectLighting (its fitted illuminance, and the
  * strengths of the point lights and the ambient light; not its shadow
  * settings, as the responses are always shadowed) and
- * AeronScene_SetVolumeEffectBrightness. While a view draws volume effects,
- * the explosion layer is theirs: six-way sprites don't add to it.
+ * AeronScene_SetVolumeEffectBrightness. When a view also draws volume
+ * effects, the volumes' smoke in front of a sprite hides it, and the
+ * sprites' explosion layer is merged with the volumes' layer. A sprite in
+ * front of a volume doesn't hide it, but is drawn over it.
+ *
+ * Each view builds a light grid for each sprite that a point light reaches.
+ * Sprites that are larger on screen get a finer grid.
  */
 
 #include <stdint.h>
@@ -74,10 +81,43 @@ float AeronSixwayEffect_BoxSize(const AeronSixwayEffectAsset* asset);
  * simulation: the light's size. Returns 0 when the asset has no light
  * curve. */
 int AeronSixwayEffect_Light(const AeronSixwayEffectAsset* asset, float time, float rgb[3], float* radius);
+/* The luminance of the brightest fire over all frames, in the units the
+ * fire is stored in. Fire ramps are relative to it. Returns 0 when the file
+ * has no `fire_peak`, as with older bakes. */
+float AeronSixwayEffect_FirePeak(const AeronSixwayEffectAsset* asset);
 
 /* The most six-way sprites a view draws per frame. A scene's list holds this
  * many for each of its views (AERON_MAX_VIEWS). */
-#define AERON_SCENE_MAX_SIXWAY_EFFECTS 128
+#define AERON_SCENE_MAX_SIXWAY_EFFECTS 1024
+
+/* The most stops of a fire ramp. */
+#define AERON_SIXWAY_FIRE_RAMP_MAX 8
+
+/* Changes that a sprite makes to its flipbook's look. */
+typedef struct AeronSceneSixwayEffectLook {
+	/* Multiply the colour of the smoke and of the fire (linear RGB). */
+	float smoke_tint[3];
+	float fire_tint[3];
+	/* Multiplies the fire. */
+	float fire_brightness;
+	/* Multiplies the opacity of the smoke and of the fire. */
+	float opacity;
+	/* Flips the picture left to right. The lighting is flipped too: a light
+	 * on the right lights the side that was baked as the left side. */
+	int mirror;
+	/* Recolours the fire. The fire's brightness divided by the flipbook's
+	 * brightest fire (AeronSixwayEffect_FirePeak) gives a place from 0 to 1,
+	 * and the colour is interpolated between the stops around it. The fire
+	 * keeps its brightness. The stops' places go up from 0 to 1. The ramp
+	 * isn't used when it has 0 stops, or when the flipbook has no fire_peak. */
+	int   fire_ramp_count;
+	float fire_ramp_at[AERON_SIXWAY_FIRE_RAMP_MAX];
+	float fire_ramp_color[AERON_SIXWAY_FIRE_RAMP_MAX][3];
+} AeronSceneSixwayEffectLook;
+
+/* Sets the look that draws the flipbook as baked: tints, brightness and
+ * opacity of 1, no mirroring and no ramp. */
+void AeronSceneSixwayEffectLook_Default(AeronSceneSixwayEffectLook* look);
 
 typedef struct AeronSceneSixwayEffectDesc {
 	const AeronSixwayEffectAsset* asset;
@@ -101,6 +141,13 @@ typedef struct AeronSceneSixwayEffectDesc {
 	/* The sprites of one effect share a light list, chosen for all of their
 	 * smoke: give them the same nonzero group. 0: the sprite has its own. */
 	uint32_t group;
+	/* The id of the sprite's own effect (AeronSceneLight.effect). That
+	 * effect's lights don't light the sprite's smoke, because the fire's
+	 * glow already does. The sprites of a group use their first sprite's
+	 * value. With 0, a light at the sprite's centre counts as its own. */
+	uint32_t own_light;
+	/* The sprite's look, or NULL to draw the flipbook as baked. */
+	const AeronSceneSixwayEffectLook* look;
 } AeronSceneSixwayEffectDesc;
 
 /* Adds a sprite to the frame being built (after AeronScene_Begin), drawn

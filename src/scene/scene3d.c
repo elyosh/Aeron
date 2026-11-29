@@ -3144,6 +3144,12 @@ int AeronSceneStorage_PrepareView(AeronScene3D* s, AeronCommandBuffer* cmd) {
 									 point_count * (uint32_t)sizeof(AeronSceneClusterLightGPU));
 		return 0;
 	}
+	if (point_count > 0 && !scene_storage_reserve((void**)&s->point_light_effect, &s->point_light_effect_cap,
+												  point_count, sizeof *s->point_light_effect)) {
+		scene_storage_report_failure(s, "scene.point_light_effects.cpu",
+									 point_count * (uint32_t)sizeof(uint32_t));
+		return 0;
+	}
 	float view_rotation[9];
 	AeronSceneInternal_QuatToMat3(s->camera.ori, view_rotation);
 	/* Spheres, then spot lights, then tubes, so the shader takes each in its
@@ -3187,6 +3193,7 @@ int AeronSceneStorage_PrepareView(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		AeronScenePointLightGPU*   destination = &s->point_light_staging[i];
 		AeronSceneClusterLightGPU* cluster     = &s->cluster_light_staging[i];
 		scene_pack_point_light(source, order[i].kind, destination);
+		s->point_light_effect[i] = index < light_count ? source->effect : 0u;
 		float cos_inner, cos_outer;
 		memset(cluster, 0, sizeof *cluster);
 		cluster->view_spot_direction_cos[3] = -1.0f;
@@ -3320,6 +3327,9 @@ void AeronSceneStorage_Release(AeronScene3D* s) {
 	free(s->mesh_table_staging);
 	free(s->point_light_staging);
 	free(s->cluster_light_staging);
+	free(s->point_light_effect);
+	s->point_light_effect     = NULL;
+	s->point_light_effect_cap = 0;
 	s->mesh_table_buffer     = NULL;
 	s->point_light_buffer    = NULL;
 	s->cluster_light_buffer  = NULL;

@@ -101,7 +101,7 @@ typedef struct CaptureSun {
  * look was fitted under. `resolution` is the march's fraction of the render
  * size. `alone` draws the explosions over black, without the fixture's
  * shapes. */
-#define CAPTURE_MAX_EXPLOSIONS 128
+#define CAPTURE_MAX_EXPLOSIONS 1024
 
 typedef struct CaptureExplosion {
 	char  dir[1024], name[256];
@@ -114,6 +114,9 @@ typedef struct CaptureExplosion {
 	 * turned by `roll` degrees; `rotation` doesn't apply */
 	int   sixway;
 	float roll;
+	/* six-way only: the sprite's look, read from smoke_tint, fire_tint, fire_brightness, opacity, mirror and
+	 * fire_ramp */
+	AeronSceneSixwayEffectLook look;
 } CaptureExplosion;
 
 /* volume_effects.lights: point lights for the explosions' tests, in scene

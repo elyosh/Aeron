@@ -23,7 +23,7 @@ struct SixwayLightJob
 	uint4 indices[2];
 	/* per combined light: xyz toward it; rgb its illuminance on a surface facing it; unused */
 	float4 far_lights[6];
-	/* x the grid's first texel along z */
+	/* xyz: the grid's first texel; w: its cells along each axis */
 	float4 slot;
 };
 
@@ -33,22 +33,23 @@ RWTexture3D<float4> g_grid : register(u0, space1);
 
 cbuffer Jobs : register(b0, space2)
 {
-	/* x the jobs */
+	/* x: the first job of this dispatch; y: the number of jobs; z: the cells along each axis of their grids */
 	float4 jobs;
 };
 
 [numthreads(4, 4, 4)] void main(uint3 id : SV_DispatchThreadID)
 {
-	uint j = id.z / SIXWAY_GRID, z = id.z % SIXWAY_GRID;
-	if (j >= (uint)jobs.x || id.x >= SIXWAY_GRID || id.y >= SIXWAY_GRID)
+	uint cells = (uint)jobs.z;
+	uint j = id.z / cells, z = id.z % cells;
+	if (j >= (uint)jobs.y || id.x >= cells || id.y >= cells)
 		return;
-	SixwayLightJob job = g_jobs[j];
-	float3 local = (float3(id.xy, z) + 0.5) / SIXWAY_GRID * 2.0 - 1.0;
+	SixwayLightJob job = g_jobs[(uint)jobs.x + j];
+	float3 local = (float3(id.xy, z) + 0.5) / (float)cells * 2.0 - 1.0;
 	float3 p = job.centre.xyz + job.centre.w * (local.x * job.right.xyz + local.y * job.up.xyz + local.z * job.toward.xyz);
 	float3 lp[3] = { 0.0.xxx, 0.0.xxx, 0.0.xxx }, lm[3] = { 0.0.xxx, 0.0.xxx, 0.0.xxx };
-	uint n = min((uint)job.counts.x, 8u);
+	uint near_count = min((uint)job.counts.x, 8u);
 	uint spot_start = (uint)job.counts.z, tube_start = (uint)job.counts.w;
-	for (uint k = 0; k < n; ++k) {
+	for (uint k = 0; k < near_count; ++k) {
 		uint index = job.indices[k >> 2][k & 3];
 		uint kind = index >= tube_start ? AERON_LIGHT_KIND_TUBE : index >= spot_start ? AERON_LIGHT_KIND_SPOT : AERON_LIGHT_KIND_SPHERE;
 		float3 L;
@@ -71,10 +72,10 @@ cbuffer Jobs : register(b0, space2)
 		}
 	}
 	/* +X, -X, +Y, -Y, +Z, -Z, three values each, in five texels */
-	uint3 t = uint3(id.x, id.y, (uint)job.slot.x + z);
+	uint3 t = (uint3)job.slot.xyz + uint3(id.x, id.y, z);
 	g_grid[t] = float4(lp[0], lm[0].r);
-	g_grid[t + uint3(SIXWAY_GRID, 0, 0)] = float4(lm[0].gb, lp[1].rg);
-	g_grid[t + uint3(2 * SIXWAY_GRID, 0, 0)] = float4(lp[1].b, lm[1]);
-	g_grid[t + uint3(3 * SIXWAY_GRID, 0, 0)] = float4(lp[2], lm[2].r);
-	g_grid[t + uint3(4 * SIXWAY_GRID, 0, 0)] = float4(lm[2].gb, 0.0, 0.0);
+	g_grid[t + uint3(cells, 0, 0)] = float4(lm[0].gb, lp[1].rg);
+	g_grid[t + uint3(2 * cells, 0, 0)] = float4(lp[1].b, lm[1]);
+	g_grid[t + uint3(3 * cells, 0, 0)] = float4(lp[2], lm[2].r);
+	g_grid[t + uint3(4 * cells, 0, 0)] = float4(lm[2].gb, 0.0, 0.0);
 }

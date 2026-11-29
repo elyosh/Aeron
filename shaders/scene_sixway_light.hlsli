@@ -3,12 +3,14 @@
  * grid pass (scene_sixway_light.comp) and the sprites (scene_sixway.frag)
  * share.
  *
- * A sprite's grid is SIXWAY_GRID cells along each of its axes (right, up,
- * toward the camera), over its smoke: half the picture's width each way
- * from its centre. Each cell holds the light of the sprite's point lights
- * on each of its six responses, RGB: 18 values in SIXWAY_GRID_TEXELS
- * texels, side by side along x in slots of SIXWAY_GRID texels. The grids of
- * the frame's sprites follow each other along z.
+ * A sprite's grid has n cells along each of the sprite's axes (right, up,
+ * toward the camera). It covers the smoke: half the picture's width each
+ * way from the sprite's centre. n is SIXWAY_GRID for a sprite that is large
+ * on screen, and smaller for smaller sprites, down to 1 cell at the centre.
+ * Each cell holds the light that the sprite's point lights give each of its
+ * six responses, in RGB: 18 values in SIXWAY_GRID_TEXELS texels, which are
+ * side by side along x, n texels apart. All the grids of the frame are
+ * packed into one texture, and each starts at its own first texel.
  */
 #ifndef SCENE_SIXWAY_LIGHT_HLSLI
 #define SCENE_SIXWAY_LIGHT_HLSLI

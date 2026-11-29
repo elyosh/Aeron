@@ -232,7 +232,7 @@ static void capped_checks(void) {
 									&far_count) == -1,
 		  "ten near lights use the clusters without a cap");
 	int listed = AeronSceneLightList_BuildCapped(g_cluster, g_shaded, 10, 10, 10, origin, origin, 10.0f, 0.0f,
-												 g_scratch, indices, far, &far_count);
+												 NULL, 0u, g_scratch, indices, far, &far_count);
 	int ok = listed == AERON_SCENE_LIGHT_LIST_MAX;
 	for (int k = 0; ok && k < listed; ++k) {
 		ok = indices[k] != 2 && indices[k] != 5 && (k == 0 || indices[k] > indices[k - 1]);
@@ -241,9 +241,14 @@ static void capped_checks(void) {
 	/* a light at the centre, and one beside it */
 	shaded_sphere(0, 0.0f, 0.0f, 0.0f, 100.0f, 1.0f, 1.0f, 1.0f);
 	shaded_sphere(1, 3.0f, 0.0f, 0.0f, 100.0f, 1.0f, 1.0f, 1.0f);
-	listed = AeronSceneLightList_BuildCapped(g_cluster, g_shaded, 2, 2, 2, origin, origin, 10.0f, 0.01f, g_scratch,
-											 indices, far, &far_count);
+	listed = AeronSceneLightList_BuildCapped(g_cluster, g_shaded, 2, 2, 2, origin, origin, 10.0f, 0.01f, NULL,
+											 0u, g_scratch, indices, far, &far_count);
 	check(listed == 1 && indices[0] == 1, "a capped list skips the lights at its skip distance from the centre");
+	/* the same two lights, but the second belongs to effect 7: it's skipped wherever it is */
+	const uint32_t effects[2] = { 0u, 7u };
+	listed = AeronSceneLightList_BuildCapped(g_cluster, g_shaded, 2, 2, 2, origin, origin, 10.0f, 0.0f,
+											 effects, 7u, g_scratch, indices, far, &far_count);
+	check(listed == 1 && indices[0] == 0, "a capped list skips the lights of its own effect");
 }
 
 int main(void) {

@@ -723,6 +723,10 @@ struct AeronScene3D {
 	uint32_t                 mesh_table_vec4_count;
 	uint32_t                 mesh_table_staging_cap;
 	AeronScenePointLightGPU* point_light_staging;
+	/* the AeronSceneLight.effect of each staged point light; 0 for a light merged from a group of spot lights
+	 */
+	uint32_t*                point_light_effect;
+	uint32_t                 point_light_effect_cap;
 	uint32_t                 point_light_count;
 	/* Directional shadows ran without a normal render target (logged once). */
 	int screen_shadow_warned;
@@ -1508,6 +1512,8 @@ void AeronSceneVolumeFx_Begin(struct AeronScene3D* s);
  * effects read as a storage texture: a placeholder when the view has no
  * explosions, which they don't read then. */
 AeronTexture* AeronSceneVolumeFx_Layer(const struct AeronScene3D* s);
+/* The layer that the volume effects were marched into on this view, or NULL when they weren't marched. */
+AeronTexture* AeronSceneVolumeFx_MarchedLayer(const struct AeronScene3D* s);
 /* The layer's values in the fog's block (AeronSceneFogGPU.volume_layer and
  * volume_layer_camera; AeronSceneInternal_FogGPU sets them). */
 void AeronSceneVolumeFx_LayerGPU(const struct AeronScene3D* s, float layer[4], float camera[4]);
@@ -1541,6 +1547,9 @@ void          AeronSceneSixwayFx_DrawVelocity(struct AeronScene3D* s, AeronRende
 int           AeronSceneSixwayFx_Draw(struct AeronScene3D* s, AeronCommandBuffer* cmd);
 void          AeronSceneSixwayFx_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
 AeronTexture* AeronSceneSixwayFx_Layer(const struct AeronScene3D* s);
+/* Whether this view merged the volume effects' layer into the six-way sprites' layer.
+ * AeronSceneSixwayFx_Layer then holds both, at the render's resolution. */
+int           AeronSceneSixwayFx_MergedLayer(const struct AeronScene3D* s);
 void          AeronSceneSixwayFx_Release(struct AeronScene3D* s);
 
 #endif /* AERON_SCENE_INTERNAL_H */

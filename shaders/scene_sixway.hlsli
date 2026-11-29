@@ -74,10 +74,22 @@ cbuffer Sprite : register(b0, space3)
 	float4 fire_a_box;
 	float4 fire_b;
 	float4 fire_b_box;
-	/* the sprite's light grid (scene_sixway_light.hlsli): xyz its centre, w 1 / its half size; x 1 when it has one,
-	 * y its first texel along z, z the grids' texture's depth */
+	/* the sprite's light grid (scene_sixway_light.hlsli):
+	 *   grid_centre: xyz its centre, w 1 / its half size;
+	 *   light_grid: x its cells along each axis (0 when it has no grid), yzw its first texel;
+	 *   grid_scale: xyz 1 / the size of the grids' texture */
 	float4 grid_centre;
 	float4 light_grid;
+	float4 grid_scale;
+	/* the sprite's look:
+	 *   smoke_tint: rgb the smoke's tint, a the opacity;
+	 *   fire_tint: rgb the fire's tint times its brightness;
+	 *   fire_ramp: x the number of stops (0 for no ramp), y 1 / the flipbook's brightest fire;
+	 *   fire_ramp_stops: rgb each stop's colour, a its place from 0 to 1 */
+	float4 smoke_tint;
+	float4 fire_tint;
+	float4 fire_ramp;
+	float4 fire_ramp_stops[8];
 	/* zero without fog */
 	SceneFog fog;
 };

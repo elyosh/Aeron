@@ -600,7 +600,11 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 		fprintf(stderr, "volume_effects.explosions must list at most %d explosions\n", CAPTURE_MAX_EXPLOSIONS);
 		return 0;
 	}
-	static const char* const item_keys[] = { "dir", "name", "time", "position", "rotation", "scale", "smoke_lighting", "play", "sixway", "roll" };
+	static const char* const item_keys[] = {
+		"dir",    "name",     "time", "position",   "rotation",  "scale",           "smoke_lighting",
+		"play",   "sixway",   "roll", "smoke_tint", "fire_tint", "fire_brightness", "opacity",
+		"mirror", "fire_ramp"
+	};
 	for (size_t i = 0; i < count; ++i) {
 		const AeronConfigNode* item = AeronConfigNode_SequenceGet(list, i);
 		CaptureExplosion*      e    = &v->explosions[i];
@@ -629,6 +633,37 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 		strcpy(e->name, name);
 		e->play   = play && AeronConfigNode_Bool(play, 0);
 		e->sixway = six && AeronConfigNode_Bool(six, 0);
+		AeronSceneSixwayEffectLook_Default(&e->look);
+		const AeronConfigNode* smoke_tint = AeronConfigNode_MapGet(item, "smoke_tint");
+		const AeronConfigNode* fire_tint  = AeronConfigNode_MapGet(item, "fire_tint");
+		const AeronConfigNode* brightness = AeronConfigNode_MapGet(item, "fire_brightness");
+		const AeronConfigNode* opacity    = AeronConfigNode_MapGet(item, "opacity");
+		const AeronConfigNode* mirror     = AeronConfigNode_MapGet(item, "mirror");
+		const AeronConfigNode* ramp       = AeronConfigNode_MapGet(item, "fire_ramp");
+		int                    look_ok    = (!smoke_tint || vec3(smoke_tint, e->look.smoke_tint)) &&
+											(!fire_tint || vec3(fire_tint, e->look.fire_tint)) &&
+											(!brightness || scalar(brightness, &e->look.fire_brightness)) &&
+											(!opacity || scalar(opacity, &e->look.opacity)) &&
+											(!mirror || AeronConfigNode_Type(mirror) == AERON_CONFIG_BOOL);
+		e->look.mirror                    = mirror && AeronConfigNode_Bool(mirror, 0);
+		const size_t stops                = ramp ? AeronConfigNode_SequenceCount(ramp) : 0;
+		look_ok = look_ok && (!ramp || (AeronConfigNode_Type(ramp) == AERON_CONFIG_SEQUENCE && stops >= 1 &&
+										stops <= AERON_SIXWAY_FIRE_RAMP_MAX));
+		for (size_t k = 0; look_ok && k < stops; ++k) {
+			const AeronConfigNode* stop = AeronConfigNode_SequenceGet(ramp, k);
+			look_ok = AeronConfigNode_SequenceCount(stop) == 2 &&
+					  scalar(AeronConfigNode_SequenceGet(stop, 0), &e->look.fire_ramp_at[k]) &&
+					  vec3(AeronConfigNode_SequenceGet(stop, 1), e->look.fire_ramp_color[k]);
+		}
+		e->look.fire_ramp_count = (int)stops;
+		if (!look_ok) {
+			fprintf(stderr,
+					"volume_effects.explosions[%zu]: smoke_tint and fire_tint must be three numbers, "
+					"fire_brightness and opacity numbers, mirror true or false, and fire_ramp a list of "
+					"1 to %d stops [place, [r, g, b]]\n",
+					i, AERON_SIXWAY_FIRE_RAMP_MAX);
+			return 0;
+		}
 	}
 	v->count = (int)count;
 	return 1;

@@ -174,12 +174,15 @@ int AeronSceneLightList_Build(const AeronSceneClusterLightGPU* lights, const Aer
  * luminance over their squared distance) and leaves the others out. An
  * instance partly near a merged group takes the group's merged light. It
  * also skips the lights within `skip_distance` of `world_center` (0: none),
- * such as an explosion's own light. `shaded` can't be NULL. */
-int AeronSceneLightList_BuildCapped(const AeronSceneClusterLightGPU* lights, const AeronScenePointLightGPU* shaded,
-									uint32_t count, uint32_t spot_start, uint32_t tube_start,
-									const float view_center[3], const float world_center[3], float radius,
-									float skip_distance, uint32_t* far_scratch,
-									uint32_t indices[AERON_SCENE_LIGHT_LIST_MAX],
+ * such as an explosion's own light. When `effects` (each light's
+ * AeronSceneLight.effect) is given and `skip_effect` isn't 0, it also skips
+ * the lights of effect `skip_effect`. `shaded` can't be NULL. */
+int AeronSceneLightList_BuildCapped(const AeronSceneClusterLightGPU* lights,
+									const AeronScenePointLightGPU* shaded, uint32_t count,
+									uint32_t spot_start, uint32_t tube_start, const float view_center[3],
+									const float world_center[3], float radius, float skip_distance,
+									const uint32_t* effects, uint32_t skip_effect, uint32_t* far_scratch,
+									uint32_t              indices[AERON_SCENE_LIGHT_LIST_MAX],
 									AeronSceneFarLightGPU far[AERON_SCENE_LIGHT_LIST_FAR_MAX],
 									uint32_t*             far_count);
 

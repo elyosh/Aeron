@@ -81,6 +81,10 @@ typedef struct AeronSceneLight {
 	float direction[3];
 	float spot_inner_angle;
 	float spot_outer_angle;
+	/* The id of the effect that this light belongs to, or 0. A six-way
+	 * sprite isn't lit by its own effect's light
+	 * (AeronSceneSixwayEffectDesc.own_light). */
+	uint32_t effect;
 } AeronSceneLight;
 
 typedef struct AeronSceneClusteredLightDesc {

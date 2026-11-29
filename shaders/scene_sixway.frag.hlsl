@@ -18,14 +18,18 @@
  *   - only the share of the smoke between the near plane and the scene's
  *     depth counts, the smoke being taken as even between its start and its
  *     end: a hull inside the smoke, or the camera, cuts it;
+ *   - the sprite's look changes the result: smoke tint, fire colour ramp,
+ *     fire tint and brightness, and opacity;
  *   - the fog in front of the smoke fades the result, light and opacity, as
- *     for the volume effects.
+ *     for the volume effects. When the view also draws volume effects, the
+ *     volumes' smoke in front of the sprite fades it too.
  * The layer keeps 1 / the nearest start (red, MAX), the farthest end in 256
  * scene units (green, MAX), and the opacity (alpha, "under").
  */
 #include "scene_sixway_light.hlsli"
 #include "scene_treatment_tables.hlsli"
 #include "scene_sixway.hlsli"
+#include "scene_volume_layer.hlsli"
 
 Texture2DArray<float4> g_responses_a : register(t0, space2);
 Texture2DArray<float4> g_responses_b : register(t1, space2);
@@ -51,8 +55,29 @@ SamplerState s_saturation : register(s8, space2);
 /* the frame's light grids (scene_sixway_light.hlsli) */
 Texture3D<float4> g_light_grid : register(t9, space2);
 SamplerState s_light_grid : register(s9, space2);
-/* the fog volume, storage texture 0 (AeronSceneFogVolume_Bind) */
+/* the fog volume, storage texture 0 (AeronSceneFogVolume_Bind), and the volume effects' explosion layer, storage
+ * texture 1 (AeronSceneVolumeFx_BindLayer) */
 Texture3D<float4> g_fog_volume : register(t10, space2);
+Texture2D<float4> g_volume_layer : register(t11, space2);
+
+/* Recolours the fire with the ramp. The fire's brightness divided by the brightest fire gives a place from 0 to 1,
+ * which picks a colour between the stops. The fire keeps its brightness. */
+float3 sixway_fire_ramp(float3 fire)
+{
+	static const float3 lum = float3(0.2126, 0.7152, 0.0722);
+	float l = dot(fire, lum);
+	if (l <= 0.0)
+		return fire;
+	float x = saturate(l * fire_ramp.y);
+	int stops = (int)fire_ramp.x;
+	float3 c = fire_ramp_stops[0].rgb;
+	[loop] for (int k = 1; k < stops; ++k) {
+		float4 a = fire_ramp_stops[k - 1], b = fire_ramp_stops[k];
+		if (x >= a.a)
+			c = lerp(a.rgb, b.rgb, saturate((x - a.a) / max(b.a - a.a, 1e-6)));
+	}
+	return c * (l / max(dot(c, lum), 1e-6));
+}
 
 struct PSIn
 {
@@ -146,20 +171,24 @@ PSOut main(PSIn i)
 	       sun[4].rgb * m.plus.z + sun[5].rgb * m.minus.z;
 	/* the point lights, from the sprite's light grid at the smoke's middle */
 	[branch] if (light_grid.x > 0.5) {
+		float cells = light_grid.x;
 		float3 local = float3(dot(middle - grid_centre.xyz, axis_right.xyz), dot(middle - grid_centre.xyz, axis_up.xyz),
 		                      dot(middle - grid_centre.xyz, axis_toward.xyz)) * grid_centre.w;
-		float3 c = clamp((local * 0.5 + 0.5) * SIXWAY_GRID, 0.5, SIXWAY_GRID - 0.5);
-		float3 scale = 1.0 / float3(SIXWAY_GRID * SIXWAY_GRID_TEXELS, SIXWAY_GRID, light_grid.z);
+		float3 c = clamp((local * 0.5 + 0.5) * cells, 0.5, cells - 0.5) + light_grid.yzw;
 		float4 v[SIXWAY_GRID_TEXELS];
 		[unroll] for (int k = 0; k < SIXWAY_GRID_TEXELS; ++k)
-			v[k] = g_light_grid.SampleLevel(s_light_grid, (c + float3(k * SIXWAY_GRID, 0.0, light_grid.y)) * scale, 0.0);
+			v[k] = g_light_grid.SampleLevel(s_light_grid, (c + float3(k * cells, 0.0, 0.0)) * grid_scale.xyz, 0.0);
 		/* +X, -X, +Y, -Y, +Z, -Z, three values each */
 		lit += (v[0].rgb * m.plus.x + float3(v[0].a, v[1].rg) * m.minus.x + float3(v[1].ba, v[2].r) * m.plus.y +
 		        v[2].gba * m.minus.y + v[3].rgb * m.plus.z + float3(v[3].a, v[4].rg) * m.minus.z) * lights.x;
 	}
-	float3 color = (m.fire + sixway_colour(m.colour) * lit) * keep;
+	float3 flame = m.fire;
+	[branch] if (fire_ramp.x > 0.5)
+		flame = sixway_fire_ramp(flame);
+	float3 color = (flame * fire_tint.rgb + sixway_colour(m.colour) * smoke_tint.rgb * lit) * keep;
 
-	float fade = scene_fog_effect_transmittance(g_fog_volume, fog, middle);
+	float fade = scene_fog_effect_transmittance(g_fog_volume, fog, middle) * smoke_tint.a;
+	fade *= scene_volume_layer_fade(g_volume_layer, fog, i.position.xy + viewport.xy, middle);
 	PSOut o;
 	o.color = float4(treatment_from_tables(color, g_grade, s_grade, g_saturation, s_saturation, treatment_weights, treatment_range,
 	                                       treatment_on.x),

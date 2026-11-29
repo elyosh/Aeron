@@ -1096,7 +1096,9 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
 		const float half = 0.5f * AeronSixwayEffect_PictureSize(a) * e->scale;
 		const float r = e->roll * 3.14159265f / 180.0f, cr = cosf(r), sr = sinf(r);
 		const float right[3] = { cr * half, sr * half, 0.0f }, up[3] = { sr * half, -cr * half, 0.0f };
-		AeronSceneSixwayEffectDesc d = { .asset = a, .time = t, .smoke_lighting = e->smoke_lighting };
+		AeronSceneSixwayEffectDesc d = {
+			.asset = a, .time = t, .smoke_lighting = e->smoke_lighting, .look = &e->look
+		};
 		for (int k = 0; k < 3; ++k) {
 			d.corners[0][k] = e->position[k] - right[k] + up[k];
 			d.corners[1][k] = e->position[k] + right[k] + up[k];

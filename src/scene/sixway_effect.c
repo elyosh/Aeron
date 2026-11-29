@@ -8,18 +8,27 @@
  * the light the explosion casts and the colour treatment. The six texture
  * arrays and the cells are uploaded whole.
  *
- * Each view: Prepare picks the view's sprites, at most MAX_SPRITES, the
- * largest on screen, and each one's two frames; AeronSceneSixwayFx_Draw
- * makes one light list for each group of sprites, fills each lit sprite's
- * light grid from its group's list in a compute pass
- * (scene_sixway_light.comp), then
- * draws them after the depth prepass into an image and the explosion layer,
- * each sprite as the cells of frame A's step (NAME_cells.bin) where either
- * frame has something,
- * both of the viewport's size (scene_sixway.vert/.frag), and Composite
- * blends the image over the scene (scene_volume_composite.frag). The sprites
- * with corners on the previous frame stamp their motion in the prepass
- * (scene_sixway_vel.vert/.frag).
+ * For each view:
+ *   - Prepare picks the view's sprites (at most MAX_SPRITES, the largest on
+ *     screen) and the two frames that each one blends.
+ *   - AeronSceneSixwayFx_Draw makes one light list for each group of
+ *     sprites, then fills the light grid of each lit sprite from its group's
+ *     list in a compute pass (scene_sixway_light.comp). A grid has 16 cells
+ *     along each axis for a sprite that is large on screen, 8 for a smaller
+ *     one, and 1 (at its centre) for a sprite a few pixels wide. All grids
+ *     are packed into one texture.
+ *   - It then draws the sprites after the depth prepass into an image and
+ *     the explosion layer, both at the viewport's size
+ *     (scene_sixway.vert/.frag). Each sprite is drawn as the cells of frame
+ *     A's step (NAME_cells.bin) where either frame has something.
+ *   - When the view also draws volume effects, the volumes' smoke in front
+ *     of a sprite hides it, and the sprites' layer is merged with the
+ *     volumes' layer (scene_sixway_layer_merge.frag), so that what is drawn
+ *     later reads both.
+ *   - Composite blends the image over the scene
+ *     (scene_volume_composite.frag).
+ * Sprites that have corners on the previous frame write their motion in the
+ * prepass (scene_sixway_vel.vert/.frag).
  */
 
 #include "internal.h"
@@ -41,8 +50,9 @@
 /* the sprites a view draws, and the frame's list of sprites for every view */
 #define MAX_SPRITES AERON_SCENE_MAX_SIXWAY_EFFECTS
 #define MAX_LISTED (AERON_SCENE_MAX_SIXWAY_EFFECTS * AERON_MAX_VIEWS)
-/* A light this close to the sprite's centre, as a share of its half width, is its own explosion's: the fire's
- * glow already lights the smoke, as for the volume effects. */
+/* A sprite's own explosion doesn't light its smoke, because the fire's glow already does, as for the volume
+ * effects. Without AeronSceneSixwayEffectDesc.own_light, a light closer to the sprite's centre than this
+ * fraction of its half width counts as the explosion's own. */
 #define OWN_LIGHT_FRACTION 1e-3f
 /* a texture array's file, at most */
 #define MAX_MAP_BYTES ((size_t)512 << 20)
@@ -73,7 +83,7 @@ struct AeronSixwayEffectAsset {
 	SixFrame*            frame;
 	AeronTexture*        maps[MAP_COUNT];
 	int                  has_light;
-	float                light_peak;
+	float                      light_peak, fire_peak;
 	AeronColourTreatment       treatment;
 	AeronColourTreatmentTables treatment_tables;
 };
@@ -97,7 +107,13 @@ typedef struct SixwaySpriteFS {
 	float            lights[4], camera[4], forward[4], viewport[4];
 	float            treatment_weights[4], treatment_range[4], treatment_on[4];
 	float            fire_a[4], fire_a_box[4], fire_b[4], fire_b_box[4];
-	float            grid_centre[4], light_grid[4];
+	float            grid_centre[4], light_grid[4], grid_scale[4];
+	/* the look (AeronSceneSixwayEffectLook):
+	 *   smoke_tint: rgb the smoke's tint, a the opacity;
+	 *   fire_tint: rgb the fire's tint times its brightness;
+	 *   fire_ramp: x the number of stops, y 1 / the brightest fire;
+	 *   fire_ramp_stops: rgb each stop's colour, a its place */
+	float smoke_tint[4], fire_tint[4], fire_ramp[4], fire_ramp_stops[AERON_SIXWAY_FIRE_RAMP_MAX][4];
 	AeronSceneFogGPU fog;
 } SixwaySpriteFS;
 
@@ -107,13 +123,23 @@ typedef struct SixwayLightJob {
 	float                 counts[4];
 	uint32_t              indices[AERON_SCENE_LIGHT_LIST_MAX];
 	AeronSceneFarLightGPU far[AERON_SCENE_LIGHT_LIST_FAR_MAX];
+	/* xyz: the grid's first texel in the texture; w: its number of cells along each axis */
 	float                 slot[4];
 } SixwayLightJob;
 
-/* The light grids (scene_sixway_light.hlsli): GRID cells along each axis of a sprite, GRID_TEXELS texels per cell,
- * one grid per sprite along z. */
+/* The light grids (scene_sixway_light.hlsli). A cell is GRID_TEXELS texels, so a grid of n cells along each
+ * axis is n * GRID_TEXELS x n x n texels. The texture is made of BLOCKS_X x BLOCKS_Y x BLOCKS_Z blocks, each
+ * the size of a grid of GRID cells. A block holds one grid of GRID cells, or 8 grids of GRID / 2 cells, or
+ * GRID^3 grids of one cell. A sprite at least GRID_FULL_PX wide on screen gets a grid of GRID cells, one at
+ * least GRID_HALF_PX wide gets GRID / 2 cells, and a smaller one gets one cell. */
 #define GRID 16
 #define GRID_TEXELS 5
+#define BLOCKS_X 4
+#define BLOCKS_Y 4
+#define BLOCKS_Z 8
+#define BLOCKS (BLOCKS_X * BLOCKS_Y * BLOCKS_Z)
+#define GRID_FULL_PX 128
+#define GRID_HALF_PX 16
 
 typedef struct SixwayVelVS {
 	float view_proj[16], unjittered_view_proj[16], prev_view_proj[16];
@@ -138,9 +164,13 @@ typedef struct SixDraw {
 	float right[3], up[3], toward[3], centre[3], half_width;
 	/* its light grid's first texel along z, or -1 without one */
 	int grid;
-	/* its rectangle on screen, in the viewport's pixels, and its whole area there */
+	/* its rectangle on screen in the viewport's pixels, and its whole area and largest side in pixels,
+	   including the parts off screen */
 	int   rect[4];
-	float area;
+	float area, width_px;
+	/* its look, if it has one */
+	AeronSceneSixwayEffectLook look;
+	int                        has_look;
 } SixDraw;
 
 typedef struct AeronSceneSixwayFx {
@@ -154,11 +184,17 @@ typedef struct AeronSceneSixwayFx {
 	AeronComputePipeline* light_pipe;
 	AeronTexture*         grids;
 	AeronBuffer*          jobs;
+	/* the jobs: those with grids of GRID cells first, then GRID / 2, then 1. job_sizes counts each kind. */
 	SixwayLightJob        job_list[MAX_SPRITES];
-	int                   job_count;
+	int                   job_count, job_sizes[3];
 	/* the light list of each group of the view's sprites, kept by its first sprite */
 	SixwayLightJob         group_list[MAX_SPRITES];
 	int                    group_lit[MAX_SPRITES];
+	/* for merging the sprites' layer with the volume effects' layer */
+	AeronShader*           merge_fs;
+	AeronGraphicsPipeline* merge_pipe;
+	AeronRenderTarget*     merged_rt;
+	int                    merged;
 	AeronTextureFormat     composite_format;
 	AeronSampleCount       composite_samples;
 	AeronSampler *         linear, *point;
@@ -363,6 +399,7 @@ AeronSixwayEffectAsset* AeronSixwayEffect_Load(AeronVfs* vfs, AeronVfsRoot root,
 	/* the light curve: one RGB value per frame */
 	const AeronConfigNode* light = node_at(r, "light");
 	a->light_peak                = (float)AeronConfigNode_Float(node_at(r, "light_peak_fit_units"), 0.0);
+	a->fire_peak                 = fmaxf((float)AeronConfigNode_Float(node_at(r, "fire_peak"), 0.0), 0.0f);
 	a->has_light = ok && light && a->light_peak > 0.0f && (int)AeronConfigNode_SequenceCount(light) == a->frames;
 	for (int f = 0; a->has_light && f < a->frames; ++f) {
 		const AeronConfigNode* v = AeronConfigNode_SequenceGet(light, (size_t)f);
@@ -434,6 +471,17 @@ void AeronSixwayEffect_Release(AeronSixwayEffectAsset* a) {
 	free(a);
 }
 
+float AeronSixwayEffect_FirePeak(const AeronSixwayEffectAsset* a) { return a ? a->fire_peak : 0.0f; }
+
+void AeronSceneSixwayEffectLook_Default(AeronSceneSixwayEffectLook* look) {
+	if (!look)
+		return;
+	memset(look, 0, sizeof *look);
+	for (int c = 0; c < 3; ++c)
+		look->smoke_tint[c] = look->fire_tint[c] = 1.0f;
+	look->fire_brightness = look->opacity = 1.0f;
+}
+
 float AeronSixwayEffect_Duration(const AeronSixwayEffectAsset* a) {
 	return a ? a->duration : 0.0f;
 }
@@ -500,6 +548,25 @@ int AeronScene_AddSixwayEffect(AeronScene3D* s, const AeronSceneSixwayEffectDesc
 	d->has_prev = desc->prev_corners != NULL;
 	memcpy(d->prev_corners, desc->prev_corners ? desc->prev_corners : desc->corners, sizeof d->prev_corners);
 	d->desc.prev_corners = NULL;
+	d->desc.look         = NULL;
+	if (desc->look) {
+		d->look     = *desc->look;
+		d->has_look = 1;
+		if (d->look.fire_ramp_count > AERON_SIXWAY_FIRE_RAMP_MAX)
+			d->look.fire_ramp_count = AERON_SIXWAY_FIRE_RAMP_MAX;
+		/* to mirror the sprite, swap its left and right corners; its axes, and so its lighting, flip with
+		 * them */
+		if (d->look.mirror) {
+			float (*c[2])[3] = { d->desc.corners, d->prev_corners };
+			for (int k = 0; k < 2; ++k)
+				for (int t = 0; t < 3; ++t) {
+					float x    = c[k][0][t];
+					c[k][0][t] = c[k][1][t], c[k][1][t] = x;
+					x          = c[k][2][t];
+					c[k][2][t] = c[k][3][t], c[k][3][t] = x;
+				}
+		}
+	}
 	return 1;
 }
 
@@ -543,9 +610,13 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 	fx->tried = 1;
 	/* the environment; the sprite's block; the asset's cells */
 	fx->vs    = AeronSceneInternal_CompileShader("scene_sixway.vert", AERON_SHADER_STAGE_VERTEX, 1, 1, 1);
-	/* the six maps, the scene's depth, the colour treatment's two tables and the light grids; the sprite's block; the
-	 * fog volume */
-	fx->fs = AeronSceneInternal_CompileFogShader("scene_sixway.frag", AERON_SHADER_STAGE_FRAGMENT, 10, 1, 0, 1);
+	/* samplers: the six maps, the scene's depth, the colour treatment's two tables and the light grids;
+	 * uniforms: the sprite's block; storage: the fog volume and the volume effects' layer */
+	fx->fs =
+		AeronSceneInternal_CompileFogShader("scene_sixway.frag", AERON_SHADER_STAGE_FRAGMENT, 10, 1, 0, 2);
+	/* storage: the sprites' layer and the volume effects' layer; uniforms: the volumes' block size */
+	fx->merge_fs   = AeronSceneInternal_CompileFogShader("scene_sixway_layer_merge.frag",
+														 AERON_SHADER_STAGE_FRAGMENT, 0, 1, 0, 2);
 	fx->light_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 		.name                            = "scene_sixway_light.comp",
 		.readonly_storage_buffer_count   = 2,
@@ -555,10 +626,10 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 		.thread_count_y                  = 4,
 		.thread_count_z                  = 4,
 	});
-	fx->grids = Aeron_CreateTexture(&(AeronTextureDesc) {
-		.width      = GRID * GRID_TEXELS,
-		.height     = GRID,
-		.depth      = GRID * MAX_SPRITES,
+	fx->grids      = Aeron_CreateTexture(&(AeronTextureDesc) {
+		.width      = GRID * GRID_TEXELS * BLOCKS_X,
+		.height     = GRID * BLOCKS_Y,
+		.depth      = GRID * BLOCKS_Z,
 		.format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
 		.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
 		.debug_name = "six-way light grids",
@@ -610,17 +681,26 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 		fx->vel_pipe          = velocity_pipeline(fx, 2);
 		fx->temporal_vel_pipe = velocity_pipeline(fx, 3);
 	}
-	fx->failed = !fx->pipe || !fx->light_pipe || !fx->grids || !fx->jobs || !fx->quad_vs || !fx->composite_fs || !fx->linear || !fx->point;
+	if (fx->quad_vs && fx->merge_fs)
+		fx->merge_pipe = AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
+			.vertex_shader   = fx->quad_vs,
+			.fragment_shader = fx->merge_fs,
+			.color_format    = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
+			.blend           = AeronSceneInternal_BlendOpaque(),
+			.sample_count    = AERON_SAMPLE_COUNT_1,
+		});
+	fx->failed = !fx->pipe || !fx->light_pipe || !fx->grids || !fx->jobs || !fx->quad_vs ||
+				 !fx->composite_fs || !fx->linear || !fx->point || !fx->merge_pipe;
 	if (fx->failed)
 		Aeron_LogError(SIX_LOG, "the six-way sprites' shaders can't be made; they are off");
 	return !fx->failed;
 }
 
-/* The image and the layer, of the viewport's size. */
+/* Makes the image, the layer and the merged layer at the viewport's size. */
 static int fx_targets(AeronSceneSixwayFx* fx, int w, int h) {
-	if (fx->color_rt && fx->layer_rt && fx->w == w && fx->h == h)
+	if (fx->color_rt && fx->layer_rt && fx->merged_rt && fx->w == w && fx->h == h)
 		return 1;
-	AeronRenderTarget* old[] = { fx->color_rt, fx->layer_rt };
+	AeronRenderTarget* old[] = { fx->color_rt, fx->layer_rt, fx->merged_rt };
 	for (size_t i = 0; i < sizeof old / sizeof old[0]; ++i)
 		if (old[i])
 			Aeron_DestroyRenderTarget(old[i]);
@@ -633,8 +713,15 @@ static int fx_targets(AeronSceneSixwayFx* fx, int w, int h) {
 		.usage      = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
 		.debug_name = "six-way explosion layer",
 	});
+	fx->merged_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
+		.width      = w,
+		.height     = h,
+		.format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
+		.usage      = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
+		.debug_name = "six-way and volume explosion layer",
+	});
 	fx->w = w, fx->h = h;
-	return fx->color_rt && fx->layer_rt;
+	return fx->color_rt && fx->layer_rt && fx->merged_rt;
 }
 
 /* The composite's pipeline, for the forward pass's format and samples. */
@@ -670,11 +757,13 @@ void AeronSceneSixwayFx_Release(AeronScene3D* s) {
 	AeronSceneSixwayFx* fx = s ? s->sixway_fx : NULL;
 	if (!fx)
 		return;
-	AeronGraphicsPipeline* pipes[] = { fx->pipe, fx->vel_pipe, fx->temporal_vel_pipe, fx->composite_pipe };
+	AeronGraphicsPipeline* pipes[] = { fx->pipe, fx->vel_pipe, fx->temporal_vel_pipe, fx->composite_pipe,
+									   fx->merge_pipe };
 	for (size_t i = 0; i < sizeof pipes / sizeof pipes[0]; ++i)
 		if (pipes[i])
 			Aeron_DestroyGraphicsPipeline(pipes[i]);
-	AeronShader* shaders[] = { fx->vs, fx->fs, fx->vel_vs, fx->vel_fs, fx->quad_vs, fx->composite_fs };
+	AeronShader* shaders[] = { fx->vs,      fx->fs,           fx->vel_vs,  fx->vel_fs,
+							   fx->quad_vs, fx->composite_fs, fx->merge_fs };
 	for (size_t i = 0; i < sizeof shaders / sizeof shaders[0]; ++i)
 		if (shaders[i])
 			Aeron_DestroyShader(shaders[i]);
@@ -688,7 +777,7 @@ void AeronSceneSixwayFx_Release(AeronScene3D* s) {
 		Aeron_DestroySampler(fx->linear);
 	if (fx->point)
 		Aeron_DestroySampler(fx->point);
-	AeronRenderTarget* rts[] = { fx->color_rt, fx->layer_rt };
+	AeronRenderTarget* rts[] = { fx->color_rt, fx->layer_rt, fx->merged_rt };
 	for (size_t i = 0; i < sizeof rts / sizeof rts[0]; ++i)
 		if (rts[i])
 			Aeron_DestroyRenderTarget(rts[i]);
@@ -726,7 +815,7 @@ int AeronSceneSixwayFx_Prepare(AeronScene3D* s) {
 	AeronSceneSixwayFx* fx = s->sixway_fx;
 	if (!fx)
 		return 1;
-	fx->shown = 0, fx->drawn = 0;
+	fx->shown = 0, fx->drawn = 0, fx->merged = 0;
 	if (fx->count == 0 || !fx_create(fx))
 		return 1;
 	const AeronSceneCamera* cam = &s->camera;
@@ -791,7 +880,8 @@ int AeronSceneSixwayFx_Prepare(AeronScene3D* s) {
 		if (!seen)
 			continue;
 		/* its whole size on screen, to keep the largest; one around the camera is the largest */
-		d->area    = whole ? 1e30f : (float)(hi[0] - lo[0]) * (float)(hi[1] - lo[1]);
+		d->area     = whole ? 1e30f : (float)(hi[0] - lo[0]) * (float)(hi[1] - lo[1]);
+		d->width_px = whole ? 1e30f : (float)(hi[0] - lo[0] > hi[1] - lo[1] ? hi[0] - lo[0] : hi[1] - lo[1]);
 		d->rect[0] = lo[0] < 0 ? 0 : lo[0], d->rect[1] = lo[1] < 0 ? 0 : lo[1];
 		d->rect[2] = hi[0] > cam->viewport.width ? cam->viewport.width : hi[0];
 		d->rect[3] = hi[1] > cam->viewport.height ? cam->viewport.height : hi[1];
@@ -876,12 +966,13 @@ void AeronSceneSixwayFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) {
 
 /* The light list of a sphere of the smoke (`centre`, `radius`) in `out`: up to AERON_SCENE_LIGHT_LIST_MAX
  * near lights (light_list.h), the brightest at its centre, as indices into the view's lights, and the far
- * ones combined, at its centre; without a light closer than `own` to its centre, its own explosion's (the
- * fire's glow already lights the smoke, as for the volume effects), and without the lights under the weak
- * share of the fitted illuminance everywhere in it. 0 when no light reaches it. */
+ * ones combined, at its centre. It leaves out the light of the sprite's own explosion (see
+ * OWN_LIGHT_FRACTION): the lights of effect `own_light`, or when that's 0, a light closer than `own` to the
+ * centre. It also leaves out the lights that are weaker than the weak share of the fitted illuminance
+ * everywhere in the sphere. Returns 0 when no light reaches it. */
 static int smoke_lights(AeronScene3D* s, const AeronSceneVolumeEffectLighting* lt,
 						const float view_rotation[9], const float centre[3], float radius, float own,
-						SixwayLightJob* out) {
+						uint32_t own_light, SixwayLightJob* out) {
 	memset(out, 0, sizeof *out);
 	if (!s->cluster_ready || s->point_light_count == 0)
 		return 0;
@@ -893,7 +984,8 @@ static int smoke_lights(AeronScene3D* s, const AeronSceneVolumeEffectLighting* l
 	uint32_t far_count = 0;
 	int      count     = AeronSceneLightList_BuildCapped(
 		s->cluster_light_staging, s->point_light_staging, s->point_light_count, s->point_spot_start,
-		s->point_tube_start, view_centre, centre, radius, own, s->light_list_far_scratch, out->indices,
+		s->point_tube_start, view_centre, centre, radius, own_light ? 0.0f : own,
+		own_light ? s->point_light_effect : NULL, own_light, s->light_list_far_scratch, out->indices,
 		out->far, &far_count);
 	count = count > 0 ? count : 0;
 	/* at the smoke's nearest point, from the light's nearest point */
@@ -915,22 +1007,83 @@ static int smoke_lights(AeronScene3D* s, const AeronSceneVolumeEffectLighting* l
 	return kept > 0 || far_count > 0;
 }
 
+/* The cells along each axis of the three grid sizes. A grid size is an index into this table. */
+static const int GRID_CELLS[3] = { GRID, GRID / 2, 1 };
+
+/* How many blocks it takes to hold grid_counts[size] grids of each size. */
+static int blocks_needed(const int grid_counts[3]) {
+	return grid_counts[0] + (grid_counts[1] + 7) / 8 +
+		   (grid_counts[2] + GRID * GRID * GRID - 1) / (GRID * GRID * GRID);
+}
+
+/* A sprite of the view that a light reaches, with its index in `order`, for sorting by width on screen. */
+typedef struct SixLitSprite {
+	float width_px;
+	int   order_index;
+} SixLitSprite;
+
+static int lit_larger_first(const void* x, const void* y) {
+	const SixLitSprite *a = x, *b = y;
+	if (a->width_px != b->width_px)
+		return a->width_px > b->width_px ? -1 : 1;
+	return a->order_index - b->order_index;
+}
+
+/* The first texel and the cells of grid number `index` of size `size`, when the grids of that size are
+ * packed into the blocks from block `first_block`. */
+static void grid_first_texel(int first_block, int size, int index, float slot[4]) {
+	const int per_side  = size == 0 ? 1 : size == 1 ? 2 : GRID;
+	const int per_block = per_side * per_side * per_side;
+	const int b = first_block + index / per_block, i = index % per_block, cells = GRID_CELLS[size];
+	const int bx = b % BLOCKS_X, by = (b / BLOCKS_X) % BLOCKS_Y, bz = b / (BLOCKS_X * BLOCKS_Y);
+	const int sx = i % per_side, sy = (i / per_side) % per_side, sz = i / (per_side * per_side);
+	slot[0] = (float)(bx * GRID * GRID_TEXELS + sx * cells * GRID_TEXELS);
+	slot[1] = (float)(by * GRID + sy * cells);
+	slot[2] = (float)(bz * GRID + sz * cells);
+	slot[3] = (float)cells;
+}
+
 /* The light grid jobs of the view's sprites, `order` (`shown` of them): one light list for each group of
  * sprites (AeronSceneSixwayEffectDesc.group), over the smoke of all of them, and one grid for each lit
  * sprite, over its own smoke. The sprites of a group can't share a grid: a cell holds the light on the
- * sprite's six responses, which turn with its roll. */
+ * sprite's six responses, which turn with its roll. A sprite's grid size depends on its width on screen
+ * (GRID_FULL_PX, GRID_HALF_PX). When there aren't enough blocks, the smallest sprites get smaller grids. The
+ * jobs are sorted by grid size, the largest grids first. */
 static void light_jobs(AeronScene3D* s, AeronSceneSixwayFx* fx, const AeronSceneVolumeEffectLighting* lt,
 					   const float view_rotation[9], const int* order, int shown) {
-	/* each sprite's group, kept by its first sprite in `order`; a sprite without a group is its own */
-	int leader[MAX_SPRITES];
+	/* leader[k]: the first sprite in `order` of sprite k's group, found with a hash table of the groups. A
+	 * sprite without a group is its own leader. */
+	enum { TABLE = 2 * MAX_SPRITES };
+
+	static uint32_t table_group[TABLE];
+	static int      table_leader[TABLE];
+	int             leader[MAX_SPRITES];
+	memset(table_group, 0, sizeof table_group);
 	for (int k = 0; k < shown; ++k) {
 		const uint32_t group = fx->list[order[k]].desc.group;
 		leader[k]            = k;
-		for (int g = 0; g < k && group != 0; ++g)
-			if (fx->list[order[g]].desc.group == group) {
-				leader[k] = leader[g];
-				break;
-			}
+		if (group == 0)
+			continue;
+		uint32_t h = (group * 0x9e3779b1u) & (TABLE - 1);
+		while (table_group[h] != 0 && table_group[h] != group)
+			h = (h + 1) & (TABLE - 1);
+		if (table_group[h] == group)
+			leader[k] = table_leader[h];
+		else
+			table_group[h] = group, table_leader[h] = k;
+	}
+	/* the box around the smoke of each group, stored at its leader */
+	static float lo[MAX_SPRITES][3], hi[MAX_SPRITES][3];
+	for (int k = 0; k < shown; ++k) {
+		const SixDraw* d = &fx->list[order[k]];
+		const float    r = d->half_width * 1.7320508f;
+		const int      g = leader[k];
+		for (int t = 0; t < 3; ++t) {
+			if (g == k)
+				lo[g][t] = d->centre[t] - r, hi[g][t] = d->centre[t] + r;
+			else
+				lo[g][t] = fminf(lo[g][t], d->centre[t] - r), hi[g][t] = fmaxf(hi[g][t], d->centre[t] + r);
+		}
 	}
 	for (int k = 0; k < shown; ++k) {
 		const SixDraw* d = &fx->list[order[k]];
@@ -941,43 +1094,64 @@ static void light_jobs(AeronScene3D* s, AeronSceneSixwayFx* fx, const AeronScene
 		float centre[3] = { d->centre[0], d->centre[1], d->centre[2] };
 		float radius = d->half_width * 1.7320508f, own = OWN_LIGHT_FRACTION * d->half_width;
 		if (d->desc.group != 0) {
-			float lo[3], hi[3];
+			const float half[3] = { 0.5f * (hi[k][0] - lo[k][0]), 0.5f * (hi[k][1] - lo[k][1]),
+									0.5f * (hi[k][2] - lo[k][2]) };
 			for (int t = 0; t < 3; ++t)
-				lo[t] = d->centre[t] - radius, hi[t] = d->centre[t] + radius;
-			for (int g = k + 1; g < shown; ++g) {
-				const SixDraw* e = &fx->list[order[g]];
-				const float    r = e->half_width * 1.7320508f;
-				if (leader[g] != k)
-					continue;
-				for (int t = 0; t < 3; ++t)
-					lo[t] = fminf(lo[t], e->centre[t] - r), hi[t] = fmaxf(hi[t], e->centre[t] + r);
-			}
-			const float half[3] = { 0.5f * (hi[0] - lo[0]), 0.5f * (hi[1] - lo[1]), 0.5f * (hi[2] - lo[2]) };
-			for (int t = 0; t < 3; ++t)
-				centre[t] = 0.5f * (lo[t] + hi[t]);
+				centre[t] = 0.5f * (lo[k][t] + hi[k][t]);
 			radius = sqrtf(dot3(half, half));
 			own    = OWN_LIGHT_FRACTION * radius / 1.7320508f;
 		}
-		fx->group_lit[k] = smoke_lights(s, lt, view_rotation, centre, radius, own, &fx->group_list[k]);
+		fx->group_lit[k] =
+			smoke_lights(s, lt, view_rotation, centre, radius, own, d->desc.own_light, &fx->group_list[k]);
 	}
-	/* the grids in the order the sprites were added, from the farthest */
-	fx->job_count = 0;
+	/* the grid size of each lit sprite, picked from the largest sprite on screen to the smallest, so that all
+	 * the grids fit in the blocks */
+	static SixLitSprite lit[MAX_SPRITES];
+	static int          grid_size[MAX_SPRITES];
+	int                 lit_count = 0;
 	for (int k = shown - 1; k >= 0; --k) {
-		SixDraw* d = &fx->list[order[k]];
-		d->grid    = -1;
-		if (!fx->group_lit[leader[k]])
-			continue;
-		SixwayLightJob* job = &fx->job_list[fx->job_count];
-		*job                = fx->group_list[leader[k]];
-		/* the grid over the sprite's smoke: half the picture's width each way along its axes */
-		for (int t = 0; t < 3; ++t) {
-			job->centre[t] = d->centre[t];
-			job->right[t] = d->right[t], job->up[t] = d->up[t], job->toward[t] = d->toward[t];
+		fx->list[order[k]].grid = -1;
+		if (fx->group_lit[leader[k]])
+			lit[lit_count++] = (SixLitSprite) { fx->list[order[k]].width_px, k };
+	}
+	qsort(lit, (size_t)lit_count, sizeof lit[0], lit_larger_first);
+	int grid_counts[3] = { 0, 0, 0 };
+	for (int i = 0; i < lit_count; ++i) {
+		const float w    = lit[i].width_px;
+		int         size = w >= (float)GRID_FULL_PX ? 0 : w >= (float)GRID_HALF_PX ? 1 : 2;
+		/* take a smaller grid if this one wouldn't leave room for one cell for each of the remaining sprites
+		 */
+		for (; size < 2; ++size) {
+			int counts[3] = { grid_counts[0], grid_counts[1], grid_counts[2] + (lit_count - i - 1) };
+			++counts[size];
+			if (blocks_needed(counts) <= BLOCKS)
+				break;
 		}
-		job->centre[3] = d->half_width;
-		d->grid        = fx->job_count * GRID;
-		job->slot[0]   = (float)d->grid;
-		++fx->job_count;
+		++grid_counts[size];
+		grid_size[lit[i].order_index] = size;
+	}
+	/* The jobs, grouped by grid size, each group in the order the sprites were added (from the farthest).
+	 * The grids of GRID cells take the first blocks, then come those of GRID / 2, then those of 1. */
+	const int first_block[3] = { 0, grid_counts[0], grid_counts[0] + (grid_counts[1] + 7) / 8 };
+	fx->job_count            = 0;
+	for (int size = 0; size < 3; ++size) {
+		int placed = 0;
+		for (int k = shown - 1; k >= 0; --k) {
+			SixDraw* d = &fx->list[order[k]];
+			if (!fx->group_lit[leader[k]] || grid_size[k] != size)
+				continue;
+			SixwayLightJob* job = &fx->job_list[fx->job_count];
+			*job                = fx->group_list[leader[k]];
+			/* the grid over the sprite's smoke: half the picture's width each way along its axes */
+			for (int t = 0; t < 3; ++t) {
+				job->centre[t] = d->centre[t];
+				job->right[t] = d->right[t], job->up[t] = d->up[t], job->toward[t] = d->toward[t];
+			}
+			job->centre[3] = d->half_width;
+			grid_first_texel(first_block[size], size, placed++, job->slot);
+			d->grid = fx->job_count++;
+		}
+		fx->job_sizes[size] = placed;
 	}
 }
 
@@ -992,6 +1166,8 @@ static void draw_sprites(AeronScene3D* s, AeronSceneSixwayFx* fx, AeronRenderPas
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 6, depth, fx->point);
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 9, fx->grids, fx->linear);
 	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
+	/* the volume effects' layer, when the view draws them, so the volumes' smoke can hide the sprites */
+	AeronSceneVolumeFx_BindLayer(s, pass, AERON_SHADER_STAGE_FRAGMENT, 1);
 	const AeronSixwayEffectAsset* bound = NULL;
 	for (int k = first; k < end; ++k) {
 		const SixDraw*                d  = &fx->list[order[k]];
@@ -1056,12 +1232,20 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			.command_buffer = cmd, .write_textures = &grid_write, .write_texture_count = 1, .debug_label = "Six-way light grids" });
 		if (!cp)
 			return 0;
-		const float ju[4] = { (float)jobs, 0.0f, 0.0f, 0.0f };
 		Aeron_BindComputePipeline(cp, fx->light_pipe);
 		Aeron_BindComputeStorageBuffer(cp, 0, s->point_light_buffer);
 		Aeron_BindComputeStorageBuffer(cp, 1, fx->jobs);
-		Aeron_BindComputeUniformData(cp, 0, ju, sizeof ju);
-		Aeron_DispatchCompute(cp, GRID / 4, GRID / 4, (uint32_t)(jobs * GRID / 4));
+		/* one dispatch for each grid size, with a thread group for each 4 x 4 x 4 cells; along z, the grids
+		 * follow each other */
+		for (int size = 0, first = 0; size < 3; first += fx->job_sizes[size++]) {
+			const int count = fx->job_sizes[size], cells = GRID_CELLS[size];
+			if (count == 0)
+				continue;
+			const float    ju[4] = { (float)first, (float)count, (float)cells, 0.0f };
+			const uint32_t side  = (uint32_t)(cells + 3) / 4;
+			Aeron_BindComputeUniformData(cp, 0, ju, sizeof ju);
+			Aeron_DispatchCompute(cp, side, side, (uint32_t)(count * cells + 3) / 4);
+		}
 		Aeron_EndComputePass(cp);
 	}
 
@@ -1117,15 +1301,41 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 				fu.sun[ax * 2 + 1][c] = sun_dir[ax] < 0.0f ? w : 0.0f;
 			}
 		fu.lights[0] = lighting.point_lights * lit;
-		/* its light grid, made before the pass */
+		/* its light grid, filled before the pass: its cells along each axis, and its first texel */
 		memset(fu.light_grid, 0, sizeof fu.light_grid);
 		if (d->grid >= 0) {
+			const float* slot = fx->job_list[d->grid].slot;
 			for (int t = 0; t < 3; ++t)
 				fu.grid_centre[t] = d->centre[t];
 			fu.grid_centre[3] = 1.0f / d->half_width;
-			fu.light_grid[0]  = 1.0f;
-			fu.light_grid[1]  = (float)d->grid;
-			fu.light_grid[2]  = (float)(GRID * MAX_SPRITES);
+			fu.light_grid[0]  = slot[3];
+			fu.light_grid[1]  = slot[0];
+			fu.light_grid[2]  = slot[1];
+			fu.light_grid[3]  = slot[2];
+		}
+		fu.grid_scale[0] = 1.0f / (float)(GRID * GRID_TEXELS * BLOCKS_X);
+		fu.grid_scale[1] = 1.0f / (float)(GRID * BLOCKS_Y);
+		fu.grid_scale[2] = 1.0f / (float)(GRID * BLOCKS_Z);
+		/* its look */
+		AeronSceneSixwayEffectLook look;
+		if (d->has_look)
+			look = d->look;
+		else
+			AeronSceneSixwayEffectLook_Default(&look);
+		for (int c = 0; c < 3; ++c) {
+			fu.smoke_tint[c] = fmaxf(look.smoke_tint[c], 0.0f);
+			fu.fire_tint[c]  = fmaxf(look.fire_tint[c] * look.fire_brightness, 0.0f);
+		}
+		fu.smoke_tint[3] = fminf(fmaxf(look.opacity, 0.0f), 1.0f);
+		memset(fu.fire_ramp, 0, sizeof fu.fire_ramp);
+		if (look.fire_ramp_count > 0 && a->fire_peak > 0.0f) {
+			fu.fire_ramp[0] = (float)look.fire_ramp_count;
+			fu.fire_ramp[1] = 1.0f / a->fire_peak;
+			for (int r = 0; r < look.fire_ramp_count; ++r) {
+				for (int c = 0; c < 3; ++c)
+					fu.fire_ramp_stops[r][c] = fmaxf(look.fire_ramp_color[r][c], 0.0f);
+				fu.fire_ramp_stops[r][3] = look.fire_ramp_at[r];
+			}
 		}
 		const SixFrame* fa = &a->frame[d->a];
 		crop_gpu(fa, fu.frame_a, fu.frame_a_box);
@@ -1169,6 +1379,30 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		return 0;
 	draw_sprites(s, fx, pass, order, 0, shown, depth, environment_cube, environment_sampler);
 	Aeron_EndRenderPass(pass);
+	/* When the view drew volume effects, merge their layer with the sprites' layer, so that what is drawn
+	   later reads both. */
+	AeronTexture* volumes = AeronSceneVolumeFx_MarchedLayer(s);
+	if (volumes) {
+		AeronRenderPass* merge = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
+			.color_target   = fx->merged_rt,
+			.viewport       = { 0, 0, fx->w, fx->h },
+			.command_buffer = cmd,
+			.debug_label    = "Six-way and volume explosion layers",
+		});
+		if (!merge)
+			return 0;
+		float block[4], camera[4];
+		AeronSceneVolumeFx_LayerGPU(s, block, camera);
+		const float u[4] = { block[0] > 0.0f ? block[0] : 1.0f, 0.0f, 0.0f, 0.0f };
+		Aeron_BindGraphicsPipeline(merge, fx->merge_pipe);
+		Aeron_BindStorageTexture(merge, AERON_SHADER_STAGE_FRAGMENT, 0,
+								 Aeron_RenderTargetGetTexture(fx->layer_rt));
+		Aeron_BindStorageTexture(merge, AERON_SHADER_STAGE_FRAGMENT, 1, volumes);
+		Aeron_BindUniformData(merge, AERON_SHADER_STAGE_FRAGMENT, 0, u, sizeof u);
+		AeronSceneFullscreen_Draw(merge, NULL);
+		Aeron_EndRenderPass(merge);
+		fx->merged = 1;
+	}
 	fx->drawn = 1;
 	return 1;
 }
@@ -1191,5 +1425,12 @@ void AeronSceneSixwayFx_Composite(AeronScene3D* s, AeronCommandBuffer* cmd, Aero
 
 AeronTexture* AeronSceneSixwayFx_Layer(const AeronScene3D* s) {
 	const AeronSceneSixwayFx* fx = s->sixway_fx;
-	return fx && fx->drawn && fx->layer_rt ? Aeron_RenderTargetGetTexture(fx->layer_rt) : NULL;
+	if (!fx || !fx->drawn)
+		return NULL;
+	AeronRenderTarget* rt = fx->merged ? fx->merged_rt : fx->layer_rt;
+	return rt ? Aeron_RenderTargetGetTexture(rt) : NULL;
+}
+
+int AeronSceneSixwayFx_MergedLayer(const AeronScene3D* s) {
+	return s->sixway_fx && s->sixway_fx->drawn && s->sixway_fx->merged;
 }

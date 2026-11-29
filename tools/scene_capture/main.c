@@ -21,7 +21,8 @@ int main(int argc, char** argv) {
 			"       scene_capture compare <baseline bloom metrics.yaml> <candidate bloom metrics.yaml>\n");
 		return 2;
 	}
-	CaptureConfig c = { 0 };
+	/* static, because its list of explosions makes it too large for the stack */
+	static CaptureConfig c;
 	if (!CaptureConfig_Load(argv[benchmark ? 2 : 1], &c))
 		return 2;
 	c.benchmark_mode = benchmark;

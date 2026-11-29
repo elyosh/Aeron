@@ -2517,8 +2517,16 @@ static void layer_placeholder_release(void) {
 	s_layer_placeholder = NULL;
 }
 
+AeronTexture* AeronSceneVolumeFx_MarchedLayer(const AeronScene3D* s) {
+	const AeronSceneVolumeFx* fx = s->volume_fx;
+	return fx && fx->marched && fx->layer_rt ? Aeron_RenderTargetGetTexture(fx->layer_rt) : NULL;
+}
+
 AeronTexture* AeronSceneVolumeFx_Layer(const AeronScene3D* s) {
 	const AeronSceneVolumeFx* fx = s->volume_fx;
+	/* the six-way sprites' layer merged with the volumes' */
+	if (AeronSceneSixwayFx_MergedLayer(s))
+		return AeronSceneSixwayFx_Layer(s);
 	if (fx && fx->marched && fx->layer_rt)
 		return Aeron_RenderTargetGetTexture(fx->layer_rt);
 	AeronTexture* sixway = AeronSceneSixwayFx_Layer(s);
@@ -2545,7 +2553,7 @@ void AeronSceneVolumeFx_LayerGPU(const AeronScene3D* s, float layer[4], float ca
 	memset(camera, 0, 4 * sizeof camera[0]);
 	for (int t = 0; t < 3; ++t)
 		camera[t] = s->camera.pos[t];
-	if (!fx || !fx->marched || !fx->layer_rt) {
+	if (!fx || !fx->marched || !fx->layer_rt || AeronSceneSixwayFx_MergedLayer(s)) {
 		/* the six-way sprites' layer, at the render's resolution */
 		if (AeronSceneSixwayFx_Layer(s)) {
 			layer[0] = 1.0f;
