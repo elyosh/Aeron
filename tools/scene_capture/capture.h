@@ -101,7 +101,7 @@ typedef struct CaptureSun {
  * look was fitted under. `resolution` is the march's fraction of the render
  * size. `alone` draws the explosions over black, without the fixture's
  * shapes. */
-#define CAPTURE_MAX_EXPLOSIONS 32
+#define CAPTURE_MAX_EXPLOSIONS 128
 
 typedef struct CaptureExplosion {
 	char  dir[1024], name[256];
