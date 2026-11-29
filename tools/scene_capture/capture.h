@@ -117,6 +117,9 @@ typedef struct CaptureExplosion {
 	/* six-way only: the sprite's look, read from smoke_tint, fire_tint, fire_brightness, opacity, mirror and
 	 * fire_ramp */
 	AeronSceneSixwayEffectLook look;
+	/* six-way only: `loop: {from_s, to_s, blend_s}`, the stretch that plays over and over (all zero: none).
+	 * With a loop, `play` doesn't wrap the time over the duration: the sprite wraps it. */
+	AeronSixwayEffectLoop loop;
 } CaptureExplosion;
 
 /* volume_effects.lights: point lights for the explosions' tests, in scene

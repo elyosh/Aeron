@@ -601,9 +601,9 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 		return 0;
 	}
 	static const char* const item_keys[] = {
-		"dir",    "name",     "time", "position",   "rotation",  "scale",           "smoke_lighting",
-		"play",   "sixway",   "roll", "smoke_tint", "fire_tint", "fire_brightness", "opacity",
-		"mirror", "fire_ramp"
+		"dir",    "name",      "time", "position",   "rotation",  "scale",           "smoke_lighting",
+		"play",   "sixway",    "roll", "smoke_tint", "fire_tint", "fire_brightness", "opacity",
+		"mirror", "fire_ramp", "loop"
 	};
 	for (size_t i = 0; i < count; ++i) {
 		const AeronConfigNode* item = AeronConfigNode_SequenceGet(list, i);
@@ -656,12 +656,23 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 					  vec3(AeronConfigNode_SequenceGet(stop, 1), e->look.fire_ramp_color[k]);
 		}
 		e->look.fire_ramp_count = (int)stops;
+		/* the loop: from_s and to_s, and blend_s (default 0) */
+		const AeronConfigNode* loop = AeronConfigNode_MapGet(item, "loop");
+		if (loop) {
+			static const char* const loop_keys[] = { "from_s", "to_s", "blend_s" };
+			const AeronConfigNode*   blend       = AeronConfigNode_MapGet(loop, "blend_s");
+			look_ok = look_ok && only_keys(loop, "volume_effects.explosions item's loop", loop_keys, 3) &&
+					  scalar(AeronConfigNode_MapGet(loop, "from_s"), &e->loop.from) &&
+					  scalar(AeronConfigNode_MapGet(loop, "to_s"), &e->loop.to) &&
+					  (!blend || scalar(blend, &e->loop.blend)) && e->loop.to > e->loop.from;
+		}
 		if (!look_ok) {
-			fprintf(stderr,
-					"volume_effects.explosions[%zu]: smoke_tint and fire_tint must be three numbers, "
-					"fire_brightness and opacity numbers, mirror true or false, and fire_ramp a list of "
-					"1 to %d stops [place, [r, g, b]]\n",
-					i, AERON_SIXWAY_FIRE_RAMP_MAX);
+			fprintf(
+				stderr,
+				"volume_effects.explosions[%zu]: smoke_tint and fire_tint must be three numbers, "
+				"fire_brightness and opacity numbers, mirror true or false, fire_ramp a list of "
+				"1 to %d stops [place, [r, g, b]], and loop {from_s, to_s, blend_s} with to_s after from_s\n",
+				i, AERON_SIXWAY_FIRE_RAMP_MAX);
 			return 0;
 		}
 	}

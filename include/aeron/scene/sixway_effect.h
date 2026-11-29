@@ -20,7 +20,8 @@
  * Each frame, the caller adds the sprites to draw. The scene then, after its
  * depth prepass, draws them into an image of the render's size:
  *   - the two stored frames around the moment shown, each moved along the
- *     flow toward that moment, blended;
+ *     flow toward that moment, blended. A sprite can loop over a stretch of
+ *     its flipbook (AeronSixwayEffectLoop);
  *   - lit by the sun, the ambient light of the scene's diffuse environment
  *     and its point lights, each mixing the six responses by where the light
  *     comes from (the squares of its direction's components). Point lights
@@ -73,14 +74,35 @@ float AeronSixwayEffect_Duration(const AeronSixwayEffectAsset* asset);
 float AeronSixwayEffect_PictureSize(const AeronSixwayEffectAsset* asset);
 float AeronSixwayEffect_BoxSize(const AeronSixwayEffectAsset* asset);
 
+/* A stretch of a flipbook that plays over and over, in seconds of flipbook
+ * time. Past `to`, the time goes back to `from`. `to` must be after `from`;
+ * a `to` past the end of the flipbook counts as its end. The flipbook stores
+ * the motion from each frame to the next, but none from the loop's end back
+ * to its start, so:
+ *   - With `blend` 0, `from` moves to the nearest stored frame. From the
+ *     last stored frame before `to` until `to`, the picture cross-fades to
+ *     the frame at `from`, without motion. This is for flipbooks made to
+ *     loop.
+ *   - With `blend`, over the loop's last `blend` seconds the picture fades
+ *     toward the moment one loop length earlier, so that at `to` it shows
+ *     the picture at `from`. Any stretch then loops without a seam, but the
+ *     sprite costs about 1.5 times as much while it fades. The fade uses
+ *     the part of the flipbook just before `from`, so a `blend` longer than
+ *     `from` or than the loop is cut.
+ * All zero: no loop. */
+typedef struct AeronSixwayEffectLoop {
+	float from, to, blend;
+} AeronSixwayEffectLoop;
+
 /* The light the explosion casts at `time` (in seconds from its start), as
  * AeronVolumeEffect_Light gives it: the illuminance per channel one scene
  * unit away for an explosion of scale 1 and brightness 1, in the colour of
- * its fire and the units the sprite is drawn in. `radius`, if given, gets
- * half the largest side of the frame's smoke box, in metres of the
- * simulation: the light's size. Returns 0 when the asset has no light
- * curve. */
-int AeronSixwayEffect_Light(const AeronSixwayEffectAsset* asset, float time, float rgb[3], float* radius);
+ * its fire and the units the sprite is drawn in. `loop` is the sprite's loop,
+ * or NULL for none. `radius`, if given, gets half the largest side of the
+ * frame's smoke box, in metres of the simulation: the light's size. Returns
+ * 0 when the asset has no light curve. */
+int AeronSixwayEffect_Light(const AeronSixwayEffectAsset* asset, float time,
+							const AeronSixwayEffectLoop* loop, float rgb[3], float* radius);
 /* The luminance of the brightest fire over all frames, in the units the
  * fire is stored in. Fire ramps are relative to it. Returns 0 when the file
  * has no `fire_peak`, as with older bakes. */
@@ -122,8 +144,12 @@ void AeronSceneSixwayEffectLook_Default(AeronSceneSixwayEffectLook* look);
 typedef struct AeronSceneSixwayEffectDesc {
 	const AeronSixwayEffectAsset* asset;
 	/* In seconds from the explosion's start, as it plays. Any value: the
-	 * frames around it are blended along their flow. */
+	 * frames around it are blended along their flow. With a loop, pass the
+	 * time without wrapping it: the sprite wraps it. */
 	float time;
+	/* The stretch of the flipbook that loops; all zero for none, and then
+	 * the last frame stays. */
+	AeronSixwayEffectLoop loop;
 	/* The corners of the picture, in world space: its top left, top right,
 	 * bottom right and bottom left. Build them on the camera's right and up
 	 * axes, as for a billboard, so the sprite faces the camera; the picture's

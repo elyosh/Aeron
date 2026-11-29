@@ -10,7 +10,11 @@
  *
  * For each view:
  *   - Prepare picks the view's sprites (at most MAX_SPRITES, the largest on
- *     screen) and the two frames that each one blends.
+ *     screen) and the two frames that each one blends. A looping sprite
+ *     wraps its time first (picture_at). Over the step where it wraps, it
+ *     cross-fades its last frame into its first, without flow. With the
+ *     loop's blend, it fades toward a second moment instead, which needs
+ *     two more frames.
  *   - AeronSceneSixwayFx_Draw makes one light list for each group of
  *     sprites, then fills the light grid of each lit sprite from its group's
  *     list in a compute pass (scene_sixway_light.comp). A grid has 16 cells
@@ -20,7 +24,11 @@
  *   - It then draws the sprites after the depth prepass into an image and
  *     the explosion layer, both at the viewport's size
  *     (scene_sixway.vert/.frag). Each sprite is drawn as the cells of frame
- *     A's step (NAME_cells.bin) where either frame has something.
+ *     A's step (NAME_cells.bin) where either frame has something. A sprite
+ *     whose frames aren't one step apart (in a loop's wrap or blend) is
+ *     drawn as one rectangle around the cells of their steps. A sprite that
+ *     fades toward a second moment uses its own shader,
+ *     scene_sixway_loop.frag, so that the other sprites don't pay for it.
  *   - When the view also draws volume effects, the volumes' smoke in front
  *     of a sprite hides it, and the sprites' layer is merged with the
  *     volumes' layer (scene_sixway_layer_merge.frag), so that what is drawn
@@ -71,6 +79,8 @@ typedef struct SixFrame {
 	int fire_page, fire_rect[4], fire_at[2];
 	/* the cells its step to the next frame draws: its first rectangle in the asset's cells and how many */
 	uint32_t cell_first, cell_count;
+	/* the box around those cells, in cells: x0, y0, x1, y1, the ends excluded */
+	int   cell_box[4];
 	float light[3];
 } SixFrame;
 
@@ -93,11 +103,14 @@ struct AeronSixwayEffectAsset {
 typedef struct SixwayVS {
 	float view_proj[16];
 	float corners[4][4];
-	/* x the frame step's first rectangle in the cells, y a cell's share of the picture's width */
+	/* x the frame step's first rectangle in the cells, y a cell's share of the picture's width, z 1 to draw
+	 * `bounds` instead of the cells */
 	float cells[4];
 	float axis_right[4], axis_up[4], axis_toward[4];
 	float environment_basis[3][4];
 	float ambient[4];
+	/* the rectangle drawn instead of the cells, from 0 to 1 across the picture: x0, y0, x1, y1 */
+	float bounds[4];
 } SixwayVS;
 
 typedef struct SixwaySpriteFS {
@@ -116,6 +129,18 @@ typedef struct SixwaySpriteFS {
 	float smoke_tint[4], fire_tint[4], fire_ramp[4], fire_ramp_stops[AERON_SIXWAY_FIRE_RAMP_MAX][4];
 	AeronSceneFogGPU fog;
 } SixwaySpriteFS;
+
+/* scene_sixway_loop.frag's second block: the second moment, frames C and D, their fire and C's flow; blend x
+ * how far from C toward D, y how much of it shows */
+typedef struct SixwayBlendFS {
+	float frame_c[4], frame_c_box[4], frame_d[4], frame_d_box[4], fire_c[4], fire_c_box[4], fire_d[4],
+		fire_d_box[4];
+	float flow_c[4], flow_c_box[4], blend[4];
+} SixwayBlendFS;
+
+/* each block fits in one uniform push */
+typedef char SixwaySpriteFSFits[sizeof(SixwaySpriteFS) <= AERON_MAX_UNIFORM_DATA_SIZE ? 1 : -1];
+typedef char SixwayBlendFSFits[sizeof(SixwayBlendFS) <= AERON_MAX_UNIFORM_DATA_SIZE ? 1 : -1];
 
 /* scene_sixway_light.comp's job: a sprite's light grid and its light list (light_list.h) */
 typedef struct SixwayLightJob {
@@ -153,14 +178,24 @@ typedef struct SixwayCompositeUniforms {
 	float uv_scale[4];
 } SixwayCompositeUniforms;
 
+/* A moment of a flipbook: frame A blended toward frame B, `s` of the way. B is A's next frame, reached along
+ * A's flow, except in the step that wraps a loop: there `flow` is 0 and the frames are cross-faded. */
+typedef struct SixMoment {
+	int   a, b, flow;
+	float s;
+} SixMoment;
+
 /* A sprite of the frame, and for the view being rendered its frames and axes. */
 typedef struct SixDraw {
 	AeronSceneSixwayEffectDesc desc;
 	float                      prev_corners[4][3];
 	int                        has_prev;
-	/* this view: drawn, and its frames A and B, how far between them, its axes, centre and half width */
-	int   shown, a, b;
-	float s;
+	/* this view: whether it's drawn, the moment it shows, and for a loop's blend, the moment one loop earlier
+	 * and how much of it shows (0: none) */
+	int       shown;
+	SixMoment now, earlier;
+	float     blend;
+	/* its axes, centre and half width */
 	float right[3], up[3], toward[3], centre[3], half_width;
 	/* its light grid's first texel along z, or -1 without one */
 	int grid;
@@ -180,6 +215,9 @@ typedef struct AeronSceneSixwayFx {
 	int                    tried, failed;
 	AeronShader *          vs, *fs, *vel_vs, *vel_fs, *quad_vs, *composite_fs;
 	AeronGraphicsPipeline *pipe, *vel_pipe, *temporal_vel_pipe, *composite_pipe;
+	/* for the sprites that fade toward a second moment */
+	AeronShader*           loop_fs;
+	AeronGraphicsPipeline* loop_pipe;
 	/* the light grids: their pass, the texture and the jobs */
 	AeronComputePipeline* light_pipe;
 	AeronTexture*         grids;
@@ -200,9 +238,11 @@ typedef struct AeronSceneSixwayFx {
 	AeronSampler *         linear, *point;
 	AeronRenderTarget *    color_rt, *layer_rt;
 	int                    w, h;
-	/* this view's blocks of each sprite, in the order drawn, the same in every pass */
+	/* this view's blocks of each sprite, in the order drawn, the same in every pass; sprite_blend only for
+	 * those that fade toward a second moment */
 	SixwayVS       sprite_vs[MAX_SPRITES];
 	SixwaySpriteFS sprite_fs[MAX_SPRITES];
+	SixwayBlendFS  sprite_blend[MAX_SPRITES];
 	/* the view being rendered: sprites to draw, drawn into color_rt and layer_rt, and the composite's scissor */
 	int        shown, drawn;
 	AeronRectI rect;
@@ -296,6 +336,17 @@ static int load_cells(AeronVfs* vfs, AeronVfsRoot root, const char* folder, cons
 	for (uint32_t r = 0; ok && r < head[4]; ++r) {
 		const uint8_t* q = bytes + rects + (size_t)r * 4;
 		ok = q[0] < q[2] && q[1] < q[3] && q[2] <= head[2] && q[3] <= head[2];
+	}
+	for (int f = 0; ok && f < a->frames; ++f) {
+		SixFrame* fr    = &a->frame[f];
+		fr->cell_box[0] = fr->cell_box[1] = 255, fr->cell_box[2] = fr->cell_box[3] = 0;
+		for (uint32_t r = 0; r < fr->cell_count; ++r) {
+			const uint8_t* q = bytes + rects + (size_t)(fr->cell_first + r) * 4;
+			for (int t = 0; t < 2; ++t) {
+				fr->cell_box[t]     = q[t] < fr->cell_box[t] ? q[t] : fr->cell_box[t];
+				fr->cell_box[2 + t] = q[2 + t] > fr->cell_box[2 + t] ? q[2 + t] : fr->cell_box[2 + t];
+			}
+		}
 	}
 	if (!ok) {
 		Aeron_LogError(SIX_LOG, "%s: not cells for these %d frames of %d pixels", path, a->frames, a->pixels);
@@ -505,19 +556,93 @@ static void frames_at(const AeronSixwayEffectAsset* a, float time, int* fa, floa
 		*s = fminf((time - a->frame[i].time) / (a->frame[i + 1].time - a->frame[i].time), 1.0f);
 }
 
-int AeronSixwayEffect_Light(const AeronSixwayEffectAsset* a, float time, float rgb[3], float* radius) {
+/* The moment at `time`, without a loop. */
+static SixMoment moment_at(const AeronSixwayEffectAsset* a, float time) {
+	SixMoment m;
+	frames_at(a, time, &m.a, &m.s);
+	m.b    = m.a + 1 < a->frames ? m.a + 1 : m.a;
+	m.flow = 1;
+	if (m.a == m.b)
+		m.s = 0.0f;
+	return m;
+}
+
+/* What a sprite shows at `time` with `loop` (AeronSixwayEffectLoop): moment *now, and for a loop's blend
+ * moment *earlier, one loop length before. Returns how much of *earlier shows over *now (0: none). */
+static float picture_at(const AeronSixwayEffectAsset* a, float time, const AeronSixwayEffectLoop* loop,
+						SixMoment* now, SixMoment* earlier) {
+	*earlier         = (SixMoment) { 0 };
+	const float to   = fminf(loop->to, a->duration);
+	float       from = fmaxf(loop->from, 0.0f);
+	if (!(to > from)) {
+		*now = moment_at(a, time);
+		return 0.0f;
+	}
+	/* with a blend, over the loop's last `blend` seconds, the picture fades toward the stretch just before
+	 * `from` */
+	const float blend = fminf(fminf(loop->blend, from), to - from);
+	if (blend > 0.0f) {
+		const float length = to - from;
+		const float t      = time < to ? time : from + fmodf(time - from, length);
+		*now               = moment_at(a, t);
+		if (!(t > to - blend))
+			return 0.0f;
+		*earlier = moment_at(a, t - length);
+		return fminf((t - (to - blend)) / blend, 1.0f);
+	}
+	/* without one, `from` moves to its nearest stored frame f, and from the last stored frame k before `to`
+	 * until `to`, frame k cross-fades to frame f */
+	int f = 0;
+	for (int i = 1; i < a->frames; ++i)
+		if (fabsf(a->frame[i].time - from) < fabsf(a->frame[f].time - from))
+			f = i;
+	from = a->frame[f].time;
+	if (!(to > from)) {
+		*now = moment_at(a, time);
+		return 0.0f;
+	}
+	const float t = time < to ? time : from + fmodf(time - from, to - from);
+	int         k = f;
+	while (k + 1 < a->frames && a->frame[k + 1].time < to)
+		++k;
+	if (t < a->frame[k].time) {
+		*now = moment_at(a, t);
+		return 0.0f;
+	}
+	/* a loop of one stored frame holds it */
+	now->a    = k;
+	now->b    = f;
+	now->flow = 0;
+	now->s    = k == f ? 0.0f : fminf(fmaxf((t - a->frame[k].time) / (to - a->frame[k].time), 0.0f), 1.0f);
+	return 0.0f;
+}
+
+/* The light of moment `m` in `rgb`, before the asset's scale; returns half its smoke's largest side. */
+static float moment_light(const AeronSixwayEffectAsset* a, const SixMoment* m, float rgb[3]) {
+	for (int c = 0; c < 3; ++c)
+		rgb[c] = (1.0f - m->s) * a->frame[m->a].light[c] + m->s * a->frame[m->b].light[c];
+	return 0.5f * a->frame[m->s < 0.5f ? m->a : m->b].smoke_m;
+}
+
+int AeronSixwayEffect_Light(const AeronSixwayEffectAsset* a, float time, const AeronSixwayEffectLoop* loop,
+							float rgb[3], float* radius) {
 	if (!a || !a->has_light || !rgb)
 		return 0;
-	int   f;
-	float s;
-	frames_at(a, time, &f, &s);
-	const int   g     = f + 1 < a->frames ? f + 1 : f;
+	static const AeronSixwayEffectLoop none = { 0.0f, 0.0f, 0.0f };
+	SixMoment                          now, earlier;
+	const float                        w = picture_at(a, time, loop ? loop : &none, &now, &earlier);
+	float                              lit[3], lit_earlier[3] = { 0.0f, 0.0f, 0.0f };
+	float                              half = moment_light(a, &now, lit);
+	if (w > 0.0f) {
+		const float half_earlier = moment_light(a, &earlier, lit_earlier);
+		half                     = w < 0.5f ? half : half_earlier;
+	}
 	/* the fire's radiance in the units the sprite is drawn in: times the colour treatment's exposure */
 	const float scale = a->light_peak * AeronColourTreatment_Exposure(&a->treatment);
 	for (int c = 0; c < 3; ++c)
-		rgb[c] = ((1.0f - s) * a->frame[f].light[c] + s * a->frame[g].light[c]) * scale;
+		rgb[c] = ((1.0f - w) * lit[c] + w * lit_earlier[c]) * scale;
 	if (radius)
-		*radius = 0.5f * a->frame[s < 0.5f ? f : g].smoke_m;
+		*radius = half;
 	return 1;
 }
 
@@ -536,7 +661,8 @@ void AeronSceneSixwayFx_Begin(AeronScene3D* s) {
 
 int AeronScene_AddSixwayEffect(AeronScene3D* s, const AeronSceneSixwayEffectDesc* desc) {
 	AeronSceneSixwayFx* fx = s ? six_of(s) : NULL;
-	if (!fx || !desc || !desc->asset || !isfinite(desc->time) || fx->count >= MAX_LISTED)
+	if (!fx || !desc || !desc->asset || !isfinite(desc->time) || isnan(desc->loop.from) ||
+		isnan(desc->loop.to) || isnan(desc->loop.blend) || fx->count >= MAX_LISTED)
 		return 0;
 	for (int c = 0; c < 4; ++c)
 		for (int t = 0; t < 3; ++t)
@@ -614,6 +740,9 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 	 * uniforms: the sprite's block; storage: the fog volume and the volume effects' layer */
 	fx->fs =
 		AeronSceneInternal_CompileFogShader("scene_sixway.frag", AERON_SHADER_STAGE_FRAGMENT, 10, 1, 0, 2);
+	/* for the sprites that fade toward a second moment: one more uniform block, with that moment */
+	fx->loop_fs = AeronSceneInternal_CompileFogShader("scene_sixway_loop.frag", AERON_SHADER_STAGE_FRAGMENT,
+													  10, 2, 0, 2);
 	/* storage: the sprites' layer and the volume effects' layer; uniforms: the volumes' block size */
 	fx->merge_fs   = AeronSceneInternal_CompileFogShader("scene_sixway_layer_merge.frag",
 														 AERON_SHADER_STAGE_FRAGMENT, 0, 1, 0, 2);
@@ -654,7 +783,7 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 																 .address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
 																 .address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
 																 .address_w  = AERON_ADDRESS_CLAMP_TO_EDGE });
-	if (fx->vs && fx->fs) {
+	if (fx->vs && fx->fs && fx->loop_fs) {
 		/* the image "under"; the layer: the nearest start and the farthest end with MAX, the opacity "under" */
 		const AeronColorTargetStateDesc targets[2] = {
 			{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, UNDER },
@@ -676,6 +805,15 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 			.color_targets      = targets,
 			.sample_count       = AERON_SAMPLE_COUNT_1,
 		});
+		fx->loop_pipe = Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
+			.vertex_shader      = fx->vs,
+			.fragment_shader    = fx->loop_fs,
+			.primitive_type     = AERON_PRIMITIVE_TRIANGLES,
+			.cull_mode          = AERON_CULL_NONE,
+			.color_target_count = 2,
+			.color_targets      = targets,
+			.sample_count       = AERON_SAMPLE_COUNT_1,
+		});
 	}
 	if (fx->vel_vs && fx->vel_fs) {
 		fx->vel_pipe          = velocity_pipeline(fx, 2);
@@ -689,7 +827,7 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 			.blend           = AeronSceneInternal_BlendOpaque(),
 			.sample_count    = AERON_SAMPLE_COUNT_1,
 		});
-	fx->failed = !fx->pipe || !fx->light_pipe || !fx->grids || !fx->jobs || !fx->quad_vs ||
+	fx->failed = !fx->pipe || !fx->loop_pipe || !fx->light_pipe || !fx->grids || !fx->jobs || !fx->quad_vs ||
 				 !fx->composite_fs || !fx->linear || !fx->point || !fx->merge_pipe;
 	if (fx->failed)
 		Aeron_LogError(SIX_LOG, "the six-way sprites' shaders can't be made; they are off");
@@ -757,13 +895,13 @@ void AeronSceneSixwayFx_Release(AeronScene3D* s) {
 	AeronSceneSixwayFx* fx = s ? s->sixway_fx : NULL;
 	if (!fx)
 		return;
-	AeronGraphicsPipeline* pipes[] = { fx->pipe, fx->vel_pipe, fx->temporal_vel_pipe, fx->composite_pipe,
-									   fx->merge_pipe };
+	AeronGraphicsPipeline* pipes[] = { fx->pipe,           fx->loop_pipe, fx->vel_pipe, fx->temporal_vel_pipe,
+									   fx->composite_pipe, fx->merge_pipe };
 	for (size_t i = 0; i < sizeof pipes / sizeof pipes[0]; ++i)
 		if (pipes[i])
 			Aeron_DestroyGraphicsPipeline(pipes[i]);
-	AeronShader* shaders[] = { fx->vs,      fx->fs,           fx->vel_vs,  fx->vel_fs,
-							   fx->quad_vs, fx->composite_fs, fx->merge_fs };
+	AeronShader* shaders[] = { fx->vs,     fx->fs,      fx->loop_fs,      fx->vel_vs,
+							   fx->vel_fs, fx->quad_vs, fx->composite_fs, fx->merge_fs };
 	for (size_t i = 0; i < sizeof shaders / sizeof shaders[0]; ++i)
 		if (shaders[i])
 			Aeron_DestroyShader(shaders[i]);
@@ -804,6 +942,11 @@ typedef struct SixRank {
 	int   index;
 } SixRank;
 
+/* Whether moment `m` has no smoke. */
+static int moment_empty(const AeronSixwayEffectAsset* a, const SixMoment* m) {
+	return a->frame[m->a].page < 0 && (m->s <= 0.0f || a->frame[m->b].page < 0);
+}
+
 static int rank_larger_first(const void* x, const void* y) {
 	const SixRank *a = x, *b = y;
 	if (a->area != b->area)
@@ -828,11 +971,8 @@ int AeronSceneSixwayFx_Prepare(AeronScene3D* s) {
 		d->shown                        = 0;
 		if (d->desc.view_mask && !((d->desc.view_mask >> s->current_view) & 1u))
 			continue;
-		frames_at(a, d->desc.time, &d->a, &d->s);
-		d->b = d->a + 1 < a->frames ? d->a + 1 : d->a;
-		if (d->a == d->b)
-			d->s = 0.0f;
-		if (a->frame[d->a].page < 0 && (d->s <= 0.0f || a->frame[d->b].page < 0))
+		d->blend = picture_at(a, d->desc.time, &d->desc.loop, &d->now, &d->earlier);
+		if (moment_empty(a, &d->now) && (d->blend <= 0.0f || moment_empty(a, &d->earlier)))
 			continue;
 		/* the axes, from the corners: top left, top right, bottom right, bottom left */
 		const float(*c)[3] = d->desc.corners;
@@ -926,6 +1066,39 @@ static void crop_gpu(const SixFrame* f, float frame[4], float box[4]) {
 	box[0] = (float)f->at[0], box[1] = (float)f->at[1], box[2] = (float)f->rect[2], box[3] = (float)f->rect[3];
 }
 
+/* A moment's flow for the shaders, as crop_gpu gives a crop: frame A's (`fa`) flow page, w 1 when the moment
+ * moves along it. */
+static void flow_gpu(const SixMoment* m, const SixFrame* fa, float flow[4], float box[4]) {
+	memset(flow, 0, 4 * sizeof flow[0]);
+	memset(box, 0, 4 * sizeof box[0]);
+	if (!m->flow || fa->flow_page < 0 || !(m->s > 0.0f))
+		return;
+	flow[0] = (float)fa->flow_rect[0], flow[1] = (float)fa->flow_rect[1], flow[2] = (float)fa->flow_page;
+	flow[3] = 1.0f;
+	box[0] = (float)fa->flow_at[0], box[1] = (float)fa->flow_at[1];
+	box[2] = (float)fa->flow_rect[2], box[3] = (float)fa->flow_rect[3];
+}
+
+/* The box around the cells of frame steps `f` and `g` in `bounds`, from 0 to 1 across the picture (x0, y0,
+ * x1, y1). Returns 1, or 0 when they have no cells. */
+static float cell_bounds(const AeronSixwayEffectAsset* a, const SixFrame* f, const SixFrame* g,
+						 float bounds[4]) {
+	const SixFrame* steps[2] = { f, g };
+	int             lo[2] = { 255, 255 }, hi[2] = { 0, 0 };
+	for (int k = 0; k < 2; ++k)
+		if (steps[k]->cell_count > 0)
+			for (int t = 0; t < 2; ++t) {
+				lo[t] = steps[k]->cell_box[t] < lo[t] ? steps[k]->cell_box[t] : lo[t];
+				hi[t] = steps[k]->cell_box[2 + t] > hi[t] ? steps[k]->cell_box[2 + t] : hi[t];
+			}
+	const float to_picture = (float)a->cell_size / (float)a->pixels;
+	for (int t = 0; t < 2; ++t) {
+		bounds[t]     = (float)lo[t] * to_picture;
+		bounds[2 + t] = (float)hi[t] * to_picture;
+	}
+	return hi[0] > lo[0] && hi[1] > lo[1] ? 1.0f : 0.0f;
+}
+
 void AeronSceneSixwayFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) {
 	AeronSceneSixwayFx* fx = s->sixway_fx;
 	if (!AeronSceneSixwayFx_Wanted(s))
@@ -944,7 +1117,7 @@ void AeronSceneSixwayFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) {
 	for (int i = 0; i < fx->count; ++i) {
 		const SixDraw*                d = &fx->list[i];
 		const AeronSixwayEffectAsset* a = d->desc.asset;
-		if (!d->shown || !d->has_prev || a->frame[d->a].page < 0)
+		if (!d->shown || !d->has_prev || a->frame[d->now.a].page < 0)
 			continue;
 		if (a != bound) {
 			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, a->maps[MAP_COLOUR], fx->linear);
@@ -955,7 +1128,7 @@ void AeronSceneSixwayFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) {
 				u.corners[c][t] = d->desc.corners[c][t], u.prev_corners[c][t] = d->prev_corners[c][t];
 		SixwaySpriteFS fu; /* the shaders' shared sprite block */
 		memset(&fu, 0, sizeof fu);
-		crop_gpu(&a->frame[d->a], fu.frame_a, fu.frame_a_box);
+		crop_gpu(&a->frame[d->now.a], fu.frame_a, fu.frame_a_box);
 		fu.timing[1] = (float)a->pixels;
 		fu.timing[2] = 1.0f / (float)a->page_size;
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &u, sizeof u);
@@ -1155,26 +1328,36 @@ static void light_jobs(AeronScene3D* s, AeronSceneSixwayFx* fx, const AeronScene
 	}
 }
 
-/* Draws sprites order[first] to order[end - 1] in `pass`, with their blocks (sprite_vs[k], sprite_fs[k]),
- * against the scene's depth `depth`. */
+/* Draws sprites order[first] to order[end - 1] in `pass`, with their blocks (sprite_vs[k], sprite_fs[k], and
+ * sprite_blend[k] for a sprite that fades toward a second moment), against the scene's depth `depth`. */
 static void draw_sprites(AeronScene3D* s, AeronSceneSixwayFx* fx, AeronRenderPass* pass, const int* order, int first, int end,
 						 AeronTexture* depth, AeronTexture* environment_cube, AeronSampler* environment_sampler) {
 	if (first >= end)
 		return;
-	Aeron_BindGraphicsPipeline(pass, fx->pipe);
-	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_VERTEX, 0, environment_cube, environment_sampler);
-	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 6, depth, fx->point);
-	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 9, fx->grids, fx->linear);
-	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
-	/* the volume effects' layer, when the view draws them, so the volumes' smoke can hide the sprites */
-	AeronSceneVolumeFx_BindLayer(s, pass, AERON_SHADER_STAGE_FRAGMENT, 1);
 	const AeronSixwayEffectAsset* bound = NULL;
+	AeronGraphicsPipeline*        bound_pipe = NULL;
 	for (int k = first; k < end; ++k) {
 		const SixDraw*                d  = &fx->list[order[k]];
 		const AeronSixwayEffectAsset* a = d->desc.asset;
-		const SixFrame*               fa = &a->frame[d->a];
-		if (fa->cell_count == 0)
+		const SixFrame*               fa   = &a->frame[d->now.a];
+		const int                     rect = fx->sprite_vs[k].cells[2] > 0.5f;
+		if (fa->cell_count == 0 && !rect)
 			continue;
+		/* only the sprites that fade toward a second moment use the shader that reads it */
+		AeronGraphicsPipeline* pipe = d->blend > 0.0f ? fx->loop_pipe : fx->pipe;
+		if (pipe != bound_pipe) {
+			Aeron_BindGraphicsPipeline(pass, pipe);
+			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_VERTEX, 0, environment_cube,
+									 environment_sampler);
+			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 6, depth, fx->point);
+			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 9, fx->grids, fx->linear);
+			AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
+			/* the volume effects' layer, when the view draws them, so the volumes' smoke can hide the sprites
+			 */
+			AeronSceneVolumeFx_BindLayer(s, pass, AERON_SHADER_STAGE_FRAGMENT, 1);
+			bound_pipe = pipe;
+			bound      = NULL;
+		}
 		if (a != bound) {
 			for (int m = 0; m < MAP_COUNT; ++m)
 				Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, (uint32_t)m, a->maps[m], fx->linear);
@@ -1189,7 +1372,10 @@ static void draw_sprites(AeronScene3D* s, AeronSceneSixwayFx* fx, AeronRenderPas
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &fx->sprite_vs[k], sizeof fx->sprite_vs[k]);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fx->sprite_fs[k],
 							  sizeof fx->sprite_fs[k]);
-		Aeron_Draw(pass, fa->cell_count * 6, 0);
+		if (pipe == fx->loop_pipe)
+			Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 1, &fx->sprite_blend[k],
+								  sizeof fx->sprite_blend[k]);
+		Aeron_Draw(pass, rect ? 6 : fa->cell_count * 6, 0);
 	}
 }
 
@@ -1337,28 +1523,40 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 				fu.fire_ramp_stops[r][3] = look.fire_ramp_at[r];
 			}
 		}
-		const SixFrame* fa = &a->frame[d->a];
+		const SixMoment* now = &d->now;
+		const SixFrame * fa = &a->frame[now->a], *fb = &a->frame[now->b];
 		crop_gpu(fa, fu.frame_a, fu.frame_a_box);
-		crop_gpu(&a->frame[d->b], fu.frame_b, fu.frame_b_box);
+		crop_gpu(fb, fu.frame_b, fu.frame_b_box);
 		fire_gpu(fa, fu.fire_a, fu.fire_a_box);
-		fire_gpu(&a->frame[d->b], fu.fire_b, fu.fire_b_box);
-		memset(fu.flow, 0, sizeof fu.flow);
-		memset(fu.flow_box, 0, sizeof fu.flow_box);
-		if (fa->flow_page >= 0 && d->s > 0.0f) {
-			fu.flow[0] = (float)fa->flow_rect[0], fu.flow[1] = (float)fa->flow_rect[1], fu.flow[2] = (float)fa->flow_page;
-			fu.flow[3] = 1.0f;
-			fu.flow_box[0] = (float)fa->flow_at[0], fu.flow_box[1] = (float)fa->flow_at[1];
-			fu.flow_box[2] = (float)fa->flow_rect[2], fu.flow_box[3] = (float)fa->flow_rect[3];
-		}
-		fu.timing[0] = d->s;
+		fire_gpu(fb, fu.fire_b, fu.fire_b_box);
+		flow_gpu(now, fa, fu.flow, fu.flow_box);
+		fu.timing[0] = now->s;
 		fu.timing[1] = (float)a->pixels;
 		fu.timing[2] = 1.0f / (float)a->page_size;
 		fu.timing[3] = 1.0f / (float)a->flow_size;
 		fu.scales[0] = a->flow_range * (float)a->pixels;
 		fu.scales[1] = d->half_width;
-		/* the cells of frame A's step to frame B, six vertices each */
+		/* the cells of frame A's step to frame B, six vertices each; for frames that aren't one step apart,
+		 * one rectangle around the cells of each one's step, which cover where its smoke moves */
 		vu.cells[0] = (float)fa->cell_first;
 		vu.cells[1] = (float)a->cell_size / (float)a->pixels;
+		vu.cells[2] = 0.0f;
+		if (d->blend > 0.0f) {
+			const SixMoment* then = &d->earlier;
+			const SixFrame * fc = &a->frame[then->a], *fd = &a->frame[then->b];
+			SixwayBlendFS*   bu = &fx->sprite_blend[k];
+			crop_gpu(fc, bu->frame_c, bu->frame_c_box);
+			crop_gpu(fd, bu->frame_d, bu->frame_d_box);
+			fire_gpu(fc, bu->fire_c, bu->fire_c_box);
+			fire_gpu(fd, bu->fire_d, bu->fire_d_box);
+			flow_gpu(then, fc, bu->flow_c, bu->flow_c_box);
+			bu->blend[0] = then->s;
+			bu->blend[1] = d->blend;
+			bu->blend[2] = bu->blend[3] = 0.0f;
+			vu.cells[2]                 = cell_bounds(a, fa, fc, vu.bounds);
+		} else if (!now->flow && now->a != now->b) {
+			vu.cells[2] = cell_bounds(a, fa, fb, vu.bounds);
+		}
 		fx->sprite_vs[k] = vu;
 		fx->sprite_fs[k] = fu;
 	}

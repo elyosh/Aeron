@@ -2,7 +2,8 @@
  * Six-way sprites (src/scene/sixway_effect.c): one sprite's cells, the
  * rectangles of its picture where either frame of its step has something
  * (NAME_cells.bin), two triangles each from SV_VertexID, and the ambient
- * light on each of its six responses.
+ * light on each of its six responses. A sprite that shows frames that
+ * aren't one step apart (a loop's wrap or blend) is one rectangle instead.
  *
  * The ambient light is the scene's diffuse environment. The responses are
  * mixed by the squares of the light's direction in the sprite's axes, so
@@ -18,7 +19,7 @@ cbuffer SixwayVS : register(b0, space1)
 	 * right, bottom left */
 	float4 corners[4];
 	/* x the frame step's first rectangle in g_cells, y a cell's share of
-	 * the picture's width */
+	 * the picture's width, z 1 to draw `bounds` instead */
 	float4 cells;
 	/* the sprite's axes in world space: toward the picture's right (+X), its
 	 * top (+Y) and the camera (+Z) */
@@ -30,6 +31,9 @@ cbuffer SixwayVS : register(b0, space1)
 	/* rgb what turns the environment's radiance into light on a response,
 	 * in the asset's units (0 without an environment) */
 	float4 ambient;
+	/* with cells.z 1, the one rectangle drawn instead of the cells, from 0
+	 * to 1 across the picture: x0, y0, x1, y1 */
+	float4 bounds;
 };
 
 TextureCube<float4> g_environment : register(t0, space0);
@@ -65,9 +69,14 @@ VSOut main(uint vid : SV_VertexID)
 	/* each cell rectangle: (top left, top right, bottom right) and (top left, bottom right, bottom left) */
 	static const uint index[6] = { 0, 1, 2, 0, 2, 3 };
 	uint c = index[vid % 6];
-	uint rect = g_cells[(uint)cells.x + vid / 6];
-	float2 lo = float2(rect & 0xffu, (rect >> 8) & 0xffu), hi = float2((rect >> 16) & 0xffu, rect >> 24);
-	float2 uv = float2(c == 1 || c == 2 ? hi.x : lo.x, c >= 2 ? hi.y : lo.y) * cells.y;
+	float2 uv;
+	if (cells.z > 0.5) {
+		uv = float2(c == 1 || c == 2 ? bounds.z : bounds.x, c >= 2 ? bounds.w : bounds.y);
+	} else {
+		uint rect = g_cells[(uint)cells.x + vid / 6];
+		float2 lo = float2(rect & 0xffu, (rect >> 8) & 0xffu), hi = float2((rect >> 16) & 0xffu, rect >> 24);
+		uv = float2(c == 1 || c == 2 ? hi.x : lo.x, c >= 2 ? hi.y : lo.y) * cells.y;
+	}
 	VSOut o;
 	/* on the picture's quad: from its top left along its top and its left side */
 	o.world = corners[0].xyz + uv.x * (corners[1].xyz - corners[0].xyz) + uv.y * (corners[3].xyz - corners[0].xyz);

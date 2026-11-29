@@ -150,15 +150,22 @@ bool sixway_in_frame(float4 frame, float4 box, float2 q)
 	return frame.w > 0.5 && all(q >= box.xy) && all(q < box.xy + box.zw);
 }
 
-/* Frame A's motion to frame B at the picture's point q, in its pixels. */
-float2 sixway_flow(Texture2DArray<float4> flow_pages, SamplerState flow_sampler, float2 q)
+/* A frame's motion to the next frame at the picture's point q, in its pixels. `f` and `fb` are its flow and the flow's
+ * crop, laid out as `flow` and `flow_box` are. */
+float2 sixway_flow_of(Texture2DArray<float4> flow_pages, SamplerState flow_sampler, float2 q, float4 f, float4 fb)
 {
-	if (flow.w < 0.5)
+	if (f.w < 0.5)
 		return 0.0;
 	float2 quarter = q * 0.25;
-	float2 inside = clamp(quarter - flow_box.xy, 0.5, flow_box.zw - 0.5);
-	float2 v = flow_pages.SampleLevel(flow_sampler, float3((flow.xy + inside) * timing.w, flow.z), 0.0).rg;
+	float2 inside = clamp(quarter - fb.xy, 0.5, fb.zw - 0.5);
+	float2 v = flow_pages.SampleLevel(flow_sampler, float3((f.xy + inside) * timing.w, f.z), 0.0).rg;
 	return (v * 2.0 - 1.0) * scales.x;
+}
+
+/* Frame A's motion to frame B at the picture's point q. */
+float2 sixway_flow(Texture2DArray<float4> flow_pages, SamplerState flow_sampler, float2 q)
+{
+	return sixway_flow_of(flow_pages, flow_sampler, q, flow, flow_box);
 }
 
 /* Where the two frames read the picture's point q: frame A back along the motion by the share s of the gap, frame B
@@ -169,24 +176,35 @@ struct SixwayAt
 	bool in_a, in_b;
 };
 
-SixwayAt sixway_at(float2 q, float2 motion)
+/* Where frames `fa` and `fb` (crops `ba` and `bb`) read the picture's point q, `s` of the way from the first. */
+SixwayAt sixway_at_of(float2 q, float2 motion, float s, float4 fa, float4 ba, float4 fb, float4 bb)
 {
 	SixwayAt at;
-	float s = timing.x;
 	at.qa = q - s * motion;
 	at.qb = q + (1.0 - s) * motion;
-	at.in_a = sixway_in_frame(frame_a, frame_a_box, at.qa);
-	at.in_b = s > 0.0 && sixway_in_frame(frame_b, frame_b_box, at.qb);
+	at.in_a = sixway_in_frame(fa, ba, at.qa);
+	at.in_b = s > 0.0 && sixway_in_frame(fb, bb, at.qb);
 	return at;
 }
 
-/* The two frames' start and end (-1 to 1) blended, weighted by their opacities oa and ob, so an empty frame doesn't
- * pull the smoke to the middle. */
-float2 sixway_depth(float2 da, float oa, float2 db, float ob)
+/* Where the sprite's frames A and B read the picture's point q, timing.x of the way from A. */
+SixwayAt sixway_at(float2 q, float2 motion)
 {
-	float s = timing.x;
+	return sixway_at_of(q, motion, timing.x, frame_a, frame_a_box, frame_b, frame_b_box);
+}
+
+/* Two frames' start and end (-1 to 1) blended, `s` of the way from the first, weighted by their opacities oa and
+ * ob, so an empty frame doesn't pull the smoke to the middle. */
+float2 sixway_depth_of(float2 da, float oa, float2 db, float ob, float s)
+{
 	float wa = oa * (1.0 - s), wb = ob * s;
 	return wa + wb > 0.0 ? (da * wa + db * wb) / (wa + wb) : lerp(da, db, s);
+}
+
+/* Frames A and B's start and end blended (sixway_depth_of), timing.x of the way from A. */
+float2 sixway_depth(float2 da, float oa, float2 db, float ob)
+{
+	return sixway_depth_of(da, oa, db, ob, timing.x);
 }
 
 /* The smoke along the pixel's ray, as even between its start and its end (start toward the camera): only the share
