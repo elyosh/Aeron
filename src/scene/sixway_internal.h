@@ -27,11 +27,8 @@ typedef struct SixFrame {
 
 struct AeronSixwayEffectAsset {
 	int frames, pixels, page_size, pages, levels, flow_size, flow_pages, fire_pages;
-	/* the cells' rectangles (NAME_cells.bin), for the vertex shader, their copy for a pool, and a cell's width in
-	 * pixels */
+	/* the cells' rectangles (NAME_cells.bin), for the vertex shader, and a cell's width in pixels */
 	AeronBuffer* cells;
-	uint32_t*    cell_rects;
-	uint32_t     cell_rect_count;
 	int          cell_size;
 	float                      picture_m, box_m, duration, flow_range;
 	SixFrame*                  frame;

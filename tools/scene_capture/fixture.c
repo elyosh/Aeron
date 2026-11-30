@@ -920,18 +920,14 @@ static void set_game_effects(AeronScene3D* scene, const CaptureConfig* config, i
 #define STAR_TIME_PER_SECOND 0.6
 #define STAR_TIME_OFFSET 37.0
 
-/* The suns, as procedural stars on the sky, and the flare of the sun that
- * has one. The world's axes are the camera's at time 0, and the camera sits
- * at the origin. */
-/* The pool of the six-way explosions' flipbooks, which the six-way sprites and the particles draw from. The
- * flipbooks' own textures are released once it holds them. */
-static int load_sixway_pool(Fixture* fixture) {
+/* The pool of the small explosions' flipbooks, which their particles draw from. */
+static int load_small_pool(Fixture* fixture) {
 	const CaptureVolumeEffects*          effects = &fixture->config.volume_effects;
 	static const AeronSixwayEffectAsset* flipbooks[CAPTURE_MAX_EXPLOSIONS];
 	int                                  count = 0;
 	for (int i = 0; i < effects->count; ++i) {
 		fixture->flipbooks[i] = -1;
-		if (!fixture->sixways[i])
+		if (!fixture->sixways[i] || !effects->explosions[i].small)
 			continue;
 		int flipbook = 0;
 		while (flipbook < count && flipbooks[flipbook] != fixture->sixways[i])
@@ -944,11 +940,9 @@ static int load_sixway_pool(Fixture* fixture) {
 		return 1;
 	fixture->pool = AeronParticlePool_Create(flipbooks, count);
 	if (!fixture->pool) {
-		Aeron_LogError("scene_capture", "volume_effects: the six-way flipbooks' pool can't be made");
+		Aeron_LogError("scene_capture", "volume_effects: the small explosions' pool can't be made");
 		return 0;
 	}
-	for (int i = 0; i < count; ++i)
-		AeronSixwayEffect_ReleasePages((AeronSixwayEffectAsset*)flipbooks[i]);
 	return 1;
 }
 
@@ -1051,7 +1045,7 @@ static int load_volume_effects(Fixture* f) {
 			return 0;
 		}
 	}
-	if (!load_sixway_pool(f) || !load_small_explosions(f)) {
+	if (!load_small_pool(f) || !load_small_explosions(f)) {
 		Fixture_Destroy(f);
 		return 0;
 	}
@@ -1200,13 +1194,9 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
 		const float half = 0.5f * AeronSixwayEffect_PictureSize(a) * e->scale;
 		const float r = e->roll * 3.14159265f / 180.0f, cr = cosf(r), sr = sinf(r);
 		const float right[3] = { cr * half, sr * half, 0.0f }, up[3] = { sr * half, -cr * half, 0.0f };
-		AeronSceneSixwayEffectDesc d = { .asset          = a,
-										  .pool           = f->pool,
-										  .flipbook       = f->flipbooks[order[n]],
-										  .time           = t,
-										  .loop           = e->loop,
-										  .smoke_lighting = e->smoke_lighting,
-										  .look           = &e->look };
+		AeronSceneSixwayEffectDesc d = {
+			.asset = a, .time = t, .loop = e->loop, .smoke_lighting = e->smoke_lighting, .look = &e->look
+		};
 		for (int k = 0; k < 3; ++k) {
 			d.corners[0][k] = e->position[k] - right[k] + up[k];
 			d.corners[1][k] = e->position[k] + right[k] + up[k];
@@ -1234,6 +1224,9 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
 	}
 }
 
+/* The suns, as procedural stars on the sky, and the flare of the sun that
+ * has one. The world's axes are the camera's at time 0, and the camera sits
+ * at the origin. */
 static void add_suns(AeronScene3D* scene, const CaptureConfig* c, double time) {
 	static const float uvs[4][2]   = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
 	static const float signs[4][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };

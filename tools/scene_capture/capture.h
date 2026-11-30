@@ -311,8 +311,8 @@ typedef struct Fixture {
 	struct AeronVolumeEffectAsset*        explosions[CAPTURE_MAX_EXPLOSIONS];
 	/* the six-way flipbooks, for the explosions with sixway */
 	struct AeronSixwayEffectAsset* sixways[CAPTURE_MAX_EXPLOSIONS];
-	/* the pool of the six-way flipbooks, each explosion's flipbook there (-1: none), and the small explosions'
-	 * particles */
+	/* the small explosions' particles: a pool of their flipbooks, each explosion's flipbook there (-1: not a small
+	 * explosion), and one ring */
 	struct AeronParticlePool* pool;
 	int                       flipbooks[CAPTURE_MAX_EXPLOSIONS];
 	struct AeronParticleRing* particle_ring;

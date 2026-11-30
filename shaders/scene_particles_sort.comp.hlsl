@@ -1,11 +1,10 @@
 /*
- * The explosions' image (src/scene/explosions.c): sorts the view's entries
- * by their distance along the view, nearest first, for the "under" blend.
- * The entries are a ring's particles that may be alive, then the view's
- * six-way sprites. A bitonic sort over a power of two of entries, each its
- * key (the view depth's bits, which sort as the float does since it's never
- * negative) and its id: a particle's slot, or SIXWAY_ENTRY + the sprite.
- * Dead particles sort after the rest, and the padding after them.
+ * The particles' image (src/scene/particles.c): sorts a ring's particles
+ * that may be alive by their distance along the view, nearest first, for the
+ * "under" blend. A bitonic sort over a power of two of entries, each its key
+ * (the view depth's bits, which sort as the float does since it's never
+ * negative) and the particle's slot. Dead particles sort after the rest, and
+ * the padding after them.
  *
  * Blocks of BLOCK entries are sorted in shared memory, one thread for each
  * pair. A sort over more entries merges them with steps over the whole
@@ -16,17 +15,14 @@
  *   2: one step of stage work.y at distance work.z, over the whole buffer.
  */
 #include "scene_particles_data.hlsli"
-#include "scene_sixway.hlsli"
 
 #define BLOCK 2048u
 #define THREADS 1024u
-#define SIXWAY_ENTRY 0x80000000u
 
 StructuredBuffer<ParticleRecord> g_records : register(t0, space0);
-StructuredBuffer<SixwaySpriteVS> g_sprites : register(t1, space0);
 RWStructuredBuffer<uint2> g_entries : register(u0, space1);
 
-/* SortCS in explosions.c */
+/* SortCS in particles.c */
 cbuffer Sort : register(b0, space2)
 {
 	/* xyz the camera, w now (from the ring's epoch) */
@@ -35,8 +31,7 @@ cbuffer Sort : register(b0, space2)
 	float4 forward;
 	/* xyz where the ring's origin is in the scene */
 	float4 origin;
-	/* x the first slot that may be alive, y the ring's capacity, z the particles that may be alive, w the six-way
-	 * sprites */
+	/* x the first slot that may be alive, y the ring's capacity, z the particles that may be alive */
 	uint4 counts;
 	/* x what this dispatch does, y the bitonic stage, z the distance between the entries it orders */
 	uint4 work;
@@ -44,8 +39,7 @@ cbuffer Sort : register(b0, space2)
 
 groupshared uint2 s_entries[BLOCK];
 
-/* Entry `index` of the sort: a live particle's or a six-way sprite's view depth, then dead particles, then
- * padding. */
+/* Entry `index` of the sort: a live particle's view depth, then dead particles, then padding. */
 uint2 entry_of(uint index)
 {
 	if (index < counts.z) {
@@ -56,13 +50,6 @@ uint2 entry_of(uint index)
 			return uint2(0xfffffffeu, slot);
 		float depth = dot(origin.xyz + particle_position(record, age) - camera.xyz, forward.xyz);
 		return uint2(asuint(max(depth, 0.0)), slot);
-	}
-	if (index < counts.z + counts.w) {
-		uint sprite = index - counts.z;
-		SixwaySpriteVS s = g_sprites[sprite];
-		float3 centre = 0.25 * (s.corners[0].xyz + s.corners[1].xyz + s.corners[2].xyz + s.corners[3].xyz);
-		float depth = dot(centre - camera.xyz, forward.xyz);
-		return uint2(asuint(max(depth, 0.0)), SIXWAY_ENTRY | sprite);
 	}
 	return uint2(0xffffffffu, 0u);
 }

@@ -1,0 +1,221 @@
+/*
+ * The particles' image (src/scene/particles.c): a ring's particles, sorted
+ * nearest first, each drawn under what's drawn ("under", premultiplied), into
+ * an image that is then blended over the scene after the six-way sprites'. A
+ * second target is the particles' explosion layer (scene_volume_layer.hlsli):
+ * 1 / the nearest start (red, MAX), the farthest end in 256 scene units
+ * (green, MAX), and the opacity (alpha, "under"). Their flipbooks are in the
+ * pool's texture arrays.
+ *
+ * Per pixel:
+ *   - the two stored frames around the moment shown, each moved along the
+ *     flow toward it (frame A read back along the motion, frame B forward)
+ *     when the look asks for it, blended;
+ *   - the light on the smoke, from the vertex shader: for each response, the
+ *     light on it. The lit grey times the pixel's colour, plus the fire, then
+ *     the flipbook's colour treatment;
+ *   - the smoke is a slab as thick as the particle is wide, centred on it,
+ *     taken as even between its start and its end: only its share between
+ *     the near plane and the scene's depth counts;
+ *   - the look: smoke tint, fire colour ramp, fire tint, opacity; and the
+ *     particle's own opacity and fire brightness;
+ *   - the fog in front of it fades it, and the explosion smoke in front of
+ *     it: the explosion layer as the volume effects and the six-way sprites
+ *     left it.
+ */
+#include "scene_treatment_tables.hlsli"
+#include "scene_sixway_maps.hlsli"
+#include "scene_volume_layer.hlsli"
+#include "scene_particles_data.hlsli"
+#include "scene_particles_frag.hlsli"
+
+/* the pool's arrays */
+Texture2DArray<float4> g_responses_a : register(t0, space2);
+Texture2DArray<float4> g_responses_b : register(t1, space2);
+Texture2DArray<float4> g_fire : register(t2, space2);
+Texture2DArray<float4> g_colour : register(t3, space2);
+Texture2DArray<float4> g_flow : register(t4, space2);
+/* the scene's depth */
+Texture2D<float> g_scene_depth : register(t5, space2);
+SamplerState s_responses_a : register(s0, space2);
+SamplerState s_responses_b : register(s1, space2);
+SamplerState s_fire : register(s2, space2);
+SamplerState s_colour : register(s3, space2);
+SamplerState s_flow : register(s4, space2);
+SamplerState s_scene_depth : register(s5, space2);
+/* the colour treatments' tables, a layer for each flipbook */
+Texture2DArray<float> g_grade : register(t6, space2);
+Texture2DArray<float> g_saturation : register(t7, space2);
+SamplerState s_grade : register(s6, space2);
+SamplerState s_saturation : register(s7, space2);
+/* storage textures: the fog volume, and the explosion layer so far */
+Texture3D<float4> g_fog_volume : register(t8, space2);
+Texture2D<float4> g_explosion_layer : register(t9, space2);
+/* storage buffers */
+StructuredBuffer<ParticleLook> g_looks : register(t10, space2);
+StructuredBuffer<ParticleFlipbook> g_flipbooks : register(t11, space2);
+StructuredBuffer<ParticleFrame> g_frames : register(t12, space2);
+
+struct PSIn
+{
+	float4 position : SV_Position;
+	float2 picture : TEXCOORD0;
+	float3 world : TEXCOORD1;
+	nointerpolation float4 particle : TEXCOORD2;
+	nointerpolation uint4 ids : TEXCOORD3;
+	nointerpolation float3 light_px : TEXCOORD4;
+	nointerpolation float3 light_nx : TEXCOORD5;
+	nointerpolation float3 light_py : TEXCOORD6;
+	nointerpolation float3 light_ny : TEXCOORD7;
+	nointerpolation float3 light_pz : TEXCOORD8;
+	nointerpolation float3 light_nz : TEXCOORD9;
+};
+
+struct PSOut
+{
+	float4 color : SV_Target0;
+	float4 layer : SV_Target1;
+};
+
+/* Recolours the fire with a ramp of `stops` stops: the fire's brightness times `inverse_peak` gives a place from 0
+ * to 1, which picks a colour between the stops. The fire keeps its brightness. */
+float3 fire_ramped(float3 fire, int stops, float inverse_peak, float4 ramp[8])
+{
+	static const float3 luminance_weights = float3(0.2126, 0.7152, 0.0722);
+	float luminance = dot(fire, luminance_weights);
+	if (luminance <= 0.0)
+		return fire;
+	float place = saturate(luminance * inverse_peak);
+	float3 colour = ramp[0].rgb;
+	[loop] for (int k = 1; k < stops; ++k) {
+		float4 below = ramp[k - 1], above = ramp[k];
+		if (place >= below.a)
+			colour = lerp(below.rgb, above.rgb, saturate((place - below.a) / max(above.a - below.a, 1e-6)));
+	}
+	return colour * (luminance / max(dot(colour, luminance_weights), 1e-6));
+}
+
+/* A frame's motion to the next frame at the picture's point `picture_px`, in its pixels: `flow` and `flow_box` are
+ * its flow and the flow's crop, `scale` the motion a stored 1 is. */
+float2 flow_at(float2 picture_px, float4 flow, float4 flow_box, float scale)
+{
+	if (flow.w < 0.5)
+		return 0.0;
+	float2 inside = clamp(picture_px * 0.25 - flow_box.xy, 0.5, flow_box.zw - 0.5);
+	float2 stored = g_flow.SampleLevel(s_flow, float3((flow.xy + inside) * pages.y, flow.z), 0.0).rg;
+	return (stored * 2.0 - 1.0) * scale;
+}
+
+/* A frame's colour map at `picture_px` (red and blue over the luminance, the opacity): read first, to skip the
+ * other maps where nothing shows. None outside its crop. */
+float4 read_colour(float4 frame, float4 box, float2 picture_px, float2 gradient_x, float2 gradient_y, bool inside)
+{
+	if (!inside)
+		return float4(0.5, 0.5, 0.0, 0.0);
+	return g_colour.SampleGrad(s_colour, sixway_page_uv(frame, box, picture_px, pages.x), gradient_x, gradient_y);
+}
+
+/* A frame's fire at `picture_px`, from its own crop: none outside it, or without one. */
+float3 read_fire(float4 fire_frame, float4 fire_box, float2 picture_px, float2 gradient_x, float2 gradient_y)
+{
+	if (!sixway_in_frame(fire_frame, fire_box, picture_px))
+		return 0.0;
+	return g_fire.SampleGrad(s_fire, sixway_page_uv(fire_frame, fire_box, picture_px, pages.x), gradient_x, gradient_y)
+	    .rgb;
+}
+
+/* The rest of a frame's maps at `picture_px`, with its colour map and its fire, already read. */
+SixwayMaps read_frame(float4 frame, float4 box, float2 picture_px, float2 gradient_x, float2 gradient_y, bool inside,
+                      float4 colour, float3 fire)
+{
+	if (!inside)
+		return sixway_zero();
+	float3 uv = sixway_page_uv(frame, box, picture_px, pages.x);
+	float3 a = g_responses_a.SampleGrad(s_responses_a, uv, gradient_x, gradient_y).rgb;
+	float3 b = g_responses_b.SampleGrad(s_responses_b, uv, gradient_x, gradient_y).rgb;
+	SixwayMaps maps;
+	maps.plus = float3(a.x, a.z, b.y);
+	maps.minus = float3(a.y, b.x, b.z);
+	maps.fire = fire;
+	maps.colour = colour.rg * 2.0;
+	maps.opacity = colour.b;
+	maps.depth = 0.0;
+	return maps;
+}
+
+/* The scene's view depth at the pixel. */
+float scene_depth_at(float2 position)
+{
+	int2 pixel = (int2)position + (int2)viewport.xy;
+	float scene_z = g_scene_depth.Load(int3(pixel, 0));
+	return scene_z > 0.0 ? camera.w / scene_z : 1e30;
+}
+
+/* The layer's value for smoke from view depth `near_d` to `far_d` along the pixel's ray from `world`, cut at
+ * `scene_d`, with opacity `alpha`: distances along the ray. */
+float4 layer_of(float3 world, float near_d, float far_d, float scene_d, float alpha)
+{
+	if (alpha <= 1.0 / 255.0)
+		return 0.0;
+	float3 ray = normalize(world - camera.xyz);
+	float along = max(dot(ray, forward.xyz), 1e-3);
+	return float4(1.0 / max(max(near_d, camera.w) / along, 1e-3), min(far_d, scene_d) / along * (1.0 / 256.0), 0.0, alpha);
+}
+
+PSOut main(PSIn i)
+{
+	ParticleLook look = g_looks[i.ids.w];
+	ParticleFlipbook flipbook = g_flipbooks[look.info.x];
+	ParticleFrame frame_a = g_frames[i.ids.y], frame_b = g_frames[i.ids.z];
+	float2 picture_px = i.picture * (float)flipbook.frames.z;
+	float2 gradient_x = ddx(picture_px) * pages.x, gradient_y = ddy(picture_px) * pages.x;
+	float toward_b = i.particle.x;
+	/* frame A's motion to frame B, as the six-way sprites read it */
+	float2 motion = (i.ids.x & 2u) != 0u ? flow_at(picture_px, frame_a.flow, frame_a.flow_box, flipbook.values.x) : 0.0;
+	SixwayAt reads = sixway_at_of(picture_px, motion, toward_b, frame_a.crop, frame_a.box, frame_b.crop, frame_b.box);
+	if (!reads.in_a && !reads.in_b)
+		discard;
+	float4 colour_a = read_colour(frame_a.crop, frame_a.box, reads.qa, gradient_x, gradient_y, reads.in_a);
+	float4 colour_b = read_colour(frame_b.crop, frame_b.box, reads.qb, gradient_x, gradient_y, reads.in_b);
+	float3 fire_a = read_fire(frame_a.fire, frame_a.fire_box, reads.qa, gradient_x, gradient_y);
+	float3 fire_b = toward_b > 0.0 ? read_fire(frame_b.fire, frame_b.fire_box, reads.qb, gradient_x, gradient_y) : 0.0;
+	float brightest_fire = max(max(fire_a.r, max(fire_a.g, fire_a.b)), max(fire_b.r, max(fire_b.g, fire_b.b)));
+	if (lerp(colour_a.b, colour_b.b, toward_b) < 1.0 / 1024.0 && brightest_fire <= 0.0)
+		discard;
+	SixwayMaps maps = read_frame(frame_a.crop, frame_a.box, reads.qa, gradient_x, gradient_y, reads.in_a, colour_a,
+	                             fire_a);
+	[branch] if (toward_b > 0.0)
+		maps = sixway_lerp(maps,
+		                   read_frame(frame_b.crop, frame_b.box, reads.qb, gradient_x, gradient_y, reads.in_b, colour_b,
+		                              fire_b),
+		                   toward_b);
+
+	/* the slab: as thick as the particle is wide, centred on it along the view */
+	float depth = dot(i.world - camera.xyz, forward.xyz);
+	float half_width = i.particle.w;
+	float near_d = depth - half_width, far_d = depth + half_width, slab = max(2.0 * half_width, 1e-3);
+	float scene_d = scene_depth_at(i.position.xy);
+	float share = saturate((scene_d - near_d) / slab) - saturate((camera.w - near_d) / slab);
+	if (share <= 0.0)
+		discard;
+	float opacity = sixway_cut_opacity(maps.opacity, share);
+	float keep = maps.opacity > 1e-4 ? opacity / maps.opacity : share;
+
+	float3 lit = i.light_px * maps.plus.x + i.light_nx * maps.minus.x + i.light_py * maps.plus.y +
+	             i.light_ny * maps.minus.y + i.light_pz * maps.plus.z + i.light_nz * maps.minus.z;
+	float3 flame = maps.fire;
+	[branch] if (look.fire_tint.w > 0.5)
+		flame = fire_ramped(flame, (int)look.fire_tint.w, look.loop.w, look.ramp);
+	float3 color =
+		(flame * look.fire_tint.rgb * i.particle.z + sixway_colour(maps.colour) * look.smoke_tint.rgb * lit) * keep;
+	float4 weights = float4(flipbook.treatment_weights.xyz, flipbook.values.z * pages.z);
+	color = treatment_from_table_arrays(color, g_grade, s_grade, g_saturation, s_saturation, (float)flipbook.frames.w,
+	                                    weights, flipbook.treatment_range, flipbook.values.y);
+	float fade = scene_effect_transmittance(g_fog_volume, g_explosion_layer, fog, i.world, i.position.xy + viewport.xy) *
+	             i.particle.y * look.smoke_tint.a;
+	PSOut o;
+	o.color = float4(color, opacity) * fade;
+	o.layer = layer_of(i.world, near_d, far_d, scene_d, o.color.a);
+	return o;
+}
+

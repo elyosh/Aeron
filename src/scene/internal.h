@@ -1195,8 +1195,6 @@ struct AeronScene3D {
 	struct AeronSceneSixwayFx* sixway_fx;
 	/* particles.c: the frame's particle rings and their GPU objects */
 	struct AeronSceneParticlesFx* particles_fx;
-	/* explosions.c: the explosions' image */
-	struct AeronSceneExplosionsFx* explosions_fx;
 };
 
 /* Shared small helpers (util.c). */
@@ -1540,36 +1538,40 @@ void AeronSceneVolumeFx_Settings(struct AeronScene3D* s, float to_sun[3], float 
  * list (AeronScene_Begin). Prepare picks the view's sprites and their frames,
  * before the view's render passes; Wanted is then nonzero when the view has
  * sprites, so the scene runs its depth prepass. DrawVelocity stamps their
- * motion in the prepass. The explosions' image draws them
- * (AeronSceneSixwayFx_Fill, particles_internal.h). */
-void AeronSceneSixwayFx_Begin(struct AeronScene3D* s);
-int  AeronSceneSixwayFx_Prepare(struct AeronScene3D* s);
-int  AeronSceneSixwayFx_Wanted(const struct AeronScene3D* s);
-void AeronSceneSixwayFx_DrawVelocity(struct AeronScene3D* s, AeronRenderPass* pass);
-void AeronSceneSixwayFx_Release(struct AeronScene3D* s);
+ * motion in the prepass. Draw draws them after the prepass, into their image
+ * and the explosion layer; Composite blends the image in the forward pass,
+ * after the volume effects'. Layer is the view's explosion layer when Draw
+ * wrote it, else NULL. */
+void          AeronSceneSixwayFx_Begin(struct AeronScene3D* s);
+int           AeronSceneSixwayFx_Prepare(struct AeronScene3D* s);
+int           AeronSceneSixwayFx_Wanted(const struct AeronScene3D* s);
+void          AeronSceneSixwayFx_DrawVelocity(struct AeronScene3D* s, AeronRenderPass* pass);
+int           AeronSceneSixwayFx_Draw(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+void          AeronSceneSixwayFx_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
+AeronTexture* AeronSceneSixwayFx_Layer(const struct AeronScene3D* s);
+/* Whether this view merged the volume effects' layer into the six-way sprites' layer.
+ * AeronSceneSixwayFx_Layer then holds both, at the render's resolution. */
+int           AeronSceneSixwayFx_MergedLayer(const struct AeronScene3D* s);
+void          AeronSceneSixwayFx_Release(struct AeronScene3D* s);
 
 /* particles.c (aeron/scene/particles.h). Begin clears the frame's list (AeronScene_Begin). PrepareFrame uploads
  * the rings' new records, once per frame (AeronScene_PrepareFrame). Prepare counts the rings the view draws,
  * before its render passes; Wanted is then nonzero when it draws some, so the scene runs its depth prepass.
- * DrawVelocity stamps their motion in the prepass. The explosions' image draws them. */
-void AeronSceneParticlesFx_Begin(struct AeronScene3D* s);
-int  AeronSceneParticlesFx_PrepareFrame(struct AeronScene3D* s, AeronCommandBuffer* cmd);
-int  AeronSceneParticlesFx_Prepare(struct AeronScene3D* s);
-int  AeronSceneParticlesFx_Wanted(const struct AeronScene3D* s);
-void AeronSceneParticlesFx_DrawVelocity(struct AeronScene3D* s, AeronRenderPass* pass);
-void AeronSceneParticlesFx_Release(struct AeronScene3D* s);
-
-/* explosions.c: the explosions' image, the six-way sprites and the particles of the view sorted together.
- * Draw sorts and draws them after the prepass and the volume effects' march, into the image and the explosion
- * layer, and merges the volumes' layer into it; Composite blends the image in the forward pass, after the
- * volume effects'. Layer is the view's explosion layer when Draw wrote it, else NULL; MergedLayer is nonzero
- * when it holds the volumes' layer too, at the render's resolution. */
-int           AeronSceneExplosionsFx_Draw(struct AeronScene3D* s, AeronCommandBuffer* cmd);
-void          AeronSceneExplosionsFx_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
-AeronTexture* AeronSceneExplosionsFx_Layer(const struct AeronScene3D* s);
-int           AeronSceneExplosionsFx_MergedLayer(const struct AeronScene3D* s);
-/* Called before each view's passes: the view hasn't drawn its image yet. */
-void          AeronSceneExplosionsFx_BeginView(struct AeronScene3D* s);
-void          AeronSceneExplosionsFx_Release(struct AeronScene3D* s);
+ * DrawVelocity stamps their motion in the prepass. Draw sorts and draws them after the six-way sprites, into
+ * their image and their explosion layer, and merges that layer with the explosion layer so far; Composite blends
+ * the image in the forward pass, after the six-way sprites'. Layer is the view's explosion layer when Draw wrote
+ * it, else NULL. */
+void          AeronSceneParticlesFx_Begin(struct AeronScene3D* s);
+int           AeronSceneParticlesFx_PrepareFrame(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+int           AeronSceneParticlesFx_Prepare(struct AeronScene3D* s);
+int           AeronSceneParticlesFx_Wanted(const struct AeronScene3D* s);
+void          AeronSceneParticlesFx_DrawVelocity(struct AeronScene3D* s, AeronRenderPass* pass);
+int           AeronSceneParticlesFx_Draw(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+void          AeronSceneParticlesFx_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
+AeronTexture* AeronSceneParticlesFx_Layer(const struct AeronScene3D* s);
+/* Whether the particles' layer started with the explosion layer so far in this view. AeronSceneParticlesFx_Layer
+ * then holds all of them, at the render's resolution. */
+int           AeronSceneParticlesFx_MergedLayer(const struct AeronScene3D* s);
+void          AeronSceneParticlesFx_Release(struct AeronScene3D* s);
 
 #endif /* AERON_SCENE_INTERNAL_H */

@@ -1,49 +1,34 @@
 /*
- * The explosions' image (src/scene/explosions.c): one instance of six
- * vertices, two triangles, for each entry of the view's sorted list,
- * nearest first:
- *   - a particle of the ring: the part of its picture where its frames show
- *     something (scene_particles.hlsli);
- *   - a cell of a six-way sprite (SIXWAY_ENTRY): a rectangle of its picture
- *     where either frame of its step has something (NAME_cells.bin), or one
- *     rectangle around them. scene_explosions_cells.comp lists each sprite's
- *     cells as instances of their own.
+ * The particles' image (src/scene/particles.c): one instance of six
+ * vertices, two triangles, for each particle of the ring that may be alive,
+ * in the order of the view's sort, nearest first. They cover the part of its
+ * picture where its frames show something (scene_particles.hlsli).
  *
- * The light on each of the six responses:
- *   - a particle's is worked out here, at its centre: the sun, by the square
- *     of its direction's component on each axis on its side; the ambient
- *     light, the scene's diffuse environment read once along each axis; and
- *     the point lights of the cluster at its centre, at most
- *     PARTICLE_MAX_LIGHTS, each mixed by its direction as the sun is. All
- *     times its look's smoke lighting;
- *   - a six-way sprite's is only the ambient light: the fragment shader adds
- *     the sun and its light grid.
+ * A particle's light on each of the six responses is worked out here, at its
+ * centre: the sun, by the square of its direction's component on each axis
+ * on its side; the ambient light, the scene's diffuse environment read once
+ * along each axis; and the point lights of the cluster at its centre, at
+ * most PARTICLE_MAX_LIGHTS, each mixed by its direction as the sun is. All
+ * times its look's smoke lighting.
  */
 #define PARTICLE_RECORDS_REGISTER t1
 #define PARTICLE_FRAMES_REGISTER t2
 #define PARTICLE_LOOKS_REGISTER t3
 #include "scene_particles.hlsli"
-#include "scene_sixway.hlsli"
 #include "scene_sixway_light.hlsli"
 #define AERON_CLUSTER_UNIFORM_BINDING register(b1, space1)
 #define AERON_CLUSTER_NO_FRAGMENT_BUFFERS 1
 #include "scene_clustered_lights.hlsli"
 
 #define PARTICLE_MAX_LIGHTS 32u
-/* the bit of a sorted entry's slot that makes it a six-way sprite */
-#define SIXWAY_ENTRY 0x80000000u
 
 TextureCube<float4> g_environment : register(t0, space0);
 SamplerState s_environment : register(s0, space0);
-/* the pool's cells: x0, y0, x1, y1 in cells, a byte each, the ends excluded */
-StructuredBuffer<uint> g_cells : register(t4, space0);
-/* the instances in the sorted order: x a six-way sprite's cell, y the particle's slot or SIXWAY_ENTRY + the
- * sprite. Without six-way sprites, the sort's entries, whose x is their key. */
-StructuredBuffer<uint2> g_order : register(t5, space0);
-StructuredBuffer<SixwaySpriteVS> g_sprites : register(t6, space0);
-StructuredBuffer<PbrPointLight> g_point_lights : register(t7, space0);
+/* the sort's order: x its key, y the particle's slot */
+StructuredBuffer<uint2> g_order : register(t4, space0);
+StructuredBuffer<PbrPointLight> g_point_lights : register(t5, space0);
 /* the clusters' depth bins and tile masks (scene_clustered_lights.hlsli) */
-StructuredBuffer<uint> g_cluster_data : register(t8, space0);
+StructuredBuffer<uint> g_cluster_data : register(t6, space0);
 
 struct VSOut
 {
@@ -51,12 +36,11 @@ struct VSOut
 	/* 0 to 1 across the picture, from its top left */
 	float2 picture : TEXCOORD0;
 	float3 world : TEXCOORD1;
-	/* a particle's: x how far from frame A to frame B, y its opacity, z its
-	 * fire's brightness, w half its width */
+	/* x how far from frame A to frame B, y its opacity, z its fire's
+	 * brightness, w half its width */
 	nointerpolation float4 particle : TEXCOORD2;
-	/* x 1 for a six-way sprite, + 2 when a particle moves its frames along
-	 * their flow; a particle's frames A and B (in the pool's frames) and its
-	 * look, or a six-way sprite's index */
+	/* x 2 when it moves its frames along their flow; its frames A and B (in
+	 * the pool's frames) and its look */
 	nointerpolation uint4 ids : TEXCOORD3;
 	/* the light on the responses to +X, -X, +Y, -Y, +Z, -Z */
 	nointerpolation float3 light_px : TEXCOORD4;
@@ -130,45 +114,11 @@ void set_lights(inout VSOut o, float3 plus[3], float3 minus[3])
 	o.light_nz = minus[2];
 }
 
-/* Vertex `vertex_id` of cell `cell` of six-way sprite `sprite`: two triangles from the cell's corners (top left,
- * top right, bottom right) and (top left, bottom right, bottom left). */
-VSOut sixway_vertex(uint vertex_id, uint sprite, uint cell)
-{
-	VSOut o = (VSOut)0;
-	SixwaySpriteVS s = g_sprites[sprite];
-	static const uint index[6] = { 0, 1, 2, 0, 2, 3 };
-	uint c = index[vertex_id];
-	float2 uv;
-	if (s.cells.z > 0.5) {
-		uv = float2(c == 1 || c == 2 ? s.bounds.z : s.bounds.x, c >= 2 ? s.bounds.w : s.bounds.y);
-	} else {
-		uint rect = g_cells[(uint)s.cells.x + cell];
-		float2 lo = float2(rect & 0xffu, (rect >> 8) & 0xffu), hi = float2((rect >> 16) & 0xffu, rect >> 24);
-		uv = float2(c == 1 || c == 2 ? hi.x : lo.x, c >= 2 ? hi.y : lo.y) * s.cells.y;
-	}
-	/* on the picture's quad: from its top left along its top and its left side */
-	o.world = s.corners[0].xyz + uv.x * (s.corners[1].xyz - s.corners[0].xyz) + uv.y * (s.corners[3].xyz - s.corners[0].xyz);
-	o.position = mul(view_proj, float4(o.world, 1.0));
-	o.picture = uv;
-	o.ids = uint4(1u, sprite, 0u, 0u);
-	float3 plus[3], minus[3];
-	plus[0] = environment_along(s.axis_right.xyz, s.ambient.rgb);
-	minus[0] = environment_along(-s.axis_right.xyz, s.ambient.rgb);
-	plus[1] = environment_along(s.axis_up.xyz, s.ambient.rgb);
-	minus[1] = environment_along(-s.axis_up.xyz, s.ambient.rgb);
-	plus[2] = environment_along(s.axis_toward.xyz, s.ambient.rgb);
-	minus[2] = environment_along(-s.axis_toward.xyz, s.ambient.rgb);
-	set_lights(o, plus, minus);
-	return o;
-}
-
 VSOut main(uint vertex_id : SV_VertexID, uint instance_id : SV_InstanceID)
 {
 	VSOut o = (VSOut)0;
 	o.position = float4(0.0, 0.0, -1.0, 1.0);
 	uint2 entry = g_order[instance_id];
-	if ((entry.y & SIXWAY_ENTRY) != 0u)
-		return sixway_vertex(vertex_id, entry.y & ~SIXWAY_ENTRY, entry.x);
 	/* two triangles: top left, top right, bottom left; bottom left, top right, bottom right */
 	static const uint corner[6] = { 0, 1, 2, 2, 1, 3 };
 	ParticleQuad quad;

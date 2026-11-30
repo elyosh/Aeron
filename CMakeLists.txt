@@ -451,22 +451,20 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_composite.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_upsample.frag.hlsl
     # Six-way effects: explosions as lit sprites (src/scene/sixway_effect.c).
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway.vert.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_loop.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_light.comp.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_layer_merge.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_vel.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_vel.frag.hlsl
     # Particles: small lit sprites from rings of birth records (src/scene/particles.c).
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles.vert.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_vel.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_vel.frag.hlsl
-    # The explosions' image: six-way sprites and particles sorted together (src/scene/explosions.c).
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_explosions.vert.hlsl
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_explosions_particles.frag.hlsl
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_explosions_sixway.frag.hlsl
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_explosions_sixway_loop.frag.hlsl
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_explosions_both.frag.hlsl
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_explosions_both_loop.frag.hlsl
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_explosions_sort.comp.hlsl
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_explosions_cells.comp.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_sort.comp.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_seed.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.frag.hlsl
     # aeron_scene bloom chain + the shared fullscreen-quad VS.
@@ -1210,7 +1208,6 @@ add_library(aeron_scene STATIC
     src/scene/fog.c
     src/scene/sixway_effect.c
     src/scene/particles.c
-    src/scene/explosions.c
     src/scene/colour_treatment.c
     src/scene/volume_effect.c
     src/scene/volume_stream.c

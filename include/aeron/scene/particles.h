@@ -19,12 +19,10 @@
  * record and its age, and drops the dead ones. So the CPU's work grows with
  * the births, not with the particles alive.
  *
- * The six-way sprites draw from a pool too (AeronSceneSixwayEffectDesc.pool).
- * Each view sorts a ring's particles together with its six-way sprites, on
- * the GPU, by their distance along the view, and draws them in that order in
- * one instanced draw, so a particle can be in front of a sprite and behind
- * another. That's for the first ring of the sprites' pool; the view's other
- * rings are each sorted and drawn after, on their own.
+ * Each view sorts a ring's particles on the GPU by their distance along the
+ * view, and draws them in that order in one instanced draw. The rings of a
+ * frame are drawn one after the other: a later ring's particles go behind an
+ * earlier one's.
  *
  * A particle moves with the closed form for a constant acceleration a and a
  * drag k: at age t, x0 + v0·t + a·t²/2 without drag, and
@@ -40,12 +38,15 @@
  *     wide, faded where it meets the scene's depth;
  *   - loops its flipbook without the loop's blend, and can play it without
  *     the flow between stored frames.
- * The particles and the sprites are drawn nearest first, each under the ones
- * before ("under"), into one image of the render's size. It's blended over
- * the opaque meshes and the volume effects, under everything transparent.
- * They fade by the fog and by the volume effects' smoke in front of them,
- * and write the explosion layer, so their smoke hides what's drawn after
- * them.
+ * The particles are drawn nearest first, each under the ones before
+ * ("under"), into an image of the render's size. It's blended over the scene
+ * right after the six-way sprites' image, under everything transparent. Each
+ * pixel of a particle fades by the fog and by the explosion smoke in front of
+ * it: the volume effects' and the six-way sprites' (the explosion layer). So
+ * a particle inside a six-way sprite's smoke shows only where the smoke in
+ * front of it is thin. A particle behind thin six-way smoke is faded by it,
+ * but still drawn over it. The particles' own layer is merged into the
+ * explosion layer, so their smoke hides what's drawn after them.
  *
  * Particles that move write their motion vectors where they're at least
  * half opaque.
@@ -64,14 +65,11 @@ struct AeronScene3D;
 typedef struct AeronParticlePool AeronParticlePool;
 typedef struct AeronParticleRing AeronParticleRing;
 
-/* Makes a pool of the `count` flipbooks `flipbooks`, which are then its flipbooks 0 to count - 1. It copies their
- * textures on the GPU, so they can be released afterwards (AeronSixwayEffect_ReleasePages); the six-way sprites
- * still read the flipbooks themselves. Their maps must have the same formats and mip levels, and their flow pages
- * a quarter of their pages' size, as volume_bake sixway writes them (AeronParticlePool_Fits). NULL on failure,
- * with the reason logged. Needs the render device. */
+/* Makes a pool of the `count` flipbooks `flipbooks`, which are then its flipbooks 0 to count - 1. It copies what
+ * it needs on the GPU, so the flipbooks can be released afterwards. Their maps must have the same formats and
+ * mip levels, and their flow pages a quarter of their pages' size, as volume_bake sixway writes them. NULL on
+ * failure, with the reason logged. Needs the render device. */
 AeronParticlePool* AeronParticlePool_Create(const AeronSixwayEffectAsset* const* flipbooks, int count);
-/* Whether flipbook `flipbook` can be in a pool whose first flipbook is `first`: 1 or 0. */
-int AeronParticlePool_Fits(const AeronSixwayEffectAsset* flipbook, const AeronSixwayEffectAsset* first);
 /* Its rings must be destroyed first. */
 void AeronParticlePool_Destroy(AeronParticlePool* pool);
 /* How long flipbook `flipbook` of the pool lasts, in seconds; 0 when there's no such flipbook. */
