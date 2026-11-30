@@ -1,0 +1,102 @@
+/*
+ * Particles (src/scene/particles.c): the layouts of a particle's birth
+ * record, of the pool's frames and flipbooks and of the ring's looks, and
+ * where a particle is at an age. For the vertex shaders, the fragment
+ * shaders and the sort; declares no resources.
+ */
+#ifndef SCENE_PARTICLES_DATA_HLSLI
+#define SCENE_PARTICLES_DATA_HLSLI
+
+/* PartRecordGPU in particles.c. The halves are half floats, the first in
+ * the low 16 bits. */
+struct ParticleRecord
+{
+	/* xyz where it's born, relative to the ring's origin; w when */
+	float4 born;
+	/* xyz its velocity at birth; w its lifetime */
+	float4 velocity;
+	/* xyz its acceleration; w its drag */
+	float4 motion;
+	/* halves: size start | end, size power | roll, roll rate | stretch,
+	 * opacity start | end */
+	uint4 look_a;
+	/* halves: fire start | end, flipbook time | speed; z 1 when mirrored;
+	 * w its look */
+	uint4 look_b;
+};
+
+/* PartFrameGPU in particles.c: a stored frame's crops in the pool's pages,
+ * as the six-way sprites' shaders take them (scene_sixway.hlsli), and its
+ * time (x) */
+struct ParticleFrame
+{
+	float4 crop;
+	float4 box;
+	float4 fire;
+	float4 fire_box;
+	float4 flow;
+	float4 flow_box;
+	float4 time;
+};
+
+/* PartLookGPU in particles.c */
+struct ParticleLook
+{
+	/* x its flipbook, y 1 to move the frames along their flow + 2 to mirror,
+	 * z the loop's last stored frame before `to`, w the stored frame at
+	 * `from` (in the pool's frames) */
+	uint4 info;
+	/* x the loop's from, y its to (it loops when y > x), z the smoke
+	 * lighting, w 1 / the flipbook's brightest fire, for the ramp */
+	float4 loop;
+	/* rgb the smoke's tint, a the opacity */
+	float4 smoke_tint;
+	/* rgb the fire's tint times its brightness, w the ramp's stops */
+	float4 fire_tint;
+	/* rgb each stop's colour, a its place */
+	float4 ramp[8];
+	/* the flipbook's (ParticleFlipbook): x its first frame in the pool's
+	 * frames, y how many, z the pictures' width in pixels */
+	uint4 frames;
+};
+
+/* PartFlipbookGPU in particles.c */
+struct ParticleFlipbook
+{
+	/* x its first frame in the pool's frames, y how many, z the pictures'
+	 * width in pixels, w its layer of the colour treatment's tables */
+	uint4 frames;
+	/* x the motion a stored 1 is, in the picture's pixels; y 1 when the
+	 * colour treatment applies; z its exposure */
+	float4 values;
+	float4 treatment_weights;
+	float4 treatment_range;
+};
+
+/* The two half floats packed in `packed`, the first in the low 16 bits. */
+float2 particle_halves(uint packed)
+{
+	return float2(f16tof32(packed & 0xffffu), f16tof32(packed >> 16));
+}
+
+/* Where the particle is at `age`, relative to the ring's origin: the closed
+ * form for its acceleration and drag. */
+float3 particle_position(ParticleRecord record, float age)
+{
+	float3 start_velocity = record.velocity.xyz, acceleration = record.motion.xyz;
+	float drag = record.motion.w;
+	if (drag > 1e-4) {
+		float3 terminal_velocity = acceleration / drag;
+		return record.born.xyz + terminal_velocity * age +
+		       (start_velocity - terminal_velocity) * (1.0 - exp(-drag * age)) / drag;
+	}
+	return record.born.xyz + start_velocity * age + 0.5 * acceleration * age * age;
+}
+
+/* Whether the particle is alive at `age`. */
+bool particle_alive(ParticleRecord record, float age)
+{
+	return age >= 0.0 && age < record.velocity.w;
+}
+
+#endif

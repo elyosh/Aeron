@@ -2524,14 +2524,14 @@ AeronTexture* AeronSceneVolumeFx_MarchedLayer(const AeronScene3D* s) {
 
 AeronTexture* AeronSceneVolumeFx_Layer(const AeronScene3D* s) {
 	const AeronSceneVolumeFx* fx = s->volume_fx;
-	/* the six-way sprites' layer merged with the volumes' */
-	if (AeronSceneSixwayFx_MergedLayer(s))
-		return AeronSceneSixwayFx_Layer(s);
+	/* the explosions' image's layer merged with the volumes' */
+	if (AeronSceneExplosionsFx_MergedLayer(s))
+		return AeronSceneExplosionsFx_Layer(s);
 	if (fx && fx->marched && fx->layer_rt)
 		return Aeron_RenderTargetGetTexture(fx->layer_rt);
-	AeronTexture* sixway = AeronSceneSixwayFx_Layer(s);
-	if (sixway)
-		return sixway;
+	AeronTexture* explosions = AeronSceneExplosionsFx_Layer(s);
+	if (explosions)
+		return explosions;
 	if (!s_layer_placeholder) {
 		Aeron_AddRenderShutdownHook(layer_placeholder_release);
 		s_layer_placeholder = Aeron_CreateTexture(&(AeronTextureDesc) {
@@ -2553,9 +2553,9 @@ void AeronSceneVolumeFx_LayerGPU(const AeronScene3D* s, float layer[4], float ca
 	memset(camera, 0, 4 * sizeof camera[0]);
 	for (int t = 0; t < 3; ++t)
 		camera[t] = s->camera.pos[t];
-	if (!fx || !fx->marched || !fx->layer_rt || AeronSceneSixwayFx_MergedLayer(s)) {
-		/* the six-way sprites' layer, at the render's resolution */
-		if (AeronSceneSixwayFx_Layer(s)) {
+	if (!fx || !fx->marched || !fx->layer_rt || AeronSceneExplosionsFx_MergedLayer(s)) {
+		/* the explosions' image's layer, at the render's resolution */
+		if (AeronSceneExplosionsFx_Layer(s)) {
 			layer[0] = 1.0f;
 			layer[1] = (float)s->camera.viewport.x;
 			layer[2] = (float)s->camera.viewport.y;

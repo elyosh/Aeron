@@ -426,9 +426,8 @@ void Fixture_Destroy(Fixture* f) {
 		AeronScene_MeshDestroy(f->meshes[i].mesh);
 	AeronEffectData_Destroy(f->effect_data);
 	AeronEffectAtlas_Destroy(f->effect_atlas);
-	/* the rings first: they draw from the flipbooks */
-	for (int i = 0; i < CAPTURE_MAX_EXPLOSIONS; ++i)
-		AeronParticleRing_Destroy(f->rings[i]);
+	AeronParticleRing_Destroy(f->particle_ring);
+	AeronParticlePool_Destroy(f->pool);
 	/* explosions with the same pack share it: release each once */
 	for (int i = 0; i < CAPTURE_MAX_EXPLOSIONS; ++i) {
 		int first = 1;
@@ -924,55 +923,93 @@ static void set_game_effects(AeronScene3D* scene, const CaptureConfig* config, i
 /* The suns, as procedural stars on the sky, and the flare of the sun that
  * has one. The world's axes are the camera's at time 0, and the camera sits
  * at the origin. */
-/* The first small explosion with the flipbook of explosion `index`. */
-static int first_small(const Fixture* fixture, int index) {
-	const CaptureVolumeEffects* effects = &fixture->config.volume_effects;
-	for (int k = 0; k < index; ++k)
-		if (effects->explosions[k].small && fixture->sixways[k] == fixture->sixways[index])
-			return k;
-	return index;
+/* The pool of the six-way explosions' flipbooks, which the six-way sprites and the particles draw from. The
+ * flipbooks' own textures are released once it holds them. */
+static int load_sixway_pool(Fixture* fixture) {
+	const CaptureVolumeEffects*          effects = &fixture->config.volume_effects;
+	static const AeronSixwayEffectAsset* flipbooks[CAPTURE_MAX_EXPLOSIONS];
+	int                                  count = 0;
+	for (int i = 0; i < effects->count; ++i) {
+		fixture->flipbooks[i] = -1;
+		if (!fixture->sixways[i])
+			continue;
+		int flipbook = 0;
+		while (flipbook < count && flipbooks[flipbook] != fixture->sixways[i])
+			++flipbook;
+		if (flipbook == count)
+			flipbooks[count++] = fixture->sixways[i];
+		fixture->flipbooks[i] = flipbook;
+	}
+	if (count == 0)
+		return 1;
+	fixture->pool = AeronParticlePool_Create(flipbooks, count);
+	if (!fixture->pool) {
+		Aeron_LogError("scene_capture", "volume_effects: the six-way flipbooks' pool can't be made");
+		return 0;
+	}
+	for (int i = 0; i < count; ++i)
+		AeronSixwayEffect_ReleasePages((AeronSixwayEffectAsset*)flipbooks[i]);
+	return 1;
 }
 
-/* The small explosions: one ring for each flipbook, kept at its first explosion, with a particle for each
- * explosion. A particle is where its explosion is, as wide as its pictures, and lives as long as the run. It
- * shows the explosion's time, and with `play` plays on from it as the capture's time goes on; it doesn't wrap
- * at the flipbook's end, but it can loop. It was born a second before the run starts, so that the shutter's
- * samples before frame 0 see it. */
+/* The small explosions: one ring with a particle for each. Each explosion's look, loop and smoke lighting is a
+ * look of the ring, shared by the explosions that have the same. A particle is where its explosion is, as wide as
+ * its pictures, and lives as long as the run. It shows the explosion's time, and with `play` plays on from it as
+ * the capture's time goes on; it doesn't wrap at the flipbook's end, but it can loop. It was born a second before
+ * the run starts, so that the shutter's samples before frame 0 see it. */
 static int load_small_explosions(Fixture* fixture) {
 	const CaptureVolumeEffects* effects = &fixture->config.volume_effects;
-	for (int first = 0; first < effects->count; ++first) {
-		if (!effects->explosions[first].small || first_small(fixture, first) != first)
+	static AeronParticleLook    looks[AERON_PARTICLE_LOOKS_MAX];
+	static AeronParticleBirth   births[CAPTURE_MAX_EXPLOSIONS];
+	uint32_t                    look_count = 0, birth_count = 0;
+	for (int i = 0; i < effects->count; ++i) {
+		const CaptureExplosion* explosion = &effects->explosions[i];
+		if (!explosion->small)
 			continue;
-		static AeronParticleBirth births[CAPTURE_MAX_EXPLOSIONS];
-		uint32_t                  birth_count = 0;
-		for (int i = first; i < effects->count; ++i) {
-			const CaptureExplosion* explosion = &effects->explosions[i];
-			if (!explosion->small || fixture->sixways[i] != fixture->sixways[first])
-				continue;
-			const float speed = explosion->play ? 1.0f : 0.0f;
-			const float width = AeronSixwayEffect_PictureSize(fixture->sixways[i]) * explosion->scale;
-			births[birth_count++] = (AeronParticleBirth) {
-				.time           = -1.0,
-				.position       = { explosion->position[0], explosion->position[1], explosion->position[2] },
-				.lifetime       = 1e6f,
-				.size_start     = width,
-				.size_end       = width,
-				.size_power     = 1.0f,
-				.opacity_start  = 1.0f,
-				.opacity_end    = 1.0f,
-				.fire_start     = 1.0f,
-				.fire_end       = 1.0f,
-				.roll           = explosion->roll * 3.14159265f / 180.0f,
-				.flipbook_time  = explosion->time - speed,
-				.flipbook_speed = speed,
-			};
+		AeronParticleLook look;
+		memset(&look, 0, sizeof look);
+		look.flipbook       = fixture->flipbooks[i];
+		look.loop           = explosion->loop;
+		look.flow           = 1;
+		look.smoke_lighting = explosion->smoke_lighting;
+		look.look           = explosion->look;
+		uint32_t look_index = 0;
+		while (look_index < look_count && memcmp(&looks[look_index], &look, sizeof look) != 0)
+			++look_index;
+		if (look_index == look_count) {
+			if (look_count == AERON_PARTICLE_LOOKS_MAX) {
+				Aeron_LogError("scene_capture", "volume_effects: the small explosions have more than %d looks",
+							   AERON_PARTICLE_LOOKS_MAX);
+				return 0;
+			}
+			looks[look_count++] = look;
 		}
-		fixture->rings[first] = AeronParticleRing_Create(fixture->sixways[first], birth_count);
-		if (!fixture->rings[first] || !AeronParticleRing_Add(fixture->rings[first], births, birth_count)) {
-			Aeron_LogError("scene_capture", "volume_effects: the particles of %s can't be made",
-						   effects->explosions[first].name);
-			return 0;
-		}
+		const float speed = explosion->play ? 1.0f : 0.0f;
+		const float width = AeronSixwayEffect_PictureSize(fixture->sixways[i]) * explosion->scale;
+		births[birth_count++] = (AeronParticleBirth) {
+			.time           = -1.0,
+			.look           = (int)look_index,
+			.position       = { explosion->position[0], explosion->position[1], explosion->position[2] },
+			.lifetime       = 1e6f,
+			.size_start     = width,
+			.size_end       = width,
+			.size_power     = 1.0f,
+			.opacity_start  = 1.0f,
+			.opacity_end    = 1.0f,
+			.fire_start     = 1.0f,
+			.fire_end       = 1.0f,
+			.roll           = explosion->roll * 3.14159265f / 180.0f,
+			.flipbook_time  = explosion->time - speed,
+			.flipbook_speed = speed,
+		};
+	}
+	if (birth_count == 0)
+		return 1;
+	fixture->particle_ring = AeronParticleRing_Create(fixture->pool, birth_count);
+	if (!fixture->particle_ring || !AeronParticleRing_SetLooks(fixture->particle_ring, looks, look_count) ||
+		!AeronParticleRing_Add(fixture->particle_ring, births, birth_count)) {
+		Aeron_LogError("scene_capture", "volume_effects: the small explosions' particles can't be made");
+		return 0;
 	}
 	return 1;
 }
@@ -1014,7 +1051,7 @@ static int load_volume_effects(Fixture* f) {
 			return 0;
 		}
 	}
-	if (!load_small_explosions(f)) {
+	if (!load_sixway_pool(f) || !load_small_explosions(f)) {
 		Fixture_Destroy(f);
 		return 0;
 	}
@@ -1136,19 +1173,10 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
 																		 .sampler          = f->volume_ambient_sampler,
 																		 .diffuse_strength = v->ambient,
 																		 .world_to_local   = { 1, 0, 0, 0, 1, 0, 0, 0, 1 } });
-	/* the small explosions' rings, each with its first explosion's look, loop and smoke lighting */
-	for (int first = 0; first < v->count; ++first) {
-		const CaptureExplosion* explosion = &v->explosions[first];
-		if (!f->rings[first])
-			continue;
-		AeronScene_AddParticles(scene, &(AeronSceneParticlesDesc) { .ring           = f->rings[first],
-																	 .time           = time,
-																	 .prev_time      = time - 1.0 / f->config.fps,
-																	 .smoke_lighting = explosion->smoke_lighting,
-																	 .loop           = explosion->loop,
-																	 .flow           = 1,
-																	 .look           = &explosion->look });
-	}
+	/* the small explosions' particles */
+	if (f->particle_ring)
+		AeronScene_AddParticles(scene, &(AeronSceneParticlesDesc) {
+										   .ring = f->particle_ring, .time = time, .prev_time = time - 1.0 / f->config.fps });
 	/* the six-way sprites, from the farthest (along the view) to the nearest, as the scene draws them in that order */
 	int order[CAPTURE_MAX_EXPLOSIONS], six = 0;
 	for (int i = 0; i < v->count; ++i)
@@ -1172,9 +1200,13 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
 		const float half = 0.5f * AeronSixwayEffect_PictureSize(a) * e->scale;
 		const float r = e->roll * 3.14159265f / 180.0f, cr = cosf(r), sr = sinf(r);
 		const float right[3] = { cr * half, sr * half, 0.0f }, up[3] = { sr * half, -cr * half, 0.0f };
-		AeronSceneSixwayEffectDesc d = {
-			.asset = a, .time = t, .loop = e->loop, .smoke_lighting = e->smoke_lighting, .look = &e->look
-		};
+		AeronSceneSixwayEffectDesc d = { .asset          = a,
+										  .pool           = f->pool,
+										  .flipbook       = f->flipbooks[order[n]],
+										  .time           = t,
+										  .loop           = e->loop,
+										  .smoke_lighting = e->smoke_lighting,
+										  .look           = &e->look };
 		for (int k = 0; k < 3; ++k) {
 			d.corners[0][k] = e->position[k] - right[k] + up[k];
 			d.corners[1][k] = e->position[k] + right[k] + up[k];

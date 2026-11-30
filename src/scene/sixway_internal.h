@@ -25,20 +25,14 @@ typedef struct SixFrame {
 	float light[3];
 } SixFrame;
 
-/* A frame as the particles' vertex shader reads it from AeronSixwayEffectAsset.frame_table (ParticleFrame in
- * scene_particles.hlsli): its crop, its fire's crop and its flow's crop, each as the six-way sprites' shaders
- * take them (sixway_effect.c crop_gpu, fire_gpu, flow_gpu), and its time. */
-typedef struct SixFrameGPU {
-	float crop[4], box[4], fire[4], fire_box[4], flow[4], flow_box[4], time[4];
-} SixFrameGPU;
-
 struct AeronSixwayEffectAsset {
 	int frames, pixels, page_size, pages, levels, flow_size, flow_pages, fire_pages;
-	/* the cells' rectangles (NAME_cells.bin), for the vertex shader, and a cell's width in pixels */
+	/* the cells' rectangles (NAME_cells.bin), for the vertex shader, their copy for a pool, and a cell's width in
+	 * pixels */
 	AeronBuffer* cells;
+	uint32_t*    cell_rects;
+	uint32_t     cell_rect_count;
 	int          cell_size;
-	/* the frames for the particles (SixFrameGPU) */
-	AeronBuffer*               frame_table;
 	float                      picture_m, box_m, duration, flow_range;
 	SixFrame*                  frame;
 	AeronTexture*              maps[MAP_COUNT];
@@ -48,10 +42,12 @@ struct AeronSixwayEffectAsset {
 	AeronColourTreatmentTables treatment_tables;
 };
 
-/* The stretch of `asset` that loop `loop` plays, as the six-way sprites play it without a blend: from `from`,
+/* The stretch of a flipbook that loop `loop` plays, as the six-way sprites play it without a blend: from `from`,
  * moved to its nearest stored frame `from_frame`, to `to`. From the last stored frame before `to`,
- * `last_frame`, the picture cross-fades to `from_frame`. Returns 0 when it doesn't loop. */
-int AeronSixwayInternal_Loop(const AeronSixwayEffectAsset* asset, const AeronSixwayEffectLoop* loop, float* from,
-							 float* to, int* last_frame, int* from_frame);
+ * `last_frame`, the picture cross-fades to `from_frame`. Returns 0 when it doesn't loop. The flipbook lasts
+ * `duration` and has `frames` stored frames, whose times are `stride` bytes apart from `times`. */
+int AeronSixwayInternal_Loop(const float* times, size_t stride, int frames, float duration,
+							 const AeronSixwayEffectLoop* loop, float* from, float* to, int* last_frame,
+							 int* from_frame);
 
 #endif /* AERON_SCENE_SIXWAY_INTERNAL_H */

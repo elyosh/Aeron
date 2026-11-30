@@ -14,11 +14,15 @@
  *   - the fire, which the scene's lights don't change;
  *   - the opacity, and where the smoke starts and ends along the view;
  * and each frame has the motion to the next one (its flow). The frames are
- * cropped to their smoke and packed into pages, which stay on the GPU while
- * the asset is loaded.
+ * cropped to their smoke and packed into pages.
+ *
+ * The sprites draw from a pool of flipbooks (aeron/scene/particles.h), which
+ * holds their pages in shared texture arrays: the flipbook's own textures
+ * can be released once it's in a pool (AeronSixwayEffect_ReleasePages).
  *
  * Each frame, the caller adds the sprites to draw. The scene then, after its
- * depth prepass, draws them into an image of the render's size:
+ * depth prepass, sorts them with the particles by their distance along the
+ * view, and draws both, nearest first, into an image of the render's size:
  *   - the two stored frames around the moment shown, each moved along the
  *     flow toward that moment, blended. A sprite can loop over a stretch of
  *     its flipbook (AeronSixwayEffectLoop);
@@ -58,6 +62,7 @@ extern "C" {
 #endif
 
 struct AeronScene3D;
+struct AeronParticlePool;
 
 typedef struct AeronSixwayEffectAsset AeronSixwayEffectAsset;
 
@@ -66,6 +71,9 @@ typedef struct AeronSixwayEffectAsset AeronSixwayEffectAsset;
  * logged. Needs the render device. */
 AeronSixwayEffectAsset* AeronSixwayEffect_Load(AeronVfs* vfs, AeronVfsRoot root, const char* yaml_path);
 void                    AeronSixwayEffect_Release(AeronSixwayEffectAsset* asset);
+/* Releases the flipbook's textures, once a pool holds them (AeronParticlePool_Create). The flipbook keeps what
+ * the CPU reads: its frames, its light and its sizes. It can't join another pool afterwards. */
+void AeronSixwayEffect_ReleasePages(AeronSixwayEffectAsset* asset);
 /* How long the explosion lasts as it plays, in seconds, to the end of its
  * last frame. */
 float AeronSixwayEffect_Duration(const AeronSixwayEffectAsset* asset);
@@ -143,6 +151,10 @@ void AeronSceneSixwayEffectLook_Default(AeronSceneSixwayEffectLook* look);
 
 typedef struct AeronSceneSixwayEffectDesc {
 	const AeronSixwayEffectAsset* asset;
+	/* the pool that holds the flipbook's pages, and the flipbook's index there. A view draws the sprites of one
+	 * pool: the one of its first sprite. */
+	const struct AeronParticlePool* pool;
+	int                             flipbook;
 	/* In seconds from the explosion's start, as it plays. Any value: the
 	 * frames around it are blended along their flow. With a loop, pass the
 	 * time without wrapping it: the sprite wraps it. */
@@ -176,11 +188,11 @@ typedef struct AeronSceneSixwayEffectDesc {
 	const AeronSceneSixwayEffectLook* look;
 } AeronSceneSixwayEffectDesc;
 
-/* Adds a sprite to the frame being built (after AeronScene_Begin), drawn
- * in the order added, so add them from the farthest to the nearest. Each
- * view draws at most AERON_SCENE_MAX_SIXWAY_EFFECTS of them: past that, the
- * smallest on screen are dropped. Returns 0 when the list is full or the
- * description is invalid. */
+/* Adds a sprite to the frame being built (after AeronScene_Begin). The
+ * sprites are drawn nearest first, by their centres. Each view draws at most
+ * AERON_SCENE_MAX_SIXWAY_EFFECTS of them: past that, the smallest on screen
+ * are dropped. Returns 0 when the list is full or the description is invalid
+ * or has no pool. */
 int AeronScene_AddSixwayEffect(struct AeronScene3D* scene, const AeronSceneSixwayEffectDesc* desc);
 
 #ifdef __cplusplus

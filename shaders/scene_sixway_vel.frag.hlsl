@@ -3,12 +3,21 @@
  * motion where frame A of the moment shown is at least half opaque, as the
  * billboards stamp theirs (scene_billboard3d_vel.frag).
  */
-#include "scene_sixway.hlsli"
+#include "scene_sixway_maps.hlsli"
 
+/* the pool's colour pages */
 Texture2DArray<float4> g_colour : register(t0, space2);
 SamplerState s_colour : register(s0, space2);
 
-/* the sprite's block is scene_sixway.hlsli's: frame A's crop, the pictures' width and the pages' size */
+/* SixwayVelFS in sixway_effect.c */
+cbuffer SixwayVel : register(b0, space3)
+{
+	/* frame A's crop in the pool's pages and its place in the picture, as SixwaySprite's (scene_sixway.hlsli) */
+	float4 frame_a;
+	float4 frame_a_box;
+	/* y the pictures' width in pixels, z 1 / the pool's pages' size */
+	float4 timing;
+};
 
 struct PSIn
 {

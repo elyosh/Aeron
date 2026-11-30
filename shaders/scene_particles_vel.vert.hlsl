@@ -7,12 +7,14 @@
  */
 #define PARTICLE_RECORDS_REGISTER t0
 #define PARTICLE_FRAMES_REGISTER t1
+#define PARTICLE_LOOKS_REGISTER t2
 #include "scene_particles.hlsli"
 
 struct VSOut
 {
 	float4 position : SV_Position;
-	float2 picture : TEXCOORD0;
+	/* the place in the picture, in its pixels */
+	float2 picture_px : TEXCOORD0;
 	float2 velocity : TEXCOORD1;
 	/* frame A's crop, as scene_particles.vert gives it, and the particle's opacity */
 	nointerpolation float4 frame_a : TEXCOORD2;
@@ -24,12 +26,13 @@ VSOut main(uint vertex_id : SV_VertexID, uint instance_id : SV_InstanceID)
 {
 	VSOut o = (VSOut)0;
 	ParticleQuad quad;
-	if (!particle_quad(vertex_id, instance_id, origin.w, quad)) {
+	/* unsorted: the slots from the oldest that may be alive */
+	if (!particle_quad(vertex_id, ((uint)ring.x + instance_id) % (uint)ring.y, origin.w, quad)) {
 		o.position = float4(0.0, 0.0, -1.0, 1.0);
 		return o;
 	}
 	o.position = mul(view_proj, float4(quad.world, 1.0));
-	o.picture = quad.picture;
+	o.picture_px = quad.picture * (float)quad.look.frames.z;
 	ParticleFrame frame_a = g_frames[quad.moment.a];
 	o.frame_a = frame_a.crop;
 	o.frame_a_box = frame_a.box;
