@@ -67,14 +67,14 @@ AeronTexture* AeronEffectAtlas_Texture(const AeronEffectAtlas* atlas, int which)
 uint32_t AeronEffectAtlas_PageSize(const AeronEffectAtlas* atlas);
 
 /*
- * AeronEffectData — the game's effect data, from `effects.yaml` in the atlas
- * directory. It has flipbooks for images that the game draws directly, keyed
- * by names that the game chooses (such as "blast_mark.1"), and the energy
+ * AeronEffectData — the game's effect data, from `surface_effects.yaml` in the
+ * atlas directory. It has flipbooks for images that the game draws directly,
+ * keyed by names that the game chooses (such as "blast_mark.1"), and the energy
  * effects. Their frames point into the atlas.
  */
 typedef struct AeronEffectData AeronEffectData;
 
-/* Loads effects.yaml and acquires the libraries its images use, through
+/* Loads surface_effects.yaml and acquires the libraries its images use, through
  * `cmd`. NULL when the file is absent (silently) or malformed (logged). The
  * atlas must outlive the data. */
 AeronEffectData* AeronEffectData_Load(AeronEffectAtlas* atlas, AeronCommandBuffer* cmd);

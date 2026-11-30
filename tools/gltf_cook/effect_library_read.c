@@ -39,10 +39,11 @@ bool EffectLibrary_KindHasOwnPage(EffectLibraryKind kind) {
 	return kind == EFFECT_LIBRARY_DETAIL_COLOR || kind == EFFECT_LIBRARY_DETAIL_NORMAL;
 }
 
-/* The names that the explosion effects use for their files and folders in flight/effects. A library can't use
- * them, since its folder would clash with them. */
-static const char* const kReservedNames[] = { "explosion_effects", "particle_effects", "trail_effects",
-											  "flipbooks", "volumes" };
+/* The names of the game's own files and folders in flight/effects: the effects, the hull surface effects, the
+ * trails, and the flipbooks and volumes of the effects. A library can't use them, since its files would clash
+ * with them. */
+static const char* const kReservedNames[] = { "effects", "surface_effects", "trail_effects", "flipbooks",
+											  "volumes" };
 
 static bool reserved_name(const char* s) {
 	for (size_t i = 0; i < sizeof kReservedNames / sizeof kReservedNames[0]; ++i)
@@ -123,7 +124,7 @@ bool EffectLibrary_CheckLibrary(const char* tool, const char* file, const cJSON*
 		ok = false;
 	} else if (reserved_name(library->valuestring)) {
 		ToolLog_Write(TOOL_LOG_ERROR,
-					  "%s: %s: a library can't be named %s, because the explosion effects use that name in "
+					  "%s: %s: a library can't be named %s, because the game uses that name in "
 					  "flight/effects",
 					  tool, file, library->valuestring);
 		ok = false;

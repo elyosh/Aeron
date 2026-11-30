@@ -40,7 +40,8 @@ static bool format_path(char* out, const char* format, ...) {
 }
 
 /* Builds every library of <project>/effects into `effects_out`, and copies
- * effects.yaml. Returns the number of failures. */
+ * surface_effects.yaml, which an older project calls effects.yaml. Returns
+ * the number of failures. */
 static int build_effect_libraries(const char* project, const char* effects_out, int* built) {
 	char   sources[PROJECT_PATH_MAX], library[PROJECT_PATH_MAX], target[PROJECT_PATH_MAX];
 	char** names    = NULL;
@@ -62,8 +63,11 @@ static int build_effect_libraries(const char* project, const char* effects_out, 
 			++*built;
 	}
 	ProjectFiles_FreeNames(names, count);
-	if (format_path(library, "%s/effects.yaml", sources) && ProjectFiles_IsFile(library) &&
-		(!format_path(target, "%s/effects.yaml", effects_out) || !ProjectFiles_CopyFile(library, target))) {
+	const bool surface =
+		format_path(library, "%s/surface_effects.yaml", sources) && ProjectFiles_IsFile(library);
+	if ((surface || (format_path(library, "%s/effects.yaml", sources) && ProjectFiles_IsFile(library))) &&
+		(!format_path(target, "%s/surface_effects.yaml", effects_out) ||
+		 !ProjectFiles_CopyFile(library, target))) {
 		ToolLog_Write(TOOL_LOG_ERROR, "%s: %s can't be copied to %s", PROJECT_TAG, library, effects_out);
 		++failures;
 	}

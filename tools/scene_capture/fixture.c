@@ -284,7 +284,7 @@ int Fixture_Create(Fixture* f, const CaptureConfig* config) {
 	}
 	AeronEffectAtlas_Commit(f->effect_atlas);
 	if (config->blast_image[0] && !f->effect_data) {
-		Aeron_LogError("scene_capture", "blast_mark: no effects.yaml under '%s'", config->effect_dir);
+		Aeron_LogError("scene_capture", "blast_mark: no surface_effects.yaml under '%s'", config->effect_dir);
 		Fixture_Destroy(f);
 		return 0;
 	}

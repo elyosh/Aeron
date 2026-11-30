@@ -72,7 +72,7 @@ layout.
 | `detailNormal` | `normal` (RGB tangent-space normal) | A detail image whose X and Y slope bends the normal |
 
 `mark` and `energy` images are the game's own effects, which
-`flight/effects/effects.yaml` in the mod folder names; materials do not
+`flight/effects/surface_effects.yaml` in the mod folder names; materials do not
 reference them.
 
 All inputs of one image have the same size. Images are capped at 1024
