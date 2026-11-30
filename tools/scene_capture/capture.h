@@ -101,7 +101,7 @@ typedef struct CaptureSun {
  * look was fitted under. `resolution` is the march's fraction of the render
  * size. `alone` draws the explosions over black, without the fixture's
  * shapes. */
-#define CAPTURE_MAX_EXPLOSIONS 1024
+#define CAPTURE_MAX_EXPLOSIONS 2048
 
 typedef struct CaptureExplosion {
 	char  dir[1024], name[256];
@@ -120,6 +120,8 @@ typedef struct CaptureExplosion {
 	/* six-way only: `loop: {from_s, to_s, blend_s}`, the stretch that plays over and over (all zero: none).
 	 * With a loop, `play` doesn't wrap the time over the duration: the sprite wraps it. */
 	AeronSixwayEffectLoop loop;
+	/* six-way only: drawn as a particle (aeron/scene/particles.h) instead of a six-way sprite */
+	int small;
 } CaptureExplosion;
 
 /* volume_effects.lights: point lights for the explosions' tests, in scene
@@ -309,6 +311,9 @@ typedef struct Fixture {
 	struct AeronVolumeEffectAsset*        explosions[CAPTURE_MAX_EXPLOSIONS];
 	/* the six-way flipbooks, for the explosions with sixway */
 	struct AeronSixwayEffectAsset* sixways[CAPTURE_MAX_EXPLOSIONS];
+	/* the particles' rings, one for each flipbook of the small explosions, kept at the first explosion that
+	 * uses it */
+	struct AeronParticleRing* rings[CAPTURE_MAX_EXPLOSIONS];
 	/* volume_effects.ambient's environment: a white cube, scaled by the ambient */
 	AeronTexture* volume_ambient_cube;
 	/* white, for volume_effects.sprites */
@@ -326,6 +331,8 @@ typedef struct CaptureBloom {
 } CaptureBloom;
 
 int                CaptureConfig_Load(const char* path, CaptureConfig* config);
+/* Frees what the PNGs' tonemap uses (Capture_WriteImage). Call it before Aeron_Shutdown. */
+void               Capture_ReleasePresent(void);
 int                Fixture_Create(Fixture* fixture, const CaptureConfig* config);
 void               Fixture_Destroy(Fixture* fixture);
 AeronRenderTarget* Fixture_Render(Fixture* fixture, double time, int blur);
@@ -342,9 +349,13 @@ AeronRenderTarget* Fixture_RenderViewAlone(Fixture* fixture, double time, int vi
 int  Capture_CompareView(const CaptureConfig* config, int frame, int view, const float* shared,
 						 const float* alone);
 int  Capture_Read(AeronRenderTarget* target, int width, int height, uint16_t* staging, float* rgb);
+/* Writes linear scene values `rgb` as frame_NNN_`name`: as they are in the PFM, and in the PNG as the game
+ * shows them, through the exposure and the tonemap, without bloom. */
 int  Capture_Write(const CaptureConfig* config, int frame, const char* name, const float* rgb);
 int  Capture_WriteImage(const CaptureConfig* config, int frame, const char* name, int width, int height,
 						const float* rgb);
+/* Writes an image that has been through the present chain already: linear values from 0 to 1. */
+int  Capture_WritePresented(const CaptureConfig* config, int frame, const char* name, const float* rgb);
 int  Capture_Report(const CaptureConfig* config, int frame, const float* actual, const float* reference);
 int  Capture_SaveConfig(const CaptureConfig* config);
 int  Capture_Run(Fixture* fixture);

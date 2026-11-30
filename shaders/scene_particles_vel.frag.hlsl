@@ -1,0 +1,41 @@
+/*
+ * Particles' motion vectors (src/scene/particles.c): the particle's motion
+ * where frame A of the moment shown, times the particle's opacity, is at
+ * least half opaque, as the six-way sprites stamp theirs
+ * (scene_sixway_vel.frag).
+ */
+#include "scene_sixway_maps.hlsli"
+#include "scene_particles_frag.hlsli"
+
+Texture2DArray<float4> g_colour : register(t0, space2);
+SamplerState s_colour : register(s0, space2);
+
+struct PSIn
+{
+	float4 position : SV_Position;
+	float2 picture : TEXCOORD0;
+	float2 velocity : TEXCOORD1;
+	nointerpolation float4 frame_a : TEXCOORD2;
+	nointerpolation float4 frame_a_box : TEXCOORD3;
+	nointerpolation float opacity : TEXCOORD4;
+};
+
+struct PSOut
+{
+	float2 normal : SV_Target0; /* masked off by the pipeline */
+	float2 velocity : SV_Target1;
+};
+
+PSOut main(PSIn i)
+{
+	float2 picture_px = i.picture * timing.x;
+	if (!sixway_in_frame(i.frame_a, i.frame_a_box, picture_px))
+		discard;
+	float3 uv = sixway_page_uv(i.frame_a, i.frame_a_box, picture_px, timing.y);
+	if (g_colour.Sample(s_colour, uv).b * i.opacity < 0.5)
+		discard;
+	PSOut o;
+	o.normal = 0.0;
+	o.velocity = i.velocity;
+	return o;
+}

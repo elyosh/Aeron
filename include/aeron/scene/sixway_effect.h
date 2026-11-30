@@ -110,7 +110,7 @@ float AeronSixwayEffect_FirePeak(const AeronSixwayEffectAsset* asset);
 
 /* The most six-way sprites a view draws per frame. A scene's list holds this
  * many for each of its views (AERON_MAX_VIEWS). */
-#define AERON_SCENE_MAX_SIXWAY_EFFECTS 1024
+#define AERON_SCENE_MAX_SIXWAY_EFFECTS 2048
 
 /* The most stops of a fire ramp. */
 #define AERON_SIXWAY_FIRE_RAMP_MAX 8

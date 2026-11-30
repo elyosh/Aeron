@@ -70,8 +70,9 @@ int main(int argc, char** argv) {
 		AeronScenePresent_SetAgxHighlightHue(c.agx_highlight_hue);
 	}
 	AeronScenePresent_SetBloomKernel(c.bloom_kernel);
-	Fixture fixture;
-	int     ok = Fixture_Create(&fixture, &c);
+	/* static: the explosions' settings make it a few megabytes */
+	static Fixture fixture;
+	int            ok = Fixture_Create(&fixture, &c);
 	if (ok) {
 		ok = Capture_SaveConfig(&c) && (benchmark ? Capture_Benchmark(&fixture) : Capture_Run(&fixture));
 		if (c.volume_effects.count) {
@@ -86,6 +87,7 @@ int main(int argc, char** argv) {
 		}
 		Fixture_Destroy(&fixture);
 	}
+	Capture_ReleasePresent();
 	if (!ok) {
 		const char* error = Aeron_RenderLastError();
 		if (!error || !error[0])

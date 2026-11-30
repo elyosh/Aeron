@@ -39,9 +39,8 @@
  * prepass (scene_sixway_vel.vert/.frag).
  */
 
-#include "internal.h"
+#include "sixway_internal.h"
 
-#include "colour_treatment.h"
 #include "light_list.h"
 
 #include "aeron/config_file.h"
@@ -65,38 +64,7 @@
 /* a texture array's file, at most */
 #define MAX_MAP_BYTES ((size_t)512 << 20)
 
-enum { MAP_RESPONSES_A, MAP_RESPONSES_B, MAP_FIRE, MAP_COLOUR, MAP_DEPTH, MAP_FLOW, MAP_COUNT };
-
 static const char* const MAP_NAMES[MAP_COUNT] = { "responses_a", "responses_b", "fire", "colour", "depth", "flow" };
-
-typedef struct SixFrame {
-	float time, smoke_m;
-	/* the crop: its page (-1 without smoke), its rectangle there (x, y, width, height), where it starts in the
-	 * picture; its flow to the next frame, the same at a quarter of the size (page -1: none) */
-	int page, rect[4], at[2];
-	int flow_page, flow_rect[4], flow_at[2];
-	/* the fire's own crop, where it shows (page -1: none) */
-	int fire_page, fire_rect[4], fire_at[2];
-	/* the cells its step to the next frame draws: its first rectangle in the asset's cells and how many */
-	uint32_t cell_first, cell_count;
-	/* the box around those cells, in cells: x0, y0, x1, y1, the ends excluded */
-	int   cell_box[4];
-	float light[3];
-} SixFrame;
-
-struct AeronSixwayEffectAsset {
-	int                  frames, pixels, page_size, pages, levels, flow_size, flow_pages, fire_pages;
-	/* the cells' rectangles (NAME_cells.bin), for the vertex shader, and a cell's width in pixels */
-	AeronBuffer*         cells;
-	int                  cell_size;
-	float                picture_m, box_m, duration, flow_range;
-	SixFrame*            frame;
-	AeronTexture*        maps[MAP_COUNT];
-	int                  has_light;
-	float                      light_peak, fire_peak;
-	AeronColourTreatment       treatment;
-	AeronColourTreatmentTables treatment_tables;
-};
 
 /* ---- the GPU blocks (the shaders' cbuffers) ---- */
 
@@ -363,6 +331,41 @@ static int load_cells(AeronVfs* vfs, AeronVfsRoot root, const char* folder, cons
 	return ok;
 }
 
+/* The frames for the particles (SixFrameGPU), uploaded with `cmd`. */
+static int upload_frame_table(AeronSixwayEffectAsset* a, AeronCommandBuffer* cmd) {
+	SixFrameGPU* table = calloc((size_t)a->frames, sizeof *table);
+	if (!table)
+		return 0;
+	for (int i = 0; i < a->frames; ++i) {
+		const SixFrame* frame = &a->frame[i];
+		SixFrameGPU*    entry = &table[i];
+		entry->crop[0] = (float)frame->rect[0], entry->crop[1] = (float)frame->rect[1];
+		entry->crop[2] = (float)(frame->page >= 0 ? frame->page : 0), entry->crop[3] = frame->page >= 0 ? 1.0f : 0.0f;
+		entry->box[0] = (float)frame->at[0], entry->box[1] = (float)frame->at[1];
+		entry->box[2] = (float)frame->rect[2], entry->box[3] = (float)frame->rect[3];
+		entry->fire[0] = (float)frame->fire_rect[0], entry->fire[1] = (float)frame->fire_rect[1];
+		entry->fire[2] = (float)(frame->fire_page >= 0 ? frame->fire_page : 0);
+		entry->fire[3] = frame->fire_page >= 0 ? 1.0f : 0.0f;
+		entry->fire_box[0] = (float)frame->fire_at[0], entry->fire_box[1] = (float)frame->fire_at[1];
+		entry->fire_box[2] = (float)frame->fire_rect[2], entry->fire_box[3] = (float)frame->fire_rect[3];
+		if (frame->flow_page >= 0) {
+			entry->flow[0] = (float)frame->flow_rect[0], entry->flow[1] = (float)frame->flow_rect[1];
+			entry->flow[2] = (float)frame->flow_page, entry->flow[3] = 1.0f;
+			entry->flow_box[0] = (float)frame->flow_at[0], entry->flow_box[1] = (float)frame->flow_at[1];
+			entry->flow_box[2] = (float)frame->flow_rect[2], entry->flow_box[3] = (float)frame->flow_rect[3];
+		}
+		entry->time[0] = frame->time;
+	}
+	const uint32_t bytes = (uint32_t)((size_t)a->frames * sizeof *table);
+	a->frame_table       = Aeron_CreateBuffer(&(AeronBufferDesc) {
+		  .size = bytes, .usage = AERON_BUFFER_USAGE_STORAGE, .debug_name = "six-way frames" });
+	const int ok = a->frame_table && Aeron_UploadBufferDataCmd(cmd, a->frame_table, 0, table, bytes);
+	free(table);
+	if (!ok)
+		Aeron_LogError(SIX_LOG, "the frames' table can't be uploaded");
+	return ok;
+}
+
 /* Frame f of the YAML file's `frames`; 0 when it doesn't fit the pages. */
 static int read_frame(const AeronConfigNode* n, AeronSixwayEffectAsset* a, int f) {
 	SixFrame* fr = &a->frame[f];
@@ -496,6 +499,8 @@ AeronSixwayEffectAsset* AeronSixwayEffect_Load(AeronVfs* vfs, AeronVfsRoot root,
 		}
 		if (ok)
 			ok = load_cells(vfs, root, folder, cells_name, a, cmd);
+		if (ok)
+			ok = upload_frame_table(a, cmd);
 		if (cmd && ok)
 			ok = Aeron_SubmitCommandBuffer(cmd);
 		else if (cmd)
@@ -517,6 +522,8 @@ void AeronSixwayEffect_Release(AeronSixwayEffectAsset* a) {
 			Aeron_DestroyTexture(a->maps[m]);
 	if (a->cells)
 		Aeron_DestroyBuffer(a->cells);
+	if (a->frame_table)
+		Aeron_DestroyBuffer(a->frame_table);
 	AeronColourTreatment_FreeTables(&a->treatment_tables);
 	free(a->frame);
 	free(a);
@@ -567,13 +574,33 @@ static SixMoment moment_at(const AeronSixwayEffectAsset* a, float time) {
 	return m;
 }
 
+int AeronSixwayInternal_Loop(const AeronSixwayEffectAsset* asset, const AeronSixwayEffectLoop* loop, float* from,
+							 float* to, int* last_frame, int* from_frame) {
+	const float end   = fminf(loop->to, asset->duration);
+	const float start = fmaxf(loop->from, 0.0f);
+	if (!(end > start))
+		return 0;
+	int nearest = 0;
+	for (int i = 1; i < asset->frames; ++i)
+		if (fabsf(asset->frame[i].time - start) < fabsf(asset->frame[nearest].time - start))
+			nearest = i;
+	if (!(end > asset->frame[nearest].time))
+		return 0;
+	int last = nearest;
+	while (last + 1 < asset->frames && asset->frame[last + 1].time < end)
+		++last;
+	*from = asset->frame[nearest].time, *to = end, *last_frame = last, *from_frame = nearest;
+	return 1;
+}
+
 /* What a sprite shows at `time` with `loop` (AeronSixwayEffectLoop): moment *now, and for a loop's blend
  * moment *earlier, one loop length before. Returns how much of *earlier shows over *now (0: none). */
 static float picture_at(const AeronSixwayEffectAsset* a, float time, const AeronSixwayEffectLoop* loop,
 						SixMoment* now, SixMoment* earlier) {
 	*earlier         = (SixMoment) { 0 };
-	const float to   = fminf(loop->to, a->duration);
-	float       from = fmaxf(loop->from, 0.0f);
+	const float to      = fminf(loop->to, a->duration);
+	float       from    = fmaxf(loop->from, 0.0f);
+	float       loop_to = to;
 	if (!(to > from)) {
 		*now = moment_at(a, time);
 		return 0.0f;
@@ -592,19 +619,12 @@ static float picture_at(const AeronSixwayEffectAsset* a, float time, const Aeron
 	}
 	/* without one, `from` moves to its nearest stored frame f, and from the last stored frame k before `to`
 	 * until `to`, frame k cross-fades to frame f */
-	int f = 0;
-	for (int i = 1; i < a->frames; ++i)
-		if (fabsf(a->frame[i].time - from) < fabsf(a->frame[f].time - from))
-			f = i;
-	from = a->frame[f].time;
-	if (!(to > from)) {
+	int k, f;
+	if (!AeronSixwayInternal_Loop(a, loop, &from, &loop_to, &k, &f)) {
 		*now = moment_at(a, time);
 		return 0.0f;
 	}
-	const float t = time < to ? time : from + fmodf(time - from, to - from);
-	int         k = f;
-	while (k + 1 < a->frames && a->frame[k + 1].time < to)
-		++k;
+	const float t = time < loop_to ? time : from + fmodf(time - from, loop_to - from);
 	if (t < a->frame[k].time) {
 		*now = moment_at(a, t);
 		return 0.0f;
@@ -613,7 +633,7 @@ static float picture_at(const AeronSixwayEffectAsset* a, float time, const Aeron
 	now->a    = k;
 	now->b    = f;
 	now->flow = 0;
-	now->s    = k == f ? 0.0f : fminf(fmaxf((t - a->frame[k].time) / (to - a->frame[k].time), 0.0f), 1.0f);
+	now->s    = k == f ? 0.0f : fminf(fmaxf((t - a->frame[k].time) / (loop_to - a->frame[k].time), 0.0f), 1.0f);
 	return 0.0f;
 }
 

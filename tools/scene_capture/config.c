@@ -446,6 +446,55 @@ static int load_game_lights(const AeronConfigNode* list, CaptureGameScene* game)
 	return 1;
 }
 
+/* A number from 0 to 1 for copy `copy` of an explosion, drawn from `seed` and `key`. */
+static float copy_random(float seed, int copy, int key) {
+	uint32_t hash = (uint32_t)(int32_t)seed * 0x9e3779b1u ^ (uint32_t)copy * 0x85ebca77u ^ (uint32_t)key * 0xc2b2ae3du;
+	hash ^= hash >> 16;
+	hash *= 0x7feb352du;
+	hash ^= hash >> 15;
+	hash *= 0x846ca68bu;
+	hash ^= hash >> 16;
+	return (float)(hash >> 8) / 16777216.0f;
+}
+
+/* Item `item`'s `copies: {count, spread, time_spread, seed}`: explosion `*made` becomes `count` copies of
+ * itself. Each copy moves by up to half of `spread` each way along each axis, starts up to `time_spread`
+ * seconds later in its flipbook or pack, and turns by a roll of 0 to 360 degrees more, all drawn from `seed`. */
+static int explosion_copies(const AeronConfigNode* copies, size_t item, CaptureVolumeEffects* effects, int* made) {
+	static const char* const keys[]           = { "count", "spread", "time_spread", "seed" };
+	const AeronConfigNode*   spread_node      = AeronConfigNode_MapGet(copies, "spread");
+	const AeronConfigNode*   time_spread_node = AeronConfigNode_MapGet(copies, "time_spread");
+	const AeronConfigNode*   seed_node        = AeronConfigNode_MapGet(copies, "seed");
+	float                    count = 0, spread[3] = { 0, 0, 0 }, time_spread = 0, seed = 0;
+	if (!only_keys(copies, "volume_effects.explosions item's copies", keys, sizeof keys / sizeof keys[0]) ||
+		!scalar(AeronConfigNode_MapGet(copies, "count"), &count) || !(count >= 1) || count != floorf(count) ||
+		(spread_node && !vec3(spread_node, spread)) ||
+		(time_spread_node && (!scalar(time_spread_node, &time_spread) || !(time_spread >= 0))) ||
+		(seed_node && !scalar(seed_node, &seed))) {
+		fprintf(stderr,
+				"volume_effects.explosions[%zu].copies needs a whole count of 1 or more; spread is three numbers, "
+				"time_spread 0 or more, seed a number\n",
+				item);
+		return 0;
+	}
+	if (count > (float)(CAPTURE_MAX_EXPLOSIONS - *made)) {
+		fprintf(stderr, "volume_effects.explosions must make at most %d explosions, with their copies\n",
+				CAPTURE_MAX_EXPLOSIONS);
+		return 0;
+	}
+	const CaptureExplosion original = effects->explosions[*made];
+	for (int copy = 0; copy < (int)count; ++copy) {
+		CaptureExplosion* explosion = &effects->explosions[*made + copy];
+		*explosion                  = original;
+		for (int axis = 0; axis < 3; ++axis)
+			explosion->position[axis] += (copy_random(seed, copy, axis) - 0.5f) * spread[axis];
+		explosion->time += copy_random(seed, copy, 3) * time_spread;
+		explosion->roll += copy_random(seed, copy, 4) * 360.0f;
+	}
+	*made += (int)count;
+	return 1;
+}
+
 static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* config) {
 	CaptureVolumeEffects* v = &config->volume_effects;
 	v->resolution           = 0.5f;
@@ -596,18 +645,26 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 	v->sprite_count = (int)sprite_count;
 	const AeronConfigNode* list  = AeronConfigNode_MapGet(node, "explosions");
 	const size_t           count = list ? AeronConfigNode_SequenceCount(list) : 0;
-	if (list && (AeronConfigNode_Type(list) != AERON_CONFIG_SEQUENCE || count > CAPTURE_MAX_EXPLOSIONS)) {
-		fprintf(stderr, "volume_effects.explosions must list at most %d explosions\n", CAPTURE_MAX_EXPLOSIONS);
+	if (list && AeronConfigNode_Type(list) != AERON_CONFIG_SEQUENCE) {
+		fprintf(stderr, "volume_effects.explosions must be a list\n");
 		return 0;
 	}
 	static const char* const item_keys[] = {
 		"dir",    "name",      "time", "position",   "rotation",  "scale",           "smoke_lighting",
 		"play",   "sixway",    "roll", "smoke_tint", "fire_tint", "fire_brightness", "opacity",
-		"mirror", "fire_ramp", "loop"
+		"mirror", "fire_ramp", "loop", "small",      "copies"
 	};
+	/* the explosions so far, with the copies */
+	int made = 0;
 	for (size_t i = 0; i < count; ++i) {
 		const AeronConfigNode* item = AeronConfigNode_SequenceGet(list, i);
-		CaptureExplosion*      e    = &v->explosions[i];
+		if (made >= CAPTURE_MAX_EXPLOSIONS) {
+			fprintf(stderr, "volume_effects.explosions must make at most %d explosions, with their copies\n",
+					CAPTURE_MAX_EXPLOSIONS);
+			return 0;
+		}
+		CaptureExplosion* e = &v->explosions[made];
+		memset(e, 0, sizeof *e);
 		const char*            dir  = AeronConfigNode_String(AeronConfigNode_MapGet(item, "dir"), NULL);
 		const char*            name = AeronConfigNode_String(AeronConfigNode_MapGet(item, "name"), NULL);
 		const AeronConfigNode* rot  = AeronConfigNode_MapGet(item, "rotation");
@@ -616,6 +673,7 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 		const AeronConfigNode* play = AeronConfigNode_MapGet(item, "play");
 		const AeronConfigNode* six  = AeronConfigNode_MapGet(item, "sixway");
 		const AeronConfigNode* roll = AeronConfigNode_MapGet(item, "roll");
+		const AeronConfigNode* small = AeronConfigNode_MapGet(item, "small");
 		e->rotation[0] = 1, e->rotation[1] = e->rotation[2] = e->rotation[3] = 0;
 		e->scale = 1, e->smoke_lighting = 1;
 		if (!only_keys(item, "volume_effects.explosions item", item_keys, sizeof item_keys / sizeof item_keys[0]) || !dir ||
@@ -623,16 +681,22 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 			!scalar(AeronConfigNode_MapGet(item, "time"), &e->time) || !vec3(AeronConfigNode_MapGet(item, "position"), e->position) ||
 			(rot && !floats(rot, e->rotation, 4)) || (sc && (!scalar(sc, &e->scale) || !(e->scale > 0))) ||
 			(sb && !scalar(sb, &e->smoke_lighting)) || (play && AeronConfigNode_Type(play) != AERON_CONFIG_BOOL) ||
-			(six && AeronConfigNode_Type(six) != AERON_CONFIG_BOOL) || (roll && !scalar(roll, &e->roll))) {
+			(six && AeronConfigNode_Type(six) != AERON_CONFIG_BOOL) || (roll && !scalar(roll, &e->roll)) ||
+			(small && AeronConfigNode_Type(small) != AERON_CONFIG_BOOL)) {
 			fprintf(stderr,
 					"volume_effects.explosions[%zu] needs dir, name, time and position; rotation is four numbers, scale "
-					"is above 0, play and sixway are true or false, roll is a number\n",
+					"is above 0, play, sixway and small are true or false, roll is a number\n",
 					i);
 			return 0;
 		}
 		strcpy(e->name, name);
 		e->play   = play && AeronConfigNode_Bool(play, 0);
 		e->sixway = six && AeronConfigNode_Bool(six, 0);
+		e->small  = small && AeronConfigNode_Bool(small, 0);
+		if (e->small && !e->sixway) {
+			fprintf(stderr, "volume_effects.explosions[%zu]: small needs sixway\n", i);
+			return 0;
+		}
 		AeronSceneSixwayEffectLook_Default(&e->look);
 		const AeronConfigNode* smoke_tint = AeronConfigNode_MapGet(item, "smoke_tint");
 		const AeronConfigNode* fire_tint  = AeronConfigNode_MapGet(item, "fire_tint");
@@ -675,8 +739,15 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 				i, AERON_SIXWAY_FIRE_RAMP_MAX);
 			return 0;
 		}
+		const AeronConfigNode* copies = AeronConfigNode_MapGet(item, "copies");
+		if (!copies) {
+			++made;
+			continue;
+		}
+		if (!explosion_copies(copies, i, v, &made))
+			return 0;
 	}
-	v->count = (int)count;
+	v->count = made;
 	return 1;
 }
 

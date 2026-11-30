@@ -1193,6 +1193,8 @@ struct AeronScene3D {
 	struct AeronSceneVolumeFx* volume_fx;
 	/* sixway_effect.c: the frame's six-way sprites and their GPU objects */
 	struct AeronSceneSixwayFx* sixway_fx;
+	/* particles.c: the frame's particle rings and their GPU objects */
+	struct AeronSceneParticlesFx* particles_fx;
 };
 
 /* Shared small helpers (util.c). */
@@ -1551,5 +1553,19 @@ AeronTexture* AeronSceneSixwayFx_Layer(const struct AeronScene3D* s);
  * AeronSceneSixwayFx_Layer then holds both, at the render's resolution. */
 int           AeronSceneSixwayFx_MergedLayer(const struct AeronScene3D* s);
 void          AeronSceneSixwayFx_Release(struct AeronScene3D* s);
+
+/* particles.c (aeron/scene/particles.h). Begin clears the frame's list (AeronScene_Begin). PrepareFrame uploads
+ * the rings' new records, once per frame (AeronScene_PrepareFrame). Prepare counts the rings the view draws,
+ * before its render passes; Wanted is then nonzero when it draws some, so the scene runs its depth prepass.
+ * DrawVelocity stamps their motion in the prepass. Draw draws them after the prepass and the six-way sprites,
+ * into the blend's images; Composite blends the result in the forward pass, before the overlay billboards. */
+void AeronSceneParticlesFx_Begin(struct AeronScene3D* s);
+int  AeronSceneParticlesFx_PrepareFrame(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+int  AeronSceneParticlesFx_Prepare(struct AeronScene3D* s);
+int  AeronSceneParticlesFx_Wanted(const struct AeronScene3D* s);
+void AeronSceneParticlesFx_DrawVelocity(struct AeronScene3D* s, AeronRenderPass* pass);
+int  AeronSceneParticlesFx_Draw(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+void AeronSceneParticlesFx_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
+void AeronSceneParticlesFx_Release(struct AeronScene3D* s);
 
 #endif /* AERON_SCENE_INTERNAL_H */

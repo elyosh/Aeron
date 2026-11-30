@@ -458,6 +458,12 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_layer_merge.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_vel.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_vel.frag.hlsl
+    # Particles: small lit sprites from rings of birth records (src/scene/particles.c).
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles.vert.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_vel.vert.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_vel.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_composite.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.frag.hlsl
     # aeron_scene bloom chain + the shared fullscreen-quad VS.
@@ -1200,6 +1206,7 @@ add_library(aeron_scene STATIC
     src/scene/exposure.c
     src/scene/fog.c
     src/scene/sixway_effect.c
+    src/scene/particles.c
     src/scene/colour_treatment.c
     src/scene/volume_effect.c
     src/scene/volume_stream.c
