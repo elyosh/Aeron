@@ -1,14 +1,6 @@
 /*
- * Particles (aeron/scene/particles.h): the pool of flipbooks, the rings of
- * birth records, and their drawing.
- *
- * The pool copies its flipbooks' pages, fire pages and flow pages into
- * shared texture arrays, one per map, on the GPU, as compressed blocks.
- * Pages are powers of two, so pages smaller than the pool's largest share a
- * layer: four of half its size, sixteen of a quarter. Each frame's crops
- * are moved by their page's place, in a table of every flipbook's frames.
- * Another table holds each flipbook's first frame, picture size, flow range
- * and colour treatment, whose two lookup textures become layers of arrays.
+ * Particles (aeron/scene/particles.h): the rings of birth records and their
+ * drawing, from a pool of flipbooks (flipbook_pool.c).
  *
  * A ring keeps a copy of its records on the CPU, the time each one dies, and
  * the slots written since its last upload. The records from the oldest one
@@ -37,7 +29,7 @@
  * the six-way sprites' image (scene_volume_composite.frag).
  */
 
-#include "sixway_internal.h"
+#include "flipbook_pool_internal.h"
 
 #include "aeron/log.h"
 #include "aeron/scene/particles.h"
@@ -47,18 +39,11 @@
 #include <string.h>
 
 #define PART_LOG "aeron.particles"
-/* The most layers of a pool's texture array. */
-#define POOL_MAX_LAYERS 2048
 /* The sort works on blocks of SORT_BLOCK entries in shared memory, SORT_THREADS threads each
  * (scene_particles_sort.comp). */
 #define SORT_BLOCK 2048u
 #define SORT_THREADS 1024u
 
-/* The pool's texture arrays: the pages' maps, then the fire's pages and the flow's pages. */
-enum { POOL_RESPONSES_A, POOL_RESPONSES_B, POOL_COLOUR, POOL_FIRE, POOL_FLOW, POOL_MAPS };
-
-/* The flipbook map each pool array is copied from. */
-static const int POOL_SOURCE[POOL_MAPS] = { MAP_RESPONSES_A, MAP_RESPONSES_B, MAP_COLOUR, MAP_FIRE, MAP_FLOW };
 
 /* ParticleRecord (scene_particles_data.hlsli): 80 bytes. Halves are IEEE half floats, the first in the low 16
  * bits. */
@@ -75,12 +60,6 @@ typedef struct PartRecordGPU {
 	uint32_t look_b[4];
 } PartRecordGPU;
 
-/* ParticleFrame: a stored frame's crop, its fire's crop and its flow's crop in the pool's pages, each as the
- * six-way sprites' shaders take them, and its time */
-typedef struct PartFrameGPU {
-	float crop[4], box[4], fire[4], fire_box[4], flow[4], flow_box[4], time[4];
-} PartFrameGPU;
-
 /* ParticleLook */
 typedef struct PartLookGPU {
 	/* x its flipbook, y 1 to move the frames along their flow + 2 to mirror, z the loop's last stored frame
@@ -89,45 +68,16 @@ typedef struct PartLookGPU {
 	/* x the loop's from, y its to, z the smoke lighting, w 1 / the flipbook's brightest fire, for the ramp */
 	float loop[4];
 	float smoke_tint[4], fire_tint[4], ramp[AERON_SIXWAY_FIRE_RAMP_MAX][4];
-	/* the flipbook's, as PartFlipbookGPU has them, for the vertex shaders: x its first frame in the pool's frames,
+	/* the flipbook's, as FlipbookGPU has them, for the vertex shaders: x its first frame in the pool's frames,
 	 * y how many, z the pictures' width in pixels */
 	uint32_t frames[4];
 } PartLookGPU;
 
-/* ParticleFlipbook */
-typedef struct PartFlipbookGPU {
-	/* x its first frame in the pool's frames, y how many, z the pictures' width in pixels, w its layer of the
-	 * colour treatment's tables */
-	uint32_t frames[4];
-	/* x the motion a stored 1 is, in the picture's pixels; y 1 when the colour treatment applies; z its
-	 * exposure */
-	float values[4];
-	float treatment_weights[4], treatment_range[4];
-} PartFlipbookGPU;
-
 typedef char PartRecordSize[sizeof(PartRecordGPU) == 80 ? 1 : -1];
 typedef char PartLookSize[sizeof(PartLookGPU) == 208 ? 1 : -1];
 
-/* What the pool keeps of each flipbook on the CPU. */
-typedef struct PoolBook {
-	int   first_frame, frames, pixels;
-	float duration, fire_peak;
-} PoolBook;
-
-struct AeronParticlePool {
-	int count;
-	/* the size of the layers of the pages and of the flow's pages, and the mip levels */
-	int           page_size, flow_size, levels;
-	AeronTexture* maps[POOL_MAPS];
-	AeronTexture *grade, *saturation;
-	AeronBuffer * frames, *flipbooks;
-	PoolBook*     books;
-	/* every frame's time, for the looks' loops */
-	float* times;
-};
-
 struct AeronParticleRing {
-	AeronParticlePool* pool;
+	AeronFlipbookPool* pool;
 	uint32_t           capacity;
 	AeronBuffer *      buffer, *looks_buffer;
 	PartRecordGPU*     records;
@@ -219,262 +169,6 @@ typedef struct AeronSceneParticlesFx {
 	int shown, drawn, merged;
 } AeronSceneParticlesFx;
 
-/* ---- the pool ---- */
-
-/* How the pages of one kind (pages, fire pages or flow pages) are placed in the layers of their arrays. A layer
- * holds pages of one size only. */
-typedef struct PoolPlacer {
-	int layer_size, layers;
-	/* for each size of pages, the layer being filled (-1: none) and the pages in it */
-	int open_size[16], open_layer[16], open_used[16], open_count;
-} PoolPlacer;
-
-/* A page's place in the pool: its layer and its first texel there. */
-typedef struct PoolPlace {
-	int layer, x, y;
-} PoolPlace;
-
-/* The place of the next page of `size` pixels. Returns 0 when the arrays are full. */
-static int pool_place(PoolPlacer* placer, int size, PoolPlace* out) {
-	int k = 0;
-	while (k < placer->open_count && placer->open_size[k] != size)
-		++k;
-	if (k == placer->open_count) {
-		if (k == 16)
-			return 0;
-		placer->open_size[k] = size, placer->open_layer[k] = -1, placer->open_used[k] = 0;
-		++placer->open_count;
-	}
-	const int per_side = placer->layer_size / size;
-	if (placer->open_layer[k] < 0 || placer->open_used[k] == per_side * per_side) {
-		if (placer->layers == POOL_MAX_LAYERS)
-			return 0;
-		placer->open_layer[k] = placer->layers++;
-		placer->open_used[k]  = 0;
-	}
-	const int used = placer->open_used[k]++;
-	out->layer     = placer->open_layer[k];
-	out->x         = (used % per_side) * size;
-	out->y         = (used / per_side) * size;
-	return 1;
-}
-
-static int power_of_two(int v) { return v > 0 && (v & (v - 1)) == 0; }
-
-/* Whether flipbook `a` fits a pool of `first`'s formats and mip levels. */
-static int pool_fits(const AeronSixwayEffectAsset* a, const AeronSixwayEffectAsset* first) {
-	int ok = a->levels == first->levels && a->flow_size * 4 == a->page_size && power_of_two(a->page_size) &&
-			 (a->page_size >> (a->levels - 1)) % 4 == 0 && a->flow_size % 4 == 0;
-	for (int m = 0; ok && m < POOL_MAPS; ++m)
-		ok = a->maps[POOL_SOURCE[m]] && first->maps[POOL_SOURCE[m]] &&
-			 Aeron_TextureGetFormat(a->maps[POOL_SOURCE[m]]) == Aeron_TextureGetFormat(first->maps[POOL_SOURCE[m]]);
-	return ok;
-}
-
-/* The crop of `rect` (x, y, width, height) on a page placed at `place`, for the shaders: its first texel and
- * layer, w 1 when there's a crop (`page` 0 or more). */
-static void place_crop(const PoolPlace* places, int page, const int rect[4], float out[4]) {
-	memset(out, 0, 4 * sizeof out[0]);
-	if (page < 0)
-		return;
-	const PoolPlace* place = &places[page];
-	out[0] = (float)(place->x + rect[0]), out[1] = (float)(place->y + rect[1]);
-	out[2] = (float)place->layer, out[3] = 1.0f;
-}
-
-AeronParticlePool* AeronParticlePool_Create(const AeronSixwayEffectAsset* const* flipbooks, int count) {
-	if (!flipbooks || count < 1) {
-		Aeron_LogError(PART_LOG, "a pool needs at least one flipbook");
-		return NULL;
-	}
-	for (int i = 0; i < count; ++i)
-		if (!flipbooks[i] || !pool_fits(flipbooks[i], flipbooks[0])) {
-			Aeron_LogError(PART_LOG,
-						   "flipbook %d can't join the pool: its maps' formats or mip levels differ from the first "
-						   "one's, or its pages aren't as volume_bake sixway writes them",
-						   i);
-			return NULL;
-		}
-	AeronParticlePool* pool = calloc(1, sizeof *pool);
-	if (!pool)
-		return NULL;
-	pool->count  = count;
-	pool->levels = flipbooks[0]->levels;
-	int total_frames = 0, total_pages = 0, total_fire = 0, total_flow = 0;
-	for (int i = 0; i < count; ++i) {
-		const AeronSixwayEffectAsset* a = flipbooks[i];
-		pool->page_size = a->page_size > pool->page_size ? a->page_size : pool->page_size;
-		total_frames += a->frames;
-		total_pages += a->pages, total_fire += a->fire_pages, total_flow += a->flow_pages;
-	}
-	pool->flow_size        = pool->page_size / 4;
-	pool->books            = calloc((size_t)count, sizeof *pool->books);
-	pool->times            = calloc((size_t)total_frames, sizeof *pool->times);
-	PartFrameGPU*    frames = calloc((size_t)total_frames, sizeof *frames);
-	PoolPlace*       pages  = calloc((size_t)(total_pages + total_fire + total_flow), sizeof *pages);
-	PartFlipbookGPU* books  = calloc((size_t)count, sizeof *books);
-	int              ok     = pool->books && pool->times && frames && pages && books;
-	/* the pages' places: the pages, then the fire's, then the flow's, flipbook after flipbook */
-	PoolPlacer placers[3] = { { .layer_size = pool->page_size },
-							  { .layer_size = pool->page_size },
-							  { .layer_size = pool->flow_size } };
-	PoolPlace* page_place[3] = { pages, pages + total_pages, pages + total_pages + total_fire };
-	for (int i = 0, n[3] = { 0, 0, 0 }; ok && i < count; ++i) {
-		const AeronSixwayEffectAsset* a = flipbooks[i];
-		const int counts[3] = { a->pages, a->fire_pages, a->flow_pages };
-		const int sizes[3]  = { a->page_size, a->page_size, a->flow_size };
-		for (int kind = 0; ok && kind < 3; ++kind)
-			for (int p = 0; ok && p < counts[kind]; ++p)
-				ok = pool_place(&placers[kind], sizes[kind], &page_place[kind][n[kind]++]);
-		if (!ok)
-			Aeron_LogError(PART_LOG, "the pool needs more than %d layers", POOL_MAX_LAYERS);
-	}
-	/* the arrays */
-	for (int m = 0; ok && m < POOL_MAPS; ++m) {
-		const int kind  = m == POOL_FIRE ? 1 : m == POOL_FLOW ? 2 : 0;
-		const int flow  = kind == 2;
-		const int count_layers = placers[kind].layers;
-		pool->maps[m]  = Aeron_CreateTexture(&(AeronTextureDesc) {
-			 .width       = flow ? pool->flow_size : pool->page_size,
-			 .height      = flow ? pool->flow_size : pool->page_size,
-			 .mip_count   = flow ? 1 : pool->levels,
-			 .format      = Aeron_TextureGetFormat(flipbooks[0]->maps[POOL_SOURCE[m]]),
-			 .usage       = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
-			 .layer_count = count_layers > 0 ? count_layers : 1,
-			 .debug_name  = "particle pool",
-		 });
-		ok = pool->maps[m] != NULL;
-	}
-	const AeronTextureDesc table_desc[2] = {
-		{ .width = AERON_TREATMENT_GRADE_SIZE, .height = 1 },
-		{ .width = AERON_TREATMENT_SAT_SIZE, .height = AERON_TREATMENT_SAT_SIZE },
-	};
-	AeronTexture** tables[2] = { &pool->grade, &pool->saturation };
-	for (int t = 0; ok && t < 2; ++t) {
-		AeronTextureDesc desc = table_desc[t];
-		desc.mip_count        = 1;
-		desc.format           = AERON_TEXTURE_FORMAT_R16_FLOAT;
-		desc.usage            = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST;
-		desc.layer_count      = count;
-		desc.debug_name       = "particle pool's colour treatments";
-		*tables[t]            = Aeron_CreateTexture(&desc);
-		ok                    = *tables[t] != NULL;
-	}
-	/* the copies, the frames and the flipbooks */
-	AeronCommandBuffer* cmd = ok ? Aeron_AcquireCommandBuffer() : NULL;
-	ok                      = ok && cmd;
-	for (int i = 0, n[3] = { 0, 0, 0 }, frame = 0; ok && i < count; ++i) {
-		const AeronSixwayEffectAsset* a         = flipbooks[i];
-		const PoolPlace*              places[3] = { &page_place[0][n[0]], &page_place[1][n[1]], &page_place[2][n[2]] };
-		const int                     counts[3] = { a->pages, a->fire_pages, a->flow_pages };
-		for (int m = 0; ok && m < POOL_MAPS; ++m) {
-			const int kind = m == POOL_FIRE ? 1 : m == POOL_FLOW ? 2 : 0;
-			const int size = kind == 2 ? a->flow_size : a->page_size, levels = kind == 2 ? 1 : a->levels;
-			for (int p = 0; ok && p < counts[kind]; ++p)
-				for (int level = 0; ok && level < levels; ++level)
-					ok = Aeron_CopyTextureCmd(cmd, &(AeronTextureCopyDesc) {
-						.source                = a->maps[POOL_SOURCE[m]],
-						.source_mip_level      = (uint32_t)level,
-						.source_layer          = (uint32_t)p,
-						.destination           = pool->maps[m],
-						.destination_mip_level = (uint32_t)level,
-						.destination_layer     = (uint32_t)places[kind][p].layer,
-						.destination_x         = (uint32_t)(places[kind][p].x >> level),
-						.destination_y         = (uint32_t)(places[kind][p].y >> level),
-						.width                 = (uint32_t)(size >> level),
-						.height                = (uint32_t)(size >> level),
-					});
-		}
-		const int treated = a->treatment.on && a->treatment_tables.grade && a->treatment_tables.saturation;
-		for (int t = 0; ok && treated && t < 2; ++t)
-			ok = Aeron_CopyTextureCmd(cmd, &(AeronTextureCopyDesc) {
-				.source            = t == 0 ? a->treatment_tables.grade : a->treatment_tables.saturation,
-				.destination       = *tables[t],
-				.destination_layer = (uint32_t)i,
-				.width             = (uint32_t)table_desc[t].width,
-				.height            = (uint32_t)table_desc[t].height,
-			});
-		for (int f = 0; f < a->frames; ++f) {
-			const SixFrame* source = &a->frame[f];
-			PartFrameGPU*   entry  = &frames[frame + f];
-			place_crop(places[0], source->page, source->rect, entry->crop);
-			entry->box[0] = (float)source->at[0], entry->box[1] = (float)source->at[1];
-			entry->box[2] = (float)source->rect[2], entry->box[3] = (float)source->rect[3];
-			place_crop(places[1], source->fire_page, source->fire_rect, entry->fire);
-			entry->fire_box[0] = (float)source->fire_at[0], entry->fire_box[1] = (float)source->fire_at[1];
-			entry->fire_box[2] = (float)source->fire_rect[2], entry->fire_box[3] = (float)source->fire_rect[3];
-			place_crop(places[2], source->flow_page, source->flow_rect, entry->flow);
-			if (source->flow_page >= 0) {
-				entry->flow_box[0] = (float)source->flow_at[0], entry->flow_box[1] = (float)source->flow_at[1];
-				entry->flow_box[2] = (float)source->flow_rect[2], entry->flow_box[3] = (float)source->flow_rect[3];
-			}
-			entry->time[0]         = source->time;
-			pool->times[frame + f] = source->time;
-		}
-		PoolBook* book    = &pool->books[i];
-		book->first_frame = frame, book->frames = a->frames, book->pixels = a->pixels;
-		book->duration = a->duration, book->fire_peak = a->fire_peak;
-		PartFlipbookGPU* gpu = &books[i];
-		gpu->frames[0] = (uint32_t)frame, gpu->frames[1] = (uint32_t)a->frames;
-		gpu->frames[2] = (uint32_t)a->pixels, gpu->frames[3] = (uint32_t)i;
-		gpu->values[0] = a->flow_range * (float)a->pixels;
-		gpu->values[1] = treated ? 1.0f : 0.0f;
-		gpu->values[2] = AeronColourTreatment_Exposure(&a->treatment);
-		for (int t = 0; t < 3; ++t)
-			gpu->treatment_weights[t] = a->treatment.weights[t];
-		memcpy(gpu->treatment_range, a->treatment_tables.range, sizeof gpu->treatment_range);
-		frame += a->frames;
-		for (int kind = 0; kind < 3; ++kind)
-			n[kind] += counts[kind];
-	}
-	if (ok) {
-		const uint32_t frame_bytes = (uint32_t)((size_t)total_frames * sizeof *frames);
-		const uint32_t book_bytes  = (uint32_t)((size_t)count * sizeof *books);
-		pool->frames               = Aeron_CreateBuffer(&(AeronBufferDesc) {
-			 .size = frame_bytes, .usage = AERON_BUFFER_USAGE_STORAGE, .debug_name = "particle pool's frames" });
-		pool->flipbooks = Aeron_CreateBuffer(&(AeronBufferDesc) {
-			.size = book_bytes, .usage = AERON_BUFFER_USAGE_STORAGE, .debug_name = "particle pool's flipbooks" });
-		ok = pool->frames && pool->flipbooks && Aeron_UploadBufferDataCmd(cmd, pool->frames, 0, frames, frame_bytes) &&
-			 Aeron_UploadBufferDataCmd(cmd, pool->flipbooks, 0, books, book_bytes);
-	}
-	if (cmd && ok)
-		ok = Aeron_SubmitCommandBuffer(cmd);
-	else if (cmd)
-		Aeron_CancelCommandBuffer(cmd);
-	free(frames);
-	free(pages);
-	free(books);
-	if (!ok) {
-		Aeron_LogError(PART_LOG, "the pool of %d flipbooks can't be made", count);
-		AeronParticlePool_Destroy(pool);
-		return NULL;
-	}
-	return pool;
-}
-
-void AeronParticlePool_Destroy(AeronParticlePool* pool) {
-	if (!pool)
-		return;
-	for (int m = 0; m < POOL_MAPS; ++m)
-		if (pool->maps[m])
-			Aeron_DestroyTexture(pool->maps[m]);
-	if (pool->grade)
-		Aeron_DestroyTexture(pool->grade);
-	if (pool->saturation)
-		Aeron_DestroyTexture(pool->saturation);
-	AeronBuffer* buffers[] = { pool->frames, pool->flipbooks };
-	for (size_t i = 0; i < sizeof buffers / sizeof buffers[0]; ++i)
-		if (buffers[i])
-			Aeron_DestroyBuffer(buffers[i]);
-	free(pool->books);
-	free(pool->times);
-	free(pool);
-}
-
-float AeronParticlePool_Duration(const AeronParticlePool* pool, int flipbook) {
-	return pool && flipbook >= 0 && flipbook < pool->count ? pool->books[flipbook].duration : 0.0f;
-}
-
 /* ---- the rings ---- */
 
 /* `f` as an IEEE half float, rounded to the nearest; past the largest half, the largest half. */
@@ -500,7 +194,7 @@ static uint32_t to_half(float f) {
 /* `low` and `high` as two halves, `low` in the low 16 bits. */
 static uint32_t pack_halves(float low, float high) { return to_half(low) | (to_half(high) << 16); }
 
-AeronParticleRing* AeronParticleRing_Create(AeronParticlePool* pool, uint32_t capacity) {
+AeronParticleRing* AeronParticleRing_Create(AeronFlipbookPool* pool, uint32_t capacity) {
 	if (!pool || capacity == 0 || capacity > AERON_PARTICLE_RING_MAX) {
 		Aeron_LogError(PART_LOG, "a ring needs a pool and 1 to %d particles", AERON_PARTICLE_RING_MAX);
 		return NULL;
@@ -549,9 +243,9 @@ void AeronParticleRing_Clear(AeronParticleRing* ring) {
 int AeronParticleRing_SetLooks(AeronParticleRing* ring, const AeronParticleLook* looks, uint32_t count) {
 	if (!ring || count > AERON_PARTICLE_LOOKS_MAX || (count > 0 && !looks))
 		return 0;
-	const AeronParticlePool* pool = ring->pool;
+	const AeronFlipbookPool* pool = ring->pool;
 	for (uint32_t i = 0; i < count; ++i)
-		if (looks[i].flipbook < 0 || looks[i].flipbook >= pool->count || !isfinite(looks[i].smoke_lighting))
+		if (!AeronFlipbookPool_Flipbook(pool, looks[i].flipbook) || !isfinite(looks[i].smoke_lighting))
 			return 0;
 	for (uint32_t i = 0; i < count; ++i) {
 		const AeronParticleLook*          source = &looks[i];
@@ -1023,13 +717,13 @@ void AeronSceneParticlesFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) 
 		const PartDraw* draw = &fx->list[i];
 		if (!in_view(s, draw))
 			continue;
-		const AeronParticlePool* pool = draw->desc.ring->pool;
+		const AeronFlipbookPool* pool = draw->desc.ring->pool;
 		PartVS                   vertex_block;
 		vertex_block_of(s, draw, &vertex_block);
 		PartFS fragment_block;
 		memset(&fragment_block, 0, sizeof fragment_block);
 		fragment_block.pages[0] = 1.0f / (float)pool->page_size;
-		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, pool->maps[POOL_COLOUR], fx->linear);
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, pool->maps[MAP_COLOUR], fx->linear);
 		bind_ring(pass, draw->desc.ring);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &vertex_block, sizeof vertex_block);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fragment_block, sizeof fragment_block);
@@ -1098,7 +792,7 @@ static int ring_sort(AeronScene3D* s, AeronSceneParticlesFx* fx, AeronCommandBuf
 static int ring_draw(AeronScene3D* s, AeronSceneParticlesFx* fx, AeronCommandBuffer* cmd, const PartDraw* draw,
 					 int clear, int seed) {
 	const AeronSceneCamera*  cam   = &s->camera;
-	const AeronParticlePool* pool  = draw->desc.ring->pool;
+	const AeronFlipbookPool* pool  = draw->desc.ring->pool;
 	AeronTexture*            depth = Aeron_DepthTargetGetTexture(s->depth_rt);
 	/* the lighting settings, the volume effects' */
 	float                          to_sun[3], sun_color[3], brightness;
@@ -1179,7 +873,7 @@ static int ring_draw(AeronScene3D* s, AeronSceneParticlesFx* fx, AeronCommandBuf
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 1, points ? &s->cluster_uniform : &no_cluster,
 						  sizeof no_cluster);
 	/* the fragment shader */
-	static const int maps[5] = { POOL_RESPONSES_A, POOL_RESPONSES_B, POOL_FIRE, POOL_COLOUR, POOL_FLOW };
+	static const int maps[5] = { MAP_RESPONSES_A, MAP_RESPONSES_B, MAP_FIRE, MAP_COLOUR, MAP_FLOW };
 	for (int m = 0; m < 5; ++m)
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, (uint32_t)m, pool->maps[maps[m]], fx->linear);
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 5, depth, fx->point);

@@ -1207,6 +1207,7 @@ add_library(aeron_scene STATIC
     src/scene/exposure.c
     src/scene/fog.c
     src/scene/sixway_effect.c
+    src/scene/flipbook_pool.c
     src/scene/particles.c
     src/scene/colour_treatment.c
     src/scene/volume_effect.c

@@ -310,10 +310,10 @@ typedef struct Fixture {
 	AeronTexture *                        screen_graphics, *screen_text;
 	struct AeronVolumeEffectAsset*        explosions[CAPTURE_MAX_EXPLOSIONS];
 	/* the six-way flipbooks, for the explosions with sixway */
-	struct AeronSixwayEffectAsset* sixways[CAPTURE_MAX_EXPLOSIONS];
-	/* the small explosions' particles: a pool of their flipbooks, each explosion's flipbook there (-1: not a small
-	 * explosion), and one ring */
-	struct AeronParticlePool* pool;
+	const struct AeronSixwayEffectAsset* sixways[CAPTURE_MAX_EXPLOSIONS];
+	/* the pool of the six-way explosions' flipbooks, each explosion's flipbook there (-1: none), and the small
+	 * explosions' particles */
+	struct AeronFlipbookPool* pool;
 	int                       flipbooks[CAPTURE_MAX_EXPLOSIONS];
 	struct AeronParticleRing* particle_ring;
 	/* volume_effects.ambient's environment: a white cube, scaled by the ambient */

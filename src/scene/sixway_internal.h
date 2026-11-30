@@ -1,12 +1,15 @@
 #ifndef AERON_SCENE_SIXWAY_INTERNAL_H
 #define AERON_SCENE_SIXWAY_INTERNAL_H
 
-/* A six-way flipbook (aeron/scene/sixway_effect.h) as sixway_effect.c loads it. The particles (particles.c)
- * draw from the same flipbooks. */
+/* A six-way flipbook (aeron/scene/sixway_effect.h) as sixway_effect.c reads it, for a pool of flipbooks
+ * (flipbook_pool.c), which holds its pages for the six-way sprites and the particles. */
 
 #include "internal.h"
 
+#include "aeron/scene/ktx2_reader.h"
 #include "colour_treatment.h"
+
+struct AeronFlipbookPool;
 
 enum { MAP_RESPONSES_A, MAP_RESPONSES_B, MAP_FIRE, MAP_COLOUR, MAP_DEPTH, MAP_FLOW, MAP_COUNT };
 
@@ -30,9 +33,11 @@ struct AeronSixwayEffectAsset {
 	/* the cells' rectangles (NAME_cells.bin), for the vertex shader, and a cell's width in pixels */
 	AeronBuffer* cells;
 	int          cell_size;
-	float                      picture_m, box_m, duration, flow_range;
-	SixFrame*                  frame;
-	AeronTexture*              maps[MAP_COUNT];
+	float        picture_m, box_m, duration, flow_range;
+	SixFrame*    frame;
+	/* the pool that holds its pages, which owns it, and its index there */
+	const struct AeronFlipbookPool* pool;
+	int                             pool_index;
 	int                        has_light;
 	float                      light_peak, fire_peak;
 	AeronColourTreatment       treatment;
@@ -46,5 +51,18 @@ struct AeronSixwayEffectAsset {
 int AeronSixwayInternal_Loop(const float* times, size_t stride, int frames, float duration,
 							 const AeronSixwayEffectLoop* loop, float* from, float* to, int* last_frame,
 							 int* from_frame);
+
+/* Reads flipbook `yaml_path` without its texture arrays: its description, frames, light, colour treatment and
+ * cells (uploaded with `cmd`). `map_paths` gets the path of each map's KTX2 file (MAP_*). NULL on failure, with the
+ * reason logged. */
+AeronSixwayEffectAsset* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, const char* yaml_path,
+												 AeronCommandBuffer* cmd, char map_paths[MAP_COUNT][512]);
+/* Opens map `map`'s KTX2 file `path` of flipbook `a` and checks it against the flipbook's description: its format
+ * for that map, and its pages' size, count and levels. NULL on failure, with the reason logged; else the caller
+ * closes it (ktx2_close) and frees *bytes. */
+Ktx2* AeronSixwayInternal_OpenMap(AeronVfs* vfs, AeronVfsRoot root, const char* path, int map,
+								  const AeronSixwayEffectAsset* a, uint8_t** bytes);
+/* Frees flipbook `a`. */
+void AeronSixwayInternal_Free(AeronSixwayEffectAsset* a);
 
 #endif /* AERON_SCENE_SIXWAY_INTERNAL_H */

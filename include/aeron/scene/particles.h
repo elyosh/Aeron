@@ -5,9 +5,9 @@
  * Particles: many small sprites drawn from six-way flipbooks
  * (aeron/scene/sixway_effect.h), lit by the scene.
  *
- * A pool holds the flipbooks that particles draw from: their pages are
- * copied into shared texture arrays, so particles of any of them can be
- * drawn together. A ring belongs to a pool. It has a table of looks, each
+ * Particles draw from a pool of flipbooks (aeron/scene/flipbook_pool.h),
+ * whose shared texture arrays hold all its flipbooks' pages, so particles of
+ * any of them can be drawn together. A ring belongs to a pool. It has a table of looks, each
  * a flipbook of the pool and how it's drawn: its tints, fire ramp, loop and
  * flow.
  *
@@ -54,7 +54,7 @@
 
 #include <stdint.h>
 
-#include "aeron/scene/sixway_effect.h"
+#include "aeron/scene/flipbook_pool.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -62,18 +62,8 @@ extern "C" {
 
 struct AeronScene3D;
 
-typedef struct AeronParticlePool AeronParticlePool;
 typedef struct AeronParticleRing AeronParticleRing;
 
-/* Makes a pool of the `count` flipbooks `flipbooks`, which are then its flipbooks 0 to count - 1. It copies what
- * it needs on the GPU, so the flipbooks can be released afterwards. Their maps must have the same formats and
- * mip levels, and their flow pages a quarter of their pages' size, as volume_bake sixway writes them. NULL on
- * failure, with the reason logged. Needs the render device. */
-AeronParticlePool* AeronParticlePool_Create(const AeronSixwayEffectAsset* const* flipbooks, int count);
-/* Its rings must be destroyed first. */
-void AeronParticlePool_Destroy(AeronParticlePool* pool);
-/* How long flipbook `flipbook` of the pool lasts, in seconds; 0 when there's no such flipbook. */
-float AeronParticlePool_Duration(const AeronParticlePool* pool, int flipbook);
 
 /* The most particles a ring holds, and the most looks it has. */
 #define AERON_PARTICLE_RING_MAX 65536
@@ -81,7 +71,7 @@ float AeronParticlePool_Duration(const AeronParticlePool* pool, int flipbook);
 
 /* A ring of `capacity` particles (1 to AERON_PARTICLE_RING_MAX) of pool `pool`, which must outlive it. NULL on
  * failure, with the reason logged. */
-AeronParticleRing* AeronParticleRing_Create(AeronParticlePool* pool, uint32_t capacity);
+AeronParticleRing* AeronParticleRing_Create(AeronFlipbookPool* pool, uint32_t capacity);
 void               AeronParticleRing_Destroy(AeronParticleRing* ring);
 /* Drops every particle, as when the caller's clock goes back. */
 void AeronParticleRing_Clear(AeronParticleRing* ring);

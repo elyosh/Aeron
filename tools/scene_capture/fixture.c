@@ -427,7 +427,7 @@ void Fixture_Destroy(Fixture* f) {
 	AeronEffectData_Destroy(f->effect_data);
 	AeronEffectAtlas_Destroy(f->effect_atlas);
 	AeronParticleRing_Destroy(f->particle_ring);
-	AeronParticlePool_Destroy(f->pool);
+	AeronFlipbookPool_Destroy(f->pool);
 	/* explosions with the same pack share it: release each once */
 	for (int i = 0; i < CAPTURE_MAX_EXPLOSIONS; ++i) {
 		int first = 1;
@@ -436,13 +436,7 @@ void Fixture_Destroy(Fixture* f) {
 		if (first)
 			AeronVolumeEffect_Release(f->explosions[i]);
 	}
-	for (int i = 0; i < CAPTURE_MAX_EXPLOSIONS; ++i) {
-		int first = 1;
-		for (int k = 0; k < i && first; ++k)
-			first = f->sixways[k] != f->sixways[i];
-		if (first)
-			AeronSixwayEffect_Release(f->sixways[i]);
-	}
+	/* the six-way flipbooks were released with their pool */
 	if (f->volume_ambient_cube)
 		Aeron_DestroyTexture(f->volume_ambient_cube);
 	if (f->volume_sprite_texture)
@@ -920,30 +914,26 @@ static void set_game_effects(AeronScene3D* scene, const CaptureConfig* config, i
 #define STAR_TIME_PER_SECOND 0.6
 #define STAR_TIME_OFFSET 37.0
 
-/* The pool of the small explosions' flipbooks, which their particles draw from. */
-static int load_small_pool(Fixture* fixture) {
-	const CaptureVolumeEffects*          effects = &fixture->config.volume_effects;
-	static const AeronSixwayEffectAsset* flipbooks[CAPTURE_MAX_EXPLOSIONS];
-	int                                  count = 0;
-	for (int i = 0; i < effects->count; ++i) {
-		fixture->flipbooks[i] = -1;
-		if (!fixture->sixways[i] || !effects->explosions[i].small)
-			continue;
-		int flipbook = 0;
-		while (flipbook < count && flipbooks[flipbook] != fixture->sixways[i])
-			++flipbook;
-		if (flipbook == count)
-			flipbooks[count++] = fixture->sixways[i];
-		fixture->flipbooks[i] = flipbook;
-	}
+/* The six-way explosions' flipbooks, each once, loaded from their folders (`sources`, each with its own VFS) into one
+ * pool, which the six-way sprites and the small explosions' particles draw from. Each explosion gets its flipbook.
+ * Destroys the VFSs. */
+static int load_sixway_pool(Fixture* fixture, AeronFlipbookPoolSource* sources, int count) {
 	if (count == 0)
 		return 1;
-	fixture->pool = AeronParticlePool_Create(flipbooks, count);
-	if (!fixture->pool) {
-		Aeron_LogError("scene_capture", "volume_effects: the small explosions' pool can't be made");
-		return 0;
+	fixture->pool = AeronFlipbookPool_Load(sources, count);
+	for (int k = 0; k < count; ++k)
+		AeronVfs_Destroy(sources[k].vfs);
+	const CaptureVolumeEffects* effects = &fixture->config.volume_effects;
+	int                         ok      = fixture->pool != NULL;
+	for (int i = 0; ok && i < effects->count; ++i) {
+		if (fixture->flipbooks[i] < 0)
+			continue;
+		fixture->sixways[i] = AeronFlipbookPool_Flipbook(fixture->pool, fixture->flipbooks[i]);
+		ok                  = fixture->sixways[i] != NULL;
 	}
-	return 1;
+	if (!ok)
+		Aeron_LogError("scene_capture", "volume_effects: the six-way flipbooks can't all be loaded");
+	return ok;
 }
 
 /* The small explosions: one ring with a particle for each. Each explosion's look, loop and smoke lighting is a
@@ -1012,26 +1002,29 @@ static int load_small_explosions(Fixture* fixture) {
  * same pack share it, as the game's do: each asset holds all its frames on
  * the GPU, about 300 MB for the example. */
 static int load_volume_effects(Fixture* f) {
-	const CaptureVolumeEffects* v = &f->config.volume_effects;
-	for (int i = 0; i < v->count; ++i) {
+	const CaptureVolumeEffects*    v = &f->config.volume_effects;
+	static AeronFlipbookPoolSource sources[CAPTURE_MAX_EXPLOSIONS];
+	static char                    sixway_paths[CAPTURE_MAX_EXPLOSIONS][300];
+	int                            flipbooks = 0, ok = 1;
+	for (int i = 0; ok && i < v->count; ++i) {
 		const CaptureExplosion* e = &v->explosions[i];
-		for (int k = 0; k < i && !f->explosions[i] && !f->sixways[i]; ++k)
+		f->flipbooks[i]           = -1;
+		int same                  = -1;
+		for (int k = 0; k < i && same < 0; ++k)
 			if (!strcmp(v->explosions[k].dir, e->dir) && !strcmp(v->explosions[k].name, e->name) && v->explosions[k].sixway == e->sixway)
-				f->explosions[i] = f->explosions[k], f->sixways[i] = f->sixways[k];
-		if (f->explosions[i] || f->sixways[i])
+				same = k;
+		if (same >= 0) {
+			f->explosions[i] = f->explosions[same], f->flipbooks[i] = f->flipbooks[same];
 			continue;
+		}
 		AeronVfs* vfs = AeronVfs_Create(&(AeronVfsConfig) {
 			.asset_root = e->dir, .resource_root = e->dir, .user_root = ".", .temp_root = "." });
 		if (e->sixway) {
-			char six[300];
-			snprintf(six, sizeof six, "%s_sixway.yaml", e->name);
-			f->sixways[i] = vfs ? AeronSixwayEffect_Load(vfs, AERON_VFS_ROOT_ASSET, six) : NULL;
-			AeronVfs_Destroy(vfs);
-			if (!f->sixways[i]) {
-				Aeron_LogError("scene_capture", "volume_effects: %s/%s can't be loaded", e->dir, six);
-				Fixture_Destroy(f);
-				return 0;
-			}
+			/* loaded with the others into the pool, below */
+			snprintf(sixway_paths[flipbooks], sizeof sixway_paths[0], "%s_sixway.yaml", e->name);
+			sources[flipbooks] = (AeronFlipbookPoolSource) { vfs, AERON_VFS_ROOT_ASSET, sixway_paths[flipbooks] };
+			f->flipbooks[i]    = flipbooks++;
+			ok                 = vfs != NULL;
 			continue;
 		}
 		char yaml[300], volume[300];
@@ -1041,11 +1034,16 @@ static int load_volume_effects(Fixture* f) {
 		AeronVfs_Destroy(vfs);
 		if (!f->explosions[i]) {
 			Aeron_LogError("scene_capture", "volume_effects: %s/%s can't be loaded", e->dir, e->name);
-			Fixture_Destroy(f);
-			return 0;
+			ok = 0;
 		}
 	}
-	if (!load_small_pool(f) || !load_small_explosions(f)) {
+	if (!ok) {
+		for (int k = 0; k < flipbooks; ++k)
+			AeronVfs_Destroy(sources[k].vfs);
+		Fixture_Destroy(f);
+		return 0;
+	}
+	if (!load_sixway_pool(f, sources, flipbooks) || !load_small_explosions(f)) {
 		Fixture_Destroy(f);
 		return 0;
 	}
@@ -1181,9 +1179,9 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
 			order[k] = i;
 		}
 	for (int n = 0; n < six; ++n) {
-		const CaptureExplosion* e = &v->explosions[order[n]];
-		AeronSixwayEffectAsset*  a = f->sixways[order[n]];
-		float                    t = e->time;
+		const CaptureExplosion*       e = &v->explosions[order[n]];
+		const AeronSixwayEffectAsset* a = f->sixways[order[n]];
+		float                         t = e->time;
 		if (e->play && e->loop.to > e->loop.from) {
 			t = e->time + (float)time;
 		} else if (e->play) {

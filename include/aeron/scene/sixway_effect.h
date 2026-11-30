@@ -14,8 +14,11 @@
  *   - the fire, which the scene's lights don't change;
  *   - the opacity, and where the smoke starts and ends along the view;
  * and each frame has the motion to the next one (its flow). The frames are
- * cropped to their smoke and packed into pages, which stay on the GPU while
- * the asset is loaded.
+ * cropped to their smoke and packed into pages.
+ *
+ * Flipbooks are loaded into a pool (aeron/scene/flipbook_pool.h), whose
+ * shared texture arrays hold the pages of all its flipbooks, for the six-way
+ * sprites and the particles alike. The pool owns them.
  *
  * Each frame, the caller adds the sprites to draw. The scene then, after its
  * depth prepass, draws them into an image of the render's size:
@@ -51,7 +54,6 @@
 
 #include <stdint.h>
 
-#include "aeron/vfs.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -61,11 +63,6 @@ struct AeronScene3D;
 
 typedef struct AeronSixwayEffectAsset AeronSixwayEffectAsset;
 
-/* Loads a six-way flipbook: the YAML file, and its texture arrays from the
- * same folder. Uploads them to the GPU. NULL on failure, with the reason
- * logged. Needs the render device. */
-AeronSixwayEffectAsset* AeronSixwayEffect_Load(AeronVfs* vfs, AeronVfsRoot root, const char* yaml_path);
-void                    AeronSixwayEffect_Release(AeronSixwayEffectAsset* asset);
 /* How long the explosion lasts as it plays, in seconds, to the end of its
  * last frame. */
 float AeronSixwayEffect_Duration(const AeronSixwayEffectAsset* asset);
