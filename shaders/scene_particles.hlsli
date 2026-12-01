@@ -43,7 +43,19 @@ cbuffer ParticlesVS : register(b0, space1)
 	float4 ambient;
 	/* the rows that turn a world direction into the environment cube's */
 	float4 environment_basis[3];
+	/* the ring's axes in the scene, where a record's x, y and z go, and its
+	 * origin and axes on the frame before */
+	float4 ring_axes[3];
+	float4 prev_origin;
+	float4 prev_ring_axes[3];
 };
+
+/* A place relative to the ring's origin, in the ring's axes, turned into the
+ * scene's axes. */
+float3 ring_to_scene(float3 v)
+{
+	return v.x * ring_axes[0].xyz + v.y * ring_axes[1].xyz + v.z * ring_axes[2].xyz;
+}
 
 StructuredBuffer<ParticleRecord> g_records : register(PARTICLE_RECORDS_REGISTER, space0);
 StructuredBuffer<ParticleFrame> g_frames : register(PARTICLE_FRAMES_REGISTER, space0);
@@ -199,11 +211,11 @@ bool particle_quad(uint vertex_id, uint slot, float now, out ParticleQuad quad)
 	quad.toward = -camera_forward.xyz;
 	quad.right = camera_right.xyz * roll_cos + camera_up.xyz * roll_sin;
 	quad.up = camera_up.xyz * roll_cos - camera_right.xyz * roll_sin;
-	quad.centre = origin.xyz + particle_position(record, quad.age);
+	quad.centre = origin.xyz + ring_to_scene(particle_position(record, quad.age));
 	float3 middle = quad.centre;
 	float half_width = 0.5 * quad.width, half_height = half_width * aspect;
 	if (rate_stretch.y > 0.0) {
-		float3 tail = origin.xyz + particle_position(record, max(quad.age - rate_stretch.y, 0.0));
+		float3 tail = origin.xyz + ring_to_scene(particle_position(record, max(quad.age - rate_stretch.y, 0.0)));
 		float3 along = quad.centre - tail;
 		along -= camera_forward.xyz * dot(along, camera_forward.xyz);
 		float length_along = length(along);

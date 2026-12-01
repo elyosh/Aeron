@@ -42,7 +42,9 @@ VSOut main(uint vertex_id : SV_VertexID, uint instance_id : SV_InstanceID)
 	o.opacity = quad.opacity;
 	/* the corner on the previous frame; a particle born since then is where it was born */
 	float age_before = max(params.y - quad.record.born.w, 0.0);
-	float3 corner_before = quad.world - quad.centre + origin.xyz + particle_position(quad.record, age_before);
+	float3 before_local = particle_position(quad.record, age_before);
+	float3 corner_before = quad.world - quad.centre + prev_origin.xyz + before_local.x * prev_ring_axes[0].xyz +
+	                       before_local.y * prev_ring_axes[1].xyz + before_local.z * prev_ring_axes[2].xyz;
 	float4 now = params.x != 0.0 ? mul(unjittered_view_proj, float4(quad.world, 1.0))
 	                             : mul(prev_view_proj, float4(quad.world, 1.0));
 	float4 before = mul(prev_view_proj, float4(corner_before, 1.0));

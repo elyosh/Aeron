@@ -160,6 +160,12 @@ typedef struct AeronSceneParticlesDesc {
 	double time, prev_time;
 	/* where the ring's origin is in the scene */
 	float origin[3];
+	/* The ring's axes in the scene, as rows: where its births' x, y and z go. All zero: the scene's own axes. A
+	 * ring that moves with something, as a cockpit's does, sets `moves` and gives its origin and axes on the
+	 * frame before too, for the motion vectors; without `moves`, they're this frame's. */
+	float axes[3][3];
+	int   moves;
+	float prev_origin[3], prev_axes[3][3];
 	/* the views that draw the ring, one bit for each view of AeronScene_SetViews; 0 for every view */
 	uint32_t view_mask;
 } AeronSceneParticlesDesc;

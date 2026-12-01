@@ -116,6 +116,10 @@ typedef struct PartVS {
 	 * units (0: no point lights) */
 	float ambient[4];
 	float environment_basis[3][4];
+	/* the ring's axes in the scene (AeronSceneParticlesDesc.axes), and its origin and axes on the frame before */
+	float axes[3][4];
+	float prev_origin[4];
+	float prev_axes[3][4];
 } PartVS;
 
 /* ParticlesFS in scene_particles_frag.hlsli: the fragment shaders' block for a view */
@@ -142,6 +146,8 @@ typedef struct SortCS {
 	float forward[4];
 	/* xyz the ring's origin in the scene */
 	float origin[4];
+	/* the ring's axes in the scene */
+	float axes[3][4];
 	/* x the first slot that may be alive, y the ring's capacity, z the particles that may be alive */
 	uint32_t counts[4];
 	/* x what the dispatch does, y the bitonic stage, z the distance between the entries it orders */
@@ -738,6 +744,21 @@ int AeronSceneParticlesFx_Wanted(const AeronScene3D* s) {
 	return s->particles_fx && !s->particles_fx->failed && s->particles_fx->shown > 0;
 }
 
+/* The ring's axes as the shaders' rows: this frame's, or with `before`, the frame before's. All zero is the scene's
+ * own axes. */
+static void ring_axes(const AeronSceneParticlesDesc* desc, int before, float out[3][4]) {
+	const float(*axes)[3] = before && desc->moves ? desc->prev_axes : desc->axes;
+	int any = 0;
+	for (int r = 0; r < 3; ++r)
+		for (int c = 0; c < 3; ++c)
+			any |= axes[r][c] != 0.0f;
+	for (int r = 0; r < 3; ++r) {
+		for (int c = 0; c < 3; ++c)
+			out[r][c] = any ? axes[r][c] : (r == c ? 1.0f : 0.0f);
+		out[r][3] = 0.0f;
+	}
+}
+
 /* The vertex shaders' block for ring `draw` in this view, with the lights left to the caller. */
 static void vertex_block_of(const AeronScene3D* s, const PartDraw* draw, PartVS* block) {
 	const AeronSceneCamera* camera = &s->camera;
@@ -757,6 +778,10 @@ static void vertex_block_of(const AeronScene3D* s, const PartDraw* draw, PartVS*
 		block->camera_forward[t] = eye[6 + t];
 		block->origin[t]         = draw->desc.origin[t];
 	}
+	ring_axes(&draw->desc, 0, block->axes);
+	ring_axes(&draw->desc, 1, block->prev_axes);
+	for (int t = 0; t < 3; ++t)
+		block->prev_origin[t] = draw->desc.moves ? draw->desc.prev_origin[t] : draw->desc.origin[t];
 	block->camera[3] = camera->near_z;
 	block->origin[3] = draw->now;
 	block->ring[0]   = (float)draw->first;
@@ -837,6 +862,7 @@ static int ring_sort(AeronScene3D* s, AeronSceneParticlesFx* fx, AeronCommandBuf
 		block.forward[t] = eye[6 + t];
 		block.origin[t]  = draw->desc.origin[t];
 	}
+	ring_axes(&draw->desc, 0, block.axes);
 	block.camera[3] = draw->now;
 	block.counts[0] = draw->first;
 	block.counts[1] = draw->desc.ring->capacity;

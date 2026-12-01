@@ -31,6 +31,8 @@ cbuffer Sort : register(b0, space2)
 	float4 forward;
 	/* xyz where the ring's origin is in the scene */
 	float4 origin;
+	/* the ring's axes in the scene */
+	float4 axes[3];
 	/* x the first slot that may be alive, y the ring's capacity, z the particles that may be alive */
 	uint4 counts;
 	/* x what this dispatch does, y the bitonic stage, z the distance between the entries it orders */
@@ -48,7 +50,9 @@ uint2 entry_of(uint index)
 		float age = camera.w - record.born.w;
 		if (!particle_alive(record, age))
 			return uint2(0xfffffffeu, slot);
-		float depth = dot(origin.xyz + particle_position(record, age) - camera.xyz, forward.xyz);
+		float3 local = particle_position(record, age);
+		float3 scene = origin.xyz + local.x * axes[0].xyz + local.y * axes[1].xyz + local.z * axes[2].xyz;
+		float depth = dot(scene - camera.xyz, forward.xyz);
 		return uint2(asuint(max(depth, 0.0)), slot);
 	}
 	return uint2(0xffffffffu, 0u);
