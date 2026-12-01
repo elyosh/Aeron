@@ -2,7 +2,8 @@
  * The particles' image (src/scene/particles.c): one instance of six
  * vertices, two triangles, for each particle of the ring that may be alive,
  * in the order of the view's sort, nearest first. They cover the part of its
- * picture where its frames show something (scene_particles.hlsli).
+ * picture where its frames show something (scene_particles.hlsli). A flat
+ * look's particle isn't lit: it passes its colour on instead.
  *
  * A particle's light on each of the six responses is worked out here, at its
  * centre: the sun, by the square of its direction's component on each axis
@@ -42,7 +43,8 @@ struct VSOut
 	/* x 2 when it moves its frames along their flow; its frames A and B (in
 	 * the pool's frames) and its look */
 	nointerpolation uint4 ids : TEXCOORD3;
-	/* the light on the responses to +X, -X, +Y, -Y, +Z, -Z */
+	/* the light on the responses to +X, -X, +Y, -Y, +Z, -Z; a flat look's
+	 * colour in light_px */
 	nointerpolation float3 light_px : TEXCOORD4;
 	nointerpolation float3 light_nx : TEXCOORD5;
 	nointerpolation float3 light_py : TEXCOORD6;
@@ -130,6 +132,10 @@ VSOut main(uint vertex_id : SV_VertexID, uint instance_id : SV_InstanceID)
 	o.particle = float4(quad.moment.s, quad.opacity, quad.fire, 0.5 * quad.width);
 	const bool flows = (quad.look.info.y & 1u) != 0u && quad.moment.flow && quad.moment.s > 0.0;
 	o.ids = uint4(flows ? 2u : 0u, quad.moment.a, quad.moment.b, quad.look_index);
+	[branch] if (quad.flat) {
+		o.light_px = quad.colour;
+		return o;
+	}
 
 	float3 plus[3] = { 0.0.xxx, 0.0.xxx, 0.0.xxx }, minus[3] = { 0.0.xxx, 0.0.xxx, 0.0.xxx };
 	add_light(sun.rgb, to_sun.xyz, quad.right, quad.up, quad.toward, plus, minus);

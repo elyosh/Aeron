@@ -461,6 +461,8 @@ set(AERON_SHADER_SOURCES
     # Particles: small lit sprites from rings of birth records (src/scene/particles.c).
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_flat.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_mixed.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_vel.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_vel.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_sort.comp.hlsl

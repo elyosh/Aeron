@@ -180,6 +180,14 @@ typedef struct AeronSceneSixwayEffectDesc {
  * description is invalid. */
 int AeronScene_AddSixwayEffect(struct AeronScene3D* scene, const AeronSceneSixwayEffectDesc* desc);
 
+/* Makes the sprites' shaders and pipelines for the scene now, so that the
+ * first frame that draws a sprite doesn't wait for them. One of them depends
+ * on the scene's colour format and sample count, so a new scene needs them
+ * again. Call it in a frame that is already a transition, such as a loading
+ * screen. AeronScene_PrepareResources makes them too. Returns 0 if they can't
+ * be made. */
+int AeronScene_PrepareSixwayEffects(struct AeronScene3D* scene);
+
 #ifdef __cplusplus
 }
 #endif

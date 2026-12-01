@@ -11,7 +11,8 @@
 cbuffer ParticlesFS : register(b0, space3)
 {
 	/* x 1 / the pool's pages' size, y 1 / its flow pages' size, z the
-	 * explosions' brightness, which multiplies each flipbook's exposure */
+	 * explosions' brightness, which multiplies each flipbook's exposure,
+	 * w 1 / the size of the flat array's layers */
 	float4 pages;
 	/* xyz the camera, w its near plane */
 	float4 camera;

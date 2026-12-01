@@ -2,14 +2,17 @@
 #define AERON_SCENE_PARTICLES_H
 
 /*
- * Particles: many small sprites drawn from six-way flipbooks
- * (aeron/scene/sixway_effect.h), lit by the scene.
+ * Particles: many small sprites drawn from the flipbooks of a pool
+ * (aeron/scene/flipbook_pool.h): six-way flipbooks
+ * (aeron/scene/sixway_effect.h), lit by the scene, and flat flipbooks,
+ * pictures that aren't lit.
  *
- * Particles draw from a pool of flipbooks (aeron/scene/flipbook_pool.h),
- * whose shared texture arrays hold all its flipbooks' pages, so particles of
- * any of them can be drawn together. A ring belongs to a pool. It has a table of looks, each
- * a flipbook of the pool and how it's drawn: its tints, fire ramp, loop and
- * flow.
+ * The pool's shared texture arrays hold all its flipbooks' pages, so
+ * particles of any of them, of either kind, can be drawn together and sorted
+ * against each other. A ring belongs to a pool. It has a table of looks, each
+ * a flipbook of the pool and how it's drawn: for a six-way flipbook, its
+ * tints, fire ramp, loop and flow; for a flat one, whether its pictures play
+ * again after the last.
  *
  * The caller writes each particle once, when it's born: where and when, its
  * look, how it moves, and how its size, opacity, fire and roll change over
@@ -28,6 +31,11 @@
  * drag k: at age t, x0 + v0·t + a·t²/2 without drag, and
  * x0 + (a/k)·t + (v0 − a/k)·(1 − e^(−k·t))/k with it. So it takes the same
  * path at any frame rate.
+ *
+ * A particle of a flat look shows its flipbook's picture of the moment,
+ * times its colour and its opacity, which go linearly from their start to
+ * their end over its life. A picture that isn't square keeps its shape: the
+ * particle's width is the picture's.
  *
  * Compared with the six-way sprites, a particle:
  *   - faces the camera, turned by its roll, or stretches along its motion;
@@ -79,21 +87,25 @@ void AeronParticleRing_Clear(AeronParticleRing* ring);
 /* How a particle is drawn: a flipbook of the ring's pool and its look. */
 typedef struct AeronParticleLook {
 	int flipbook;
-	/* the stretch of the flipbook that loops, all zero for none. Its blend isn't used: from the last stored
-	 * frame before `to`, the picture cross-fades to the stored frame nearest `from`. */
+	/* six-way: the stretch of the flipbook that loops, all zero for none. Its blend isn't used: from the last
+	 * stored frame before `to`, the picture cross-fades to the stored frame nearest `from`. */
 	AeronSixwayEffectLoop loop;
-	/* 1 moves the stored frames along their flow toward the moment shown, as the six-way sprites do; 0
+	/* six-way: 1 moves the stored frames along their flow toward the moment shown, as the six-way sprites do; 0
 	 * cross-fades them */
 	int flow;
-	/* multiplies the light on the smoke: the sun's, the point lights' and the ambient light (1: as fitted) */
+	/* six-way: multiplies the light on the smoke: the sun's, the point lights' and the ambient light (1: as
+	 * fitted) */
 	float smoke_lighting;
-	/* tints, fire brightness and ramp, opacity, and the mirror, which flips every particle of the look */
+	/* six-way: tints, fire brightness and ramp; both kinds: the opacity, and the mirror, which flips every
+	 * particle of the look */
 	AeronSceneSixwayEffectLook look;
+	/* flat: 1 plays the pictures again from the first after the last; 0 keeps the last */
+	int repeat;
 } AeronParticleLook;
 
 /* Sets the ring's looks: a birth's `look` is an index into them. At most AERON_PARTICLE_LOOKS_MAX. They go to
- * the GPU with the next frame that draws the ring. Returns 0, and changes nothing, when one names a flipbook the
- * pool doesn't have. */
+ * the GPU with the next frame that draws the ring, and again when the pool's flat flipbooks are loaded again.
+ * Returns 0, and changes nothing, when one names a flipbook the pool doesn't have. */
 int AeronParticleRing_SetLooks(AeronParticleRing* ring, const AeronParticleLook* looks, uint32_t count);
 
 typedef struct AeronParticleBirth {
@@ -111,15 +123,19 @@ typedef struct AeronParticleBirth {
 	/* its width at birth and at its death, in scene units, both above 0. In between it's
 	 * size_start + (size_end − size_start) × f^size_power, f going from 0 to 1 over its life. */
 	float size_start, size_end, size_power;
-	/* its opacity and its fire's brightness at birth and at its death, linear in between */
+	/* its opacity, and for a six-way look its fire's brightness, at birth and at its death, linear in between */
 	float opacity_start, opacity_end, fire_start, fire_end;
+	/* a flat look: the linear colour that multiplies its picture, at birth and at its death, linear in between.
+	 * Above 1 makes it brighter, for the bloom. */
+	float color_start[3], color_end[3];
 	/* its roll at birth, in radians, and how fast it turns, in radians per second */
 	float roll, roll_rate;
 	/* stretches it along its motion: its tail is where it was this many seconds before. 0: it faces the
 	 * camera and the picture keeps its shape */
 	float stretch;
-	/* its flipbook's time at birth, in seconds, and how many seconds of the flipbook play per second of its
-	 * life: 0 keeps that moment */
+	/* a six-way look: its flipbook's time at birth, in seconds, and how many seconds of the flipbook play per
+	 * second of its life: 0 keeps that moment. A flat look: its picture at birth, counted from 0, and how many
+	 * pictures play per second of its life */
 	float flipbook_time, flipbook_speed;
 	/* flips its picture left to right, and its lighting with it */
 	int mirror;
@@ -150,6 +166,14 @@ typedef struct AeronSceneParticlesDesc {
 /* Adds a ring to the frame being built (after AeronScene_Begin). Returns 0 when the frame has
  * AERON_SCENE_MAX_PARTICLE_RINGS already or the description is invalid. */
 int AeronScene_AddParticles(struct AeronScene3D* scene, const AeronSceneParticlesDesc* desc);
+
+/* Makes the particles' shaders and pipelines for the scene now, so that the
+ * first frame that draws particles doesn't wait for them. One of them depends
+ * on the scene's colour format and sample count, so a new scene needs them
+ * again. Call it in a frame that is already a transition, such as a loading
+ * screen. AeronScene_PrepareResources makes them too. Returns 0 if they can't
+ * be made. */
+int AeronScene_PrepareParticles(struct AeronScene3D* scene);
 
 #ifdef __cplusplus
 }

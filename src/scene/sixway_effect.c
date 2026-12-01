@@ -869,6 +869,11 @@ static int fx_composite_pipeline(const AeronScene3D* s, AeronSceneSixwayFx* fx) 
 	return fx->composite_pipe != NULL;
 }
 
+int AeronScene_PrepareSixwayEffects(AeronScene3D* s) {
+	AeronSceneSixwayFx* fx = s ? six_of(s) : NULL;
+	return fx && fx_create(fx) && fx_composite_pipeline(s, fx);
+}
+
 void AeronSceneSixwayFx_Release(AeronScene3D* s) {
 	AeronSceneSixwayFx* fx = s ? s->sixway_fx : NULL;
 	if (!fx)

@@ -2,14 +2,17 @@
  * Particles' motion vectors (src/scene/particles.c): the particle's motion
  * where frame A of the moment shown, times the particle's opacity, is at
  * least half opaque, as the six-way sprites stamp theirs
- * (scene_sixway_vel.frag).
+ * (scene_sixway_vel.frag). A flat look's picture is read from the flat
+ * array.
  */
 #include "scene_sixway_maps.hlsli"
 #include "scene_particles_frag.hlsli"
 
-/* the pool's colour pages */
+/* the pool's colour pages, and its flat pages */
 Texture2DArray<float4> g_colour : register(t0, space2);
+Texture2DArray<float4> g_flat : register(t1, space2);
 SamplerState s_colour : register(s0, space2);
+SamplerState s_flat : register(s1, space2);
 
 struct PSIn
 {
@@ -19,6 +22,7 @@ struct PSIn
 	nointerpolation float4 frame_a : TEXCOORD2;
 	nointerpolation float4 frame_a_box : TEXCOORD3;
 	nointerpolation float opacity : TEXCOORD4;
+	nointerpolation float flat : TEXCOORD5;
 };
 
 struct PSOut
@@ -29,11 +33,17 @@ struct PSOut
 
 PSOut main(PSIn i)
 {
-	if (!sixway_in_frame(i.frame_a, i.frame_a_box, i.picture_px))
-		discard;
-	float3 uv = sixway_page_uv(i.frame_a, i.frame_a_box, i.picture_px, pages.x);
-	if (g_colour.Sample(s_colour, uv).b * i.opacity < 0.5)
-		discard;
+	if (i.flat > 0.5) {
+		float2 texel = i.frame_a.xy + clamp(i.picture_px * i.frame_a_box.zw, 0.5, i.frame_a_box.zw - 0.5);
+		if (g_flat.Sample(s_flat, float3(texel * pages.w, i.frame_a.z)).a * i.opacity < 0.5)
+			discard;
+	} else {
+		if (!sixway_in_frame(i.frame_a, i.frame_a_box, i.picture_px))
+			discard;
+		float3 uv = sixway_page_uv(i.frame_a, i.frame_a_box, i.picture_px, pages.x);
+		if (g_colour.Sample(s_colour, uv).b * i.opacity < 0.5)
+			discard;
+	}
 	PSOut o;
 	o.normal = 0.0;
 	o.velocity = i.velocity;

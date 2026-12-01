@@ -652,7 +652,7 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 	static const char* const item_keys[] = {
 		"dir",    "name",      "time", "position",   "rotation",  "scale",           "smoke_lighting",
 		"play",   "sixway",    "roll", "smoke_tint", "fire_tint", "fire_brightness", "opacity",
-		"mirror", "fire_ramp", "loop", "small",      "copies"
+		"mirror", "fire_ramp", "loop", "small",      "copies",    "flat"
 	};
 	/* the explosions so far, with the copies */
 	int made = 0;
@@ -674,6 +674,7 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 		const AeronConfigNode* six  = AeronConfigNode_MapGet(item, "sixway");
 		const AeronConfigNode* roll = AeronConfigNode_MapGet(item, "roll");
 		const AeronConfigNode* small = AeronConfigNode_MapGet(item, "small");
+		const AeronConfigNode* flat  = AeronConfigNode_MapGet(item, "flat");
 		e->rotation[0] = 1, e->rotation[1] = e->rotation[2] = e->rotation[3] = 0;
 		e->scale = 1, e->smoke_lighting = 1;
 		if (!only_keys(item, "volume_effects.explosions item", item_keys, sizeof item_keys / sizeof item_keys[0]) || !dir ||
@@ -682,10 +683,11 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 			(rot && !floats(rot, e->rotation, 4)) || (sc && (!scalar(sc, &e->scale) || !(e->scale > 0))) ||
 			(sb && !scalar(sb, &e->smoke_lighting)) || (play && AeronConfigNode_Type(play) != AERON_CONFIG_BOOL) ||
 			(six && AeronConfigNode_Type(six) != AERON_CONFIG_BOOL) || (roll && !scalar(roll, &e->roll)) ||
-			(small && AeronConfigNode_Type(small) != AERON_CONFIG_BOOL)) {
+			(small && AeronConfigNode_Type(small) != AERON_CONFIG_BOOL) ||
+			(flat && AeronConfigNode_Type(flat) != AERON_CONFIG_BOOL)) {
 			fprintf(stderr,
 					"volume_effects.explosions[%zu] needs dir, name, time and position; rotation is four numbers, scale "
-					"is above 0, play, sixway and small are true or false, roll is a number\n",
+					"is above 0, play, sixway, small and flat are true or false, roll is a number\n",
 					i);
 			return 0;
 		}
@@ -693,8 +695,13 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 		e->play   = play && AeronConfigNode_Bool(play, 0);
 		e->sixway = six && AeronConfigNode_Bool(six, 0);
 		e->small  = small && AeronConfigNode_Bool(small, 0);
+		e->flat   = flat && AeronConfigNode_Bool(flat, 0);
 		if (e->small && !e->sixway) {
 			fprintf(stderr, "volume_effects.explosions[%zu]: small needs sixway\n", i);
+			return 0;
+		}
+		if (e->flat && e->sixway) {
+			fprintf(stderr, "volume_effects.explosions[%zu]: an explosion is flat or sixway, not both\n", i);
 			return 0;
 		}
 		AeronSceneSixwayEffectLook_Default(&e->look);

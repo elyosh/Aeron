@@ -8,6 +8,7 @@
 #include "aeron/scene/mesh_overlay.h"
 #include "aeron/scene/particles.h"
 #include "aeron/scene/probe_set.h"
+#include "aeron/scene/sprite_atlas.h"
 #include "aeron/scene/view_rig.h"
 #include "aeron/scene/volume_effect.h"
 #include "capture.h"
@@ -929,12 +930,16 @@ static int load_sixway_pool(Fixture* fixture, AeronFlipbookPoolSource* sources, 
 		if (fixture->flipbooks[i] < 0)
 			continue;
 		fixture->sixways[i] = AeronFlipbookPool_Flipbook(fixture->pool, fixture->flipbooks[i]);
-		ok                  = fixture->sixways[i] != NULL;
+		ok = effects->explosions[i].flat ? AeronFlipbookPool_IsFlat(fixture->pool, fixture->flipbooks[i])
+										 : fixture->sixways[i] != NULL;
 	}
 	if (!ok)
-		Aeron_LogError("scene_capture", "volume_effects: the six-way flipbooks can't all be loaded");
+		Aeron_LogError("scene_capture", "volume_effects: the flipbooks can't all be loaded");
 	return ok;
 }
+
+/* The width in pixels of each flat explosion's first picture, for its particle's size. */
+static float s_flat_widths[CAPTURE_MAX_EXPLOSIONS];
 
 /* The small explosions: one ring with a particle for each. Each explosion's look, loop and smoke lighting is a
  * look of the ring, shared by the explosions that have the same. A particle is where its explosion is, as wide as
@@ -948,15 +953,16 @@ static int load_small_explosions(Fixture* fixture) {
 	uint32_t                    look_count = 0, birth_count = 0;
 	for (int i = 0; i < effects->count; ++i) {
 		const CaptureExplosion* explosion = &effects->explosions[i];
-		if (!explosion->small)
+		if (!explosion->small && !explosion->flat)
 			continue;
 		AeronParticleLook look;
 		memset(&look, 0, sizeof look);
 		look.flipbook       = fixture->flipbooks[i];
-		look.loop           = explosion->loop;
-		look.flow           = 1;
+		look.loop           = explosion->flat ? (AeronSixwayEffectLoop) { 0 } : explosion->loop;
+		look.flow           = !explosion->flat;
 		look.smoke_lighting = explosion->smoke_lighting;
 		look.look           = explosion->look;
+		look.repeat         = explosion->flat;
 		uint32_t look_index = 0;
 		while (look_index < look_count && memcmp(&looks[look_index], &look, sizeof look) != 0)
 			++look_index;
@@ -968,8 +974,10 @@ static int load_small_explosions(Fixture* fixture) {
 			}
 			looks[look_count++] = look;
 		}
-		const float speed = explosion->play ? 1.0f : 0.0f;
-		const float width = AeronSixwayEffect_PictureSize(fixture->sixways[i]) * explosion->scale;
+		/* a flat flipbook plays 15.625 pictures a second, as the game's image groups do */
+		const float speed = explosion->play ? (explosion->flat ? 15.625f : 1.0f) : 0.0f;
+		const float width = explosion->flat ? s_flat_widths[i] * explosion->scale
+											: AeronSixwayEffect_PictureSize(fixture->sixways[i]) * explosion->scale;
 		births[birth_count++] = (AeronParticleBirth) {
 			.time           = -1.0,
 			.look           = (int)look_index,
@@ -985,6 +993,9 @@ static int load_small_explosions(Fixture* fixture) {
 			.roll           = explosion->roll * 3.14159265f / 180.0f,
 			.flipbook_time  = explosion->time - speed,
 			.flipbook_speed = speed,
+			.color_start    = { explosion->look.smoke_tint[0], explosion->look.smoke_tint[1], explosion->look.smoke_tint[2] },
+			.color_end      = { explosion->look.smoke_tint[0], explosion->look.smoke_tint[1], explosion->look.smoke_tint[2] },
+			.mirror         = 0,
 		};
 	}
 	if (birth_count == 0)
@@ -998,12 +1009,65 @@ static int load_small_explosions(Fixture* fixture) {
 	return 1;
 }
 
+/* A flat explosion's atlas as a flat flipbook: its pages, `name`.ktx2 then `name`_p1.ktx2 and so on, and its
+ * frames, with the paths they need. */
+typedef struct FlatAtlas {
+	AeronFlatFlipbook flat;
+	AeronFlatPage*    pages;
+	AeronFlatFrame*   frames;
+	char (*paths)[300];
+} FlatAtlas;
+
+static void free_flat_atlas(FlatAtlas* atlas) {
+	free(atlas->pages);
+	free(atlas->frames);
+	free(atlas->paths);
+	memset(atlas, 0, sizeof *atlas);
+}
+
+static int load_flat_atlas(AeronVfs* vfs, const char* name, FlatAtlas* out) {
+	char             yaml[300];
+	AeronSpriteAtlas atlas;
+	snprintf(yaml, sizeof yaml, "%s.yaml", name);
+	if (!Aeron_SpriteAtlasLoadVfs(&atlas, vfs, AERON_VFS_ROOT_ASSET, yaml))
+		return 0;
+	const int pages = atlas.page_count > 0 ? atlas.page_count : 1;
+	out->pages      = calloc((size_t)pages, sizeof *out->pages);
+	out->paths      = calloc((size_t)pages, sizeof *out->paths);
+	out->frames     = calloc((size_t)(atlas.frame_count > 0 ? atlas.frame_count : 1), sizeof *out->frames);
+	int ok          = out->pages && out->paths && out->frames && atlas.frame_count > 0;
+	for (int p = 0; ok && p < pages; ++p) {
+		if (p == 0)
+			snprintf(out->paths[p], sizeof out->paths[p], "%s.ktx2", name);
+		else
+			snprintf(out->paths[p], sizeof out->paths[p], "%s_p%d.ktx2", name, p);
+		out->pages[p] = (AeronFlatPage) { .vfs = vfs, .root = AERON_VFS_ROOT_ASSET, .ktx2_path = out->paths[p] };
+	}
+	for (int k = 0; ok && k < atlas.frame_count; ++k) {
+		const AeronSpriteRect* rect = &atlas.frames[k];
+		out->frames[k] = (AeronFlatFrame) { .page   = atlas.pages ? atlas.pages[k] : 0,
+											.x      = (int)rect->x,
+											.y      = (int)rect->y,
+											.width  = (int)rect->w,
+											.height = (int)rect->h };
+	}
+	out->flat = (AeronFlatFlipbook) {
+		.name = name, .pages = out->pages, .page_count = pages, .frames = out->frames, .frame_count = atlas.frame_count
+	};
+	Aeron_SpriteAtlasFree(&atlas);
+	if (!ok)
+		free_flat_atlas(out);
+	return ok;
+}
+
 /* volume_effects: the packs, each from its own folder. Explosions with the
  * same pack share it, as the game's do: each asset holds all its frames on
  * the GPU, about 300 MB for the example. */
 static int load_volume_effects(Fixture* f) {
 	const CaptureVolumeEffects*    v = &f->config.volume_effects;
 	static AeronFlipbookPoolSource sources[CAPTURE_MAX_EXPLOSIONS];
+	static FlatAtlas               flats[CAPTURE_MAX_EXPLOSIONS];
+	memset(flats, 0, sizeof flats);
 	static char                    sixway_paths[CAPTURE_MAX_EXPLOSIONS][300];
 	int                            flipbooks = 0, ok = 1;
 	for (int i = 0; ok && i < v->count; ++i) {
@@ -1011,18 +1075,33 @@ static int load_volume_effects(Fixture* f) {
 		f->flipbooks[i]           = -1;
 		int same                  = -1;
 		for (int k = 0; k < i && same < 0; ++k)
-			if (!strcmp(v->explosions[k].dir, e->dir) && !strcmp(v->explosions[k].name, e->name) && v->explosions[k].sixway == e->sixway)
+			if (!strcmp(v->explosions[k].dir, e->dir) && !strcmp(v->explosions[k].name, e->name) &&
+				v->explosions[k].sixway == e->sixway && v->explosions[k].flat == e->flat)
 				same = k;
 		if (same >= 0) {
 			f->explosions[i] = f->explosions[same], f->flipbooks[i] = f->flipbooks[same];
+			s_flat_widths[i] = s_flat_widths[same];
 			continue;
 		}
 		AeronVfs* vfs = AeronVfs_Create(&(AeronVfsConfig) {
 			.asset_root = e->dir, .resource_root = e->dir, .user_root = ".", .temp_root = "." });
+		if (e->flat) {
+			/* an atlas, as a flat flipbook of the pool, below */
+			if (!vfs || !load_flat_atlas(vfs, e->name, &flats[flipbooks])) {
+				Aeron_LogError("scene_capture", "volume_effects: the atlas %s/%s.yaml can't be read", e->dir, e->name);
+				AeronVfs_Destroy(vfs);
+				ok = 0;
+				continue;
+			}
+			s_flat_widths[i]   = (float)flats[flipbooks].frames[0].width;
+			sources[flipbooks] = (AeronFlipbookPoolSource) { vfs, AERON_VFS_ROOT_ASSET, NULL, &flats[flipbooks].flat };
+			f->flipbooks[i]    = flipbooks++;
+			continue;
+		}
 		if (e->sixway) {
 			/* loaded with the others into the pool, below */
 			snprintf(sixway_paths[flipbooks], sizeof sixway_paths[0], "%s_sixway.yaml", e->name);
-			sources[flipbooks] = (AeronFlipbookPoolSource) { vfs, AERON_VFS_ROOT_ASSET, sixway_paths[flipbooks] };
+			sources[flipbooks] = (AeronFlipbookPoolSource) { vfs, AERON_VFS_ROOT_ASSET, sixway_paths[flipbooks], NULL };
 			f->flipbooks[i]    = flipbooks++;
 			ok                 = vfs != NULL;
 			continue;
@@ -1040,10 +1119,15 @@ static int load_volume_effects(Fixture* f) {
 	if (!ok) {
 		for (int k = 0; k < flipbooks; ++k)
 			AeronVfs_Destroy(sources[k].vfs);
+		for (int k = 0; k < flipbooks; ++k)
+			free_flat_atlas(&flats[k]);
 		Fixture_Destroy(f);
 		return 0;
 	}
-	if (!load_sixway_pool(f, sources, flipbooks) || !load_small_explosions(f)) {
+	const int pool_ok = load_sixway_pool(f, sources, flipbooks);
+	for (int k = 0; k < flipbooks; ++k)
+		free_flat_atlas(&flats[k]);
+	if (!pool_ok || !load_small_explosions(f)) {
 		Fixture_Destroy(f);
 		return 0;
 	}

@@ -1,6 +1,6 @@
 /*
  * Particles (aeron/scene/particles.h): the rings of birth records and their
- * drawing, from a pool of flipbooks (flipbook_pool.c).
+ * drawing, from a pool of flipbooks (flipbook_pool.c), six-way or flat.
  *
  * A ring keeps a copy of its records on the CPU, the time each one dies, and
  * the slots written since its last upload. The records from the oldest one
@@ -45,7 +45,7 @@
 #define SORT_THREADS 1024u
 
 
-/* ParticleRecord (scene_particles_data.hlsli): 80 bytes. Halves are IEEE half floats, the first in the low 16
+/* ParticleRecord (scene_particles_data.hlsli): 96 bytes. Halves are IEEE half floats, the first in the low 16
  * bits. */
 typedef struct PartRecordGPU {
 	/* xyz where it's born, relative to the ring's origin; w when, in seconds from the ring's epoch */
@@ -58,22 +58,25 @@ typedef struct PartRecordGPU {
 	uint32_t look_a[4];
 	/* halves: fire start | end, flipbook time | speed; z 1 when mirrored; w its look */
 	uint32_t look_b[4];
+	/* halves, a flat look's colour: start red | green, start blue | end red, end green | blue; w unused */
+	uint32_t look_c[4];
 } PartRecordGPU;
 
 /* ParticleLook */
 typedef struct PartLookGPU {
-	/* x its flipbook, y 1 to move the frames along their flow + 2 to mirror, z the loop's last stored frame
-	 * before `to`, w the stored frame at `from` (in the pool's frames) */
+	/* x its flipbook, y 1 to move the frames along their flow + 2 to mirror + 4 for a flat flipbook + 8 to play a
+	 * flat flipbook's pictures again, z the loop's last stored frame before `to`, w the stored frame at `from` (in
+	 * the pool's frames) */
 	uint32_t info[4];
 	/* x the loop's from, y its to, z the smoke lighting, w 1 / the flipbook's brightest fire, for the ramp */
 	float loop[4];
 	float smoke_tint[4], fire_tint[4], ramp[AERON_SIXWAY_FIRE_RAMP_MAX][4];
 	/* the flipbook's, as FlipbookGPU has them, for the vertex shaders: x its first frame in the pool's frames,
-	 * y how many, z the pictures' width in pixels */
+	 * y how many (0: nothing to show), z the pictures' width in pixels (0 for a flat flipbook) */
 	uint32_t frames[4];
 } PartLookGPU;
 
-typedef char PartRecordSize[sizeof(PartRecordGPU) == 80 ? 1 : -1];
+typedef char PartRecordSize[sizeof(PartRecordGPU) == 96 ? 1 : -1];
 typedef char PartLookSize[sizeof(PartLookGPU) == 208 ? 1 : -1];
 
 struct AeronParticleRing {
@@ -91,6 +94,10 @@ struct AeronParticleRing {
 	PartLookGPU looks[AERON_PARTICLE_LOOKS_MAX];
 	uint32_t    look_count;
 	int         looks_dirty;
+	/* the looks as given, made again when the pool's flat flipbooks are loaded again: the pool's generation
+	 * they were made with */
+	AeronParticleLook look_sources[AERON_PARTICLE_LOOKS_MAX];
+	uint32_t          looks_generation;
 };
 
 /* ParticlesVS in scene_particles.hlsli: the vertex shaders' block for a ring */
@@ -113,7 +120,8 @@ typedef struct PartVS {
 
 /* ParticlesFS in scene_particles_frag.hlsli: the fragment shaders' block for a view */
 typedef struct PartFS {
-	/* x 1 / the pool's pages' size, y 1 / its flow pages' size, z the explosions' brightness */
+	/* x 1 / the pool's pages' size, y 1 / its flow pages' size, z the explosions' brightness, w 1 / the size of
+	 * its flat array's layers */
 	float pages[4];
 	/* xyz the camera, w its near plane */
 	float camera[4];
@@ -151,9 +159,11 @@ typedef struct AeronSceneParticlesFx {
 	PartDraw list[AERON_SCENE_MAX_PARTICLE_RINGS];
 	int      count;
 	/* GPU objects, made at the first frame with particles; `failed` turns the particles off for good */
-	int                    tried, failed;
-	AeronShader *          vs, *fs, *vel_vs, *vel_fs, *quad_vs, *composite_fs, *seed_fs;
-	AeronGraphicsPipeline *pipe, *vel_pipe, *temporal_vel_pipe, *composite_pipe, *seed_pipe;
+	int tried, failed;
+	/* the image's fragment shaders and pipelines: for a pool of six-way flipbooks only, of flat ones only, or of
+	 * both (PART_KINDS_*). Only a pool of both pays for the branch on a look's kind. */
+	AeronShader *          vs, *fs[3], *vel_vs, *vel_fs, *quad_vs, *composite_fs, *seed_fs;
+	AeronGraphicsPipeline *pipe[3], *vel_pipe, *temporal_vel_pipe, *composite_pipe, *seed_pipe;
 	AeronComputePipeline*  sort_pipe;
 	AeronTextureFormat     composite_format;
 	AeronSampleCount       composite_samples;
@@ -168,6 +178,19 @@ typedef struct AeronSceneParticlesFx {
 	 * so far */
 	int shown, drawn, merged;
 } AeronSceneParticlesFx;
+
+/* The kinds of flipbook a pool has, which pick the particles' fragment shader: 0 six-way only, 1 flat only, 2
+ * both. */
+enum { PART_KINDS_SIXWAY = 0, PART_KINDS_FLAT, PART_KINDS_BOTH };
+
+static int pool_kinds(const AeronFlipbookPool* pool) {
+	int sixway = 0, flat = 0;
+	for (int i = 0; i < pool->count; ++i) {
+		sixway |= pool->books[i].asset != NULL;
+		flat |= pool->books[i].flat;
+	}
+	return sixway && flat ? PART_KINDS_BOTH : flat ? PART_KINDS_FLAT : PART_KINDS_SIXWAY;
+}
 
 /* ---- the rings ---- */
 
@@ -240,51 +263,69 @@ void AeronParticleRing_Clear(AeronParticleRing* ring) {
 		ring->oldest = ring->count = ring->dirty_count = 0;
 }
 
+/* Makes look `i` of the ring, as the GPU takes it, from its source. A look whose flipbook isn't in the pool anymore
+ * shows nothing. */
+static void make_look(AeronParticleRing* ring, uint32_t i) {
+	const AeronParticleLook*          source = &ring->look_sources[i];
+	const AeronSceneSixwayEffectLook* look   = &source->look;
+	const AeronFlipbookPool*          pool   = ring->pool;
+	PartLookGPU*                      gpu    = &ring->looks[i];
+	memset(gpu, 0, sizeof *gpu);
+	gpu->info[0]       = (uint32_t)source->flipbook;
+	gpu->smoke_tint[3] = fminf(fmaxf(look->opacity, 0.0f), 1.0f);
+	if (AeronFlipbookPool_IsFlat(pool, source->flipbook)) {
+		const PoolBook* book = &pool->books[source->flipbook];
+		gpu->info[1]   = 4u | (look->mirror ? 2u : 0u) | (source->repeat ? 8u : 0u);
+		gpu->frames[0] = (uint32_t)book->first_frame, gpu->frames[1] = (uint32_t)book->frames;
+		return;
+	}
+	if (!AeronFlipbookPool_Flipbook(pool, source->flipbook))
+		return;
+	const PoolBook* book = &pool->books[source->flipbook];
+	gpu->frames[0] = (uint32_t)book->first_frame, gpu->frames[1] = (uint32_t)book->frames;
+	gpu->frames[2] = (uint32_t)book->pixels;
+	gpu->info[1]   = (source->flow ? 1u : 0u) | (look->mirror ? 2u : 0u);
+	float from, to;
+	int   last_frame, from_frame;
+	if (AeronSixwayInternal_Loop(&pool->times[book->first_frame], sizeof(float), book->frames, book->duration,
+								 &source->loop, &from, &to, &last_frame, &from_frame)) {
+		gpu->loop[0] = from, gpu->loop[1] = to;
+		gpu->info[2] = (uint32_t)(book->first_frame + last_frame);
+		gpu->info[3] = (uint32_t)(book->first_frame + from_frame);
+	}
+	gpu->loop[2] = source->smoke_lighting;
+	for (int c = 0; c < 3; ++c) {
+		gpu->smoke_tint[c] = fmaxf(look->smoke_tint[c], 0.0f);
+		gpu->fire_tint[c]  = fmaxf(look->fire_tint[c] * look->fire_brightness, 0.0f);
+	}
+	const int stops =
+		look->fire_ramp_count < AERON_SIXWAY_FIRE_RAMP_MAX ? look->fire_ramp_count : AERON_SIXWAY_FIRE_RAMP_MAX;
+	if (stops > 0 && book->fire_peak > 0.0f) {
+		gpu->fire_tint[3] = (float)stops;
+		gpu->loop[3]      = 1.0f / book->fire_peak;
+		for (int k = 0; k < stops; ++k) {
+			for (int c = 0; c < 3; ++c)
+				gpu->ramp[k][c] = fmaxf(look->fire_ramp_color[k][c], 0.0f);
+			gpu->ramp[k][3] = look->fire_ramp_at[k];
+		}
+	}
+}
+
 int AeronParticleRing_SetLooks(AeronParticleRing* ring, const AeronParticleLook* looks, uint32_t count) {
 	if (!ring || count > AERON_PARTICLE_LOOKS_MAX || (count > 0 && !looks))
 		return 0;
 	const AeronFlipbookPool* pool = ring->pool;
 	for (uint32_t i = 0; i < count; ++i)
-		if (!AeronFlipbookPool_Flipbook(pool, looks[i].flipbook) || !isfinite(looks[i].smoke_lighting))
+		if ((!AeronFlipbookPool_Flipbook(pool, looks[i].flipbook) && !AeronFlipbookPool_IsFlat(pool, looks[i].flipbook)) ||
+			!isfinite(looks[i].smoke_lighting))
 			return 0;
 	for (uint32_t i = 0; i < count; ++i) {
-		const AeronParticleLook*          source = &looks[i];
-		const AeronSceneSixwayEffectLook* look   = &source->look;
-		const PoolBook*                   book   = &pool->books[source->flipbook];
-		PartLookGPU*                      gpu    = &ring->looks[i];
-		memset(gpu, 0, sizeof *gpu);
-		gpu->info[0]   = (uint32_t)source->flipbook;
-		gpu->frames[0] = (uint32_t)book->first_frame, gpu->frames[1] = (uint32_t)book->frames;
-		gpu->frames[2] = (uint32_t)book->pixels;
-		gpu->info[1] = (source->flow ? 1u : 0u) | (look->mirror ? 2u : 0u);
-		float from, to;
-		int   last_frame, from_frame;
-		if (AeronSixwayInternal_Loop(&pool->times[book->first_frame], sizeof(float), book->frames, book->duration,
-									 &source->loop, &from, &to, &last_frame, &from_frame)) {
-			gpu->loop[0] = from, gpu->loop[1] = to;
-			gpu->info[2] = (uint32_t)(book->first_frame + last_frame);
-			gpu->info[3] = (uint32_t)(book->first_frame + from_frame);
-		}
-		gpu->loop[2] = source->smoke_lighting;
-		for (int c = 0; c < 3; ++c) {
-			gpu->smoke_tint[c] = fmaxf(look->smoke_tint[c], 0.0f);
-			gpu->fire_tint[c]  = fmaxf(look->fire_tint[c] * look->fire_brightness, 0.0f);
-		}
-		gpu->smoke_tint[3] = fminf(fmaxf(look->opacity, 0.0f), 1.0f);
-		const int stops    = look->fire_ramp_count < AERON_SIXWAY_FIRE_RAMP_MAX ? look->fire_ramp_count
-																			  : AERON_SIXWAY_FIRE_RAMP_MAX;
-		if (stops > 0 && book->fire_peak > 0.0f) {
-			gpu->fire_tint[3] = (float)stops;
-			gpu->loop[3]      = 1.0f / book->fire_peak;
-			for (int k = 0; k < stops; ++k) {
-				for (int c = 0; c < 3; ++c)
-					gpu->ramp[k][c] = fmaxf(look->fire_ramp_color[k][c], 0.0f);
-				gpu->ramp[k][3] = look->fire_ramp_at[k];
-			}
-		}
+		ring->look_sources[i] = looks[i];
+		make_look(ring, i);
 	}
-	ring->look_count  = count;
-	ring->looks_dirty = 1;
+	ring->look_count       = count;
+	ring->looks_dirty      = 1;
+	ring->looks_generation = pool->generation;
 	return 1;
 }
 
@@ -303,7 +344,9 @@ static int birth_valid(const AeronParticleRing* ring, const AeronParticleBirth* 
 							 birth->drag,            birth->opacity_start,   birth->opacity_end,
 							 birth->fire_start,      birth->fire_end,        birth->roll,
 							 birth->roll_rate,       birth->stretch,         birth->flipbook_time,
-							 birth->flipbook_speed };
+							 birth->flipbook_speed,  birth->color_start[0],  birth->color_start[1],
+							 birth->color_start[2],  birth->color_end[0],    birth->color_end[1],
+							 birth->color_end[2] };
 	for (size_t i = 0; i < sizeof values / sizeof values[0]; ++i)
 		if (!isfinite(values[i]))
 			return 0;
@@ -347,6 +390,10 @@ int AeronParticleRing_Add(AeronParticleRing* ring, const AeronParticleBirth* bir
 		record->look_b[1]   = pack_halves(birth->flipbook_time, birth->flipbook_speed);
 		record->look_b[2]   = birth->mirror ? 1u : 0u;
 		record->look_b[3]   = (uint32_t)birth->look;
+		record->look_c[0]   = pack_halves(birth->color_start[0], birth->color_start[1]);
+		record->look_c[1]   = pack_halves(birth->color_start[2], birth->color_end[0]);
+		record->look_c[2]   = pack_halves(birth->color_end[1], birth->color_end[2]);
+		record->look_c[3]   = 0u;
 		ring->death[slot]   = born + birth->lifetime;
 		if (ring->dirty_count == 0)
 			ring->dirty_first = slot;
@@ -367,6 +414,13 @@ uint32_t AeronParticleRing_Count(AeronParticleRing* ring, double time) {
  * pieces when they wrap. And the looks, when they changed. */
 static int ring_upload(AeronParticleRing* ring, AeronCommandBuffer* cmd) {
 	const uint32_t        record_size = (uint32_t)sizeof(PartRecordGPU);
+	/* the pool's flat flipbooks were loaded again: their pictures moved */
+	if (ring->looks_generation != ring->pool->generation) {
+		for (uint32_t i = 0; i < ring->look_count; ++i)
+			make_look(ring, i);
+		ring->looks_generation = ring->pool->generation;
+		ring->looks_dirty      = 1;
+	}
 	AeronBufferUploadDesc uploads[3];
 	uint32_t              upload_count = 0;
 	if (ring->dirty_count >= ring->capacity) {
@@ -456,13 +510,17 @@ static int fx_create(AeronSceneParticlesFx* fx) {
 	/* samplers: the environment; uniforms: the ring's block and the clusters'; storage: the records, the frames,
 	 * the looks, the sort's order, the point lights and the clusters */
 	fx->vs = AeronSceneInternal_CompileShader("scene_particles.vert", AERON_SHADER_STAGE_VERTEX, 1, 2, 6);
-	/* samplers: the pool's five arrays, the scene's depth and the colour treatments' two arrays; uniforms: the
-	 * view's block; storage: the looks, the flipbooks and the frames; storage textures: the fog volume and the
-	 * explosion layer so far */
-	fx->fs = AeronSceneInternal_CompileFogShader("scene_particles.frag", AERON_SHADER_STAGE_FRAGMENT, 8, 1, 3, 2);
+	/* samplers: the pool's five arrays, the scene's depth, the colour treatments' two arrays and the flat array;
+	 * uniforms: the view's block; storage: the looks, the flipbooks and the frames; storage textures: the fog
+	 * volume and the explosion layer so far */
+	static const char* const fragment_shaders[3] = { "scene_particles.frag", "scene_particles_flat.frag",
+													 "scene_particles_mixed.frag" };
+	for (int k = 0; k < 3; ++k)
+		fx->fs[k] = AeronSceneInternal_CompileFogShader(fragment_shaders[k], AERON_SHADER_STAGE_FRAGMENT, 9, 1, 3, 2);
 	/* storage: the records, the frames and the looks */
 	fx->vel_vs       = AeronSceneInternal_CompileShader("scene_particles_vel.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 3);
-	fx->vel_fs       = AeronSceneInternal_CompileShader("scene_particles_vel.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
+	/* samplers: the pool's colour array and its flat array */
+	fx->vel_fs       = AeronSceneInternal_CompileShader("scene_particles_vel.frag", AERON_SHADER_STAGE_FRAGMENT, 2, 1, 0);
 	fx->quad_vs      = AeronSceneInternal_CompileShader("scene_fullscreen_quad.vert", AERON_SHADER_STAGE_VERTEX, 0, 0, 0);
 	fx->composite_fs = AeronSceneInternal_CompileShader("scene_volume_composite.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
 	/* storage textures: the explosion layer so far; uniforms: its block size */
@@ -502,16 +560,17 @@ static int fx_create(AeronSceneParticlesFx* fx) {
 			.dst_alpha = AERON_BLEND_ONE,
 			.alpha_op  = AERON_BLEND_OP_ADD } },
 	};
-	if (fx->vs && fx->fs)
-		fx->pipe = Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
-			.vertex_shader      = fx->vs,
-			.fragment_shader    = fx->fs,
-			.primitive_type     = AERON_PRIMITIVE_TRIANGLES,
-			.cull_mode          = AERON_CULL_NONE,
-			.color_target_count = 2,
-			.color_targets      = targets,
-			.sample_count       = AERON_SAMPLE_COUNT_1,
-		});
+	for (int k = 0; k < 3; ++k)
+		if (fx->vs && fx->fs[k])
+			fx->pipe[k] = Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
+				.vertex_shader      = fx->vs,
+				.fragment_shader    = fx->fs[k],
+				.primitive_type     = AERON_PRIMITIVE_TRIANGLES,
+				.cull_mode          = AERON_CULL_NONE,
+				.color_target_count = 2,
+				.color_targets      = targets,
+				.sample_count       = AERON_SAMPLE_COUNT_1,
+			});
 	/* the seed: the layer as it is, into the cleared layer; the image isn't written */
 	const AeronColorTargetStateDesc seed_targets[2] = {
 		{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, { .color_write_mask_enable = 1, .color_write_mask = 0x0 } },
@@ -529,7 +588,8 @@ static int fx_create(AeronSceneParticlesFx* fx) {
 		fx->vel_pipe          = velocity_pipeline(fx, 2);
 		fx->temporal_vel_pipe = velocity_pipeline(fx, 3);
 	}
-	fx->failed = !fx->pipe || !fx->sort_pipe || !fx->composite_fs || !fx->seed_pipe || !fx->linear || !fx->point;
+	fx->failed = !fx->pipe[0] || !fx->pipe[1] || !fx->pipe[2] || !fx->sort_pipe || !fx->composite_fs || !fx->seed_pipe ||
+				 !fx->linear || !fx->point;
 	if (fx->failed)
 		Aeron_LogError(PART_LOG, "the particles' shaders can't be made; they are off");
 	return !fx->failed;
@@ -601,16 +661,22 @@ static int fx_composite_pipeline(const AeronScene3D* s, AeronSceneParticlesFx* f
 	return fx->composite_pipe != NULL;
 }
 
+int AeronScene_PrepareParticles(AeronScene3D* s) {
+	AeronSceneParticlesFx* fx = s ? fx_of(s) : NULL;
+	return fx && fx_create(fx) && fx_composite_pipeline(s, fx);
+}
+
 void AeronSceneParticlesFx_Release(AeronScene3D* s) {
 	AeronSceneParticlesFx* fx = s ? s->particles_fx : NULL;
 	if (!fx)
 		return;
-	AeronGraphicsPipeline* pipes[] = { fx->pipe, fx->vel_pipe, fx->temporal_vel_pipe, fx->composite_pipe,
-									   fx->seed_pipe };
+	AeronGraphicsPipeline* pipes[] = { fx->pipe[0],       fx->pipe[1],    fx->pipe[2],   fx->vel_pipe,
+									   fx->temporal_vel_pipe, fx->composite_pipe, fx->seed_pipe };
 	for (size_t i = 0; i < sizeof pipes / sizeof pipes[0]; ++i)
 		if (pipes[i])
 			Aeron_DestroyGraphicsPipeline(pipes[i]);
-	AeronShader* shaders[] = { fx->vs, fx->fs, fx->vel_vs, fx->vel_fs, fx->quad_vs, fx->composite_fs, fx->seed_fs };
+	AeronShader* shaders[] = { fx->vs,     fx->fs[0],   fx->fs[1],       fx->fs[2],     fx->vel_vs,
+							   fx->vel_fs, fx->quad_vs, fx->composite_fs, fx->seed_fs };
 	for (size_t i = 0; i < sizeof shaders / sizeof shaders[0]; ++i)
 		if (shaders[i])
 			Aeron_DestroyShader(shaders[i]);
@@ -723,7 +789,9 @@ void AeronSceneParticlesFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) 
 		PartFS fragment_block;
 		memset(&fragment_block, 0, sizeof fragment_block);
 		fragment_block.pages[0] = 1.0f / (float)pool->page_size;
+		fragment_block.pages[3] = 1.0f / (float)pool->flat_size;
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, pool->maps[MAP_COLOUR], fx->linear);
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 1, pool->flat, fx->linear);
 		bind_ring(pass, draw->desc.ring);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &vertex_block, sizeof vertex_block);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fragment_block, sizeof fragment_block);
@@ -836,6 +904,7 @@ static int ring_draw(AeronScene3D* s, AeronSceneParticlesFx* fx, AeronCommandBuf
 	fragment_block.pages[0]    = 1.0f / (float)pool->page_size;
 	fragment_block.pages[1]    = 1.0f / (float)pool->flow_size;
 	fragment_block.pages[2]    = brightness;
+	fragment_block.pages[3]    = 1.0f / (float)pool->flat_size;
 	fragment_block.viewport[0] = (float)cam->viewport.x;
 	fragment_block.viewport[1] = (float)cam->viewport.y;
 	AeronSceneInternal_FogGPU(s, &fragment_block.fog);
@@ -862,7 +931,7 @@ static int ring_draw(AeronScene3D* s, AeronSceneParticlesFx* fx, AeronCommandBuf
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, u, sizeof u);
 		AeronSceneFullscreen_Draw(pass, NULL);
 	}
-	Aeron_BindGraphicsPipeline(pass, fx->pipe);
+	Aeron_BindGraphicsPipeline(pass, fx->pipe[pool_kinds(pool)]);
 	/* the vertex shader; without point lights it reads neither of their buffers, and SDL wants every slot bound */
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_VERTEX, 0, environment_cube, environment_sampler);
 	bind_ring(pass, draw->desc.ring);
@@ -879,6 +948,7 @@ static int ring_draw(AeronScene3D* s, AeronSceneParticlesFx* fx, AeronCommandBuf
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 5, depth, fx->point);
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 6, pool->grade, fx->linear);
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 7, pool->saturation, fx->linear);
+	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 8, pool->flat, fx->linear);
 	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
 	/* the explosion layer so far: the volume effects' and the six-way sprites', whose smoke hides what's behind
 	 * it */

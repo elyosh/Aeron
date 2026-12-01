@@ -1,7 +1,8 @@
 /*
  * Particles (src/scene/particles.c): what both vertex shaders share. The
  * ring's block, the pool's tables, which stored frames a particle shows,
- * and its quad.
+ * and its quad. A particle of a flat look shows one picture at a time,
+ * whole, and keeps its shape.
  *
  * Define PARTICLE_RECORDS_REGISTER, PARTICLE_FRAMES_REGISTER and
  * PARTICLE_LOOKS_REGISTER, the registers of the ring's records, the pool's
@@ -121,6 +122,9 @@ struct ParticleQuad
 	float2 picture;
 	/* its width, opacity and fire brightness */
 	float width, opacity, fire;
+	/* a flat look's colour */
+	float3 colour;
+	bool flat;
 };
 
 /* Grows the rectangle from picture_min to picture_max (in the picture's
@@ -146,6 +150,9 @@ bool particle_quad(uint vertex_id, uint slot, float now, out ParticleQuad quad)
 		return false;
 	quad.look_index = record.look_b.w;
 	quad.look = g_looks[quad.look_index];
+	if (quad.look.frames.y == 0u)
+		return false;
+	quad.flat = particle_look_flat(quad.look);
 	float life_fraction = quad.age / record.velocity.w;
 	float2 size = particle_halves(record.look_a.x), power_roll = particle_halves(record.look_a.y);
 	float2 rate_stretch = particle_halves(record.look_a.z), opacity = particle_halves(record.look_a.w);
@@ -153,18 +160,39 @@ bool particle_quad(uint vertex_id, uint slot, float now, out ParticleQuad quad)
 	quad.width = size.x + (size.y - size.x) * pow(life_fraction, power_roll.x);
 	quad.opacity = lerp(opacity.x, opacity.y, life_fraction);
 	quad.fire = lerp(fire.x, fire.y, life_fraction);
-	quad.moment = particle_moment(quad.look, flipbook_time.x + flipbook_time.y * quad.age);
-	/* the picture's part that shows: around both frames' crops and their fire's */
-	ParticleFrame frame_a = g_frames[quad.moment.a], frame_b = g_frames[quad.moment.b];
 	float2 picture_min = 1e9, picture_max = -1e9;
-	particle_grow(frame_a.crop, frame_a.box, picture_min, picture_max);
-	particle_grow(frame_a.fire, frame_a.fire_box, picture_min, picture_max);
-	if (quad.moment.s > 0.0) {
-		particle_grow(frame_b.crop, frame_b.box, picture_min, picture_max);
-		particle_grow(frame_b.fire, frame_b.fire_box, picture_min, picture_max);
+	/* the picture's height over its width */
+	float aspect = 1.0;
+	if (quad.flat) {
+		/* the picture of the moment, whole: they play again, or keep the last */
+		float2 colour_rg = particle_halves(record.look_c.x), colour_b_r = particle_halves(record.look_c.y);
+		float2 colour_gb = particle_halves(record.look_c.z);
+		quad.colour = lerp(float3(colour_rg, colour_b_r.x), float3(colour_b_r.y, colour_gb), life_fraction);
+		uint count = quad.look.frames.y;
+		uint index = (uint)max(floor(flipbook_time.x + flipbook_time.y * quad.age), 0.0);
+		index = (quad.look.info.y & 8u) != 0u ? index % count : min(index, count - 1u);
+		quad.moment.a = quad.moment.b = quad.look.frames.x + index;
+		quad.moment.s = 0.0;
+		quad.moment.flow = false;
+		float4 box = g_frames[quad.moment.a].box;
+		picture_min = 0.0;
+		picture_max = 1.0;
+		aspect = box.w / max(box.z, 1.0);
+	} else {
+		quad.moment = particle_moment(quad.look, flipbook_time.x + flipbook_time.y * quad.age);
+		/* the picture's part that shows: around both frames' crops and their fire's */
+		ParticleFrame frame_a = g_frames[quad.moment.a], frame_b = g_frames[quad.moment.b];
+		particle_grow(frame_a.crop, frame_a.box, picture_min, picture_max);
+		particle_grow(frame_a.fire, frame_a.fire_box, picture_min, picture_max);
+		if (quad.moment.s > 0.0) {
+			particle_grow(frame_b.crop, frame_b.box, picture_min, picture_max);
+			particle_grow(frame_b.fire, frame_b.fire_box, picture_min, picture_max);
+		}
+		if (any(picture_max <= picture_min))
+			return false;
+		picture_min /= (float)quad.look.frames.z;
+		picture_max /= (float)quad.look.frames.z;
 	}
-	if (any(picture_max <= picture_min))
-		return false;
 	/* facing the camera, turned by its roll; stretched along its motion across the view */
 	float roll = power_roll.y + rate_stretch.x * quad.age;
 	float roll_cos = cos(roll), roll_sin = sin(roll);
@@ -173,7 +201,7 @@ bool particle_quad(uint vertex_id, uint slot, float now, out ParticleQuad quad)
 	quad.up = camera_up.xyz * roll_cos - camera_right.xyz * roll_sin;
 	quad.centre = origin.xyz + particle_position(record, quad.age);
 	float3 middle = quad.centre;
-	float half_width = 0.5 * quad.width, half_height = half_width;
+	float half_width = 0.5 * quad.width, half_height = half_width * aspect;
 	if (rate_stretch.y > 0.0) {
 		float3 tail = origin.xyz + particle_position(record, max(quad.age - rate_stretch.y, 0.0));
 		float3 along = quad.centre - tail;
@@ -190,7 +218,7 @@ bool particle_quad(uint vertex_id, uint slot, float now, out ParticleQuad quad)
 	if (((record.look_b.z & 1u) != 0u) != ((quad.look.info.y & 2u) != 0u))
 		quad.right = -quad.right;
 	float2 corner = float2(vertex_id & 1u, vertex_id >> 1);
-	quad.picture = lerp(picture_min, picture_max, corner) / (float)quad.look.frames.z;
+	quad.picture = lerp(picture_min, picture_max, corner);
 	quad.world = middle + quad.right * ((quad.picture.x - 0.5) * 2.0 * half_width) +
 	             quad.up * ((0.5 - quad.picture.y) * 2.0 * half_height);
 	return true;

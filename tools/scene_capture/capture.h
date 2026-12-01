@@ -122,6 +122,10 @@ typedef struct CaptureExplosion {
 	AeronSixwayEffectLoop loop;
 	/* six-way only: drawn as a particle (aeron/scene/particles.h) instead of a six-way sprite */
 	int small;
+	/* flat: a flat flipbook, the atlas `name`.yaml in `dir` with its pages `name`.ktx2, `name`_p1.ktx2 and so on,
+	 * drawn as a particle: `time` is its picture (from 0), played on at 15.625 pictures a second with `play`, over
+	 * and over; `scale` scene units per pixel of its pictures; its colour is smoke_tint, its opacity `opacity` */
+	int flat;
 } CaptureExplosion;
 
 /* volume_effects.lights: point lights for the explosions' tests, in scene

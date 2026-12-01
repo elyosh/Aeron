@@ -23,11 +23,16 @@ struct ParticleRecord
 	/* halves: fire start | end, flipbook time | speed; z 1 when mirrored;
 	 * w its look */
 	uint4 look_b;
+	/* halves, a flat look's colour: start red | green, start blue | end
+	 * red, end green | blue */
+	uint4 look_c;
 };
 
-/* PartFrameGPU in particles.c: a stored frame's crops in the pool's pages,
- * as the six-way sprites' shaders take them (scene_sixway.hlsli), and its
- * time (x) */
+/* FlipbookFrameGPU in flipbook_pool_internal.h: a stored frame's crops in
+ * the pool's pages, as the six-way sprites' shaders take them
+ * (scene_sixway.hlsli), and its time (x). A flat flipbook's picture has only
+ * its crop, in the flat array (w: its page's levels), and its box: 0, 0, its
+ * width and height. */
 struct ParticleFrame
 {
 	float4 crop;
@@ -42,7 +47,8 @@ struct ParticleFrame
 /* PartLookGPU in particles.c */
 struct ParticleLook
 {
-	/* x its flipbook, y 1 to move the frames along their flow + 2 to mirror,
+	/* x its flipbook, y 1 to move the frames along their flow + 2 to mirror
+	 * + 4 for a flat flipbook + 8 to play a flat flipbook's pictures again,
 	 * z the loop's last stored frame before `to`, w the stored frame at
 	 * `from` (in the pool's frames) */
 	uint4 info;
@@ -56,9 +62,16 @@ struct ParticleLook
 	/* rgb each stop's colour, a its place */
 	float4 ramp[8];
 	/* the flipbook's (ParticleFlipbook): x its first frame in the pool's
-	 * frames, y how many, z the pictures' width in pixels */
+	 * frames, y how many (0: nothing to show), z the pictures' width in
+	 * pixels (0 for a flat flipbook) */
 	uint4 frames;
 };
+
+/* Whether a look draws a flat flipbook. */
+bool particle_look_flat(ParticleLook look)
+{
+	return (look.info.y & 4u) != 0u;
+}
 
 /* PartFlipbookGPU in particles.c */
 struct ParticleFlipbook
