@@ -267,7 +267,8 @@ static int bb3d_lens_ensure(struct AeronScene3D* s) {
 	s->bb_lens_vs = AeronSceneInternal_CompileFogShader("scene_billboard3d_lens.vert",
 														AERON_SHADER_STAGE_VERTEX, 0, 1, 0, 1);
 	s->bb_lens_fs =
-		AeronSceneInternal_CompileFogShader("scene_billboard3d_lens.frag", AERON_SHADER_STAGE_FRAGMENT, 2, 1, 0, 1);
+		AeronSceneInternal_CompileFogShader("scene_billboard3d_lens.frag", AERON_SHADER_STAGE_FRAGMENT, 2, 1, 0, 
+											AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	s->bb_depth_sampler = Aeron_CreateSampler(&(AeronSamplerDesc) {
 		.min_filter = AERON_FILTER_NEAREST,
 		.mag_filter = AERON_FILTER_NEAREST,
@@ -300,7 +301,8 @@ int AeronSceneBb3d_Ensure(struct AeronScene3D* s) {
 	s->bb_vs =
 		AeronSceneInternal_CompileFogShader("scene_billboard3d.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0, 1);
 	s->bb_fs =
-		AeronSceneInternal_CompileFogShader("scene_billboard3d.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0, 1);
+		AeronSceneInternal_CompileFogShader("scene_billboard3d.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0, 
+											AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	s->bb_vel_vs =
 		AeronSceneInternal_CompileShader("scene_billboard3d_vel.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0);
 	s->bb_vel_fs =
@@ -463,13 +465,13 @@ static void bb3d_draw(struct AeronScene3D* s, AeronRenderPass* pass, int stage, 
 	if (stage != AERON_SCENE_BILLBOARD_STAGE_SKY) {
 		AeronSceneInternal_FogGPU(s, &u.fog);
 	}
-	/* The colour shader's block: the explosion layer, which OVERLAY billboards
-	 * fade by. The sky is behind the explosions, so SKY billboards don't. It
+	/* The colour shader's block: the effects' opacity targets' values, which
+	 * OVERLAY billboards fade by. The sky is behind the explosions, so SKY billboards don't. It
 	 * is sent again after a star, whose shader has its own block. */
 	AeronSceneFogGPU layer;
 	memset(&layer, 0, sizeof layer);
 	if (stage == AERON_SCENE_BILLBOARD_STAGE_OVERLAY) {
-		AeronSceneVolumeFx_LayerGPU(s, layer.volume_layer, layer.volume_layer_camera);
+		AeronSceneEffects_OpacityGPU(s, &layer);
 	}
 	if (!velocity) {
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &u, sizeof u);
@@ -494,7 +496,7 @@ static void bb3d_draw(struct AeronScene3D* s, AeronRenderPass* pass, int stage, 
 		if (run_count) {
 			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, run_tex, s->pbr_sampler);
 			if (!velocity) {
-				AeronSceneVolumeFx_BindLayer(s, pass, AERON_SHADER_STAGE_FRAGMENT, 0);
+				AeronSceneEffects_BindOpacity(s, pass, AERON_SHADER_STAGE_FRAGMENT, 0);
 			}
 			Aeron_Draw(pass, run_count, run_first);
 			run_count = 0;
@@ -572,7 +574,7 @@ void AeronSceneBb3d_DrawLens(struct AeronScene3D* s, AeronRenderPass* pass) {
 	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_VERTEX);
 	struct {
 		float            params[4];
-		AeronSceneFogGPU fog; /* for the explosion layer's values */
+		AeronSceneFogGPU fog; /* for the effects' opacity values */
 	} fu;
 	fu.params[0] = 2.0f; /* kernel radius, texels */
 	fu.params[1] = (float)s->render_w;
@@ -594,7 +596,7 @@ void AeronSceneBb3d_DrawLens(struct AeronScene3D* s, AeronRenderPass* pass) {
 			Aeron_BindGraphicsPipeline(pass, p);
 			Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fu, sizeof fu);
 			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 1, depth_tex, s->bb_depth_sampler);
-			AeronSceneVolumeFx_BindLayer(s, pass, AERON_SHADER_STAGE_FRAGMENT, 0);
+			AeronSceneEffects_BindOpacity(s, pass, AERON_SHADER_STAGE_FRAGMENT, 0);
 			bound_blend = (int)e->blend;
 		}
 		vu.anchor_world[0] = e->anchor[0];

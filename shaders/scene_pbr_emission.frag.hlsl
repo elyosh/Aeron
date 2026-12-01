@@ -11,27 +11,30 @@
  * variant storage at slots 0 and 1. The emissive scale is already in
  * emissive_mul, from the vertex shader.
  *
- * The explosions' smoke in front of the instance fades it per pixel, its
- * emission and its alpha as for the fog (scene_volume_layer.hlsli): the
- * layer is storage texture 0, its values in the fog's block.
+ * The effects in front of the instance fade it per pixel, its emission and
+ * its alpha as for the fog (scene_effects_opacity.hlsli): their opacity
+ * targets are storage textures 0 to 2, their values in the fog's block.
  */
 
 #include "scene_pbr_atlas_sample.hlsli"
 #include "scene_pbr_vsout.hlsli"
-#include "scene_volume_layer.hlsli"
+#include "scene_effects_opacity.hlsli"
 
-#define AERON_PBR_MATERIAL_REGISTER t3
-#define AERON_PBR_VARIANT_REGISTER t4
+#define AERON_PBR_MATERIAL_REGISTER t5
+#define AERON_PBR_VARIANT_REGISTER t6
 #include "scene_pbr_material_alpha.hlsli"
 
 Texture2DArray g_emissive : register(t1, space2);
 SamplerState g_em_sampler : register(s1, space2);
-/* The explosion layer, storage texture 0, after the sampled textures. */
-Texture2D<float4> g_volume_layer : register(t2, space2);
+/* The effects' opacity targets, storage textures 0 to 2, after the sampled
+ * textures. */
+Texture2D<float4> g_opacity_volumes : register(t2, space2);
+Texture2D<float4> g_opacity_sprites : register(t3, space2);
+Texture2D<float4> g_opacity_particles : register(t4, space2);
 
 cbuffer PbrEmissionFS : register(b0, space3)
 {
-    SceneFog fog; /* for the explosion layer's values */
+    SceneFog fog; /* for the effects' opacity values */
 };
 
 struct FSOut
@@ -63,6 +66,6 @@ FSOut main(PbrEmissionVSOut i)
     }
     /* emissive_mul already holds the fog's fade (the vertex shader). */
     o.color = float4(emissive * (g_materials[mat].emissive_packed.a * i.emissive_mul), alpha * i.fog);
-    o.color *= scene_volume_layer_fade(g_volume_layer, fog, i.position.xy, i.world);
+    o.color *= scene_effects_opacity_fade(g_opacity_volumes, g_opacity_sprites, g_opacity_particles, fog, i.position.xy, i.world);
     return o;
 }

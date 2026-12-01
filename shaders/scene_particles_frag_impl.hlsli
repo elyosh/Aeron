@@ -1,8 +1,8 @@
 /*
- * The particles' image (src/scene/particles.c): a ring's particles, sorted
- * nearest first, each drawn under what's drawn ("under", premultiplied), into
- * an image that is then blended over the scene after the six-way sprites'. A
- * second target is the particles' explosion layer (scene_volume_layer.hlsli):
+ * The particles (src/scene/particles.c): a ring's particles, sorted farthest
+ * first, each drawn over what's drawn ("over", premultiplied), into the
+ * effects' shared colour target, over the sprites. A second target is the
+ * particles' opacity target (scene_effects_opacity.hlsli):
  * 1 / the nearest start (red, MAX), the farthest end in 256 scene units
  * (green, MAX), and the opacity (alpha, "under"). Their flipbooks are in the
  * pool's texture arrays.
@@ -23,8 +23,8 @@
  * For both, the smoke is a slab as thick as the particle is wide, centred on
  * it, taken as even between its start and its end: only its share between
  * the near plane and the scene's depth counts. The fog in front of it fades
- * it, and the explosion smoke in front of it: the explosion layer as the
- * volume effects and the six-way sprites left it.
+ * it, and the effects in front of it: the volume effects' and the sprites'
+ * opacity targets.
  *
  * Define PARTICLE_KINDS before including it: the kinds of look that the
  * pool has. Only a pool with both kinds needs the branch on the kind, which
@@ -36,7 +36,7 @@
 
 #include "scene_treatment_tables.hlsli"
 #include "scene_sixway_maps.hlsli"
-#include "scene_volume_layer.hlsli"
+#include "scene_effects_opacity.hlsli"
 #include "scene_particles_data.hlsli"
 #include "scene_particles_frag.hlsli"
 
@@ -62,13 +62,16 @@ SamplerState s_saturation : register(s7, space2);
 /* the flat flipbooks' pages */
 Texture2DArray<float4> g_flat : register(t8, space2);
 SamplerState s_flat : register(s8, space2);
-/* storage textures: the fog volume, and the explosion layer so far */
+/* storage textures: the fog volume, and the effects' opacity targets (AeronSceneEffects_BindOpacity): while the
+ * particles draw, the volume effects' and the sprites' */
 Texture3D<float4> g_fog_volume : register(t9, space2);
-Texture2D<float4> g_explosion_layer : register(t10, space2);
+Texture2D<float4> g_opacity_volumes : register(t10, space2);
+Texture2D<float4> g_opacity_sprites : register(t11, space2);
+Texture2D<float4> g_opacity_particles : register(t12, space2);
 /* storage buffers */
-StructuredBuffer<ParticleLook> g_looks : register(t11, space2);
-StructuredBuffer<ParticleFlipbook> g_flipbooks : register(t12, space2);
-StructuredBuffer<ParticleFrame> g_frames : register(t13, space2);
+StructuredBuffer<ParticleLook> g_looks : register(t13, space2);
+StructuredBuffer<ParticleFlipbook> g_flipbooks : register(t14, space2);
+StructuredBuffer<ParticleFrame> g_frames : register(t15, space2);
 
 struct PSIn
 {
@@ -88,7 +91,7 @@ struct PSIn
 struct PSOut
 {
 	float4 color : SV_Target0;
-	float4 layer : SV_Target1;
+	float4 opacity : SV_Target1;
 };
 
 /* Recolours the fire with a ramp of `stops` stops: the fire's brightness times `inverse_peak` gives a place from 0
@@ -158,9 +161,9 @@ float scene_depth_at(float2 position)
 	return scene_z > 0.0 ? camera.w / scene_z : 1e30;
 }
 
-/* The layer's value for smoke from view depth `near_d` to `far_d` along the pixel's ray from `world`, cut at
+/* The opacity target's value for smoke from view depth `near_d` to `far_d` along the pixel's ray from `world`, cut at
  * `scene_d`, with opacity `alpha`: distances along the ray. */
-float4 layer_of(float3 world, float near_d, float far_d, float scene_d, float alpha)
+float4 opacity_of(float3 world, float near_d, float far_d, float scene_d, float alpha)
 {
 	if (alpha <= 1.0 / 255.0)
 		return 0.0;
@@ -293,10 +296,10 @@ PSOut main(PSIn i)
 #else
 	shade = sixway_shade(i, look, picture_dx, picture_dy);
 #endif
-	float fade = scene_effect_transmittance(g_fog_volume, g_explosion_layer, fog, i.world, i.position.xy + viewport.xy) *
+	float fade = scene_effect_transmittance(g_fog_volume, g_opacity_volumes, g_opacity_sprites, g_opacity_particles, fog, i.world, i.position.xy + viewport.xy) *
 	             i.particle.y * look.smoke_tint.a;
 	PSOut o;
 	o.color = float4(shade.color, shade.opacity) * fade;
-	o.layer = layer_of(i.world, shade.slab.near_d, shade.slab.far_d, shade.slab.scene_d, o.color.a);
+	o.opacity = opacity_of(i.world, shade.slab.near_d, shade.slab.far_d, shade.slab.scene_d, o.color.a);
 	return o;
 }

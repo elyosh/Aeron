@@ -17,8 +17,9 @@
  *   FS b1 space3: fixed PBR environment and tuning
  *   FS b2 space3: clustered-light grid and camera data
  *   FS t0..t3: channel atlases, t4: AO, t5/t6: compared/raw directional shadow depth
- *   FS storage textures 0 and 1: the fog volume and the explosion layer
- *     (scene_volume_layer.hlsli), which the blended colour shaders fade by
+ *   FS storage textures 0 to 3: the fog volume and the effects' three
+ *     opacity targets (scene_effects_opacity.hlsli), which the blended colour
+ *     shaders fade by
  *
  * The colour shaders with material animation (`_anim`, for meshes with
  * animation records while the scene has an effect atlas) add samplers 12
@@ -111,9 +112,9 @@ typedef struct AeronScenePbrEmissionVsBlock {
 	float _pad1;
 	float            depth_map[4]; /* only for the bloom draw */
 	AeronSceneFogGPU fog;
-} AeronScenePbrEmissionVsBlock; /* 288 B */
+} AeronScenePbrEmissionVsBlock; /* 304 B */
 
-typedef char AeronScenePbrEmissionVsBlockSizeCheck[sizeof(AeronScenePbrEmissionVsBlock) == 288 ? 1 : -1];
+typedef char AeronScenePbrEmissionVsBlockSizeCheck[sizeof(AeronScenePbrEmissionVsBlock) == 304 ? 1 : -1];
 
 /* The widest an emission_only instance gets, as a multiple of its real
  * width. A ribbon seen almost edge-on is about invisible anyway, and
@@ -197,9 +198,9 @@ static AeronShader* pbr_mesh_shader(uint32_t features) {
 		const uint32_t anim   = (features & (AERON_PBR_FEATURE_ANIM | AERON_PBR_FEATURE_DETAILS)) != 0;
 		const uint32_t probes = (features & (AERON_PBR_FEATURE_PROBES | AERON_PBR_FEATURE_MIRROR)) != 0;
 		const uint32_t debug  = (features & AERON_PBR_FEATURE_DEBUG) != 0;
-		/* two storage textures: the fog volume and the explosion layer */
+		/* storage textures: the fog volume and the effects' opacity targets */
 		return pbr_shader_with_storage_textures(k_pbr_mesh_variants[i].name, 12 + 2 * anim + 2 * probes,
-												3 + anim + debug, 7 + anim, 2);
+												3 + anim + debug, 7 + anim, 1 + AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	}
 	return NULL;
 }
@@ -1117,13 +1118,14 @@ int AeronScenePbr_Ensure(struct AeronScene3D* s) {
 	 * emission_only instances draw with the other shaders. */
 	s->pbr_emission_vs = AeronSceneInternal_CompileFogShader("scene_pbr_emission_instanced.vert",
 															 AERON_SHADER_STAGE_VERTEX, 0, 2, 3, 1);
-	s->pbr_emission_fs = pbr_shader_with_storage_textures("scene_pbr_emission.frag", 2, 1, 2, 1);
+	s->pbr_emission_fs =
+		pbr_shader_with_storage_textures("scene_pbr_emission.frag", 2, 1, 2, AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	s->pbr_emission_stamp_vs =
 		pbr_shader("scene_pbr_emission_stamp_instanced.vert", AERON_SHADER_STAGE_VERTEX, 0, 2, 3);
 	s->pbr_emission_bloom_vs = AeronSceneInternal_CompileFogShader("scene_pbr_emission_bloom_instanced.vert",
 																   AERON_SHADER_STAGE_VERTEX, 0, 2, 3, 1);
 	s->pbr_emission_bloom_fs =
-		pbr_shader_with_storage_textures("scene_pbr_emission_bloom.frag", 3, 1, 2, 1);
+		pbr_shader_with_storage_textures("scene_pbr_emission_bloom.frag", 3, 1, 2, AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	/* The cull-NONE batch, emission and depth pipelines too, so that the
 	 * first draws don't wait for them. Meshes prepare their own cull mode
 	 * (AeronScenePbr_PrepareMesh). */
@@ -1566,8 +1568,8 @@ static void pbr_bind_ao(struct AeronScene3D* s, AeronRenderPass* pass, AeronText
 	Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_FRAGMENT, 2, s->point_light_buffer);
 	AeronSceneClusteredLights_Bind(s, pass);
 	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
-	/* the explosion layer, which the blended colour shaders fade by */
-	AeronSceneVolumeFx_BindLayer(s, pass, AERON_SHADER_STAGE_FRAGMENT, 1);
+	/* the effects' opacity targets, which the blended colour shaders fade by */
+	AeronSceneEffects_BindOpacity(s, pass, AERON_SHADER_STAGE_FRAGMENT, 1);
 	/* Screen surfaces: the captured graphics and text (t10, t11) and the
 	 * frame's sources (storage 6). */
 	pbr_bind_screen_textures(s, pass);
@@ -2031,11 +2033,11 @@ static int pbr_draw_emission_batch(struct AeronScene3D* s, AeronRenderPass* pass
 	if (pipeline != *bound) {
 		Aeron_BindGraphicsPipeline(pass, pipeline);
 		*bound = pipeline;
-		/* the explosion layer, which fades the instances behind the smoke */
+		/* the effects' opacity targets, which fade the instances behind the effects */
 		AeronSceneFogGPU fog;
 		AeronSceneInternal_FogGPU(s, &fog);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fog, sizeof fog);
-		AeronSceneVolumeFx_BindLayer(s, pass, AERON_SHADER_STAGE_FRAGMENT, 0);
+		AeronSceneEffects_BindOpacity(s, pass, AERON_SHADER_STAGE_FRAGMENT, 0);
 	}
 	Aeron_BindVertexBuffer(pass, 0, m->vbo, 0);
 	Aeron_BindIndexBuffer(pass, m->ibo, AERON_INDEX_FORMAT_UINT32, 0);
@@ -2051,7 +2053,7 @@ static int pbr_draw_emission_batch(struct AeronScene3D* s, AeronRenderPass* pass
 }
 
 /* After an emission batch in the transparent pass: its shader takes the
- * explosion layer at storage texture 0 and the fog's block at fragment
+ * effects' opacity targets at storage textures 0 to 2 and the fog's block at fragment
  * uniform 0, where the other colour shaders read the fog volume and the
  * directional shadow block, bound once for the pass. Binds the fog volume
  * again, and has the next instance bind its shadow block and the next
@@ -2104,7 +2106,7 @@ int AeronScenePbr_DrawEmissionBloom(struct AeronScene3D* s, AeronRenderPass* pas
 		if (pipeline != bound) {
 			Aeron_BindGraphicsPipeline(pass, pipeline);
 			bound = pipeline;
-			/* the explosion layer, which fades the bloom behind the smoke */
+			/* the effects' opacity targets, which fade the bloom behind the effects */
 			struct {
 				AeronSceneFogGPU fog;
 				float            render_size[4];
@@ -2114,7 +2116,7 @@ int AeronScenePbr_DrawEmissionBloom(struct AeronScene3D* s, AeronRenderPass* pas
 			fu.render_size[0] = (float)s->render_w;
 			fu.render_size[1] = (float)s->render_h;
 			Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fu, sizeof fu);
-			AeronSceneVolumeFx_BindLayer(s, pass, AERON_SHADER_STAGE_FRAGMENT, 0);
+			AeronSceneEffects_BindOpacity(s, pass, AERON_SHADER_STAGE_FRAGMENT, 0);
 		}
 		Aeron_BindVertexBuffer(pass, 0, m->vbo, 0);
 		Aeron_BindIndexBuffer(pass, m->ibo, AERON_INDEX_FORMAT_UINT32, 0);

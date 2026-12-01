@@ -1,8 +1,8 @@
 /*
- * Six-way sprites (src/scene/sprites.c), drawn from the nearest to the
- * farthest into an image of the render's size, each under what's drawn
- * ("under", premultiplied), which is then blended over the scene. A second
- * target is the explosion layer (scene_volume_layer.hlsli).
+ * Six-way sprites (src/scene/sprites.c), drawn from the farthest to the
+ * nearest into the effects' shared colour target, each over what's drawn
+ * ("over", premultiplied), which is then blended over the scene. A second
+ * target is the sprites' opacity target (scene_effects_opacity.hlsli).
  *
  * Two shaders are built from this file: scene_sixway.frag, and
  * scene_sixway_loop.frag (SIXWAY_LOOP) for a looping sprite that fades
@@ -30,13 +30,13 @@
  *   - the fog in front of the smoke fades the result, light and opacity, as
  *     for the volume effects. When the view also draws volume effects, the
  *     volumes' smoke in front of the sprite fades it too.
- * The layer keeps 1 / the nearest start (red, MAX), the farthest end in 256
+ * The opacity target keeps 1 / the nearest start (red, MAX), the farthest end in 256
  * scene units (green, MAX), and the opacity (alpha, "under").
  */
 #include "scene_sixway_light.hlsli"
 #include "scene_treatment_tables.hlsli"
 #include "scene_sixway.hlsli"
-#include "scene_volume_layer.hlsli"
+#include "scene_effects_opacity.hlsli"
 
 /* the flipbook's maps (scene_sixway_maps.hlsli), in the order of MAP_LIGHT to MAP_FLOW in sixway_flipbook_internal.h */
 Texture2DArray<float4> g_light : register(t0, space2);
@@ -61,10 +61,12 @@ SamplerState s_saturation : register(s7, space2);
 /* the frame's light grids (scene_sixway_light.hlsli) */
 Texture3D<float4> g_light_grid : register(t8, space2);
 SamplerState s_light_grid : register(s8, space2);
-/* the fog volume, storage texture 0 (AeronSceneFogVolume_Bind), and the volume effects' explosion layer, storage
- * texture 1 (AeronSceneVolumeFx_BindLayer) */
+/* the fog volume, storage texture 0 (AeronSceneFogVolume_Bind), and the effects' opacity targets, storage textures
+ * 1 to 3 (AeronSceneEffects_BindOpacity): while the sprites draw, only the volume effects' */
 Texture3D<float4> g_fog_volume : register(t9, space2);
-Texture2D<float4> g_volume_layer : register(t10, space2);
+Texture2D<float4> g_opacity_volumes : register(t10, space2);
+Texture2D<float4> g_opacity_sprites : register(t11, space2);
+Texture2D<float4> g_opacity_particles : register(t12, space2);
 
 #ifdef SIXWAY_LOOP
 /* SixwayBlendFS in sprites.c: the second moment that the picture fades toward, laid out as frames A and B
@@ -121,7 +123,7 @@ struct PSIn
 struct PSOut
 {
 	float4 color : SV_Target0;
-	float4 layer : SV_Target1;
+	float4 opacity : SV_Target1;
 };
 
 /* A frame's shape map at q (the share from +Z, the opacity, the smoke's start and end): read first, to skip the other
@@ -237,17 +239,17 @@ PSOut main(PSIn i)
 	float3 color = (flame * fire_tint.rgb + m.light * smoke_tint.rgb * lit) * keep;
 
 	float fade = scene_fog_effect_transmittance(g_fog_volume, fog, middle) * smoke_tint.a;
-	fade *= scene_volume_layer_fade(g_volume_layer, fog, i.position.xy * viewport.zw + viewport.xy, middle);
+	fade *= scene_effects_opacity_fade(g_opacity_volumes, g_opacity_sprites, g_opacity_particles, fog, i.position.xy * viewport.zw + viewport.xy, middle);
 	PSOut o;
 	o.color = float4(treatment_from_tables(color, g_grade, s_grade, g_saturation, s_saturation, treatment_weights, treatment_range,
 	                                       treatment_on.x),
 	                 opacity) * fade;
-	o.layer = 0.0;
+	o.opacity = 0.0;
 	if (o.color.a > 1.0 / 255.0) {
 		/* distances along the ray, in scene units */
 		float3 ray = normalize(i.world - camera.xyz);
 		float along = max(dot(ray, forward.xyz), 1e-3);
-		o.layer = float4(1.0 / max(max(cut.near_d, camera.w) / along, 1e-3), min(cut.far_d, cut.scene_d) / along * (1.0 / 256.0), 0.0,
+		o.opacity = float4(1.0 / max(max(cut.near_d, camera.w) / along, 1e-3), min(cut.far_d, cut.scene_d) / along * (1.0 / 256.0), 0.0,
 		                 o.color.a);
 	}
 	return o;

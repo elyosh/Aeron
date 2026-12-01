@@ -26,7 +26,7 @@
  * The fade comes after the treatment, whose brightness curve would bend it.
  *
  * A second target, the explosion layer, tells what is drawn after the
- * explosions how much smoke is in front of it (scene_volume_layer.hlsli).
+ * explosions how much smoke is in front of it (scene_effects_opacity.hlsli).
  * Each explosion's smoke along the ray is taken as a uniform slab with the
  * same mean depth and spread as its optical depth, from `start` to `end`.
  * The optical depth is added up per brick, at the brick's middle. The

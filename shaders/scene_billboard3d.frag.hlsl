@@ -12,16 +12,19 @@
  * attachment (normal G-buffer) is write-masked by the pipeline.
  *
  * Drawn after the explosions, a billboard fades by their smoke in front of
- * it, per pixel (scene_volume_layer.hlsli): its alpha, and its colour too
+ * it, per pixel (scene_effects_opacity.hlsli): its alpha, and its colour too
  * when the vertex shader says so (additive and premultiplied blending), as
  * for the fog.
  */
-#include "scene_volume_layer.hlsli"
+#include "scene_effects_opacity.hlsli"
 
 Texture2D<float4> g_atlas : register(t0, space2);
 SamplerState      s_atlas : register(s0, space2);
-/* The explosion layer, storage texture 0, after the sampled texture. */
-Texture2D<float4> g_volume_layer : register(t1, space2);
+/* The effects' opacity targets, storage textures 0 to 2, after the sampled
+ * texture (AeronSceneEffects_BindOpacity). */
+Texture2D<float4> g_opacity_volumes : register(t1, space2);
+Texture2D<float4> g_opacity_sprites : register(t2, space2);
+Texture2D<float4> g_opacity_particles : register(t3, space2);
 
 /* The fog's block, for the layer's values (the fog itself fades the
  * billboards per vertex). */
@@ -44,7 +47,7 @@ float4 main(VSOut i) : SV_Target
     float4 c = g_atlas.Sample(s_atlas, i.uv) * i.color;
     if (c.a < 0.01f)
         discard;
-    float fade = scene_volume_layer_fade(g_volume_layer, fog, i.position.xy, i.world);
+    float fade = scene_effects_opacity_fade(g_opacity_volumes, g_opacity_sprites, g_opacity_particles, fog, i.position.xy, i.world);
     c.a   *= fade;
     c.rgb *= lerp(1.0f, fade, i.fade_rgb);
     return c;

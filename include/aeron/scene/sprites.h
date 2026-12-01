@@ -24,21 +24,22 @@
  *     fire colour ramp, opacity and mirroring;
  *   - faded where the scene's depth is inside the smoke, which is taken as
  *     even between its start and its end;
- *   - and it writes the explosion layer, which later passes read.
+ *   - and it writes the sprites' opacity target, which later passes read.
  * The nearest sprites, when their pictures' texels each cover at least two
- * pixels across, are drawn at half resolution, into a second buffer that the
- * composite scales up over the first.
- * The buffer is blended over the scene after the opaque meshes, where the
- * volume effects are.
+ * pixels across, are drawn at half resolution, into a second buffer that is
+ * then scaled up over the others.
+ * The sprites are drawn farthest first, each over what's drawn, into a colour
+ * target that they share with the particles, which is blended over the scene
+ * after the opaque meshes and the volume effects.
  *
  * The lighting settings are the volume effects': AeronScene_SetVolumeEffectSun,
  * AeronScene_SetVolumeEffectLighting (its fitted illuminance, and the
  * strengths of the point lights and the ambient light; not its shadow
  * settings, as the responses are always shadowed) and
  * AeronScene_SetVolumeEffectBrightness. When a view also draws volume
- * effects, the volumes' smoke in front of a sprite hides it, and the
- * sprites' explosion layer is merged with the volumes' layer. A sprite in
- * front of a volume doesn't hide it, but is drawn over it.
+ * effects, the volumes' smoke in front of a sprite hides it, and what is drawn
+ * later reads both opacity targets. A sprite in front of a volume doesn't hide
+ * it, but is drawn over it.
  *
  * Each view builds a light grid for each sprite that a point light reaches.
  * Sprites that are larger on screen get a finer grid.
@@ -140,7 +141,7 @@ int AeronScene_AddSixwaySprite(struct AeronScene3D* scene, const AeronSceneSixwa
  * (AeronScene_SetImageRadiance, times AeronScene_EmissiveScale). It's a card:
  * what's in front of its plane hides it, as it hides a billboard, with a short
  * soft edge centred on the plane. The fog and the volumes' smoke in front of it
- * fade it, and it writes the explosion layer, from a twentieth of its width
+ * fade it, and it writes the sprites' opacity target, from a twentieth of its width
  * around its plane. */
 typedef struct AeronSceneFlatSpriteDesc {
 	const struct AeronFlipbookPool* pool;

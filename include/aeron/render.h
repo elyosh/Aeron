@@ -689,6 +689,10 @@ typedef struct AeronRenderPassDesc {
 	int   discard_color;
 	int   clear_color;
 	float clear_color_rgba[4];
+	/* With clear_color, the attachments whose bit is set keep their contents
+	 * instead of being cleared: bit 0 is color_target, bit 1 the first extra
+	 * target, and so on. */
+	uint32_t keep_color_mask;
 	int   clear_depth;
 	float clear_depth_value;
 	/* Discard transient depth contents at pass end instead of storing them. */

@@ -1,8 +1,9 @@
 /*
- * Flat sprites (src/scene/sprites.c), drawn into the six-way sprites'
- * off-screen buffer in one list with them, from the nearest to the farthest, each
- * under what's drawn ("under", premultiplied). A second target is the
- * explosion layer (scene_volume_layer.hlsli), as for the six-way sprites.
+ * Flat sprites (src/scene/sprites.c), drawn in one list with the six-way
+ * sprites into the effects' shared colour target, from the farthest to the
+ * nearest, each over what's drawn ("over", premultiplied). A second target is
+ * the sprites' opacity target (scene_effects_opacity.hlsli), as for the
+ * six-way sprites.
  *
  * Per pixel:
  *   - the picture, premultiplied, from the pool's flat array, at the mip level
@@ -16,17 +17,19 @@
  *     draws volume effects, the volumes' smoke in front of it fades it too.
  */
 #include "scene_flat_sprite.hlsli"
-#include "scene_volume_layer.hlsli"
+#include "scene_effects_opacity.hlsli"
 
 Texture2DArray<float4> g_flat : register(t0, space2);
 /* the scene's depth (reverse-Z: 1 at the near plane, 0 for the sky), read with Load */
 Texture2D<float> g_scene_depth : register(t1, space2);
 SamplerState s_flat : register(s0, space2);
 SamplerState s_scene_depth : register(s1, space2);
-/* the fog volume, storage texture 0 (AeronSceneFogVolume_Bind), and the volume effects' explosion layer, storage
- * texture 1 (AeronSceneVolumeFx_BindLayer) */
+/* the fog volume, storage texture 0 (AeronSceneFogVolume_Bind), and the effects' opacity targets, storage textures
+ * 1 to 3 (AeronSceneEffects_BindOpacity): while the sprites draw, only the volume effects' */
 Texture3D<float4> g_fog_volume : register(t2, space2);
-Texture2D<float4> g_volume_layer : register(t3, space2);
+Texture2D<float4> g_opacity_volumes : register(t3, space2);
+Texture2D<float4> g_opacity_sprites : register(t4, space2);
+Texture2D<float4> g_opacity_particles : register(t5, space2);
 
 struct PSIn
 {
@@ -38,7 +41,7 @@ struct PSIn
 struct PSOut
 {
 	float4 color : SV_Target0;
-	float4 layer : SV_Target1;
+	float4 opacity : SV_Target1;
 };
 
 PSOut main(PSIn i)
@@ -61,15 +64,15 @@ PSOut main(PSIn i)
 		discard;
 	float opacity = picture.a * keep;
 	float fade = scene_fog_effect_transmittance(g_fog_volume, fog, i.world) *
-	             scene_volume_layer_fade(g_volume_layer, fog, i.position.xy + viewport.xy, i.world);
+	             scene_effects_opacity_fade(g_opacity_volumes, g_opacity_sprites, g_opacity_particles, fog, i.position.xy + viewport.xy, i.world);
 	PSOut o;
 	o.color = float4(picture.rgb * color.rgb * keep, opacity * color.a) * fade;
-	o.layer = 0.0;
+	o.opacity = 0.0;
 	if (o.color.a > 1.0 / 255.0) {
 		/* distances along the ray, in scene units */
 		float3 ray = normalize(i.world - camera.xyz);
 		float along = max(dot(ray, forward.xyz), 1e-3);
-		o.layer = float4(1.0 / max(max(near_d, camera.w) / along, 1e-3), min(far_d, scene_d) / along * (1.0 / 256.0),
+		o.opacity = float4(1.0 / max(max(near_d, camera.w) / along, 1e-3), min(far_d, scene_d) / along * (1.0 / 256.0),
 		                 0.0, o.color.a);
 	}
 	return o;

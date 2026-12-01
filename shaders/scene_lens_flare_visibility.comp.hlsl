@@ -15,7 +15,7 @@
  * y. */
 
 #include "scene_fog.hlsli"
-#include "scene_volume_layer.hlsli"
+#include "scene_effects_opacity.hlsli"
 
 #define FLARE_SAMPLES 64u
 /* The band's falloff across the streak: 1 / (2 sigma^2), with sigma a third
@@ -26,10 +26,12 @@ Texture2D<float> g_depth   : register(t0, space0);
 SamplerState     g_depth_s : register(s0, space0);
 /* The fog volume, read-only storage texture 0. */
 Texture3D<float4> g_fog_volume : register(t1, space0);
-/* The explosion layer (scene_volume_layer.hlsli), read-only storage texture
- * 1: the source is on the sky, behind all the smoke, so a sample keeps what
- * the smoke lets through. */
-Texture2D<float4> g_volume_layer : register(t2, space0);
+/* The effects' opacity targets (scene_effects_opacity.hlsli), read-only
+ * storage textures 1 to 3: the source is on the sky, behind all the effects,
+ * so a sample keeps what they let through. */
+Texture2D<float4> g_opacity_volumes : register(t2, space0);
+Texture2D<float4> g_opacity_sprites : register(t3, space0);
+Texture2D<float4> g_opacity_particles : register(t4, space0);
 
 /* x = the visible part, from 0 to 1; y = what the fog leaves of the
  * flare. */
@@ -44,7 +46,7 @@ cbuffer LensFlareVisibility : register(b0, space2)
     float4 viewport; /* xy = origin, zw = size, render pixels */
     uint4  ends;     /* x = the number of elements; y = the first streak */
     float4 source;   /* xyz = from the camera to the source, world space */
-    SceneFog fog;    /* zero without fog, but for the explosion layer's values */
+    SceneFog fog;    /* zero without fog, but for the effects' opacity values */
 };
 
 groupshared float s_open[FLARE_SAMPLES];
@@ -62,7 +64,7 @@ float flare_open(int2 texel)
     /* Reversed-Z: geometry in front of the source has a greater depth. The
      * margin is 1% of the source's depth, so geometry at any distance
      * hides a far source. */
-    return g_depth.Load(int3(texel, 0)) <= disc.w * 1.01f ? scene_volume_layer_sky(g_volume_layer, fog, (float2)texel + 0.5f)
+    return g_depth.Load(int3(texel, 0)) <= disc.w * 1.01f ? scene_effects_opacity_sky(g_opacity_volumes, g_opacity_sprites, g_opacity_particles, fog, (float2)texel + 0.5f)
                                                         : 0.0f;
 }
 

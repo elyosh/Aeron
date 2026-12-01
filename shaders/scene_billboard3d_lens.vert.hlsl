@@ -41,7 +41,7 @@ struct VSOut
     float2 uv     : TEXCOORD0;
     float4 color  : COLOR0;
     float3 anchor : TEXCOORD1;  /* xy = depth uv, z = ref depth (< 0: invalid) */
-    float3 anchor_world : TEXCOORD2; /* for the explosion layer's fade */
+    float3 anchor_world : TEXCOORD2; /* for the effects' opacity fade */
 };
 
 VSOut main(VSIn i)

@@ -19,7 +19,7 @@ typedef struct OverlayVertexUniforms {
 	AeronSceneFogGPU fog;
 } OverlayVertexUniforms;
 
-typedef char OverlayVertexUniformsSizeCheck[sizeof(OverlayVertexUniforms) == 352 ? 1 : -1];
+typedef char OverlayVertexUniformsSizeCheck[sizeof(OverlayVertexUniforms) == 368 ? 1 : -1];
 
 typedef struct OverlayFragmentUniforms {
 	float uv_xform[4];

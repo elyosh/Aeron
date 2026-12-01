@@ -380,10 +380,11 @@ typedef struct AeronSceneFogGPU {
 	float volume_forward[4];
 	float volume_grid[4];
 	float volume_size[4];
-	/* The explosion layer (AeronSceneVolumeFx_LayerGPU), set also without
-	 * fog. */
-	float volume_layer[4];
-	float volume_layer_camera[4];
+	/* The effects' opacity targets (AeronSceneEffects_OpacityGPU), set also
+	 * without fog. */
+	float effects_opacity[4];
+	float effects_opacity_camera[4];
+	float effects_opacity_slots[4];
 } AeronSceneFogGPU;
 
 /* One view's lit fog cells (fog.c): two volumes that swap between this
@@ -449,9 +450,9 @@ typedef struct AeronSceneLightingUniformGPU {
 /* Layout checks against the HLSL blocks (ClusteredLightUniform, 96 bytes;
  * with the environment, the debug material, the emission, the render size,
  * the probe set, its occlusion grid, the reflecting floor, the light list
- * and the fog with the explosion layer's values, 736 bytes). */
+ * and the fog with the effects' opacity values, 752 bytes). */
 typedef char AeronSceneClusterUniformSizeCheck[sizeof(AeronSceneClusterUniformGPU) == 96 ? 1 : -1];
-typedef char AeronSceneLightingUniformSizeCheck[sizeof(AeronSceneLightingUniformGPU) == 736 ? 1 : -1];
+typedef char AeronSceneLightingUniformSizeCheck[sizeof(AeronSceneLightingUniformGPU) == 752 ? 1 : -1];
 typedef char AeronSceneLightListSizeCheck[AERON_SCENE_LIGHT_LIST_MAX == 8 ? 1 : -1];
 typedef char AeronSceneFarLightCountCheck[AERON_SCENE_LIGHT_LIST_FAR_MAX == 2 ? 1 : -1];
 
@@ -1195,6 +1196,8 @@ struct AeronScene3D {
 	struct AeronSceneSpritesFx* sprites_fx;
 	/* particles.c: the frame's particle rings and their GPU objects */
 	struct AeronSceneParticlesFx* particles_fx;
+	/* the sprites' and the particles' shared colour target and its composite (effects_target.c) */
+	struct AeronSceneEffectsTarget* effects_target;
 };
 
 /* Shared small helpers (util.c). */
@@ -1202,8 +1205,8 @@ AeronShader* AeronSceneInternal_CompileShader(const char* name, AeronShaderStage
 											  uint32_t ubs, uint32_t sbs);
 /* The same, for a shader that declares `storage_textures` read-only storage
  * textures: the fog volume first when it reads it (AeronSceneFogVolume_Bind,
- * slot 0), then the explosion layer when it reads it
- * (AeronSceneVolumeFx_BindLayer). */
+ * slot 0), then the effects' three opacity targets when it reads them
+ * (AeronSceneEffects_BindOpacity). */
 AeronShader* AeronSceneInternal_CompileFogShader(const char* name, AeronShaderStage stage, uint32_t samplers,
 												 uint32_t ubs, uint32_t sbs, int storage_textures);
 AeronRenderTarget*  AeronSceneInternal_CreateColorRt(AeronTextureFormat fmt, int w, int h,
@@ -1509,19 +1512,36 @@ void AeronSceneInternal_FrustumPlanes(const float view_proj[16], int width, int 
 uint32_t AeronSceneInternal_PackPointLight(const AeronSceneLight* light, AeronScenePointLightGPU* out);
 /* View `view`'s view-projection, without the temporal jitter. */
 void AeronSceneInternal_ViewProjection(const struct AeronScene3D* s, int view, float out[16]);
+/* The effects' opacity targets (effects_target.c, scene_effects_opacity.hlsli), which the shaders drawn after an
+ * effect read to fade behind it: one slot for each kind of effect, the volume effects', the sprites' and the
+ * particles', which holds its target once the kind has finished drawing in this view. */
+#define AERON_SCENE_EFFECTS_OPACITY_SLOTS 3
+/* The slots' values in the fog's block (AeronSceneFogGPU.effects_opacity, effects_opacity_camera and effects_opacity_slots;
+ * AeronSceneInternal_FogGPU sets them). */
+void AeronSceneEffects_OpacityGPU(const struct AeronScene3D* s, AeronSceneFogGPU* out);
+/* Binds the slots as storage textures `first_slot` to `first_slot` + 2 of `stage`, with a placeholder in the slots
+ * that hold no target. */
+void AeronSceneEffects_BindOpacity(const struct AeronScene3D* s, AeronRenderPass* pass, AeronShaderStage stage,
+								   uint32_t first_slot);
+/* The same for a compute shader's read-only storage textures. */
+void AeronSceneEffects_BindOpacityCompute(const struct AeronScene3D* s, AeronComputePass* pass, uint32_t first_slot);
+/* The sprites' and the particles' shared colour target. Prepare starts a view. ColorTarget gives the target at the
+ * viewport's size, and in `clear` whether the pass that draws into it must clear it: nothing drew into it yet in
+ * this view. ColorDrawn says a kind drew into it, over `rect` in the forward pass's pixels (NULL: the whole view).
+ * Composite blends it over the scene in the forward pass, after the volume effects'. */
+void               AeronSceneEffects_Prepare(struct AeronScene3D* s);
+AeronRenderTarget* AeronSceneEffects_ColorTarget(struct AeronScene3D* s, int* clear);
+void               AeronSceneEffects_ColorDrawn(struct AeronScene3D* s, const AeronRectI* rect);
+void               AeronSceneEffects_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
+/* Makes the composite's pipeline ahead of the first frame that needs it. */
+int                AeronSceneEffects_PrepareComposite(struct AeronScene3D* s);
+void               AeronSceneEffects_Release(struct AeronScene3D* s);
+
 void AeronSceneVolumeFx_Begin(struct AeronScene3D* s);
-/* The view's explosion layer (scene_volume_layer.hlsli), which blended
- * effects read as a storage texture: a placeholder when the view has no
- * explosions, which they don't read then. */
-AeronTexture* AeronSceneVolumeFx_Layer(const struct AeronScene3D* s);
-/* The layer that the volume effects were marched into on this view, or NULL when they weren't marched. */
-AeronTexture* AeronSceneVolumeFx_MarchedLayer(const struct AeronScene3D* s);
-/* The layer's values in the fog's block (AeronSceneFogGPU.volume_layer and
- * volume_layer_camera; AeronSceneInternal_FogGPU sets them). */
-void AeronSceneVolumeFx_LayerGPU(const struct AeronScene3D* s, float layer[4], float camera[4]);
-/* Binds the layer as storage texture `slot` of `stage`. */
-void AeronSceneVolumeFx_BindLayer(const struct AeronScene3D* s, AeronRenderPass* pass, AeronShaderStage stage,
-								  uint32_t slot);
+/* The opacity target that the volume effects were marched into on this view, or NULL when they weren't marched. */
+AeronTexture* AeronSceneVolumeFx_Opacity(const struct AeronScene3D* s);
+/* The render pixels across one march pixel: the scale of AeronSceneVolumeFx_Opacity. */
+int AeronSceneVolumeFx_MarchBlock(const struct AeronScene3D* s);
 /* Once per frame, in AeronScene_PrepareFrame, with the centre camera: the
  * explosions' light grids, shared by the views. */
 int  AeronSceneVolumeFx_PrepareFrame(struct AeronScene3D* s, AeronCommandBuffer* cmd);
@@ -1538,40 +1558,30 @@ void AeronSceneVolumeFx_Settings(struct AeronScene3D* s, float to_sun[3], float 
  * list (AeronScene_Begin). Prepare picks the view's sprites and their frames,
  * before the view's render passes; Wanted is then nonzero when the view has
  * sprites, so the scene runs its depth prepass. DrawVelocity stamps their
- * motion in the prepass. Draw draws them after the prepass, into their image
- * and the explosion layer; Composite blends the image in the forward pass,
- * after the volume effects'. Layer is the view's explosion layer when Draw
- * wrote it, else NULL. */
+ * motion in the prepass. Draw draws them after the prepass, into the effects'
+ * shared colour target and their opacity target (effects_target.c). Layer is
+ * their opacity target once Draw has written it in this view, else NULL. */
 void          AeronSceneSpritesFx_Begin(struct AeronScene3D* s);
 int           AeronSceneSpritesFx_Prepare(struct AeronScene3D* s);
 int           AeronSceneSpritesFx_Wanted(const struct AeronScene3D* s);
 void          AeronSceneSpritesFx_DrawVelocity(struct AeronScene3D* s, AeronRenderPass* pass);
 int           AeronSceneSpritesFx_Draw(struct AeronScene3D* s, AeronCommandBuffer* cmd);
-void          AeronSceneSpritesFx_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
-AeronTexture* AeronSceneSpritesFx_Layer(const struct AeronScene3D* s);
-/* Whether this view merged the volume effects' layer into the sprites' layer.
- * AeronSceneSpritesFx_Layer then holds both, at the render's resolution. */
-int           AeronSceneSpritesFx_MergedLayer(const struct AeronScene3D* s);
+AeronTexture* AeronSceneSpritesFx_Opacity(const struct AeronScene3D* s);
 void          AeronSceneSpritesFx_Release(struct AeronScene3D* s);
 
 /* particles.c (aeron/scene/particles.h). Begin clears the frame's list (AeronScene_Begin). PrepareFrame uploads
  * the rings' new records, once per frame (AeronScene_PrepareFrame). Prepare counts the rings the view draws,
  * before its render passes; Wanted is then nonzero when it draws some, so the scene runs its depth prepass.
- * DrawVelocity stamps their motion in the prepass. Draw sorts and draws them after the six-way sprites, into
- * their image and their explosion layer, and merges that layer with the explosion layer so far; Composite blends
- * the image in the forward pass, after the six-way sprites'. Layer is the view's explosion layer when Draw wrote
- * it, else NULL. */
+ * DrawVelocity stamps their motion in the prepass. Draw sorts and draws them after the six-way sprites, into the
+ * effects' shared colour target and their opacity target (effects_target.c). Layer is their opacity target once
+ * Draw has written it in this view, else NULL. */
 void          AeronSceneParticlesFx_Begin(struct AeronScene3D* s);
 int           AeronSceneParticlesFx_PrepareFrame(struct AeronScene3D* s, AeronCommandBuffer* cmd);
 int           AeronSceneParticlesFx_Prepare(struct AeronScene3D* s);
 int           AeronSceneParticlesFx_Wanted(const struct AeronScene3D* s);
 void          AeronSceneParticlesFx_DrawVelocity(struct AeronScene3D* s, AeronRenderPass* pass);
 int           AeronSceneParticlesFx_Draw(struct AeronScene3D* s, AeronCommandBuffer* cmd);
-void          AeronSceneParticlesFx_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
-AeronTexture* AeronSceneParticlesFx_Layer(const struct AeronScene3D* s);
-/* Whether the particles' layer started with the explosion layer so far in this view. AeronSceneParticlesFx_Layer
- * then holds all of them, at the render's resolution. */
-int           AeronSceneParticlesFx_MergedLayer(const struct AeronScene3D* s);
+AeronTexture* AeronSceneParticlesFx_Opacity(const struct AeronScene3D* s);
 void          AeronSceneParticlesFx_Release(struct AeronScene3D* s);
 
 #endif /* AERON_SCENE_INTERNAL_H */

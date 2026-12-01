@@ -17,16 +17,15 @@
  *     distance along the view (scene_particles_sort.comp): a bitonic sort,
  *     in blocks of SORT_BLOCK in shared memory, then, past one block, one
  *     compute pass per step over the whole buffer. Its particles are then
- *     drawn in that order, nearest first, each under what's drawn, into the
- *     particles' image and their explosion layer (scene_particles.vert/.frag).
- *     The rings are drawn one after the other, so a later ring's particles
- *     go under an earlier one's;
- *   - the first ring's pass starts by writing the explosion layer so far,
- *     the volume effects' and the six-way sprites', into the particles'
- *     layer (scene_particles_seed.frag). The particles' blends then combine
- *     theirs with it, so that what is drawn later reads all of them;
- * and in the forward pass, the image is blended over the scene right after
- * the six-way sprites' off-screen buffer (scene_volume_composite.frag).
+ *     drawn in that order, farthest first, each over what's drawn, into the
+ *     effects' shared colour target, over the sprites, and the particles'
+ *     opacity target (scene_particles.vert/.frag, effects_target.c). They
+ *     fade by the volume effects' and the sprites' opacity targets, and what
+ *     is drawn after them reads theirs too. The rings are drawn from the
+ *     last to the first, so an earlier ring's particles go over a later
+ *     one's;
+ * and in the forward pass, the effects' composite blends the shared colour
+ * target over the scene (effects_target.c).
  */
 
 #include "flipbook_pool_internal.h"
@@ -169,21 +168,18 @@ typedef struct AeronSceneParticlesFx {
 	int tried, failed;
 	/* the image's fragment shaders and pipelines: for a pool of six-way flipbooks only, of flat ones only, or of
 	 * both (PART_KINDS_*). Only a pool of both pays for the branch on a look's kind. */
-	AeronShader *          vs, *fs[3], *vel_vs, *vel_fs, *quad_vs, *composite_fs, *seed_fs;
-	AeronGraphicsPipeline *pipe[3], *vel_pipe, *temporal_vel_pipe, *composite_pipe, *seed_pipe;
+	AeronShader *          vs, *fs[3], *vel_vs, *vel_fs;
+	AeronGraphicsPipeline *pipe[3], *vel_pipe, *temporal_vel_pipe;
 	AeronComputePipeline*  sort_pipe;
-	AeronTextureFormat     composite_format;
-	AeronSampleCount       composite_samples;
 	AeronSampler *         linear, *point;
-	/* the image and its layer */
-	AeronRenderTarget *color_rt, *layer_rt;
+	/* the particles' opacity target */
+	AeronRenderTarget* opacity_rt;
 	int                w, h;
 	/* the sort's entries: a key and a slot each */
 	AeronBuffer* entries;
 	uint32_t     entry_capacity;
-	/* this view: the rings it draws, whether it drew the image, and whether its layer holds the explosion layer
-	 * so far */
-	int shown, drawn, merged;
+	/* this view: the rings it draws, and whether it drew the image */
+	int shown, drawn;
 } AeronSceneParticlesFx;
 
 /* The kinds of flipbook a pool has, which pick the particles' fragment shader: 0 six-way only, 1 flat only, 2
@@ -477,14 +473,14 @@ int AeronScene_AddParticles(AeronScene3D* s, const AeronSceneParticlesDesc* desc
 
 /* ---- GPU objects ---- */
 
-/* the nearest first: each one goes under what is drawn (premultiplied colour and opacity) */
-static const AeronBlendStateDesc UNDER = { .enabled   = 1,
-										   .src_color = AERON_BLEND_ONE_MINUS_DST_ALPHA,
-										   .dst_color = AERON_BLEND_ONE,
-										   .color_op  = AERON_BLEND_OP_ADD,
-										   .src_alpha = AERON_BLEND_ONE_MINUS_DST_ALPHA,
-										   .dst_alpha = AERON_BLEND_ONE,
-										   .alpha_op  = AERON_BLEND_OP_ADD };
+/* the farthest first: each one goes over what is drawn (premultiplied colour and opacity) */
+static const AeronBlendStateDesc OVER = { .enabled   = 1,
+										  .src_color = AERON_BLEND_ONE,
+										  .dst_color = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
+										  .color_op  = AERON_BLEND_OP_ADD,
+										  .src_alpha = AERON_BLEND_ONE,
+										  .dst_alpha = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
+										  .alpha_op  = AERON_BLEND_OP_ADD };
 
 /* The prepass's velocity pipeline: `targets` 2 (normal, velocity) or 3 (and the temporal depth), as the six-way
  * sprites'. */
@@ -519,20 +515,16 @@ static int fx_create(AeronSceneParticlesFx* fx) {
 	fx->vs = AeronSceneInternal_CompileShader("scene_particles.vert", AERON_SHADER_STAGE_VERTEX, 1, 2, 6);
 	/* samplers: the pool's five arrays, the scene's depth, the colour treatments' two arrays and the flat array;
 	 * uniforms: the view's block; storage: the looks, the flipbooks and the frames; storage textures: the fog
-	 * volume and the explosion layer so far */
+	 * volume and the effects' opacity targets */
 	static const char* const fragment_shaders[3] = { "scene_particles.frag", "scene_particles_flat.frag",
 													 "scene_particles_mixed.frag" };
 	for (int k = 0; k < 3; ++k)
-		fx->fs[k] = AeronSceneInternal_CompileFogShader(fragment_shaders[k], AERON_SHADER_STAGE_FRAGMENT, 9, 1, 3, 2);
+		fx->fs[k] = AeronSceneInternal_CompileFogShader(fragment_shaders[k], AERON_SHADER_STAGE_FRAGMENT, 9, 1, 3,
+														1 + AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	/* storage: the records, the frames and the looks */
 	fx->vel_vs       = AeronSceneInternal_CompileShader("scene_particles_vel.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 3);
 	/* samplers: the pool's colour array and its flat array */
 	fx->vel_fs       = AeronSceneInternal_CompileShader("scene_particles_vel.frag", AERON_SHADER_STAGE_FRAGMENT, 2, 1, 0);
-	fx->quad_vs      = AeronSceneInternal_CompileShader("scene_fullscreen_quad.vert", AERON_SHADER_STAGE_VERTEX, 0, 0, 0);
-	fx->composite_fs = AeronSceneInternal_CompileShader("scene_volume_composite.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
-	/* storage textures: the explosion layer so far; uniforms: its block size */
-	fx->seed_fs   = AeronSceneInternal_CompileFogShader("scene_particles_seed.frag", AERON_SHADER_STAGE_FRAGMENT, 0, 1,
-														0, 1);
 	fx->sort_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 		.name                           = "scene_particles_sort.comp",
 		.readonly_storage_buffer_count  = 1,
@@ -555,9 +547,9 @@ static int fx_create(AeronSceneParticlesFx* fx) {
 														   .address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
 														   .address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
 														   .address_w  = AERON_ADDRESS_CLAMP_TO_EDGE });
-	/* the image "under"; the layer: the nearest start and the farthest end with MAX, the opacity "under" */
+	/* the colour "over"; the opacity target: the nearest start and the farthest end with MAX, the opacity "under" */
 	const AeronColorTargetStateDesc targets[2] = {
-		{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, UNDER },
+		{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, OVER },
 		{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
 		  { .enabled   = 1,
 			.src_color = AERON_BLEND_ONE,
@@ -578,49 +570,33 @@ static int fx_create(AeronSceneParticlesFx* fx) {
 				.color_targets      = targets,
 				.sample_count       = AERON_SAMPLE_COUNT_1,
 			});
-	/* the seed: the layer as it is, into the cleared layer; the image isn't written */
-	const AeronColorTargetStateDesc seed_targets[2] = {
-		{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, { .color_write_mask_enable = 1, .color_write_mask = 0x0 } },
-		{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneInternal_BlendOpaque() },
-	};
-	if (fx->quad_vs && fx->seed_fs)
-		fx->seed_pipe = AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
-			.vertex_shader      = fx->quad_vs,
-			.fragment_shader    = fx->seed_fs,
-			.color_target_count = 2,
-			.color_targets      = seed_targets,
-			.sample_count       = AERON_SAMPLE_COUNT_1,
-		});
 	if (fx->vel_vs && fx->vel_fs) {
 		fx->vel_pipe          = velocity_pipeline(fx, 2);
 		fx->temporal_vel_pipe = velocity_pipeline(fx, 3);
 	}
-	fx->failed = !fx->pipe[0] || !fx->pipe[1] || !fx->pipe[2] || !fx->sort_pipe || !fx->composite_fs || !fx->seed_pipe ||
+	fx->failed = !fx->pipe[0] || !fx->pipe[1] || !fx->pipe[2] || !fx->sort_pipe ||
 				 !fx->linear || !fx->point;
 	if (fx->failed)
 		Aeron_LogError(PART_LOG, "the particles' shaders can't be made; they are off");
 	return !fx->failed;
 }
 
-/* Makes the image and the layer at the viewport's size. */
+/* Makes the opacity target at the viewport's size. */
 static int fx_targets(AeronSceneParticlesFx* fx, int w, int h) {
-	if (fx->color_rt && fx->layer_rt && fx->w == w && fx->h == h)
+	if (fx->opacity_rt && fx->w == w && fx->h == h)
 		return 1;
-	AeronRenderTarget* old[] = { fx->color_rt, fx->layer_rt };
-	for (size_t i = 0; i < sizeof old / sizeof old[0]; ++i)
-		if (old[i])
-			Aeron_DestroyRenderTarget(old[i]);
-	fx->color_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_RGBA16_FLOAT, w, h, "particles");
-	/* read as a storage texture by what is drawn after the particles, as the volume effects' layer */
-	fx->layer_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
+	if (fx->opacity_rt)
+		Aeron_DestroyRenderTarget(fx->opacity_rt);
+	/* read as a storage texture by what is drawn after the particles (effects_target.c) */
+	fx->opacity_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
 		.width      = w,
 		.height     = h,
 		.format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
 		.usage      = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
-		.debug_name = "particle layer",
+		.debug_name = "particles' opacity",
 	});
 	fx->w = w, fx->h = h;
-	return fx->color_rt && fx->layer_rt;
+	return fx->opacity_rt != NULL;
 }
 
 /* Makes the sort's entries room for `count`, a power of two. */
@@ -639,38 +615,9 @@ static int fx_entries(AeronSceneParticlesFx* fx, uint32_t count) {
 	return fx->entries != NULL;
 }
 
-/* The composite's pipeline, for the forward pass's format and samples. */
-static int fx_composite_pipeline(const AeronScene3D* s, AeronSceneParticlesFx* fx) {
-	if (fx->composite_pipe && fx->composite_format == s->color_format && fx->composite_samples == s->sample_count)
-		return 1;
-	if (fx->composite_pipe)
-		Aeron_DestroyGraphicsPipeline(fx->composite_pipe);
-	/* premultiplied "over"; the target's alpha is kept */
-	const AeronBlendStateDesc blend = { .enabled   = 1,
-										.src_color = AERON_BLEND_ONE,
-										.dst_color = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
-										.color_op  = AERON_BLEND_OP_ADD,
-										.src_alpha = AERON_BLEND_ZERO,
-										.dst_alpha = AERON_BLEND_ONE,
-										.alpha_op  = AERON_BLEND_OP_ADD };
-	fx->composite_pipe = AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
-		.vertex_shader   = fx->quad_vs,
-		.fragment_shader = fx->composite_fs,
-		.color_format    = s->color_format,
-		.depth_format    = AERON_TEXTURE_FORMAT_D32_FLOAT,
-		.blend           = blend,
-		.sample_count    = s->sample_count,
-	});
-	fx->composite_format  = s->color_format;
-	fx->composite_samples = s->sample_count;
-	if (!fx->composite_pipe)
-		Aeron_LogError(PART_LOG, "the particles' composite pipeline can't be made");
-	return fx->composite_pipe != NULL;
-}
-
 int AeronScene_PrepareParticles(AeronScene3D* s) {
 	AeronSceneParticlesFx* fx = s ? fx_of(s) : NULL;
-	return fx && fx_create(fx) && fx_composite_pipeline(s, fx);
+	return fx && fx_create(fx) && AeronSceneEffects_PrepareComposite(s);
 }
 
 void AeronSceneParticlesFx_Release(AeronScene3D* s) {
@@ -678,12 +625,12 @@ void AeronSceneParticlesFx_Release(AeronScene3D* s) {
 	if (!fx)
 		return;
 	AeronGraphicsPipeline* pipes[] = { fx->pipe[0],       fx->pipe[1],    fx->pipe[2],   fx->vel_pipe,
-									   fx->temporal_vel_pipe, fx->composite_pipe, fx->seed_pipe };
+									   fx->temporal_vel_pipe };
 	for (size_t i = 0; i < sizeof pipes / sizeof pipes[0]; ++i)
 		if (pipes[i])
 			Aeron_DestroyGraphicsPipeline(pipes[i]);
 	AeronShader* shaders[] = { fx->vs,     fx->fs[0],   fx->fs[1],       fx->fs[2],     fx->vel_vs,
-							   fx->vel_fs, fx->quad_vs, fx->composite_fs, fx->seed_fs };
+							   fx->vel_fs };
 	for (size_t i = 0; i < sizeof shaders / sizeof shaders[0]; ++i)
 		if (shaders[i])
 			Aeron_DestroyShader(shaders[i]);
@@ -693,10 +640,8 @@ void AeronSceneParticlesFx_Release(AeronScene3D* s) {
 		Aeron_DestroySampler(fx->linear);
 	if (fx->point)
 		Aeron_DestroySampler(fx->point);
-	AeronRenderTarget* rts[] = { fx->color_rt, fx->layer_rt };
-	for (size_t i = 0; i < sizeof rts / sizeof rts[0]; ++i)
-		if (rts[i])
-			Aeron_DestroyRenderTarget(rts[i]);
+	if (fx->opacity_rt)
+		Aeron_DestroyRenderTarget(fx->opacity_rt);
 	if (fx->entries)
 		Aeron_DestroyBuffer(fx->entries);
 	free(fx);
@@ -731,7 +676,7 @@ int AeronSceneParticlesFx_Prepare(AeronScene3D* s) {
 	AeronSceneParticlesFx* fx = s->particles_fx;
 	if (!fx)
 		return 1;
-	fx->shown = fx->drawn = fx->merged = 0;
+	fx->shown = fx->drawn = 0;
 	if (fx->failed)
 		return 1;
 	for (int i = 0; i < fx->count; ++i)
@@ -843,7 +788,7 @@ static int sort_dispatch(AeronSceneParticlesFx* fx, AeronCommandBuffer* cmd, con
 	return 1;
 }
 
-/* Sorts ring `draw`'s particles that may be alive by their distance along this view, nearest first: blocks in
+/* Sorts ring `draw`'s particles that may be alive by their distance along this view, farthest first: blocks in
  * shared memory, then, past one block, the bitonic stages over the whole buffer. Each step is its own compute
  * pass, since the next one reads what it wrote. */
 static int ring_sort(AeronScene3D* s, AeronSceneParticlesFx* fx, AeronCommandBuffer* cmd, const PartDraw* draw) {
@@ -882,10 +827,10 @@ static int ring_sort(AeronScene3D* s, AeronSceneParticlesFx* fx, AeronCommandBuf
 	return 1;
 }
 
-/* Draws ring `draw`, sorted, into the image and the layer: `clear` for the view's first ring, and `seed` to start
- * the layer with the explosion layer so far. */
+/* Draws ring `draw`, sorted, into the shared colour target `color` and the opacity target: `first` for the view's
+ * first ring, which clears the opacity target, and the colour target too with `clear_color`. */
 static int ring_draw(AeronScene3D* s, AeronSceneParticlesFx* fx, AeronCommandBuffer* cmd, const PartDraw* draw,
-					 int clear, int seed) {
+					 AeronRenderTarget* color, int first, int clear_color) {
 	const AeronSceneCamera*  cam   = &s->camera;
 	const AeronFlipbookPool* pool  = draw->desc.ring->pool;
 	AeronTexture*            depth = Aeron_DepthTargetGetTexture(s->depth_rt);
@@ -937,28 +882,20 @@ static int ring_draw(AeronScene3D* s, AeronSceneParticlesFx* fx, AeronCommandBuf
 	fragment_block.viewport[2] = AeronScene_EmissiveScale() * s->image_radiance;
 	AeronSceneInternal_FogGPU(s, &fragment_block.fog);
 
-	AeronRenderTarget* layer = fx->layer_rt;
+	AeronRenderTarget* opacity = fx->opacity_rt;
 	AeronRenderPass*   pass  = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-		   .color_target             = fx->color_rt,
+		   .color_target             = color,
 		   .extra_color_target_count = 1,
-		   .extra_color_targets      = &layer,
+		   .extra_color_targets      = &opacity,
 		   .viewport                 = { 0, 0, fx->w, fx->h },
-		   .clear_color              = clear,
+		   .clear_color              = first,
 		   .clear_color_rgba         = { 0.0f, 0.0f, 0.0f, 0.0f },
+		   .keep_color_mask          = clear_color ? 0u : 1u,
 		   .command_buffer           = cmd,
 		   .debug_label              = "Particles",
 	   });
 	if (!pass)
 		return 0;
-	if (seed) {
-		float block[4], camera[4];
-		AeronSceneVolumeFx_LayerGPU(s, block, camera);
-		const float u[4] = { block[0] > 0.0f ? block[0] : 1.0f, 0.0f, 0.0f, 0.0f };
-		Aeron_BindGraphicsPipeline(pass, fx->seed_pipe);
-		AeronSceneVolumeFx_BindLayer(s, pass, AERON_SHADER_STAGE_FRAGMENT, 0);
-		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, u, sizeof u);
-		AeronSceneFullscreen_Draw(pass, NULL);
-	}
 	Aeron_BindGraphicsPipeline(pass, fx->pipe[pool_kinds(pool)]);
 	/* the vertex shader; without point lights it reads neither of their buffers, and SDL wants every slot bound */
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_VERTEX, 0, environment_cube, environment_sampler);
@@ -978,9 +915,9 @@ static int ring_draw(AeronScene3D* s, AeronSceneParticlesFx* fx, AeronCommandBuf
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 7, pool->saturation, fx->linear);
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 8, pool->flat, fx->linear);
 	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
-	/* the explosion layer so far: the volume effects' and the six-way sprites', whose smoke hides what's behind
-	 * it */
-	AeronSceneVolumeFx_BindLayer(s, pass, AERON_SHADER_STAGE_FRAGMENT, 1);
+	/* the effects' opacity targets: the volume effects' and the sprites', which hide what's behind them; the
+	 * particles' own slot holds a placeholder until they're all drawn */
+	AeronSceneEffects_BindOpacity(s, pass, AERON_SHADER_STAGE_FRAGMENT, 1);
 	Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_FRAGMENT, 0, draw->desc.ring->looks_buffer);
 	Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_FRAGMENT, 1, pool->flipbooks);
 	Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_FRAGMENT, 2, pool->frames);
@@ -995,47 +932,30 @@ int AeronSceneParticlesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	if (!AeronSceneParticlesFx_Wanted(s))
 		return 1;
 	const AeronSceneCamera* cam = &s->camera;
-	if (!Aeron_DepthTargetGetTexture(s->depth_rt) || !fx_targets(fx, cam->viewport.width, cam->viewport.height) ||
-		!fx_composite_pipeline(s, fx))
+	int                clear_color = 0;
+	AeronRenderTarget* color       = AeronSceneEffects_ColorTarget(s, &clear_color);
+	if (!Aeron_DepthTargetGetTexture(s->depth_rt) || !color ||
+		!fx_targets(fx, cam->viewport.width, cam->viewport.height))
 		return 1;
-	/* When the view has an explosion layer so far, from the volume effects or the six-way sprites, the particles'
-	 * layer starts with it, so that what is drawn later reads both. */
-	const int seed = AeronSceneVolumeFx_MarchedLayer(s) || AeronSceneSpritesFx_Layer(s);
-	int       drawn = 0;
-	for (int i = 0; i < fx->count; ++i) {
+	/* from the last ring to the first, so that an earlier ring's particles go over a later one's */
+	int drawn = 0;
+	for (int i = fx->count - 1; i >= 0; --i) {
 		const PartDraw* draw = &fx->list[i];
 		if (!in_view(s, draw))
 			continue;
-		if (!ring_sort(s, fx, cmd, draw) || !ring_draw(s, fx, cmd, draw, !drawn, !drawn && seed))
+		if (!ring_sort(s, fx, cmd, draw) || !ring_draw(s, fx, cmd, draw, color, !drawn, !drawn && clear_color))
 			return 0;
 		drawn = 1;
 	}
-	fx->drawn  = drawn;
-	fx->merged = drawn && seed;
+	if (drawn)
+		AeronSceneEffects_ColorDrawn(s, NULL);
+	fx->drawn = drawn;
 	return 1;
 }
 
-void AeronSceneParticlesFx_Composite(AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass) {
-	AeronSceneParticlesFx* fx = s->particles_fx;
-	if (!fx || !fx->drawn || !fx->composite_pipe)
-		return;
-	/* the image is the viewport's size: uv as it is, and no clamp below the far edges */
-	const float uv_scale[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-	Aeron_GpuDebugPush(cmd, "Particles composite");
-	Aeron_BindGraphicsPipeline(pass, fx->composite_pipe);
-	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, Aeron_RenderTargetGetTexture(fx->color_rt), fx->point);
-	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, uv_scale, sizeof uv_scale);
-	AeronSceneFullscreen_Draw(pass, NULL);
-	Aeron_GpuDebugPop(cmd);
-}
-
-AeronTexture* AeronSceneParticlesFx_Layer(const AeronScene3D* s) {
+AeronTexture* AeronSceneParticlesFx_Opacity(const AeronScene3D* s) {
 	const AeronSceneParticlesFx* fx = s->particles_fx;
 	if (!fx || !fx->drawn)
 		return NULL;
-	return fx->layer_rt ? Aeron_RenderTargetGetTexture(fx->layer_rt) : NULL;
-}
-
-int AeronSceneParticlesFx_MergedLayer(const AeronScene3D* s) {
-	return s->particles_fx && s->particles_fx->drawn && s->particles_fx->merged;
+	return fx->opacity_rt ? Aeron_RenderTargetGetTexture(fx->opacity_rt) : NULL;
 }

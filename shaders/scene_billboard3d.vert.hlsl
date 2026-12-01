@@ -42,7 +42,7 @@ struct VSIn
     float3 prev  : TEXCOORD2;   /* unused by the color pipeline */
 };
 
-/* world and fade_rgb are for the explosion layer's fade, in the colour
+/* world and fade_rgb are for the effects' opacity fade, in the colour
  * fragment shader; they come last, so the star shader can leave them out. */
 struct VSOut
 {

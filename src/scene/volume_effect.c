@@ -306,7 +306,7 @@ typedef struct AeronSceneVolumeFx {
 	AeronRenderTarget *coarse_rt, *coarse_layer_rt, *coarse_depth_rt, *edge_rt;
 	/* the scene's nearest depth over the render pixels of each march pixel, made once for every explosion's rays */
 	AeronRenderTarget* march_depth_rt;
-	/* the explosion layer, beside march_rt (scene_volume_layer.hlsli) */
+	/* the explosion layer, beside march_rt (scene_effects_opacity.hlsli) */
 	AeronRenderTarget* layer_rt;
 	/* march_w x march_h march pixels, `block` render pixels wide, in the top-left of the march targets, which are
 	 * alloc_w x alloc_h: the set resolution's march pixels, base_block render pixels wide. The automatic quality makes
@@ -2507,79 +2507,13 @@ int AeronSceneVolumeFx_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	return 1;
 }
 
-/* A 1 x 1 layer that nothing reads, for the views without explosions: the
- * shaders that can read the layer always have one bound. */
-static AeronTexture* s_layer_placeholder;
-
-static void layer_placeholder_release(void) {
-	if (s_layer_placeholder)
-		Aeron_DestroyTexture(s_layer_placeholder);
-	s_layer_placeholder = NULL;
-}
-
-AeronTexture* AeronSceneVolumeFx_MarchedLayer(const AeronScene3D* s) {
+AeronTexture* AeronSceneVolumeFx_Opacity(const AeronScene3D* s) {
 	const AeronSceneVolumeFx* fx = s->volume_fx;
 	return fx && fx->marched && fx->layer_rt ? Aeron_RenderTargetGetTexture(fx->layer_rt) : NULL;
 }
 
-AeronTexture* AeronSceneVolumeFx_Layer(const AeronScene3D* s) {
-	const AeronSceneVolumeFx* fx = s->volume_fx;
-	/* the latest layer: the particles' merged with the six-way sprites' or the volumes', or the six-way
-	 * sprites' merged with the volumes' */
-	if (AeronSceneParticlesFx_MergedLayer(s))
-		return AeronSceneParticlesFx_Layer(s);
-	if (AeronSceneSpritesFx_MergedLayer(s))
-		return AeronSceneSpritesFx_Layer(s);
-	if (fx && fx->marched && fx->layer_rt)
-		return Aeron_RenderTargetGetTexture(fx->layer_rt);
-	AeronTexture* sixway = AeronSceneSpritesFx_Layer(s);
-	if (sixway)
-		return sixway;
-	AeronTexture* particles = AeronSceneParticlesFx_Layer(s);
-	if (particles)
-		return particles;
-	if (!s_layer_placeholder) {
-		Aeron_AddRenderShutdownHook(layer_placeholder_release);
-		s_layer_placeholder = Aeron_CreateTexture(&(AeronTextureDesc) {
-			.width      = 1,
-			.height     = 1,
-			.format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
-			/* read as a storage texture only, as the layer is; SDL refuses a texture both sampled and read as a
-			 * graphics storage texture */
-			.usage      = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
-			.debug_name = "explosion layer placeholder",
-		});
-	}
-	return s_layer_placeholder;
-}
-
-void AeronSceneVolumeFx_LayerGPU(const AeronScene3D* s, float layer[4], float camera[4]) {
-	const AeronSceneVolumeFx* fx = s->volume_fx;
-	memset(layer, 0, 4 * sizeof layer[0]);
-	memset(camera, 0, 4 * sizeof camera[0]);
-	for (int t = 0; t < 3; ++t)
-		camera[t] = s->camera.pos[t];
-	if (!fx || !fx->marched || !fx->layer_rt || AeronSceneSpritesFx_MergedLayer(s) ||
-		AeronSceneParticlesFx_MergedLayer(s)) {
-		/* the six-way sprites' or the particles' layer, at the render's resolution */
-		if (AeronSceneSpritesFx_Layer(s) || AeronSceneParticlesFx_Layer(s)) {
-			layer[0] = 1.0f;
-			layer[1] = (float)s->camera.viewport.x;
-			layer[2] = (float)s->camera.viewport.y;
-			layer[3] = 1.0f;
-		}
-		return;
-	}
-	layer[0] = (float)fx->block;
-	layer[1] = (float)s->camera.viewport.x;
-	layer[2] = (float)s->camera.viewport.y;
-	layer[3] = 1.0f;
-}
-
-void AeronSceneVolumeFx_BindLayer(const AeronScene3D* s, AeronRenderPass* pass, AeronShaderStage stage, uint32_t slot) {
-	AeronTexture* layer = AeronSceneVolumeFx_Layer(s);
-	if (layer)
-		Aeron_BindStorageTexture(pass, stage, slot, layer);
+int AeronSceneVolumeFx_MarchBlock(const AeronScene3D* s) {
+	return s->volume_fx && s->volume_fx->block > 0 ? s->volume_fx->block : 1;
 }
 
 int AeronSceneVolumeFx_Drawn(const AeronScene3D* s) {

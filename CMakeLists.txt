@@ -455,9 +455,7 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_loop.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_upsample.frag.hlsl
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sprites_composite.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_light.comp.hlsl
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sprites_layer_merge.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_vel.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_vel.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite.vert.hlsl
@@ -471,7 +469,6 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_vel.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_vel.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_sort.comp.hlsl
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_seed.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.frag.hlsl
     # aeron_scene bloom chain + the shared fullscreen-quad VS.
@@ -1217,6 +1214,7 @@ add_library(aeron_scene STATIC
     src/scene/sprites.c
     src/scene/flipbook_pool.c
     src/scene/particles.c
+    src/scene/effects_target.c
     src/scene/colour_treatment.c
     src/scene/volume_effect.c
     src/scene/volume_stream.c

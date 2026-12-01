@@ -5656,7 +5656,7 @@ AeronRenderPass* Aeron_BeginRenderPass(const AeronRenderPassDesc* desc) {
 		color_targets[t].texture     = rt->color.texture;
 		color_targets[t].clear_color = (SDL_FColor) { desc->clear_color_rgba[0], desc->clear_color_rgba[1],
 													  desc->clear_color_rgba[2], desc->clear_color_rgba[3] };
-		color_targets[t].load_op     = desc->clear_color     ? SDL_GPU_LOADOP_CLEAR
+		color_targets[t].load_op     = desc->clear_color && !((desc->keep_color_mask >> t) & 1u) ? SDL_GPU_LOADOP_CLEAR
 									   : desc->discard_color ? SDL_GPU_LOADOP_DONT_CARE
 															 : SDL_GPU_LOADOP_LOAD;
 		color_targets[t].store_op    = resolve_rt ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_STORE;

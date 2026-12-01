@@ -1,10 +1,11 @@
 /*
- * The particles' image (src/scene/particles.c): sorts a ring's particles
- * that may be alive by their distance along the view, nearest first, for the
- * "under" blend. A bitonic sort over a power of two of entries, each its key
- * (the view depth's bits, which sort as the float does since it's never
- * negative) and the particle's slot. Dead particles sort after the rest, and
- * the padding after them.
+ * The particles (src/scene/particles.c): sorts a ring's particles that may
+ * be alive by their distance along the view, farthest first, for the "over"
+ * blend. A bitonic sort over a power of two of entries, each its key and the
+ * particle's slot. The key is 0xfffffffd minus the view depth's bits, which
+ * sort as the float does since it's never negative, so the farthest has the
+ * smallest key. Dead particles sort after the rest, and the padding after
+ * them.
  *
  * Blocks of BLOCK entries are sorted in shared memory, one thread for each
  * pair. A sort over more entries merges them with steps over the whole
@@ -41,7 +42,7 @@ cbuffer Sort : register(b0, space2)
 
 groupshared uint2 s_entries[BLOCK];
 
-/* Entry `index` of the sort: a live particle's view depth, then dead particles, then padding. */
+/* Entry `index` of the sort: a live particle's key from its view depth, then dead particles, then padding. */
 uint2 entry_of(uint index)
 {
 	if (index < counts.z) {
@@ -53,7 +54,7 @@ uint2 entry_of(uint index)
 		float3 local = particle_position(record, age);
 		float3 scene = origin.xyz + local.x * axes[0].xyz + local.y * axes[1].xyz + local.z * axes[2].xyz;
 		float depth = dot(scene - camera.xyz, forward.xyz);
-		return uint2(asuint(max(depth, 0.0)), slot);
+		return uint2(0xfffffffdu - asuint(max(depth, 0.0)), slot);
 	}
 	return uint2(0xffffffffu, 0u);
 }

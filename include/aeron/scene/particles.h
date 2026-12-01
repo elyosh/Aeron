@@ -48,16 +48,15 @@
  *     wide, faded where it meets the scene's depth;
  *   - loops its flipbook without the loop's blend, and can play it without
  *     the flow between stored frames.
- * The particles are drawn nearest first, each under the ones before
- * ("under"), into an image of the render's size. It's blended over the scene
- * right after the six-way sprites' off-screen buffer, under everything
- * transparent. Each
- * pixel of a particle fades by the fog and by the explosion smoke in front of
- * it: the volume effects' and the six-way sprites' (the explosion layer). So
- * a particle inside a six-way sprite's smoke shows only where the smoke in
- * front of it is thin. A particle behind thin six-way smoke is faded by it,
- * but still drawn over it. The particles' own layer is merged into the
- * explosion layer, so their smoke hides what's drawn after them.
+ * The particles are drawn farthest first, each over the ones before ("over"),
+ * into the colour target they share with the six-way sprites, over them. It's
+ * blended over the scene after the opaque meshes and the volume effects, under
+ * everything transparent. Each pixel of a particle fades by the fog and by the
+ * effects in front of it: the volume effects' and the six-way sprites' opacity
+ * targets. So a particle inside a six-way sprite's smoke shows only where the
+ * smoke in front of it is thin. A particle behind thin six-way smoke is faded
+ * by it, but still drawn over it. The particles write their own opacity
+ * target, so their smoke hides what's drawn after them.
  *
  * Particles that move write their motion vectors where they're at least
  * half opaque.
