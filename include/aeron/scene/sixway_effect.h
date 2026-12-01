@@ -5,14 +5,17 @@
  * Six-way effects: explosions drawn as sprites that face the camera, lit by
  * the scene.
  *
- * An asset is a six-way flipbook (NAME_sixway.yaml and its six KTX2 texture
- * arrays, written by OpenXWA's volume_bake sixway). Each stored frame is a
- * picture of the explosion seen from one side. For each pixel it holds:
- *   - how the smoke responds to a white light from each of six directions
- *     (right, left, up, down, from the viewer's side, from behind), in grey;
- *   - one colour, which multiplies every response;
+ * An asset is a six-way flipbook (NAME_sixway.yaml and its five KTX2
+ * texture arrays, written by OpenXWA's volume_bake sixway). Each stored frame
+ * is a picture of the explosion seen from one side. For each pixel it holds:
+ *   - the smoke's responses to a white light from each of six directions
+ *     (right, left, up, down, from the viewer's side, from behind), added
+ *     up, in colour: the light map;
+ *   - each direction's share of that light: the shares map, and the first
+ *     value of the shape map; the share from behind is the rest;
  *   - the fire, which the scene's lights don't change;
- *   - the opacity, and where the smoke starts and ends along the view;
+ *   - the opacity, and where the smoke starts and ends along the view: the
+ *     rest of the shape map;
  * and each frame has the motion to the next one (its flow). The frames are
  * cropped to their smoke and packed into pages.
  *

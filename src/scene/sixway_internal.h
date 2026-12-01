@@ -11,7 +11,8 @@
 
 struct AeronFlipbookPool;
 
-enum { MAP_RESPONSES_A, MAP_RESPONSES_B, MAP_FIRE, MAP_COLOUR, MAP_DEPTH, MAP_FLOW, MAP_COUNT };
+/* a six-way flipbook's maps (aeron/scene/sixway_effect.h); the sprites' shaders read them in this order */
+enum { MAP_LIGHT, MAP_SHARES, MAP_FIRE, MAP_SHAPE, MAP_FLOW, MAP_COUNT };
 
 typedef struct SixFrame {
 	float time, smoke_m;

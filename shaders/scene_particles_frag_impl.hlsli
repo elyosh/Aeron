@@ -11,9 +11,9 @@
  *   - the two stored frames around the moment shown, each moved along the
  *     flow toward it (frame A read back along the motion, frame B forward)
  *     when the look asks for it, blended;
- *   - the light on the smoke, from the vertex shader: for each response, the
- *     light on it. The lit grey times the pixel's colour, plus the fire, then
- *     the flipbook's colour treatment;
+ *   - the light on the smoke, from the vertex shader: for each side, the
+ *     light from it, weighted by its share. That times the light map, plus
+ *     the fire, then the flipbook's colour treatment;
  *   - the look: smoke tint, fire colour ramp, fire tint, opacity; and the
  *     particle's own opacity and fire brightness.
  * A flat look's particle shows its picture, premultiplied, times its colour
@@ -41,17 +41,17 @@
 #include "scene_particles_frag.hlsli"
 
 /* the pool's arrays */
-Texture2DArray<float4> g_responses_a : register(t0, space2);
-Texture2DArray<float4> g_responses_b : register(t1, space2);
+Texture2DArray<float4> g_light : register(t0, space2);
+Texture2DArray<float4> g_shares : register(t1, space2);
 Texture2DArray<float4> g_fire : register(t2, space2);
-Texture2DArray<float4> g_colour : register(t3, space2);
+Texture2DArray<float4> g_shape : register(t3, space2);
 Texture2DArray<float4> g_flow : register(t4, space2);
 /* the scene's depth */
 Texture2D<float> g_scene_depth : register(t5, space2);
-SamplerState s_responses_a : register(s0, space2);
-SamplerState s_responses_b : register(s1, space2);
+SamplerState s_light : register(s0, space2);
+SamplerState s_shares : register(s1, space2);
 SamplerState s_fire : register(s2, space2);
-SamplerState s_colour : register(s3, space2);
+SamplerState s_shape : register(s3, space2);
 SamplerState s_flow : register(s4, space2);
 SamplerState s_scene_depth : register(s5, space2);
 /* the colour treatments' tables, a layer for each flipbook */
@@ -120,13 +120,13 @@ float2 flow_at(float2 picture_px, float4 flow, float4 flow_box, float scale)
 	return (stored * 2.0 - 1.0) * scale;
 }
 
-/* A frame's colour map at `picture_px` (red and blue over the luminance, the opacity): read first, to skip the
- * other maps where nothing shows. None outside its crop. */
-float4 read_colour(float4 frame, float4 box, float2 picture_px, float2 gradient_x, float2 gradient_y, bool inside)
+/* A frame's shape map at `picture_px` (the share from +Z, the opacity, the smoke's start and end): read first, to
+ * skip the other maps where nothing shows. No opacity outside its crop. */
+float4 read_shape(float4 frame, float4 box, float2 picture_px, float2 gradient_x, float2 gradient_y, bool inside)
 {
 	if (!inside)
-		return float4(0.5, 0.5, 0.0, 0.0);
-	return g_colour.SampleGrad(s_colour, sixway_page_uv(frame, box, picture_px, pages.x), gradient_x, gradient_y);
+		return SIXWAY_EMPTY_SHAPE;
+	return g_shape.SampleGrad(s_shape, sixway_page_uv(frame, box, picture_px, pages.x), gradient_x, gradient_y);
 }
 
 /* A frame's fire at `picture_px`, from its own crop: none outside it, or without one. */
@@ -138,23 +138,16 @@ float3 read_fire(float4 fire_frame, float4 fire_box, float2 picture_px, float2 g
 	    .rgb;
 }
 
-/* The rest of a frame's maps at `picture_px`, with its colour map and its fire, already read. */
+/* The rest of a frame's maps at `picture_px`, with its shape map and its fire, already read. */
 SixwayMaps read_frame(float4 frame, float4 box, float2 picture_px, float2 gradient_x, float2 gradient_y, bool inside,
-                      float4 colour, float3 fire)
+                      float4 shape, float3 fire)
 {
 	if (!inside)
 		return sixway_zero();
 	float3 uv = sixway_page_uv(frame, box, picture_px, pages.x);
-	float3 a = g_responses_a.SampleGrad(s_responses_a, uv, gradient_x, gradient_y).rgb;
-	float3 b = g_responses_b.SampleGrad(s_responses_b, uv, gradient_x, gradient_y).rgb;
-	SixwayMaps maps;
-	maps.plus = float3(a.x, a.z, b.y);
-	maps.minus = float3(a.y, b.x, b.z);
-	maps.fire = fire;
-	maps.colour = colour.rg * 2.0;
-	maps.opacity = colour.b;
-	maps.depth = 0.0;
-	return maps;
+	float3 light = g_light.SampleGrad(s_light, uv, gradient_x, gradient_y).rgb;
+	float4 shares = g_shares.SampleGrad(s_shares, uv, gradient_x, gradient_y);
+	return sixway_maps_of(shares, shape, light, fire);
 }
 
 /* The scene's view depth at the pixel. */
@@ -252,18 +245,18 @@ ParticleShade sixway_shade(PSIn i, ParticleLook look, float2 picture_dx, float2 
 	SixwayAt reads = sixway_at_of(picture_px, motion, toward_b, frame_a.crop, frame_a.box, frame_b.crop, frame_b.box);
 	if (!reads.in_a && !reads.in_b)
 		discard;
-	float4 colour_a = read_colour(frame_a.crop, frame_a.box, reads.qa, gradient_x, gradient_y, reads.in_a);
-	float4 colour_b = read_colour(frame_b.crop, frame_b.box, reads.qb, gradient_x, gradient_y, reads.in_b);
+	float4 shape_a = read_shape(frame_a.crop, frame_a.box, reads.qa, gradient_x, gradient_y, reads.in_a);
+	float4 shape_b = read_shape(frame_b.crop, frame_b.box, reads.qb, gradient_x, gradient_y, reads.in_b);
 	float3 fire_a = read_fire(frame_a.fire, frame_a.fire_box, reads.qa, gradient_x, gradient_y);
 	float3 fire_b = toward_b > 0.0 ? read_fire(frame_b.fire, frame_b.fire_box, reads.qb, gradient_x, gradient_y) : 0.0;
 	float brightest_fire = max(max(fire_a.r, max(fire_a.g, fire_a.b)), max(fire_b.r, max(fire_b.g, fire_b.b)));
-	if (lerp(colour_a.b, colour_b.b, toward_b) < 1.0 / 1024.0 && brightest_fire <= 0.0)
+	if (lerp(shape_a.y, shape_b.y, toward_b) < 1.0 / 1024.0 && brightest_fire <= 0.0)
 		discard;
-	SixwayMaps maps = read_frame(frame_a.crop, frame_a.box, reads.qa, gradient_x, gradient_y, reads.in_a, colour_a,
+	SixwayMaps maps = read_frame(frame_a.crop, frame_a.box, reads.qa, gradient_x, gradient_y, reads.in_a, shape_a,
 	                             fire_a);
 	[branch] if (toward_b > 0.0)
 		maps = sixway_lerp(maps,
-		                   read_frame(frame_b.crop, frame_b.box, reads.qb, gradient_x, gradient_y, reads.in_b, colour_b,
+		                   read_frame(frame_b.crop, frame_b.box, reads.qb, gradient_x, gradient_y, reads.in_b, shape_b,
 		                              fire_b),
 		                   toward_b);
 	ParticleShade shade;
@@ -276,7 +269,7 @@ ParticleShade sixway_shade(PSIn i, ParticleLook look, float2 picture_dx, float2 
 	[branch] if (look.fire_tint.w > 0.5)
 		flame = fire_ramped(flame, (int)look.fire_tint.w, look.loop.w, look.ramp);
 	float3 color =
-		(flame * look.fire_tint.rgb * i.particle.z + sixway_colour(maps.colour) * look.smoke_tint.rgb * lit) * keep;
+		(flame * look.fire_tint.rgb * i.particle.z + maps.light * look.smoke_tint.rgb * lit) * keep;
 	float4 weights = float4(flipbook.treatment_weights.xyz, flipbook.values.z * pages.z);
 	shade.color = treatment_from_table_arrays(color, g_grade, s_grade, g_saturation, s_saturation,
 	                                          (float)flipbook.frames.w, weights, flipbook.treatment_range,

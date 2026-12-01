@@ -15,13 +15,13 @@
  *     blended. Without flow (a loop's wrap), they're cross-faded. With
  *     SIXWAY_LOOP, frames C and D are read and blended that way too, then
  *     the two moments are blended;
- *   - the light on the smoke: for each response, the sun on it, the
- *     ambient light on it (from the vertex shader), and the sprite's point
- *     lights on it, read from its light grid (scene_sixway_light.comp) at
- *     the middle of the smoke along the pixel's ray, between its start and
- *     end. The lit grey
- *     times the pixel's colour, plus the fire, then the asset's colour
- *     treatment (scene_volume_treatment.hlsli), as the volume effects do;
+ *   - the light on the smoke: for each side, the sun from it, the ambient
+ *     light from it (from the vertex shader), and the sprite's point lights
+ *     from it, read from its light grid (scene_sixway_light.comp) at the
+ *     middle of the smoke along the pixel's ray, between its start and end,
+ *     weighted by the side's share. That times the light map, plus the
+ *     fire, then the asset's colour treatment
+ *     (scene_volume_treatment.hlsli), as the volume effects do;
  *   - only the share of the smoke between the near plane and the scene's
  *     depth counts, the smoke being taken as even between its start and its
  *     end: a hull inside the smoke, or the camera, cuts it;
@@ -38,34 +38,33 @@
 #include "scene_sixway.hlsli"
 #include "scene_volume_layer.hlsli"
 
-Texture2DArray<float4> g_responses_a : register(t0, space2);
-Texture2DArray<float4> g_responses_b : register(t1, space2);
+/* the flipbook's maps (scene_sixway_maps.hlsli), in the order of MAP_LIGHT to MAP_FLOW in sixway_internal.h */
+Texture2DArray<float4> g_light : register(t0, space2);
+Texture2DArray<float4> g_shares : register(t1, space2);
 Texture2DArray<float4> g_fire : register(t2, space2);
-Texture2DArray<float4> g_colour : register(t3, space2);
-Texture2DArray<float4> g_depth_maps : register(t4, space2);
-Texture2DArray<float4> g_flow : register(t5, space2);
+Texture2DArray<float4> g_shape : register(t3, space2);
+Texture2DArray<float4> g_flow : register(t4, space2);
 /* the scene's depth (reverse-Z: 1 at the near plane, 0 for the sky), read
  * with Load */
-Texture2D<float> g_scene_depth : register(t6, space2);
-SamplerState s_responses_a : register(s0, space2);
-SamplerState s_responses_b : register(s1, space2);
+Texture2D<float> g_scene_depth : register(t5, space2);
+SamplerState s_light : register(s0, space2);
+SamplerState s_shares : register(s1, space2);
 SamplerState s_fire : register(s2, space2);
-SamplerState s_colour : register(s3, space2);
-SamplerState s_depth_maps : register(s4, space2);
-SamplerState s_flow : register(s5, space2);
-SamplerState s_scene_depth : register(s6, space2);
+SamplerState s_shape : register(s3, space2);
+SamplerState s_flow : register(s4, space2);
+SamplerState s_scene_depth : register(s5, space2);
 /* the asset's colour treatment as tables (scene_treatment_tables.hlsli) */
-Texture2D<float> g_grade : register(t7, space2);
-Texture2D<float> g_saturation : register(t8, space2);
-SamplerState s_grade : register(s7, space2);
-SamplerState s_saturation : register(s8, space2);
+Texture2D<float> g_grade : register(t6, space2);
+Texture2D<float> g_saturation : register(t7, space2);
+SamplerState s_grade : register(s6, space2);
+SamplerState s_saturation : register(s7, space2);
 /* the frame's light grids (scene_sixway_light.hlsli) */
-Texture3D<float4> g_light_grid : register(t9, space2);
-SamplerState s_light_grid : register(s9, space2);
+Texture3D<float4> g_light_grid : register(t8, space2);
+SamplerState s_light_grid : register(s8, space2);
 /* the fog volume, storage texture 0 (AeronSceneFogVolume_Bind), and the volume effects' explosion layer, storage
  * texture 1 (AeronSceneVolumeFx_BindLayer) */
-Texture3D<float4> g_fog_volume : register(t10, space2);
-Texture2D<float4> g_volume_layer : register(t11, space2);
+Texture3D<float4> g_fog_volume : register(t9, space2);
+Texture2D<float4> g_volume_layer : register(t10, space2);
 
 #ifdef SIXWAY_LOOP
 /* SixwayBlendFS in sixway_effect.c: the second moment that the picture fades toward, laid out as frames A and B
@@ -125,13 +124,13 @@ struct PSOut
 	float4 layer : SV_Target1;
 };
 
-/* A frame's colour map at q (red and blue over the luminance, the opacity): read first, to skip the other maps
- * where nothing shows. 1 and no opacity outside its crop. */
-float4 read_colour(float4 frame, float4 box, float2 q, float2 gx, float2 gy, bool inside)
+/* A frame's shape map at q (the share from +Z, the opacity, the smoke's start and end): read first, to skip the other
+ * maps where nothing shows. No opacity outside its crop. */
+float4 read_shape(float4 frame, float4 box, float2 q, float2 gx, float2 gy, bool inside)
 {
 	if (!inside)
-		return float4(0.5, 0.5, 0.0, 0.0);
-	return g_colour.SampleGrad(s_colour, sixway_page_uv(frame, box, q, timing.z), gx, gy);
+		return SIXWAY_EMPTY_SHAPE;
+	return g_shape.SampleGrad(s_shape, sixway_page_uv(frame, box, q, timing.z), gx, gy);
 }
 
 /* A frame's fire at q, from its own crop: none outside it, or without one. */
@@ -141,22 +140,15 @@ float3 read_fire(float4 fire_frame, float4 fire_box, float2 q, float2 gx, float2
 		return 0.0;
 	return g_fire.SampleGrad(s_fire, sixway_page_uv(fire_frame, fire_box, q, timing.z), gx, gy).rgb;
 }
-/* The rest of a frame's maps at q, with its colour map `c` and its fire, already read. */
-SixwayMaps read_frame(float4 frame, float4 box, float2 q, float2 gx, float2 gy, bool inside, float4 c, float3 fire)
+/* The rest of a frame's maps at q, with its shape map and its fire, already read. */
+SixwayMaps read_frame(float4 frame, float4 box, float2 q, float2 gx, float2 gy, bool inside, float4 shape, float3 fire)
 {
 	if (!inside)
 		return sixway_zero();
 	float3 uv = sixway_page_uv(frame, box, q, timing.z);
-	float3 a = g_responses_a.SampleGrad(s_responses_a, uv, gx, gy).rgb;
-	float3 b = g_responses_b.SampleGrad(s_responses_b, uv, gx, gy).rgb;
-	SixwayMaps m;
-	m.plus = float3(a.x, a.z, b.y);
-	m.minus = float3(a.y, b.x, b.z);
-	m.fire = fire;
-	m.colour = c.rg * 2.0;
-	m.opacity = c.b;
-	m.depth = g_depth_maps.SampleGrad(s_depth_maps, uv, gx, gy).rg * 2.0 - 1.0;
-	return m;
+	float3 light = g_light.SampleGrad(s_light, uv, gx, gy).rgb;
+	float4 shares = g_shares.SampleGrad(s_shares, uv, gx, gy);
+	return sixway_maps_of(shares, shape, light, fire);
 }
 
 PSOut main(PSIn i)
@@ -178,18 +170,18 @@ PSOut main(PSIn i)
 	if (!at.in_a && !at.in_b)
 		discard;
 #endif
-	float4 ca = read_colour(frame_a, frame_a_box, at.qa, gx, gy, at.in_a);
-	float4 cb = read_colour(frame_b, frame_b_box, at.qb, gx, gy, at.in_b);
+	float4 ca = read_shape(frame_a, frame_a_box, at.qa, gx, gy, at.in_a);
+	float4 cb = read_shape(frame_b, frame_b_box, at.qb, gx, gy, at.in_b);
 	float3 fa = read_fire(fire_a, fire_a_box, at.qa, gx, gy);
 	float3 fb = s > 0.0 ? read_fire(fire_b, fire_b_box, at.qb, gx, gy) : 0.0;
 	float3 fire = lerp(fa, fb, s);
-	float shown = lerp(ca.b, cb.b, s);
+	float shown = lerp(ca.y, cb.y, s);
 #ifdef SIXWAY_LOOP
-	float4 cc = read_colour(frame_c, frame_c_box, at2.qa, gx, gy, at2.in_a);
-	float4 cd = read_colour(frame_d, frame_d_box, at2.qb, gx, gy, at2.in_b);
+	float4 cc = read_shape(frame_c, frame_c_box, at2.qa, gx, gy, at2.in_a);
+	float4 cd = read_shape(frame_d, frame_d_box, at2.qb, gx, gy, at2.in_b);
 	float3 fc = read_fire(fire_c, fire_c_box, at2.qa, gx, gy);
 	float3 fd = s2 > 0.0 ? read_fire(fire_d, fire_d_box, at2.qb, gx, gy) : 0.0;
-	shown = lerp(shown, lerp(cc.b, cd.b, s2), w);
+	shown = lerp(shown, lerp(cc.y, cd.y, s2), w);
 	fire = lerp(fire, lerp(fc, fd, s2), w);
 #endif
 	if (shown < 1.0 / 1024.0 && max(fire.r, max(fire.g, fire.b)) <= 0.0)
@@ -242,7 +234,7 @@ PSOut main(PSIn i)
 	float3 flame = m.fire;
 	[branch] if (fire_ramp.x > 0.5)
 		flame = sixway_fire_ramp(flame);
-	float3 color = (flame * fire_tint.rgb + sixway_colour(m.colour) * smoke_tint.rgb * lit) * keep;
+	float3 color = (flame * fire_tint.rgb + m.light * smoke_tint.rgb * lit) * keep;
 
 	float fade = scene_fog_effect_transmittance(g_fog_volume, fog, middle) * smoke_tint.a;
 	fade *= scene_volume_layer_fade(g_volume_layer, fog, i.position.xy * viewport.z + viewport.xy, middle);

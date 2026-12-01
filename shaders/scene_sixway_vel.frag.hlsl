@@ -5,8 +5,8 @@
  */
 #include "scene_sixway.hlsli"
 
-Texture2DArray<float4> g_colour : register(t0, space2);
-SamplerState s_colour : register(s0, space2);
+Texture2DArray<float4> g_shape : register(t0, space2);
+SamplerState s_shape : register(s0, space2);
 
 /* the sprite's block is scene_sixway.hlsli's: frame A's crop, the pictures' width and the pages' size */
 
@@ -26,7 +26,7 @@ struct PSOut
 PSOut main(PSIn i)
 {
 	float3 uv = sixway_page_uv(frame_a, frame_a_box, i.picture * timing.y, timing.z);
-	if (g_colour.Sample(s_colour, uv).b < 0.5)
+	if (g_shape.Sample(s_shape, uv).y < 0.5)
 		discard;
 	PSOut o;
 	o.normal = 0.0;

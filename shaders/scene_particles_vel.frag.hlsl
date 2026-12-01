@@ -8,10 +8,10 @@
 #include "scene_sixway_maps.hlsli"
 #include "scene_particles_frag.hlsli"
 
-/* the pool's colour pages, and its flat pages */
-Texture2DArray<float4> g_colour : register(t0, space2);
+/* the pool's shape pages (the opacity in green), and its flat pages */
+Texture2DArray<float4> g_shape : register(t0, space2);
 Texture2DArray<float4> g_flat : register(t1, space2);
-SamplerState s_colour : register(s0, space2);
+SamplerState s_shape : register(s0, space2);
 SamplerState s_flat : register(s1, space2);
 
 struct PSIn
@@ -41,7 +41,7 @@ PSOut main(PSIn i)
 		if (!sixway_in_frame(i.frame_a, i.frame_a_box, i.picture_px))
 			discard;
 		float3 uv = sixway_page_uv(i.frame_a, i.frame_a_box, i.picture_px, pages.x);
-		if (g_colour.Sample(s_colour, uv).b * i.opacity < 0.5)
+		if (g_shape.Sample(s_shape, uv).y * i.opacity < 0.5)
 			discard;
 	}
 	PSOut o;

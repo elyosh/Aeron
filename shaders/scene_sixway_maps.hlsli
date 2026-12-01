@@ -11,39 +11,57 @@
  * levels): filtering never reads the next crop.
  *
  * The maps:
- *   responses_a  +X, -X, +Y: the smoke's response to a white light of
- *                strength 1 from the right, the left and the top (grey);
- *   responses_b  -Y, +Z, -Z: from the bottom, the viewer's side, behind;
- *   fire         the fire, RGB;
- *   colour       red and blue over the luminance, 0 to 2 stored as 0 to 1
- *                (green follows from the luminance being 1), and the opacity;
- *   depth        where the smoke starts and ends, toward the viewer, over
- *                half the picture's width, -1 to 1 stored as 0 to 1.
- * The responses and the fire are in the units the volume effects draw in,
- * before their colour treatment.
+ *   light   the smoke's responses to a white light of strength 1 from each
+ *           of the six sides, added up, RGB: its colour and brightness;
+ *   shares  how much of that light comes from each side: the right (+X),
+ *           the left (-X), the top (+Y) and the bottom (-Y);
+ *   shape   the share from the viewer's side (+Z), the opacity, and where
+ *           the smoke starts and ends, toward the viewer, over half the
+ *           picture's width, -1 to 1 stored as 0 to 1. The share from
+ *           behind (-Z) is the rest: the six add up to 1;
+ *   fire    the fire, RGB.
+ * The light and the fire are in the units the volume effects draw in, before
+ * their colour treatment. The light on a pixel from a set of lights is the
+ * light map times the shares, each weighted by the light from its side.
  */
 #ifndef SCENE_SIXWAY_MAPS_HLSLI
 #define SCENE_SIXWAY_MAPS_HLSLI
 
 struct SixwayMaps
 {
-	float3 plus;  /* the responses to light from +X, +Y, +Z */
+	float3 plus;  /* the shares of the light from +X, +Y, +Z */
 	float3 minus; /* from -X, -Y, -Z */
+	float3 light; /* the six responses added up, RGB */
 	float3 fire;
-	float2 colour; /* red and blue over the luminance */
 	float opacity;
 	float2 depth; /* start and end, -1 to 1 */
 };
+
+/* The shape map outside a frame's crop: no opacity, the depth in the middle. */
+static const float4 SIXWAY_EMPTY_SHAPE = float4(1.0 / 6.0, 0.0, 0.5, 0.5);
 
 SixwayMaps sixway_zero()
 {
 	SixwayMaps m;
 	m.plus = 0.0;
 	m.minus = 0.0;
+	m.light = 0.0;
 	m.fire = 0.0;
-	m.colour = 1.0;
 	m.opacity = 0.0;
 	m.depth = 0.0;
+	return m;
+}
+
+/* A frame's maps from what was read of them: its shares and shape maps, its light and its fire. */
+SixwayMaps sixway_maps_of(float4 shares, float4 shape, float3 light, float3 fire)
+{
+	SixwayMaps m;
+	m.plus = float3(shares.x, shares.z, shape.x);
+	m.minus = float3(shares.y, shares.w, saturate(1.0 - shares.x - shares.y - shares.z - shares.w - shape.x));
+	m.light = light;
+	m.fire = fire;
+	m.opacity = shape.y;
+	m.depth = shape.zw * 2.0 - 1.0;
 	return m;
 }
 
@@ -52,8 +70,8 @@ SixwayMaps sixway_lerp(SixwayMaps a, SixwayMaps b, float s)
 	SixwayMaps m;
 	m.plus = lerp(a.plus, b.plus, s);
 	m.minus = lerp(a.minus, b.minus, s);
+	m.light = lerp(a.light, b.light, s);
 	m.fire = lerp(a.fire, b.fire, s);
-	m.colour = lerp(a.colour, b.colour, s);
 	m.opacity = lerp(a.opacity, b.opacity, s);
 	m.depth = lerp(a.depth, b.depth, s);
 	return m;
@@ -66,13 +84,6 @@ float3 sixway_page_uv(float4 frame, float4 box, float2 q, float inv_page)
 {
 	float2 inside = clamp(q - box.xy, 4.0, box.zw - 4.0);
 	return float3((frame.xy + inside) * inv_page, frame.z);
-}
-
-/* The red, green and blue of a pixel whose luminance is 1. */
-float3 sixway_colour(float2 rb)
-{
-	float r = rb.x, b = rb.y;
-	return max(float3(r, (1.0 - 0.2126 * r - 0.0722 * b) / 0.7152, b), 0.0);
 }
 
 /* Whether frame `frame` (crop `box`) has anything at the picture's point q: outside its crop it's empty. */

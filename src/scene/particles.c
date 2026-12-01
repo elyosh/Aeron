@@ -791,7 +791,7 @@ void AeronSceneParticlesFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) 
 		memset(&fragment_block, 0, sizeof fragment_block);
 		fragment_block.pages[0] = 1.0f / (float)pool->page_size;
 		fragment_block.pages[3] = 1.0f / (float)pool->flat_size;
-		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, pool->maps[MAP_COLOUR], fx->linear);
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, pool->maps[MAP_SHAPE], fx->linear);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 1, pool->flat, fx->linear);
 		bind_ring(pass, draw->desc.ring);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &vertex_block, sizeof vertex_block);
@@ -944,7 +944,7 @@ static int ring_draw(AeronScene3D* s, AeronSceneParticlesFx* fx, AeronCommandBuf
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 1, points ? &s->cluster_uniform : &no_cluster,
 						  sizeof no_cluster);
 	/* the fragment shader */
-	static const int maps[5] = { MAP_RESPONSES_A, MAP_RESPONSES_B, MAP_FIRE, MAP_COLOUR, MAP_FLOW };
+	static const int maps[5] = { MAP_LIGHT, MAP_SHARES, MAP_FIRE, MAP_SHAPE, MAP_FLOW };
 	for (int m = 0; m < 5; ++m)
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, (uint32_t)m, pool->maps[maps[m]], fx->linear);
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 5, depth, fx->point);

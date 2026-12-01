@@ -82,7 +82,7 @@
 /* a texture array's file, at most */
 #define MAX_MAP_BYTES ((size_t)512 << 20)
 
-static const char* const MAP_NAMES[MAP_COUNT] = { "responses_a", "responses_b", "fire", "colour", "depth", "flow" };
+static const char* const MAP_NAMES[MAP_COUNT] = { "light", "shares", "fire", "shape", "flow" };
 
 /* ---- the GPU blocks (the shaders' cbuffers) ---- */
 
@@ -308,14 +308,15 @@ Ktx2* AeronSixwayInternal_OpenMap(AeronVfs* vfs, AeronVfsRoot root, const char* 
 	const int                side    = is_flow ? a->flow_size : a->page_size;
 	const int                layers  = is_flow ? a->flow_pages : m == MAP_FIRE ? a->fire_pages : a->pages;
 	const int                levels  = is_flow ? 1 : a->levels;
-	const int format_ok = m == MAP_COLOUR ? f == AERON_TEXTURE_FORMAT_BC7_RGBA_UNORM
-					   : (m == MAP_DEPTH || is_flow) ? f == AERON_TEXTURE_FORMAT_BC5_RG_UNORM
-													  : hdr_format(f);
+	const int bc7       = m == MAP_SHARES || m == MAP_SHAPE;
+	const int format_ok = bc7 ? f == AERON_TEXTURE_FORMAT_BC7_RGBA_UNORM
+					   : is_flow ? f == AERON_TEXTURE_FORMAT_BC5_RG_UNORM
+								 : hdr_format(f);
 	int ok = 1;
 	if (!format_ok || ktx2_face_count(ktx) != 1 || ktx2_width(ktx) != side || ktx2_height(ktx) != side ||
 		ktx2_layer_count(ktx) != layers || ktx2_level_count(ktx) != levels) {
 		Aeron_LogError(SIX_LOG, "%s: expected %d pages of %d x %d pixels with %d levels in %s", path, layers, side, side,
-					   levels, m == MAP_COLOUR ? "BC7" : (m == MAP_DEPTH || is_flow) ? "BC5" : "BC6H");
+					   levels, bc7 ? "BC7" : is_flow ? "BC5" : "BC6H");
 		ok = 0;
 	} else if (!Aeron_TextureFormatSupported(f, AERON_TEXTURE_USAGE_SAMPLED)) {
 		Aeron_LogError(SIX_LOG, "%s: this device can't sample its format", path);
@@ -498,6 +499,11 @@ AeronSixwayEffectAsset* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot roo
 		if (slash && (size_t)(slash - yaml_path + 1) < sizeof folder) {
 			memcpy(folder, yaml_path, (size_t)(slash - yaml_path + 1));
 			folder[slash - yaml_path + 1] = '\0';
+		}
+		/* the maps before light, shares and shape */
+		if (node_at(maps, "responses_a")) {
+			Aeron_LogError(SIX_LOG, "%s: baked in an older format; bake it again with volume_bake sixway", yaml_path);
+			ok = 0;
 		}
 		for (int m = 0; ok && m < MAP_COUNT; ++m) {
 			const AeronConfigNode* file = node_at(maps, MAP_NAMES[m]);
@@ -768,13 +774,13 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 	fx->tried = 1;
 	/* the environment; the sprite's block; the asset's cells */
 	fx->vs    = AeronSceneInternal_CompileShader("scene_sixway.vert", AERON_SHADER_STAGE_VERTEX, 1, 1, 1);
-	/* samplers: the six maps, the scene's depth, the colour treatment's two tables and the light grids;
+	/* samplers: the five maps, the scene's depth, the colour treatment's two tables and the light grids;
 	 * uniforms: the sprite's block; storage: the fog volume and the volume effects' layer */
 	fx->fs =
-		AeronSceneInternal_CompileFogShader("scene_sixway.frag", AERON_SHADER_STAGE_FRAGMENT, 10, 1, 0, 2);
+		AeronSceneInternal_CompileFogShader("scene_sixway.frag", AERON_SHADER_STAGE_FRAGMENT, 9, 1, 0, 2);
 	/* for the sprites that fade toward a second moment: one more uniform block, with that moment */
 	fx->loop_fs = AeronSceneInternal_CompileFogShader("scene_sixway_loop.frag", AERON_SHADER_STAGE_FRAGMENT,
-													  10, 2, 0, 2);
+													  9, 2, 0, 2);
 	/* storage: the sprites' layer and the volume effects' layer; uniforms: the volumes' block size */
 	fx->merge_fs   = AeronSceneInternal_CompileFogShader("scene_sixway_layer_merge.frag",
 														 AERON_SHADER_STAGE_FRAGMENT, 0, 1, 0, 2);
@@ -1261,7 +1267,7 @@ void AeronSceneSixwayFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) {
 			bound_pipe = pipe;
 			bound      = NULL;
 		}
-		AeronTexture* colour = d->flat ? d->flat_pool->flat : sprite_map(d, MAP_COLOUR);
+		AeronTexture* colour = d->flat ? d->flat_pool->flat : sprite_map(d, MAP_SHAPE);
 		if (colour != bound) {
 			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, colour, fx->linear);
 			bound = colour;
@@ -1528,8 +1534,8 @@ static void draw_sprites(AeronScene3D* s, AeronSceneSixwayFx* fx, AeronRenderPas
 			Aeron_BindGraphicsPipeline(pass, pipe);
 			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_VERTEX, 0, environment_cube,
 									 environment_sampler);
-			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 6, depth, fx->point);
-			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 9, fx->grids, fx->linear);
+			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, MAP_COUNT, depth, fx->point);
+			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, MAP_COUNT + 3, fx->grids, fx->linear);
 			AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
 			/* the volume effects' layer, when the view draws them, so the volumes' smoke can hide the sprites
 			 */
@@ -1542,9 +1548,9 @@ static void draw_sprites(AeronScene3D* s, AeronSceneSixwayFx* fx, AeronRenderPas
 				Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, (uint32_t)m, sprite_map(d, m), fx->linear);
 			Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_VERTEX, 0, a->cells);
 			const int treat = a->treatment.on && a->treatment_tables.grade;
-			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 7,
+			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, MAP_COUNT + 1,
 									 treat ? a->treatment_tables.grade : AeronSceneInternal_WhiteTexture(), fx->linear);
-			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 8,
+			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, MAP_COUNT + 2,
 									 treat ? a->treatment_tables.saturation : AeronSceneInternal_WhiteTexture(), fx->linear);
 			bound = a;
 		}
