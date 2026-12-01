@@ -6,10 +6,12 @@
  * / lightning sprites). Per-vertex color also carries the XWA glow
  * fan's core→rim gradient.
  *
- * Alpha-tested then blended: the discard keeps fully-transparent
- * texels from paying the blend op (and keeps additive halos tight on
- * sparse atlas frames). Only SV_Target0 is written — the scene's aux
- * attachment (normal G-buffer) is write-masked by the pipeline.
+ * Tested then blended: a texel without opacity or colour is left out
+ * (scene_picture.hlsli), so it doesn't pay the blend, as for the flat
+ * sprites and the particles. A texel with colour but no opacity is kept: in
+ * a premultiplied or additive picture it adds light. Only SV_Target0 is
+ * written — the scene's aux attachment (normal G-buffer) is write-masked by
+ * the pipeline.
  *
  * Drawn after the explosions, a billboard fades by their smoke in front of
  * it, per pixel (scene_effects_opacity.hlsli): its alpha, and its colour too
@@ -17,6 +19,7 @@
  * for the fog.
  */
 #include "scene_effects_opacity.hlsli"
+#include "scene_picture.hlsli"
 
 Texture2D<float4> g_atlas : register(t0, space2);
 SamplerState      s_atlas : register(s0, space2);
@@ -45,7 +48,7 @@ struct VSOut
 float4 main(VSOut i) : SV_Target
 {
     float4 c = g_atlas.Sample(s_atlas, i.uv) * i.color;
-    if (c.a < 0.01f)
+    if (scene_picture_empty(c))
         discard;
     float fade = scene_effects_opacity_fade(g_opacity_volumes, g_opacity_sprites, g_opacity_particles, fog, i.position.xy, i.world);
     c.a   *= fade;

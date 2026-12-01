@@ -29,17 +29,17 @@ enum { SLOT_VOLUMES, SLOT_SPRITES, SLOT_PARTICLES, SLOT_COUNT };
 
 #define EFFECTS_LOG "aeron.effects"
 
-/* A scene's shared colour target and its composite. */
+/* A scene's shared colour target and its composite, and what the effects share. */
 typedef struct AeronSceneEffectsTarget {
 	AeronRenderTarget* color_rt;
 	int                w, h;
+	/* the samplers and full-screen shaders, made once (shared_objects) */
+	AeronSceneEffectsShared shared;
+	int                     tried, failed;
 	/* the composite: scene_volume_composite.frag, for the forward pass's format and samples */
-	AeronShader *          quad_vs, *composite_fs;
 	AeronGraphicsPipeline* composite_pipe;
 	AeronTextureFormat     composite_format;
 	AeronSampleCount       composite_samples;
-	AeronSampler*          point;
-	int                    tried, failed;
 	/* this view: whether a kind drew into the colour target, and the rectangle it covers, in the forward pass's
 	 * pixels */
 	int        drawn;
@@ -172,24 +172,102 @@ void AeronSceneEffects_ColorDrawn(AeronScene3D* s, const AeronRectI* rect) {
 	et->rect = (AeronRectI) { x0, y0, x1 - x0, y1 - y0 };
 }
 
+/* The samplers and full-screen shaders that the effects share, made the first time one asks. */
+static int shared_objects(AeronSceneEffectsTarget* et) {
+	if (et->tried)
+		return !et->failed;
+	et->tried                  = 1;
+	AeronSceneEffectsShared* o = &et->shared;
+	o->quad_vs      = AeronSceneInternal_CompileShader("scene_fullscreen_quad.vert", AERON_SHADER_STAGE_VERTEX, 0, 0, 0);
+	o->composite_fs = AeronSceneInternal_CompileShader("scene_volume_composite.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
+	o->linear       = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_LINEAR,
+																.mag_filter = AERON_FILTER_LINEAR,
+																.mip_filter = AERON_FILTER_LINEAR,
+																.address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
+																.address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
+																.address_w  = AERON_ADDRESS_CLAMP_TO_EDGE,
+																.max_lod    = 1000.0f });
+	o->point        = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_NEAREST,
+																.mag_filter = AERON_FILTER_NEAREST,
+																.mip_filter = AERON_FILTER_NEAREST,
+																.address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
+																.address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
+																.address_w  = AERON_ADDRESS_CLAMP_TO_EDGE });
+	et->failed      = !o->quad_vs || !o->composite_fs || !o->linear || !o->point;
+	if (et->failed)
+		Aeron_LogError(EFFECTS_LOG, "the effects' shared samplers and shaders can't be made; the effects aren't drawn");
+	return !et->failed;
+}
+
+const AeronSceneEffectsShared* AeronSceneEffects_Shared(AeronScene3D* s) {
+	AeronSceneEffectsTarget* et = target_of(s);
+	return et && shared_objects(et) ? &et->shared : NULL;
+}
+
+AeronBlendStateDesc AeronSceneEffects_BlendOver(void) {
+	return (AeronBlendStateDesc) { .enabled   = 1,
+								   .src_color = AERON_BLEND_ONE,
+								   .dst_color = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
+								   .color_op  = AERON_BLEND_OP_ADD,
+								   .src_alpha = AERON_BLEND_ONE,
+								   .dst_alpha = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
+								   .alpha_op  = AERON_BLEND_OP_ADD };
+}
+
+AeronGraphicsPipeline* AeronSceneEffects_CreatePipeline(AeronShader* vs, AeronShader* fs) {
+	if (!vs || !fs)
+		return NULL;
+	/* the colour "over"; the opacity target: the nearest start and the farthest end with MAX, the opacity "under" */
+	const AeronColorTargetStateDesc targets[2] = {
+		{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneEffects_BlendOver() },
+		{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
+		  { .enabled   = 1,
+			.src_color = AERON_BLEND_ONE,
+			.dst_color = AERON_BLEND_ONE,
+			.color_op  = AERON_BLEND_OP_MAX,
+			.src_alpha = AERON_BLEND_ONE_MINUS_DST_ALPHA,
+			.dst_alpha = AERON_BLEND_ONE,
+			.alpha_op  = AERON_BLEND_OP_ADD } },
+	};
+	return Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
+		.vertex_shader      = vs,
+		.fragment_shader    = fs,
+		.primitive_type     = AERON_PRIMITIVE_TRIANGLES,
+		.cull_mode          = AERON_CULL_NONE,
+		.color_target_count = 2,
+		.color_targets      = targets,
+		.sample_count       = AERON_SAMPLE_COUNT_1,
+	});
+}
+
+AeronGraphicsPipeline* AeronSceneEffects_CreateVelocityPipeline(AeronShader* vs, AeronShader* fs,
+																AeronPrimitiveType primitive, int targets) {
+	if (!vs || !fs)
+		return NULL;
+	AeronColorTargetStateDesc cts[3]     = { 0 };
+	cts[0].format                        = AERON_TEXTURE_FORMAT_R16G16_SNORM;
+	cts[0].blend.color_write_mask_enable = 1;
+	cts[0].blend.color_write_mask        = 0x0;
+	cts[1].format                        = AERON_TEXTURE_FORMAT_R16G16_FLOAT;
+	cts[2].format                        = AERON_TEXTURE_FORMAT_R32_FLOAT;
+	cts[2].blend.color_write_mask_enable = 1;
+	cts[2].blend.color_write_mask        = 0x0;
+	return Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
+		.vertex_shader      = vs,
+		.fragment_shader    = fs,
+		.primitive_type     = primitive,
+		.cull_mode          = AERON_CULL_NONE,
+		.depth_format       = AERON_TEXTURE_FORMAT_D32_FLOAT,
+		.depth              = { .depth_test = 1, .depth_write = 0, .compare = AERON_COMPARE_GREATER_EQUAL },
+		.color_target_count = (uint32_t)targets,
+		.color_targets      = cts,
+		.sample_count       = AERON_SAMPLE_COUNT_1,
+	});
+}
+
 /* The composite's pipeline, for the forward pass's format and samples. */
 static int composite_pipeline(const AeronScene3D* s, AeronSceneEffectsTarget* et) {
-	if (!et->tried) {
-		et->tried        = 1;
-		et->quad_vs      = AeronSceneInternal_CompileShader("scene_fullscreen_quad.vert", AERON_SHADER_STAGE_VERTEX, 0, 0, 0);
-		et->composite_fs = AeronSceneInternal_CompileShader("scene_volume_composite.frag", AERON_SHADER_STAGE_FRAGMENT, 1,
-															1, 0);
-		et->point        = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_NEAREST,
-																	 .mag_filter = AERON_FILTER_NEAREST,
-																	 .mip_filter = AERON_FILTER_NEAREST,
-																	 .address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
-																	 .address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
-																	 .address_w  = AERON_ADDRESS_CLAMP_TO_EDGE });
-		et->failed       = !et->quad_vs || !et->composite_fs || !et->point;
-		if (et->failed)
-			Aeron_LogError(EFFECTS_LOG, "the effects' composite can't be made; the effects aren't drawn");
-	}
-	if (et->failed)
+	if (!shared_objects(et))
 		return 0;
 	if (et->composite_pipe && et->composite_format == s->color_format && et->composite_samples == s->sample_count)
 		return 1;
@@ -204,8 +282,8 @@ static int composite_pipeline(const AeronScene3D* s, AeronSceneEffectsTarget* et
 										.dst_alpha = AERON_BLEND_ONE,
 										.alpha_op  = AERON_BLEND_OP_ADD };
 	et->composite_pipe = AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
-		.vertex_shader   = et->quad_vs,
-		.fragment_shader = et->composite_fs,
+		.vertex_shader   = et->shared.quad_vs,
+		.fragment_shader = et->shared.composite_fs,
 		.color_format    = s->color_format,
 		.depth_format    = AERON_TEXTURE_FORMAT_D32_FLOAT,
 		.blend           = blend,
@@ -231,7 +309,8 @@ void AeronSceneEffects_Composite(AeronScene3D* s, AeronCommandBuffer* cmd, Aeron
 	const float uv_scale[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 	Aeron_GpuDebugPush(cmd, "Effects composite");
 	Aeron_BindGraphicsPipeline(pass, et->composite_pipe);
-	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, Aeron_RenderTargetGetTexture(et->color_rt), et->point);
+	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, Aeron_RenderTargetGetTexture(et->color_rt),
+							 et->shared.point);
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, uv_scale, sizeof uv_scale);
 	Aeron_SetScissor(pass, &et->rect);
 	AeronSceneFullscreen_Draw(pass, NULL);
@@ -247,12 +326,14 @@ void AeronSceneEffects_Release(AeronScene3D* s) {
 		Aeron_DestroyRenderTarget(et->color_rt);
 	if (et->composite_pipe)
 		Aeron_DestroyGraphicsPipeline(et->composite_pipe);
-	if (et->quad_vs)
-		Aeron_DestroyShader(et->quad_vs);
-	if (et->composite_fs)
-		Aeron_DestroyShader(et->composite_fs);
-	if (et->point)
-		Aeron_DestroySampler(et->point);
+	if (et->shared.quad_vs)
+		Aeron_DestroyShader(et->shared.quad_vs);
+	if (et->shared.composite_fs)
+		Aeron_DestroyShader(et->shared.composite_fs);
+	if (et->shared.linear)
+		Aeron_DestroySampler(et->shared.linear);
+	if (et->shared.point)
+		Aeron_DestroySampler(et->shared.point);
 	free(et);
 	s->effects_target = NULL;
 }

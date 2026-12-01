@@ -1535,6 +1535,23 @@ void               AeronSceneEffects_ColorDrawn(struct AeronScene3D* s, const Ae
 void               AeronSceneEffects_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
 /* Makes the composite's pipeline ahead of the first frame that needs it. */
 int                AeronSceneEffects_PrepareComposite(struct AeronScene3D* s);
+/* The samplers and full-screen shaders that the effects share, made the first time one asks, or NULL when they
+ * can't be made. The scene owns them (AeronSceneEffects_Release): `linear` clamps and filters across mip levels,
+ * `point` clamps and doesn't filter; `quad_vs` is scene_fullscreen_quad.vert and `composite_fs`
+ * scene_volume_composite.frag, which blends a premultiplied image. */
+typedef struct AeronSceneEffectsShared {
+	AeronSampler *linear, *point;
+	AeronShader * quad_vs, *composite_fs;
+} AeronSceneEffectsShared;
+const AeronSceneEffectsShared* AeronSceneEffects_Shared(struct AeronScene3D* s);
+/* "Over" for premultiplied colour and opacity. */
+AeronBlendStateDesc AeronSceneEffects_BlendOver(void);
+/* The pipeline that draws a kind's pictures into the shared colour target, "over", and its opacity target. */
+AeronGraphicsPipeline* AeronSceneEffects_CreatePipeline(AeronShader* vs, AeronShader* fs);
+/* The depth prepass's motion pipeline for `primitive`: `targets` 2 (the normal, masked off, and the velocity) or 3
+ * (and the temporal depth, masked off), as the billboards'. */
+AeronGraphicsPipeline* AeronSceneEffects_CreateVelocityPipeline(AeronShader* vs, AeronShader* fs,
+																AeronPrimitiveType primitive, int targets);
 void               AeronSceneEffects_Release(struct AeronScene3D* s);
 
 void AeronSceneVolumeFx_Begin(struct AeronScene3D* s);
@@ -1559,8 +1576,9 @@ void AeronSceneVolumeFx_Settings(struct AeronScene3D* s, float to_sun[3], float 
  * before the view's render passes; Wanted is then nonzero when the view has
  * sprites, so the scene runs its depth prepass. DrawVelocity stamps their
  * motion in the prepass. Draw draws them after the prepass, into the effects'
- * shared colour target and their opacity target (effects_target.c). Layer is
- * their opacity target once Draw has written it in this view, else NULL. */
+ * shared colour target and their opacity target (effects_target.c). Opacity
+ * gives their opacity target once Draw has written it in this view, else
+ * NULL. */
 void          AeronSceneSpritesFx_Begin(struct AeronScene3D* s);
 int           AeronSceneSpritesFx_Prepare(struct AeronScene3D* s);
 int           AeronSceneSpritesFx_Wanted(const struct AeronScene3D* s);
@@ -1573,8 +1591,8 @@ void          AeronSceneSpritesFx_Release(struct AeronScene3D* s);
  * the rings' new records, once per frame (AeronScene_PrepareFrame). Prepare counts the rings the view draws,
  * before its render passes; Wanted is then nonzero when it draws some, so the scene runs its depth prepass.
  * DrawVelocity stamps their motion in the prepass. Draw sorts and draws them after the six-way sprites, into the
- * effects' shared colour target and their opacity target (effects_target.c). Layer is their opacity target once
- * Draw has written it in this view, else NULL. */
+ * effects' shared colour target and their opacity target (effects_target.c). Opacity gives their opacity target
+ * once Draw has written it in this view, else NULL. */
 void          AeronSceneParticlesFx_Begin(struct AeronScene3D* s);
 int           AeronSceneParticlesFx_PrepareFrame(struct AeronScene3D* s, AeronCommandBuffer* cmd);
 int           AeronSceneParticlesFx_Prepare(struct AeronScene3D* s);

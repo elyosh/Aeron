@@ -80,23 +80,6 @@ cbuffer Sprite : register(b0, space3)
 	SceneFog fog;
 };
 
-/* A frame's motion to the next frame at the picture's point q, in its pixels. `f` and `fb` are its flow and the flow's
- * crop, laid out as `flow` and `flow_box` are. */
-float2 sixway_flow_of(Texture2DArray<float4> flow_pages, SamplerState flow_sampler, float2 q, float4 f, float4 fb)
-{
-	if (f.w < 0.5)
-		return 0.0;
-	float2 quarter = q * 0.25;
-	float2 inside = clamp(quarter - fb.xy, 0.5, fb.zw - 0.5);
-	float2 v = flow_pages.SampleLevel(flow_sampler, float3((f.xy + inside) * timing.w, f.z), 0.0).rg;
-	return (v * 2.0 - 1.0) * scales.x;
-}
-
-/* Frame A's motion to frame B at the picture's point q. */
-float2 sixway_flow(Texture2DArray<float4> flow_pages, SamplerState flow_sampler, float2 q)
-{
-	return sixway_flow_of(flow_pages, flow_sampler, q, flow, flow_box);
-}
 
 /* Where the sprite's frames A and B read the picture's point q, timing.x of the way from A. */
 SixwayAt sixway_at(float2 q, float2 motion)

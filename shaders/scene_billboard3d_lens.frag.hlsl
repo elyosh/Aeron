@@ -12,6 +12,7 @@
 /* The explosions' smoke in front of the anchor dims it too
  * (scene_effects_opacity.hlsli), read once at the anchor's pixel. */
 #include "scene_effects_opacity.hlsli"
+#include "scene_picture.hlsli"
 
 Texture2D<float4> g_atlas : register(t0, space2);
 SamplerState      s_atlas : register(s0, space2);
@@ -60,7 +61,7 @@ float4 main(VSOut i) : SV_Target
         vis *= scene_effects_opacity_fade(g_opacity_volumes, g_opacity_sprites, g_opacity_particles, fog, i.anchor.xy * params.yz, i.anchor_world);
     }
     float4 c = g_atlas.Sample(s_atlas, i.uv) * i.color * vis;
-    if (c.a < 0.01f)
+    if (scene_picture_empty(c))
         discard;
     return c;
 }

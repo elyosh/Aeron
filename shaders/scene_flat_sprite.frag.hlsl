@@ -8,7 +8,7 @@
  * Per pixel:
  *   - the picture, premultiplied, from the pool's flat array, at the mip level
  *     of its texels' size on screen, times the sprite's colour. It isn't lit.
- *     As the billboards did, a pixel whose opacity is below 0.01 is left out;
+ *     A texel without opacity or colour is left out (scene_picture.hlsli);
  *   - the sprite is a card: the scene in front of its plane hides it, as it
  *     hides a billboard, with a short soft edge centred on the plane, over a
  *     twentieth of its width. Its colour and opacity are multiplied by the
@@ -18,6 +18,7 @@
  */
 #include "scene_flat_sprite.hlsli"
 #include "scene_effects_opacity.hlsli"
+#include "scene_picture.hlsli"
 
 Texture2DArray<float4> g_flat : register(t0, space2);
 /* the scene's depth (reverse-Z: 1 at the near plane, 0 for the sky), read with Load */
@@ -50,7 +51,7 @@ PSOut main(PSIn i)
 	float footprint = max(length(picture_dx), length(picture_dy));
 	float level = clamp(log2(max(footprint, 1e-6)), 0.0, crop.w - 1.0);
 	float4 picture = g_flat.SampleLevel(s_flat, float3(flat_sprite_texel(i.picture) * pages.x, crop.z), level);
-	if (picture.a * color.a < 0.01)
+	if (scene_picture_empty(picture))
 		discard;
 	/* the soft edge around the plane, along the view */
 	float depth = dot(i.world - camera.xyz, forward.xyz);

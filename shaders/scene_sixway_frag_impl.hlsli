@@ -37,22 +37,10 @@
 #include "scene_treatment_tables.hlsli"
 #include "scene_sixway.hlsli"
 #include "scene_effects_opacity.hlsli"
+#define SIXWAY_PAGE_SCALE timing.z
+#define SIXWAY_FLOW_PAGE_SCALE timing.w
+#include "scene_sixway_fragment.hlsli"
 
-/* the flipbook's maps (scene_sixway_maps.hlsli), in the order of MAP_LIGHT to MAP_FLOW in sixway_flipbook_internal.h */
-Texture2DArray<float4> g_light : register(t0, space2);
-Texture2DArray<float4> g_shares : register(t1, space2);
-Texture2DArray<float4> g_fire : register(t2, space2);
-Texture2DArray<float4> g_shape : register(t3, space2);
-Texture2DArray<float4> g_flow : register(t4, space2);
-/* the scene's depth (reverse-Z: 1 at the near plane, 0 for the sky), read
- * with Load */
-Texture2D<float> g_scene_depth : register(t5, space2);
-SamplerState s_light : register(s0, space2);
-SamplerState s_shares : register(s1, space2);
-SamplerState s_fire : register(s2, space2);
-SamplerState s_shape : register(s3, space2);
-SamplerState s_flow : register(s4, space2);
-SamplerState s_scene_depth : register(s5, space2);
 /* the asset's colour treatment as tables (scene_treatment_tables.hlsli) */
 Texture2D<float> g_grade : register(t6, space2);
 Texture2D<float> g_saturation : register(t7, space2);
@@ -88,25 +76,6 @@ cbuffer Blend : register(b1, space3)
 };
 #endif
 
-/* Recolours the fire with the ramp. The fire's brightness divided by the brightest fire gives a place from 0 to 1,
- * which picks a colour between the stops. The fire keeps its brightness. */
-float3 sixway_fire_ramp(float3 fire)
-{
-	static const float3 lum = float3(0.2126, 0.7152, 0.0722);
-	float l = dot(fire, lum);
-	if (l <= 0.0)
-		return fire;
-	float x = saturate(l * fire_ramp.y);
-	int stops = (int)fire_ramp.x;
-	float3 c = fire_ramp_stops[0].rgb;
-	[loop] for (int k = 1; k < stops; ++k) {
-		float4 a = fire_ramp_stops[k - 1], b = fire_ramp_stops[k];
-		if (x >= a.a)
-			c = lerp(a.rgb, b.rgb, saturate((x - a.a) / max(b.a - a.a, 1e-6)));
-	}
-	return c * (l / max(dot(c, lum), 1e-6));
-}
-
 struct PSIn
 {
 	float4 position : SV_Position;
@@ -120,51 +89,18 @@ struct PSIn
 	nointerpolation float3 ambient_nz : TEXCOORD7;
 };
 
-struct PSOut
-{
-	float4 color : SV_Target0;
-	float4 opacity : SV_Target1;
-};
-
-/* A frame's shape map at q (the share from +Z, the opacity, the smoke's start and end): read first, to skip the other
- * maps where nothing shows. No opacity outside its crop. */
-float4 read_shape(float4 frame, float4 box, float2 q, float2 gx, float2 gy, bool inside)
-{
-	if (!inside)
-		return SIXWAY_EMPTY_SHAPE;
-	return g_shape.SampleGrad(s_shape, sixway_page_uv(frame, box, q, timing.z), gx, gy);
-}
-
-/* A frame's fire at q, from its own crop: none outside it, or without one. */
-float3 read_fire(float4 fire_frame, float4 fire_box, float2 q, float2 gx, float2 gy)
-{
-	if (!sixway_in_frame(fire_frame, fire_box, q))
-		return 0.0;
-	return g_fire.SampleGrad(s_fire, sixway_page_uv(fire_frame, fire_box, q, timing.z), gx, gy).rgb;
-}
-/* The rest of a frame's maps at q, with its shape map and its fire, already read. */
-SixwayMaps read_frame(float4 frame, float4 box, float2 q, float2 gx, float2 gy, bool inside, float4 shape, float3 fire)
-{
-	if (!inside)
-		return sixway_zero();
-	float3 uv = sixway_page_uv(frame, box, q, timing.z);
-	float3 light = g_light.SampleGrad(s_light, uv, gx, gy).rgb;
-	float4 shares = g_shares.SampleGrad(s_shares, uv, gx, gy);
-	return sixway_maps_of(shares, shape, light, fire);
-}
-
 PSOut main(PSIn i)
 {
 	float2 q = i.picture * timing.y;
 	float2 dqx = ddx(q), dqy = ddy(q);
 	float s = timing.x;
-	float2 motion = sixway_flow(g_flow, s_flow, q);
+	float2 motion = flow_at(q, flow, flow_box, scales.x);
 	float2 gx = dqx * timing.z, gy = dqy * timing.z;
 	/* Where nothing shows, stop early: outside the frames' crops, then where none has smoke or fire. */
 	SixwayAt at = sixway_at(q, motion);
 #ifdef SIXWAY_LOOP
 	float s2 = blend.x, w = blend.y;
-	SixwayAt at2 = sixway_at_of(q, sixway_flow_of(g_flow, s_flow, q, flow_c, flow_c_box), s2, frame_c, frame_c_box,
+	SixwayAt at2 = sixway_at_of(q, flow_at(q, flow_c, flow_c_box, scales.x), s2, frame_c, frame_c_box,
 	                            frame_d, frame_d_box);
 	if (!at.in_a && !at.in_b && !at2.in_a && !at2.in_b)
 		discard;
@@ -235,7 +171,7 @@ PSOut main(PSIn i)
 	}
 	float3 flame = m.fire;
 	[branch] if (fire_ramp.x > 0.5)
-		flame = sixway_fire_ramp(flame);
+		flame = fire_ramped(flame, (int)fire_ramp.x, fire_ramp.y, fire_ramp_stops);
 	float3 color = (flame * fire_tint.rgb + m.light * smoke_tint.rgb * lit) * keep;
 
 	float fade = scene_fog_effect_transmittance(g_fog_volume, fog, middle) * smoke_tint.a;

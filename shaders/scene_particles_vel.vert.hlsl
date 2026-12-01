@@ -16,8 +16,8 @@ struct VSOut
 	/* the place in the picture, in its pixels */
 	float2 picture_px : TEXCOORD0;
 	float2 velocity : TEXCOORD1;
-	/* frame A's crop, as scene_particles.vert gives it, and the particle's opacity; flat 1 for a flat look's
-	 * picture, whose place in picture_px is then 0 to 1 */
+	/* frame A's crop, as scene_particles.vert gives it, and the particle's opacity times its look's, as the
+	 * image has them; flat 1 for a flat look's picture, whose place in picture_px is then 0 to 1 */
 	nointerpolation float4 frame_a : TEXCOORD2;
 	nointerpolation float4 frame_a_box : TEXCOORD3;
 	nointerpolation float opacity : TEXCOORD4;
@@ -39,7 +39,7 @@ VSOut main(uint vertex_id : SV_VertexID, uint instance_id : SV_InstanceID)
 	ParticleFrame frame_a = g_frames[quad.moment.a];
 	o.frame_a = frame_a.crop;
 	o.frame_a_box = frame_a.box;
-	o.opacity = quad.opacity;
+	o.opacity = quad.opacity * quad.look.smoke_tint.a;
 	/* the corner on the previous frame; a particle born since then is where it was born */
 	float age_before = max(params.y - quad.record.born.w, 0.0);
 	float3 before_local = particle_position(quad.record, age_before);

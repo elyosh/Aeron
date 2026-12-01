@@ -165,11 +165,6 @@ typedef struct FlatSpriteFS {
 
 typedef char FlatSpriteFSFits[sizeof(FlatSpriteFS) <= AERON_MAX_UNIFORM_DATA_SIZE ? 1 : -1];
 
-/* scene_volume_composite.frag's block */
-typedef struct SixwayCompositeUniforms {
-	float uv_scale[4];
-} SixwayCompositeUniforms;
-
 /* A sprite of the frame, and for the view being rendered its frames and axes. */
 typedef struct SpriteDraw {
 	AeronSceneSixwaySpriteDesc desc;
@@ -204,7 +199,9 @@ typedef struct AeronSceneSpritesFx {
 	int     count;
 	/* GPU objects, made at the first frame with sprites; `failed` turns the sprites off for good */
 	int                    tried, failed;
-	AeronShader *          vs, *fs, *vel_vs, *vel_fs, *quad_vs, *composite_fs;
+	AeronShader *          vs, *fs, *vel_vs, *vel_fs;
+	/* the effects' shared full-screen shaders and samplers (AeronSceneEffects_Shared), not owned */
+	AeronShader *          quad_vs, *composite_fs;
 	AeronGraphicsPipeline *pipe, *vel_pipe, *temporal_vel_pipe;
 	/* for the sprites that fade toward a second moment */
 	AeronShader*           loop_fs;
@@ -222,6 +219,7 @@ typedef struct AeronSceneSpritesFx {
 	/* the light list of each group of the view's sprites, kept by its first sprite */
 	SixwayLightJob         group_list[MAX_SPRITES];
 	int                    group_lit[MAX_SPRITES];
+	/* the effects' shared samplers (AeronSceneEffects_Shared), not owned */
 	AeronSampler *         linear, *point;
 	AeronRenderTarget*     opacity_rt;
 	int                    w, h;
@@ -273,6 +271,18 @@ void AeronSceneSpritesFx_Begin(AeronScene3D* s) {
 		s->sprites_fx->count = 0;
 }
 
+/* Mirrors a sprite: swaps the left and right corners, now and on the frame before. */
+static void mirror_corners(float corners[4][3], float prev_corners[4][3]) {
+	float (*c[2])[3] = { corners, prev_corners };
+	for (int k = 0; k < 2; ++k)
+		for (int t = 0; t < 3; ++t) {
+			float x    = c[k][0][t];
+			c[k][0][t] = c[k][1][t], c[k][1][t] = x;
+			x          = c[k][2][t];
+			c[k][2][t] = c[k][3][t], c[k][3][t] = x;
+		}
+}
+
 int AeronScene_AddSixwaySprite(AeronScene3D* s, const AeronSceneSixwaySpriteDesc* desc) {
 	AeronSceneSpritesFx* fx = s ? fx_of(s) : NULL;
 	if (!fx || !desc || !desc->asset || !isfinite(desc->time) || isnan(desc->loop.from) ||
@@ -294,58 +304,16 @@ int AeronScene_AddSixwaySprite(AeronScene3D* s, const AeronSceneSixwaySpriteDesc
 		d->has_look = 1;
 		if (d->look.fire_ramp_count > AERON_SIXWAY_FIRE_RAMP_MAX)
 			d->look.fire_ramp_count = AERON_SIXWAY_FIRE_RAMP_MAX;
-		/* to mirror the sprite, swap its left and right corners; its axes, and so its lighting, flip with
-		 * them */
-		if (d->look.mirror) {
-			float (*c[2])[3] = { d->desc.corners, d->prev_corners };
-			for (int k = 0; k < 2; ++k)
-				for (int t = 0; t < 3; ++t) {
-					float x    = c[k][0][t];
-					c[k][0][t] = c[k][1][t], c[k][1][t] = x;
-					x          = c[k][2][t];
-					c[k][2][t] = c[k][3][t], c[k][3][t] = x;
-				}
-		}
+		/* mirrored, its axes, and so its lighting, flip with its corners */
+		if (d->look.mirror)
+			mirror_corners(d->desc.corners, d->prev_corners);
 	}
 	return 1;
 }
 
 /* ---- GPU objects ---- */
 
-/* the farthest first: each sprite goes over what is drawn (premultiplied colour and opacity) */
-static const AeronBlendStateDesc OVER = { .enabled   = 1,
-										  .src_color = AERON_BLEND_ONE,
-										  .dst_color = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
-										  .color_op  = AERON_BLEND_OP_ADD,
-										  .src_alpha = AERON_BLEND_ONE,
-										  .dst_alpha = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
-										  .alpha_op  = AERON_BLEND_OP_ADD };
-
-/* The prepass's velocity pipeline with fragment shader `fs`: `targets` 2 (normal, velocity) or 3 (and the temporal
- * depth), as the billboards'. */
-static AeronGraphicsPipeline* velocity_pipeline(AeronSceneSpritesFx* fx, AeronShader* fs, int targets) {
-	AeronColorTargetStateDesc cts[3]     = { 0 };
-	cts[0].format                        = AERON_TEXTURE_FORMAT_R16G16_SNORM;
-	cts[0].blend.color_write_mask_enable = 1;
-	cts[0].blend.color_write_mask        = 0x0;
-	cts[1].format                        = AERON_TEXTURE_FORMAT_R16G16_FLOAT;
-	cts[2].format                        = AERON_TEXTURE_FORMAT_R32_FLOAT;
-	cts[2].blend.color_write_mask_enable = 1;
-	cts[2].blend.color_write_mask        = 0x0;
-	return Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
-		.vertex_shader      = fx->vel_vs,
-		.fragment_shader    = fs,
-		.primitive_type     = AERON_PRIMITIVE_TRIANGLES,
-		.cull_mode          = AERON_CULL_NONE,
-		.depth_format       = AERON_TEXTURE_FORMAT_D32_FLOAT,
-		.depth              = { .depth_test = 1, .depth_write = 0, .compare = AERON_COMPARE_GREATER_EQUAL },
-		.color_target_count = (uint32_t)targets,
-		.color_targets      = cts,
-		.sample_count       = AERON_SAMPLE_COUNT_1,
-	});
-}
-
-static int fx_create(AeronSceneSpritesFx* fx) {
+static int fx_create(AeronScene3D* s, AeronSceneSpritesFx* fx) {
 	if (fx->tried)
 		return !fx->failed;
 	fx->tried = 1;
@@ -390,71 +358,19 @@ static int fx_create(AeronSceneSpritesFx* fx) {
 											1 + AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	fx->flat_vel_fs =
 		AeronSceneInternal_CompileShader("scene_flat_sprite_vel.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
-	fx->quad_vs      = AeronSceneInternal_CompileShader("scene_fullscreen_quad.vert", AERON_SHADER_STAGE_VERTEX, 0, 0, 0);
-	fx->composite_fs = AeronSceneInternal_CompileShader("scene_volume_composite.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
-	fx->linear       = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_LINEAR,
-																 .mag_filter = AERON_FILTER_LINEAR,
-																 .mip_filter = AERON_FILTER_LINEAR,
-																 .address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
-																 .address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
-																 .address_w  = AERON_ADDRESS_CLAMP_TO_EDGE,
-																 .max_lod    = 1000.0f });
-	fx->point        = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_NEAREST,
-																 .mag_filter = AERON_FILTER_NEAREST,
-																 .mip_filter = AERON_FILTER_NEAREST,
-																 .address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
-																 .address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
-																 .address_w  = AERON_ADDRESS_CLAMP_TO_EDGE });
-	if (fx->vs && fx->fs && fx->loop_fs) {
-		/* the colour "over"; the opacity target: the nearest start and the farthest end with MAX, the opacity "under" */
-		const AeronColorTargetStateDesc targets[2] = {
-			{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, OVER },
-			{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
-			  { .enabled   = 1,
-				.src_color = AERON_BLEND_ONE,
-				.dst_color = AERON_BLEND_ONE,
-				.color_op  = AERON_BLEND_OP_MAX,
-				.src_alpha = AERON_BLEND_ONE_MINUS_DST_ALPHA,
-				.dst_alpha = AERON_BLEND_ONE,
-				.alpha_op  = AERON_BLEND_OP_ADD } },
-		};
-		fx->pipe = Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
-			.vertex_shader      = fx->vs,
-			.fragment_shader    = fx->fs,
-			.primitive_type     = AERON_PRIMITIVE_TRIANGLES,
-			.cull_mode          = AERON_CULL_NONE,
-			.color_target_count = 2,
-			.color_targets      = targets,
-			.sample_count       = AERON_SAMPLE_COUNT_1,
-		});
-		fx->loop_pipe = Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
-			.vertex_shader      = fx->vs,
-			.fragment_shader    = fx->loop_fs,
-			.primitive_type     = AERON_PRIMITIVE_TRIANGLES,
-			.cull_mode          = AERON_CULL_NONE,
-			.color_target_count = 2,
-			.color_targets      = targets,
-			.sample_count       = AERON_SAMPLE_COUNT_1,
-		});
-		if (fx->flat_vs && fx->flat_fs)
-			fx->flat_pipe = Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
-				.vertex_shader      = fx->flat_vs,
-				.fragment_shader    = fx->flat_fs,
-				.primitive_type     = AERON_PRIMITIVE_TRIANGLES,
-				.cull_mode          = AERON_CULL_NONE,
-				.color_target_count = 2,
-				.color_targets      = targets,
-				.sample_count       = AERON_SAMPLE_COUNT_1,
-			});
+	/* the samplers and full-screen shaders that the effects share */
+	const AeronSceneEffectsShared* shared = AeronSceneEffects_Shared(s);
+	if (shared) {
+		fx->quad_vs = shared->quad_vs, fx->composite_fs = shared->composite_fs;
+		fx->linear = shared->linear, fx->point = shared->point;
 	}
-	if (fx->vel_vs && fx->vel_fs) {
-		fx->vel_pipe          = velocity_pipeline(fx, fx->vel_fs, 2);
-		fx->temporal_vel_pipe = velocity_pipeline(fx, fx->vel_fs, 3);
-	}
-	if (fx->vel_vs && fx->flat_vel_fs) {
-		fx->flat_vel_pipe          = velocity_pipeline(fx, fx->flat_vel_fs, 2);
-		fx->flat_temporal_vel_pipe = velocity_pipeline(fx, fx->flat_vel_fs, 3);
-	}
+	fx->pipe                   = AeronSceneEffects_CreatePipeline(fx->vs, fx->fs);
+	fx->loop_pipe              = AeronSceneEffects_CreatePipeline(fx->vs, fx->loop_fs);
+	fx->flat_pipe              = AeronSceneEffects_CreatePipeline(fx->flat_vs, fx->flat_fs);
+	fx->vel_pipe               = AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->vel_fs, AERON_PRIMITIVE_TRIANGLES, 2);
+	fx->temporal_vel_pipe      = AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->vel_fs, AERON_PRIMITIVE_TRIANGLES, 3);
+	fx->flat_vel_pipe          = AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->flat_vel_fs, AERON_PRIMITIVE_TRIANGLES, 2);
+	fx->flat_temporal_vel_pipe = AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->flat_vel_fs, AERON_PRIMITIVE_TRIANGLES, 3);
 	if (fx->quad_vs && fx->upsample_fs) {
 		/* the opacity written as it is into the cleared opacity target, before any sprite; the colour isn't written */
 		const AeronColorTargetStateDesc up[2] = {
@@ -470,7 +386,7 @@ static int fx_create(AeronSceneSpritesFx* fx) {
 		});
 		/* the half-resolution image over the shared colour target, after the other sprites; the opacity isn't written */
 		const AeronColorTargetStateDesc coarse_color[2] = {
-			{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, OVER },
+			{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneEffects_BlendOver() },
 			{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, { .color_write_mask_enable = 1, .color_write_mask = 0x0 } },
 		};
 		if (fx->composite_fs)
@@ -536,23 +452,14 @@ int AeronScene_AddFlatSprite(AeronScene3D* s, const AeronSceneFlatSpriteDesc* de
 	d->desc.view_mask = desc->view_mask;
 	d->has_prev       = desc->prev_corners != NULL;
 	memcpy(d->prev_corners, desc->prev_corners ? desc->prev_corners : desc->corners, sizeof d->prev_corners);
-	/* to mirror the picture, swap its left and right corners */
-	if (desc->mirror) {
-		float (*c[2])[3] = { d->desc.corners, d->prev_corners };
-		for (int k = 0; k < 2; ++k)
-			for (int t = 0; t < 3; ++t) {
-				float x    = c[k][0][t];
-				c[k][0][t] = c[k][1][t], c[k][1][t] = x;
-				x          = c[k][2][t];
-				c[k][2][t] = c[k][3][t], c[k][3][t] = x;
-			}
-	}
+	if (desc->mirror)
+		mirror_corners(d->desc.corners, d->prev_corners);
 	return 1;
 }
 
 int AeronScene_PrepareSprites(AeronScene3D* s) {
 	AeronSceneSpritesFx* fx = s ? fx_of(s) : NULL;
-	return fx && fx_create(fx) && AeronSceneEffects_PrepareComposite(s);
+	return fx && fx_create(s, fx) && AeronSceneEffects_PrepareComposite(s);
 }
 
 void AeronSceneSpritesFx_Release(AeronScene3D* s) {
@@ -566,7 +473,7 @@ void AeronSceneSpritesFx_Release(AeronScene3D* s) {
 		if (pipes[i])
 			Aeron_DestroyGraphicsPipeline(pipes[i]);
 	AeronShader* shaders[] = { fx->vs,      fx->fs,      fx->loop_fs,      fx->vel_vs,  fx->vel_fs,
-							   fx->quad_vs, fx->composite_fs, fx->flat_vs, fx->flat_fs,
+							   fx->flat_vs, fx->flat_fs,
 							   fx->flat_vel_fs };
 	for (size_t i = 0; i < sizeof shaders / sizeof shaders[0]; ++i)
 		if (shaders[i])
@@ -577,10 +484,6 @@ void AeronSceneSpritesFx_Release(AeronScene3D* s) {
 		Aeron_DestroyTexture(fx->grids);
 	if (fx->jobs)
 		Aeron_DestroyBuffer(fx->jobs);
-	if (fx->linear)
-		Aeron_DestroySampler(fx->linear);
-	if (fx->point)
-		Aeron_DestroySampler(fx->point);
 	AeronRenderTarget* rts[] = { fx->opacity_rt, fx->coarse_color_rt, fx->coarse_opacity_rt };
 	for (size_t i = 0; i < sizeof rts / sizeof rts[0]; ++i)
 		if (rts[i])
@@ -629,7 +532,7 @@ int AeronSceneSpritesFx_Prepare(AeronScene3D* s) {
 	if (!fx)
 		return 1;
 	fx->shown = 0, fx->drawn = 0, fx->coarse_drawn = 0;
-	if (fx->count == 0 || !fx_create(fx))
+	if (fx->count == 0 || !fx_create(s, fx))
 		return 1;
 	const AeronSceneCamera* cam = &s->camera;
 	const float*            m   = s->jittered_view_proj;
@@ -838,6 +741,8 @@ void AeronSceneSpritesFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) {
 		page_sizes(d, &page_size, &flow_size);
 		fu.timing[1] = (float)a->pixels;
 		fu.timing[2] = 1.0f / (float)page_size;
+		/* the look's opacity, as the image has it */
+		fu.smoke_tint[3] = d->has_look ? fminf(fmaxf(d->look.opacity, 0.0f), 1.0f) : 1.0f;
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &u, sizeof u);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fu, sizeof fu);
 		Aeron_Draw(pass, 6, 0);
