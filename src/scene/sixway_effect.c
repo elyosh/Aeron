@@ -793,9 +793,9 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 	/* samplers: the half-resolution image and layer; uniforms: their size */
 	/* samplers: the half-resolution layer; uniforms: its size */
 	fx->upsample_fs = AeronSceneInternal_CompileShader("scene_sixway_upsample.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
-	/* samplers: the full-resolution image and the half-resolution one; uniforms: the latter's uv scale */
+	/* samplers: the full-resolution image and the half-resolution one */
 	fx->two_composite_fs =
-		AeronSceneInternal_CompileShader("scene_sixway_composite.frag", AERON_SHADER_STAGE_FRAGMENT, 2, 1, 0);
+		AeronSceneInternal_CompileShader("scene_sixway_composite.frag", AERON_SHADER_STAGE_FRAGMENT, 2, 0, 0);
 	fx->light_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 		.name                            = "scene_sixway_light.comp",
 		.readonly_storage_buffer_count   = 2,
@@ -1681,7 +1681,7 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	fu.camera[3]   = cam->near_z;
 	fu.viewport[0] = (float)cam->viewport.x;
 	fu.viewport[1] = (float)cam->viewport.y;
-	fu.viewport[2] = 1.0f;
+	fu.viewport[2] = fu.viewport[3] = 1.0f;
 	AeronSceneInternal_FogGPU(s, &fu.fog);
 	/* a flat sprite's colour is shown as the scene's unlit images are */
 	const float image_radiance = AeronScene_EmissiveScale() * s->image_radiance;
@@ -1817,8 +1817,10 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		}
 		fx->sprite_vs[k] = vu;
 		fx->sprite_fs[k] = fu;
-		if (k < coarse)
-			fx->sprite_fs[k].viewport[2] = 2.0f;
+		if (k < coarse) {
+			fx->sprite_fs[k].viewport[2] = (float)fx->w / (float)fx->coarse_w;
+			fx->sprite_fs[k].viewport[3] = (float)fx->h / (float)fx->coarse_h;
+		}
 	}
 
 	/* the magnified nearest ones at half resolution */
@@ -1860,8 +1862,7 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			x0 = r[0] < x0 ? r[0] : x0, y0 = r[1] < y0 ? r[1] : y0;
 			x1 = r[2] > x1 ? r[2] : x1, y1 = r[3] > y1 ? r[3] : y1;
 		}
-		const float u[4] = { (float)fx->coarse_w, (float)fx->coarse_h, 1.0f / (float)fx->coarse_w,
-							 1.0f / (float)fx->coarse_h };
+		const float u[4] = { 0.0f, 0.0f, 1.0f / (float)fx->w, 1.0f / (float)fx->h };
 		Aeron_BindGraphicsPipeline(pass, fx->upsample_pipe);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, Aeron_RenderTargetGetTexture(fx->coarse_layer_rt),
 								 fx->linear);
@@ -1906,15 +1907,12 @@ void AeronSceneSixwayFx_Composite(AeronScene3D* s, AeronCommandBuffer* cmd, Aero
 		return;
 	Aeron_GpuDebugPush(cmd, "Six-way sprites composite");
 	if (fx->coarse_drawn && fx->two_composite_pipe) {
-		/* the half-resolution image over the full one: texel i of the former covers render pixels 2i and 2i + 1 */
-		const SixwayCompositeUniforms u = { { (float)fx->w / (2.0f * (float)fx->coarse_w),
-											  (float)fx->h / (2.0f * (float)fx->coarse_h), 0.0f, 0.0f } };
+		/* the half-resolution image over the full one, both read at the same uv */
 		Aeron_BindGraphicsPipeline(pass, fx->two_composite_pipe);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, Aeron_RenderTargetGetTexture(fx->color_rt),
 								 fx->point);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 1, Aeron_RenderTargetGetTexture(fx->coarse_color_rt),
 								 fx->linear);
-		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &u, sizeof u);
 	} else {
 		/* the image is the viewport's size: uv as it is, and no clamp below the far edges */
 		const SixwayCompositeUniforms u = { { 1.0f, 1.0f, 1.0f, 1.0f } };
