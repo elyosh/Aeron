@@ -36,6 +36,8 @@
  *   - faded where the scene's depth is inside the smoke, which is taken as
  *     even between its start and its end;
  *   - writing the explosion layer, which what is drawn after them reads.
+ * The nearest sprites, when their pictures' texels each cover at least two
+ * pixels across, are drawn at half resolution and scaled up into the buffer.
  * The buffer is blended over the scene after the opaque meshes, where the
  * volume effects are.
  *

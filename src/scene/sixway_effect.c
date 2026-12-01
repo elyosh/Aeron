@@ -29,6 +29,12 @@
  *     drawn as one rectangle around the cells of their steps. A sprite that
  *     fades toward a second moment uses its own shader,
  *     scene_sixway_loop.frag, so that the other sprites don't pay for it.
+ *   - The nearest sprites whose pictures' texels each cover at least two
+ *     render pixels across are drawn first, into an image and a layer at
+ *     half the viewport's size, which are then scaled up into the full-size
+ *     ones (scene_sixway_upsample.frag) before the other sprites go under
+ *     them. They show no more detail than their texels hold, so they cost a
+ *     quarter of the pixels.
  *   - When the view also draws volume effects, the volumes' smoke in front
  *     of a sprite hides it, and the sprites' layer is merged with the
  *     volumes' layer (scene_sixway_layer_merge.frag), so that what is drawn
@@ -70,6 +76,9 @@
 /* A flat sprite fades, as a card does, where the scene is within this share of its width around its plane: what's in
  * front of the plane hides it, as it hides a billboard, with a short soft edge. */
 #define FLAT_SLAB_SHARE 0.05f
+/* The nearest sprites whose pictures' texels each cover at least COARSE_TEXEL_PX render pixels across are drawn at
+ * half resolution, then scaled up before the others go under them. */
+#define COARSE_TEXEL_PX 2.0f
 /* a texture array's file, at most */
 #define MAX_MAP_BYTES ((size_t)512 << 20)
 
@@ -241,6 +250,12 @@ typedef struct AeronSceneSixwayFx {
 	AeronSampler *         linear, *point;
 	AeronRenderTarget *    color_rt, *layer_rt;
 	int                    w, h;
+	/* the magnified sprites at half resolution (coarse_w x coarse_h), and their scale-up into color_rt and
+	 * layer_rt (scene_sixway_upsample.frag) */
+	AeronRenderTarget *    coarse_color_rt, *coarse_layer_rt;
+	int                    coarse_w, coarse_h;
+	AeronShader*           upsample_fs;
+	AeronGraphicsPipeline* upsample_pipe;
 	/* this view's blocks of each sprite, in the order drawn, the same in every pass; sprite_blend only for
 	 * those that fade toward a second moment */
 	SixwayVS       sprite_vs[MAX_SPRITES];
@@ -763,6 +778,8 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 	/* storage: the sprites' layer and the volume effects' layer; uniforms: the volumes' block size */
 	fx->merge_fs   = AeronSceneInternal_CompileFogShader("scene_sixway_layer_merge.frag",
 														 AERON_SHADER_STAGE_FRAGMENT, 0, 1, 0, 2);
+	/* samplers: the half-resolution image and layer; uniforms: their size */
+	fx->upsample_fs = AeronSceneInternal_CompileShader("scene_sixway_upsample.frag", AERON_SHADER_STAGE_FRAGMENT, 2, 1, 0);
 	fx->light_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 		.name                            = "scene_sixway_light.comp",
 		.readonly_storage_buffer_count   = 2,
@@ -857,6 +874,20 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 		fx->flat_vel_pipe          = velocity_pipeline(fx, fx->flat_vel_fs, 2);
 		fx->flat_temporal_vel_pipe = velocity_pipeline(fx, fx->flat_vel_fs, 3);
 	}
+	if (fx->quad_vs && fx->upsample_fs) {
+		/* written as they are into the cleared image and layer, before any sprite */
+		const AeronColorTargetStateDesc up[2] = {
+			{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneInternal_BlendOpaque() },
+			{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneInternal_BlendOpaque() },
+		};
+		fx->upsample_pipe = AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
+			.vertex_shader      = fx->quad_vs,
+			.fragment_shader    = fx->upsample_fs,
+			.color_target_count = 2,
+			.color_targets      = up,
+			.sample_count       = AERON_SAMPLE_COUNT_1,
+		});
+	}
 	if (fx->quad_vs && fx->merge_fs)
 		fx->merge_pipe = AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
 			.vertex_shader   = fx->quad_vs,
@@ -874,9 +905,10 @@ static int fx_create(AeronSceneSixwayFx* fx) {
 
 /* Makes the image, the layer and the merged layer at the viewport's size. */
 static int fx_targets(AeronSceneSixwayFx* fx, int w, int h) {
-	if (fx->color_rt && fx->layer_rt && fx->merged_rt && fx->w == w && fx->h == h)
+	if (fx->color_rt && fx->layer_rt && fx->merged_rt && fx->coarse_color_rt && fx->coarse_layer_rt && fx->w == w &&
+		fx->h == h)
 		return 1;
-	AeronRenderTarget* old[] = { fx->color_rt, fx->layer_rt, fx->merged_rt };
+	AeronRenderTarget* old[] = { fx->color_rt, fx->layer_rt, fx->merged_rt, fx->coarse_color_rt, fx->coarse_layer_rt };
 	for (size_t i = 0; i < sizeof old / sizeof old[0]; ++i)
 		if (old[i])
 			Aeron_DestroyRenderTarget(old[i]);
@@ -896,8 +928,13 @@ static int fx_targets(AeronSceneSixwayFx* fx, int w, int h) {
 		.usage      = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
 		.debug_name = "six-way and volume explosion layer",
 	});
+	fx->coarse_w = (w + 1) / 2, fx->coarse_h = (h + 1) / 2;
+	fx->coarse_color_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_RGBA16_FLOAT, fx->coarse_w,
+														   fx->coarse_h, "six-way sprites, half resolution");
+	fx->coarse_layer_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_RGBA16_FLOAT, fx->coarse_w,
+														   fx->coarse_h, "six-way explosion layer, half resolution");
 	fx->w = w, fx->h = h;
-	return fx->color_rt && fx->layer_rt && fx->merged_rt;
+	return fx->color_rt && fx->layer_rt && fx->merged_rt && fx->coarse_color_rt && fx->coarse_layer_rt;
 }
 
 /* The composite's pipeline, for the forward pass's format and samples. */
@@ -996,10 +1033,14 @@ void AeronSceneSixwayFx_Release(AeronScene3D* s) {
 		Aeron_DestroySampler(fx->linear);
 	if (fx->point)
 		Aeron_DestroySampler(fx->point);
-	AeronRenderTarget* rts[] = { fx->color_rt, fx->layer_rt, fx->merged_rt };
+	AeronRenderTarget* rts[] = { fx->color_rt, fx->layer_rt, fx->merged_rt, fx->coarse_color_rt, fx->coarse_layer_rt };
 	for (size_t i = 0; i < sizeof rts / sizeof rts[0]; ++i)
 		if (rts[i])
 			Aeron_DestroyRenderTarget(rts[i]);
+	if (fx->upsample_pipe)
+		Aeron_DestroyGraphicsPipeline(fx->upsample_pipe);
+	if (fx->upsample_fs)
+		Aeron_DestroyShader(fx->upsample_fs);
 	free(fx);
 	s->sixway_fx = NULL;
 }
@@ -1582,6 +1623,16 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	AeronTexture* const environment_cube = environment ? s->pbr_environment.diffuse : AeronSceneInternal_WhiteCubeTexture();
 	AeronSampler* const environment_sampler = environment ? s->pbr_environment.sampler : fx->linear;
 
+	/* The nearest sprites whose texels cover at least COARSE_TEXEL_PX render pixels are drawn at half resolution.
+	 * Along a ship's edge, a half-resolution pixel reads the scene's depth at one of its four render pixels. */
+	int coarse = 0;
+	while (fx->upsample_pipe && coarse < shown) {
+		const SixDraw* d = &fx->list[order[coarse]];
+		if (d->flat || d->width_px < COARSE_TEXEL_PX * (float)d->desc.asset->pixels)
+			break;
+		++coarse;
+	}
+
 	/* Each sprite's blocks, the same in every pass. */
 	SixwayVS vu;
 	memset(&vu, 0, sizeof vu);
@@ -1596,6 +1647,7 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	fu.camera[3]   = cam->near_z;
 	fu.viewport[0] = (float)cam->viewport.x;
 	fu.viewport[1] = (float)cam->viewport.y;
+	fu.viewport[2] = 1.0f;
 	AeronSceneInternal_FogGPU(s, &fu.fog);
 	/* a flat sprite's colour is shown as the scene's unlit images are */
 	const float image_radiance = AeronScene_EmissiveScale() * s->image_radiance;
@@ -1731,9 +1783,29 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		}
 		fx->sprite_vs[k] = vu;
 		fx->sprite_fs[k] = fu;
+		if (k < coarse)
+			fx->sprite_fs[k].viewport[2] = 2.0f;
 	}
 
-	/* every sprite at full resolution, the nearest first */
+	/* the magnified nearest ones at half resolution */
+	if (coarse > 0) {
+		AeronRenderTarget* coarse_layer = fx->coarse_layer_rt;
+		AeronRenderPass*   coarse_pass  = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
+			   .color_target             = fx->coarse_color_rt,
+			   .extra_color_target_count = 1,
+			   .extra_color_targets      = &coarse_layer,
+			   .viewport                 = { 0, 0, fx->coarse_w, fx->coarse_h },
+			   .clear_color              = 1,
+			   .clear_color_rgba         = { 0.0f, 0.0f, 0.0f, 0.0f },
+			   .command_buffer           = cmd,
+			   .debug_label              = "Six-way sprites, half resolution",
+		   });
+		if (!coarse_pass)
+			return 0;
+		draw_sprites(s, fx, coarse_pass, order, 0, coarse, depth, environment_cube, environment_sampler);
+		Aeron_EndRenderPass(coarse_pass);
+	}
+	/* the others at full resolution, the nearest first, under those scaled up */
 	AeronRenderTarget* layer = fx->layer_rt;
 	AeronRenderPass*   pass  = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
 		   .color_target             = fx->color_rt,
@@ -1747,7 +1819,26 @@ int AeronSceneSixwayFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	   });
 	if (!pass)
 		return 0;
-	draw_sprites(s, fx, pass, order, 0, shown, depth, environment_cube, environment_sampler);
+	if (coarse > 0) {
+		int x0 = fx->w, y0 = fx->h, x1 = 0, y1 = 0;
+		for (int k = 0; k < coarse; ++k) {
+			const int* r = fx->list[order[k]].rect;
+			x0 = r[0] < x0 ? r[0] : x0, y0 = r[1] < y0 ? r[1] : y0;
+			x1 = r[2] > x1 ? r[2] : x1, y1 = r[3] > y1 ? r[3] : y1;
+		}
+		const float u[4] = { (float)fx->coarse_w, (float)fx->coarse_h, 1.0f / (float)fx->coarse_w,
+							 1.0f / (float)fx->coarse_h };
+		Aeron_BindGraphicsPipeline(pass, fx->upsample_pipe);
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, Aeron_RenderTargetGetTexture(fx->coarse_color_rt),
+								 fx->linear);
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 1, Aeron_RenderTargetGetTexture(fx->coarse_layer_rt),
+								 fx->linear);
+		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, u, sizeof u);
+		Aeron_SetScissor(pass, &(AeronRectI) { x0, y0, x1 - x0, y1 - y0 });
+		AeronSceneFullscreen_Draw(pass, NULL);
+		Aeron_SetScissor(pass, &(AeronRectI) { 0, 0, fx->w, fx->h });
+	}
+	draw_sprites(s, fx, pass, order, coarse, shown, depth, environment_cube, environment_sampler);
 	Aeron_EndRenderPass(pass);
 	/* When the view drew volume effects, merge their layer with the sprites' layer, so that what is drawn
 	   later reads both. */

@@ -245,7 +245,7 @@ PSOut main(PSIn i)
 	float3 color = (flame * fire_tint.rgb + sixway_colour(m.colour) * smoke_tint.rgb * lit) * keep;
 
 	float fade = scene_fog_effect_transmittance(g_fog_volume, fog, middle) * smoke_tint.a;
-	fade *= scene_volume_layer_fade(g_volume_layer, fog, i.position.xy + viewport.xy, middle);
+	fade *= scene_volume_layer_fade(g_volume_layer, fog, i.position.xy * viewport.z + viewport.xy, middle);
 	PSOut o;
 	o.color = float4(treatment_from_tables(color, g_grade, s_grade, g_saturation, s_saturation, treatment_weights, treatment_range,
 	                                       treatment_on.x),

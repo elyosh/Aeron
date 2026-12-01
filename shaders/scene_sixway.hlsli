@@ -44,7 +44,9 @@ cbuffer Sprite : register(b0, space3)
 	float4 camera;
 	/* xyz the camera's forward direction */
 	float4 forward;
-	/* xy the viewport's first render pixel; zw unused */
+	/* xy the viewport's first render pixel, z the render pixels across one
+	 * pixel of the target (1, or 2 for the magnified sprites drawn at half
+	 * resolution); w unused */
 	float4 viewport;
 	/* the colour treatment: xyz the luminance weights, w the exposure times
 	 * the brightness; the tables' ranges; x 1 to apply it */
@@ -135,7 +137,7 @@ SixwayCut sixway_cut(float3 world, float2 depth, float2 position, Texture2D<floa
 	c.near_d = min(depth_a, depth_b);
 	c.far_d = max(depth_a, depth_b);
 	/* the scene's depth (reverse-Z: 1 at the near plane, 0 for the sky) */
-	int2 pixel = (int2)position + (int2)viewport.xy;
+	int2 pixel = (int2)(position * viewport.z) + (int2)viewport.xy;
 	float scene_z = scene_depth.Load(int3(pixel, 0));
 	c.scene_d = scene_z > 0.0 ? camera.w / scene_z : 1e30;
 	float slab = max(c.far_d - c.near_d, 1e-3 * max(abs(c.near_d), 1e-3));
