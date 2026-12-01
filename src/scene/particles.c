@@ -26,7 +26,7 @@
  *     layer (scene_particles_seed.frag). The particles' blends then combine
  *     theirs with it, so that what is drawn later reads all of them;
  * and in the forward pass, the image is blended over the scene right after
- * the six-way sprites' image (scene_volume_composite.frag).
+ * the six-way sprites' off-screen buffer (scene_volume_composite.frag).
  */
 
 #include "flipbook_pool_internal.h"
@@ -126,7 +126,8 @@ typedef struct PartFS {
 	/* xyz the camera, w its near plane */
 	float camera[4];
 	float forward[4];
-	/* xy the viewport's first render pixel */
+	/* xy the viewport's first render pixel, z what a flat look's colour is multiplied by: the scene's image
+	 * radiance, as for its other unlit images */
 	float            viewport[4];
 	AeronSceneFogGPU fog;
 } PartFS;
@@ -907,6 +908,7 @@ static int ring_draw(AeronScene3D* s, AeronSceneParticlesFx* fx, AeronCommandBuf
 	fragment_block.pages[3]    = 1.0f / (float)pool->flat_size;
 	fragment_block.viewport[0] = (float)cam->viewport.x;
 	fragment_block.viewport[1] = (float)cam->viewport.y;
+	fragment_block.viewport[2] = AeronScene_EmissiveScale() * s->image_radiance;
 	AeronSceneInternal_FogGPU(s, &fragment_block.fog);
 
 	AeronRenderTarget* layer = fx->layer_rt;

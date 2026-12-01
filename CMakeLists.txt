@@ -458,6 +458,9 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_layer_merge.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_vel.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_vel.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite.vert.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite_vel.frag.hlsl
     # Particles: small lit sprites from rings of birth records (src/scene/particles.c).
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles.frag.hlsl

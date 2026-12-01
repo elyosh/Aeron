@@ -55,6 +55,11 @@ int Aeron_ThreadJoin(AeronThread* thread) {
 	return result;
 }
 
+int Aeron_CpuThreadCount(void) {
+	const int count = SDL_GetNumLogicalCPUCores();
+	return count > 0 ? count : 1;
+}
+
 /* One registration slot per live timer. `guard` is created on first use and
    never destroyed: SDL_RemoveTimer does not wait for an in-flight callback, so
    the trampoline must always find a valid mutex. A callback whose SDL_TimerID no

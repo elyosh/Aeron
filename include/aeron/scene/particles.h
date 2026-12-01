@@ -34,8 +34,10 @@
  *
  * A particle of a flat look shows its flipbook's picture of the moment,
  * times its colour and its opacity, which go linearly from their start to
- * their end over its life. A picture that isn't square keeps its shape: the
- * particle's width is the picture's.
+ * their end over its life. A texel of 1 times a colour of 1 is as bright as
+ * the scene's other unlit images (AeronScene_SetImageRadiance, times
+ * AeronScene_EmissiveScale), as for a flat sprite. A picture that isn't
+ * square keeps its shape: the particle's width is the picture's.
  *
  * Compared with the six-way sprites, a particle:
  *   - faces the camera, turned by its roll, or stretches along its motion;
@@ -48,7 +50,8 @@
  *     the flow between stored frames.
  * The particles are drawn nearest first, each under the ones before
  * ("under"), into an image of the render's size. It's blended over the scene
- * right after the six-way sprites' image, under everything transparent. Each
+ * right after the six-way sprites' off-screen buffer, under everything
+ * transparent. Each
  * pixel of a particle fades by the fog and by the explosion smoke in front of
  * it: the volume effects' and the six-way sprites' (the explosion layer). So
  * a particle inside a six-way sprite's smoke shows only where the smoke in

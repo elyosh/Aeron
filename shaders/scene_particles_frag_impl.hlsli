@@ -17,7 +17,8 @@
  *   - the look: smoke tint, fire colour ramp, fire tint, opacity; and the
  *     particle's own opacity and fire brightness.
  * A flat look's particle shows its picture, premultiplied, times its colour
- * and opacity. It isn't lit, and has no fire, flow or colour treatment.
+ * and opacity, as bright as the scene's other unlit images. It isn't lit, and
+ * has no fire, flow or colour treatment.
  *
  * For both, the smoke is a slab as thick as the particle is wide, centred on
  * it, taken as even between its start and its end: only its share between
@@ -233,7 +234,7 @@ ParticleShade flat_shade(PSIn i, float2 picture_dx, float2 picture_dy)
 	shade.slab = slab_or_discard(i);
 	shade.opacity = sixway_cut_opacity(picture.a, shade.slab.share);
 	float keep = picture.a > 1e-4 ? shade.opacity / picture.a : shade.slab.share;
-	shade.color = picture.rgb * i.light_px * keep;
+	shade.color = picture.rgb * i.light_px * (keep * viewport.z);
 	return shade;
 }
 

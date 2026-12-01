@@ -21,7 +21,7 @@
  * sprites and the particles alike. The pool owns them.
  *
  * Each frame, the caller adds the sprites to draw. The scene then, after its
- * depth prepass, draws them into an image of the render's size:
+ * depth prepass, draws them into an off-screen buffer of the render's size:
  *   - the two stored frames around the moment shown, each moved along the
  *     flow toward that moment, blended. A sprite can loop over a stretch of
  *     its flipbook (AeronSixwayEffectLoop);
@@ -36,7 +36,7 @@
  *   - faded where the scene's depth is inside the smoke, which is taken as
  *     even between its start and its end;
  *   - writing the explosion layer, which what is drawn after them reads.
- * The image is blended over the scene after the opaque meshes, where the
+ * The buffer is blended over the scene after the opaque meshes, where the
  * volume effects are.
  *
  * The lighting settings are the volume effects': AeronScene_SetVolumeEffectSun,
@@ -50,6 +50,10 @@
  *
  * Each view builds a light grid for each sprite that a point light reaches.
  * Sprites that are larger on screen get a finer grid.
+ *
+ * Flat sprites (AeronScene_AddFlatSprite), pictures of a flat flipbook of a
+ * pool, unlit, are drawn into the same buffer, in one list with the six-way
+ * sprites, so the two kinds hide each other.
  */
 
 #include <stdint.h>
@@ -60,6 +64,7 @@ extern "C" {
 #endif
 
 struct AeronScene3D;
+struct AeronFlipbookPool;
 
 typedef struct AeronSixwayEffectAsset AeronSixwayEffectAsset;
 
@@ -179,6 +184,40 @@ typedef struct AeronSceneSixwayEffectDesc {
  * smallest on screen are dropped. Returns 0 when the list is full or the
  * description is invalid. */
 int AeronScene_AddSixwayEffect(struct AeronScene3D* scene, const AeronSceneSixwayEffectDesc* desc);
+
+/* A flat sprite: a picture of a flat flipbook of a pool
+ * (aeron/scene/flipbook_pool.h), drawn into the six-way sprites' buffer. It
+ * shows its picture, premultiplied, times its colour. It isn't lit: a texel of
+ * 1 times a colour of 1 is as bright as the scene's other unlit images
+ * (AeronScene_SetImageRadiance, times AeronScene_EmissiveScale). It's a card:
+ * what's in front of its plane hides it, as it hides a billboard, with a short
+ * soft edge centred on the plane. The fog and the volumes' smoke in front of it
+ * fade it, and it writes the explosion layer, from a twentieth of its width
+ * around its plane. */
+typedef struct AeronSceneFlatSpriteDesc {
+	const struct AeronFlipbookPool* pool;
+	/* a flat flipbook of the pool, and its picture, from 0 */
+	int flipbook, picture;
+	/* The corners of the picture, as AeronSceneSixwayEffectDesc.corners: its
+	 * top left, top right, bottom right and bottom left, in world space. */
+	float corners[4][3];
+	/* The same corners on the previous frame, for the motion vectors; NULL
+	 * for none. */
+	const float (*prev_corners)[3];
+	/* rgb: the linear colour that multiplies the picture, already multiplied
+	 * by the opacity; a: the opacity. */
+	float color[4];
+	/* Flips the picture left to right. */
+	int mirror;
+	/* The views that draw the sprite, as AeronSceneSixwayEffectDesc.view_mask. */
+	uint32_t view_mask;
+} AeronSceneFlatSpriteDesc;
+
+/* Adds a flat sprite to the frame being built, in the same list as the six-way
+ * sprites (AeronScene_AddSixwayEffect): drawn in the order added, and counted
+ * in AERON_SCENE_MAX_SIXWAY_EFFECTS. Returns 0 when the list is full or the
+ * description is invalid, as when the pool has no such picture. */
+int AeronScene_AddFlatSprite(struct AeronScene3D* scene, const AeronSceneFlatSpriteDesc* desc);
 
 /* Makes the sprites' shaders and pipelines for the scene now, so that the
  * first frame that draws a sprite doesn't wait for them. One of them depends

@@ -18,7 +18,9 @@ cbuffer ParticlesFS : register(b0, space3)
 	float4 camera;
 	/* xyz the camera's forward direction */
 	float4 forward;
-	/* xy the viewport's first render pixel */
+	/* xy the viewport's first render pixel, z what a flat look's colour is
+	 * multiplied by: the scene's image radiance, as for its other unlit
+	 * images */
 	float4 viewport;
 	/* zero without fog */
 	SceneFog fog;
