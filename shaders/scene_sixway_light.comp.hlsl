@@ -1,5 +1,5 @@
 /*
- * Six-way sprites' light grids (src/scene/sixway_effect.c,
+ * Six-way sprites' light grids (src/scene/sprites.c,
  * scene_sixway_light.hlsli): once per view, before the sprites are drawn,
  * each cell of each sprite's grid adds up the sprite's light list there:
  * its near point lights (indices into the view's point lights) and its far
@@ -10,7 +10,7 @@
  */
 #include "scene_sixway_light.hlsli"
 
-/* SixwayLightJob in sixway_effect.c */
+/* SixwayLightJob in sprites.c */
 struct SixwayLightJob
 {
 	/* xyz the grid's centre, w its half size */

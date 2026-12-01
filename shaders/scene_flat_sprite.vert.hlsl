@@ -1,5 +1,5 @@
 /*
- * Flat sprites (src/scene/sixway_effect.c), drawn with the six-way sprites
+ * Flat sprites (src/scene/sprites.c), drawn with the six-way sprites
  * into their off-screen buffer: the picture's quad from SV_VertexID, two
  * triangles.
  */

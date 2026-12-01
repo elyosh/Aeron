@@ -2,9 +2,9 @@
 #define AERON_SCENE_FLIPBOOK_POOL_INTERNAL_H
 
 /* A pool of flipbooks (aeron/scene/flipbook_pool.h) as flipbook_pool.c loads it, for the six-way sprites
- * (sixway_effect.c) and the particles (particles.c), which both draw from it. */
+ * (sprites.c) and the particles (particles.c), which both draw from it. */
 
-#include "sixway_internal.h"
+#include "sixway_flipbook_internal.h"
 
 #include "aeron/scene/flipbook_pool.h"
 
@@ -30,7 +30,7 @@ typedef struct FlipbookGPU {
 /* What the pool keeps of each flipbook on the CPU: a six-way flipbook, which it owns (NULL when it was left out or
  * is flat), or whether a flat flipbook was loaded; its first frame in the pool's frames and how many. */
 typedef struct PoolBook {
-	AeronSixwayEffectAsset* asset;
+	AeronSixwayFlipbook* asset;
 	int                     flat;
 	int                     first_frame, frames, pixels;
 	float                   duration, fire_peak;

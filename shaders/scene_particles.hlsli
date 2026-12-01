@@ -67,7 +67,7 @@ uint particle_frame_at(uint first, uint count, float flipbook_time)
 
 /* What the flipbook shows at a time: frame A blended toward frame B, `s` of
  * the way, along A's flow unless `flow` is false, as the six-way sprites
- * play it (sixway_effect.c picture_at, without a loop's blend). Frames are
+ * play it (sprites.c picture_at, without a loop's blend). Frames are
  * the pool's. */
 struct ParticleMoment
 {

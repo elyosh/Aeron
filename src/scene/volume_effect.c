@@ -2528,11 +2528,11 @@ AeronTexture* AeronSceneVolumeFx_Layer(const AeronScene3D* s) {
 	 * sprites' merged with the volumes' */
 	if (AeronSceneParticlesFx_MergedLayer(s))
 		return AeronSceneParticlesFx_Layer(s);
-	if (AeronSceneSixwayFx_MergedLayer(s))
-		return AeronSceneSixwayFx_Layer(s);
+	if (AeronSceneSpritesFx_MergedLayer(s))
+		return AeronSceneSpritesFx_Layer(s);
 	if (fx && fx->marched && fx->layer_rt)
 		return Aeron_RenderTargetGetTexture(fx->layer_rt);
-	AeronTexture* sixway = AeronSceneSixwayFx_Layer(s);
+	AeronTexture* sixway = AeronSceneSpritesFx_Layer(s);
 	if (sixway)
 		return sixway;
 	AeronTexture* particles = AeronSceneParticlesFx_Layer(s);
@@ -2559,10 +2559,10 @@ void AeronSceneVolumeFx_LayerGPU(const AeronScene3D* s, float layer[4], float ca
 	memset(camera, 0, 4 * sizeof camera[0]);
 	for (int t = 0; t < 3; ++t)
 		camera[t] = s->camera.pos[t];
-	if (!fx || !fx->marched || !fx->layer_rt || AeronSceneSixwayFx_MergedLayer(s) ||
+	if (!fx || !fx->marched || !fx->layer_rt || AeronSceneSpritesFx_MergedLayer(s) ||
 		AeronSceneParticlesFx_MergedLayer(s)) {
 		/* the six-way sprites' or the particles' layer, at the render's resolution */
-		if (AeronSceneSixwayFx_Layer(s) || AeronSceneParticlesFx_Layer(s)) {
+		if (AeronSceneSpritesFx_Layer(s) || AeronSceneParticlesFx_Layer(s)) {
 			layer[0] = 1.0f;
 			layer[1] = (float)s->camera.viewport.x;
 			layer[2] = (float)s->camera.viewport.y;

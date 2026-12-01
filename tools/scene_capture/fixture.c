@@ -958,7 +958,7 @@ static int load_small_explosions(Fixture* fixture) {
 		AeronParticleLook look;
 		memset(&look, 0, sizeof look);
 		look.flipbook       = fixture->flipbooks[i];
-		look.loop           = explosion->flat ? (AeronSixwayEffectLoop) { 0 } : explosion->loop;
+		look.loop           = explosion->flat ? (AeronSixwayFlipbookLoop) { 0 } : explosion->loop;
 		look.flow           = !explosion->flat;
 		look.smoke_lighting = explosion->smoke_lighting;
 		look.look           = explosion->look;
@@ -977,7 +977,7 @@ static int load_small_explosions(Fixture* fixture) {
 		/* a flat flipbook plays 15.625 pictures a second, as the game's image groups do */
 		const float speed = explosion->play ? (explosion->flat ? 15.625f : 1.0f) : 0.0f;
 		const float width = explosion->flat ? s_flat_widths[i] * explosion->scale
-											: AeronSixwayEffect_PictureSize(fixture->sixways[i]) * explosion->scale;
+											: AeronSixwayFlipbook_PictureSize(fixture->sixways[i]) * explosion->scale;
 		births[birth_count++] = (AeronParticleBirth) {
 			.time           = -1.0,
 			.look           = (int)look_index,
@@ -1264,19 +1264,19 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
 		}
 	for (int n = 0; n < six; ++n) {
 		const CaptureExplosion*       e = &v->explosions[order[n]];
-		const AeronSixwayEffectAsset* a = f->sixways[order[n]];
+		const AeronSixwayFlipbook* a = f->sixways[order[n]];
 		float                         t = e->time;
 		if (e->play && e->loop.to > e->loop.from) {
 			t = e->time + (float)time;
 		} else if (e->play) {
-			const float duration = AeronSixwayEffect_Duration(a);
+			const float duration = AeronSixwayFlipbook_Duration(a);
 			t                    = duration > 0.0f ? fmodf(e->time + (float)time, duration) : e->time;
 		}
 		/* the picture faces the camera (camera axes: +Y down), turned by `roll`; its width is the picture's */
-		const float half = 0.5f * AeronSixwayEffect_PictureSize(a) * e->scale;
+		const float half = 0.5f * AeronSixwayFlipbook_PictureSize(a) * e->scale;
 		const float r = e->roll * 3.14159265f / 180.0f, cr = cosf(r), sr = sinf(r);
 		const float right[3] = { cr * half, sr * half, 0.0f }, up[3] = { sr * half, -cr * half, 0.0f };
-		AeronSceneSixwayEffectDesc d = {
+		AeronSceneSixwaySpriteDesc d = {
 			.asset = a, .time = t, .loop = e->loop, .smoke_lighting = e->smoke_lighting, .look = &e->look
 		};
 		for (int k = 0; k < 3; ++k) {
@@ -1285,7 +1285,7 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
 			d.corners[2][k] = e->position[k] + right[k] - up[k];
 			d.corners[3][k] = e->position[k] - right[k] - up[k];
 		}
-		AeronScene_AddSixwayEffect(scene, &d);
+		AeronScene_AddSixwaySprite(scene, &d);
 	}
 	for (int i = 0; i < v->count; ++i) {
 		const CaptureExplosion*    e = &v->explosions[i];

@@ -1,33 +1,19 @@
-#ifndef AERON_SCENE_SIXWAY_EFFECT_H
-#define AERON_SCENE_SIXWAY_EFFECT_H
-
+#ifndef AERON_SCENE_SPRITES_H
+#define AERON_SCENE_SPRITES_H
 /*
- * Six-way effects: explosions drawn as sprites that face the camera, lit by
- * the scene.
+ * Effect sprites: six-way sprites, pictures of a six-way flipbook
+ * (aeron/scene/sixway_flipbook.h) lit by the scene, and flat sprites,
+ * unlit pictures of a flat flipbook. Both come from a pool of flipbooks
+ * (aeron/scene/flipbook_pool.h), face the camera or lie in a plane, and are
+ * drawn one by one, in one list, so the two kinds hide each other. Small lit
+ * sprites in large numbers are particles instead (aeron/scene/particles.h).
  *
- * An asset is a six-way flipbook (NAME_sixway.yaml and its five KTX2
- * texture arrays, written by OpenXWA's volume_bake sixway). Each stored frame
- * is a picture of the explosion seen from one side. For each pixel it holds:
- *   - the smoke's responses to a white light from each of six directions
- *     (right, left, up, down, from the viewer's side, from behind), added
- *     up, in colour: the light map;
- *   - each direction's share of that light: the shares map, and the first
- *     value of the shape map; the share from behind is the rest;
- *   - the fire, which the scene's lights don't change;
- *   - the opacity, and where the smoke starts and ends along the view: the
- *     rest of the shape map;
- * and each frame has the motion to the next one (its flow). The frames are
- * cropped to their smoke and packed into pages.
- *
- * Flipbooks are loaded into a pool (aeron/scene/flipbook_pool.h), whose
- * shared texture arrays hold the pages of all its flipbooks, for the six-way
- * sprites and the particles alike. The pool owns them.
- *
- * Each frame, the caller adds the sprites to draw. The scene then, after its
- * depth prepass, draws them into an off-screen buffer of the render's size:
+ * Each frame, the caller adds the sprites to draw. After its depth prepass,
+ * the scene draws them into an off-screen buffer the size of the render. A
+ * six-way sprite shows:
  *   - the two stored frames around the moment shown, each moved along the
  *     flow toward that moment, blended. A sprite can loop over a stretch of
- *     its flipbook (AeronSixwayEffectLoop);
+ *     its flipbook (AeronSixwayFlipbookLoop);
  *   - lit by the sun, the ambient light of the scene's diffuse environment
  *     and its point lights, each mixing the six responses by where the light
  *     comes from (the squares of its direction's components). Point lights
@@ -38,7 +24,7 @@
  *     fire colour ramp, opacity and mirroring;
  *   - faded where the scene's depth is inside the smoke, which is taken as
  *     even between its start and its end;
- *   - writing the explosion layer, which what is drawn after them reads.
+ *   - and it writes the explosion layer, which later passes read.
  * The nearest sprites, when their pictures' texels each cover at least two
  * pixels across, are drawn at half resolution, into a second buffer that the
  * composite scales up over the first.
@@ -57,13 +43,13 @@
  * Each view builds a light grid for each sprite that a point light reaches.
  * Sprites that are larger on screen get a finer grid.
  *
- * Flat sprites (AeronScene_AddFlatSprite), pictures of a flat flipbook of a
- * pool, unlit, are drawn into the same buffer, in one list with the six-way
- * sprites, so the two kinds hide each other.
+ * Flat sprites (AeronScene_AddFlatSprite) are drawn into the same buffer,
+ * unlit, in the same list as the six-way sprites.
  */
 
 #include <stdint.h>
 
+#include "aeron/scene/sixway_flipbook.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -72,59 +58,15 @@ extern "C" {
 struct AeronScene3D;
 struct AeronFlipbookPool;
 
-typedef struct AeronSixwayEffectAsset AeronSixwayEffectAsset;
-
-/* How long the explosion lasts as it plays, in seconds, to the end of its
- * last frame. */
-float AeronSixwayEffect_Duration(const AeronSixwayEffectAsset* asset);
-/* The width the pictures cover, and the largest side of the smoke's box over
- * all frames, in metres of the simulation. */
-float AeronSixwayEffect_PictureSize(const AeronSixwayEffectAsset* asset);
-float AeronSixwayEffect_BoxSize(const AeronSixwayEffectAsset* asset);
-
-/* A stretch of a flipbook that plays over and over, in seconds of flipbook
- * time. Past `to`, the time goes back to `from`. `to` must be after `from`;
- * a `to` past the end of the flipbook counts as its end. The flipbook stores
- * the motion from each frame to the next, but none from the loop's end back
- * to its start, so:
- *   - With `blend` 0, `from` moves to the nearest stored frame. From the
- *     last stored frame before `to` until `to`, the picture cross-fades to
- *     the frame at `from`, without motion. This is for flipbooks made to
- *     loop.
- *   - With `blend`, over the loop's last `blend` seconds the picture fades
- *     toward the moment one loop length earlier, so that at `to` it shows
- *     the picture at `from`. Any stretch then loops without a seam, but the
- *     sprite costs about 1.5 times as much while it fades. The fade uses
- *     the part of the flipbook just before `from`, so a `blend` longer than
- *     `from` or than the loop is cut.
- * All zero: no loop. */
-typedef struct AeronSixwayEffectLoop {
-	float from, to, blend;
-} AeronSixwayEffectLoop;
-
-/* The light the explosion casts at `time` (in seconds from its start), as
- * AeronVolumeEffect_Light gives it: the illuminance per channel one scene
- * unit away for an explosion of scale 1 and brightness 1, in the colour of
- * its fire and the units the sprite is drawn in. `loop` is the sprite's loop,
- * or NULL for none. `radius`, if given, gets half the largest side of the
- * frame's smoke box, in metres of the simulation: the light's size. Returns
- * 0 when the asset has no light curve. */
-int AeronSixwayEffect_Light(const AeronSixwayEffectAsset* asset, float time,
-							const AeronSixwayEffectLoop* loop, float rgb[3], float* radius);
-/* The luminance of the brightest fire over all frames, in the units the
- * fire is stored in. Fire ramps are relative to it. Returns 0 when the file
- * has no `fire_peak`, as with older bakes. */
-float AeronSixwayEffect_FirePeak(const AeronSixwayEffectAsset* asset);
-
 /* The most six-way sprites a view draws per frame. A scene's list holds this
  * many for each of its views (AERON_MAX_VIEWS). */
-#define AERON_SCENE_MAX_SIXWAY_EFFECTS 2048
+#define AERON_SCENE_MAX_SPRITES 2048
 
 /* The most stops of a fire ramp. */
 #define AERON_SIXWAY_FIRE_RAMP_MAX 8
 
 /* Changes that a sprite makes to its flipbook's look. */
-typedef struct AeronSceneSixwayEffectLook {
+typedef struct AeronSceneSixwaySpriteLook {
 	/* Multiply the colour of the smoke and of the fire (linear RGB). */
 	float smoke_tint[3];
 	float fire_tint[3];
@@ -136,32 +78,32 @@ typedef struct AeronSceneSixwayEffectLook {
 	 * on the right lights the side that was baked as the left side. */
 	int mirror;
 	/* Recolours the fire. The fire's brightness divided by the flipbook's
-	 * brightest fire (AeronSixwayEffect_FirePeak) gives a place from 0 to 1,
+	 * brightest fire (AeronSixwayFlipbook_FirePeak) gives a place from 0 to 1,
 	 * and the colour is interpolated between the stops around it. The fire
 	 * keeps its brightness. The stops' places go up from 0 to 1. The ramp
 	 * isn't used when it has 0 stops, or when the flipbook has no fire_peak. */
 	int   fire_ramp_count;
 	float fire_ramp_at[AERON_SIXWAY_FIRE_RAMP_MAX];
 	float fire_ramp_color[AERON_SIXWAY_FIRE_RAMP_MAX][3];
-} AeronSceneSixwayEffectLook;
+} AeronSceneSixwaySpriteLook;
 
 /* Sets the look that draws the flipbook as baked: tints, brightness and
  * opacity of 1, no mirroring and no ramp. */
-void AeronSceneSixwayEffectLook_Default(AeronSceneSixwayEffectLook* look);
+void AeronSceneSixwaySpriteLook_Default(AeronSceneSixwaySpriteLook* look);
 
-typedef struct AeronSceneSixwayEffectDesc {
-	const AeronSixwayEffectAsset* asset;
+typedef struct AeronSceneSixwaySpriteDesc {
+	const AeronSixwayFlipbook* asset;
 	/* In seconds from the explosion's start, as it plays. Any value: the
 	 * frames around it are blended along their flow. With a loop, pass the
 	 * time without wrapping it: the sprite wraps it. */
 	float time;
 	/* The stretch of the flipbook that loops; all zero for none, and then
 	 * the last frame stays. */
-	AeronSixwayEffectLoop loop;
+	AeronSixwayFlipbookLoop loop;
 	/* The corners of the picture, in world space: its top left, top right,
 	 * bottom right and bottom left. Build them on the camera's right and up
 	 * axes, as for a billboard, so the sprite faces the camera; the picture's
-	 * width is AeronSixwayEffect_PictureSize metres of the simulation. */
+	 * width is AeronSixwayFlipbook_PictureSize metres of the simulation. */
 	float corners[4][3];
 	/* The same corners on the previous frame, for the motion vectors; NULL
 	 * for none. */
@@ -181,15 +123,15 @@ typedef struct AeronSceneSixwayEffectDesc {
 	 * value. With 0, a light at the sprite's centre counts as its own. */
 	uint32_t own_light;
 	/* The sprite's look, or NULL to draw the flipbook as baked. */
-	const AeronSceneSixwayEffectLook* look;
-} AeronSceneSixwayEffectDesc;
+	const AeronSceneSixwaySpriteLook* look;
+} AeronSceneSixwaySpriteDesc;
 
 /* Adds a sprite to the frame being built (after AeronScene_Begin), drawn
  * in the order added, so add them from the farthest to the nearest. Each
- * view draws at most AERON_SCENE_MAX_SIXWAY_EFFECTS of them: past that, the
+ * view draws at most AERON_SCENE_MAX_SPRITES of them: past that, the
  * smallest on screen are dropped. Returns 0 when the list is full or the
  * description is invalid. */
-int AeronScene_AddSixwayEffect(struct AeronScene3D* scene, const AeronSceneSixwayEffectDesc* desc);
+int AeronScene_AddSixwaySprite(struct AeronScene3D* scene, const AeronSceneSixwaySpriteDesc* desc);
 
 /* A flat sprite: a picture of a flat flipbook of a pool
  * (aeron/scene/flipbook_pool.h), drawn into the six-way sprites' buffer. It
@@ -204,7 +146,7 @@ typedef struct AeronSceneFlatSpriteDesc {
 	const struct AeronFlipbookPool* pool;
 	/* a flat flipbook of the pool, and its picture, from 0 */
 	int flipbook, picture;
-	/* The corners of the picture, as AeronSceneSixwayEffectDesc.corners: its
+	/* The corners of the picture, as AeronSceneSixwaySpriteDesc.corners: its
 	 * top left, top right, bottom right and bottom left, in world space. */
 	float corners[4][3];
 	/* The same corners on the previous frame, for the motion vectors; NULL
@@ -215,13 +157,13 @@ typedef struct AeronSceneFlatSpriteDesc {
 	float color[4];
 	/* Flips the picture left to right. */
 	int mirror;
-	/* The views that draw the sprite, as AeronSceneSixwayEffectDesc.view_mask. */
+	/* The views that draw the sprite, as AeronSceneSixwaySpriteDesc.view_mask. */
 	uint32_t view_mask;
 } AeronSceneFlatSpriteDesc;
 
 /* Adds a flat sprite to the frame being built, in the same list as the six-way
- * sprites (AeronScene_AddSixwayEffect): drawn in the order added, and counted
- * in AERON_SCENE_MAX_SIXWAY_EFFECTS. Returns 0 when the list is full or the
+ * sprites (AeronScene_AddSixwaySprite): drawn in the order added, and counted
+ * in AERON_SCENE_MAX_SPRITES. Returns 0 when the list is full or the
  * description is invalid, as when the pool has no such picture. */
 int AeronScene_AddFlatSprite(struct AeronScene3D* scene, const AeronSceneFlatSpriteDesc* desc);
 
@@ -231,10 +173,10 @@ int AeronScene_AddFlatSprite(struct AeronScene3D* scene, const AeronSceneFlatSpr
  * again. Call it in a frame that is already a transition, such as a loading
  * screen. AeronScene_PrepareResources makes them too. Returns 0 if they can't
  * be made. */
-int AeronScene_PrepareSixwayEffects(struct AeronScene3D* scene);
+int AeronScene_PrepareSprites(struct AeronScene3D* scene);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* AERON_SCENE_SIXWAY_EFFECT_H */
+#endif /* AERON_SCENE_SPRITES_H */

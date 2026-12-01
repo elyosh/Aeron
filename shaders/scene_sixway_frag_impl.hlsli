@@ -1,5 +1,5 @@
 /*
- * Six-way sprites (src/scene/sixway_effect.c), drawn from the nearest to the
+ * Six-way sprites (src/scene/sprites.c), drawn from the nearest to the
  * farthest into an image of the render's size, each under what's drawn
  * ("under", premultiplied), which is then blended over the scene. A second
  * target is the explosion layer (scene_volume_layer.hlsli).
@@ -38,7 +38,7 @@
 #include "scene_sixway.hlsli"
 #include "scene_volume_layer.hlsli"
 
-/* the flipbook's maps (scene_sixway_maps.hlsli), in the order of MAP_LIGHT to MAP_FLOW in sixway_internal.h */
+/* the flipbook's maps (scene_sixway_maps.hlsli), in the order of MAP_LIGHT to MAP_FLOW in sixway_flipbook_internal.h */
 Texture2DArray<float4> g_light : register(t0, space2);
 Texture2DArray<float4> g_shares : register(t1, space2);
 Texture2DArray<float4> g_fire : register(t2, space2);
@@ -67,7 +67,7 @@ Texture3D<float4> g_fog_volume : register(t9, space2);
 Texture2D<float4> g_volume_layer : register(t10, space2);
 
 #ifdef SIXWAY_LOOP
-/* SixwayBlendFS in sixway_effect.c: the second moment that the picture fades toward, laid out as frames A and B
+/* SixwayBlendFS in sprites.c: the second moment that the picture fades toward, laid out as frames A and B
  * are in the sprite's block: frames C and D, their fire, and C's flow to D */
 cbuffer Blend : register(b1, space3)
 {

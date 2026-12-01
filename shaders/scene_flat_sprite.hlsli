@@ -1,5 +1,5 @@
 /*
- * Flat sprites (src/scene/sixway_effect.c), drawn with the six-way sprites
+ * Flat sprites (src/scene/sprites.c), drawn with the six-way sprites
  * into their off-screen buffer: the sprite's block, for scene_flat_sprite.frag and
  * scene_flat_sprite_vel.frag.
  */
@@ -8,7 +8,7 @@
 
 #include "scene_fog.hlsli"
 
-/* FlatSpriteFS in sixway_effect.c */
+/* FlatSpriteFS in sprites.c */
 cbuffer FlatSprite : register(b0, space3)
 {
 	/* the picture in the pool's flat array: xy its first texel, z the layer,

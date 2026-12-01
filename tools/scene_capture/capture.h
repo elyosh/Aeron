@@ -8,7 +8,7 @@
 #include "aeron/scene/present.h"
 #include "aeron/scene/scene3d.h"
 #include "aeron/scene/settings.h"
-#include "aeron/scene/sixway_effect.h"
+#include "aeron/scene/sprites.h"
 #include "aeron/scene/volume_effect.h"
 #include "aeron/temporal.h"
 
@@ -109,17 +109,17 @@ typedef struct CaptureExplosion {
 	/* play: the explosion plays from `time` at its pack's rate as the
 	 * capture's time goes on, looping */
 	int play;
-	/* sixway: a six-way flipbook (aeron/scene/sixway_effect.h), `name`_sixway.yaml in `dir`, instead of a pack:
+	/* sixway: a six-way flipbook (aeron/scene/sixway_flipbook.h), `name`_sixway.yaml in `dir`, instead of a pack:
 	 * `time` is in seconds, `scale` scene units per metre of the simulation, and the sprite faces the camera,
 	 * turned by `roll` degrees; `rotation` doesn't apply */
 	int   sixway;
 	float roll;
 	/* six-way only: the sprite's look, read from smoke_tint, fire_tint, fire_brightness, opacity, mirror and
 	 * fire_ramp */
-	AeronSceneSixwayEffectLook look;
+	AeronSceneSixwaySpriteLook look;
 	/* six-way only: `loop: {from_s, to_s, blend_s}`, the stretch that plays over and over (all zero: none).
 	 * With a loop, `play` doesn't wrap the time over the duration: the sprite wraps it. */
-	AeronSixwayEffectLoop loop;
+	AeronSixwayFlipbookLoop loop;
 	/* six-way only: drawn as a particle (aeron/scene/particles.h) instead of a six-way sprite */
 	int small;
 	/* flat: a flat flipbook, the atlas `name`.yaml in `dir` with its pages `name`.ktx2, `name`_p1.ktx2 and so on,
@@ -314,7 +314,7 @@ typedef struct Fixture {
 	AeronTexture *                        screen_graphics, *screen_text;
 	struct AeronVolumeEffectAsset*        explosions[CAPTURE_MAX_EXPLOSIONS];
 	/* the six-way flipbooks, for the explosions with sixway */
-	const struct AeronSixwayEffectAsset* sixways[CAPTURE_MAX_EXPLOSIONS];
+	const struct AeronSixwayFlipbook* sixways[CAPTURE_MAX_EXPLOSIONS];
 	/* the pool of the six-way explosions' flipbooks, each explosion's flipbook there (-1: none), and the small
 	 * explosions' particles */
 	struct AeronFlipbookPool* pool;

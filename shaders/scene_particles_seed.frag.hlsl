@@ -4,7 +4,7 @@
  * six-way sprites') into the particles' layer, which was just cleared, at
  * the render's resolution. The particles are then drawn over it with the
  * layer's blends, which combine them as merging two layers does
- * (scene_sixway_layer_merge.frag): the nearest start, the farthest end, and
+ * (scene_sprites_layer_merge.frag): the nearest start, the farthest end, and
  * the two opacities one over the other. It's drawn over the viewport with
  * the scene's full-screen vertex shader, and the particles' image isn't
  * written.

@@ -1,5 +1,5 @@
 /*
- * Blends the six-way sprites (src/scene/sixway_effect.c) over the scene, right
+ * Blends the six-way sprites (src/scene/sprites.c) over the scene, right
  * after the opaque meshes, when the nearest of them were drawn at half
  * resolution: their image, scaled up with bilinear filtering, over the
  * full-resolution image of the others, which are behind them. The half

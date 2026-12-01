@@ -268,7 +268,7 @@ void AeronParticleRing_Clear(AeronParticleRing* ring) {
  * shows nothing. */
 static void make_look(AeronParticleRing* ring, uint32_t i) {
 	const AeronParticleLook*          source = &ring->look_sources[i];
-	const AeronSceneSixwayEffectLook* look   = &source->look;
+	const AeronSceneSixwaySpriteLook* look   = &source->look;
 	const AeronFlipbookPool*          pool   = ring->pool;
 	PartLookGPU*                      gpu    = &ring->looks[i];
 	memset(gpu, 0, sizeof *gpu);
@@ -974,7 +974,7 @@ int AeronSceneParticlesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		return 1;
 	/* When the view has an explosion layer so far, from the volume effects or the six-way sprites, the particles'
 	 * layer starts with it, so that what is drawn later reads both. */
-	const int seed = AeronSceneVolumeFx_MarchedLayer(s) || AeronSceneSixwayFx_Layer(s);
+	const int seed = AeronSceneVolumeFx_MarchedLayer(s) || AeronSceneSpritesFx_Layer(s);
 	int       drawn = 0;
 	for (int i = 0; i < fx->count; ++i) {
 		const PartDraw* draw = &fx->list[i];

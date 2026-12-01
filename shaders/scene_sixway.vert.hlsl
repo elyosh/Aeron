@@ -1,5 +1,5 @@
 /*
- * Six-way sprites (src/scene/sixway_effect.c): one sprite's cells, the
+ * Six-way sprites (src/scene/sprites.c): one sprite's cells, the
  * rectangles of its picture where either frame of its step has something
  * (NAME_cells.bin), two triangles each from SV_VertexID, and the ambient
  * light on each of its six responses. A sprite that shows frames that

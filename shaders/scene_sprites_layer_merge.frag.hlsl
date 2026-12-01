@@ -1,6 +1,6 @@
 /*
  * Merges the six-way sprites' explosion layer with the volume effects'
- * layer (src/scene/sixway_effect.c), at the render's resolution. What is
+ * layer (src/scene/sprites.c), at the render's resolution. What is
  * drawn after the explosions reads the result (scene_volume_layer.hlsli).
  * For each pixel it keeps the nearest start of the smoke, the farthest end,
  * and the two opacities combined. It's drawn over the viewport with the

@@ -1,5 +1,5 @@
 /*
- * Six-way flipbooks (src/scene/sixway_effect.c): reading a stored frame's
+ * Six-way flipbooks (src/scene/sprites.c): reading a stored frame's
  * maps, for the six-way sprites (scene_sixway.hlsli) and the particles
  * (scene_particles.frag). Nothing here reads a shader's block.
  *

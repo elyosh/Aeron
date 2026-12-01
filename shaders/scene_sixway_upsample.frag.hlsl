@@ -1,9 +1,9 @@
 /*
  * Scales the explosion layer of the six-way sprites drawn at half resolution,
- * the magnified ones (src/scene/sixway_effect.c), up into the sprites'
+ * the magnified ones (src/scene/sprites.c), up into the sprites'
  * full-resolution layer, before the other sprites go under them. Their image
  * isn't scaled up here: the composite reads it at half resolution
- * (scene_sixway_composite.frag). Drawn with the scene's full-screen vertex
+ * (scene_sprites_composite.frag). Drawn with the scene's full-screen vertex
  * shader, over the rectangle around them; the image target isn't written.
  *
  * The layer's nearest start and farthest end (red and green, kept with MAX)

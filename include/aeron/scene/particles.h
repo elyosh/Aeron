@@ -4,7 +4,7 @@
 /*
  * Particles: many small sprites drawn from the flipbooks of a pool
  * (aeron/scene/flipbook_pool.h): six-way flipbooks
- * (aeron/scene/sixway_effect.h), lit by the scene, and flat flipbooks,
+ * (aeron/scene/sixway_flipbook.h), lit by the scene, and flat flipbooks,
  * pictures that aren't lit.
  *
  * The pool's shared texture arrays hold all its flipbooks' pages, so
@@ -66,6 +66,7 @@
 #include <stdint.h>
 
 #include "aeron/scene/flipbook_pool.h"
+#include "aeron/scene/sprites.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -92,7 +93,7 @@ typedef struct AeronParticleLook {
 	int flipbook;
 	/* six-way: the stretch of the flipbook that loops, all zero for none. Its blend isn't used: from the last
 	 * stored frame before `to`, the picture cross-fades to the stored frame nearest `from`. */
-	AeronSixwayEffectLoop loop;
+	AeronSixwayFlipbookLoop loop;
 	/* six-way: 1 moves the stored frames along their flow toward the moment shown, as the six-way sprites do; 0
 	 * cross-fades them */
 	int flow;
@@ -101,7 +102,7 @@ typedef struct AeronParticleLook {
 	float smoke_lighting;
 	/* six-way: tints, fire brightness and ramp; both kinds: the opacity, and the mirror, which flips every
 	 * particle of the look */
-	AeronSceneSixwayEffectLook look;
+	AeronSceneSixwaySpriteLook look;
 	/* flat: 1 plays the pictures again from the first after the last; 0 keeps the last */
 	int repeat;
 } AeronParticleLook;

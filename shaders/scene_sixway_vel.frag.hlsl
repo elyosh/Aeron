@@ -1,5 +1,5 @@
 /*
- * Six-way sprites' motion vectors (src/scene/sixway_effect.c): the sprite's
+ * Six-way sprites' motion vectors (src/scene/sprites.c): the sprite's
  * motion where frame A of the moment shown is at least half opaque, as the
  * billboards stamp theirs (scene_billboard3d_vel.frag).
  */

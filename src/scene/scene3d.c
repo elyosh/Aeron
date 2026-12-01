@@ -462,7 +462,7 @@ void AeronScene_Destroy(AeronScene3D* s) {
 	AeronSceneClusteredLights_Release(s);
 	AeronSceneFogVolume_Release(s);
 	AeronSceneVolumeFx_Release(s);
-	AeronSceneSixwayFx_Release(s);
+	AeronSceneSpritesFx_Release(s);
 	AeronSceneParticlesFx_Release(s);
 	AeronSceneProbeOcclusion_Release(s);
 	AeronScenePlanarReflection_Release(s);
@@ -517,7 +517,7 @@ int AeronScene_PrepareMesh(AeronScene3D* s, const AeronSceneMesh* mesh, AeronCul
 int AeronScene_PrepareResources(AeronScene3D* s, AeronCullMode mesh_cull) {
 	if (!s || (unsigned)mesh_cull > AERON_CULL_BACK || !AeronScenePbr_Ensure(s) ||
 		!AeronSceneBb3d_Ensure(s) || !AeronSceneClusteredLights_Ensure(s) || !AeronScene_PrepareMeshOverlays(s) ||
-		!AeronScene_PrepareSixwayEffects(s) || !AeronScene_PrepareParticles(s))
+		!AeronScene_PrepareSprites(s) || !AeronScene_PrepareParticles(s))
 		return 0;
 	for (int kind = 0; kind < AERON_PBR_PIPE_KIND_COUNT; ++kind)
 		if (!AeronScenePbr_Pipeline(s, kind, mesh_cull))
@@ -604,7 +604,7 @@ int AeronScene_Begin(AeronScene3D* s, const AeronSceneCamera* camera) {
 	s->instances_dropped    = 0;
 	s->light_count          = 0;
 	AeronSceneVolumeFx_Begin(s);
-	AeronSceneSixwayFx_Begin(s);
+	AeronSceneSpritesFx_Begin(s);
 	AeronSceneParticlesFx_Begin(s);
 	s->lights_dropped       = 0;
 	s->cluster_active       = 0;
@@ -3595,7 +3595,7 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 	if (!AeronSceneVolumeFx_Prepare(s, cmd)) {
 		return scene_render_failure(s, cmd, "Scene volume effect preparation failed");
 	}
-	(void)AeronSceneSixwayFx_Prepare(s);
+	(void)AeronSceneSpritesFx_Prepare(s);
 	(void)AeronSceneParticlesFx_Prepare(s);
 	/* The cluster build can change the depth range. Save it for the view's
 	 * next frame. */
@@ -3655,7 +3655,7 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 	/* Volume effects, six-way sprites and particles read the scene's depth
 	 * before the colour pass. */
 	const int prepass_active = visibility_active || mb_active || s->temporal_active || msaa_active ||
-							   AeronSceneVolumeFx_Drawn(s) || AeronSceneSixwayFx_Wanted(s) ||
+							   AeronSceneVolumeFx_Drawn(s) || AeronSceneSpritesFx_Wanted(s) ||
 							   AeronSceneParticlesFx_Wanted(s);
 	s->screen_layer_active   = scene_screen_layer_wanted(s);
 	const int mb_regen       = mb_active && s->mb_velocity_regen;
@@ -3744,7 +3744,7 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		if (velocity_write) {
 			Aeron_GpuDebugMarker(cmd, "Billboard and game velocity");
 			AeronSceneBb3d_DrawVelocity(s, pre);
-			AeronSceneSixwayFx_DrawVelocity(s, pre);
+			AeronSceneSpritesFx_DrawVelocity(s, pre);
 			AeronSceneParticlesFx_DrawVelocity(s, pre);
 			if (!s->temporal_active) {
 				run_hook(s, AERON_SCENE_HOOK_PREPASS, cmd, pre);
@@ -3763,7 +3763,7 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		if (!AeronSceneVolumeFx_March(s, cmd)) {
 			return scene_render_failure(s, cmd, "Scene volume effect recording failed");
 		}
-		if (!AeronSceneSixwayFx_Draw(s, cmd)) {
+		if (!AeronSceneSpritesFx_Draw(s, cmd)) {
 			return scene_render_failure(s, cmd, "Scene six-way sprite recording failed");
 		}
 		/* After the six-way sprites: the particles fade by their explosion layer, and merge theirs with it. */
@@ -3844,7 +3844,7 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 								   visibility_active ? Aeron_RenderTargetGetTexture(s->ao_rt) : NULL);
 		/* Explosions over the opaque meshes and their overlays, under everything transparent. */
 		AeronSceneVolumeFx_Composite(s, cmd, pass);
-		AeronSceneSixwayFx_Composite(s, cmd, pass);
+		AeronSceneSpritesFx_Composite(s, cmd, pass);
 		AeronSceneParticlesFx_Composite(s, cmd, pass);
 		Aeron_GpuDebugMarker(cmd, "PBR transparent instances");
 		if (!AeronScenePbr_DrawTransparentInstances(s, pass, AERON_PBR_PIPE_FORWARD,
@@ -3948,7 +3948,7 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		Aeron_GpuDebugMarker(cmd, "Mesh overlays");
 		AeronSceneMeshOverlay_Draw(s, pass, NULL);
 		AeronSceneVolumeFx_Composite(s, cmd, pass);
-		AeronSceneSixwayFx_Composite(s, cmd, pass);
+		AeronSceneSpritesFx_Composite(s, cmd, pass);
 		AeronSceneParticlesFx_Composite(s, cmd, pass);
 		Aeron_GpuDebugMarker(cmd, "PBR transparent instances");
 		if (!AeronScenePbr_DrawTransparentInstances(s, pass, AERON_PBR_PIPE_MESH, NULL, /*layer=*/0)) {

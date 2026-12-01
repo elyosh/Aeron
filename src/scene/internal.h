@@ -11,7 +11,7 @@
 #include "aeron/scene/mesh_overlay.h"
 #include "aeron/scene/probe_set.h"
 #include "aeron/scene/scene3d.h"
-#include "aeron/scene/sixway_effect.h"
+#include "aeron/scene/sprites.h"
 #include "aeron/scene/volume_effect.h"
 
 #include "light_list.h"
@@ -1191,8 +1191,8 @@ struct AeronScene3D {
 
 	/* volume_effect.c: the frame's explosions and their GPU objects */
 	struct AeronSceneVolumeFx* volume_fx;
-	/* sixway_effect.c: the frame's six-way sprites and their GPU objects */
-	struct AeronSceneSixwayFx* sixway_fx;
+	/* sprites.c: the frame's six-way sprites and their GPU objects */
+	struct AeronSceneSpritesFx* sprites_fx;
 	/* particles.c: the frame's particle rings and their GPU objects */
 	struct AeronSceneParticlesFx* particles_fx;
 };
@@ -1534,7 +1534,7 @@ void AeronSceneVolumeFx_Release(struct AeronScene3D* s);
 void AeronSceneVolumeFx_Settings(struct AeronScene3D* s, float to_sun[3], float sun_color[3],
 								 AeronSceneVolumeEffectLighting* lighting, float* brightness);
 
-/* sixway_effect.c (aeron/scene/sixway_effect.h). Begin clears the frame's
+/* sprites.c (aeron/scene/sprites.h), the six-way and flat sprites. Begin clears the frame's
  * list (AeronScene_Begin). Prepare picks the view's sprites and their frames,
  * before the view's render passes; Wanted is then nonzero when the view has
  * sprites, so the scene runs its depth prepass. DrawVelocity stamps their
@@ -1542,17 +1542,17 @@ void AeronSceneVolumeFx_Settings(struct AeronScene3D* s, float to_sun[3], float 
  * and the explosion layer; Composite blends the image in the forward pass,
  * after the volume effects'. Layer is the view's explosion layer when Draw
  * wrote it, else NULL. */
-void          AeronSceneSixwayFx_Begin(struct AeronScene3D* s);
-int           AeronSceneSixwayFx_Prepare(struct AeronScene3D* s);
-int           AeronSceneSixwayFx_Wanted(const struct AeronScene3D* s);
-void          AeronSceneSixwayFx_DrawVelocity(struct AeronScene3D* s, AeronRenderPass* pass);
-int           AeronSceneSixwayFx_Draw(struct AeronScene3D* s, AeronCommandBuffer* cmd);
-void          AeronSceneSixwayFx_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
-AeronTexture* AeronSceneSixwayFx_Layer(const struct AeronScene3D* s);
-/* Whether this view merged the volume effects' layer into the six-way sprites' layer.
- * AeronSceneSixwayFx_Layer then holds both, at the render's resolution. */
-int           AeronSceneSixwayFx_MergedLayer(const struct AeronScene3D* s);
-void          AeronSceneSixwayFx_Release(struct AeronScene3D* s);
+void          AeronSceneSpritesFx_Begin(struct AeronScene3D* s);
+int           AeronSceneSpritesFx_Prepare(struct AeronScene3D* s);
+int           AeronSceneSpritesFx_Wanted(const struct AeronScene3D* s);
+void          AeronSceneSpritesFx_DrawVelocity(struct AeronScene3D* s, AeronRenderPass* pass);
+int           AeronSceneSpritesFx_Draw(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+void          AeronSceneSpritesFx_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
+AeronTexture* AeronSceneSpritesFx_Layer(const struct AeronScene3D* s);
+/* Whether this view merged the volume effects' layer into the sprites' layer.
+ * AeronSceneSpritesFx_Layer then holds both, at the render's resolution. */
+int           AeronSceneSpritesFx_MergedLayer(const struct AeronScene3D* s);
+void          AeronSceneSpritesFx_Release(struct AeronScene3D* s);
 
 /* particles.c (aeron/scene/particles.h). Begin clears the frame's list (AeronScene_Begin). PrepareFrame uploads
  * the rings' new records, once per frame (AeronScene_PrepareFrame). Prepare counts the rings the view draws,

@@ -4,7 +4,7 @@
 /*
  * A pool of flipbooks: where their pages live on the GPU. A flipbook is of
  * one of two kinds:
- *   - a six-way flipbook (aeron/scene/sixway_effect.h), lit by the scene;
+ *   - a six-way flipbook (aeron/scene/sixway_flipbook.h), lit by the scene;
  *   - a flat flipbook: pictures of premultiplied colour and alpha, unlit,
  *     each a rectangle on one of its pages.
  * Loading a pool reads each six-way flipbook's description, then uploads its
@@ -16,11 +16,11 @@
  * either kind, can be drawn in one draw.
  *
  * The pool owns its six-way flipbooks. A six-way sprite names one of them
- * (AeronSceneSixwayEffectDesc.asset), and a particle look names a flipbook of
+ * (AeronSceneSixwaySpriteDesc.asset), and a particle look names a flipbook of
  * either kind by its index (AeronParticleLook.flipbook).
  */
 
-#include "aeron/scene/sixway_effect.h"
+#include "aeron/scene/sixway_flipbook.h"
 #include "aeron/vfs.h"
 
 #ifdef __cplusplus
@@ -83,7 +83,7 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
  * can't be made: the pool then has no flat flipbooks. Needs the render device. */
 int AeronFlipbookPool_LoadFlat(AeronFlipbookPool* pool, const AeronFlipbookPoolSource* sources, int count);
 /* Six-way flipbook `flipbook` of the pool, or NULL when it was left out or is flat. */
-const AeronSixwayEffectAsset* AeronFlipbookPool_Flipbook(const AeronFlipbookPool* pool, int flipbook);
+const AeronSixwayFlipbook* AeronFlipbookPool_Flipbook(const AeronFlipbookPool* pool, int flipbook);
 /* Whether flipbook `flipbook` of the pool is a flat flipbook that was loaded. */
 int AeronFlipbookPool_IsFlat(const AeronFlipbookPool* pool, int flipbook);
 /* How many pictures flat flipbook `flipbook` has, or stored frames a six-way one has; 0 when there's no such

@@ -80,7 +80,7 @@ static int power_of_two(int v) { return v > 0 && (v & (v - 1)) == 0; }
 
 /* Whether flipbook `a`'s pages fit a pool whose first flipbook is `first`: the same mip levels, and pages that can
  * share layers (a power of two, whole blocks at every level) with flow pages a quarter of their size. */
-static int pool_fits(const AeronSixwayEffectAsset* a, const AeronSixwayEffectAsset* first) {
+static int pool_fits(const AeronSixwayFlipbook* a, const AeronSixwayFlipbook* first) {
 	return a->levels == first->levels && a->levels <= 16 && a->flow_size * 4 == a->page_size &&
 		   power_of_two(a->page_size) && (a->page_size >> (a->levels - 1)) % 4 == 0 && a->flow_size % 4 == 0;
 }
@@ -110,7 +110,7 @@ static void leave_out(AeronFlipbookPool* pool, int i) {
  * later file in another format fails. Returns 0 after logging why. */
 static int upload_map(AeronFlipbookPool* pool, int i, const AeronFlipbookPoolSource* source, const char* path, int map,
 					  const PoolPlace* places, int layers, AeronCommandBuffer* cmd) {
-	AeronSixwayEffectAsset* a     = pool->books[i].asset;
+	AeronSixwayFlipbook* a     = pool->books[i].asset;
 	uint8_t*                bytes = NULL;
 	Ktx2*                   ktx   = AeronSixwayInternal_OpenMap(source->vfs, source->root, path, map, a, &bytes);
 	if (!ktx)
@@ -456,7 +456,7 @@ static int upload_tables(AeronFlipbookPool* pool, AeronCommandBuffer* cmd) {
 		return 0;
 	for (int i = 0; i < pool->count; ++i) {
 		const PoolBook*               book = &pool->books[i];
-		const AeronSixwayEffectAsset* a    = book->asset;
+		const AeronSixwayFlipbook* a    = book->asset;
 		FlipbookGPU*                  gpu  = &books[i];
 		gpu->frames[0] = (uint32_t)book->first_frame, gpu->frames[1] = (uint32_t)book->frames;
 		gpu->frames[2] = (uint32_t)book->pixels, gpu->frames[3] = (uint32_t)i;
@@ -511,13 +511,13 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 
 	/* the six-way flipbooks' descriptions and cells; those whose pages can't share the first one's arrays are left
 	 * out */
-	const AeronSixwayEffectAsset* first = NULL;
+	const AeronSixwayFlipbook* first = NULL;
 	cmd                                 = ok ? Aeron_AcquireCommandBuffer() : NULL;
 	ok                                  = ok && cmd;
 	for (int i = 0; ok && i < count; ++i) {
 		if (sources[i].flat)
 			continue;
-		AeronSixwayEffectAsset* a =
+		AeronSixwayFlipbook* a =
 			AeronSixwayInternal_Read(sources[i].vfs, sources[i].root, sources[i].yaml_path, cmd, map_paths[i]);
 		if (a && !pool_fits(a, first ? first : a)) {
 			Aeron_LogError(POOL_LOG,
@@ -540,7 +540,7 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 	/* the pages' places: the pages, then the fire's, then the flow's, flipbook after flipbook */
 	int total_pages[3] = { 0, 0, 0 };
 	for (int i = 0; ok && i < count; ++i) {
-		const AeronSixwayEffectAsset* a = pool->books[i].asset;
+		const AeronSixwayFlipbook* a = pool->books[i].asset;
 		if (!a)
 			continue;
 		pool->page_size = a->page_size > pool->page_size ? a->page_size : pool->page_size;
@@ -557,7 +557,7 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 							  { .layer_size = pool->page_size },
 							  { .layer_size = pool->flow_size } };
 	for (int i = 0, n = 0; ok && i < count; ++i) {
-		const AeronSixwayEffectAsset* a = pool->books[i].asset;
+		const AeronSixwayFlipbook* a = pool->books[i].asset;
 		if (!a)
 			continue;
 		const int kind_pages[3] = { a->pages, a->fire_pages, a->flow_pages };
@@ -615,7 +615,7 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 	cmd = ok ? Aeron_AcquireCommandBuffer() : NULL;
 	ok  = ok && cmd;
 	for (int i = 0; ok && i < count; ++i) {
-		const AeronSixwayEffectAsset* a       = pool->books[i].asset;
+		const AeronSixwayFlipbook* a       = pool->books[i].asset;
 		const int                     treated = a && a->treatment.on && a->treatment_tables.grade && a->treatment_tables.saturation;
 		for (int t = 0; ok && treated && t < 2; ++t)
 			ok = Aeron_CopyTextureCmd(cmd, &(AeronTextureCopyDesc) {
@@ -637,7 +637,7 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 		ok                = pool->times && pool->frame_crops;
 	}
 	for (int i = 0, frame = 0; ok && i < count; ++i) {
-		AeronSixwayEffectAsset* a = pool->books[i].asset;
+		AeronSixwayFlipbook* a = pool->books[i].asset;
 		if (!a)
 			continue;
 		const PoolPlace* places[3] = { &pages[first_place[i * 3]], &pages[first_place[i * 3 + 1]],
@@ -739,7 +739,7 @@ void AeronFlipbookPool_Destroy(AeronFlipbookPool* pool) {
 	free(pool);
 }
 
-const AeronSixwayEffectAsset* AeronFlipbookPool_Flipbook(const AeronFlipbookPool* pool, int flipbook) {
+const AeronSixwayFlipbook* AeronFlipbookPool_Flipbook(const AeronFlipbookPool* pool, int flipbook) {
 	return pool && flipbook >= 0 && flipbook < pool->count ? pool->books[flipbook].asset : NULL;
 }
 

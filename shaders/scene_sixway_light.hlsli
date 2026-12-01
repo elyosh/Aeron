@@ -1,5 +1,5 @@
 /*
- * Six-way sprites' light grids (src/scene/sixway_effect.c): what the
+ * Six-way sprites' light grids (src/scene/sprites.c): what the
  * grid pass (scene_sixway_light.comp) and the sprites (scene_sixway.frag)
  * share.
  *

@@ -1,5 +1,5 @@
 /*
- * Flat sprites (src/scene/sixway_effect.c), drawn into the six-way sprites'
+ * Flat sprites (src/scene/sprites.c), drawn into the six-way sprites'
  * off-screen buffer in one list with them, from the nearest to the farthest, each
  * under what's drawn ("under", premultiplied). A second target is the
  * explosion layer (scene_volume_layer.hlsli), as for the six-way sprites.

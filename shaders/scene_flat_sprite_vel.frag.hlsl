@@ -1,5 +1,5 @@
 /*
- * Flat sprites' motion vectors (src/scene/sixway_effect.c), with the six-way
+ * Flat sprites' motion vectors (src/scene/sprites.c), with the six-way
  * sprites' vertex shader (scene_sixway_vel.vert): the sprite's motion where
  * its picture, times its opacity, is at least half opaque, as the billboards
  * stamp theirs (scene_billboard3d_vel.frag).

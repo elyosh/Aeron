@@ -704,7 +704,7 @@ static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* confi
 			fprintf(stderr, "volume_effects.explosions[%zu]: an explosion is flat or sixway, not both\n", i);
 			return 0;
 		}
-		AeronSceneSixwayEffectLook_Default(&e->look);
+		AeronSceneSixwaySpriteLook_Default(&e->look);
 		const AeronConfigNode* smoke_tint = AeronConfigNode_MapGet(item, "smoke_tint");
 		const AeronConfigNode* fire_tint  = AeronConfigNode_MapGet(item, "fire_tint");
 		const AeronConfigNode* brightness = AeronConfigNode_MapGet(item, "fire_brightness");

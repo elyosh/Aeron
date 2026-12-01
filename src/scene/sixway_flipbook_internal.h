@@ -1,7 +1,7 @@
-#ifndef AERON_SCENE_SIXWAY_INTERNAL_H
-#define AERON_SCENE_SIXWAY_INTERNAL_H
+#ifndef AERON_SCENE_SIXWAY_FLIPBOOK_INTERNAL_H
+#define AERON_SCENE_SIXWAY_FLIPBOOK_INTERNAL_H
 
-/* A six-way flipbook (aeron/scene/sixway_effect.h) as sixway_effect.c reads it, for a pool of flipbooks
+/* A six-way flipbook (aeron/scene/sixway_flipbook.h) as sixway_flipbook.c reads it, for a pool of flipbooks
  * (flipbook_pool.c), which holds its pages for the six-way sprites and the particles. */
 
 #include "internal.h"
@@ -11,7 +11,7 @@
 
 struct AeronFlipbookPool;
 
-/* a six-way flipbook's maps (aeron/scene/sixway_effect.h); the sprites' shaders read them in this order */
+/* a six-way flipbook's maps (aeron/scene/sixway_flipbook.h); the sprites' shaders read them in this order */
 enum { MAP_LIGHT, MAP_SHARES, MAP_FIRE, MAP_SHAPE, MAP_FLOW, MAP_COUNT };
 
 typedef struct SixFrame {
@@ -29,7 +29,7 @@ typedef struct SixFrame {
 	float light[3];
 } SixFrame;
 
-struct AeronSixwayEffectAsset {
+struct AeronSixwayFlipbook {
 	int frames, pixels, page_size, pages, levels, flow_size, flow_pages, fire_pages;
 	/* the cells' rectangles (NAME_cells.bin), for the vertex shader, and a cell's width in pixels */
 	AeronBuffer* cells;
@@ -45,25 +45,37 @@ struct AeronSixwayEffectAsset {
 	AeronColourTreatmentTables treatment_tables;
 };
 
+/* A moment of a flipbook: frame A blended toward frame B, `s` of the way. B is A's next frame, reached along
+ * A's flow, except in the step that wraps a loop: there `flow` is 0 and the frames are cross-faded. */
+typedef struct SixMoment {
+	int   a, b, flow;
+	float s;
+} SixMoment;
+
+/* What a sprite shows at `time` with `loop` (AeronSixwayFlipbookLoop): moment *now, and for a loop's blend
+ * moment *earlier, one loop length before. Returns how much of *earlier shows over *now (0: none). */
+float AeronSixwayInternal_Picture(const AeronSixwayFlipbook* a, float time, const AeronSixwayFlipbookLoop* loop,
+								  SixMoment* now, SixMoment* earlier);
+
 /* The stretch of a flipbook that loop `loop` plays, as the six-way sprites play it without a blend: from `from`,
  * moved to its nearest stored frame `from_frame`, to `to`. From the last stored frame before `to`,
  * `last_frame`, the picture cross-fades to `from_frame`. Returns 0 when it doesn't loop. The flipbook lasts
  * `duration` and has `frames` stored frames, whose times are `stride` bytes apart from `times`. */
 int AeronSixwayInternal_Loop(const float* times, size_t stride, int frames, float duration,
-							 const AeronSixwayEffectLoop* loop, float* from, float* to, int* last_frame,
+							 const AeronSixwayFlipbookLoop* loop, float* from, float* to, int* last_frame,
 							 int* from_frame);
 
 /* Reads flipbook `yaml_path` without its texture arrays: its description, frames, light, colour treatment and
  * cells (uploaded with `cmd`). `map_paths` gets the path of each map's KTX2 file (MAP_*). NULL on failure, with the
  * reason logged. */
-AeronSixwayEffectAsset* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, const char* yaml_path,
+AeronSixwayFlipbook* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, const char* yaml_path,
 												 AeronCommandBuffer* cmd, char map_paths[MAP_COUNT][512]);
 /* Opens map `map`'s KTX2 file `path` of flipbook `a` and checks it against the flipbook's description: its format
  * for that map, and its pages' size, count and levels. NULL on failure, with the reason logged; else the caller
  * closes it (ktx2_close) and frees *bytes. */
 Ktx2* AeronSixwayInternal_OpenMap(AeronVfs* vfs, AeronVfsRoot root, const char* path, int map,
-								  const AeronSixwayEffectAsset* a, uint8_t** bytes);
+								  const AeronSixwayFlipbook* a, uint8_t** bytes);
 /* Frees flipbook `a`. */
-void AeronSixwayInternal_Free(AeronSixwayEffectAsset* a);
+void AeronSixwayInternal_Free(AeronSixwayFlipbook* a);
 
-#endif /* AERON_SCENE_SIXWAY_INTERNAL_H */
+#endif /* AERON_SCENE_SIXWAY_FLIPBOOK_INTERNAL_H */

@@ -1,5 +1,5 @@
 /*
- * Six-way sprites (src/scene/sixway_effect.c): the sprite's block, and
+ * Six-way sprites (src/scene/sprites.c): the sprite's block, and
  * reading its frames' maps with it (scene_sixway_maps.hlsli).
  */
 #ifndef SCENE_SIXWAY_HLSLI
@@ -8,7 +8,7 @@
 #include "scene_fog.hlsli"
 #include "scene_sixway_maps.hlsli"
 
-/* SixwaySpriteFS in sixway_effect.c: one sprite's values, for scene_sixway.frag and scene_sixway_vel.frag. */
+/* SixwaySpriteFS in sprites.c: one sprite's values, for scene_sixway.frag and scene_sixway_vel.frag. */
 cbuffer Sprite : register(b0, space3)
 {
 	/* the two frames: xy the crop's first texel in its page, z the page, w 1

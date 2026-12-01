@@ -1,5 +1,5 @@
 /*
- * Six-way sprites' motion vectors (src/scene/sixway_effect.c), in the depth
+ * Six-way sprites' motion vectors (src/scene/sprites.c), in the depth
  * prepass: the sprite's quad from SV_VertexID, as scene_sixway.vert draws
  * it, and its screen motion from its corners on the previous frame, as the
  * billboards' (scene_billboard3d_vel.vert).
