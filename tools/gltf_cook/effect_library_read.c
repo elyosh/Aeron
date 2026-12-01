@@ -39,11 +39,9 @@ bool EffectLibrary_KindHasOwnPage(EffectLibraryKind kind) {
 	return kind == EFFECT_LIBRARY_DETAIL_COLOR || kind == EFFECT_LIBRARY_DETAIL_NORMAL;
 }
 
-/* The names of the game's own files and folders in flight/effects: the effects, the hull surface effects, the
- * trails, and the flipbooks and volumes of the effects. A library can't use them, since its files would clash
- * with them. */
-static const char* const kReservedNames[] = { "effects", "surface_effects", "trail_effects", "flipbooks",
-											  "volumes" };
+/* The names of the game's own files and folders in flight/effects: the effects, the hull surface effects, and the
+ * flipbooks and volumes of the effects. A library can't use them, since its files would clash with them. */
+static const char* const kReservedNames[] = { "effects", "surface_effects", "flipbooks", "volumes" };
 
 static bool reserved_name(const char* s) {
 	for (size_t i = 0; i < sizeof kReservedNames / sizeof kReservedNames[0]; ++i)

@@ -461,6 +461,11 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite_vel.frag.hlsl
+    # Ribbons: strips of a picture along a line of points (src/scene/ribbons.c).
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ribbon.vert.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ribbon.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ribbon_vel.vert.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ribbon_vel.frag.hlsl
     # Particles: small lit sprites from rings of birth records (src/scene/particles.c).
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles.frag.hlsl
@@ -1214,6 +1219,7 @@ add_library(aeron_scene STATIC
     src/scene/sprites.c
     src/scene/flipbook_pool.c
     src/scene/particles.c
+    src/scene/ribbons.c
     src/scene/effects_target.c
     src/scene/colour_treatment.c
     src/scene/volume_effect.c

@@ -9,6 +9,7 @@
 
 #include "aeron/scene/environment.h"
 #include "aeron/scene/particles.h"
+#include "aeron/scene/ribbons.h"
 
 #include <SDL3/SDL.h>
 
@@ -464,6 +465,7 @@ void AeronScene_Destroy(AeronScene3D* s) {
 	AeronSceneVolumeFx_Release(s);
 	AeronSceneSpritesFx_Release(s);
 	AeronSceneParticlesFx_Release(s);
+	AeronSceneRibbonsFx_Release(s);
 	AeronSceneEffects_Release(s);
 	AeronSceneProbeOcclusion_Release(s);
 	AeronScenePlanarReflection_Release(s);
@@ -518,7 +520,7 @@ int AeronScene_PrepareMesh(AeronScene3D* s, const AeronSceneMesh* mesh, AeronCul
 int AeronScene_PrepareResources(AeronScene3D* s, AeronCullMode mesh_cull) {
 	if (!s || (unsigned)mesh_cull > AERON_CULL_BACK || !AeronScenePbr_Ensure(s) ||
 		!AeronSceneBb3d_Ensure(s) || !AeronSceneClusteredLights_Ensure(s) || !AeronScene_PrepareMeshOverlays(s) ||
-		!AeronScene_PrepareSprites(s) || !AeronScene_PrepareParticles(s))
+		!AeronScene_PrepareSprites(s) || !AeronScene_PrepareParticles(s) || !AeronScene_PrepareRibbons(s))
 		return 0;
 	for (int kind = 0; kind < AERON_PBR_PIPE_KIND_COUNT; ++kind)
 		if (!AeronScenePbr_Pipeline(s, kind, mesh_cull))
@@ -607,6 +609,7 @@ int AeronScene_Begin(AeronScene3D* s, const AeronSceneCamera* camera) {
 	AeronSceneVolumeFx_Begin(s);
 	AeronSceneSpritesFx_Begin(s);
 	AeronSceneParticlesFx_Begin(s);
+	AeronSceneRibbonsFx_Begin(s);
 	s->lights_dropped       = 0;
 	s->cluster_active       = 0;
 	s->cluster_ready        = 0;
@@ -3523,6 +3526,8 @@ int AeronScene_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	if (s->bb_count > 0 && !AeronSceneBb3d_Prepare(s, cmd)) {
 		return scene_render_failure(s, cmd, "Scene billboard preparation failed");
 	}
+	/* A failure leaves the ribbons out. */
+	(void)AeronSceneRibbonsFx_PrepareFrame(s, cmd);
 	if (s->overlay_count > 0 && !AeronSceneMeshOverlay_Prepare(s, cmd)) {
 		return scene_render_failure(s, cmd, "Scene mesh-overlay preparation failed");
 	}
@@ -3746,6 +3751,7 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		if (velocity_write) {
 			Aeron_GpuDebugMarker(cmd, "Billboard and game velocity");
 			AeronSceneBb3d_DrawVelocity(s, pre);
+			AeronSceneRibbonsFx_DrawVelocity(s, pre);
 			AeronSceneSpritesFx_DrawVelocity(s, pre);
 			AeronSceneParticlesFx_DrawVelocity(s, pre);
 			if (!s->temporal_active) {
@@ -3856,6 +3862,8 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 			return scene_render_failure(s, cmd, "Scene PBR transparent recording failed");
 		}
 		scene_run_after_meshes(s, cmd, pass, msaa_active ? s->msaa_color_rt : s->color_rt);
+		Aeron_GpuDebugMarker(cmd, "Ribbons");
+		AeronSceneRibbonsFx_Draw(s, pass);
 		Aeron_GpuDebugMarker(cmd, "Overlay billboards");
 		AeronSceneBb3d_DrawStage(s, pass, AERON_SCENE_BILLBOARD_STAGE_OVERLAY);
 
@@ -3956,6 +3964,8 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 			return scene_render_failure(s, cmd, "Scene PBR transparent recording failed");
 		}
 		scene_run_after_meshes(s, cmd, pass, s->color_rt);
+		Aeron_GpuDebugMarker(cmd, "Ribbons");
+		AeronSceneRibbonsFx_Draw(s, pass);
 		Aeron_GpuDebugMarker(cmd, "Overlay billboards");
 		AeronSceneBb3d_DrawStage(s, pass, AERON_SCENE_BILLBOARD_STAGE_OVERLAY);
 	}

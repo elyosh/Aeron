@@ -1198,6 +1198,8 @@ struct AeronScene3D {
 	struct AeronSceneParticlesFx* particles_fx;
 	/* the sprites' and the particles' shared colour target and its composite (effects_target.c) */
 	struct AeronSceneEffectsTarget* effects_target;
+	/* ribbons.c: the frame's ribbons and their GPU objects */
+	struct AeronSceneRibbonsFx* ribbons_fx;
 };
 
 /* Shared small helpers (util.c). */
@@ -1601,5 +1603,14 @@ void          AeronSceneParticlesFx_DrawVelocity(struct AeronScene3D* s, AeronRe
 int           AeronSceneParticlesFx_Draw(struct AeronScene3D* s, AeronCommandBuffer* cmd);
 AeronTexture* AeronSceneParticlesFx_Opacity(const struct AeronScene3D* s);
 void          AeronSceneParticlesFx_Release(struct AeronScene3D* s);
+
+/* ribbons.c (aeron/scene/ribbons.h). Begin clears the frame's list (AeronScene_Begin). PrepareFrame uploads the
+ * frame's ribbons, once per frame; a failure leaves them out. DrawVelocity stamps the camera's motion in the
+ * depth prepass. Draw draws the view's ribbons in the main colour pass, before the overlay billboards. */
+void AeronSceneRibbonsFx_Begin(struct AeronScene3D* s);
+int  AeronSceneRibbonsFx_PrepareFrame(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+void AeronSceneRibbonsFx_DrawVelocity(struct AeronScene3D* s, AeronRenderPass* pass);
+void AeronSceneRibbonsFx_Draw(struct AeronScene3D* s, AeronRenderPass* pass);
+void AeronSceneRibbonsFx_Release(struct AeronScene3D* s);
 
 #endif /* AERON_SCENE_INTERNAL_H */
