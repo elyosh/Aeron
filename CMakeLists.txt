@@ -455,6 +455,7 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_loop.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_upsample.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_composite.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_light.comp.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_layer_merge.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_vel.vert.hlsl

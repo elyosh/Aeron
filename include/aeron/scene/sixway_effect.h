@@ -40,7 +40,8 @@
  *     even between its start and its end;
  *   - writing the explosion layer, which what is drawn after them reads.
  * The nearest sprites, when their pictures' texels each cover at least two
- * pixels across, are drawn at half resolution and scaled up into the buffer.
+ * pixels across, are drawn at half resolution, into a second buffer that the
+ * composite scales up over the first.
  * The buffer is blended over the scene after the opaque meshes, where the
  * volume effects are.
  *
