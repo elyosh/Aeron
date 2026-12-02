@@ -411,6 +411,10 @@ typedef struct AeronRuntime {
 	/* The fence of the newest command buffer submitted since the last
 	 * present, which the present queries when its swapchain image arrives. */
 	AeronSharedFence* pacing_fence;
+	/* While a VR session runs: the fence of the newest command buffer
+	 * submitted, and the fences of the last two frames, newest first. */
+	AeronSharedFence* xr_last_fence;
+	AeronSharedFence* xr_frame_fences[2];
 	/* Fences that Aeron no longer needs and the GPU hasn't signaled yet. They
 	 * are released once signaled. */
 	SDL_GPUFence**   retired_fences;
@@ -479,6 +483,19 @@ void AeronXr_PollEvents(void);
  * stop. */
 int AeronXr_BeginFrame(void);
 int AeronXr_EndFrame(void);
+/* Waits until the GPU has finished frame N-2, where N is the frame that
+ * starts. In VR nothing else waits for the GPU: the window's swapchain
+ * doesn't, and xrWaitFrame only follows the headset's display. Without this
+ * wait, a frame that takes longer on the GPU than the headset's frame
+ * interval puts the GPU further behind every frame.
+ * It ignores the frames-in-flight setting. Waiting for frame N-1 here would
+ * leave the GPU idle while the CPU prepares frame N, so a frame would take
+ * the CPU time plus the GPU time. The desktop doesn't have that problem
+ * with one frame in flight, because it waits at the end of the frame.
+ * On Vulkan, the wait also lets SDL free finished command buffers. SDL only
+ * does that in SDL_WaitForGPUFences or on a submit that uses the window's
+ * swapchain, and in VR the window isn't drawn every frame. */
+void Aeron_XrWaitForOlderFrame(void);
 /* The render backend's part of a session start or stop: the window stops
  * waiting for its display's vsync while OpenXR paces the application. */
 void Aeron_OnXrSessionRunningChanged(int running);

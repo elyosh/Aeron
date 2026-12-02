@@ -189,7 +189,10 @@ struct AeronSharedFence {
 
 static AeronTextureFormat Aeron_FromSdlTextureFormat(SDL_GPUTextureFormat format);
 static void               Aeron_ReleaseUploadChunkPool(void);
+static AeronSharedFence*  Aeron_ShareFence(SDL_GPUFence* fence);
 static void               Aeron_ReleaseSharedFence(AeronSharedFence* fence);
+static void               Aeron_NoteXrSubmitFence(AeronSharedFence* fence);
+static void               Aeron_ReleaseXrFrameFences(void);
 static void               Aeron_ReleaseRetiredFences(int wait);
 static void               Aeron_TrackLiveTexture(AeronTexture* texture, const char* debug_name);
 static void               Aeron_UntrackLiveTexture(AeronTexture* texture);
@@ -254,6 +257,8 @@ static int Aeron_ConfigureSwapchain(int hdr) {
 void Aeron_OnXrSessionRunningChanged(int running) {
 	SDL_GPUPresentMode mode = SDL_GPU_PRESENTMODE_VSYNC;
 
+	/* The frame fences are only used while a session runs. */
+	Aeron_ReleaseXrFrameFences();
 	if (!g_aeron.gpu_device || !g_aeron.window) {
 		return;
 	}
@@ -1927,6 +1932,7 @@ void Aeron_RenderBackendShutdown(void) {
 		Aeron_LogLiveTextures();
 		Aeron_ReleaseSharedFence(g_aeron.pacing_fence);
 		g_aeron.pacing_fence = NULL;
+		Aeron_ReleaseXrFrameFences();
 		Aeron_ReleaseRetiredFences(1);
 		Aeron_ReleasePixelLayerUploads();
 		Aeron_ReleaseUploadChunkPool();
@@ -2656,7 +2662,19 @@ static int Aeron_PresentFrame(void) {
 		return 0;
 	}
 	SDL_ClearError();
-	if (!SDL_SubmitGPUCommandBuffer(command_buffer)) {
+	int submitted;
+	if (xr_running) {
+		/* In VR, this is the frame's last command buffer, so its fence tells
+		 * when the GPU has finished the frame. */
+		SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(command_buffer);
+		submitted           = fence != NULL;
+		AeronSharedFence* shared = Aeron_ShareFence(fence);
+		Aeron_NoteXrSubmitFence(shared);
+		Aeron_ReleaseSharedFence(shared);
+	} else {
+		submitted = SDL_SubmitGPUCommandBuffer(command_buffer);
+	}
+	if (!submitted) {
 		const char* error = SDL_GetError();
 		Aeron_SetRenderError("SDL_SubmitGPUCommandBuffer failed for presentation: %s",
 							 error && error[0] ? error : "<no SDL error provided>");
@@ -3444,6 +3462,48 @@ static void Aeron_ReleaseSharedFence(AeronSharedFence* fence) {
 	}
 }
 
+/* While a VR session runs, keeps the fence of the newest command buffer
+ * submitted. SDL submits everything to one queue, so when this fence is
+ * signaled, all earlier command buffers are done too. */
+static void Aeron_NoteXrSubmitFence(AeronSharedFence* fence) {
+	if (!fence || !Aeron_XrSessionRunning()) {
+		return;
+	}
+	fence->refs++;
+	Aeron_ReleaseSharedFence(g_aeron.xr_last_fence);
+	g_aeron.xr_last_fence = fence;
+}
+
+static void Aeron_ReleaseXrFrameFences(void) {
+	Aeron_ReleaseSharedFence(g_aeron.xr_last_fence);
+	Aeron_ReleaseSharedFence(g_aeron.xr_frame_fences[0]);
+	Aeron_ReleaseSharedFence(g_aeron.xr_frame_fences[1]);
+	g_aeron.xr_last_fence      = NULL;
+	g_aeron.xr_frame_fences[0] = NULL;
+	g_aeron.xr_frame_fences[1] = NULL;
+}
+
+void Aeron_XrWaitForOlderFrame(void) {
+	static int warned;
+
+	if (!g_aeron.gpu_device) {
+		return;
+	}
+	/* The new frame has submitted nothing yet, so the newest fence marks the
+	 * end of the last frame. */
+	Aeron_ReleaseSharedFence(g_aeron.xr_frame_fences[1]);
+	g_aeron.xr_frame_fences[1] = g_aeron.xr_frame_fences[0];
+	g_aeron.xr_frame_fences[0] = g_aeron.xr_last_fence;
+	if (g_aeron.xr_frame_fences[0]) {
+		g_aeron.xr_frame_fences[0]->refs++;
+	}
+	AeronSharedFence* fence = g_aeron.xr_frame_fences[1];
+	if (fence && !SDL_WaitForGPUFences(g_aeron.gpu_device, true, &fence->fence, 1) && !warned) {
+		warned = 1;
+		Aeron_LogWarn("aeron.xr", "could not wait for the GPU to finish an earlier frame: %s", SDL_GetError());
+	}
+}
+
 /* Gives the readbacks of a command buffer the fence it was submitted with.
  * Without one (not submitted, or the caller took the fence), their copies
  * are dropped. */
@@ -3600,7 +3660,8 @@ static int Aeron_SubmitCommandBufferInternal(AeronCommandBuffer* command_buffer,
 }
 
 /* Submits or cancels the wrapper's SDL command buffer and settles what it
- * owns: its readbacks, its upload chunks and the pacing fence. */
+ * owns: its readbacks, its upload chunks, the pacing fence and, in VR, the
+ * newest fence. */
 static int Aeron_SubmitSdlCommandBuffer(AeronCommandBuffer* command_buffer, int ok, SDL_GPUFence** fence) {
 	SDL_GPUFence* shared_fence = NULL;
 	if (!ok) {
@@ -3636,6 +3697,7 @@ static int Aeron_SubmitSdlCommandBuffer(AeronCommandBuffer* command_buffer, int 
 	}
 	AeronSharedFence* shared = Aeron_ShareFence(shared_fence);
 	Aeron_SettleReadbacks(command_buffer, shared);
+	Aeron_NoteXrSubmitFence(shared);
 	if (shared && g_aeron.fence_query_reliable) {
 		/* The present asks whether the newest work before it is done. */
 		Aeron_ReleaseSharedFence(g_aeron.pacing_fence);

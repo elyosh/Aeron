@@ -19,7 +19,8 @@ double Aeron_PresentationRate(void);
 void Aeron_WaitForNextFrame(uint64_t app_wake_delay_us);
 /* How many frames the GPU may work on at once: 1 or 2. With 2, the next
  * frame starts while the GPU still draws the last one. Changing it waits for
- * the GPU to finish its work. */
+ * the GPU to finish its work. In VR, the headset's frames ignore it: each one
+ * waits for the GPU to finish the frame before the last one. */
 int Aeron_SetFramesInFlight(int count);
 int Aeron_FramesInFlight(void);
 /* Latency pacing: with full-refresh VSync, the next frame starts later by

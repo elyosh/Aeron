@@ -45,6 +45,10 @@ int AeronXr_BeginFrame(void) {
 	/* The application skipped Aeron_Present for the last frame. */
 	if (!AeronXr_EndFrame())
 		return 0;
+	/* Wait here, before xrWaitFrame, so the runtime doesn't count the wait as
+	 * part of the new frame, and the display time it predicts stays
+	 * accurate. */
+	Aeron_XrWaitForOlderFrame();
 
 	const XrFrameWaitInfo wait_info = { .type = XR_TYPE_FRAME_WAIT_INFO };
 	XrFrameState          state     = { .type = XR_TYPE_FRAME_STATE };
