@@ -18,6 +18,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include <math.h>
 #include <string.h>
 
 #define AERON_DEBUG_MAX_TOOLS 48
@@ -454,6 +455,32 @@ extern "C" void Aeron_DebugUiBuildFrame(void) {
 	}
 }
 
+/* ImGui's colours are sRGB values. A linear swapchain (SDR_LINEAR, or HDR_EXTENDED_LINEAR) encodes what is
+ * drawn into it as linear values, which would wash the colours out, so they're made linear first. Textures
+ * are sampled as they are. */
+static void Aeron_DebugUiLinearizeColors(ImDrawData* draw) {
+	static unsigned char linear[256];
+	static bool          made = false;
+	if (!made) {
+		for (int i = 0; i < 256; ++i) {
+			const float c = (float)i / 255.0f;
+			const float l = c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
+			linear[i]     = (unsigned char)(l * 255.0f + 0.5f);
+		}
+		made = true;
+	}
+	for (int n = 0; n < draw->CmdListsCount; ++n) {
+		ImDrawList* list = draw->CmdLists[n];
+		for (int v = 0; v < list->VtxBuffer.Size; ++v) {
+			ImU32& col = list->VtxBuffer.Data[v].col;
+			col        = ((ImU32)linear[(col >> IM_COL32_R_SHIFT) & 0xFF] << IM_COL32_R_SHIFT) |
+						 ((ImU32)linear[(col >> IM_COL32_G_SHIFT) & 0xFF] << IM_COL32_G_SHIFT) |
+						 ((ImU32)linear[(col >> IM_COL32_B_SHIFT) & 0xFF] << IM_COL32_B_SHIFT) |
+						 (col & IM_COL32_A_MASK);
+		}
+	}
+}
+
 extern "C" void Aeron_DebugUiPrepareRender(SDL_GPUCommandBuffer* command_buffer) {
 	if (!g_debug.initialized || !command_buffer) {
 		return;
@@ -461,6 +488,9 @@ extern "C" void Aeron_DebugUiPrepareRender(SDL_GPUCommandBuffer* command_buffer)
 	ImDrawData* draw = ImGui::GetDrawData();
 	if (!draw) {
 		return;
+	}
+	if (g_aeron.swapchain_composition != SDL_GPU_SWAPCHAINCOMPOSITION_SDR) {
+		Aeron_DebugUiLinearizeColors(draw);
 	}
 	/* Runs its own copy pass; must precede any render pass on the CB. */
 	ImGui_ImplSDLGPU3_PrepareDrawData(draw, command_buffer);
