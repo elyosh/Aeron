@@ -447,11 +447,12 @@ extern "C" void Aeron_DebugUiBuildFrame(void) {
 	 * consistent. With no draws, the render steps do nothing. */
 	ImGui::Render();
 
-	/* Aeron keeps SDL text input on for the game. ImGui's SDL backend turns
-	 * it off when its own text field closes, so it is turned on again. */
-	if (!SDL_TextInputActive(g_aeron.window)) {
-		SDL_StartTextInput(g_aeron.window);
-	}
+	/* ImGui's backend toggles text input for its editors; re-apply Aeron's rule. */
+	Aeron_SyncTextInput(ImGui::GetIO().WantTextInput);
+}
+
+extern "C" int Aeron_DebugUiWantsTextInput(void) {
+	return g_debug.initialized && g_debug.visible && ImGui::GetIO().WantTextInput;
 }
 
 extern "C" void Aeron_DebugUiPrepareRender(SDL_GPUCommandBuffer* command_buffer) {
