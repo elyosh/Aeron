@@ -266,6 +266,9 @@ AeronUiOutput AeronUi_EndFrame(AeronUiContext* ctx) {
 	out.wants_mouse = ctx->any_window;
 	out.wants_gamepad = ctx->any_window;
 	out.capture_all = ctx->controller_capture_frame || ctx->keyboard_capture_frame;
+	if (ctx->text_edit_id != 0) {
+		Aeron_RequestTextInput(); /* OS text input (accents, IME) while editing */
+	}
 	if (ctx->any_window && ctx->nav_cancel > 0 && !ctx->cancel_consumed) {
 		out.cancel_pressed = 1;
 		ui_play_sound(ctx, AERON_UI_SOUND_CANCEL);
