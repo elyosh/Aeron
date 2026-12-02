@@ -174,6 +174,39 @@ static int AeronConfig_TextLooksFloat(const char* value, size_t length) {
 	return 0;
 }
 
+/* What the text of a plain scalar reads as: NULL, BOOL, INT, FLOAT or STRING, with its value for a bool, an
+ * int or a float. Quoted scalars are always strings. */
+static AeronConfigNodeType AeronConfig_ClassifyPlain(const char* value, size_t length, int* out_bool,
+													 int64_t* out_int, double* out_float) {
+	if (length == 0 || AeronConfig_EqualsIgnoreCase(value, length, "null") ||
+		AeronConfig_EqualsIgnoreCase(value, length, "~"))
+		return AERON_CONFIG_NULL;
+	if (AeronConfig_EqualsIgnoreCase(value, length, "true") ||
+		AeronConfig_EqualsIgnoreCase(value, length, "yes") ||
+		AeronConfig_EqualsIgnoreCase(value, length, "on")) {
+		*out_bool = 1;
+		return AERON_CONFIG_BOOL;
+	}
+	if (AeronConfig_EqualsIgnoreCase(value, length, "false") ||
+		AeronConfig_EqualsIgnoreCase(value, length, "no") ||
+		AeronConfig_EqualsIgnoreCase(value, length, "off")) {
+		*out_bool = 0;
+		return AERON_CONFIG_BOOL;
+	}
+	if (AeronConfig_ParseInt(value, length, out_int))
+		return AERON_CONFIG_INT;
+	if (AeronConfig_TextLooksFloat(value, length) && AeronConfig_ParseFloat(value, length, out_float))
+		return AERON_CONFIG_FLOAT;
+	return AERON_CONFIG_STRING;
+}
+
+AeronConfigNodeType AeronConfig_PlainScalarType(const char* text, size_t length) {
+	int     b = 0;
+	int64_t i = 0;
+	double  f = 0.0;
+	return text ? AeronConfig_ClassifyPlain(text, length, &b, &i, &f) : AERON_CONFIG_NULL;
+}
+
 static AeronConfigNode* AeronConfig_ConvertScalar(const yaml_node_t* yaml_node) {
 	const char*      value;
 	size_t           length;
@@ -183,47 +216,21 @@ static AeronConfigNode* AeronConfig_ConvertScalar(const yaml_node_t* yaml_node) 
 	length = yaml_node->data.scalar.length;
 
 	if (yaml_node->data.scalar.style == YAML_PLAIN_SCALAR_STYLE) {
-		int64_t int_value;
-		double  float_value;
+		int                 bool_value  = 0;
+		int64_t             int_value   = 0;
+		double              float_value = 0.0;
+		AeronConfigNodeType type =
+			AeronConfig_ClassifyPlain(value, length, &bool_value, &int_value, &float_value);
 
-		if (length == 0 || AeronConfig_EqualsIgnoreCase(value, length, "null") ||
-			AeronConfig_EqualsIgnoreCase(value, length, "~")) {
-			return AeronConfig_CreateNode(AERON_CONFIG_NULL, yaml_node);
-		}
-
-		if (AeronConfig_EqualsIgnoreCase(value, length, "true") ||
-			AeronConfig_EqualsIgnoreCase(value, length, "yes") ||
-			AeronConfig_EqualsIgnoreCase(value, length, "on")) {
-			node = AeronConfig_CreateNode(AERON_CONFIG_BOOL, yaml_node);
+		if (type != AERON_CONFIG_STRING) {
+			node = AeronConfig_CreateNode(type, yaml_node);
 			if (node) {
-				node->value.bool_value = 1;
-			}
-			return node;
-		}
-
-		if (AeronConfig_EqualsIgnoreCase(value, length, "false") ||
-			AeronConfig_EqualsIgnoreCase(value, length, "no") ||
-			AeronConfig_EqualsIgnoreCase(value, length, "off")) {
-			node = AeronConfig_CreateNode(AERON_CONFIG_BOOL, yaml_node);
-			if (node) {
-				node->value.bool_value = 0;
-			}
-			return node;
-		}
-
-		if (AeronConfig_ParseInt(value, length, &int_value)) {
-			node = AeronConfig_CreateNode(AERON_CONFIG_INT, yaml_node);
-			if (node) {
-				node->value.int_value = int_value;
-			}
-			return node;
-		}
-
-		if (AeronConfig_TextLooksFloat(value, length) &&
-			AeronConfig_ParseFloat(value, length, &float_value)) {
-			node = AeronConfig_CreateNode(AERON_CONFIG_FLOAT, yaml_node);
-			if (node) {
-				node->value.float_value = float_value;
+				if (type == AERON_CONFIG_BOOL)
+					node->value.bool_value = bool_value;
+				else if (type == AERON_CONFIG_INT)
+					node->value.int_value = int_value;
+				else if (type == AERON_CONFIG_FLOAT)
+					node->value.float_value = float_value;
 			}
 			return node;
 		}
@@ -284,6 +291,7 @@ static int AeronConfigNode_SetSource(AeronConfigNode* node, AeronVfsRoot root, c
 	if (!node)
 		return 0;
 	node->source_root = root;
+	SDL_free(node->source_path);
 	node->source_path = AeronConfig_DuplicateString(path ? path : "");
 	if (!node->source_path)
 		return 0;
@@ -452,10 +460,9 @@ static int AeronConfig_ReadFile(AeronVfs* vfs, AeronVfsRoot root, const char* pa
 	return 1;
 }
 
-int AeronConfigFile_LoadYamlEx(AeronVfs* vfs, AeronVfsRoot root, const char* path,
-							   AeronConfigFile** out_config, AeronConfigError* error) {
-	unsigned char*   data;
-	size_t           data_size;
+/* Parses `data` (`data_size` bytes) as one YAML document. */
+static int AeronConfig_ParseYaml(AeronVfsRoot root, const char* path, const unsigned char* data,
+								 size_t data_size, AeronConfigFile** out_config, AeronConfigError* error) {
 	yaml_parser_t    parser;
 	yaml_document_t  document;
 	yaml_document_t  extra_document;
@@ -464,29 +471,9 @@ int AeronConfigFile_LoadYamlEx(AeronVfs* vfs, AeronVfsRoot root, const char* pat
 	int              root_id;
 	int              result;
 
-	AeronConfig_ClearError(error, root, path);
-	if (!vfs || !path || !path[0] || !out_config)
-		return AeronConfig_Fail(error, AERON_CONFIG_ERROR_INVALID_ARGUMENT, root, path, 0, 0,
-								"invalid configuration load arguments");
-	*out_config = NULL;
-	{
-		AeronFileInfo info;
-		if (!AeronVfs_Stat(vfs, root, path, &info) || !info.exists)
-			return AeronConfig_Fail(error, AERON_CONFIG_ERROR_NOT_FOUND, root, path, 0, 0,
-									"configuration file not found");
-		if (info.is_directory)
-			return AeronConfig_Fail(error, AERON_CONFIG_ERROR_IO, root, path, 0, 0,
-									"configuration path is a directory");
-	}
-	if (!AeronConfig_ReadFile(vfs, root, path, &data, &data_size)) {
-		return AeronConfig_Fail(error, AERON_CONFIG_ERROR_IO, root, path, 0, 0,
-								"could not read configuration file");
-	}
-
 	memset(&document, 0, sizeof(document));
 	memset(&extra_document, 0, sizeof(extra_document));
 	if (!yaml_parser_initialize(&parser)) {
-		SDL_free(data);
 		return AeronConfig_Fail(error, AERON_CONFIG_ERROR_OUT_OF_MEMORY, root, path, 0, 0,
 								"could not initialize YAML parser");
 	}
@@ -556,8 +543,47 @@ done:
 	yaml_document_delete(&extra_document);
 	yaml_document_delete(&document);
 	yaml_parser_delete(&parser);
+	return result;
+}
+
+int AeronConfigFile_LoadYamlEx(AeronVfs* vfs, AeronVfsRoot root, const char* path,
+							   AeronConfigFile** out_config, AeronConfigError* error) {
+	unsigned char* data;
+	size_t         data_size;
+	int            result;
+
+	AeronConfig_ClearError(error, root, path);
+	if (!vfs || !path || !path[0] || !out_config)
+		return AeronConfig_Fail(error, AERON_CONFIG_ERROR_INVALID_ARGUMENT, root, path, 0, 0,
+								"invalid configuration load arguments");
+	*out_config = NULL;
+	{
+		AeronFileInfo info;
+		if (!AeronVfs_Stat(vfs, root, path, &info) || !info.exists)
+			return AeronConfig_Fail(error, AERON_CONFIG_ERROR_NOT_FOUND, root, path, 0, 0,
+									"configuration file not found");
+		if (info.is_directory)
+			return AeronConfig_Fail(error, AERON_CONFIG_ERROR_IO, root, path, 0, 0,
+									"configuration path is a directory");
+	}
+	if (!AeronConfig_ReadFile(vfs, root, path, &data, &data_size)) {
+		return AeronConfig_Fail(error, AERON_CONFIG_ERROR_IO, root, path, 0, 0,
+								"could not read configuration file");
+	}
+	result = AeronConfig_ParseYaml(root, path, data, data_size, out_config, error);
 	SDL_free(data);
 	return result;
+}
+
+int AeronConfigFile_LoadYamlMemory(AeronVfsRoot root, const char* path, const void* data, size_t size,
+								   AeronConfigFile** out_config, AeronConfigError* error) {
+	AeronConfig_ClearError(error, root, path);
+	if (!path || !path[0] || !out_config || (size && !data))
+		return AeronConfig_Fail(error, AERON_CONFIG_ERROR_INVALID_ARGUMENT, root, path, 0, 0,
+								"invalid configuration load arguments");
+	*out_config = NULL;
+	return AeronConfig_ParseYaml(root, path, (const unsigned char*)(size ? data : ""), size, out_config,
+								 error);
 }
 
 int AeronConfigFile_LoadYaml(AeronVfs* vfs, AeronVfsRoot root, const char* path,
@@ -1238,6 +1264,413 @@ int AeronConfigFile_SaveYaml(AeronVfs* vfs, const AeronConfigFile* config, Aeron
 
 const AeronConfigNode* AeronConfigFile_Root(const AeronConfigFile* config) {
 	return config ? config->root : NULL;
+}
+
+/* ---- edits on nodes, in place ----
+ * A detached node belongs to its caller until a map or a list takes it. The functions that take a node give
+ * it the source root and path of the map or list that takes it. */
+
+int AeronConfig_FormatFloat(char* text, size_t capacity, double value) {
+	return text && capacity && isfinite(value) && AeronConfig_FormatRoundTripFloat(text, capacity, value);
+}
+
+AeronConfigNode* AeronConfigFile_MutableRoot(AeronConfigFile* config) { return config ? config->root : NULL; }
+
+AeronConfigNode* AeronConfigNode_Create(const AeronConfigValue* value) {
+	return AeronConfigNode_FromValue(value, AERON_VFS_ROOT_ASSET, "", 0);
+}
+
+/* Sets the line and column of `node` and its children to 0: it has no place in a file. */
+static void AeronConfigNode_ClearPlace(AeronConfigNode* node) {
+	size_t i;
+	node->line = node->column = 0;
+	if (node->type == AERON_CONFIG_MAP)
+		for (i = 0; i < node->value.map.count; ++i)
+			AeronConfigNode_ClearPlace(node->value.map.entries[i].value);
+	else if (node->type == AERON_CONFIG_SEQUENCE)
+		for (i = 0; i < node->value.sequence.count; ++i)
+			AeronConfigNode_ClearPlace(node->value.sequence.items[i]);
+}
+
+AeronConfigNode* AeronConfigNode_Copy(const AeronConfigNode* node) {
+	AeronConfigNode* copy = AeronConfigNode_Clone(node);
+	if (copy)
+		AeronConfigNode_ClearPlace(copy);
+	return copy;
+}
+
+void AeronConfigNode_Free(AeronConfigNode* node) { AeronConfigNode_Destroy(node); }
+
+/* Frees what `node` holds, keeping the node itself. */
+static void AeronConfigNode_ClearValue(AeronConfigNode* node) {
+	size_t i;
+	if (node->type == AERON_CONFIG_STRING) {
+		SDL_free(node->value.string_value);
+	} else if (node->type == AERON_CONFIG_MAP) {
+		for (i = 0; i < node->value.map.count; ++i) {
+			SDL_free(node->value.map.entries[i].key);
+			AeronConfigNode_Destroy(node->value.map.entries[i].value);
+		}
+		SDL_free(node->value.map.entries);
+	} else if (node->type == AERON_CONFIG_SEQUENCE) {
+		for (i = 0; i < node->value.sequence.count; ++i)
+			AeronConfigNode_Destroy(node->value.sequence.items[i]);
+		SDL_free(node->value.sequence.items);
+	}
+	memset(&node->value, 0, sizeof(node->value));
+	node->type = AERON_CONFIG_NULL;
+}
+
+int AeronConfigNode_SetValue(AeronConfigNode* node, const AeronConfigValue* value) {
+	AeronConfigNode* made;
+	if (!node || !value)
+		return 0;
+	made = AeronConfigNode_FromValue(value, node->source_root, node->source_path, 0);
+	if (!made)
+		return 0;
+	AeronConfigNode_ClearValue(node);
+	node->type  = made->type;
+	node->value = made->value;
+	made->type  = AERON_CONFIG_NULL;
+	AeronConfigNode_Destroy(made);
+	return 1;
+}
+
+/* Gives a node that a map or a list takes the source of its new parent. */
+static int AeronConfigNode_Adopt(const AeronConfigNode* parent, AeronConfigNode* node) {
+	return AeronConfigNode_SetSource(node, parent->source_root, parent->source_path);
+}
+
+size_t AeronConfigNode_MapFindIndex(const AeronConfigNode* map, const char* key) {
+	return key ? AeronConfigNode_MapFind(map, key, strlen(key)) : SIZE_MAX;
+}
+
+AeronConfigNode* AeronConfigNode_MapValueAtMutable(AeronConfigNode* map, size_t index) {
+	return map && map->type == AERON_CONFIG_MAP && index < map->value.map.count
+			   ? map->value.map.entries[index].value
+			   : NULL;
+}
+
+AeronConfigNode* AeronConfigNode_SequenceGetMutable(AeronConfigNode* list, size_t index) {
+	return list && list->type == AERON_CONFIG_SEQUENCE && index < list->value.sequence.count
+			   ? list->value.sequence.items[index]
+			   : NULL;
+}
+
+int AeronConfigNode_MapInsertAt(AeronConfigNode* map, size_t index, const char* key, AeronConfigNode* value) {
+	AeronConfigMapEntry* entries;
+	char*                copy;
+	if (!map || map->type != AERON_CONFIG_MAP || !key || !value || index > map->value.map.count ||
+		AeronConfigNode_MapFindIndex(map, key) != SIZE_MAX || !AeronConfigNode_Adopt(map, value))
+		return 0;
+	copy = AeronConfig_DuplicateString(key);
+	if (!copy)
+		return 0;
+	entries = (AeronConfigMapEntry*)SDL_realloc(map->value.map.entries,
+												(map->value.map.count + 1u) * sizeof(*entries));
+	if (!entries) {
+		SDL_free(copy);
+		return 0;
+	}
+	memmove(entries + index + 1, entries + index, (map->value.map.count - index) * sizeof(*entries));
+	entries[index].key     = copy;
+	entries[index].value   = value;
+	map->value.map.entries = entries;
+	map->value.map.count++;
+	return 1;
+}
+
+int AeronConfigNode_MapSet(AeronConfigNode* map, const char* key, AeronConfigNode* value) {
+	size_t index;
+	if (!map || map->type != AERON_CONFIG_MAP || !key || !value)
+		return 0;
+	index = AeronConfigNode_MapFindIndex(map, key);
+	if (index == SIZE_MAX)
+		return AeronConfigNode_MapInsertAt(map, map->value.map.count, key, value);
+	if (!AeronConfigNode_Adopt(map, value))
+		return 0;
+	AeronConfigNode_Destroy(map->value.map.entries[index].value);
+	map->value.map.entries[index].value = value;
+	return 1;
+}
+
+AeronConfigNode* AeronConfigNode_MapTakeAt(AeronConfigNode* map, size_t index) {
+	AeronConfigNode* value;
+	if (!map || map->type != AERON_CONFIG_MAP || index >= map->value.map.count)
+		return NULL;
+	value = map->value.map.entries[index].value;
+	SDL_free(map->value.map.entries[index].key);
+	memmove(map->value.map.entries + index, map->value.map.entries + index + 1,
+			(map->value.map.count - index - 1u) * sizeof(*map->value.map.entries));
+	map->value.map.count--;
+	return value;
+}
+
+int AeronConfigNode_MapRemoveAt(AeronConfigNode* map, size_t index) {
+	AeronConfigNode* value = AeronConfigNode_MapTakeAt(map, index);
+	AeronConfigNode_Destroy(value);
+	return value != NULL;
+}
+
+int AeronConfigNode_MapRenameAt(AeronConfigNode* map, size_t index, const char* key) {
+	char*  copy;
+	size_t found;
+	if (!map || map->type != AERON_CONFIG_MAP || !key || index >= map->value.map.count)
+		return 0;
+	found = AeronConfigNode_MapFindIndex(map, key);
+	if (found == index)
+		return 1;
+	if (found != SIZE_MAX)
+		return 0;
+	copy = AeronConfig_DuplicateString(key);
+	if (!copy)
+		return 0;
+	SDL_free(map->value.map.entries[index].key);
+	map->value.map.entries[index].key = copy;
+	return 1;
+}
+
+int AeronConfigNode_MapMove(AeronConfigNode* map, size_t from, size_t to) {
+	AeronConfigMapEntry entry;
+	if (!map || map->type != AERON_CONFIG_MAP || from >= map->value.map.count || to >= map->value.map.count)
+		return 0;
+	entry = map->value.map.entries[from];
+	if (from < to)
+		memmove(map->value.map.entries + from, map->value.map.entries + from + 1,
+				(to - from) * sizeof(*map->value.map.entries));
+	else
+		memmove(map->value.map.entries + to + 1, map->value.map.entries + to,
+				(from - to) * sizeof(*map->value.map.entries));
+	map->value.map.entries[to] = entry;
+	return 1;
+}
+
+int AeronConfigNode_SequenceInsertAt(AeronConfigNode* list, size_t index, AeronConfigNode* value) {
+	AeronConfigNode** items;
+	if (!list || list->type != AERON_CONFIG_SEQUENCE || !value || index > list->value.sequence.count ||
+		!AeronConfigNode_Adopt(list, value))
+		return 0;
+	items = (AeronConfigNode**)SDL_realloc(list->value.sequence.items,
+										   (list->value.sequence.count + 1u) * sizeof(*items));
+	if (!items)
+		return 0;
+	memmove(items + index + 1, items + index, (list->value.sequence.count - index) * sizeof(*items));
+	items[index]               = value;
+	list->value.sequence.items = items;
+	list->value.sequence.count++;
+	return 1;
+}
+
+int AeronConfigNode_SequenceSetAt(AeronConfigNode* list, size_t index, AeronConfigNode* value) {
+	if (!list || list->type != AERON_CONFIG_SEQUENCE || !value || index >= list->value.sequence.count ||
+		!AeronConfigNode_Adopt(list, value))
+		return 0;
+	AeronConfigNode_Destroy(list->value.sequence.items[index]);
+	list->value.sequence.items[index] = value;
+	return 1;
+}
+
+AeronConfigNode* AeronConfigNode_SequenceTakeAt(AeronConfigNode* list, size_t index) {
+	AeronConfigNode* value;
+	if (!list || list->type != AERON_CONFIG_SEQUENCE || index >= list->value.sequence.count)
+		return NULL;
+	value = list->value.sequence.items[index];
+	memmove(list->value.sequence.items + index, list->value.sequence.items + index + 1,
+			(list->value.sequence.count - index - 1u) * sizeof(*list->value.sequence.items));
+	list->value.sequence.count--;
+	return value;
+}
+
+int AeronConfigNode_SequenceRemoveAt(AeronConfigNode* list, size_t index) {
+	AeronConfigNode* value = AeronConfigNode_SequenceTakeAt(list, index);
+	AeronConfigNode_Destroy(value);
+	return value != NULL;
+}
+
+int AeronConfigNode_SequenceMove(AeronConfigNode* list, size_t from, size_t to) {
+	AeronConfigNode* item;
+	if (!list || list->type != AERON_CONFIG_SEQUENCE || from >= list->value.sequence.count ||
+		to >= list->value.sequence.count)
+		return 0;
+	item = list->value.sequence.items[from];
+	if (from < to)
+		memmove(list->value.sequence.items + from, list->value.sequence.items + from + 1,
+				(to - from) * sizeof(*list->value.sequence.items));
+	else
+		memmove(list->value.sequence.items + to + 1, list->value.sequence.items + to,
+				(from - to) * sizeof(*list->value.sequence.items));
+	list->value.sequence.items[to] = item;
+	return 1;
+}
+
+/* ---- writing with libyaml's emitter ----
+ * Maps and lists are in block style, except a map or a list that fits on one line in flow style, which is
+ * written so: [3, 4], {of: source, scale: 3}. The maps and lists less deep than `block_depth` (the root is at
+ * depth 0) and the lists of maps are always in block style. A string is quoted only when it would read back
+ * as something else. */
+
+#define AERON_CONFIG_FLOW_WIDTH 100
+
+typedef struct AeronConfigEmit {
+	yaml_emitter_t emitter;
+	int            block_depth;
+	int            failed;
+} AeronConfigEmit;
+
+static int AeronConfig_WriteHandler(void* data, unsigned char* bytes, size_t size) {
+	return AeronConfigBuffer_Append((AeronConfigBuffer*)data, (const char*)bytes, size);
+}
+
+/* The text of a scalar, in `text` (64 bytes) or as the node's string. */
+static const char* AeronConfig_ScalarText(const AeronConfigNode* node, char text[64]) {
+	switch (node->type) {
+		case AERON_CONFIG_BOOL:
+			return node->value.bool_value ? "true" : "false";
+		case AERON_CONFIG_INT:
+			snprintf(text, 64, "%lld", (long long)node->value.int_value);
+			return text;
+		case AERON_CONFIG_FLOAT:
+			return AeronConfig_FormatRoundTripFloat(text, 64, node->value.float_value) ? text : "0.0";
+		case AERON_CONFIG_STRING:
+			return node->value.string_value ? node->value.string_value : "";
+		default:
+			return "null";
+	}
+}
+
+/* Whether a string must be quoted: its plain text would read back as another type. */
+static int AeronConfig_StringNeedsQuotes(const char* text) {
+	return AeronConfig_PlainScalarType(text, strlen(text)) != AERON_CONFIG_STRING;
+}
+
+/* How many columns `node` takes in flow style, or more than `limit` once it's past it. Lists of maps count as
+ * too long: they're always in block style. */
+static size_t AeronConfig_FlowWidth(const AeronConfigNode* node, size_t limit) {
+	char   text[64];
+	size_t width = 0, i;
+	if (node->type == AERON_CONFIG_MAP) {
+		width = 2;
+		for (i = 0; i < node->value.map.count && width <= limit; ++i) {
+			const char* key = node->value.map.entries[i].key;
+			width += strlen(key) + (AeronConfig_StringNeedsQuotes(key) ? 2u : 0u) + 2u + (i ? 2u : 0u);
+			width += AeronConfig_FlowWidth(node->value.map.entries[i].value, limit);
+		}
+		return width;
+	}
+	if (node->type == AERON_CONFIG_SEQUENCE) {
+		width = 2;
+		for (i = 0; i < node->value.sequence.count && width <= limit; ++i) {
+			const AeronConfigNode* item = node->value.sequence.items[i];
+			if (item->type == AERON_CONFIG_MAP)
+				return limit + 1u;
+			width += AeronConfig_FlowWidth(item, limit) + (i ? 2u : 0u);
+		}
+		return width;
+	}
+	{
+		const char* scalar = AeronConfig_ScalarText(node, text);
+		return strlen(scalar) +
+			   (node->type == AERON_CONFIG_STRING && AeronConfig_StringNeedsQuotes(scalar) ? 2u : 0u);
+	}
+}
+
+static void AeronConfig_EmitEvent(AeronConfigEmit* e, yaml_event_t* event, int made) {
+	if (!made || !yaml_emitter_emit(&e->emitter, event))
+		e->failed = 1;
+}
+
+static void AeronConfig_EmitText(AeronConfigEmit* e, const char* text, int quoted) {
+	yaml_event_t event;
+	AeronConfig_EmitEvent(e, &event,
+						  yaml_scalar_event_initialize(
+							  &event, NULL, NULL, (yaml_char_t*)text, (int)strlen(text), quoted ? 0 : 1, 1,
+							  quoted ? YAML_DOUBLE_QUOTED_SCALAR_STYLE : YAML_ANY_SCALAR_STYLE));
+}
+
+/* `column` is where the node starts on its line; `flow` is set inside a flow collection. */
+static void AeronConfig_EmitStyled(AeronConfigEmit* e, const AeronConfigNode* node, int depth, size_t column,
+								   int flow) {
+	yaml_event_t event;
+	char         text[64];
+	size_t       i;
+	if (e->failed)
+		return;
+	if (node->type == AERON_CONFIG_MAP || node->type == AERON_CONFIG_SEQUENCE) {
+		const int    is_map = node->type == AERON_CONFIG_MAP;
+		const size_t limit  = column < AERON_CONFIG_FLOW_WIDTH ? AERON_CONFIG_FLOW_WIDTH - column : 0;
+		const int as_flow = flow || (depth >= e->block_depth && AeronConfig_FlowWidth(node, limit) <= limit);
+		const size_t indent = (size_t)depth * 2u;
+		if (is_map)
+			AeronConfig_EmitEvent(e, &event,
+								  yaml_mapping_start_event_initialize(&event, NULL, NULL, 1,
+																	  as_flow ? YAML_FLOW_MAPPING_STYLE
+																			  : YAML_BLOCK_MAPPING_STYLE));
+		else
+			AeronConfig_EmitEvent(e, &event,
+								  yaml_sequence_start_event_initialize(&event, NULL, NULL, 1,
+																	   as_flow ? YAML_FLOW_SEQUENCE_STYLE
+																			   : YAML_BLOCK_SEQUENCE_STYLE));
+		if (is_map) {
+			for (i = 0; i < node->value.map.count && !e->failed; ++i) {
+				const char* key = node->value.map.entries[i].key;
+				AeronConfig_EmitText(e, key, AeronConfig_StringNeedsQuotes(key));
+				AeronConfig_EmitStyled(e, node->value.map.entries[i].value, depth + 1,
+									   indent + strlen(key) + 2u, as_flow);
+			}
+			AeronConfig_EmitEvent(e, &event, yaml_mapping_end_event_initialize(&event));
+		} else {
+			/* a block list under a key is written at the key's indentation */
+			for (i = 0; i < node->value.sequence.count && !e->failed; ++i)
+				AeronConfig_EmitStyled(e, node->value.sequence.items[i], depth, indent + 2u, as_flow);
+			AeronConfig_EmitEvent(e, &event, yaml_sequence_end_event_initialize(&event));
+		}
+		return;
+	}
+	{
+		const char* scalar = AeronConfig_ScalarText(node, text);
+		AeronConfig_EmitText(e, scalar,
+							 node->type == AERON_CONFIG_STRING && AeronConfig_StringNeedsQuotes(scalar));
+	}
+}
+
+int AeronConfigFile_SerializeYamlStyled(const AeronConfigFile* config, int block_depth, char** out_data,
+										size_t* out_size, AeronConfigError* error) {
+	AeronConfigBuffer buffer = { 0 };
+	AeronConfigEmit   e;
+	yaml_event_t      event;
+	if (!config || !config->root || !out_data || !out_size)
+		return AeronConfig_Fail(
+			error, AERON_CONFIG_ERROR_INVALID_ARGUMENT, config ? config->root_kind : AERON_VFS_ROOT_RESOURCE,
+			config ? config->path : NULL, 0, 0, "invalid configuration serialization arguments");
+	AeronConfig_ClearError(error, config->root_kind, config->path);
+	*out_data = NULL;
+	*out_size = 0;
+	memset(&e, 0, sizeof(e));
+	e.block_depth = block_depth;
+	if (!yaml_emitter_initialize(&e.emitter))
+		return AeronConfig_Fail(error, AERON_CONFIG_ERROR_OUT_OF_MEMORY, config->root_kind, config->path, 0,
+								0, "could not initialize the YAML writer");
+	yaml_emitter_set_output(&e.emitter, AeronConfig_WriteHandler, &buffer);
+	yaml_emitter_set_indent(&e.emitter, 2);
+	yaml_emitter_set_width(&e.emitter, -1);
+	yaml_emitter_set_unicode(&e.emitter, 1);
+	yaml_emitter_set_break(&e.emitter, YAML_LN_BREAK);
+	AeronConfig_EmitEvent(&e, &event, yaml_stream_start_event_initialize(&event, YAML_UTF8_ENCODING));
+	AeronConfig_EmitEvent(&e, &event, yaml_document_start_event_initialize(&event, NULL, NULL, NULL, 1));
+	AeronConfig_EmitStyled(&e, config->root, 0, 0, 0);
+	AeronConfig_EmitEvent(&e, &event, yaml_document_end_event_initialize(&event, 1));
+	AeronConfig_EmitEvent(&e, &event, yaml_stream_end_event_initialize(&event));
+	if (!e.failed && !yaml_emitter_flush(&e.emitter))
+		e.failed = 1;
+	yaml_emitter_delete(&e.emitter);
+	if (e.failed || !buffer.data) {
+		SDL_free(buffer.data);
+		return AeronConfig_Fail(error, AERON_CONFIG_ERROR_OUT_OF_MEMORY, config->root_kind, config->path, 0,
+								0, "could not write the YAML document");
+	}
+	*out_data = buffer.data;
+	*out_size = buffer.size;
+	return 1;
 }
 
 static const AeronConfigNode* AeronConfigNode_MapGetLength(const AeronConfigNode* node, const char* key,
