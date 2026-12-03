@@ -63,6 +63,44 @@ int AeronXr_SetDeviceProperties(SDL_PropertiesID properties) {
 								  (void*)g_xr.extensions);
 }
 
+/* Adds a blend mode's name to `list`. A mode from an extension is written
+ * as its number. */
+static void xr_append_blend_mode(char* list, size_t list_size, XrEnvironmentBlendMode mode) {
+	const size_t used      = SDL_strlen(list);
+	const char*  separator = used ? ", " : "";
+	switch (mode) {
+		case XR_ENVIRONMENT_BLEND_MODE_OPAQUE:
+			SDL_snprintf(list + used, list_size - used, "%sopaque", separator);
+			break;
+		case XR_ENVIRONMENT_BLEND_MODE_ADDITIVE:
+			SDL_snprintf(list + used, list_size - used, "%sadditive", separator);
+			break;
+		case XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND:
+			SDL_snprintf(list + used, list_size - used, "%salpha blend", separator);
+			break;
+		default:
+			SDL_snprintf(list + used, list_size - used, "%smode %d", separator, (int)mode);
+			break;
+	}
+}
+
+/* Picks the blend mode and logs it with the runtime's list. */
+static void xr_choose_blend_mode(void) {
+	AeronXrBlendModes blend;
+	char              error[256];
+	if (!AeronXr_ReadBlendModes(&g_xr.fn, g_xr.instance, g_xr.system_id, &blend, error, sizeof error))
+		Aeron_LogWarn("aeron.xr", "%s; using the opaque blend mode", error);
+	g_xr.blend_mode = blend.chosen;
+
+	char listed[128] = "";
+	char chosen[32]  = "";
+	for (uint32_t i = 0; i < blend.count; i++)
+		xr_append_blend_mode(listed, sizeof listed, blend.modes[i]);
+	xr_append_blend_mode(chosen, sizeof chosen, blend.chosen);
+	if (blend.count)
+		Aeron_LogInfo("aeron.xr", "blend modes: %s; using %s", listed, chosen);
+}
+
 /* Reads the size of the eye images from the stereo view configuration. */
 static int xr_read_view_configuration(char* error, size_t error_size) {
 	XrViewConfigurationType types[8];
@@ -102,13 +140,7 @@ static int xr_read_view_configuration(char* error, size_t error_size) {
 		return 0;
 	}
 
-	/* The runtime lists the blend modes in its order of preference. */
-	uint32_t blend_count = 0;
-	result = g_xr.fn.xrEnumerateEnvironmentBlendModes(g_xr.instance, g_xr.system_id,
-													  XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 1,
-													  &blend_count, &g_xr.blend_mode);
-	if (result != XR_ERROR_SIZE_INSUFFICIENT && (XR_FAILED(result) || blend_count == 0))
-		g_xr.blend_mode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
+	xr_choose_blend_mode();
 	return 1;
 }
 
@@ -235,9 +267,10 @@ void AeronXr_DestroySession(SDL_GPUDevice* device) {
 		AeronXr_EndFrame();
 	AeronXr_DestroySwapchains(device);
 	AeronXr_FreeAreaMeshes();
-	if (g_xr.machine.session && !g_xr.failed)
+	if (g_xr.machine.session && !g_xr.failed) {
 		AeronXrModels_Shutdown();
 		AeronXrInput_Destroy();
+	}
 	SDL_zero(g_xr.input);
 	SDL_zero(g_xr.model_fn);
 	g_xr.models_available = 0;

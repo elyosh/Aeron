@@ -106,6 +106,33 @@ int AeronXrImage_Release(AeronXrImageTracker* tracker, const AeronXrFunctions* f
 	return 1;
 }
 
+int AeronXr_ReadBlendModes(const AeronXrFunctions* fn, XrInstance instance, XrSystemId system_id,
+						   AeronXrBlendModes* out, char* error, size_t error_size) {
+	/* One call is enough because the array has room for more modes than any
+	 * runtime lists. Don't ask for fewer modes than the runtime has: it then
+	 * returns XR_ERROR_SIZE_INSUFFICIENT and may leave the array unfilled. */
+	out->count           = 0;
+	out->chosen          = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
+	uint32_t       count = 0;
+	const XrResult result =
+		fn->xrEnumerateEnvironmentBlendModes(instance, system_id, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
+											 AERON_XR_MAX_BLEND_MODES, &count, out->modes);
+	if (XR_FAILED(result))
+		return state_fail(error, error_size, "could not list the blend modes", result);
+	if (count == 0 || count > AERON_XR_MAX_BLEND_MODES) {
+		snprintf(error, error_size, "the runtime listed %u blend modes, expected 1 to %d", (unsigned)count,
+				 AERON_XR_MAX_BLEND_MODES);
+		return 0;
+	}
+	out->count  = count;
+	out->chosen = out->modes[0];
+	for (uint32_t i = 0; i < count; i++) {
+		if (out->modes[i] == XR_ENVIRONMENT_BLEND_MODE_OPAQUE)
+			out->chosen = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
+	}
+	return 1;
+}
+
 /* Rotates `v` by the unit quaternion `q`. */
 static XrVector3f rotate(XrQuaternionf q, XrVector3f v) {
 	/* v + 2 * cross(q.xyz, cross(q.xyz, v) + q.w * v) */

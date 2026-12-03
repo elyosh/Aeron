@@ -126,6 +126,24 @@ int AeronXrSession_HandleEvent(AeronXrSessionMachine* machine, const AeronXrFunc
  * the head keeps its pitch and roll relative to it. */
 void AeronXr_LevelOrigin(const XrPosef* head, XrPosef* origin);
 
+/* OpenXR defines three blend modes, and extensions can add more. */
+#define AERON_XR_MAX_BLEND_MODES 8
+
+typedef struct AeronXrBlendModes {
+	/* In the runtime's order of preference. */
+	XrEnvironmentBlendMode modes[AERON_XR_MAX_BLEND_MODES];
+	uint32_t               count;
+	XrEnvironmentBlendMode chosen;
+} AeronXrBlendModes;
+
+/* Reads the runtime's blend modes and picks opaque if it's in the list,
+ * otherwise the runtime's first choice. Opaque wins because with alpha
+ * blend, the room shows through the transparent pixels of the eye images.
+ * If the runtime can't list its modes, this returns 0 with the reason in
+ * `error` and picks opaque, which VR headsets support. */
+int AeronXr_ReadBlendModes(const AeronXrFunctions* fn, XrInstance instance, XrSystemId system_id,
+						   AeronXrBlendModes* out, char* error, size_t error_size);
+
 /* Which image of a swapchain the application holds (xr_state.c). OpenXR
  * wants every acquired image waited for and then released, in that order,
  * and at most one image held at a time. */

@@ -254,7 +254,64 @@ static void test_swapchain_images(void) {
 	check(g_order_errors == 0, "images: the runtime saw every call in a valid order");
 }
 
+/* A fake runtime that lists `g_blend_modes`. When the array is too small,
+ * it fills nothing, which OpenXR allows. */
+static XrEnvironmentBlendMode g_blend_modes[2];
+static uint32_t               g_blend_mode_count;
+static XrResult               g_blend_result;
+
+static XrResult XRAPI_CALL fake_enumerate_blend_modes(XrInstance instance, XrSystemId system_id,
+													  XrViewConfigurationType view_type, uint32_t capacity,
+													  uint32_t* count, XrEnvironmentBlendMode* modes) {
+	(void)instance;
+	(void)system_id;
+	(void)view_type;
+	if (XR_FAILED(g_blend_result))
+		return g_blend_result;
+	*count = g_blend_mode_count;
+	if (capacity == 0)
+		return XR_SUCCESS;
+	if (capacity < g_blend_mode_count)
+		return XR_ERROR_SIZE_INSUFFICIENT;
+	memcpy(modes, g_blend_modes, g_blend_mode_count * sizeof *modes);
+	return XR_SUCCESS;
+}
+
+static int read_blend_modes(AeronXrBlendModes* blend, uint32_t count, XrEnvironmentBlendMode first,
+							XrEnvironmentBlendMode second) {
+	AeronXrFunctions fn;
+	char             error[128];
+	memset(&fn, 0, sizeof fn);
+	memset(blend, 0xff, sizeof *blend);
+	fn.xrEnumerateEnvironmentBlendModes = fake_enumerate_blend_modes;
+	g_blend_modes[0]                    = first;
+	g_blend_modes[1]                    = second;
+	g_blend_mode_count                  = count;
+	return AeronXr_ReadBlendModes(&fn, (XrInstance)0x1, (XrSystemId)2, blend, error, sizeof error);
+}
+
+static void test_blend_modes(void) {
+	AeronXrBlendModes blend;
+	g_blend_result = XR_SUCCESS;
+
+	check(read_blend_modes(&blend, 2, XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND,
+						   XR_ENVIRONMENT_BLEND_MODE_OPAQUE) &&
+			  blend.count == 2 && blend.modes[0] == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND &&
+			  blend.modes[1] == XR_ENVIRONMENT_BLEND_MODE_OPAQUE &&
+			  blend.chosen == XR_ENVIRONMENT_BLEND_MODE_OPAQUE,
+		  "blend modes: both modes are read, and opaque is picked over the runtime's first choice");
+	check(read_blend_modes(&blend, 1, XR_ENVIRONMENT_BLEND_MODE_ADDITIVE, 0) &&
+			  blend.chosen == XR_ENVIRONMENT_BLEND_MODE_ADDITIVE,
+		  "blend modes: without opaque, the runtime's first mode is used");
+	g_blend_result = XR_ERROR_RUNTIME_FAILURE;
+	check(!read_blend_modes(&blend, 1, XR_ENVIRONMENT_BLEND_MODE_ADDITIVE, 0) && blend.count == 0 &&
+			  blend.chosen == XR_ENVIRONMENT_BLEND_MODE_OPAQUE,
+		  "blend modes: a failed call is an error, and opaque is picked");
+	g_blend_result = XR_SUCCESS;
+}
+
 int main(void) {
+	test_blend_modes();
 	test_swapchain_images();
 	test_session_failures();
 	test_recenter();
