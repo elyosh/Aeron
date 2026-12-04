@@ -723,7 +723,7 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 	cmd                                 = ok ? Aeron_AcquireCommandBuffer() : NULL;
 	ok                                  = ok && cmd;
 	for (int i = 0; ok && i < count; ++i) {
-		if (sources[i].flat)
+		if (sources[i].flat || !sources[i].yaml_path)
 			continue;
 		AeronSixwayFlipbook* a =
 			AeronSixwayInternal_Read(sources[i].vfs, sources[i].root, sources[i].yaml_path, cmd, map_paths[i]);

@@ -80,13 +80,14 @@ typedef struct AeronFlipbookPoolSource {
 } AeronFlipbookPoolSource;
 
 /* Loads the `count` flipbooks `sources` into a new pool, as its flipbooks 0 to count - 1. Their pages go
- * straight into the pool's texture arrays and nowhere else; sprites of these flipbooks and particles both
- * draw from there. The pool owns the flipbooks (AeronFlipbookPool_Flipbook gives the six-way ones). A
- * flipbook that can't be loaded is left out, with the reason logged, and its index stays without a flipbook.
- * So is a six-way flipbook whose mip levels or map formats differ from the first one's, or whose flow pages
- * aren't a quarter of its pages' size, as effect_bake sixway writes them, and a flat flipbook with a page
- * that isn't BC7 in sRGB or flows that aren't BC5. A flat page keeps its first AERON_FLAT_PAGE_LEVELS levels.
- * NULL when none can be loaded or the arrays can't be made. Needs the render device. */
+ * straight into the pool's texture arrays, with no other copy, and sprites and particles both draw from
+ * there. The pool owns the flipbooks (AeronFlipbookPool_Flipbook gives the six-way ones). An empty source,
+ * with neither a file nor a flat flipbook, gets no flipbook, and nothing is logged. A flipbook that can't be
+ * loaded gets none either, and the reason is logged. That includes a six-way flipbook whose mip levels or map
+ * formats differ from the first one's, or whose flow pages aren't a quarter of its page size as effect_bake
+ * sixway writes them, and a flat flipbook with a page that isn't BC7 sRGB or flows that aren't BC5. A flat
+ * page keeps only its first AERON_FLAT_PAGE_LEVELS levels. Returns NULL when none can be loaded or the arrays
+ * can't be made. Needs the render device. */
 AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources, int count);
 /* Loads the pool's flat flipbooks again, from `sources`: the same `count` as the pool's. It reads the
  * flipbooks in memory from `sources` again, and the pool's sprite flipbook files from their files again; the
