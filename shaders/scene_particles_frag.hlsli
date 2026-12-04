@@ -22,6 +22,8 @@ cbuffer ParticlesFS : register(b0, space3)
 	 * multiplied by: the scene's image radiance, as for its other unlit
 	 * images */
 	float4 viewport;
+	/* x 1 / the size of the flat flows' layers */
+	float4 flat_flows;
 	/* zero without fog */
 	SceneFog fog;
 };

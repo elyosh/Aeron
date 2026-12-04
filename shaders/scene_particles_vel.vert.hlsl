@@ -17,7 +17,7 @@ struct VSOut
 	float2 picture_px : TEXCOORD0;
 	float2 velocity : TEXCOORD1;
 	/* frame A's crop, as scene_particles.vert gives it, and the particle's opacity times its look's, as the
-	 * image has them; flat 1 for a flat look's picture, whose place in picture_px is then 0 to 1 */
+	 * image has them; flat 1 for a flat look's frame, whose crop is in the flat array */
 	nointerpolation float4 frame_a : TEXCOORD2;
 	nointerpolation float4 frame_a_box : TEXCOORD3;
 	nointerpolation float opacity : TEXCOORD4;
@@ -34,9 +34,9 @@ VSOut main(uint vertex_id : SV_VertexID, uint instance_id : SV_InstanceID)
 		return o;
 	}
 	o.position = mul(view_proj, float4(quad.world, 1.0));
-	o.picture_px = quad.flat ? quad.picture : quad.picture * (float)quad.look.frames.z;
-	o.flat = quad.flat ? 1.0 : 0.0;
 	ParticleFrame frame_a = g_frames[quad.moment.a];
+	o.picture_px = quad.picture * (quad.flat ? frame_a.time.yz : (float)quad.look.frames.z);
+	o.flat = quad.flat ? 1.0 : 0.0;
 	o.frame_a = frame_a.crop;
 	o.frame_a_box = frame_a.box;
 	o.opacity = quad.opacity * quad.look.smoke_tint.a;

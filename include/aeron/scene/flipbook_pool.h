@@ -5,19 +5,30 @@
  * A pool of flipbooks: where their pages live on the GPU. A flipbook is of
  * one of two kinds:
  *   - a six-way flipbook (aeron/scene/sixway_flipbook.h), lit by the scene;
- *   - a flat flipbook: pictures of premultiplied colour and alpha, unlit,
- *     each a rectangle on one of its pages.
- * Loading a pool reads each six-way flipbook's description, then uploads its
- * pages straight from their files into texture arrays that all its six-way
- * flipbooks share, one per map. The pages of the flat flipbooks go into one
- * more array, BC7 in sRGB, packed into its layers. Six-way sprites of its
- * flipbooks and particles (aeron/scene/particles.h) draw from these arrays,
- * so no page is stored twice, and particles of any of its flipbooks, of
- * either kind, can be drawn in one draw.
+ *   - a flat flipbook: pictures of premultiplied colour and alpha, unlit.
+ * A flat flipbook comes from a sprite flipbook file, or from memory, as an
+ * image group does:
+ *   - A sprite flipbook file (NAME.yaml with `kind: sprite`, written by
+ *     OpenXWA's effect_bake sprite) has frame times and a duration, as a
+ *     six-way flipbook has. Its pictures all have one size, and each frame is
+ *     a crop of its picture. It can have a flow from each frame to the next,
+ *     so that the frames are blended along it at any speed, and a
+ *     `brightness` that its colour is multiplied by.
+ *   - A flat flipbook in memory (AeronFlatFlipbook) has pictures of any size,
+ *     each a rectangle on one of its pages, without times or flows: each
+ *     picture shows whole until the next.
+ * Loading a pool reads each flipbook file's description, then uploads the
+ * six-way flipbooks' pages straight from their files into texture arrays
+ * that all its six-way flipbooks share, one per map. The pages of the flat
+ * flipbooks go into one more array, BC7 in sRGB, packed into its layers, and
+ * their flows into another. Sprites (aeron/scene/sprites.h) and particles
+ * (aeron/scene/particles.h) draw from these arrays, so no page is stored
+ * twice, and particles of any of its flipbooks, of either kind, can be drawn
+ * in one draw.
  *
- * The pool owns its six-way flipbooks. A six-way sprite names one of them
- * (AeronSceneSixwaySpriteDesc.asset), and a particle look names a flipbook of
- * either kind by its index (AeronParticleLook.flipbook).
+ * The pool owns its flipbooks. A six-way sprite names a six-way flipbook
+ * (AeronSceneSixwaySpriteDesc.asset); a flat sprite, a particle look and a
+ * ribbon name a flipbook by its index.
  */
 
 #include "aeron/scene/sixway_flipbook.h"
@@ -59,8 +70,8 @@ typedef struct AeronFlatFlipbook {
 	int                   frame_count;
 } AeronFlatFlipbook;
 
-/* Where a flipbook of a pool is read from: a six-way flipbook's YAML file, in a VFS at its root; or, when `flat`
- * isn't NULL, a flat flipbook. */
+/* Where a flipbook of a pool is read from: a flipbook file in a VFS, a six-way or a sprite flipbook as its
+ * `kind` says; or, when `flat` isn't NULL, a flat flipbook in memory. */
 typedef struct AeronFlipbookPoolSource {
 	AeronVfs*                vfs;
 	AeronVfsRoot             root;
@@ -68,23 +79,25 @@ typedef struct AeronFlipbookPoolSource {
 	const AeronFlatFlipbook* flat;
 } AeronFlipbookPoolSource;
 
-/* Loads the `count` flipbooks `sources` into a new pool, as its flipbooks 0 to count - 1. Their pages go straight
- * into the pool's texture arrays and nowhere else; six-way sprites of these flipbooks and particles both draw from
- * there. The pool owns the six-way flipbooks (AeronFlipbookPool_Flipbook). A flipbook that can't be loaded is left
- * out, with the reason logged, and its index stays without a flipbook. So is a six-way flipbook whose mip levels or
- * map formats differ from the first one's, or whose flow pages aren't a quarter of its pages' size, as effect_bake
- * sixway writes them, and a flat flipbook with a page that isn't BC7 in sRGB. A flat page keeps its first
- * AERON_FLAT_PAGE_LEVELS levels. NULL when none can be loaded or the arrays can't be made. Needs the render device.
- */
+/* Loads the `count` flipbooks `sources` into a new pool, as its flipbooks 0 to count - 1. Their pages go
+ * straight into the pool's texture arrays and nowhere else; sprites of these flipbooks and particles both
+ * draw from there. The pool owns the flipbooks (AeronFlipbookPool_Flipbook gives the six-way ones). A
+ * flipbook that can't be loaded is left out, with the reason logged, and its index stays without a flipbook.
+ * So is a six-way flipbook whose mip levels or map formats differ from the first one's, or whose flow pages
+ * aren't a quarter of its pages' size, as effect_bake sixway writes them, and a flat flipbook with a page
+ * that isn't BC7 in sRGB or flows that aren't BC5. A flat page keeps its first AERON_FLAT_PAGE_LEVELS levels.
+ * NULL when none can be loaded or the arrays can't be made. Needs the render device. */
 AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources, int count);
-/* Loads the pool's flat flipbooks again, from `sources`: the same `count` as the pool's, of which only the flat
- * ones are read; a source without `flat` leaves its flipbook as it is. The flat array is made again. The rings of
- * the pool take their looks' new pictures at their next upload. Returns 0, after logging why, when the flat array
+/* Loads the pool's flat flipbooks again, from `sources`: the same `count` as the pool's. It reads the
+ * flipbooks in memory from `sources` again, and the pool's sprite flipbook files from their files again; the
+ * six-way flipbooks don't change. The flat arrays are made again. The rings of the pool
+ * take their looks' new pictures at their next upload. Returns 0, after logging why, when the flat arrays
  * can't be made: the pool then has no flat flipbooks. Needs the render device. */
 int AeronFlipbookPool_LoadFlat(AeronFlipbookPool* pool, const AeronFlipbookPoolSource* sources, int count);
 /* Six-way flipbook `flipbook` of the pool, or NULL when it was left out or is flat. */
 const AeronSixwayFlipbook* AeronFlipbookPool_Flipbook(const AeronFlipbookPool* pool, int flipbook);
-/* Whether flipbook `flipbook` of the pool is a flat flipbook that was loaded. */
+/* Whether flipbook `flipbook` of the pool is a flat flipbook that was loaded: a sprite flipbook file, or one
+ * in memory. */
 int AeronFlipbookPool_IsFlat(const AeronFlipbookPool* pool, int flipbook);
 /* How many pictures flat flipbook `flipbook` has, or stored frames a six-way one has; 0 when there's no such
  * flipbook. */
@@ -92,8 +105,17 @@ int AeronFlipbookPool_FrameCount(const AeronFlipbookPool* pool, int flipbook);
 /* Its particle rings (aeron/scene/particles.h) must be destroyed first, and its flipbooks no longer drawn.
  * Releases its flipbooks. */
 void AeronFlipbookPool_Destroy(AeronFlipbookPool* pool);
-/* How long six-way flipbook `flipbook` of the pool lasts, in seconds; 0 when there's no such flipbook. */
+/* How long flipbook `flipbook` of the pool lasts at speed 1, in seconds: a six-way flipbook or a sprite
+ * flipbook file. 0 for a flipbook without times, such as an image group, or when there's no such
+ * flipbook. */
 float AeronFlipbookPool_Duration(const AeronFlipbookPool* pool, int flipbook);
+/* The size of picture `picture` (from 0) of flat flipbook `flipbook`, in pixels. All the pictures of a sprite
+ * flipbook file have the same size. Returns 0 when there's no such picture. */
+int AeronFlipbookPool_PictureSize(const AeronFlipbookPool* pool, int flipbook, int picture, int* width,
+								  int* height);
+/* What flat flipbook `flipbook`'s colour is multiplied by when it's drawn: a sprite flipbook file's
+ * `brightness`, 1 for the others. */
+float AeronFlipbookPool_Brightness(const AeronFlipbookPool* pool, int flipbook);
 
 #ifdef __cplusplus
 }

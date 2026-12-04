@@ -1,8 +1,9 @@
 /*
  * Particles (src/scene/particles.c): what both vertex shaders share. The
  * ring's block, the pool's tables, which stored frames a particle shows,
- * and its quad. A particle of a flat look shows one picture at a time,
- * whole, and keeps its shape.
+ * and its quad. A particle of a flat look shows its whole picture and keeps
+ * its shape. A flat flipbook without times, such as an image group, counts
+ * its time in pictures.
  *
  * Define PARTICLE_RECORDS_REGISTER, PARTICLE_FRAMES_REGISTER and
  * PARTICLE_LOOKS_REGISTER, the registers of the ring's records, the pool's
@@ -78,8 +79,9 @@ uint particle_frame_at(uint first, uint count, float flipbook_time)
 }
 
 /* What the flipbook shows at a time: frame A blended toward frame B, `s` of
- * the way, along A's flow unless `flow` is false, as the six-way sprites
- * play it (sprites.c picture_at, without a loop's blend). Frames are
+ * the way, along A's flow unless `flow` is false, as the sprites play it
+ * (sixway_flipbook.c AeronSixwayInternal_Picture, without a loop's blend). A
+ * flat flipbook without flows holds each frame until the next. Frames are
  * the pool's. */
 struct ParticleMoment
 {
@@ -91,26 +93,32 @@ struct ParticleMoment
 ParticleMoment particle_moment(ParticleLook look, float flipbook_time)
 {
 	ParticleMoment moment;
+	bool hold = (look.info.y & 8u) != 0u;
+	/* a flat flipbook without times: frame i shows from time i, so it's found without reading the frames */
+	bool numbered = (look.info.y & 16u) != 0u;
+	uint first = look.frames.x, count = look.frames.y;
 	if (look.loop.y > look.loop.x) {
 		if (flipbook_time >= look.loop.y)
 			flipbook_time = look.loop.x + fmod(flipbook_time - look.loop.x, look.loop.y - look.loop.x);
 		uint last_frame = look.info.z, from_frame = look.info.w;
-		float last_time = g_frames[last_frame].time.x;
+		float last_time = numbered ? (float)(last_frame - first) : g_frames[last_frame].time.x;
 		if (flipbook_time >= last_time) {
 			/* the loop's end cross-fades from its last stored frame to the one at its start */
 			moment.a = last_frame;
 			moment.b = from_frame;
 			moment.flow = false;
-			moment.s = last_frame == from_frame ? 0.0 : saturate((flipbook_time - last_time) / (look.loop.y - last_time));
+			moment.s = 0.0;
+			if (last_frame != from_frame && !hold)
+				moment.s = saturate((flipbook_time - last_time) / (look.loop.y - last_time));
 			return moment;
 		}
 	}
-	uint first = look.frames.x, count = look.frames.y;
-	moment.a = particle_frame_at(first, count, flipbook_time);
+	moment.a = numbered ? first + (uint)clamp(floor(flipbook_time), 0.0, (float)(count - 1u))
+	                    : particle_frame_at(first, count, flipbook_time);
 	moment.b = min(moment.a + 1u, first + count - 1u);
 	moment.flow = true;
 	moment.s = 0.0;
-	if (moment.b != moment.a) {
+	if (moment.b != moment.a && !hold) {
 		float time_a = g_frames[moment.a].time.x, time_b = g_frames[moment.b].time.x;
 		moment.s = flipbook_time > time_a ? saturate((flipbook_time - time_a) / (time_b - time_a)) : 0.0;
 	}
@@ -175,23 +183,17 @@ bool particle_quad(uint vertex_id, uint slot, float now, out ParticleQuad quad)
 	float2 picture_min = 1e9, picture_max = -1e9;
 	/* the picture's height over its width */
 	float aspect = 1.0;
+	quad.moment = particle_moment(quad.look, flipbook_time.x + flipbook_time.y * quad.age);
 	if (quad.flat) {
-		/* the picture of the moment, whole: they play again, or keep the last */
+		/* the whole picture of the moment, in frame A's shape */
 		float2 colour_rg = particle_halves(record.look_c.x), colour_b_r = particle_halves(record.look_c.y);
 		float2 colour_gb = particle_halves(record.look_c.z);
 		quad.colour = lerp(float3(colour_rg, colour_b_r.x), float3(colour_b_r.y, colour_gb), life_fraction);
-		uint count = quad.look.frames.y;
-		uint index = (uint)max(floor(flipbook_time.x + flipbook_time.y * quad.age), 0.0);
-		index = (quad.look.info.y & 8u) != 0u ? index % count : min(index, count - 1u);
-		quad.moment.a = quad.moment.b = quad.look.frames.x + index;
-		quad.moment.s = 0.0;
-		quad.moment.flow = false;
-		float4 box = g_frames[quad.moment.a].box;
+		float4 size = g_frames[quad.moment.a].time;
 		picture_min = 0.0;
 		picture_max = 1.0;
-		aspect = box.w / max(box.z, 1.0);
+		aspect = size.z / max(size.y, 1.0);
 	} else {
-		quad.moment = particle_moment(quad.look, flipbook_time.x + flipbook_time.y * quad.age);
 		/* the picture's part that shows: around both frames' crops and their fire's */
 		ParticleFrame frame_a = g_frames[quad.moment.a], frame_b = g_frames[quad.moment.b];
 		particle_grow(frame_a.crop, frame_a.box, picture_min, picture_max);

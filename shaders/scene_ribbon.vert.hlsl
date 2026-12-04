@@ -26,7 +26,8 @@ struct VSOut
 	float4 color : COLOR0;
 	float3 world : TEXCOORD1;
 	nointerpolation float4 crop : TEXCOORD2;
-	nointerpolation float2 size : TEXCOORD3;
+	nointerpolation float4 box : TEXCOORD3;
+	nointerpolation float2 size : TEXCOORD4;
 };
 
 VSOut main(RibbonVertex v)
@@ -39,6 +40,7 @@ VSOut main(RibbonVertex v)
 	 * out: its light and its opacity, as it's premultiplied. */
 	o.color = v.color * scene_fog_effect_transmittance(g_fog_volume, fog, o.world);
 	o.crop = v.crop;
+	o.box = v.box;
 	o.size = v.size;
 	return o;
 }

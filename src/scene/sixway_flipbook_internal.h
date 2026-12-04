@@ -1,8 +1,11 @@
 #ifndef AERON_SCENE_SIXWAY_FLIPBOOK_INTERNAL_H
 #define AERON_SCENE_SIXWAY_FLIPBOOK_INTERNAL_H
 
-/* A six-way flipbook (aeron/scene/sixway_flipbook.h) as sixway_flipbook.c reads it, for a pool of flipbooks
- * (flipbook_pool.c), which holds its pages for the six-way sprites and the particles. */
+/* Flipbook files as sixway_flipbook.c reads them for a pool of flipbooks (flipbook_pool.c), which keeps their
+ * pages for the sprites and the particles. A file is a six-way flipbook (aeron/scene/sixway_flipbook.h), or a
+ * sprite flipbook (`kind: sprite`), which the pool loads as a flat flipbook. Both kinds have frames with
+ * times, crops and flows to the next frame. This header also declares the code that picks the frames shown at
+ * a time, for both kinds. */
 
 #include "internal.h"
 
@@ -30,7 +33,12 @@ typedef struct SixFrame {
 } SixFrame;
 
 struct AeronSixwayFlipbook {
-	int frames, pixels, page_size, pages, levels, flow_size, flow_pages, fire_pages;
+	/* 1 for a sprite flipbook, which has only its frames, their colour pages and flows, and `brightness` */
+	int sprite;
+	/* `pixels` is the pictures' width, and `height` their height: a six-way flipbook's pictures are square */
+	int frames, pixels, height, page_size, pages, levels, flow_size, flow_pages, fire_pages;
+	/* a sprite flipbook's colour is stored divided by this */
+	float brightness;
 	/* the cells' rectangles (NAME_cells.bin), for the vertex shader, and a cell's width in pixels */
 	AeronBuffer* cells;
 	int          cell_size;
@@ -52,22 +60,38 @@ typedef struct SixMoment {
 	float s;
 } SixMoment;
 
+/* A flipbook's stored frames, for picking the ones shown at a time: `frames` times from `first`, each
+ * `stride` bytes after the one before, and how long the flipbook lasts. A flipbook without flows (`hold`)
+ * shows each frame whole until the next, including a loop's last frame. A flipbook without times, such as an
+ * image group, gets the times 0, 1, 2... and lasts its number of pictures, so its caller counts time in
+ * pictures. */
+typedef struct SixTimes {
+	const float* first;
+	size_t       stride;
+	int          frames;
+	float        duration;
+	int          hold;
+} SixTimes;
+
+/* A six-way flipbook's frames. */
+SixTimes AeronSixwayInternal_Times(const AeronSixwayFlipbook* a);
+
 /* What a sprite shows at `time` with `loop` (AeronSixwayFlipbookLoop): moment *now, and for a loop's blend
  * moment *earlier, one loop length before. Returns how much of *earlier shows over *now (0: none). */
-float AeronSixwayInternal_Picture(const AeronSixwayFlipbook* a, float time, const AeronSixwayFlipbookLoop* loop,
+float AeronSixwayInternal_Picture(const SixTimes* times, float time, const AeronSixwayFlipbookLoop* loop,
 								  SixMoment* now, SixMoment* earlier);
 
-/* The stretch of a flipbook that loop `loop` plays, as the six-way sprites play it without a blend: from `from`,
+/* The stretch of a flipbook that loop `loop` plays, as the sprites play it without a blend: from `from`,
  * moved to its nearest stored frame `from_frame`, to `to`. From the last stored frame before `to`,
- * `last_frame`, the picture cross-fades to `from_frame`. Returns 0 when it doesn't loop. The flipbook lasts
- * `duration` and has `frames` stored frames, whose times are `stride` bytes apart from `times`. */
-int AeronSixwayInternal_Loop(const float* times, size_t stride, int frames, float duration,
-							 const AeronSixwayFlipbookLoop* loop, float* from, float* to, int* last_frame,
-							 int* from_frame);
+ * `last_frame`, the picture cross-fades to `from_frame`; without flows, it shows `last_frame` until `to`.
+ * Returns 0 when it doesn't loop. */
+int AeronSixwayInternal_Loop(const SixTimes* times, const AeronSixwayFlipbookLoop* loop, float* from,
+							 float* to, int* last_frame, int* from_frame);
 
-/* Reads flipbook `yaml_path` without its texture arrays: its description, frames, light, colour treatment and
- * cells (uploaded with `cmd`). `map_paths` gets the path of each map's KTX2 file (MAP_*). NULL on failure, with the
- * reason logged. */
+/* Reads flipbook `yaml_path` without its texture arrays: its description and frames, and for a six-way
+ * flipbook its light, colour treatment and cells (uploaded with `cmd`). `map_paths` gets the path of each
+ * map's KTX2 file (MAP_*); for a sprite flipbook, map_paths[0] gets its colour file and map_paths[MAP_FLOW]
+ * its flow file ("" without flows). NULL on failure, with the reason logged. */
 AeronSixwayFlipbook* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, const char* yaml_path,
 												 AeronCommandBuffer* cmd, char map_paths[MAP_COUNT][512]);
 /* Opens map `map`'s KTX2 file `path` of flipbook `a` and checks it against the flipbook's description: its format

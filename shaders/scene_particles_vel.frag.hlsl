@@ -2,9 +2,10 @@
  * Particles' motion vectors (src/scene/particles.c): the particle's motion
  * where frame A of the moment shown, times the particle's opacity, is at
  * least half opaque, as the six-way sprites stamp theirs
- * (scene_sixway_vel.frag). A flat look's picture is read from the flat
- * array.
+ * (scene_sixway_vel.frag). A flat look's frame is read from the flat
+ * array, where a sprite flipbook's crops have an empty border.
  */
+#include "scene_flat_frame.hlsli"
 #include "scene_sixway_maps.hlsli"
 #include "scene_particles_frag.hlsli"
 
@@ -34,7 +35,10 @@ struct PSOut
 PSOut main(PSIn i)
 {
 	if (i.flat > 0.5) {
-		float2 texel = i.frame_a.xy + clamp(i.picture_px * i.frame_a_box.zw, 0.5, i.frame_a_box.zw - 0.5);
+		/* a frame without a crop shows nothing; outside the crop, the read shows the crop's empty border */
+		if (i.frame_a.w < 0.5)
+			discard;
+		float2 texel = flat_frame_texel(i.frame_a, i.frame_a_box, i.picture_px);
 		if (g_flat.Sample(s_flat, float3(texel * pages.w, i.frame_a.z)).a * i.opacity < 0.5)
 			discard;
 	} else {

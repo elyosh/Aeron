@@ -44,7 +44,7 @@ struct VSOut
 	 * the pool's frames) and its look */
 	nointerpolation uint4 ids : TEXCOORD3;
 	/* the light on the responses to +X, -X, +Y, -Y, +Z, -Z; a flat look's
-	 * colour in light_px */
+	 * colour, times its flipbook's brightness, in light_px */
 	nointerpolation float3 light_px : TEXCOORD4;
 	nointerpolation float3 light_nx : TEXCOORD5;
 	nointerpolation float3 light_py : TEXCOORD6;
@@ -133,7 +133,7 @@ VSOut main(uint vertex_id : SV_VertexID, uint instance_id : SV_InstanceID)
 	const bool flows = (quad.look.info.y & 1u) != 0u && quad.moment.flow && quad.moment.s > 0.0;
 	o.ids = uint4(flows ? 2u : 0u, quad.moment.a, quad.moment.b, quad.look_index);
 	[branch] if (quad.flat) {
-		o.light_px = quad.colour;
+		o.light_px = quad.colour * quad.look.fire_tint.x;
 		return o;
 	}
 

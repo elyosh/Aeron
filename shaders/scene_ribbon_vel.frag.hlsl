@@ -4,6 +4,7 @@
  * (scene_billboard3d_vel.frag). SV_Target0 is the normal G-buffer, masked off
  * by the pipeline.
  */
+#include "scene_flat_frame.hlsli"
 #include "scene_ribbon.hlsli"
 
 Texture2DArray<float4> g_flat : register(t0, space2);
@@ -23,7 +24,8 @@ struct VSOut
 	float2 vel : TEXCOORD1;
 	float opacity : TEXCOORD2;
 	nointerpolation float4 crop : TEXCOORD3;
-	nointerpolation float2 size : TEXCOORD4;
+	nointerpolation float4 box : TEXCOORD4;
+	nointerpolation float2 size : TEXCOORD5;
 };
 
 struct FSOut
@@ -34,9 +36,9 @@ struct FSOut
 
 FSOut main(VSOut i)
 {
-	float level = ribbon_level(ddx(i.picture), ddy(i.picture), i.crop, i.size);
-	float2 texel = ribbon_texel(i.picture, i.crop, i.size);
-	float a = g_flat.SampleLevel(s_flat, float3(texel * pages.x, i.crop.z), level).a * i.opacity;
+	float level = flat_frame_level(i.crop, ddx(i.picture) * i.size, ddy(i.picture) * i.size);
+	float a = flat_frame_read(g_flat, s_flat, pages.x, i.crop, i.box, ribbon_point(i.picture, i.size), level).a *
+	          i.opacity;
 	if (a < 0.5)
 		discard;
 	FSOut o;

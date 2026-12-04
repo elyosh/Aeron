@@ -18,10 +18,12 @@ struct RibbonVertex
 	float3 edge : TEXCOORD2;
 	/* rgb the colour times the opacity, a the opacity */
 	float4 color : COLOR0;
-	/* the picture in the pool's flat array: xy its first texel, z the layer,
-	 * w its page's mip levels; and its width and height in texels */
+	/* the frame's crop in the flat array and its box in the picture, as the
+	 * pool gives them (scene_flat_frame.hlsli), and the picture's width and
+	 * height in pixels */
 	float4 crop : TEXCOORD3;
-	float2 size : TEXCOORD4;
+	float4 box : TEXCOORD4;
+	float2 size : TEXCOORD5;
 };
 
 /* Where vertex `v` goes for a camera at `camera`: on its side of the line,
@@ -45,19 +47,11 @@ float3 ribbon_vertex_position(RibbonVertex v, float3 camera)
 	return v.pos + across * (v.edge.x * v.edge.y / l);
 }
 
-/* The texel of the picture at `picture`: x 0 to 1 across it, y along it, which
- * wraps; kept half a texel inside the picture. */
-float2 ribbon_texel(float2 picture, float4 crop, float2 size)
+/* The point of the picture at `picture`, in its pixels: x goes from 0 to 1
+ * across the picture, and y along it, wrapping. */
+float2 ribbon_point(float2 picture, float2 size)
 {
-	return crop.xy + clamp(float2(picture.x, frac(picture.y)) * size, 0.5, size - 0.5);
-}
-
-/* The mip level of the picture where `picture` changes by `dx` and `dy` from
- * one pixel to the next, before it wraps. */
-float ribbon_level(float2 dx, float2 dy, float4 crop, float2 size)
-{
-	float footprint = max(length(dx * size), length(dy * size));
-	return clamp(log2(max(footprint, 1e-6)), 0.0, crop.w - 1.0);
+	return float2(picture.x, frac(picture.y)) * size;
 }
 
 #endif

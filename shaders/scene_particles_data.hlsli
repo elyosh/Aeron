@@ -30,9 +30,9 @@ struct ParticleRecord
 
 /* FlipbookFrameGPU in flipbook_pool_internal.h: a stored frame's crops in
  * the pool's pages, as the six-way sprites' shaders take them
- * (scene_sixway.hlsli), and its time (x). A flat flipbook's picture has only
- * its crop, in the flat array (w: its page's levels), and its box: 0, 0, its
- * width and height. */
+ * (scene_sixway.hlsli), and its time (x). A flat flipbook's frame has no
+ * fire: its crop is in the flat array (scene_flat_frame.hlsli), its flow in
+ * the flat flows' array, and time.yz is its picture's width and height. */
 struct ParticleFrame
 {
 	float4 crop;
@@ -48,22 +48,25 @@ struct ParticleFrame
 struct ParticleLook
 {
 	/* x its flipbook, y 1 to move the frames along their flow + 2 to mirror
-	 * + 4 for a flat flipbook + 8 to play a flat flipbook's pictures again,
-	 * z the loop's last stored frame before `to`, w the stored frame at
-	 * `from` (in the pool's frames) */
+	 * + 4 for a flat flipbook + 8 to hold each frame until the next (a flat
+	 * flipbook without flows) + 16 for a flat flipbook without times, whose
+	 * frame i shows from time i, z the loop's last stored frame before `to`,
+	 * w the stored frame at `from` (in the pool's frames) */
 	uint4 info;
 	/* x the loop's from, y its to (it loops when y > x), z the smoke
 	 * lighting, w 1 / the flipbook's brightest fire, for the ramp */
 	float4 loop;
 	/* rgb the smoke's tint, a the opacity */
 	float4 smoke_tint;
-	/* rgb the fire's tint times its brightness, w the ramp's stops */
+	/* rgb the fire's tint times its brightness, w the ramp's stops; for a
+	 * flat look, x its flipbook's brightness and y its flows' scale (the
+	 * motion of a stored 1, in the picture's pixels) */
 	float4 fire_tint;
 	/* rgb each stop's colour, a its place */
 	float4 ramp[8];
 	/* the flipbook's (ParticleFlipbook): x its first frame in the pool's
 	 * frames, y how many (0: nothing to show), z the pictures' width in
-	 * pixels (0 for a flat flipbook) */
+	 * pixels (0 for a flat flipbook, whose frames have their pictures' size) */
 	uint4 frames;
 };
 
@@ -79,8 +82,9 @@ struct ParticleFlipbook
 	/* x its first frame in the pool's frames, y how many, z the pictures'
 	 * width in pixels, w its layer of the colour treatment's tables */
 	uint4 frames;
-	/* x the motion a stored 1 is, in the picture's pixels; y 1 when the
-	 * colour treatment applies; z its exposure */
+	/* x the flows' scale (the motion of a stored 1, in the picture's
+	 * pixels); y 1 when the colour treatment applies; z its exposure; w a
+	 * flat flipbook's brightness, which multiplies its colour */
 	float4 values;
 	float4 treatment_weights;
 	float4 treatment_range;

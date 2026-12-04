@@ -1,10 +1,14 @@
 /*
  * Flat sprites' motion vectors (src/scene/sprites.c), with the six-way
  * sprites' vertex shader (scene_sixway_vel.vert): the sprite's motion where
- * its picture, times its opacity, is at least half opaque, as the billboards
- * stamp theirs (scene_billboard3d_vel.frag).
+ * frame A of the moment shown, at the unmoved point, times the sprite's
+ * opacity, is at least half opaque, as the six-way sprites stamp theirs
+ * (scene_sixway_vel.frag). The read is kept inside frame A's crop, so
+ * outside the crop it reads the crop's empty border. sprites.c draws no
+ * motion for a frame without a crop.
  */
 #include "scene_flat_sprite.hlsli"
+#include "scene_flat_frame.hlsli"
 
 Texture2DArray<float4> g_flat : register(t0, space2);
 SamplerState s_flat : register(s0, space2);
@@ -24,7 +28,8 @@ struct PSOut
 
 PSOut main(PSIn i)
 {
-	if (g_flat.Sample(s_flat, float3(flat_sprite_texel(i.picture) * pages.x, crop.z)).a * color.a < 0.5)
+	float2 texel = flat_frame_texel(frame_a, frame_a_box, i.picture * timing.yz);
+	if (g_flat.Sample(s_flat, float3(texel * pages.x, frame_a.z)).a * color.a < 0.5)
 		discard;
 	PSOut o;
 	o.normal = 0.0;

@@ -27,8 +27,8 @@ cbuffer Sprite : register(b0, space3)
 	/* x how far between the frames (0 frame A, 1 frame B), y the pictures'
 	 * width in pixels, z 1 / the pages' size, w 1 / the flow pages' size */
 	float4 timing;
-	/* x the motion a stored 1 is, in the picture's pixels; y half the
-	 * picture's width in scene units */
+	/* x the flow's scale (the motion of a stored 1, in the picture's
+	 * pixels); y half the picture's width in scene units */
 	float4 scales;
 	/* the sprite's axes in world space: toward the picture's right (+X), its
 	 * top (+Y) and the camera (+Z) */

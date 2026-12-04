@@ -27,7 +27,8 @@ struct VSOut
 	float2 vel : TEXCOORD1;
 	float opacity : TEXCOORD2;
 	nointerpolation float4 crop : TEXCOORD3;
-	nointerpolation float2 size : TEXCOORD4;
+	nointerpolation float4 box : TEXCOORD4;
+	nointerpolation float2 size : TEXCOORD5;
 };
 
 VSOut main(RibbonVertex v)
@@ -38,6 +39,7 @@ VSOut main(RibbonVertex v)
 	o.picture = float2(v.edge.x > 0.0 ? 1.0 : 0.0, v.edge.z);
 	o.opacity = v.color.a;
 	o.crop = v.crop;
+	o.box = v.box;
 	o.size = v.size;
 	float4 cn = params.x != 0.0 ? mul(unjittered_view_proj, float4(world, 1.0)) : mul(prev_view_proj, float4(world, 1.0));
 	float4 pn = mul(prev_view_proj, float4(world, 1.0));

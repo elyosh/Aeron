@@ -16,9 +16,11 @@
  *     the fire, then the flipbook's colour treatment;
  *   - the look: smoke tint, fire colour ramp, fire tint, opacity; and the
  *     particle's own opacity and fire brightness.
- * A flat look's particle shows its picture, premultiplied, times its colour
- * and opacity, as bright as the scene's other unlit images. It isn't lit, and
- * has no fire, flow or colour treatment.
+ * A flat look's particle blends the two stored frames around the moment
+ * shown, moved along the flow when the look asks for it. The picture is
+ * premultiplied, times the particle's colour, its opacity and its
+ * flipbook's brightness, and a texel of 1 is as bright as the scene's other
+ * unlit images. It isn't lit, and has no fire or colour treatment.
  *
  * For both, the smoke is a slab as thick as the particle is wide, centred on
  * it, taken as even between its start and its end: only its share between
@@ -37,6 +39,7 @@
 #include "scene_treatment_tables.hlsli"
 #include "scene_sixway_maps.hlsli"
 #include "scene_effects_opacity.hlsli"
+#include "scene_flat_frame.hlsli"
 #include "scene_picture.hlsli"
 #include "scene_particles_data.hlsli"
 #include "scene_particles_frag.hlsli"
@@ -50,19 +53,21 @@ Texture2DArray<float> g_grade : register(t6, space2);
 Texture2DArray<float> g_saturation : register(t7, space2);
 SamplerState s_grade : register(s6, space2);
 SamplerState s_saturation : register(s7, space2);
-/* the flat flipbooks' pages */
+/* the flat flipbooks' pages and flows */
 Texture2DArray<float4> g_flat : register(t8, space2);
+Texture2DArray<float4> g_flat_flows : register(t9, space2);
 SamplerState s_flat : register(s8, space2);
+SamplerState s_flat_flows : register(s9, space2);
 /* storage textures: the fog volume, and the effects' opacity targets (AeronSceneEffects_BindOpacity): while the
  * particles draw, the volume effects' and the sprites' */
-Texture3D<float4> g_fog_volume : register(t9, space2);
-Texture2D<float4> g_opacity_volumes : register(t10, space2);
-Texture2D<float4> g_opacity_sprites : register(t11, space2);
-Texture2D<float4> g_opacity_particles : register(t12, space2);
+Texture3D<float4> g_fog_volume : register(t10, space2);
+Texture2D<float4> g_opacity_volumes : register(t11, space2);
+Texture2D<float4> g_opacity_sprites : register(t12, space2);
+Texture2D<float4> g_opacity_particles : register(t13, space2);
 /* storage buffers */
-StructuredBuffer<ParticleLook> g_looks : register(t13, space2);
-StructuredBuffer<ParticleFlipbook> g_flipbooks : register(t14, space2);
-StructuredBuffer<ParticleFrame> g_frames : register(t15, space2);
+StructuredBuffer<ParticleLook> g_looks : register(t14, space2);
+StructuredBuffer<ParticleFlipbook> g_flipbooks : register(t15, space2);
+StructuredBuffer<ParticleFrame> g_frames : register(t16, space2);
 
 struct PSIn
 {
@@ -96,17 +101,6 @@ float4 opacity_of(float3 world, float near_d, float far_d, float scene_d, float 
 	float3 ray = normalize(world - camera.xyz);
 	float along = max(dot(ray, forward.xyz), 1e-3);
 	return float4(1.0 / max(max(near_d, camera.w) / along, 1e-3), min(far_d, scene_d) / along * (1.0 / 256.0), 0.0, alpha);
-}
-
-/* A flat picture at `picture` (0 to 1 from its top left): frame `frame`'s crop in the flat array, at the mip level
- * of its texels' size on screen, no lower than its page's last level. `picture_dx` and `picture_dy` are the
- * picture's derivatives across the screen. */
-float4 read_flat(ParticleFrame frame, float2 picture, float2 picture_dx, float2 picture_dy)
-{
-	float2 texel = frame.crop.xy + clamp(picture * frame.box.zw, 0.5, frame.box.zw - 0.5);
-	float footprint = max(length(picture_dx * frame.box.zw), length(picture_dy * frame.box.zw));
-	float level = clamp(log2(max(footprint, 1e-6)), 0.0, frame.crop.w - 1.0);
-	return g_flat.SampleLevel(s_flat, float3(texel * pages.w, frame.crop.z), level);
 }
 
 /* The view depths of the slab of a particle as wide as `half_width` around `world`, and the share of it between the
@@ -146,10 +140,34 @@ ParticleSlab slab_or_discard(PSIn i)
 	return slab;
 }
 
-/* A flat look's particle: its picture, premultiplied, times its colour. */
-ParticleShade flat_shade(PSIn i, float2 picture_dx, float2 picture_dy)
+/* A flat look's particle: its frames, blended along their flow when its look asks for it, premultiplied, times its
+ * colour and its flipbook's brightness (from the vertex shader). Each frame is read at the mip level of its texels' size on
+ * screen, and is empty outside its crop. A particle on a stored frame reads only that frame. */
+ParticleShade flat_shade(PSIn i, ParticleLook look, float2 picture_dx, float2 picture_dy)
 {
-	float4 picture = read_flat(g_frames[i.ids.y], i.picture, picture_dx, picture_dy);
+	ParticleFrame frame_a = g_frames[i.ids.y];
+	float2 size = frame_a.time.yz;
+	float2 q = i.picture * size, q_dx = picture_dx * size, q_dy = picture_dy * size;
+	float toward_b = i.particle.x;
+	float4 picture = 0.0;
+	[branch] if (toward_b > 0.0) {
+		/* between two frames: each moved along the flow when the look asks for it, and empty outside its crop */
+		ParticleFrame frame_b = g_frames[i.ids.z];
+		float2 motion = (i.ids.x & 2u) != 0u ? flipbook_flow_at(g_flat_flows, s_flat_flows, flat_flows.x, q,
+		                                                        frame_a.flow, frame_a.flow_box, look.fire_tint.y)
+		                                     : 0.0;
+		picture = lerp(flat_frame_read(g_flat, s_flat, pages.w, frame_a.crop, frame_a.box, q - toward_b * motion,
+		                               flat_frame_level(frame_a.crop, q_dx, q_dy)),
+		               flat_frame_read(g_flat, s_flat, pages.w, frame_b.crop, frame_b.box,
+		                               q + (1.0 - toward_b) * motion, flat_frame_level(frame_b.crop, q_dx, q_dy)),
+		               toward_b);
+	} else if (frame_a.crop.w > 0.5) {
+		/* on a stored frame, as an image group's particles always are: outside the crop, the read shows the crop's
+		 * empty border */
+		picture = g_flat.SampleLevel(s_flat, float3(flat_frame_texel(frame_a.crop, frame_a.box, q) * pages.w,
+		                                            frame_a.crop.z),
+		                             flat_frame_level(frame_a.crop, q_dx, q_dy));
+	}
 	if (scene_picture_empty(picture))
 		discard;
 	ParticleShade shade;
@@ -214,11 +232,11 @@ PSOut main(PSIn i)
 	ParticleShade shade;
 #if PARTICLE_KINDS == PARTICLE_KINDS_BOTH
 	[branch] if (particle_look_flat(look))
-		shade = flat_shade(i, picture_dx, picture_dy);
+		shade = flat_shade(i, look, picture_dx, picture_dy);
 	else
 		shade = sixway_shade(i, look, picture_dx, picture_dy);
 #elif PARTICLE_KINDS == PARTICLE_KINDS_FLAT
-	shade = flat_shade(i, picture_dx, picture_dy);
+	shade = flat_shade(i, look, picture_dx, picture_dy);
 #else
 	shade = sixway_shade(i, look, picture_dx, picture_dy);
 #endif

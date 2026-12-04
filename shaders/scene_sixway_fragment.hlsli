@@ -3,8 +3,8 @@
  * (scene_sixway_frag_impl.hlsli, scene_particles_frag_impl.hlsli): the
  * flipbook's maps and the scene's depth, at the same registers in both;
  * their output; and the reads of a stored frame's maps, of its flow, and the
- * fire ramp. Registers t6 to t8 and s6 to s8, the storage textures and the
- * storage buffers are the including shader's. It must declare its storage
+ * fire ramp. The including shader declares the registers from t6 and s6,
+ * the storage textures and the storage buffers. It must declare its storage
  * textures after its sampled textures: the compiled shaders number the
  * storage textures in the order they're declared.
  *
@@ -15,6 +15,7 @@
 #ifndef SCENE_SIXWAY_FRAGMENT_HLSLI
 #define SCENE_SIXWAY_FRAGMENT_HLSLI
 
+#include "scene_flipbook_flow.hlsli"
 #include "scene_sixway_maps.hlsli"
 
 /* the flipbook's maps (scene_sixway_maps.hlsli), in the order of MAP_LIGHT to MAP_FLOW in sixway_flipbook_internal.h */
@@ -56,15 +57,12 @@ float3 fire_ramped(float3 fire, int stops, float inverse_peak, float4 ramp[8])
 	return colour * (luminance / max(dot(colour, luminance_weights), 1e-6));
 }
 
-/* A frame's motion to the next frame at the picture's point `picture_px`, in its pixels: `flow` and `flow_box` are
- * its flow and the flow's crop, `scale` the motion a stored 1 is. */
+/* A frame's motion to the next frame at the picture's point `picture_px`, in its pixels, from the six-way flows
+ * (scene_flipbook_flow.hlsli): `flow` and `flow_box` are its flow and the flow's crop, `scale` the motion of a
+ * stored 1. */
 float2 flow_at(float2 picture_px, float4 flow, float4 flow_box, float scale)
 {
-	if (flow.w < 0.5)
-		return 0.0;
-	float2 inside = clamp(picture_px * 0.25 - flow_box.xy, 0.5, flow_box.zw - 0.5);
-	float2 stored = g_flow.SampleLevel(s_flow, float3((flow.xy + inside) * SIXWAY_FLOW_PAGE_SCALE, flow.z), 0.0).rg;
-	return (stored * 2.0 - 1.0) * scale;
+	return flipbook_flow_at(g_flow, s_flow, SIXWAY_FLOW_PAGE_SCALE, picture_px, flow, flow_box, scale);
 }
 
 /* A frame's shape map at `picture_px` (the share from +Z, the opacity, the smoke's start and end): read first, to

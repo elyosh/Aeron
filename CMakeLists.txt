@@ -460,6 +460,8 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_vel.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite_blend.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite_loop.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite_vel.frag.hlsl
     # Ribbons: strips of a picture along a line of points (src/scene/ribbons.c).
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ribbon.vert.hlsl

@@ -45,7 +45,9 @@
  * Sprites that are larger on screen get a finer grid.
  *
  * Flat sprites (AeronScene_AddFlatSprite) are drawn into the same buffer,
- * unlit, in the same list as the six-way sprites.
+ * unlit, in the same list as the six-way sprites. Like the six-way sprites,
+ * they blend the two stored frames around the moment shown, moved along the
+ * flow when the flipbook has one, and they loop the same way.
  */
 
 #include <stdint.h>
@@ -134,10 +136,11 @@ typedef struct AeronSceneSixwaySpriteDesc {
  * description is invalid. */
 int AeronScene_AddSixwaySprite(struct AeronScene3D* scene, const AeronSceneSixwaySpriteDesc* desc);
 
-/* A flat sprite: a picture of a flat flipbook of a pool
- * (aeron/scene/flipbook_pool.h), drawn into the six-way sprites' buffer. It
- * shows its picture, premultiplied, times its colour. It isn't lit: a texel of
- * 1 times a colour of 1 is as bright as the scene's other unlit images
+/* A flat sprite: a flat flipbook of a pool (aeron/scene/flipbook_pool.h) at a
+ * moment, drawn into the six-way sprites' buffer. It shows the picture of that
+ * moment, premultiplied, times its colour and the flipbook's brightness
+ * (AeronFlipbookPool_Brightness). It isn't lit: a texel of 1 times a colour of
+ * 1 is as bright as the scene's other unlit images
  * (AeronScene_SetImageRadiance, times AeronScene_EmissiveScale). It's a card:
  * what's in front of its plane hides it, as it hides a billboard, with a short
  * soft edge centred on the plane. The fog and the volumes' smoke in front of it
@@ -145,8 +148,18 @@ int AeronScene_AddSixwaySprite(struct AeronScene3D* scene, const AeronSceneSixwa
  * around its plane. */
 typedef struct AeronSceneFlatSpriteDesc {
 	const struct AeronFlipbookPool* pool;
-	/* a flat flipbook of the pool, and its picture, from 0 */
-	int flipbook, picture;
+	/* a flat flipbook of the pool */
+	int flipbook;
+	/* In seconds of the flipbook, as AeronSceneSixwaySpriteDesc.time. A
+	 * flipbook without times, such as an image group, shows its picture i
+	 * from i / frames_per_s until the next. */
+	float time;
+	/* The stretch that loops, as AeronSceneSixwaySpriteDesc.loop, in the
+	 * same seconds as `time`; all zero for none. Without flows, the loop's
+	 * last frame shows until `to`, then its first. */
+	AeronSixwayFlipbookLoop loop;
+	/* For a flipbook without times: its pictures per second, above 0. */
+	float frames_per_s;
 	/* The corners of the picture, as AeronSceneSixwaySpriteDesc.corners: its
 	 * top left, top right, bottom right and bottom left, in world space. */
 	float corners[4][3];
@@ -165,7 +178,7 @@ typedef struct AeronSceneFlatSpriteDesc {
 /* Adds a flat sprite to the frame being built, in the same list as the six-way
  * sprites (AeronScene_AddSixwaySprite): drawn in the order added, and counted
  * in AERON_SCENE_MAX_SPRITES. Returns 0 when the list is full or the
- * description is invalid, as when the pool has no such picture. */
+ * description is invalid, as when the pool has no such flat flipbook. */
 int AeronScene_AddFlatSprite(struct AeronScene3D* scene, const AeronSceneFlatSpriteDesc* desc);
 
 /* Makes the sprites' shaders and pipelines for the scene now, so that the

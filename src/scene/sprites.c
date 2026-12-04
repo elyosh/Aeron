@@ -41,10 +41,15 @@
  * prepass (scene_sixway_vel.vert/.frag).
  *
  * Flat sprites (AeronScene_AddFlatSprite) are in the same list, and drawn into
- * the same targets. Each is drawn as one rectangle
- * with its own shaders (scene_flat_sprite.vert/.frag), from the pool's flat
- * array, between the six-way sprites in the order of the list. They get no
- * light grid. Their motion uses scene_flat_sprite_vel.frag.
+ * the same targets. Prepare picks their frames as for the six-way sprites,
+ * from their flipbook's times; a flipbook without times, such as an image
+ * group, counts its time in pictures. Each is drawn as one rectangle, the
+ * whole picture, with its own shaders (scene_flat_sprite.vert/.frag), from
+ * the pool's flat array and flat flows' array, between the six-way sprites
+ * in the order of the list. A sprite between two stored frames uses
+ * scene_flat_sprite_blend.frag instead, and one that also fades toward a
+ * second moment uses scene_flat_sprite_loop.frag. They get no light grid.
+ * Their motion uses scene_flat_sprite_vel.frag.
  */
 
 #include "flipbook_pool_internal.h"
@@ -154,16 +159,28 @@ typedef struct FlatSpriteVS {
 	float corners[4][4];
 } FlatSpriteVS;
 
-/* scene_flat_sprite.hlsli's block, for scene_flat_sprite.frag and scene_flat_sprite_vel.frag:
- *   crop: the picture's first texel and layer in the flat array, w its page's levels; box: zw its size;
- *   color: rgb the colour times the opacity and the scene's image radiance, a the opacity;
- *   pages: x 1 / the flat array's size, y half the soft edge's depth (FLAT_SLAB_SHARE) */
+/* scene_flat_sprite.hlsli's block, for scene_flat_sprite.frag, scene_flat_sprite_blend.frag,
+ * scene_flat_sprite_loop.frag and scene_flat_sprite_vel.frag:
+ *   frame_a, frame_b and their boxes: the frames' crops as the pool has them (FlipbookFrameGPU);
+ *   flow, flow_box: frame A's flow, w 0 when the moment doesn't move along it;
+ *   timing: x how far from frame A to frame B, yz the picture's size, w the flows' scale (the motion of a
+ * stored 1); color: rgb the colour times the opacity, the flipbook's brightness and the scene's image
+ * radiance, a the opacity; pages: x 1 / the flat array's size, y half the soft edge's depth
+ * (FLAT_SLAB_SHARE), z 1 / the flat flows' array's size */
 typedef struct FlatSpriteFS {
-	float            crop[4], box[4], color[4], camera[4], forward[4], viewport[4], pages[4];
+	float            frame_a[4], frame_a_box[4], frame_b[4], frame_b_box[4], flow[4], flow_box[4], timing[4];
+	float            color[4], camera[4], forward[4], viewport[4], pages[4];
 	AeronSceneFogGPU fog;
 } FlatSpriteFS;
 
+/* scene_flat_sprite_loop.frag's second block: the second moment, frames C and D and C's flow; blend x how far
+ * from C toward D, y how much of it shows */
+typedef struct FlatBlendFS {
+	float frame_c[4], frame_c_box[4], frame_d[4], frame_d_box[4], flow_c[4], flow_c_box[4], blend[4];
+} FlatBlendFS;
+
 typedef char FlatSpriteFSFits[sizeof(FlatSpriteFS) <= AERON_MAX_UNIFORM_DATA_SIZE ? 1 : -1];
+typedef char FlatBlendFSFits[sizeof(FlatBlendFS) <= AERON_MAX_UNIFORM_DATA_SIZE ? 1 : -1];
 
 /* A sprite of the frame, and for the view being rendered its frames and axes. */
 typedef struct SpriteDraw {
@@ -186,11 +203,13 @@ typedef struct SpriteDraw {
 	/* its look, if it has one */
 	AeronSceneSixwaySpriteLook look;
 	int                        has_look;
-	/* A flat sprite (AeronScene_AddFlatSprite): desc.asset is NULL, and desc holds its corners and views. Its
-	 * pool, its picture in the pool's frames, and its colour as given. */
+	/* A flat sprite (AeronScene_AddFlatSprite). desc.asset is NULL, and desc holds its corners, its views,
+	 * and its time and loop, counted in pictures for a flipbook without times. flat_pool and flat_book are
+	 * its flipbook, and flat_color its colour as given. Its moments' frames count from its flipbook's
+	 * first frame. */
 	int                      flat;
 	const AeronFlipbookPool* flat_pool;
-	int                      flat_frame;
+	int                      flat_book;
 	float                    flat_color[4];
 } SpriteDraw;
 
@@ -206,9 +225,11 @@ typedef struct AeronSceneSpritesFx {
 	/* for the sprites that fade toward a second moment */
 	AeronShader*           loop_fs;
 	AeronGraphicsPipeline* loop_pipe;
-	/* for the flat sprites */
-	AeronShader *          flat_vs, *flat_fs, *flat_vel_fs;
-	AeronGraphicsPipeline *flat_pipe, *flat_vel_pipe, *flat_temporal_vel_pipe;
+	/* for the flat sprites: those that show one stored frame, those that blend two along their flow, and
+	 * those that also fade toward a second moment */
+	AeronShader *          flat_vs, *flat_fs, *flat_blend_fs, *flat_loop_fs, *flat_vel_fs;
+	AeronGraphicsPipeline *flat_pipe, *flat_blend_pipe, *flat_loop_pipe, *flat_vel_pipe,
+		*flat_temporal_vel_pipe;
 	/* the light grids: their pass, the texture and the jobs */
 	AeronComputePipeline* light_pipe;
 	AeronTexture*         grids;
@@ -238,9 +259,11 @@ typedef struct AeronSceneSpritesFx {
 	SixwayVS       sprite_vs[MAX_SPRITES];
 	SixwaySpriteFS sprite_fs[MAX_SPRITES];
 	SixwayBlendFS  sprite_blend[MAX_SPRITES];
-	/* a flat sprite's blocks, in its place in the order drawn */
+	/* a flat sprite's blocks, in its place in the order drawn; flat_blend_blocks only for those that fade
+	 * toward a second moment */
 	FlatSpriteVS flat_vs_blocks[MAX_SPRITES];
 	FlatSpriteFS flat_fs_blocks[MAX_SPRITES];
+	FlatBlendFS  flat_blend_blocks[MAX_SPRITES];
 	/* the view being rendered: sprites to draw, whether they were drawn, and the rectangle around them, in the
 	 * forward pass's pixels */
 	int        shown, drawn;
@@ -350,12 +373,18 @@ static int fx_create(AeronScene3D* s, AeronSceneSpritesFx* fx) {
 													   .debug_name = "six-way light jobs" });
 	fx->vel_vs       = AeronSceneInternal_CompileShader("scene_sixway_vel.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0);
 	fx->vel_fs       = AeronSceneInternal_CompileShader("scene_sixway_vel.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
-	/* the flat sprites: samplers: the flat array and the scene's depth; storage textures: the fog volume and the
-	 * effects' opacity targets */
+	/* the flat sprites: samplers: the flat array, the scene's depth and, to blend frames, the flat flows'
+	 * array; storage textures: the fog volume and the effects' opacity targets; the loop's shader has one
+	 * more uniform block */
 	fx->flat_vs = AeronSceneInternal_CompileShader("scene_flat_sprite.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0);
-	fx->flat_fs =
-		AeronSceneInternal_CompileFogShader("scene_flat_sprite.frag", AERON_SHADER_STAGE_FRAGMENT, 2, 1, 0, 
-											1 + AERON_SCENE_EFFECTS_OPACITY_SLOTS);
+	fx->flat_fs = AeronSceneInternal_CompileFogShader("scene_flat_sprite.frag", AERON_SHADER_STAGE_FRAGMENT,
+													  2, 1, 0, 1 + AERON_SCENE_EFFECTS_OPACITY_SLOTS);
+	fx->flat_blend_fs =
+		AeronSceneInternal_CompileFogShader("scene_flat_sprite_blend.frag", AERON_SHADER_STAGE_FRAGMENT, 3, 1,
+											0, 1 + AERON_SCENE_EFFECTS_OPACITY_SLOTS);
+	fx->flat_loop_fs =
+		AeronSceneInternal_CompileFogShader("scene_flat_sprite_loop.frag", AERON_SHADER_STAGE_FRAGMENT, 3, 2,
+											0, 1 + AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	fx->flat_vel_fs =
 		AeronSceneInternal_CompileShader("scene_flat_sprite_vel.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
 	/* the samplers and full-screen shaders that the effects share */
@@ -367,6 +396,8 @@ static int fx_create(AeronScene3D* s, AeronSceneSpritesFx* fx) {
 	fx->pipe                   = AeronSceneEffects_CreatePipeline(fx->vs, fx->fs);
 	fx->loop_pipe              = AeronSceneEffects_CreatePipeline(fx->vs, fx->loop_fs);
 	fx->flat_pipe              = AeronSceneEffects_CreatePipeline(fx->flat_vs, fx->flat_fs);
+	fx->flat_blend_pipe        = AeronSceneEffects_CreatePipeline(fx->flat_vs, fx->flat_blend_fs);
+	fx->flat_loop_pipe         = AeronSceneEffects_CreatePipeline(fx->flat_vs, fx->flat_loop_fs);
 	fx->vel_pipe               = AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->vel_fs, AERON_PRIMITIVE_TRIANGLES, 2);
 	fx->temporal_vel_pipe      = AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->vel_fs, AERON_PRIMITIVE_TRIANGLES, 3);
 	fx->flat_vel_pipe          = AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->flat_vel_fs, AERON_PRIMITIVE_TRIANGLES, 2);
@@ -398,8 +429,9 @@ static int fx_create(AeronScene3D* s, AeronSceneSpritesFx* fx) {
 				.sample_count       = AERON_SAMPLE_COUNT_1,
 			});
 	}
-	fx->failed = !fx->pipe || !fx->loop_pipe || !fx->flat_pipe || !fx->light_pipe || !fx->grids || !fx->jobs ||
-				 !fx->quad_vs || !fx->composite_fs || !fx->linear || !fx->point;
+	fx->failed = !fx->pipe || !fx->loop_pipe || !fx->flat_pipe || !fx->flat_blend_pipe ||
+				 !fx->flat_loop_pipe || !fx->light_pipe || !fx->grids || !fx->jobs || !fx->quad_vs ||
+				 !fx->composite_fs || !fx->linear || !fx->point;
 	if (fx->failed)
 		Aeron_LogError(SPRITES_LOG, "the sprites' shaders can't be made; they are off");
 	return !fx->failed;
@@ -432,8 +464,13 @@ static int fx_targets(AeronSceneSpritesFx* fx, int w, int h) {
 
 int AeronScene_AddFlatSprite(AeronScene3D* s, const AeronSceneFlatSpriteDesc* desc) {
 	AeronSceneSpritesFx* fx = s ? fx_of(s) : NULL;
-	if (!fx || !desc || !AeronFlipbookPool_IsFlat(desc->pool, desc->flipbook) || desc->picture < 0 ||
-		desc->picture >= AeronFlipbookPool_FrameCount(desc->pool, desc->flipbook) || fx->count >= MAX_LISTED)
+	if (!fx || !desc || !AeronFlipbookPool_IsFlat(desc->pool, desc->flipbook) || !isfinite(desc->time) ||
+		isnan(desc->loop.from) || isnan(desc->loop.to) || isnan(desc->loop.blend) || fx->count >= MAX_LISTED)
+		return 0;
+	/* a flipbook without times counts its time in pictures */
+	const int   timed = desc->pool->books[desc->flipbook].timed;
+	const float scale = timed ? 1.0f : desc->frames_per_s;
+	if (!timed && !(desc->frames_per_s > 0.0f && isfinite(desc->frames_per_s)))
 		return 0;
 	for (int c = 0; c < 4; ++c)
 		for (int t = 0; t < 3; ++t)
@@ -446,8 +483,11 @@ int AeronScene_AddFlatSprite(AeronScene3D* s, const AeronSceneFlatSpriteDesc* de
 	memset(d, 0, sizeof *d);
 	d->flat      = 1;
 	d->flat_pool = desc->pool;
-	d->flat_frame = desc->pool->books[desc->flipbook].first_frame + desc->picture;
+	d->flat_book = desc->flipbook;
 	memcpy(d->flat_color, desc->color, sizeof d->flat_color);
+	d->desc.time = desc->time * scale;
+	d->desc.loop = (AeronSixwayFlipbookLoop) { desc->loop.from * scale, desc->loop.to * scale,
+											   desc->loop.blend * scale };
 	memcpy(d->desc.corners, desc->corners, sizeof d->desc.corners);
 	d->desc.view_mask = desc->view_mask;
 	d->has_prev       = desc->prev_corners != NULL;
@@ -466,15 +506,23 @@ void AeronSceneSpritesFx_Release(AeronScene3D* s) {
 	AeronSceneSpritesFx* fx = s ? s->sprites_fx : NULL;
 	if (!fx)
 		return;
-	AeronGraphicsPipeline* pipes[] = { fx->pipe,           fx->loop_pipe,  fx->vel_pipe,      fx->temporal_vel_pipe,
-									   fx->coarse_color_pipe, fx->flat_pipe,     fx->flat_vel_pipe,
+	AeronGraphicsPipeline* pipes[] = { fx->pipe,
+									   fx->loop_pipe,
+									   fx->vel_pipe,
+									   fx->temporal_vel_pipe,
+									   fx->coarse_color_pipe,
+									   fx->flat_pipe,
+									   fx->flat_blend_pipe,
+									   fx->flat_loop_pipe,
+									   fx->flat_vel_pipe,
 									   fx->flat_temporal_vel_pipe };
 	for (size_t i = 0; i < sizeof pipes / sizeof pipes[0]; ++i)
 		if (pipes[i])
 			Aeron_DestroyGraphicsPipeline(pipes[i]);
-	AeronShader* shaders[] = { fx->vs,      fx->fs,      fx->loop_fs,      fx->vel_vs,  fx->vel_fs,
-							   fx->flat_vs, fx->flat_fs,
-							   fx->flat_vel_fs };
+	AeronShader* shaders[] = {
+		fx->vs,      fx->fs,      fx->loop_fs,       fx->vel_vs,       fx->vel_fs,
+		fx->flat_vs, fx->flat_fs, fx->flat_blend_fs, fx->flat_loop_fs, fx->flat_vel_fs
+	};
 	for (size_t i = 0; i < sizeof shaders / sizeof shaders[0]; ++i)
 		if (shaders[i])
 			Aeron_DestroyShader(shaders[i]);
@@ -520,6 +568,29 @@ static int moment_empty(const AeronSixwayFlipbook* a, const SixMoment* m) {
 	return a->frame[m->a].page < 0 && (m->s <= 0.0f || a->frame[m->b].page < 0);
 }
 
+/* Frame `index` of flat sprite `d`'s flipbook, as the pool has it. */
+static const FlipbookFrameGPU* flat_frame(const SpriteDraw* d, int index) {
+	return &d->flat_pool->frame_crops[d->flat_pool->books[d->flat_book].first_frame + index];
+}
+
+/* Moment `m`'s frames for the flat shaders: each frame's crop and box, and frame A's flow and its box, all
+ * zero when the moment doesn't move along it. */
+static void flat_crops(const SpriteDraw* d, const SixMoment* m, float a[4], float a_box[4], float b[4],
+					   float b_box[4], float flow[4], float flow_box[4]) {
+	const FlipbookFrameGPU *fa = flat_frame(d, m->a), *fb = flat_frame(d, m->b);
+	memcpy(a, fa->crop, sizeof fa->crop), memcpy(a_box, fa->box, sizeof fa->box);
+	memcpy(b, fb->crop, sizeof fb->crop), memcpy(b_box, fb->box, sizeof fb->box);
+	const int moves = m->flow && m->s > 0.0f && fa->flow[3] > 0.0f;
+	memset(flow, 0, sizeof fa->flow), memset(flow_box, 0, sizeof fa->flow_box);
+	if (moves)
+		memcpy(flow, fa->flow, sizeof fa->flow), memcpy(flow_box, fa->flow_box, sizeof fa->flow_box);
+}
+
+/* Whether moment `m` of flat sprite `d` shows nothing: its frames have no crops. */
+static int flat_moment_empty(const SpriteDraw* d, const SixMoment* m) {
+	return flat_frame(d, m->a)->crop[3] <= 0.0f && (m->s <= 0.0f || flat_frame(d, m->b)->crop[3] <= 0.0f);
+}
+
 static int rank_larger_first(const void* x, const void* y) {
 	const SpriteRank *a = x, *b = y;
 	if (a->area != b->area)
@@ -545,8 +616,14 @@ int AeronSceneSpritesFx_Prepare(AeronScene3D* s) {
 		if (d->desc.view_mask && !((d->desc.view_mask >> s->current_view) & 1u))
 			continue;
 		if (!d->flat) {
-			d->blend = AeronSixwayInternal_Picture(a, d->desc.time, &d->desc.loop, &d->now, &d->earlier);
+			const SixTimes times = AeronSixwayInternal_Times(a);
+			d->blend = AeronSixwayInternal_Picture(&times, d->desc.time, &d->desc.loop, &d->now, &d->earlier);
 			if (moment_empty(a, &d->now) && (d->blend <= 0.0f || moment_empty(a, &d->earlier)))
+				continue;
+		} else {
+			const SixTimes times = AeronFlipbookPoolInternal_Times(d->flat_pool, d->flat_book);
+			d->blend = AeronSixwayInternal_Picture(&times, d->desc.time, &d->desc.loop, &d->now, &d->earlier);
+			if (flat_moment_empty(d, &d->now) && (d->blend <= 0.0f || flat_moment_empty(d, &d->earlier)))
 				continue;
 		}
 		/* the axes, from the corners: top left, top right, bottom right, bottom left */
@@ -702,7 +779,8 @@ void AeronSceneSpritesFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) {
 	for (int i = 0; i < fx->count; ++i) {
 		const SpriteDraw*                d = &fx->list[i];
 		const AeronSixwayFlipbook* a = d->desc.asset;
-		if (!d->shown || !d->has_prev || (!d->flat && a->frame[d->now.a].page < 0))
+		if (!d->shown || !d->has_prev || (!d->flat && a->frame[d->now.a].page < 0) ||
+			(d->flat && flat_frame(d, d->now.a)->crop[3] <= 0.0f))
 			continue;
 		AeronGraphicsPipeline* pipe = d->flat ? flat_pipe : six_pipe;
 		if (!pipe)
@@ -721,12 +799,13 @@ void AeronSceneSpritesFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) {
 			for (int t = 0; t < 3; ++t)
 				u.corners[c][t] = d->desc.corners[c][t], u.prev_corners[c][t] = d->prev_corners[c][t];
 		if (d->flat) {
-			/* the flat shaders' block: the picture, its opacity and the array's size */
-			const FlipbookFrameGPU* f = &d->flat_pool->frame_crops[d->flat_frame];
+			/* the flat shaders' block: frame A, the picture's size, its opacity and the array's size */
+			const FlipbookFrameGPU* f = flat_frame(d, d->now.a);
 			FlatSpriteFS            fu;
 			memset(&fu, 0, sizeof fu);
-			memcpy(fu.crop, f->crop, sizeof fu.crop);
-			memcpy(fu.box, f->box, sizeof fu.box);
+			memcpy(fu.frame_a, f->crop, sizeof fu.frame_a);
+			memcpy(fu.frame_a_box, f->box, sizeof fu.frame_a_box);
+			fu.timing[1] = f->time[1], fu.timing[2] = f->time[2];
 			fu.color[3] = d->flat_color[3];
 			fu.pages[0] = 1.0f / (float)d->flat_pool->flat_size;
 			Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &u, sizeof u);
@@ -955,21 +1034,32 @@ static void draw_sprites(AeronScene3D* s, AeronSceneSpritesFx* fx, AeronRenderPa
 		const SpriteDraw*                d  = &fx->list[order[k]];
 		const AeronSixwayFlipbook* a = d->desc.asset;
 		if (d->flat) {
-			if (bound_pipe != fx->flat_pipe) {
-				Aeron_BindGraphicsPipeline(pass, fx->flat_pipe);
+			/* the cheapest shader that draws it: the plain one on a stored frame, the blend one between two
+			 * frames, and the loop one when it also fades toward a second moment */
+			AeronGraphicsPipeline* pipe = d->blend > 0.0f   ? fx->flat_loop_pipe
+										  : d->now.s > 0.0f ? fx->flat_blend_pipe
+															: fx->flat_pipe;
+			if (bound_pipe != pipe) {
+				Aeron_BindGraphicsPipeline(pass, pipe);
 				Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 1, depth, fx->point);
 				AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
 				AeronSceneEffects_BindOpacity(s, pass, AERON_SHADER_STAGE_FRAGMENT, 1);
-				bound_pipe = fx->flat_pipe;
+				bound_pipe = pipe;
 				bound_flat = NULL;
 			}
 			if (d->flat_pool->flat != bound_flat) {
 				Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, d->flat_pool->flat, fx->linear);
+				if (pipe != fx->flat_pipe)
+					Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 2, d->flat_pool->flat_flows,
+											 fx->linear);
 				bound_flat = d->flat_pool->flat;
 			}
 			Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &fx->flat_vs_blocks[k], sizeof fx->flat_vs_blocks[k]);
 			Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fx->flat_fs_blocks[k],
 								  sizeof fx->flat_fs_blocks[k]);
+			if (pipe == fx->flat_loop_pipe)
+				Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 1, &fx->flat_blend_blocks[k],
+									  sizeof fx->flat_blend_blocks[k]);
 			Aeron_Draw(pass, 6, 0);
 			continue;
 		}
@@ -1122,19 +1212,33 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 					fv->corners[c][t] = d->desc.corners[c][t];
 				fv->corners[c][3] = 1.0f;
 			}
-			const FlipbookFrameGPU* f = &d->flat_pool->frame_crops[d->flat_frame];
-			memcpy(ff->crop, f->crop, sizeof ff->crop);
-			memcpy(ff->box, f->box, sizeof ff->box);
+			/* frames A and B, and A's flow when the moment moves along it; the picture's size is frame A's */
+			const PoolBook*         book = &d->flat_pool->books[d->flat_book];
+			const FlipbookFrameGPU* fa   = flat_frame(d, d->now.a);
+			flat_crops(d, &d->now, ff->frame_a, ff->frame_a_box, ff->frame_b, ff->frame_b_box, ff->flow,
+					   ff->flow_box);
+			ff->timing[0] = d->now.s;
+			ff->timing[1] = fa->time[1], ff->timing[2] = fa->time[2];
+			ff->timing[3] = book->flow_scale;
 			for (int c = 0; c < 3; ++c)
-				ff->color[c] = fmaxf(d->flat_color[c], 0.0f) * image_radiance;
+				ff->color[c] = fmaxf(d->flat_color[c], 0.0f) * book->brightness * image_radiance;
 			ff->color[3] = fminf(fmaxf(d->flat_color[3], 0.0f), 1.0f);
 			memcpy(ff->camera, fu.camera, sizeof ff->camera);
 			memcpy(ff->forward, fu.forward, sizeof ff->forward);
 			memcpy(ff->viewport, fu.viewport, sizeof ff->viewport);
 			ff->pages[0] = 1.0f / (float)d->flat_pool->flat_size;
 			ff->pages[1] = d->half_width * FLAT_SLAB_SHARE;
-			ff->pages[2] = ff->pages[3] = 0.0f;
+			ff->pages[2] = 1.0f / (float)d->flat_pool->flat_flow_size;
+			ff->pages[3] = 0.0f;
 			ff->fog = fu.fog;
+			if (d->blend > 0.0f) {
+				FlatBlendFS* fb = &fx->flat_blend_blocks[k];
+				flat_crops(d, &d->earlier, fb->frame_c, fb->frame_c_box, fb->frame_d, fb->frame_d_box,
+						   fb->flow_c, fb->flow_c_box);
+				fb->blend[0] = d->earlier.s;
+				fb->blend[1] = d->blend;
+				fb->blend[2] = fb->blend[3] = 0.0f;
+			}
 			continue;
 		}
 		const int treat = a->treatment.on && a->treatment_tables.grade;

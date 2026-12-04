@@ -5,8 +5,9 @@
  * vertices: two triangles between each pair of neighbouring points, six
  * vertices, each with its point, that point's neighbours and its side, so
  * that the vertex shader puts it across the line from each view's camera
- * (scene_ribbon.vert). Each vertex also carries its picture's place in the
- * pool's flat array, so ribbons of any picture of a pool are drawn together.
+ * (scene_ribbon.vert). Each vertex also carries its frame's crop in the
+ * pool's flat array, the crop's place in the picture, and the picture's
+ * size, so ribbons of any picture of a pool are drawn together.
  *
  * The list is uploaded once a frame, before the render passes. Each view
  * draws its ribbons in one draw per run of ribbons of the same pool that it
@@ -33,7 +34,8 @@ typedef struct RibbonVertex {
 	/* x the side (-1 or 1), y half the width, z where the point is along the picture */
 	float edge[3];
 	float color[4];
-	float crop[4];
+	/* the frame's crop and box, as the pool has them (FlipbookFrameGPU), and its picture's size */
+	float crop[4], box[4];
 	float size[2];
 } RibbonVertex;
 
@@ -156,8 +158,9 @@ int AeronScene_AddRibbon(AeronScene3D* s, const AeronSceneRibbonDesc* d) {
 				o->color[c] = fmaxf(p->color[c], 0.0f) * image_radiance;
 			o->color[3] = fminf(fmaxf(p->color[3], 0.0f), 1.0f);
 			memcpy(o->crop, frame->crop, sizeof o->crop);
-			o->size[0] = frame->box[2];
-			o->size[1] = frame->box[3];
+			memcpy(o->box, frame->box, sizeof o->box);
+			o->size[0] = frame->time[1];
+			o->size[1] = frame->time[2];
 		}
 	RibbonDraw* draw = &fx->draws[fx->draw_count++];
 	draw->pool       = d->pool;
@@ -179,10 +182,14 @@ static AeronGraphicsPipeline* ribbon_pipeline(AeronScene3D* s, AeronShader* vs, 
 		{ AERON_VERTEX_FORMAT_FLOAT3, offsetof(RibbonVertex, edge) },
 		{ AERON_VERTEX_FORMAT_FLOAT4, offsetof(RibbonVertex, color) },
 		{ AERON_VERTEX_FORMAT_FLOAT4, offsetof(RibbonVertex, crop) },
+		{ AERON_VERTEX_FORMAT_FLOAT4, offsetof(RibbonVertex, box) },
 		{ AERON_VERTEX_FORMAT_FLOAT2, offsetof(RibbonVertex, size) },
 	};
-	AeronVertexAttributeDesc attrs[7];
-	for (uint32_t i = 0; i < 7; ++i)
+
+	enum { FIELDS = sizeof fields / sizeof fields[0] };
+
+	AeronVertexAttributeDesc attrs[FIELDS];
+	for (uint32_t i = 0; i < FIELDS; ++i)
 		attrs[i] = (AeronVertexAttributeDesc) {
 			.location = i, .buffer_slot = 0, .format = fields[i].format, .offset = (uint32_t)fields[i].offset
 		};
@@ -222,7 +229,7 @@ static AeronGraphicsPipeline* ribbon_pipeline(AeronScene3D* s, AeronShader* vs, 
 		.vertex_buffers      = &vbd,
 		.vertex_buffer_count = 1,
 		.attributes          = attrs,
-		.attribute_count     = 7,
+		.attribute_count     = FIELDS,
 		.depth_format        = AERON_TEXTURE_FORMAT_D32_FLOAT,
 		/* reverse-Z: tested against the scene's depth, never written */
 		.depth              = { .depth_test = 1, .depth_write = 0, .compare = AERON_COMPARE_GREATER_EQUAL },

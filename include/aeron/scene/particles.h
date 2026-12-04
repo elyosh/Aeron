@@ -10,9 +10,9 @@
  * The pool's shared texture arrays hold all its flipbooks' pages, so
  * particles of any of them, of either kind, can be drawn together and sorted
  * against each other. A ring belongs to a pool. It has a table of looks, each
- * a flipbook of the pool and how it's drawn: for a six-way flipbook, its
- * tints, fire ramp, loop and flow; for a flat one, whether its pictures play
- * again after the last.
+ * a flipbook of the pool and how it's drawn: its loop and flow, and for a
+ * six-way flipbook its tints and fire ramp. A flat flipbook without times,
+ * such as an image group, can play its pictures again after the last one.
  *
  * The caller writes each particle once, when it's born: where and when, its
  * look, how it moves, and how its size, opacity, fire and roll change over
@@ -32,12 +32,13 @@
  * x0 + (a/k)·t + (v0 − a/k)·(1 − e^(−k·t))/k with it. So it takes the same
  * path at any frame rate.
  *
- * A particle of a flat look shows its flipbook's picture of the moment,
- * times its colour and its opacity, which go linearly from their start to
- * their end over its life. A texel of 1 times a colour of 1 is as bright as
- * the scene's other unlit images (AeronScene_SetImageRadiance, times
- * AeronScene_EmissiveScale), as for a flat sprite. A picture that isn't
- * square keeps its shape: the particle's width is the picture's.
+ * A particle of a flat look shows its flipbook's picture of the moment, times
+ * its colour, its opacity and the flipbook's brightness. The colour and the
+ * opacity go linearly from their start to their end over its life. A texel of
+ * 1 times a colour of 1 is as bright as the scene's other unlit images
+ * (AeronScene_SetImageRadiance, times AeronScene_EmissiveScale), as for a
+ * flat sprite. A picture that isn't square keeps its shape: the particle's
+ * width is the picture's.
  *
  * Compared with the six-way sprites, a particle:
  *   - faces the camera, turned by its roll, or stretches along its motion;
@@ -48,6 +49,8 @@
  *     wide, faded where it meets the scene's depth;
  *   - loops its flipbook without the loop's blend, and can play it without
  *     the flow between stored frames.
+ * A flat look plays its flipbook as a flat sprite does, without the loop's
+ * blend.
  * The particles are drawn farthest first, each over the ones before ("over"),
  * into the colour target they share with the six-way sprites, over them. It's
  * blended over the scene after the opaque meshes and the volume effects, under
@@ -90,11 +93,12 @@ void AeronParticleRing_Clear(AeronParticleRing* ring);
 /* How a particle is drawn: a flipbook of the ring's pool and its look. */
 typedef struct AeronParticleLook {
 	int flipbook;
-	/* six-way: the stretch of the flipbook that loops, all zero for none. Its blend isn't used: from the last
-	 * stored frame before `to`, the picture cross-fades to the stored frame nearest `from`. */
+	/* a flipbook with times (AeronFlipbookPool_Duration): the stretch of the flipbook that loops, all zero
+	 * for none. Its blend isn't used: from the last stored frame before `to`, the picture cross-fades to the
+	 * stored frame nearest `from`; without flows, the last frame shows until `to`. */
 	AeronSixwayFlipbookLoop loop;
-	/* six-way: 1 moves the stored frames along their flow toward the moment shown, as the six-way sprites do; 0
-	 * cross-fades them */
+	/* 1 moves the stored frames along their flow toward the moment shown, as the sprites do; 0 cross-fades
+	 * them. A flat flipbook without flows holds each frame until the next. */
 	int flow;
 	/* six-way: multiplies the light on the smoke: the sun's, the point lights' and the ambient light (1: as
 	 * fitted) */
@@ -102,7 +106,8 @@ typedef struct AeronParticleLook {
 	/* six-way: tints, fire brightness and ramp; both kinds: the opacity, and the mirror, which flips every
 	 * particle of the look */
 	AeronSceneSixwaySpriteLook look;
-	/* flat: 1 plays the pictures again from the first after the last; 0 keeps the last */
+	/* a flat flipbook without times: 1 plays the pictures again from the first after the last; 0 keeps the
+	 * last */
 	int repeat;
 } AeronParticleLook;
 
@@ -136,9 +141,9 @@ typedef struct AeronParticleBirth {
 	/* stretches it along its motion: its tail is where it was this many seconds before. 0: it faces the
 	 * camera and the picture keeps its shape */
 	float stretch;
-	/* a six-way look: its flipbook's time at birth, in seconds, and how many seconds of the flipbook play per
-	 * second of its life: 0 keeps that moment. A flat look: its picture at birth, counted from 0, and how many
-	 * pictures play per second of its life */
+	/* a look with times: its flipbook's time at birth, in seconds, and how many seconds of the flipbook play
+	 * per second of its life: 0 keeps that moment. A flat look without times: its picture at birth, counted
+	 * from 0, and how many pictures play per second of its life */
 	float flipbook_time, flipbook_speed;
 	/* flips its picture left to right, and its lighting with it */
 	int mirror;
