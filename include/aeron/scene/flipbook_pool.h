@@ -9,7 +9,7 @@
  * A flat flipbook comes from a sprite flipbook file, or from memory, as an
  * image group does:
  *   - A sprite flipbook file (NAME.yaml with `kind: sprite`, written by
- *     OpenXWA's effect_bake sprite) has frame times and a duration, as a
+ *     effect_bake sprite) has frame times and a duration, as a
  *     six-way flipbook has. Its pictures all have one size, and each frame is
  *     a crop of its picture. It can have a flow from each frame to the next,
  *     so that the frames are blended along it at any speed, and a

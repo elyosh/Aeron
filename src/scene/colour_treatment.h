@@ -1,6 +1,6 @@
 /*
  * An explosion asset's colour treatment (scene_volume_treatment.hlsli), read
- * from its YAML file's colour_treatment, which OpenXWA's effect_bake fits to
+ * from its YAML file's colour_treatment, which effect_bake fits to
  * EmberGen's SDR pictures. The volume effects and the six-way effects apply
  * it the same way.
  */

@@ -1450,6 +1450,7 @@ endif()
 
 if(AERON_BUILD_TOOLS)
     add_subdirectory(tools/environment_bake)
+    add_subdirectory(tools/effect_bake)
 
     # Tests cube arrays and 3D textures: KTX2 round trip, uploads, readback.
     add_executable(aeron_texture_layers_test tests/texture_layers_test.c)

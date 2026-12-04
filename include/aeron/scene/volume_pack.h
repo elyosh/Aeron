@@ -1,5 +1,5 @@
 /*
- * An explosion volume's pack, NAME.volume, as OpenXWA's effect_bake writes it and AeronVolumeEffect_Load reads it: a
+ * An explosion volume's pack, NAME.volume, as effect_bake pack writes it and AeronVolumeEffect_Load reads it: a
  * PackHeader, chunk_count PackChunk, then the chunks, each zstd-compressed on its own (little endian).
  *
  * The data is stored in the layout the GPU copies it in, so a reader copies a chunk into a staging buffer as it is
