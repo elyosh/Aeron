@@ -421,8 +421,8 @@ static int choose_frames(SixwayFrame* frames, Crop* crops, double* smoke_side, i
 	double* errors = sixway_gap_errors(frames, count, scale, pixels);
 	for (size_t t = 0; t < sizeof tries / sizeof tries[0]; ++t)
 		printf("FRAMES kept with --max-error %g: %d of %d\n", tries[t],
-			   flipbook_pick_frames(errors, numbers, count, tries[t], keep, 0), count);
-	const int kept = flipbook_pick_frames(errors, numbers, count, max_error, keep, 1);
+			   flipbook_pick_frames(errors, numbers, count, tries[t], keep, NULL, NULL), count);
+	const int kept = flipbook_pick_frames(errors, numbers, count, max_error, keep, flipbook_print_line, NULL);
 	free(errors), free(numbers);
 	int at = 0;
 	for (int i = 0; i < count; ++i) {

@@ -219,9 +219,19 @@ int volume_flipbook_main(int argc, char** argv) {
 				 "times its brightness is the volume's radiance.",
 				 name, name);
 		StepTimes        steps = { 0 };
-		const SpriteBake bake  = { folder,      base,     comment, pixels,  pixels,
-								   game_frames, pictures, times,   numbers, pack.frames * pack.frame_seconds,
-								   peak,        0 };
+		const SpriteBake bake  = { .out_dir    = folder,
+								   .base       = base,
+								   .comment    = comment,
+								   .width      = pixels,
+								   .height     = pixels,
+								   .count      = game_frames,
+								   .pictures   = pictures,
+								   .times      = times,
+								   .numbers    = numbers,
+								   .duration   = pack.frames * pack.frame_seconds,
+								   .brightness = peak,
+								   .max_error  = 0,
+								   .report     = flipbook_print_line };
 		steps.mark             = now_s();
 		ok                     = sprite_flipbook_write(&bake, &steps);
 		if (ok)

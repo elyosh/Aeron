@@ -14,11 +14,12 @@ target_include_directories(aeron_effect_tool PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(aeron_effect_tool SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/tinyexr)
 target_link_libraries(aeron_effect_tool PUBLIC aeron)
 
-# The flipbook writer: the frames to keep, the flows, the pages and the YAML. effect_bake uses it, and so can a game's
-# own importer.
+# The flipbook writer: the frames to keep, the flows, the pages and the YAML, and the functions that prepare its
+# pictures. effect_bake uses it, and so can a game's own importer.
 add_library(aeron_flipbook_bake STATIC
     flipbook_bake.c
-    sprite_flipbook.c)
+    sprite_flipbook.c
+    sprite_pictures.c)
 target_link_libraries(aeron_flipbook_bake PUBLIC aeron_effect_tool imgbake)
 
 add_executable(effect_bake

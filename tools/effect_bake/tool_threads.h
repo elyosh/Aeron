@@ -4,7 +4,8 @@
 
 #define MAX_THREADS 64
 
-/* Number of threads parallel_for uses (1 to MAX_THREADS), set from --threads. */
+/* Number of threads parallel_for uses (1 to MAX_THREADS), set from --threads, or by a game's importer before
+ * it bakes a flipbook. */
 extern int g_threads;
 
 /* Returns the current time in seconds, from an arbitrary origin. */

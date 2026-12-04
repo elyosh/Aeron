@@ -68,11 +68,18 @@ double flipbook_rebuild_error(const FlipbookFrame* a, const FlipbookFrame* b, co
 double* flipbook_gap_errors(const FlipbookFrame* frames, int count, FlipbookGapFlow flow, void* context,
 							int width, int height, double range);
 
+/* Receives a line of a bake's report, without its newline, or an error when `error` is 1. */
+typedef void (*FlipbookReport)(void* context, int error, const char* line);
+
+/* Prints a line of a report: errors to stderr, other lines to stdout. effect_bake's commands report through
+ * it. */
+void flipbook_print_line(void* context, int error, const char* line);
+
 /* Picks the frames to keep for --max-error from the gaps' errors, and marks them in keep[]. Keeps the first
  * frame, then repeatedly the farthest next frame such that the gap's error is within max_error. Returns the
- * number kept. With `print`, prints each kept frame with its number in `numbers`. */
+ * number kept. With a `report` function, reports each kept frame with its number in `numbers`. */
 int flipbook_pick_frames(const double* errors, const int* numbers, int count, double max_error, uint8_t* keep,
-						 int print);
+						 FlipbookReport report, void* context);
 
 /* ---- Crops ---- */
 

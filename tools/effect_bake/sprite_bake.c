@@ -31,7 +31,6 @@
 #include "png_read.h"
 #include "sixway_look.h"
 #include "sprite_flipbook.h"
-#include "srgb8.h"
 #include "tool_text.h"
 #include "tool_threads.h"
 
@@ -87,80 +86,6 @@ static int parse_options(int argc, char** argv, Options* options) {
 	}
 	options->source = positional[0], options->out_dir = positional[1], options->name = positional[2];
 	return 0;
-}
-
-/* ---- Resizing ---- */
-
-/* The input samples and weights of each output sample along one axis: the average of the samples it covers
- * when shrinking, and the linear interpolation between sample centres when growing. */
-typedef struct Taps {
-	int    width; /* taps per output sample */
-	int*   first; /* each output sample's first input sample */
-	float* weight;
-} Taps;
-
-static Taps make_taps(int in, int out) {
-	const double f = (double)in / out;
-	Taps         t = { f > 1 ? (int)ceil(f) + 1 : 2, malloc(sizeof(int) * (size_t)out), NULL };
-	t.weight       = calloc((size_t)out * t.width, sizeof(float));
-	for (int o = 0; o < out; ++o) {
-		float* w = t.weight + (size_t)o * t.width;
-		if (f > 1) {
-			const double x0 = o * f, x1 = x0 + f;
-			t.first[o] = (int)x0;
-			for (int k = 0; k < t.width; ++k) {
-				const int i = t.first[o] + k;
-				if (i < in && i < x1)
-					w[k] = (float)((fmin(x1, i + 1.0) - fmax(x0, (double)i)) / f);
-			}
-		} else {
-			const double x = fmin(fmax((o + 0.5) * f - 0.5, 0.0), in - 1.0);
-			t.first[o]     = (int)x;
-			w[0]           = (float)(1.0 - (x - t.first[o]));
-			w[1]           = t.first[o] + 1 < in ? (float)(x - t.first[o]) : 0.0f;
-			if (t.first[o] + 1 >= in)
-				w[0] = 1.0f;
-		}
-	}
-	return t;
-}
-
-/* Resizes a sw×sh picture of 4 floats per pixel to dw×dh, written into a canvas `stride` pixels wide. */
-static void resize_rgba(const float* src, int sw, int sh, float* dst, int dw, int dh, int stride) {
-	const Taps across = make_taps(sw, dw), down = make_taps(sh, dh);
-	float*     rows = calloc((size_t)dw * sh * 4, sizeof(float));
-	for (int y = 0; y < sh; ++y)
-		for (int x = 0; x < dw; ++x)
-			for (int k = 0; k < across.width; ++k) {
-				const int   i = across.first[x] + k;
-				const float w = across.weight[(size_t)x * across.width + k];
-				if (i < sw && w != 0.0f)
-					for (int c = 0; c < 4; ++c)
-						rows[((size_t)y * dw + x) * 4 + c] += w * src[((size_t)y * sw + i) * 4 + c];
-			}
-	for (int y = 0; y < dh; ++y)
-		for (int x = 0; x < dw; ++x) {
-			float* o = dst + ((size_t)y * stride + x) * 4;
-			o[0] = o[1] = o[2] = o[3] = 0.0f;
-			for (int k = 0; k < down.width; ++k) {
-				const int   i = down.first[y] + k;
-				const float w = down.weight[(size_t)y * down.width + k];
-				if (i < sh && w != 0.0f)
-					for (int c = 0; c < 4; ++c)
-						o[c] += w * rows[((size_t)i * dw + x) * 4 + c];
-			}
-		}
-	free(rows), free(across.first), free(across.weight), free(down.first), free(down.weight);
-}
-
-/* Puts a picture of 4 floats per pixel on a canvas `stride` pixels wide, resized to dw×dh when its size
- * differs. */
-static void place_on_canvas(const float* src, int sw, int sh, float* dst, int dw, int dh, int stride) {
-	if (sw == dw && sh == dh)
-		for (int y = 0; y < sh; ++y)
-			memcpy(dst + (size_t)y * stride * 4, src + (size_t)y * sw * 4, sizeof(float) * (size_t)sw * 4);
-	else
-		resize_rgba(src, sw, sh, dst, dw, dh, stride);
 }
 
 /* ---- PNG files ---- */
@@ -257,17 +182,11 @@ static int read_pngs(const Options* options, Source* source) {
 			free(rgba);
 			continue;
 		}
-		/* premultiplied in linear light: the sRGB encoding of this is what the game's sRGB decode expects */
 		float* linear = malloc(sizeof(float) * (size_t)w * h * 4);
-		for (size_t p = 0; p < (size_t)w * h; ++p) {
-			const float a = rgba[p * 4 + 3] / 255.0f;
-			for (int c = 0; c < 3; ++c)
-				linear[p * 4 + c] = srgb8_to_linear(rgba[p * 4 + c]) * a;
-			linear[p * 4 + 3] = a;
-		}
+		sprite_linear_from_srgb8(rgba, (size_t)w * h, linear);
 		free(rgba);
 		source->pictures[i] = calloc((size_t)cw * sprite_canvas_side(source->height) * 4, sizeof(float));
-		place_on_canvas(linear, w, h, source->pictures[i], source->width, source->height, cw);
+		sprite_place_picture(linear, w, h, source->pictures[i], cw, 0, 0, source->width, source->height);
 		free(linear);
 		source->times[i]   = i / options->fps;
 		source->numbers[i] = first + i;
@@ -331,7 +250,7 @@ static void read_export_picture(void* context, int i, int thread) {
 	const int height = (int)lround((double)h * width / w);
 	source->pictures[i] =
 		calloc((size_t)sprite_canvas_side(width) * sprite_canvas_side(height) * 4, sizeof(float));
-	place_on_canvas(rgba, w, h, source->pictures[i], width, height, sprite_canvas_side(width));
+	sprite_place_picture(rgba, w, h, source->pictures[i], sprite_canvas_side(width), 0, 0, width, height);
 	free(rgba);
 }
 
@@ -445,12 +364,19 @@ int sprite_bake_main(int argc, char** argv) {
 		char base[300], comment[400];
 		snprintf(base, sizeof base, "%s_sprite", options.name);
 		snprintf(comment, sizeof comment, "%s: sprite flipbook written by effect_bake sprite", options.name);
-		const SpriteBake bake = { options.out_dir,   base,
-								  comment,           source.width,
-								  source.height,     source.count,
-								  source.pictures,   source.times,
-								  source.numbers,    source.duration,
-								  source.brightness, options.max_error };
+		const SpriteBake bake = { .out_dir    = options.out_dir,
+								  .base       = base,
+								  .comment    = comment,
+								  .width      = source.width,
+								  .height     = source.height,
+								  .count      = source.count,
+								  .pictures   = source.pictures,
+								  .times      = source.times,
+								  .numbers    = source.numbers,
+								  .duration   = source.duration,
+								  .brightness = source.brightness,
+								  .max_error  = options.max_error,
+								  .report     = flipbook_print_line };
 		code                  = sprite_flipbook_write(&bake, &steps) ? 0 : 1;
 		if (!code)
 			flipbook_print_done(&steps, start);

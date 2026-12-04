@@ -123,8 +123,13 @@ double* flipbook_gap_errors(const FlipbookFrame* frames, int count, FlipbookGapF
 	return errors;
 }
 
+void flipbook_print_line(void* context, int error, const char* line) {
+	(void)context;
+	fprintf(error ? stderr : stdout, "%s\n", line);
+}
+
 int flipbook_pick_frames(const double* errors, const int* numbers, int count, double max_error, uint8_t* keep,
-						 int print) {
+						 FlipbookReport report, void* context) {
 	memset(keep, 0, (size_t)count);
 	keep[0]  = 1;
 	int kept = 1, from = 0;
@@ -137,9 +142,12 @@ int flipbook_pick_frames(const double* errors, const int* numbers, int count, do
 				break;
 			next = to, next_error = error;
 		}
-		if (print)
-			printf("KEEP frame %d, then %d (%d skipped, largest error %.4f)\n", numbers[from], numbers[next],
-				   next - from - 1, next_error);
+		if (report) {
+			char line[128];
+			snprintf(line, sizeof line, "KEEP frame %d, then %d (%d skipped, largest error %.4f)",
+					 numbers[from], numbers[next], next - from - 1, next_error);
+			report(context, 0, line);
+		}
 		keep[next] = 1, ++kept, from = next;
 	}
 	return kept;

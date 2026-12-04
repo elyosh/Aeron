@@ -5,6 +5,7 @@
 #include "sprite_flipbook.h"
 
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,6 +21,18 @@
 static const double LUMINANCE[3] = { 0.2126, 0.7152, 0.0722 };
 
 int sprite_canvas_side(int side) { return (side + CROP_ALIGN - 1) / CROP_ALIGN * CROP_ALIGN; }
+
+/* Sends a line of the report, or an error, to the bake's report function. */
+static void report(const SpriteBake* bake, int error, const char* format, ...) {
+	if (!bake->report)
+		return;
+	char    line[1400];
+	va_list args;
+	va_start(args, format);
+	vsnprintf(line, sizeof line, format, args);
+	va_end(args);
+	bake->report(bake->report_context, error, line);
+}
 
 static int compare_floats(const void* a, const void* b) {
 	const float x = *(const float*)a, y = *(const float*)b;
@@ -259,9 +272,9 @@ static void compress_colour(const float* picture, int cw, Crop* crop) {
 /* ---- Files ---- */
 
 /* Writes a texture array of `kind`'s pages: BC7 sRGB premultiplied colour, or BC5 flows. Adds its GPU size
- * and file size to the totals. Returns 0 after printing an error. */
-static int write_pages(const char* path, const CropPages* kind, int count, int size, int flows,
-					   size_t* gpu_bytes, size_t* file_bytes) {
+ * and file size to the totals. Returns 0 after reporting an error. */
+static int write_pages(const SpriteBake* bake, const char* path, const CropPages* kind, int count, int size,
+					   int flows, size_t* gpu_bytes, size_t* file_bytes) {
 	uint8_t empty[16], block[64];
 	for (int p = 0; p < 16; ++p) {
 		block[p * 4] = block[p * 4 + 1] = flows ? 128 : 0;
@@ -288,7 +301,7 @@ static int write_pages(const char* path, const CropPages* kind, int count, int s
 	for (int level = 0; level < kind->levels; ++level)
 		free(data[level]);
 	if (!ok) {
-		fprintf(stderr, "%s: can't be written\n", path);
+		report(bake, 1, "%s: can't be written", path);
 		return 0;
 	}
 	size_t file_size = 0;
@@ -305,7 +318,7 @@ static int write_yaml(const Sprite* s, const int* kept, int count, const Crop* c
 	snprintf(path, sizeof path, "%s/%s.yaml", bake->out_dir, bake->base);
 	FILE* yaml = fopen(path, "w");
 	if (!yaml) {
-		fprintf(stderr, "%s: can't be written\n", path);
+		report(bake, 1, "%s: can't be written", path);
 		return 0;
 	}
 	fprintf(yaml, "# %s\n", bake->comment);
@@ -338,7 +351,7 @@ static int write_yaml(const Sprite* s, const int* kept, int count, const Crop* c
 		fprintf(yaml, "}\n");
 	}
 	if (fclose(yaml) != 0) {
-		fprintf(stderr, "%s: can't be written\n", path);
+		report(bake, 1, "%s: can't be written", path);
 		return 0;
 	}
 	return 1;
@@ -346,7 +359,7 @@ static int write_yaml(const Sprite* s, const int* kept, int count, const Crop* c
 
 /* ---- The bake ---- */
 
-/* Picks the pictures to keep for --max-error, after printing how many each error from 0.01 to 0.12 would
+/* Picks the pictures to keep for --max-error, after reporting how many each error from 0.01 to 0.12 would
  * keep. Writes their indices to kept[] and returns their number. */
 static int choose_frames(const Sprite* s, int* kept) {
 	static const double tries[] = { 0.01, 0.02, 0.03, 0.05, 0.08, 0.12 };
@@ -358,9 +371,11 @@ static int choose_frames(const Sprite* s, int* kept) {
 	double* errors =
 		flipbook_gap_errors(shared, bake->count, gap_flow, (void*)s, s->cw, s->ch, FLOW_RANGE * bake->width);
 	for (size_t t = 0; t < sizeof tries / sizeof tries[0]; ++t)
-		printf("FRAMES kept with --max-error %g: %d of %d\n", tries[t],
-			   flipbook_pick_frames(errors, bake->numbers, bake->count, tries[t], keep, 0), bake->count);
-	flipbook_pick_frames(errors, bake->numbers, bake->count, bake->max_error, keep, 1);
+		report(bake, 0, "FRAMES kept with --max-error %g: %d of %d", tries[t],
+			   flipbook_pick_frames(errors, bake->numbers, bake->count, tries[t], keep, NULL, NULL),
+			   bake->count);
+	flipbook_pick_frames(errors, bake->numbers, bake->count, bake->max_error, keep, bake->report,
+						 bake->report_context);
 	int count = 0;
 	for (int i = 0; i < bake->count; ++i)
 		if (keep[i])
@@ -388,7 +403,7 @@ int sprite_flipbook_write(const SpriteBake* bake, StepTimes* steps) {
 		count = choose_frames(&s, kept);
 		flipbook_step_end(steps, "frame choice");
 	}
-	printf("FRAMES %d of %d kept\n", count, bake->count);
+	report(bake, 0, "FRAMES %d of %d kept", count, bake->count);
 
 	/* the flows between the kept pictures, computed on all threads, then cropped */
 	const int    has_flows = count > 1;
@@ -411,8 +426,9 @@ int sprite_flipbook_write(const SpriteBake* bake, StepTimes* steps) {
 			free(small[i]);
 		}
 		free(flow), free(small);
-		printf("FLOW largest motion %.1f pixels, %.0f%% of the range; %.2f%% of the flow texels beyond the "
-			   "range, clamped\n",
+		report(bake, 0,
+			   "FLOW largest motion %.1f pixels, %.0f%% of the range; %.2f%% of the flow texels beyond the "
+			   "range, clamped",
 			   largest, 100.0 * largest / range, texels ? 100.0 * (double)clamped / (double)texels : 0.0);
 		flipbook_step_end(steps, "flows");
 	}
@@ -427,7 +443,7 @@ int sprite_flipbook_write(const SpriteBake* bake, StepTimes* steps) {
 		}
 	int ok = 1;
 	if (!shown) {
-		fprintf(stderr, "every picture is empty\n");
+		report(bake, 1, "every picture is empty");
 		ok = 0;
 	}
 	flipbook_step_end(steps, "colour");
@@ -439,18 +455,20 @@ int sprite_flipbook_write(const SpriteBake* bake, StepTimes* steps) {
 		size = flipbook_place_pages(kinds, has_flows ? 2 : 1, count, longer);
 		char path[1200];
 		snprintf(path, sizeof path, "%s/%s.ktx2", bake->out_dir, bake->base);
-		ok = write_pages(path, &kinds[0], count, size, 0, &gpu_bytes, &file_bytes);
+		ok = write_pages(bake, path, &kinds[0], count, size, 0, &gpu_bytes, &file_bytes);
 		if (ok && has_flows) {
 			snprintf(path, sizeof path, "%s/%s_flow.ktx2", bake->out_dir, bake->base);
-			ok = write_pages(path, &kinds[1], count, size, 1, &gpu_bytes, &file_bytes);
+			ok = write_pages(bake, path, &kinds[1], count, size, 1, &gpu_bytes, &file_bytes);
 		}
 		ok = ok && write_yaml(&s, kept, count, colours, flows, size, kinds, has_flows);
 	}
 	if (ok) {
-		printf("PAGES %d pages of %d pixels", kinds[0].pages, size);
+		char flow_pages[64] = "";
 		if (has_flows)
-			printf(", %d flow pages of %d", kinds[1].pages, size / FLOW_DIVISOR);
-		printf(": %.1f MB on the GPU, %.1f MB of files\n", gpu_bytes / 1e6, file_bytes / 1e6);
+			snprintf(flow_pages, sizeof flow_pages, ", %d flow pages of %d", kinds[1].pages,
+					 size / FLOW_DIVISOR);
+		report(bake, 0, "PAGES %d pages of %d pixels%s: %.1f MB on the GPU, %.1f MB of files", kinds[0].pages,
+			   size, flow_pages, gpu_bytes / 1e6, file_bytes / 1e6);
 		flipbook_step_end(steps, "pages and files");
 	}
 	for (int i = 0; i < count; ++i)
