@@ -6,7 +6,7 @@
  * and flames, ray-marched every frame.
  *
  * An asset is one pack (NAME.yaml and NAME.volume, written by OpenXWA's
- * volume_bake; the layout is in aeron/scene/volume_pack.h). The pack stays in
+ * effect_bake; the layout is in aeron/scene/volume_pack.h). The pack stays in
  * memory, compressed (about 70 MB for a 100-frame asset). Its coarse levels
  * (2 and coarser), the glow and the tables of every frame stay on the GPU
  * while it is loaded (about 42 MB). The two finest levels are streamed: a

@@ -263,7 +263,7 @@ AeronSixwayFlipbook* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, 
 		}
 		/* the maps before light, shares and shape */
 		if (node_at(maps, "responses_a")) {
-			Aeron_LogError(SIXWAY_LOG, "%s: baked in an older format; bake it again with volume_bake sixway", yaml_path);
+			Aeron_LogError(SIXWAY_LOG, "%s: baked in an older format; bake it again with effect_bake sixway", yaml_path);
 			ok = 0;
 		}
 		for (int m = 0; ok && m < MAP_COUNT; ++m) {

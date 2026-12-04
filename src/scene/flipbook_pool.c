@@ -521,7 +521,7 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 			AeronSixwayInternal_Read(sources[i].vfs, sources[i].root, sources[i].yaml_path, cmd, map_paths[i]);
 		if (a && !pool_fits(a, first ? first : a)) {
 			Aeron_LogError(POOL_LOG,
-						   "%s: its mip levels or page sizes aren't as volume_bake sixway writes them, or differ from the "
+						   "%s: its mip levels or page sizes aren't as effect_bake sixway writes them, or differ from the "
 						   "pool's first flipbook's, so it's left out",
 						   sources[i].yaml_path);
 			AeronSixwayInternal_Free(a);

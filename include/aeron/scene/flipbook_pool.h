@@ -72,7 +72,7 @@ typedef struct AeronFlipbookPoolSource {
  * into the pool's texture arrays and nowhere else; six-way sprites of these flipbooks and particles both draw from
  * there. The pool owns the six-way flipbooks (AeronFlipbookPool_Flipbook). A flipbook that can't be loaded is left
  * out, with the reason logged, and its index stays without a flipbook. So is a six-way flipbook whose mip levels or
- * map formats differ from the first one's, or whose flow pages aren't a quarter of its pages' size, as volume_bake
+ * map formats differ from the first one's, or whose flow pages aren't a quarter of its pages' size, as effect_bake
  * sixway writes them, and a flat flipbook with a page that isn't BC7 in sRGB. A flat page keeps its first
  * AERON_FLAT_PAGE_LEVELS levels. NULL when none can be loaded or the arrays can't be made. Needs the render device.
  */

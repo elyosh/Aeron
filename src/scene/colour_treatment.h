@@ -1,6 +1,6 @@
 /*
  * An explosion asset's colour treatment (scene_volume_treatment.hlsli), read
- * from its YAML file's colour_treatment (OpenXWA's volume_bake writes it from
+ * from its YAML file's colour_treatment (OpenXWA's effect_bake writes it from
  * the look study's look_params.json). The volume effects and the six-way
  * effects apply it the same way.
  */
