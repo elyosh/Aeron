@@ -103,6 +103,25 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options($<$<COMPILE_LANGUAGE:C>:-Werror=implicit-function-declaration>
                         $<$<COMPILE_LANGUAGE:C>:-Werror=int-conversion>)
 endif()
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" AND NOT APPLE AND NOT WIN32)
+    # A section per function and variable, so that the linker of the tools
+    # can drop the code they don't use (aeron_drop_unused_code). The macOS
+    # linker can drop single functions without it.
+    add_compile_options(-ffunction-sections -fdata-sections)
+endif()
+
+# Lets the linker of an executable drop the functions and data that it
+# doesn't use. The tools take only a part of the libraries that they link,
+# such as one of the texture compressor's kernels. MinGW can't do it: GNU ld
+# keeps the unwind data of every function, which keeps the functions, and
+# lld only drops COMDAT sections, which GCC doesn't make for functions.
+function(aeron_drop_unused_code target)
+    if(APPLE)
+        target_link_options(${target} PRIVATE LINKER:-dead_strip)
+    elseif(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" AND NOT WIN32)
+        target_link_options(${target} PRIVATE LINKER:--gc-sections)
+    endif()
+endfunction()
 
 set(AERON_YAML_SOURCES
     third_party/libyaml/src/api.c
@@ -1434,6 +1453,7 @@ if(AERON_BUILD_TOOLS)
 
     add_executable(opt2gltf tools/opt2gltf/main.c)
     target_link_libraries(opt2gltf PRIVATE opt2gltf_tool)
+    aeron_drop_unused_code(opt2gltf)
     # Linked the same way as aeron_gltf_cook (tools/gltf_cook/CMakeLists.txt),
     # which the Blender add-on packages with it: the unused libraries are
     # dropped, and a standalone MinGW build links its C runtime statically.

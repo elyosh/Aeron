@@ -94,6 +94,7 @@ if(AERON_BUILD_TOOLS)
 
     add_executable(aeron_gltf_cook main.c project_build.c project_files.cpp)
     target_link_libraries(aeron_gltf_cook PRIVATE aeron_gltf_cook_tool aeron_effect_library)
+    aeron_drop_unused_code(aeron_gltf_cook)
     # Cooked simulation data must be bit-identical across platforms.
     if(MSVC)
         set_source_files_properties(flight_data.c PROPERTIES COMPILE_OPTIONS "/fp:precise")

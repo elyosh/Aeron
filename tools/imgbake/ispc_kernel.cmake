@@ -31,6 +31,11 @@ function(imgbake_ispc_kernel_settings system processor extension out_flags out_f
         set(flags)
     endif()
     if(flags)
+        if(system STREQUAL "Linux")
+            # A section per function, so that the tools' linker can drop the
+            # kernels they don't call (aeron_drop_unused_code).
+            list(APPEND flags -ffunction-sections)
+        endif()
         if(system STREQUAL "Windows")
             # ISPC writes objects for the system it runs on unless told
             # otherwise. The Linux and macOS releases can't write Windows
