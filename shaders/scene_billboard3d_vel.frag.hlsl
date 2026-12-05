@@ -3,8 +3,9 @@
  *
  * Stamps the sprite's screen velocity into the motion-blur velocity
  * buffer (SV_Target1); SV_Target0 is the normal G-buffer, write-
- * masked by the pipeline. Alpha-TESTED at a firm 0.5 (vs the color
- * pass's 0.01): the velocity buffer is a single-opaque-layer signal,
+ * masked by the pipeline. Alpha-TESTED at a firm 0.5, where the colour
+ * pass keeps every texel that shows something (scene_picture.hlsli): the
+ * velocity buffer is a single-opaque-layer signal,
  * so only substantially-covered pixels stamp — feathered edges keep
  * the underlying camera/geometry velocity, limiting background
  * smear-through.

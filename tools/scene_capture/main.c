@@ -1,6 +1,9 @@
 #include "aeron/main.h"
 #include "capture.h"
 
+#include "aeron/log.h"
+#include "aeron/scene/volume_effect.h"
+
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,7 +21,8 @@ int main(int argc, char** argv) {
 			"       scene_capture compare <baseline bloom metrics.yaml> <candidate bloom metrics.yaml>\n");
 		return 2;
 	}
-	CaptureConfig c = { 0 };
+	/* static, because its list of explosions makes it too large for the stack */
+	static CaptureConfig c;
 	if (!CaptureConfig_Load(argv[benchmark ? 2 : 1], &c))
 		return 2;
 	c.benchmark_mode = benchmark;
@@ -66,12 +70,24 @@ int main(int argc, char** argv) {
 		AeronScenePresent_SetAgxHighlightHue(c.agx_highlight_hue);
 	}
 	AeronScenePresent_SetBloomKernel(c.bloom_kernel);
-	Fixture fixture;
-	int     ok = Fixture_Create(&fixture, &c);
+	/* static: the explosions' settings make it a few megabytes */
+	static Fixture fixture;
+	int            ok = Fixture_Create(&fixture, &c);
 	if (ok) {
 		ok = Capture_SaveConfig(&c) && (benchmark ? Capture_Benchmark(&fixture) : Capture_Run(&fixture));
+		if (c.volume_effects.count) {
+			AeronVolumeEffectStreamingStats st;
+			AeronVolumeEffect_GetStreamingStats(&st);
+			Aeron_LogInfo("scene_capture",
+						  "explosions' streamed levels: pool rows %d/%d (BC4), %d/%d (BC5), regions %d/%d; %d resident, %d waiting; "
+						  "%llu overflows, %llu late; %.1f MB copied",
+						  st.rows_used[0], st.rows[0], st.rows_used[1], st.rows[1], st.regions_used,
+						  st.regions, st.resident, st.waiting, (unsigned long long)st.overflows, (unsigned long long)st.late,
+						  st.copied_total / 1e6);
+		}
 		Fixture_Destroy(&fixture);
 	}
+	Capture_ReleasePresent();
 	if (!ok) {
 		const char* error = Aeron_RenderLastError();
 		if (!error || !error[0])

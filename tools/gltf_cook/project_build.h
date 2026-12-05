@@ -5,7 +5,8 @@
  * add-on into a mod folder:
  *   - each effects/<library>/<library>.yaml into <mod>/flight/effects, as
  *     --library does;
- *   - effects/effects.yaml is copied to <mod>/flight/effects;
+ *   - effects/surface_effects.yaml is copied to <mod>/flight/effects (an
+ *     older project's effects/effects.yaml is copied under the new name);
  *   - each models/<key>/<key>.gltf is cooked into <mod>/flight/models/<key>.glb,
  *     after its materials are checked against the libraries. When the add-on
  *     has baked the model's probes into models/<key>/bake/probes, they are

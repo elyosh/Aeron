@@ -217,6 +217,40 @@ static void far_light_checks(void) {
 		  "a one-sided tube is never combined");
 }
 
+/* AeronSceneLightList_BuildCapped: an instance of radius 10 at the origin. */
+static void capped_checks(void) {
+	const float origin[3] = { 0.0f, 0.0f, 0.0f };
+	uint32_t    indices[AERON_SCENE_LIGHT_LIST_MAX];
+	AeronSceneFarLightGPU far[AERON_SCENE_LIGHT_LIST_FAR_MAX];
+	uint32_t    far_count = 0;
+	/* ten near lights around it, all bright but lights 2 and 5 */
+	for (int i = 0; i < 10; ++i) {
+		const float level = i == 2 || i == 5 ? 0.01f : 1.0f;
+		shaded_sphere(i, 5.0f + (float)i, 0.0f, 0.0f, 100.0f, level, level, level);
+	}
+	check(AeronSceneLightList_Build(g_cluster, g_shaded, 10, 10, 10, origin, origin, 10.0f, g_scratch, indices, far,
+									&far_count) == -1,
+		  "ten near lights use the clusters without a cap");
+	int listed = AeronSceneLightList_BuildCapped(g_cluster, g_shaded, 10, 10, 10, origin, origin, 10.0f, 0.0f,
+												 NULL, 0u, g_scratch, indices, far, &far_count);
+	int ok = listed == AERON_SCENE_LIGHT_LIST_MAX;
+	for (int k = 0; ok && k < listed; ++k) {
+		ok = indices[k] != 2 && indices[k] != 5 && (k == 0 || indices[k] > indices[k - 1]);
+	}
+	check(ok, "a capped list keeps the brightest near lights, sorted");
+	/* a light at the centre, and one beside it */
+	shaded_sphere(0, 0.0f, 0.0f, 0.0f, 100.0f, 1.0f, 1.0f, 1.0f);
+	shaded_sphere(1, 3.0f, 0.0f, 0.0f, 100.0f, 1.0f, 1.0f, 1.0f);
+	listed = AeronSceneLightList_BuildCapped(g_cluster, g_shaded, 2, 2, 2, origin, origin, 10.0f, 0.01f, NULL,
+											 0u, g_scratch, indices, far, &far_count);
+	check(listed == 1 && indices[0] == 1, "a capped list skips the lights at its skip distance from the centre");
+	/* the same two lights, but the second belongs to effect 7: it's skipped wherever it is */
+	const uint32_t effects[2] = { 0u, 7u };
+	listed = AeronSceneLightList_BuildCapped(g_cluster, g_shaded, 2, 2, 2, origin, origin, 10.0f, 0.0f,
+											 effects, 7u, g_scratch, indices, far, &far_count);
+	check(listed == 1 && indices[0] == 0, "a capped list skips the lights of its own effect");
+}
+
 int main(void) {
 	const float               origin[3] = { 0.0f, 0.0f, 0.0f };
 	AeronSceneClusterLightGPU lights[8];
@@ -285,6 +319,7 @@ int main(void) {
 		  "a merged group that can't reach the instance doesn't prevent a list");
 
 	far_light_checks();
+	capped_checks();
 
 	if (g_failures) {
 		printf("%d check%s failed\n", g_failures, g_failures == 1 ? "" : "s");

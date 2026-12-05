@@ -1,14 +1,15 @@
 """Builds the Blender add-on's package for one platform, with its tools.
 
     python3 package_addon.py --platform PLATFORM --cooker AERON_GLTF_COOK --opt2gltf OPT2GLTF
-                             [--environment-bake ENVIRONMENT_BAKE] --out DIR
+                             [--environment-bake ENVIRONMENT_BAKE] [--library LIBRARY]... --out DIR
                              [--license NAME=FILE]... [--blender BLENDER]
 
-PLATFORM is windows-x64, macos (universal tools: Apple silicon and Intel)
-or linux-x64. The package is blender_addon/ with the cooker, opt2gltf and,
-when given, environment_bake in bin/, the licenses of what they link in licenses/ (the third_party ones,
-and each --license, e.g. zstd's), and the manifest's platforms set; it is
-written as DIR/aeron_flight_model-<version>-<platform>.zip. Blender's own
+PLATFORM is windows-x64, macos-arm64 (Apple silicon) or linux-x64. The package
+is blender_addon/ with the manifest's platforms set. Its bin/ holds the cooker,
+opt2gltf and, when given, environment_bake, with each --library they load
+(SDL). Its licenses/ holds the licenses of what they link: the third_party
+ones, and each --license, such as zstd's and SDL's. It is written as
+DIR/aeron_flight_model-<version>-<platform>.zip. Blender's own
 build sorts only Python wheels between platforms, so it is assembled here.
 With --blender, `blender --command extension validate` checks it.
 """
@@ -25,7 +26,7 @@ ADDON = os.path.join(HERE, "blender_addon")
 THIRD_PARTY = os.path.join(HERE, "..", "..", "third_party")
 PLATFORMS = {
     "windows-x64": ["windows-x64"],
-    "macos": ["macos-arm64", "macos-x64"],
+    "macos-arm64": ["macos-arm64"],
     "linux-x64": ["linux-x64"],
 }
 # The third_party code the tools link, and its license file.
@@ -37,7 +38,9 @@ LICENSES = {
     "ispc_texcomp": "ispc_texcomp/LICENSE",
     "libyaml": "libyaml/License",
     "lzma": "lzma/LICENSE",
+    "meshoptimizer": "meshoptimizer/LICENSE.md",
     "mikktspace": "mikktspace/LICENSE",
+    "openal-soft-hrtf": "openal-soft-hrtf/LICENSE.Apache-2.0.txt",
     "stb": "stb/LICENSE",
     "xxhash": "xxhash/LICENSE",
 }
@@ -88,6 +91,8 @@ def main():
     parser.add_argument("--opt2gltf", required=True, help="the opt2gltf built for the platform")
     parser.add_argument("--environment-bake", help="the environment_bake built for the platform, for "
                                                    "Bake Probes")
+    parser.add_argument("--library", action="append", default=[],
+                        help="a library that the tools load, which goes next to them in bin/ (repeatable)")
     parser.add_argument("--out", required=True, help="the directory the package is written to")
     parser.add_argument("--license", action="append", default=[], metavar="NAME=FILE",
                         help="another license of what the tools link (repeatable)")
@@ -101,7 +106,7 @@ def main():
             parser.error("--license takes NAME=FILE")
         licenses[name] = path
     for path in [args.cooker, args.opt2gltf] + ([args.environment_bake] if args.environment_bake else []) + \
-            list(licenses.values()):
+            args.library + list(licenses.values()):
         if not os.path.isfile(path):
             parser.error("no such file: " + path)
 
@@ -122,6 +127,9 @@ def main():
         for name, path in tools:
             with open(path, "rb") as stream:
                 add(archive, name, stream.read(), 0o755)
+        for path in sorted(args.library):
+            with open(path, "rb") as stream:
+                add(archive, "bin/" + os.path.basename(path), stream.read())
         for name, path in sorted(licenses.items()):
             with open(path, "rb") as stream:
                 add(archive, "licenses/{}.txt".format(name), stream.read())

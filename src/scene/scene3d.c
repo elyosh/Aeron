@@ -8,6 +8,8 @@
 #include "internal.h"
 
 #include "aeron/scene/environment.h"
+#include "aeron/scene/particles.h"
+#include "aeron/scene/ribbons.h"
 
 #include <SDL3/SDL.h>
 
@@ -319,8 +321,7 @@ static int scene_draw_screen_layer(AeronScene3D* s, AeronCommandBuffer* cmd, int
 		.viewport             = s->camera.viewport,
 		.clear_color          = 1,
 		.clear_color_rgba     = { 0.0f, 0.0f, 0.0f, 0.0f },
-		/* The depth is loaded, so it is stored too: a discarded depth target
-		 * is cycled, which SDL doesn't allow with a load. */
+		/* The depth is loaded, so it is stored too. */
 		.command_buffer = cmd,
 		.debug_label    = "Scene screen layer",
 	});
@@ -461,6 +462,11 @@ void AeronScene_Destroy(AeronScene3D* s) {
 	AeronSceneDirectionalShadow_Release(s);
 	AeronSceneClusteredLights_Release(s);
 	AeronSceneFogVolume_Release(s);
+	AeronSceneVolumeFx_Release(s);
+	AeronSceneSpritesFx_Release(s);
+	AeronSceneParticlesFx_Release(s);
+	AeronSceneRibbonsFx_Release(s);
+	AeronSceneEffects_Release(s);
 	AeronSceneProbeOcclusion_Release(s);
 	AeronScenePlanarReflection_Release(s);
 	AeronSceneViewArea_Release(s);
@@ -513,7 +519,8 @@ int AeronScene_PrepareMesh(AeronScene3D* s, const AeronSceneMesh* mesh, AeronCul
 
 int AeronScene_PrepareResources(AeronScene3D* s, AeronCullMode mesh_cull) {
 	if (!s || (unsigned)mesh_cull > AERON_CULL_BACK || !AeronScenePbr_Ensure(s) ||
-		!AeronSceneBb3d_Ensure(s) || !AeronSceneClusteredLights_Ensure(s))
+		!AeronSceneBb3d_Ensure(s) || !AeronSceneClusteredLights_Ensure(s) || !AeronScene_PrepareMeshOverlays(s) ||
+		!AeronScene_PrepareSprites(s) || !AeronScene_PrepareParticles(s) || !AeronScene_PrepareRibbons(s))
 		return 0;
 	for (int kind = 0; kind < AERON_PBR_PIPE_KIND_COUNT; ++kind)
 		if (!AeronScenePbr_Pipeline(s, kind, mesh_cull))
@@ -599,6 +606,10 @@ int AeronScene_Begin(AeronScene3D* s, const AeronSceneCamera* camera) {
 	s->emission_frame_valid = 0;
 	s->instances_dropped    = 0;
 	s->light_count          = 0;
+	AeronSceneVolumeFx_Begin(s);
+	AeronSceneSpritesFx_Begin(s);
+	AeronSceneParticlesFx_Begin(s);
+	AeronSceneRibbonsFx_Begin(s);
 	s->lights_dropped       = 0;
 	s->cluster_active       = 0;
 	s->cluster_ready        = 0;
@@ -3056,6 +3067,66 @@ static void scene_build_light_lists(AeronScene3D* s, const float view_rotation[9
 	}
 }
 
+/* `source` as the shaders read it (AeronScenePointLightGPU), in world
+ * space; `kind` is its SCENE_LIGHT_* from the light's shape. */
+static void scene_pack_point_light(const AeronSceneLight* source, uint32_t kind, AeronScenePointLightGPU* destination) {
+	destination->position_range[0] = source->pos[0];
+	destination->position_range[1] = source->pos[1];
+	destination->position_range[2] = source->pos[2];
+	/* Infinite for no range: the shader then treats every surface as
+	 * out of range. */
+	destination->position_range[3] = source->radius > 0.0f ? 1.0f / (source->radius * source->radius) : INFINITY;
+	destination->color[0]          = source->color[0];
+	destination->color[1]          = source->color[1];
+	destination->color[2]          = source->color[2];
+	const float source_radius      = source->source_radius > 1e-3f ? source->source_radius : 1e-3f;
+	/* A tube's segment; clusters bound it with a sphere around its
+	 * centre. */
+	const int is_tube     = scene_light_is_tube(source);
+	float     half_length = 0.0f;
+	for (int axis = 0; axis < 3; ++axis) {
+		destination->half_axis[axis] = is_tube ? source->half_axis[axis] : 0.0f;
+		half_length += destination->half_axis[axis] * destination->half_axis[axis];
+	}
+	half_length               = sqrtf(half_length);
+	destination->half_axis[3] = half_length;
+	memset(destination->direction, 0, sizeof destination->direction);
+	const int one_sided       = scene_light_direction(source, is_tube, destination->direction);
+	destination->direction[3] = is_tube ? 1.0f / half_length : 0.0f;
+	/* w: the sphere radius, negative for a one-sided sphere or tube. */
+	destination->color[3] = one_sided ? -source_radius : source_radius;
+	/* A spot light's falloff, saturate(cos * scale + offset)^2 as
+	 * KHR_lights_punctual suggests: the scale in direction.w and the
+	 * offset in the sphere's unused half axis. Its loop knows it has a
+	 * direction, so its radius stays positive. */
+	float cos_inner, cos_outer;
+	if (kind == SCENE_LIGHT_SPOT && scene_light_spot_cosines(source, &cos_inner, &cos_outer)) {
+		const float scale         = 1.0f / fmaxf(cos_inner - cos_outer, 1e-3f);
+		destination->direction[3] = scale;
+		destination->half_axis[0] = -cos_outer * scale;
+		destination->color[3]     = source_radius;
+	}
+}
+
+uint32_t AeronSceneInternal_PackPointLight(const AeronSceneLight* light, AeronScenePointLightGPU* out) {
+	float    cos_inner, cos_outer, direction[3];
+	uint32_t kind = SCENE_LIGHT_SPHERE;
+	if (scene_light_is_tube(light)) {
+		kind = SCENE_LIGHT_TUBE;
+	} else if (scene_light_spot_cosines(light, &cos_inner, &cos_outer) && scene_light_direction(light, 0, direction)) {
+		kind = SCENE_LIGHT_SPOT;
+	}
+	scene_pack_point_light(light, kind, out);
+	return kind;
+}
+
+void AeronSceneInternal_ViewProjection(const AeronScene3D* s, int view, float out[16]) {
+	AeronSceneCamera output_camera, render_camera;
+	float            proj[16], view_matrix[16];
+	scene_camera_matrices(s, &s->views[view].camera, &output_camera, &render_camera, proj, view_matrix);
+	scene_mat4_mul(out, proj, view_matrix);
+}
+
 int AeronSceneStorage_PrepareView(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	if (!s || !cmd || !s->storage_ready) {
 		return 0;
@@ -3079,6 +3150,12 @@ int AeronSceneStorage_PrepareView(AeronScene3D* s, AeronCommandBuffer* cmd) {
 							   sizeof *s->cluster_light_staging)) {
 		scene_storage_report_failure(s, "scene.cluster_lights.cpu",
 									 point_count * (uint32_t)sizeof(AeronSceneClusterLightGPU));
+		return 0;
+	}
+	if (point_count > 0 && !scene_storage_reserve((void**)&s->point_light_effect, &s->point_light_effect_cap,
+												  point_count, sizeof *s->point_light_effect)) {
+		scene_storage_report_failure(s, "scene.point_light_effects.cpu",
+									 point_count * (uint32_t)sizeof(uint32_t));
 		return 0;
 	}
 	float view_rotation[9];
@@ -3123,44 +3200,12 @@ int AeronSceneStorage_PrepareView(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		const float*               bound       = bounds[index];
 		AeronScenePointLightGPU*   destination = &s->point_light_staging[i];
 		AeronSceneClusterLightGPU* cluster     = &s->cluster_light_staging[i];
-		destination->position_range[0]         = source->pos[0];
-		destination->position_range[1]         = source->pos[1];
-		destination->position_range[2]         = source->pos[2];
-		/* Infinite for no range: the shader then treats every surface as
-		 * out of range. */
-		destination->position_range[3] =
-			source->radius > 0.0f ? 1.0f / (source->radius * source->radius) : INFINITY;
-		destination->color[0]     = source->color[0];
-		destination->color[1]     = source->color[1];
-		destination->color[2]     = source->color[2];
-		const float source_radius = source->source_radius > 1e-3f ? source->source_radius : 1e-3f;
-		/* A tube's segment; clusters bound it with a sphere around its
-		 * centre. */
-		const int is_tube     = scene_light_is_tube(source);
-		float     half_length = 0.0f;
-		for (int axis = 0; axis < 3; ++axis) {
-			destination->half_axis[axis] = is_tube ? source->half_axis[axis] : 0.0f;
-			half_length += destination->half_axis[axis] * destination->half_axis[axis];
-		}
-		half_length               = sqrtf(half_length);
-		destination->half_axis[3] = half_length;
-		memset(destination->direction, 0, sizeof destination->direction);
-		const int one_sided       = scene_light_direction(source, is_tube, destination->direction);
-		destination->direction[3] = is_tube ? 1.0f / half_length : 0.0f;
-		/* w: the sphere radius, negative for a one-sided sphere or tube. */
-		destination->color[3] = one_sided ? -source_radius : source_radius;
-		/* A spot light's falloff, saturate(cos * scale + offset)^2 as
-		 * KHR_lights_punctual suggests: the scale in direction.w and the
-		 * offset in the sphere's unused half axis. Its loop knows it has a
-		 * direction, so its radius stays positive. */
+		scene_pack_point_light(source, order[i].kind, destination);
+		s->point_light_effect[i] = index < light_count ? source->effect : 0u;
 		float cos_inner, cos_outer;
 		memset(cluster, 0, sizeof *cluster);
 		cluster->view_spot_direction_cos[3] = -1.0f;
 		if (order[i].kind == SCENE_LIGHT_SPOT && scene_light_spot_cosines(source, &cos_inner, &cos_outer)) {
-			const float scale         = 1.0f / fmaxf(cos_inner - cos_outer, 1e-3f);
-			destination->direction[3] = scale;
-			destination->half_axis[0] = -cos_outer * scale;
-			destination->color[3]     = source_radius;
 			/* The cluster build culls the depth bins outside the cone. */
 			const float px = source->pos[0] - s->camera.pos[0];
 			const float py = source->pos[1] - s->camera.pos[1];
@@ -3290,6 +3335,9 @@ void AeronSceneStorage_Release(AeronScene3D* s) {
 	free(s->mesh_table_staging);
 	free(s->point_light_staging);
 	free(s->cluster_light_staging);
+	free(s->point_light_effect);
+	s->point_light_effect     = NULL;
+	s->point_light_effect_cap = 0;
 	s->mesh_table_buffer     = NULL;
 	s->point_light_buffer    = NULL;
 	s->cluster_light_buffer  = NULL;
@@ -3478,8 +3526,19 @@ int AeronScene_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	if (s->bb_count > 0 && !AeronSceneBb3d_Prepare(s, cmd)) {
 		return scene_render_failure(s, cmd, "Scene billboard preparation failed");
 	}
+	/* A failure leaves the ribbons out. */
+	(void)AeronSceneRibbonsFx_PrepareFrame(s, cmd);
 	if (s->overlay_count > 0 && !AeronSceneMeshOverlay_Prepare(s, cmd)) {
 		return scene_render_failure(s, cmd, "Scene mesh-overlay preparation failed");
+	}
+	/* The explosions' light grids don't depend on the camera: one light pass
+	 * for all views. */
+	if (!AeronSceneVolumeFx_PrepareFrame(s, cmd)) {
+		return scene_render_failure(s, cmd, "Scene volume effect light pass recording failed");
+	}
+	/* The particles' new records, which every view draws. */
+	if (!AeronSceneParticlesFx_PrepareFrame(s, cmd)) {
+		return scene_render_failure(s, cmd, "Scene particle upload failed");
 	}
 	/* A failure only costs the saving: the views are drawn in full. */
 	(void)AeronSceneViewArea_Prepare(s, cmd);
@@ -3539,6 +3598,12 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		return scene_render_failure(s, cmd, "Scene clustered-light preparation failed");
 	}
 	AeronSceneFogVolume_Build(s, cmd);
+	if (!AeronSceneVolumeFx_Prepare(s, cmd)) {
+		return scene_render_failure(s, cmd, "Scene volume effect preparation failed");
+	}
+	AeronSceneEffects_Prepare(s);
+	(void)AeronSceneSpritesFx_Prepare(s);
+	(void)AeronSceneParticlesFx_Prepare(s);
 	/* The cluster build can change the depth range. Save it for the view's
 	 * next frame. */
 	s->views[view].cluster_far_z             = s->cluster_far_z;
@@ -3594,7 +3659,11 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		return scene_render_failure(s, cmd, "Scene AO history resource preparation failed");
 	}
 	const int msaa_active    = s->sample_count != AERON_SAMPLE_COUNT_1;
-	const int prepass_active = visibility_active || mb_active || s->temporal_active || msaa_active;
+	/* Volume effects, six-way sprites and particles read the scene's depth
+	 * before the colour pass. */
+	const int prepass_active = visibility_active || mb_active || s->temporal_active || msaa_active ||
+							   AeronSceneVolumeFx_Drawn(s) || AeronSceneSpritesFx_Wanted(s) ||
+							   AeronSceneParticlesFx_Wanted(s);
 	s->screen_layer_active   = scene_screen_layer_wanted(s);
 	const int mb_regen       = mb_active && s->mb_velocity_regen;
 	const int velocity_write = mb_regen || s->temporal_active || (ao_history && s->mb_velocity_regen);
@@ -3682,6 +3751,9 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		if (velocity_write) {
 			Aeron_GpuDebugMarker(cmd, "Billboard and game velocity");
 			AeronSceneBb3d_DrawVelocity(s, pre);
+			AeronSceneRibbonsFx_DrawVelocity(s, pre);
+			AeronSceneSpritesFx_DrawVelocity(s, pre);
+			AeronSceneParticlesFx_DrawVelocity(s, pre);
 			if (!s->temporal_active) {
 				run_hook(s, AERON_SCENE_HOOK_PREPASS, cmd, pre);
 			}
@@ -3695,6 +3767,16 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 			if (!visibility_ok) {
 				return scene_render_failure(s, cmd, "Scene visibility recording failed");
 			}
+		}
+		if (!AeronSceneVolumeFx_March(s, cmd)) {
+			return scene_render_failure(s, cmd, "Scene volume effect recording failed");
+		}
+		if (!AeronSceneSpritesFx_Draw(s, cmd)) {
+			return scene_render_failure(s, cmd, "Scene six-way sprite recording failed");
+		}
+		/* After the six-way sprites: the particles fade by their opacity target and the volume effects'. */
+		if (!AeronSceneParticlesFx_Draw(s, cmd)) {
+			return scene_render_failure(s, cmd, "Scene particle recording failed");
 		}
 
 		/* ---- Forward color pass. At 1x it reuses the prepass depth, and the
@@ -3768,6 +3850,9 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		Aeron_GpuDebugMarker(cmd, "Mesh overlays");
 		AeronSceneMeshOverlay_Draw(s, pass,
 								   visibility_active ? Aeron_RenderTargetGetTexture(s->ao_rt) : NULL);
+		/* Explosions over the opaque meshes and their overlays, under everything transparent. */
+		AeronSceneVolumeFx_Composite(s, cmd, pass);
+		AeronSceneEffects_Composite(s, cmd, pass);
 		Aeron_GpuDebugMarker(cmd, "PBR transparent instances");
 		if (!AeronScenePbr_DrawTransparentInstances(s, pass, AERON_PBR_PIPE_FORWARD,
 													visibility_active ? Aeron_RenderTargetGetTexture(s->ao_rt)
@@ -3777,6 +3862,8 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 			return scene_render_failure(s, cmd, "Scene PBR transparent recording failed");
 		}
 		scene_run_after_meshes(s, cmd, pass, msaa_active ? s->msaa_color_rt : s->color_rt);
+		Aeron_GpuDebugMarker(cmd, "Ribbons");
+		AeronSceneRibbonsFx_Draw(s, pass);
 		Aeron_GpuDebugMarker(cmd, "Overlay billboards");
 		AeronSceneBb3d_DrawStage(s, pass, AERON_SCENE_BILLBOARD_STAGE_OVERLAY);
 
@@ -3869,12 +3956,16 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		run_hook(s, AERON_SCENE_HOOK_AFTER_OPAQUE, cmd, pass);
 		Aeron_GpuDebugMarker(cmd, "Mesh overlays");
 		AeronSceneMeshOverlay_Draw(s, pass, NULL);
+		AeronSceneVolumeFx_Composite(s, cmd, pass);
+		AeronSceneEffects_Composite(s, cmd, pass);
 		Aeron_GpuDebugMarker(cmd, "PBR transparent instances");
 		if (!AeronScenePbr_DrawTransparentInstances(s, pass, AERON_PBR_PIPE_MESH, NULL, /*layer=*/0)) {
 			Aeron_EndRenderPass(pass);
 			return scene_render_failure(s, cmd, "Scene PBR transparent recording failed");
 		}
 		scene_run_after_meshes(s, cmd, pass, s->color_rt);
+		Aeron_GpuDebugMarker(cmd, "Ribbons");
+		AeronSceneRibbonsFx_Draw(s, pass);
 		Aeron_GpuDebugMarker(cmd, "Overlay billboards");
 		AeronSceneBb3d_DrawStage(s, pass, AERON_SCENE_BILLBOARD_STAGE_OVERLAY);
 	}

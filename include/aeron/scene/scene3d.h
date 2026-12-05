@@ -81,6 +81,10 @@ typedef struct AeronSceneLight {
 	float direction[3];
 	float spot_inner_angle;
 	float spot_outer_angle;
+	/* The id of the effect that this light belongs to, or 0. A six-way
+	 * sprite isn't lit by its own effect's light
+	 * (AeronSceneSixwaySpriteDesc.own_light). */
+	uint32_t effect;
 } AeronSceneLight;
 
 typedef struct AeronSceneClusteredLightDesc {
@@ -415,8 +419,9 @@ typedef struct AeronSceneViewDesc {
  * Returns zero when the views can't be used: `count` or `primary` is out of
  * range, or there are several views while the temporal upscaler is on. */
 int AeronScene_SetViews(AeronScene3D* scene, const AeronSceneViewDesc* views, int count, int primary);
-/* Precreate mesh/billboard pipelines and enabled post resources after Begin,
- * outside render passes. Intended for loading screens; draws no geometry. */
+/* Precreate mesh, mesh overlay, billboard, six-way sprite and particle
+ * pipelines and enabled post resources after Begin, outside render passes.
+ * Intended for loading screens; draws no geometry. */
 int AeronScene_PrepareResources(AeronScene3D* scene, AeronCullMode mesh_cull);
 /* Creates the colour pipelines that `mesh` draws with in `scene`, for
  * instances with cull mode `cull`, so that the first frame that shows the

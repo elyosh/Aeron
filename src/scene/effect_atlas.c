@@ -399,7 +399,7 @@ AeronTexture* AeronEffectAtlas_Texture(const AeronEffectAtlas* atlas, int which)
 
 uint32_t AeronEffectAtlas_PageSize(const AeronEffectAtlas* atlas) { return atlas ? atlas->page_size : 0u; }
 
-/* ---- effects.yaml ------------------------------------------------------ */
+/* ---- surface_effects.yaml ---------------------------------------------- */
 
 typedef struct EffectDataFrame {
 	AeronEffectImage image;
@@ -490,7 +490,7 @@ AeronEffectData* AeronEffectData_Load(AeronEffectAtlas* atlas, AeronCommandBuffe
 	if (!atlas || !cmd)
 		return NULL;
 	char path[512];
-	snprintf(path, sizeof path, "%s/effects.yaml", atlas->dir);
+	snprintf(path, sizeof path, "%s/surface_effects.yaml", atlas->dir);
 	AeronConfigFile* yaml  = NULL;
 	AeronConfigError error = { 0 };
 	if (!AeronConfigFile_LoadYamlEx(atlas->vfs, atlas->root, path, &yaml, &error)) {

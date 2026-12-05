@@ -235,7 +235,7 @@ static bool read_models(const char* path) {
 	return false;
 }
 
-/* ---- effects.yaml ------------------------------------------------------- */
+/* ---- surface_effects.yaml ----------------------------------------------- */
 
 /* The energy effects use groups 2, 1 and 3 of GenericDamage.dat, like the
  * IEVT_SHIELDS_DOWN, IEVT_TRACTOR_BEAM and IEVT_JAMMING_BEAM lines that XWAU
@@ -449,7 +449,7 @@ static bool images_yaml(TextBuffer* y) {
 	int  marks       = 0;
 	int* mark_images = (int*)malloc((count ? count : 1) * sizeof *mark_images);
 	for (size_t k = 0; k < count; ++k) {
-		/* The game only reads the blast mark group from effects.yaml. The
+		/* The game only reads the blast mark group from surface_effects.yaml. The
 		 * flight art import (bake_xwau_flight.c in the mod importer) reads
 		 * the DAT material files of the other groups. */
 		if (found[k].group != BLAST_MARK_GROUP)
@@ -776,7 +776,7 @@ static bool write_libraries(const char* effects, bool merge) {
 }
 
 /* Reads the libraries that the models in `inputs` name, and writes
- * <dir>/effects.yaml. */
+ * <dir>/surface_effects.yaml. */
 static bool read_libraries(const char* const* inputs, size_t count, const char* dir) {
 	bool ok = true;
 	for (size_t i = 0; i < count; ++i)
@@ -788,7 +788,8 @@ static bool read_libraries(const char* const* inputs, size_t count, const char* 
 		return false;
 	}
 	char path[1024];
-	if (!PathFormat(path, sizeof path, "%s/effects.yaml", dir) || !WriteWholeFile(path, y.text, y.length)) {
+	if (!PathFormat(path, sizeof path, "%s/surface_effects.yaml", dir) ||
+		!WriteWholeFile(path, y.text, y.length)) {
 		Report(NULL, "cannot write %s", path);
 		ok = false;
 	}

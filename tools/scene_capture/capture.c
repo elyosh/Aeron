@@ -60,6 +60,87 @@ static void png_write(void* context, void* data, int size) {
 		w->ok = 0;
 }
 
+/* The PNGs show an image as the game would: through the renderer's exposure and tonemap (AeronScenePresentChain),
+ * without bloom. The image is uploaded, presented into a target of its size on the GPU, and read back. */
+static struct {
+	AeronScenePresentChain* chain;
+	AeronSampler*           sampler;
+	AeronTexture*           source;
+	AeronRenderTarget*      target;
+	int                     width, height;
+} s_present;
+
+void Capture_ReleasePresent(void) {
+	AeronScenePresentChain_Destroy(s_present.chain);
+	Aeron_DestroySampler(s_present.sampler);
+	Aeron_DestroyTexture(s_present.source);
+	Aeron_DestroyRenderTarget(s_present.target);
+	memset(&s_present, 0, sizeof s_present);
+}
+
+/* Linear scene values `rgb` (width x height) as the screen shows them, in `out`: linear values from 0 to 1. */
+static int present_image(const CaptureConfig* c, int width, int height, const float* rgb, float* out) {
+	if (!s_present.chain) {
+		s_present.chain   = AeronScenePresentChain_Create(AERON_TEXTURE_FORMAT_RGBA16_FLOAT);
+		s_present.sampler = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_NEAREST,
+																	  .mag_filter = AERON_FILTER_NEAREST,
+																	  .address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
+																	  .address_v  = AERON_ADDRESS_CLAMP_TO_EDGE });
+	}
+	if (s_present.width != width || s_present.height != height) {
+		Aeron_DestroyTexture(s_present.source);
+		Aeron_DestroyRenderTarget(s_present.target);
+		s_present.source = Aeron_CreateTexture(&(AeronTextureDesc) {
+			.width      = width,
+			.height     = height,
+			.format     = AERON_TEXTURE_FORMAT_RGBA32_FLOAT,
+			.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+			.debug_name = "capture.png.source",
+		});
+		s_present.target = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
+			.width = width, .height = height, .format = AERON_TEXTURE_FORMAT_RGBA16_FLOAT, .debug_name = "capture.png" });
+		s_present.width = width, s_present.height = height;
+	}
+	if (!s_present.chain || !s_present.sampler || !s_present.source || !s_present.target)
+		return 0;
+	const size_t pixels  = (size_t)width * (size_t)height;
+	float*       rgba    = malloc(pixels * 4 * sizeof(float));
+	uint16_t*    staging = malloc(pixels * 8);
+	int          ok      = rgba && staging;
+	for (size_t i = 0; ok && i < pixels; ++i) {
+		memcpy(&rgba[i * 4], &rgb[i * 3], 3 * sizeof(float));
+		rgba[i * 4 + 3] = 1.0f;
+	}
+	ok = ok && Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture  = s_present.source,
+																	.width    = width,
+																	.height   = height,
+																	.raw_data = rgba,
+																	.raw_size = (uint32_t)(pixels * 4 * sizeof(float)) });
+	AeronCommandBuffer* cmd = ok ? Aeron_AcquireCommandBuffer() : NULL;
+	AeronRenderPass*    pass =
+		cmd ? Aeron_BeginRenderPass(&(AeronRenderPassDesc) { .color_target   = s_present.target,
+															 .clear_color    = 1,
+															 .viewport       = { 0, 0, width, height },
+															 .command_buffer = cmd,
+															 .debug_label    = "Capture PNG tonemap" })
+			: NULL;
+	if (pass) {
+		AeronScenePresentChain_Draw(s_present.chain, pass, s_present.source, s_present.sampler, NULL, 0.0f,
+									AeronScenePresent_ExposureFromEv100(c->exposure_ev100), NULL, width, height, 1.0f,
+									NULL, 0, NULL, NULL);
+		Aeron_EndRenderPass(pass);
+		ok = Aeron_SubmitCommandBuffer(cmd) && Capture_Read(s_present.target, width, height, staging, out);
+	} else {
+		if (cmd)
+			Aeron_CancelCommandBuffer(cmd);
+		ok = 0;
+	}
+	free(rgba);
+	free(staging);
+	return ok;
+}
+
+/* `rgb`, linear values from 0 to 1, as an 8-bit sRGB PNG. */
 static int write_png(const char* path, int width, int height, const float* rgb) {
 	size_t   count = (size_t)width * (size_t)height * 3;
 	uint8_t* bytes = malloc(count);
@@ -104,7 +185,19 @@ int Capture_WriteImage(const CaptureConfig* c, int frame, const char* name, int 
 	char path[1200];
 	if (!output_path(c, frame, name, "pfm", path, sizeof path) || !write_pfm(path, width, height, rgb))
 		return 0;
-	return output_path(c, frame, name, "png", path, sizeof path) && write_png(path, width, height, rgb);
+	float* shown = malloc((size_t)width * (size_t)height * 3 * sizeof(float));
+	int    ok    = shown && present_image(c, width, height, rgb, shown) &&
+			 output_path(c, frame, name, "png", path, sizeof path) && write_png(path, width, height, shown);
+	if (shown && !ok)
+		Aeron_LogError("scene_capture", "%s: the image can't be tonemapped for its PNG", name);
+	free(shown);
+	return ok;
+}
+
+int Capture_WritePresented(const CaptureConfig* c, int frame, const char* name, const float* rgb) {
+	char path[1200];
+	return output_path(c, frame, name, "pfm", path, sizeof path) && write_pfm(path, c->width, c->height, rgb) &&
+		   output_path(c, frame, name, "png", path, sizeof path) && write_png(path, c->width, c->height, rgb);
 }
 
 static int write_text(const char* path, const char* text) {

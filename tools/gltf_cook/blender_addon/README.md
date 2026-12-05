@@ -9,14 +9,16 @@ from the X-Wing Alliance Upgrade (XWAU). It needs Blender 5.0 or later.
 
 ## Install
 
-Each game release comes with a package for each platform
-(`aeron_flight_model-<version>-<platform>.zip`). Install it with Edit >
-Preferences > Get Extensions > Install from Disk. Use the add-on that
-matches the game version you play, because the `.glb` files it builds must
-match the game. The package includes its own `aeron_gltf_cook`, which builds
-`.glb` files and effect libraries, and `opt2gltf`, which converts OPT
-models. Bake Probes also needs `environment_bake`. Some packages include
-it; otherwise, set its path in the add-on preferences.
+The game's tools package for each platform holds the add-on, as
+`aeron_flight_model-<version>-<platform>.zip`. Install it with Edit >
+Preferences > Get Extensions > Install from Disk, without unzipping it. Use
+the add-on that matches the game version you play, because the `.glb` files
+it builds must match the game. The package includes its own
+`aeron_gltf_cook`, which builds `.glb` files and effect libraries, and
+`opt2gltf`, which converts OPT models, with the SDL library that they load.
+Bake Probes also needs `environment_bake`. Some packages include it;
+otherwise, set its path in the add-on preferences, for example to the one in
+the game's tools package.
 
 Set **Mod Folder** in the preferences to the game's mod folder. Export for
 Game then rebuilds the changed effect libraries that the model uses into
@@ -587,9 +589,10 @@ export the model again and restart the mission to see it.
 ## Development
 
 To build a package, run `aeron/tools/gltf_cook/package_addon.py --help`.
-Build the tools with `AERON_GLTF_COOK_STANDALONE` first, so that they don't
-depend on the build machine's libraries. Add `--environment-bake` to
-include `environment_bake`.
+Build the tools with `AERON_GLTF_COOK_STANDALONE` first, so that zstd and,
+on Windows, the C++ runtime are linked in. They still load SDL: give it with
+`--library`, and set their library path so that they find it in their folder.
+Add `--environment-bake` to include `environment_bake`.
 
 To work on the add-on, link this folder as
 `<extensions>/user_default/aeron_flight_model`. In the add-on preferences,

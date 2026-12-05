@@ -83,6 +83,10 @@ int  AeronConfigFile_LoadYaml(AeronVfs* vfs, AeronVfsRoot root, const char* path
 							  AeronConfigFile** out_config);
 int  AeronConfigFile_LoadYamlEx(AeronVfs* vfs, AeronVfsRoot root, const char* path,
 								AeronConfigFile** out_config, AeronConfigError* error);
+/* Parses `size` bytes already read as a YAML document. `root` and `path` are where they came from, for the
+ * nodes' sources and the messages. */
+int  AeronConfigFile_LoadYamlMemory(AeronVfsRoot root, const char* path, const void* data, size_t size,
+									AeronConfigFile** out_config, AeronConfigError* error);
 int  AeronConfigFile_CreateMap(AeronVfsRoot root, const char* path, AeronConfigFile** out_config,
 							   AeronConfigError* error);
 int  AeronConfigFile_Clone(const AeronConfigFile* source, AeronConfigFile** out_config,
@@ -92,6 +96,13 @@ int  AeronConfigFile_Overlay(const AeronConfigFile* base, const AeronConfigFile*
 int  AeronConfigFile_SaveYaml(AeronVfs* vfs, const AeronConfigFile* config, AeronConfigError* error);
 int  AeronConfigFile_SerializeYaml(const AeronConfigFile* config, char** out_data, size_t* out_size,
 								   AeronConfigError* error);
+/* Writes the document with libyaml. Maps and lists are in block style, except a map or a list that fits on
+ * one line in flow style, which is written so: [3, 4], {of: source, scale: 3}. The maps and lists less deep
+ * than `block_depth` (the root is at depth 0), and the lists of maps, are always in block style. A string is
+ * quoted only when its plain text would read back as another type, and a float always has a decimal point or
+ * an exponent. Free the text with AeronConfigFile_FreeSerialized. */
+int  AeronConfigFile_SerializeYamlStyled(const AeronConfigFile* config, int block_depth, char** out_data,
+										 size_t* out_size, AeronConfigError* error);
 void AeronConfigFile_FreeSerialized(char* data);
 /* Destroys a parsed configuration document and all child nodes. */
 void AeronConfigFile_Destroy(AeronConfigFile* config);
@@ -155,6 +166,50 @@ const AeronConfigNode* AeronConfigNode_MapGet(const AeronConfigNode* node, const
 size_t AeronConfigNode_SequenceCount(const AeronConfigNode* node);
 /* Returns the item at index in a sequence node, or NULL when out of range or not a sequence. */
 const AeronConfigNode* AeronConfigNode_SequenceGet(const AeronConfigNode* node, size_t index);
+
+/* What the text of a plain (unquoted) scalar reads as: AERON_CONFIG_NULL, _BOOL, _INT, _FLOAT or _STRING. */
+AeronConfigNodeType AeronConfig_PlainScalarType(const char* text, size_t length);
+/* Writes the shortest text that reads back as `value`, with a decimal point or an exponent. A double that
+ * holds a float exactly only has to read back as that float, so 0.3f is written 0.3. Returns 0 if it doesn't
+ * fit. */
+int AeronConfig_FormatFloat(char* text, size_t capacity, double value);
+
+/* ---- edits on nodes, in place ----
+ * Unlike the AeronConfigFile_Set* functions, which replace the whole tree, these keep every other node where
+ * it is. A detached node (from Create, Copy or a Take function) belongs to its caller until a map or a list
+ * takes it; the functions that take a node give it the source of its new parent. They return 0 on failure,
+ * and then the caller still owns the node it passed. */
+AeronConfigNode* AeronConfigFile_MutableRoot(AeronConfigFile* config);
+/* A new detached node made from `value`. */
+AeronConfigNode* AeronConfigNode_Create(const AeronConfigValue* value);
+/* A detached deep copy, with no line or column. */
+AeronConfigNode* AeronConfigNode_Copy(const AeronConfigNode* node);
+/* Frees a detached node. */
+void AeronConfigNode_Free(AeronConfigNode* node);
+/* Replaces what `node` holds with `value`, any type, keeping the node itself. */
+int              AeronConfigNode_SetValue(AeronConfigNode* node, const AeronConfigValue* value);
+AeronConfigNode* AeronConfigNode_MapValueAtMutable(AeronConfigNode* map, size_t index);
+AeronConfigNode* AeronConfigNode_SequenceGetMutable(AeronConfigNode* list, size_t index);
+/* The index of `key` in a map, or SIZE_MAX. */
+size_t AeronConfigNode_MapFindIndex(const AeronConfigNode* map, const char* key);
+/* Sets `key` to `value`, which the map takes: in its place when the key exists, else at the end. */
+int AeronConfigNode_MapSet(AeronConfigNode* map, const char* key, AeronConfigNode* value);
+/* Inserts a new key at `index`. Fails when the key exists. */
+int AeronConfigNode_MapInsertAt(AeronConfigNode* map, size_t index, const char* key, AeronConfigNode* value);
+/* Removes an entry, without removing the map when it becomes empty. */
+int AeronConfigNode_MapRemoveAt(AeronConfigNode* map, size_t index);
+/* Renames an entry's key. Fails when another entry has that key. */
+int AeronConfigNode_MapRenameAt(AeronConfigNode* map, size_t index, const char* key);
+int AeronConfigNode_MapMove(AeronConfigNode* map, size_t from, size_t to);
+/* Removes an entry and gives its value back, detached. */
+AeronConfigNode* AeronConfigNode_MapTakeAt(AeronConfigNode* map, size_t index);
+int AeronConfigNode_SequenceInsertAt(AeronConfigNode* list, size_t index, AeronConfigNode* value);
+/* Replaces the item at `index`, which is freed. */
+int AeronConfigNode_SequenceSetAt(AeronConfigNode* list, size_t index, AeronConfigNode* value);
+int AeronConfigNode_SequenceRemoveAt(AeronConfigNode* list, size_t index);
+int AeronConfigNode_SequenceMove(AeronConfigNode* list, size_t from, size_t to);
+/* Removes an item and gives it back, detached. */
+AeronConfigNode* AeronConfigNode_SequenceTakeAt(AeronConfigNode* list, size_t index);
 
 #ifdef __cplusplus
 }

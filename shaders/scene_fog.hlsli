@@ -54,6 +54,18 @@ struct SceneFog
     float4 volume_grid;
     /* xyz: the cells across, down and in depth. */
     float4 volume_size;
+    /* The effects' opacity targets (scene_effects_opacity.hlsli), which
+     * blended effects fade by as they fade by the fog: x the render pixels
+     * across one pixel of the volume effects' target, yz the viewport's
+     * first render pixel, w 1 when any slot holds a target (also without
+     * fog). */
+    float4 effects_opacity;
+    /* xyz: the camera's position, for the opacity targets (also without
+     * fog). */
+    float4 effects_opacity_camera;
+    /* 1 where a slot holds its kind's target, 0 where it holds a
+     * placeholder: x the volume effects', y the sprites', z the particles'. */
+    float4 effects_opacity_slots;
 };
 
 /* How much the glow leans toward the light (Henyey-Greenstein g). */

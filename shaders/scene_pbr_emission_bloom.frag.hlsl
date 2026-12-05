@@ -29,15 +29,28 @@
 
 #include "scene_pbr_atlas_sample.hlsli"
 #include "scene_pbr_vsout.hlsli"
+#include "scene_effects_opacity.hlsli"
 
-#define AERON_PBR_MATERIAL_REGISTER t3
-#define AERON_PBR_VARIANT_REGISTER t4
+#define AERON_PBR_MATERIAL_REGISTER t6
+#define AERON_PBR_VARIANT_REGISTER t7
 #include "scene_pbr_material_alpha.hlsli"
 
 Texture2DArray g_emissive : register(t1, space2);
 SamplerState g_em_sampler : register(s1, space2);
 Texture2D g_depth : register(t2, space2);
 SamplerState g_depth_sampler : register(s2, space2);
+/* The effects' opacity targets, storage textures 0 to 2, after the sampled
+ * textures: the effects in front of the instance fade its bloom as they fade
+ * the instance (scene_effects_opacity.hlsli). */
+Texture2D<float4> g_opacity_volumes : register(t3, space2);
+Texture2D<float4> g_opacity_sprites : register(t4, space2);
+Texture2D<float4> g_opacity_particles : register(t5, space2);
+
+cbuffer PbrEmissionBloomFS : register(b0, space3)
+{
+    SceneFog fog;       /* for the effects' opacity values */
+    float4 render_size; /* xy: the render target's size, for the opacity targets' pixel */
+};
 
 /* A bloom pixel may be up to this fraction farther than the scene's depth
  * and still count as visible: an opaque emitter, such as a warhead, is
@@ -72,6 +85,9 @@ FSOut main(PbrEmissionBloomVSOut i)
     const float width  = 2.0f / max(length(float2(across_dx, across_dy)), 1e-6f);
     const float edge   = cos(saturate(abs(i.across)) * 1.5707963f);
     const float weight = lerp(1.0f, 2.0f * edge * edge, saturate((24.0f - width) / 12.0f));
-    o.color = float4(emissive * (g_materials[mat].emissive_packed.a * i.emissive_mul * weight * visible), 0.0f);
+    /* the bloom pixel's render pixel, as for the depth */
+    const float2 render_pixel = (i.position.xy * i.depth_map.xy + i.depth_map.zw) * render_size.xy;
+    const float  smoke = scene_effects_opacity_fade(g_opacity_volumes, g_opacity_sprites, g_opacity_particles, fog, render_pixel, i.world);
+    o.color = float4(emissive * (g_materials[mat].emissive_packed.a * i.emissive_mul * weight * visible * smoke), 0.0f);
     return o;
 }

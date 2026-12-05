@@ -100,10 +100,9 @@ if(AERON_BUILD_TOOLS)
     else()
         set_source_files_properties(flight_data.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
     endif()
-    # The cooker calls no SDL function, but links aeron (through imgbake),
-    # which links SDL: the unused library is dropped, so that the cooker runs
-    # where SDL is not installed. (A Windows executable imports only the DLLs
-    # it uses.)
+    # Drops the libraries that the cooker doesn't use. (A Windows executable
+    # imports only the DLLs it uses.) It still loads SDL, which aeron's
+    # libraries call, so its packages put SDL next to it (package_addon.py).
     if(APPLE)
         target_link_options(aeron_gltf_cook PRIVATE LINKER:-dead_strip_dylibs)
     elseif(UNIX)

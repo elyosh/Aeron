@@ -52,7 +52,7 @@ static int flare_ensure(AeronScene3D* s) {
 	s->flare_visibility_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 		.name                           = "scene_lens_flare_visibility.comp",
 		.sampler_count                  = 1,
-		.readonly_storage_texture_count = 1,
+		.readonly_storage_texture_count = 1 + AERON_SCENE_EFFECTS_OPACITY_SLOTS,
 		.readwrite_storage_buffer_count = 2,
 		.uniform_buffer_count           = 1,
 		.thread_count_x                 = FLARE_SAMPLES,
@@ -304,6 +304,7 @@ int AeronSceneLensFlare_Visibility(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	Aeron_BindComputePipeline(pass, s->flare_visibility_pipe);
 	Aeron_BindComputeTextureSampler(pass, 0, depth, s->flare_depth_sampler);
 	Aeron_BindComputeStorageTexture(pass, 0, volume);
+	AeronSceneEffects_BindOpacityCompute(s, pass, 1);
 	Aeron_BindComputeUniformData(pass, 0, &u, sizeof u);
 	Aeron_DispatchCompute(pass, 1, 1, 1);
 	Aeron_EndComputePass(pass);

@@ -60,6 +60,12 @@ static int run_sample(Fixture* fixture, CaptureBloom* post, double seconds, int 
 			break;
 		}
 		*slot = next;
+		if (c->benchmark.real_time) {
+			/* each frame starts 1 / fps after the one before */
+			const uint64_t due = start + (uint64_t)((double)(frames + 1) / c->fps * frequency);
+			while (SDL_GetPerformanceCounter() < due)
+				SDL_Delay(0);
+		}
 		/* SDL Metal retires submitted command buffers during the next submit.
 		 * Keep their completed fences alive until then: early fence recycling
 		 * can prevent retirement and retain render resources on SDL 3.4.14. */

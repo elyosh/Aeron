@@ -51,5 +51,5 @@ tonemap:
   # How much of these pixels keeps its hue (0 to 1), reached at
   # agx_highlight_ev_end over the same ramp: the brightest channel goes
   # through the AgX curve, and the others keep their ratio to it.
-  agx_highlight_hue: 0.5
+  agx_highlight_hue: 0.0
   aces_pre_exposure: 1.6

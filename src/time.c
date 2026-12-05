@@ -164,6 +164,7 @@ void Aeron_NotePacingPresent(uint64_t acquire_wait_us, int gpu_done, uint64_t pr
 	p->acquire_wait_us[i] = acquire_wait_us > UINT32_MAX ? UINT32_MAX : (uint32_t)acquire_wait_us;
 	p->late[i]            = (uint8_t)late;
 	p->busy[i]            = (uint8_t)!gpu_done;
+	p->gpu_late_count += late && !gpu_done;
 	p->history_next       = (i + 1u) % AERON_PACING_HISTORY;
 	if (p->history_count < AERON_PACING_HISTORY) {
 		p->history_count++;
@@ -194,6 +195,8 @@ void Aeron_NotePacingPresent(uint64_t acquire_wait_us, int gpu_done, uint64_t pr
 																   : max_us);
 	}
 }
+
+uint32_t Aeron_GpuLatePresentCount(void) { return g_aeron.pacing.gpu_late_count; }
 
 void Aeron_SetLatencyPacing(int enabled) {
 	g_aeron.pacing.enabled = enabled != 0;

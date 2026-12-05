@@ -41,6 +41,7 @@ struct VSOut
     float2 uv     : TEXCOORD0;
     float4 color  : COLOR0;
     float3 anchor : TEXCOORD1;  /* xy = depth uv, z = ref depth (< 0: invalid) */
+    float3 anchor_world : TEXCOORD2; /* for the effects' opacity fade */
 };
 
 VSOut main(VSIn i)
@@ -50,6 +51,7 @@ VSOut main(VSIn i)
     o.uv     = i.uv;
     o.color  = i.color;
     o.anchor = float3(0.0f, 0.0f, -1.0f);
+    o.anchor_world = anchor_world.xyz;
 
     float fade = scene_fog_sky_transmittance(g_fog_volume, fog, anchor_world.xyz - fog.volume_origin.xyz);
     o.color.a   *= fade;

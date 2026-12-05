@@ -8,6 +8,8 @@
 #include "aeron/scene/present.h"
 #include "aeron/scene/scene3d.h"
 #include "aeron/scene/settings.h"
+#include "aeron/scene/sprites.h"
+#include "aeron/scene/volume_effect.h"
 #include "aeron/temporal.h"
 
 #define CAPTURE_MAX_MODELS 16
@@ -20,6 +22,10 @@ int Capture_Compare(const char* baseline, const char* candidate);
 typedef struct CaptureBenchmarkConfig {
 	double warmup_seconds, sample_seconds;
 	int    samples, min_frames, frames_in_flight;
+	/* real_time: each frame starts no sooner than 1 / fps after the one
+	 * before, as in the game (for work spread over real time, such as the
+	 * explosions' streaming); the timings then measure the pacing */
+	int real_time;
 } CaptureBenchmarkConfig;
 
 /* game_scene instance roles: a lit ship, the cockpit at the screen_test eye
@@ -85,6 +91,87 @@ typedef struct CaptureSun {
 	float size_degrees, radiance, core_brightness;
 	int   flare;
 } CaptureSun;
+
+/* volume_effects: explosions (aeron/scene/volume_effect.h). Each is a pack,
+ * `name`.yaml and `name`.volume in `dir`, shown at stored frame `time`,
+ * placed at `position` (camera axes, scene units), turned by `rotation`
+ * (a quaternion w, x, y, z, from the volume's axes to the camera's), and
+ * `scale` scene units per metre of the simulation. The sun points from the
+ * scene toward the sun (camera axes); its colour is relative to the light the
+ * look was fitted under. `resolution` is the march's fraction of the render
+ * size. `alone` draws the explosions over black, without the fixture's
+ * shapes. */
+#define CAPTURE_MAX_EXPLOSIONS 2048
+
+typedef struct CaptureExplosion {
+	char  dir[1024], name[256];
+	float time, position[3], rotation[4], scale, smoke_lighting;
+	/* play: the explosion plays from `time` at its pack's rate as the
+	 * capture's time goes on, looping */
+	int play;
+	/* sixway: a six-way flipbook (aeron/scene/sixway_flipbook.h), `name`.yaml in `dir`, instead of a pack:
+	 * `time` is in seconds, `scale` scene units per metre of the simulation, and the sprite faces the camera,
+	 * turned by `roll` degrees; `rotation` doesn't apply */
+	int   sixway;
+	float roll;
+	/* six-way only: the sprite's look, read from smoke_tint, fire_tint, fire_brightness, opacity, mirror and
+	 * fire_ramp */
+	AeronSceneSixwaySpriteLook look;
+	/* six-way only: `loop: {from_s, to_s, blend_s}`, the stretch that plays over and over (all zero: none).
+	 * With a loop, `play` doesn't wrap the time over the duration: the sprite wraps it. */
+	AeronSixwayFlipbookLoop loop;
+	/* six-way only: drawn as a particle (aeron/scene/particles.h) instead of a six-way sprite */
+	int small;
+	/* flat: a flat flipbook, the atlas `name`.yaml in `dir` with its pages `name`.ktx2, `name`_p1.ktx2 and so on,
+	 * drawn as a particle: `time` is its picture (from 0), played on at 15.625 pictures a second with `play`, over
+	 * and over; `scale` scene units per pixel of its pictures; its colour is smoke_tint, its opacity `opacity` */
+	int flat;
+} CaptureExplosion;
+
+/* volume_effects.lights: point lights for the explosions' tests, in scene
+ * units and camera axes. `intensity` is the illuminance 1 unit away; the
+ * light is at `position` + `velocity` x the capture time, ends at `range`,
+ * and is a tube with `half_axis`. */
+#define CAPTURE_MAX_VOLUME_LIGHTS 16
+
+typedef struct CaptureVolumeLight {
+	float position[3], velocity[3], intensity[3], half_axis[3], range, radius;
+} CaptureVolumeLight;
+
+/* volume_effects.sprites: stand-ins for laser bolts, for the explosions'
+ * fade: additive OVERLAY billboards from `from` to `to`, `width` wide, in
+ * linear `color` (scene units, camera axes), moving at `velocity`. */
+#define CAPTURE_MAX_VOLUME_SPRITES 1024
+
+typedef struct CaptureVolumeSprite {
+	float from[3], to[3], velocity[3], color[3], width;
+} CaptureVolumeSprite;
+
+typedef struct CaptureVolumeEffects {
+	CaptureExplosion explosions[CAPTURE_MAX_EXPLOSIONS];
+	int              count;
+	float            resolution, sun_direction[3], sun_color[3];
+	/* alone: only the explosions, without the fixture's shapes, over `background`, a linear grey (0 by default). Two
+	 * captures over different greys give the explosions' colour and alpha: a flipbook's frames. */
+	int   alone;
+	float background;
+	/* streaming: the streamed levels are unpacked ahead on a worker thread,
+	 * as in the game, instead of before each frame is drawn (the default,
+	 * so the pictures don't depend on timing); and the pool's size in MB
+	 * (0: aeron's default) */
+	int stream_async, pool_mb;
+	CaptureVolumeLight lights[CAPTURE_MAX_VOLUME_LIGHTS];
+	int                light_count;
+	CaptureVolumeSprite sprites[CAPTURE_MAX_VOLUME_SPRITES];
+	int                 sprite_count;
+	/* ambient: the radiance of a uniform environment around the scene (0: none) */
+	float                          ambient;
+	/* fog: a plain fog for the explosions' tests (visibility 0: none), drawn at
+	 * fog_quality (0 the formula, 1 to 3 the volume) */
+	float fog_visibility, fog_color[3];
+	int   fog_quality;
+	AeronSceneVolumeEffectLighting lighting;
+} CaptureVolumeEffects;
 
 /* lens_flare: the procedural flare's elements and intensity. */
 typedef struct CaptureLensFlare {
@@ -165,7 +252,7 @@ typedef struct CaptureConfig {
 	 * which advances with the capture time. */
 	char   effect_dir[1024];
 	double animation_time;
-	/* The fixture's blast_mark. `blast_image` is an effects.yaml image, such
+	/* The fixture's blast_mark. `blast_image` is a surface_effects.yaml image, such
 	 * as "blast_mark.1", or "" for none. It is drawn as a PMA overlay square
 	 * on the first model's first instance, centred at `center` (model
 	 * metres) in the model's XY plane, `size` metres wide. */
@@ -191,6 +278,9 @@ typedef struct CaptureConfig {
 	int                    sun_count;
 	CaptureLensFlare       lens_flare;
 	CaptureGameScene       game;
+	CaptureVolumeEffects   volume_effects;
+	/* The camera's vertical field of view (60 by default). */
+	float vertical_fov_degrees;
 } CaptureConfig;
 
 typedef struct CaptureMesh {
@@ -222,6 +312,19 @@ typedef struct Fixture {
 	AeronRenderTarget*                    chart_rt;
 	AeronDrawList2D*                      chart_draws;
 	AeronTexture *                        screen_graphics, *screen_text;
+	struct AeronVolumeEffectAsset*        explosions[CAPTURE_MAX_EXPLOSIONS];
+	/* the six-way flipbooks, for the explosions with sixway */
+	const struct AeronSixwayFlipbook* sixways[CAPTURE_MAX_EXPLOSIONS];
+	/* the pool of the six-way explosions' flipbooks, each explosion's flipbook there (-1: none), and the small
+	 * explosions' particles */
+	struct AeronFlipbookPool* pool;
+	int                       flipbooks[CAPTURE_MAX_EXPLOSIONS];
+	struct AeronParticleRing* particle_ring;
+	/* volume_effects.ambient's environment: a white cube, scaled by the ambient */
+	AeronTexture* volume_ambient_cube;
+	/* white, for volume_effects.sprites */
+	AeronTexture* volume_sprite_texture;
+	AeronSampler* volume_ambient_sampler;
 } Fixture;
 
 typedef struct CaptureBloom {
@@ -234,6 +337,8 @@ typedef struct CaptureBloom {
 } CaptureBloom;
 
 int                CaptureConfig_Load(const char* path, CaptureConfig* config);
+/* Frees what the PNGs' tonemap uses (Capture_WriteImage). Call it before Aeron_Shutdown. */
+void               Capture_ReleasePresent(void);
 int                Fixture_Create(Fixture* fixture, const CaptureConfig* config);
 void               Fixture_Destroy(Fixture* fixture);
 AeronRenderTarget* Fixture_Render(Fixture* fixture, double time, int blur);
@@ -250,9 +355,13 @@ AeronRenderTarget* Fixture_RenderViewAlone(Fixture* fixture, double time, int vi
 int  Capture_CompareView(const CaptureConfig* config, int frame, int view, const float* shared,
 						 const float* alone);
 int  Capture_Read(AeronRenderTarget* target, int width, int height, uint16_t* staging, float* rgb);
+/* Writes linear scene values `rgb` as frame_NNN_`name`: as they are in the PFM, and in the PNG as the game
+ * shows them, through the exposure and the tonemap, without bloom. */
 int  Capture_Write(const CaptureConfig* config, int frame, const char* name, const float* rgb);
 int  Capture_WriteImage(const CaptureConfig* config, int frame, const char* name, int width, int height,
 						const float* rgb);
+/* Writes an image that has been through the present chain already: linear values from 0 to 1. */
+int  Capture_WritePresented(const CaptureConfig* config, int frame, const char* name, const float* rgb);
 int  Capture_Report(const CaptureConfig* config, int frame, const float* actual, const float* reference);
 int  Capture_SaveConfig(const CaptureConfig* config);
 int  Capture_Run(Fixture* fixture);

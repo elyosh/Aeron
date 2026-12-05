@@ -105,6 +105,8 @@ struct PbrEmissionVSOut {
 	nointerpolation uint4 material_lookup : TEXCOORD1;
 	/* What the instance keeps of its light through the fog. */
 	float  fog : TEXCOORD2;
+	/* The world position, for the explosions' smoke in front of it. */
+	float3 world : TEXCOORD3;
 };
 
 /* PbrEmissionVSOut, plus what the bloom draw needs for its depth test and
@@ -117,6 +119,8 @@ struct PbrEmissionBloomVSOut {
 	nointerpolation float4 depth_map : TEXCOORD2;
 	/* Where the pixel lies across the instance's width, from -1 to 1. */
 	float across : TEXCOORD3;
+	/* The world position, for the explosions' smoke in front of it. */
+	float3 world : TEXCOORD4;
 };
 
 #endif /* SCENE_PBR_VSOUT_HLSLI */

@@ -19,7 +19,7 @@ typedef struct OverlayVertexUniforms {
 	AeronSceneFogGPU fog;
 } OverlayVertexUniforms;
 
-typedef char OverlayVertexUniformsSizeCheck[sizeof(OverlayVertexUniforms) == 320 ? 1 : -1];
+typedef char OverlayVertexUniformsSizeCheck[sizeof(OverlayVertexUniforms) == 368 ? 1 : -1];
 
 typedef struct OverlayFragmentUniforms {
 	float uv_xform[4];
@@ -304,6 +304,8 @@ static int ensure_overlay_resources(AeronScene3D* scene) {
 	}
 	return scene->overlay_pipes[0][0] != NULL;
 }
+
+int AeronScene_PrepareMeshOverlays(AeronScene3D* scene) { return scene && ensure_overlay_resources(scene); }
 
 int AeronSceneMeshOverlay_Prepare(AeronScene3D* scene, AeronCommandBuffer* command_buffer) {
 	if (!scene || scene->overlay_count == 0 || !ensure_overlay_resources(scene)) {

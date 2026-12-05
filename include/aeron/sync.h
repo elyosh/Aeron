@@ -20,6 +20,8 @@ AeronThread* Aeron_ThreadCreate(const char* name, AeronThreadFunc function, void
    the callback result. Must be called exactly once and not from the thread
    being joined. */
 int Aeron_ThreadJoin(AeronThread* thread);
+/* How many threads the CPU runs at once: its logical cores, at least 1. */
+int Aeron_CpuThreadCount(void);
 
 /* Periodic callback on a background thread. Aeron owns the thread; callers only
    supply the callback. */

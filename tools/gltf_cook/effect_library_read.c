@@ -39,6 +39,17 @@ bool EffectLibrary_KindHasOwnPage(EffectLibraryKind kind) {
 	return kind == EFFECT_LIBRARY_DETAIL_COLOR || kind == EFFECT_LIBRARY_DETAIL_NORMAL;
 }
 
+/* The names of the game's own files and folders in flight/effects: the effects, the hull surface effects, and the
+ * flipbooks and volumes of the effects. A library can't use them, since its files would clash with them. */
+static const char* const kReservedNames[] = { "effects", "surface_effects", "flipbooks", "volumes" };
+
+static bool reserved_name(const char* s) {
+	for (size_t i = 0; i < sizeof kReservedNames / sizeof kReservedNames[0]; ++i)
+		if (strcmp(s, kReservedNames[i]) == 0)
+			return true;
+	return false;
+}
+
 /* Library names are file names in the mod folder's flight/effects folder: lower-case letters,
  * digits, '_' and '-'. */
 static bool valid_name(const char* s) {
@@ -108,6 +119,12 @@ bool EffectLibrary_CheckLibrary(const char* tool, const char* file, const cJSON*
 	}
 	if (!cJSON_IsString(library) || !valid_name(library->valuestring)) {
 		ToolLog_Write(TOOL_LOG_ERROR, "%s: %s: library must be a name of a-z, 0-9, '_' and '-'", tool, file);
+		ok = false;
+	} else if (reserved_name(library->valuestring)) {
+		ToolLog_Write(TOOL_LOG_ERROR,
+					  "%s: %s: a library can't be named %s, because the game uses that name in "
+					  "flight/effects",
+					  tool, file, library->valuestring);
 		ok = false;
 	}
 	if (!cJSON_IsObject(images) || !cJSON_GetArraySize(images)) {

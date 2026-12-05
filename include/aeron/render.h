@@ -106,7 +106,8 @@ typedef enum AeronTextureFormat {
 	AERON_TEXTURE_FORMAT_BC6H_RGB_FLOAT,
 	AERON_TEXTURE_FORMAT_BC6H_RGB_UFLOAT,
 	AERON_TEXTURE_FORMAT_BC7_RGBA_UNORM,
-	AERON_TEXTURE_FORMAT_BC7_RGBA_SRGB
+	AERON_TEXTURE_FORMAT_BC7_RGBA_SRGB,
+	AERON_TEXTURE_FORMAT_RGBA16_UNORM
 } AeronTextureFormat;
 
 /* Usage flags for GPU buffers. */
@@ -652,7 +653,9 @@ typedef struct AeronRenderTargetDesc {
 	AeronSampleCount   sample_count;
 	/* Optional additional AeronTextureUsage bits (for example compute read
 	 * on a temporal input or compute write on an upscaler output).
-	 * Multisample targets are attachment-only and require zero here. */
+	 * Multisample targets are attachment-only and require zero here.
+	 * Single-sample targets can be sampled, except with
+	 * AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ: SDL doesn't allow both. */
 	uint32_t usage;
 	/* Optional name shown by GPU capture and debugging tools. */
 	const char* debug_name;
@@ -686,6 +689,10 @@ typedef struct AeronRenderPassDesc {
 	int   discard_color;
 	int   clear_color;
 	float clear_color_rgba[4];
+	/* With clear_color, the attachments whose bit is set keep their contents
+	 * instead of being cleared: bit 0 is color_target, bit 1 the first extra
+	 * target, and so on. */
+	uint32_t keep_color_mask;
 	int   clear_depth;
 	float clear_depth_value;
 	/* Discard transient depth contents at pass end instead of storing them. */
@@ -765,6 +772,47 @@ int Aeron_UploadTextureDataCmd(AeronCommandBuffer* command_buffer, const AeronTe
  * one copy pass. Source bytes are copied before the function returns. */
 int Aeron_UploadTextureBatchCmd(AeronCommandBuffer* command_buffer, const AeronTextureUploadDesc* uploads,
 								uint32_t upload_count);
+
+/* Staging buffers: upload memory the application fills itself, for data
+ * prepared on another thread (such as frames a worker unpacks). The worker
+ * writes straight into the memory the GPU copies from, so the render thread
+ * doesn't copy the data again.
+ *   - Aeron_MapStagingBuffer (render thread) returns a pointer to the whole
+ *     buffer. Any thread may write through it until Aeron_UnmapStagingBuffer
+ *     (render thread). Mapping again gives fresh memory if the GPU may still
+ *     be reading the earlier contents, so a buffer can be refilled every
+ *     frame.
+ *   - Once unmapped, Aeron_UploadTextureFromStagingCmd records copies from it
+ *     into textures. One call records all its copies, from any number of
+ *     staging buffers, in one copy pass. No render or compute pass may be
+ *     open.
+ * Copies run without extra CPU work on every backend when each copy's offset
+ * is a multiple of 512 bytes and its rows (row_length texels) a multiple of
+ * 256 bytes. D3D12 needs both unless the driver supports unrestricted
+ * pitches; otherwise SDL copies the data again, row by row, on the CPU. */
+typedef struct AeronStagingBuffer AeronStagingBuffer;
+
+typedef struct AeronStagedTextureCopy {
+	AeronStagingBuffer* buffer; /* unmapped */
+	AeronTexture*       texture;
+	int           mip_level;
+	int           layer;
+	/* The destination region, in texels. depth 0 is 1. */
+	int x, y, z, width, height, depth;
+	/* Where the region's data starts in the staging buffer, in bytes. */
+	uint32_t offset;
+	/* Texels per row and rows per slice in the staging buffer, 0 for width
+	 * and height (for block-compressed formats, whole blocks). */
+	uint32_t row_length;
+	uint32_t rows_per_slice;
+} AeronStagedTextureCopy;
+
+AeronStagingBuffer* Aeron_CreateStagingBuffer(uint32_t size, const char* debug_name);
+void                Aeron_DestroyStagingBuffer(AeronStagingBuffer* buffer);
+void*               Aeron_MapStagingBuffer(AeronStagingBuffer* buffer);
+void                Aeron_UnmapStagingBuffer(AeronStagingBuffer* buffer);
+int Aeron_UploadTextureFromStagingCmd(AeronCommandBuffer* command_buffer, const AeronStagedTextureCopy* copies,
+									  uint32_t copy_count);
 
 /* Creates an Aeron-owned sampler state object. */
 AeronSampler* Aeron_CreateSampler(const AeronSamplerDesc* desc);
@@ -946,6 +994,13 @@ int Aeron_UploadBufferDataCmd(AeronCommandBuffer* command_buffer, AeronBuffer* b
  * copy pass. No pass may be open on command_buffer. */
 int Aeron_UploadBufferBatchCmd(AeronCommandBuffer* command_buffer, const AeronBufferUploadDesc* uploads,
 							   uint32_t upload_count);
+/* As Aeron_UploadBufferBatchCmd, and in the same copy pass, after the
+ * uploads, a copy of `download` into `readback` (as Aeron_DownloadBufferCmd,
+ * which records nothing when every copy is still in flight). A copy pass costs
+ * the CPU much more than a small copy, so a readback that can go with an
+ * upload costs almost nothing more. */
+int Aeron_UploadBufferBatchAndDownloadCmd(AeronCommandBuffer* command_buffer, const AeronBufferUploadDesc* uploads,
+										  uint32_t upload_count, AeronBuffer* download, AeronBufferReadback* readback);
 
 /* ===== Output / swapchain ===== */
 

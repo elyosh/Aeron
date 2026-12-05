@@ -446,6 +446,318 @@ static int load_game_lights(const AeronConfigNode* list, CaptureGameScene* game)
 	return 1;
 }
 
+/* A number from 0 to 1 for copy `copy` of an explosion, drawn from `seed` and `key`. */
+static float copy_random(float seed, int copy, int key) {
+	uint32_t hash = (uint32_t)(int32_t)seed * 0x9e3779b1u ^ (uint32_t)copy * 0x85ebca77u ^ (uint32_t)key * 0xc2b2ae3du;
+	hash ^= hash >> 16;
+	hash *= 0x7feb352du;
+	hash ^= hash >> 15;
+	hash *= 0x846ca68bu;
+	hash ^= hash >> 16;
+	return (float)(hash >> 8) / 16777216.0f;
+}
+
+/* Item `item`'s `copies: {count, spread, time_spread, seed}`: explosion `*made` becomes `count` copies of
+ * itself. Each copy moves by up to half of `spread` each way along each axis, starts up to `time_spread`
+ * seconds later in its flipbook or pack, and turns by a roll of 0 to 360 degrees more, all drawn from `seed`. */
+static int explosion_copies(const AeronConfigNode* copies, size_t item, CaptureVolumeEffects* effects, int* made) {
+	static const char* const keys[]           = { "count", "spread", "time_spread", "seed" };
+	const AeronConfigNode*   spread_node      = AeronConfigNode_MapGet(copies, "spread");
+	const AeronConfigNode*   time_spread_node = AeronConfigNode_MapGet(copies, "time_spread");
+	const AeronConfigNode*   seed_node        = AeronConfigNode_MapGet(copies, "seed");
+	float                    count = 0, spread[3] = { 0, 0, 0 }, time_spread = 0, seed = 0;
+	if (!only_keys(copies, "volume_effects.explosions item's copies", keys, sizeof keys / sizeof keys[0]) ||
+		!scalar(AeronConfigNode_MapGet(copies, "count"), &count) || !(count >= 1) || count != floorf(count) ||
+		(spread_node && !vec3(spread_node, spread)) ||
+		(time_spread_node && (!scalar(time_spread_node, &time_spread) || !(time_spread >= 0))) ||
+		(seed_node && !scalar(seed_node, &seed))) {
+		fprintf(stderr,
+				"volume_effects.explosions[%zu].copies needs a whole count of 1 or more; spread is three numbers, "
+				"time_spread 0 or more, seed a number\n",
+				item);
+		return 0;
+	}
+	if (count > (float)(CAPTURE_MAX_EXPLOSIONS - *made)) {
+		fprintf(stderr, "volume_effects.explosions must make at most %d explosions, with their copies\n",
+				CAPTURE_MAX_EXPLOSIONS);
+		return 0;
+	}
+	const CaptureExplosion original = effects->explosions[*made];
+	for (int copy = 0; copy < (int)count; ++copy) {
+		CaptureExplosion* explosion = &effects->explosions[*made + copy];
+		*explosion                  = original;
+		for (int axis = 0; axis < 3; ++axis)
+			explosion->position[axis] += (copy_random(seed, copy, axis) - 0.5f) * spread[axis];
+		explosion->time += copy_random(seed, copy, 3) * time_spread;
+		explosion->roll += copy_random(seed, copy, 4) * 360.0f;
+	}
+	*made += (int)count;
+	return 1;
+}
+
+static int load_volume_effects(const AeronConfigFile* yaml, CaptureConfig* config) {
+	CaptureVolumeEffects* v = &config->volume_effects;
+	v->resolution           = 0.5f;
+	v->sun_direction[0] = 1, v->sun_direction[1] = 0, v->sun_direction[2] = 0;
+	v->sun_color[0] = v->sun_color[1] = v->sun_color[2] = 1;
+	v->lighting = (AeronSceneVolumeEffectLighting) { .fitted_illuminance = 1, .point_lights = 1, .ambient = 1, .shadowed_lights = 4,
+													 .weak_light = 0.01f };
+	const AeronConfigNode* node = AeronConfigFile_GetNode(yaml, "volume_effects");
+	if (!node)
+		return 1;
+	static const char* const keys[] = { "resolution", "sun", "explosions", "alone", "background", "lights", "ambient", "lighting", "fog",
+										"sprites", "streaming" };
+	if (!only_keys(node, "volume_effects", keys, sizeof keys / sizeof keys[0]))
+		return 0;
+	const AeronConfigNode* resolution = AeronConfigNode_MapGet(node, "resolution");
+	if (resolution && (!scalar(resolution, &v->resolution) || !(v->resolution > 0 && v->resolution <= 1))) {
+		fprintf(stderr, "volume_effects.resolution must be above 0 and at most 1\n");
+		return 0;
+	}
+	const AeronConfigNode* alone = AeronConfigNode_MapGet(node, "alone");
+	if (alone && AeronConfigNode_Type(alone) != AERON_CONFIG_BOOL) {
+		fprintf(stderr, "volume_effects.alone must be true or false\n");
+		return 0;
+	}
+	v->alone                   = alone && AeronConfigNode_Bool(alone, 0);
+	const AeronConfigNode* background = AeronConfigNode_MapGet(node, "background");
+	if (background && (!v->alone || !scalar(background, &v->background) || !(v->background >= 0))) {
+		fprintf(stderr, "volume_effects.background needs alone: true, and is a number of 0 or more\n");
+		return 0;
+	}
+	const AeronConfigNode* streaming = AeronConfigNode_MapGet(node, "streaming");
+	if (streaming) {
+		static const char* const streaming_keys[] = { "async", "pool_mb" };
+		const AeronConfigNode*   async            = AeronConfigNode_MapGet(streaming, "async");
+		const AeronConfigNode*   pool             = AeronConfigNode_MapGet(streaming, "pool_mb");
+		float                    pool_mb          = 0;
+		if (!only_keys(streaming, "volume_effects.streaming", streaming_keys, 2) ||
+			(async && AeronConfigNode_Type(async) != AERON_CONFIG_BOOL) || (pool && (!scalar(pool, &pool_mb) || pool_mb < 0))) {
+			fprintf(stderr, "volume_effects.streaming: async is true or false, pool_mb a number of 0 or more\n");
+			return 0;
+		}
+		v->stream_async = async && AeronConfigNode_Bool(async, 0);
+		v->pool_mb      = (int)pool_mb;
+	}
+	const AeronConfigNode* sun = AeronConfigNode_MapGet(node, "sun");
+	if (sun) {
+		static const char* const sun_keys[] = { "direction", "color" };
+		if (!only_keys(sun, "volume_effects.sun", sun_keys, 2) ||
+			!vec3(AeronConfigNode_MapGet(sun, "direction"), v->sun_direction) ||
+			(AeronConfigNode_MapGet(sun, "color") && !vec3(AeronConfigNode_MapGet(sun, "color"), v->sun_color))) {
+			fprintf(stderr, "volume_effects.sun needs a direction, and its color is three numbers\n");
+			return 0;
+		}
+	}
+	const AeronConfigNode* ambient = AeronConfigNode_MapGet(node, "ambient");
+	if (ambient && (!scalar(ambient, &v->ambient) || !(v->ambient >= 0))) {
+		fprintf(stderr, "volume_effects.ambient must be a number of 0 or more\n");
+		return 0;
+	}
+	const AeronConfigNode* fog = AeronConfigNode_MapGet(node, "fog");
+	if (fog) {
+		static const char* const fog_keys[] = { "visibility", "color", "quality" };
+		const AeronConfigNode*   quality    = AeronConfigNode_MapGet(fog, "quality");
+		float                    q          = 0;
+		if (!only_keys(fog, "volume_effects.fog", fog_keys, 3) ||
+			!scalar(AeronConfigNode_MapGet(fog, "visibility"), &v->fog_visibility) || !(v->fog_visibility > 0) ||
+			!vec3(AeronConfigNode_MapGet(fog, "color"), v->fog_color) ||
+			(quality && (!scalar(quality, &q) || !(q >= 0 && q <= 3)))) {
+			fprintf(stderr, "volume_effects.fog needs visibility above 0 and color [r, g, b]; quality is 0 to 3\n");
+			return 0;
+		}
+		v->fog_quality = (int)q;
+	}
+	const AeronConfigNode* lighting = AeronConfigNode_MapGet(node, "lighting");
+	if (lighting) {
+		static const char* const lighting_keys[] = { "fitted_illuminance", "point_lights", "ambient", "shadow_steps", "shadowed_lights",
+													 "weak_light" };
+		const AeronConfigNode*   fitted          = AeronConfigNode_MapGet(lighting, "fitted_illuminance");
+		const AeronConfigNode*   points          = AeronConfigNode_MapGet(lighting, "point_lights");
+		const AeronConfigNode*   amb             = AeronConfigNode_MapGet(lighting, "ambient");
+		const AeronConfigNode*   steps           = AeronConfigNode_MapGet(lighting, "shadow_steps");
+		const AeronConfigNode*   shadowed        = AeronConfigNode_MapGet(lighting, "shadowed_lights");
+		const AeronConfigNode*   weak            = AeronConfigNode_MapGet(lighting, "weak_light");
+		float                    steps_value = 0, shadowed_value = 4;
+		if (!only_keys(lighting, "volume_effects.lighting", lighting_keys, 6) ||
+			(weak && (!scalar(weak, &v->lighting.weak_light) || !(v->lighting.weak_light >= 0))) ||
+			(shadowed && (!scalar(shadowed, &shadowed_value) || !(shadowed_value >= 0 && shadowed_value <= 16))) ||
+			(fitted && (!scalar(fitted, &v->lighting.fitted_illuminance) || !(v->lighting.fitted_illuminance > 0))) ||
+			(points && (!scalar(points, &v->lighting.point_lights) || !(v->lighting.point_lights >= 0))) ||
+			(amb && (!scalar(amb, &v->lighting.ambient) || !(v->lighting.ambient >= 0))) ||
+			(steps && (!scalar(steps, &steps_value) || !(steps_value >= 0 && steps_value <= 16)))) {
+			fprintf(stderr, "volume_effects.lighting: fitted_illuminance above 0, point_lights and ambient 0 or more, "
+							"shadow_steps and shadowed_lights 0 to 16, weak_light 0 or more\n");
+			return 0;
+		}
+		v->lighting.shadow_steps    = (int)steps_value;
+		v->lighting.shadowed_lights = (int)shadowed_value;
+	}
+	const AeronConfigNode* lights      = AeronConfigNode_MapGet(node, "lights");
+	const size_t           light_count = lights ? AeronConfigNode_SequenceCount(lights) : 0;
+	if (lights && (AeronConfigNode_Type(lights) != AERON_CONFIG_SEQUENCE || light_count > CAPTURE_MAX_VOLUME_LIGHTS)) {
+		fprintf(stderr, "volume_effects.lights must list at most %d lights\n", CAPTURE_MAX_VOLUME_LIGHTS);
+		return 0;
+	}
+	static const char* const light_keys[] = { "position", "velocity", "intensity", "half_axis", "range", "radius" };
+	for (size_t i = 0; i < light_count; ++i) {
+		const AeronConfigNode* item = AeronConfigNode_SequenceGet(lights, i);
+		CaptureVolumeLight*    l    = &v->lights[i];
+		const AeronConfigNode* vel  = AeronConfigNode_MapGet(item, "velocity");
+		const AeronConfigNode* axis = AeronConfigNode_MapGet(item, "half_axis");
+		const AeronConfigNode* rng  = AeronConfigNode_MapGet(item, "range");
+		const AeronConfigNode* rad  = AeronConfigNode_MapGet(item, "radius");
+		memset(l, 0, sizeof *l);
+		l->radius = 0.25f;
+		if (!only_keys(item, "volume_effects.lights item", light_keys, sizeof light_keys / sizeof light_keys[0]) ||
+			!vec3(AeronConfigNode_MapGet(item, "position"), l->position) ||
+			!vec3(AeronConfigNode_MapGet(item, "intensity"), l->intensity) || (vel && !vec3(vel, l->velocity)) ||
+			(axis && !vec3(axis, l->half_axis)) || (rng && (!scalar(rng, &l->range) || !(l->range > 0))) ||
+			(rad && (!scalar(rad, &l->radius) || !(l->radius > 0)))) {
+			fprintf(stderr,
+					"volume_effects.lights[%zu] needs position and intensity; velocity and half_axis are three "
+					"numbers, range and radius above 0\n",
+					i);
+			return 0;
+		}
+	}
+	v->light_count = (int)light_count;
+	const AeronConfigNode* sprites      = AeronConfigNode_MapGet(node, "sprites");
+	const size_t           sprite_count = sprites ? AeronConfigNode_SequenceCount(sprites) : 0;
+	if (sprites && (AeronConfigNode_Type(sprites) != AERON_CONFIG_SEQUENCE || sprite_count > CAPTURE_MAX_VOLUME_SPRITES)) {
+		fprintf(stderr, "volume_effects.sprites must list at most %d sprites\n", CAPTURE_MAX_VOLUME_SPRITES);
+		return 0;
+	}
+	static const char* const sprite_keys[] = { "from", "to", "width", "color", "velocity" };
+	for (size_t i = 0; i < sprite_count; ++i) {
+		const AeronConfigNode* item = AeronConfigNode_SequenceGet(sprites, i);
+		CaptureVolumeSprite*   sp   = &v->sprites[i];
+		const AeronConfigNode* vel  = AeronConfigNode_MapGet(item, "velocity");
+		memset(sp, 0, sizeof *sp);
+		if (!only_keys(item, "volume_effects.sprites item", sprite_keys, sizeof sprite_keys / sizeof sprite_keys[0]) ||
+			!vec3(AeronConfigNode_MapGet(item, "from"), sp->from) || !vec3(AeronConfigNode_MapGet(item, "to"), sp->to) ||
+			!vec3(AeronConfigNode_MapGet(item, "color"), sp->color) ||
+			!scalar(AeronConfigNode_MapGet(item, "width"), &sp->width) || !(sp->width > 0) || (vel && !vec3(vel, sp->velocity))) {
+			fprintf(stderr, "volume_effects.sprites[%zu] needs from, to, color and width above 0; velocity is three numbers\n", i);
+			return 0;
+		}
+	}
+	v->sprite_count = (int)sprite_count;
+	const AeronConfigNode* list  = AeronConfigNode_MapGet(node, "explosions");
+	const size_t           count = list ? AeronConfigNode_SequenceCount(list) : 0;
+	if (list && AeronConfigNode_Type(list) != AERON_CONFIG_SEQUENCE) {
+		fprintf(stderr, "volume_effects.explosions must be a list\n");
+		return 0;
+	}
+	static const char* const item_keys[] = {
+		"dir",    "name",      "time", "position",   "rotation",  "scale",           "smoke_lighting",
+		"play",   "sixway",    "roll", "smoke_tint", "fire_tint", "fire_brightness", "opacity",
+		"mirror", "fire_ramp", "loop", "small",      "copies",    "flat"
+	};
+	/* the explosions so far, with the copies */
+	int made = 0;
+	for (size_t i = 0; i < count; ++i) {
+		const AeronConfigNode* item = AeronConfigNode_SequenceGet(list, i);
+		if (made >= CAPTURE_MAX_EXPLOSIONS) {
+			fprintf(stderr, "volume_effects.explosions must make at most %d explosions, with their copies\n",
+					CAPTURE_MAX_EXPLOSIONS);
+			return 0;
+		}
+		CaptureExplosion* e = &v->explosions[made];
+		memset(e, 0, sizeof *e);
+		const char*            dir  = AeronConfigNode_String(AeronConfigNode_MapGet(item, "dir"), NULL);
+		const char*            name = AeronConfigNode_String(AeronConfigNode_MapGet(item, "name"), NULL);
+		const AeronConfigNode* rot  = AeronConfigNode_MapGet(item, "rotation");
+		const AeronConfigNode* sc   = AeronConfigNode_MapGet(item, "scale");
+		const AeronConfigNode* sb   = AeronConfigNode_MapGet(item, "smoke_lighting");
+		const AeronConfigNode* play = AeronConfigNode_MapGet(item, "play");
+		const AeronConfigNode* six  = AeronConfigNode_MapGet(item, "sixway");
+		const AeronConfigNode* roll = AeronConfigNode_MapGet(item, "roll");
+		const AeronConfigNode* small = AeronConfigNode_MapGet(item, "small");
+		const AeronConfigNode* flat  = AeronConfigNode_MapGet(item, "flat");
+		e->rotation[0] = 1, e->rotation[1] = e->rotation[2] = e->rotation[3] = 0;
+		e->scale = 1, e->smoke_lighting = 1;
+		if (!only_keys(item, "volume_effects.explosions item", item_keys, sizeof item_keys / sizeof item_keys[0]) || !dir ||
+			!name || !copy_path(e->dir, sizeof e->dir, dir) || strlen(name) >= sizeof e->name ||
+			!scalar(AeronConfigNode_MapGet(item, "time"), &e->time) || !vec3(AeronConfigNode_MapGet(item, "position"), e->position) ||
+			(rot && !floats(rot, e->rotation, 4)) || (sc && (!scalar(sc, &e->scale) || !(e->scale > 0))) ||
+			(sb && !scalar(sb, &e->smoke_lighting)) || (play && AeronConfigNode_Type(play) != AERON_CONFIG_BOOL) ||
+			(six && AeronConfigNode_Type(six) != AERON_CONFIG_BOOL) || (roll && !scalar(roll, &e->roll)) ||
+			(small && AeronConfigNode_Type(small) != AERON_CONFIG_BOOL) ||
+			(flat && AeronConfigNode_Type(flat) != AERON_CONFIG_BOOL)) {
+			fprintf(stderr,
+					"volume_effects.explosions[%zu] needs dir, name, time and position; rotation is four numbers, scale "
+					"is above 0, play, sixway, small and flat are true or false, roll is a number\n",
+					i);
+			return 0;
+		}
+		strcpy(e->name, name);
+		e->play   = play && AeronConfigNode_Bool(play, 0);
+		e->sixway = six && AeronConfigNode_Bool(six, 0);
+		e->small  = small && AeronConfigNode_Bool(small, 0);
+		e->flat   = flat && AeronConfigNode_Bool(flat, 0);
+		if (e->small && !e->sixway) {
+			fprintf(stderr, "volume_effects.explosions[%zu]: small needs sixway\n", i);
+			return 0;
+		}
+		if (e->flat && e->sixway) {
+			fprintf(stderr, "volume_effects.explosions[%zu]: an explosion is flat or sixway, not both\n", i);
+			return 0;
+		}
+		AeronSceneSixwaySpriteLook_Default(&e->look);
+		const AeronConfigNode* smoke_tint = AeronConfigNode_MapGet(item, "smoke_tint");
+		const AeronConfigNode* fire_tint  = AeronConfigNode_MapGet(item, "fire_tint");
+		const AeronConfigNode* brightness = AeronConfigNode_MapGet(item, "fire_brightness");
+		const AeronConfigNode* opacity    = AeronConfigNode_MapGet(item, "opacity");
+		const AeronConfigNode* mirror     = AeronConfigNode_MapGet(item, "mirror");
+		const AeronConfigNode* ramp       = AeronConfigNode_MapGet(item, "fire_ramp");
+		int                    look_ok    = (!smoke_tint || vec3(smoke_tint, e->look.smoke_tint)) &&
+											(!fire_tint || vec3(fire_tint, e->look.fire_tint)) &&
+											(!brightness || scalar(brightness, &e->look.fire_brightness)) &&
+											(!opacity || scalar(opacity, &e->look.opacity)) &&
+											(!mirror || AeronConfigNode_Type(mirror) == AERON_CONFIG_BOOL);
+		e->look.mirror                    = mirror && AeronConfigNode_Bool(mirror, 0);
+		const size_t stops                = ramp ? AeronConfigNode_SequenceCount(ramp) : 0;
+		look_ok = look_ok && (!ramp || (AeronConfigNode_Type(ramp) == AERON_CONFIG_SEQUENCE && stops >= 1 &&
+										stops <= AERON_SIXWAY_FIRE_RAMP_MAX));
+		for (size_t k = 0; look_ok && k < stops; ++k) {
+			const AeronConfigNode* stop = AeronConfigNode_SequenceGet(ramp, k);
+			look_ok = AeronConfigNode_SequenceCount(stop) == 2 &&
+					  scalar(AeronConfigNode_SequenceGet(stop, 0), &e->look.fire_ramp_at[k]) &&
+					  vec3(AeronConfigNode_SequenceGet(stop, 1), e->look.fire_ramp_color[k]);
+		}
+		e->look.fire_ramp_count = (int)stops;
+		/* the loop: from_s and to_s, and blend_s (default 0) */
+		const AeronConfigNode* loop = AeronConfigNode_MapGet(item, "loop");
+		if (loop) {
+			static const char* const loop_keys[] = { "from_s", "to_s", "blend_s" };
+			const AeronConfigNode*   blend       = AeronConfigNode_MapGet(loop, "blend_s");
+			look_ok = look_ok && only_keys(loop, "volume_effects.explosions item's loop", loop_keys, 3) &&
+					  scalar(AeronConfigNode_MapGet(loop, "from_s"), &e->loop.from) &&
+					  scalar(AeronConfigNode_MapGet(loop, "to_s"), &e->loop.to) &&
+					  (!blend || scalar(blend, &e->loop.blend)) && e->loop.to > e->loop.from;
+		}
+		if (!look_ok) {
+			fprintf(
+				stderr,
+				"volume_effects.explosions[%zu]: smoke_tint and fire_tint must be three numbers, "
+				"fire_brightness and opacity numbers, mirror true or false, fire_ramp a list of "
+				"1 to %d stops [place, [r, g, b]], and loop {from_s, to_s, blend_s} with to_s after from_s\n",
+				i, AERON_SIXWAY_FIRE_RAMP_MAX);
+			return 0;
+		}
+		const AeronConfigNode* copies = AeronConfigNode_MapGet(item, "copies");
+		if (!copies) {
+			++made;
+			continue;
+		}
+		if (!explosion_copies(copies, i, v, &made))
+			return 0;
+	}
+	v->count = made;
+	return 1;
+}
+
 static int load_suns(const AeronConfigFile* yaml, CaptureConfig* config) {
 	const AeronConfigNode* list  = AeronConfigFile_GetNode(yaml, "suns");
 	const size_t           count = AeronConfigNode_SequenceCount(list);
@@ -806,11 +1118,17 @@ static int load_benchmark(const AeronConfigFile* yaml, CaptureBenchmarkConfig* c
 	for (size_t i = 0; i < AeronConfigNode_MapCount(node); ++i) {
 		const char* key = AeronConfigNode_MapKeyAt(node, i);
 		if (strcmp(key, "warmup_seconds") && strcmp(key, "sample_seconds") && strcmp(key, "samples") &&
-			strcmp(key, "min_frames") && strcmp(key, "frames_in_flight")) {
+			strcmp(key, "min_frames") && strcmp(key, "frames_in_flight") && strcmp(key, "real_time")) {
 			fprintf(stderr, "Unknown benchmark setting: %s\n", key);
 			return 0;
 		}
 	}
+	const AeronConfigNode* real_time = AeronConfigFile_GetNode(yaml, "benchmark.real_time");
+	if (real_time && AeronConfigNode_Type(real_time) != AERON_CONFIG_BOOL) {
+		fprintf(stderr, "benchmark.real_time must be true or false\n");
+		return 0;
+	}
+	config->real_time = real_time && AeronConfigNode_Bool(real_time, 0);
 	return (!AeronConfigFile_GetNode(yaml, "benchmark.warmup_seconds") ||
 			number(yaml, "benchmark.warmup_seconds", .1, 60, &config->warmup_seconds)) &&
 		   (!AeronConfigFile_GetNode(yaml, "benchmark.sample_seconds") ||
@@ -863,7 +1181,9 @@ int CaptureConfig_Load(const char* path, CaptureConfig* config) {
 									  "benchmark",
 									  "suns",
 									  "lens_flare",
-									  "game_scene" };
+									  "game_scene",
+									  "volume_effects",
+									  "vertical_fov_degrees" };
 	const AeronConfigNode* root   = AeronConfigFile_Root(yaml);
 	int                    ok     = AeronConfigNode_Type(root) == AERON_CONFIG_MAP;
 	for (size_t i = 0; ok && i < AeronConfigNode_MapCount(root); ++i) {
@@ -879,7 +1199,7 @@ int CaptureConfig_Load(const char* path, CaptureConfig* config) {
 	}
 	ok = ok && integer(yaml, "width", 64, 8192, &config->width) &&
 		 integer(yaml, "height", 64, 8192, &config->height) &&
-		 integer(yaml, "frames", 1, 120, &config->frames) &&
+		 integer(yaml, "frames", 1, 4096, &config->frames) &&
 		 integer(yaml, "reference_samples", 0, 256, &config->reference_samples) &&
 		 integer(yaml, "quality", 0, 2, &config->quality) && number(yaml, "fps", 1, 1000, &config->fps) &&
 		 number(yaml, "pan_degrees_per_second", -720, 720, &config->pan_speed) &&
@@ -893,7 +1213,13 @@ int CaptureConfig_Load(const char* path, CaptureConfig* config) {
 	if (ok)
 		ok = load_models(yaml, config) && load_effects(yaml, config) &&
 			 load_benchmark(yaml, &config->benchmark) && load_lens_flare(yaml, &config->lens_flare) &&
-			 load_suns(yaml, config) && load_game_scene(vfs, yaml, config);
+			 load_suns(yaml, config) && load_game_scene(vfs, yaml, config) && load_volume_effects(yaml, config);
+	config->vertical_fov_degrees = 60.0f;
+	if (ok && AeronConfigFile_Has(yaml, "vertical_fov_degrees")) {
+		double fov = 0;
+		ok         = number(yaml, "vertical_fov_degrees", 1, 170, &fov);
+		config->vertical_fov_degrees = (float)fov;
+	}
 	if (ok && config->views > 1 &&
 		(config->bloom_chart || config->bloom_enabled || config->reference_samples ||
 		 config->game.temporal_mode != AERON_TEMPORAL_OFF)) {

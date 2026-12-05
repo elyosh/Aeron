@@ -95,6 +95,7 @@ add_library(imgbake STATIC
     ldr_read.c
     hdr_read.c
     envmap.c
+    optical_flow.c
     palette.c
     srgb8.c
     font_atlas.c
@@ -145,8 +146,9 @@ set_source_files_properties(
     ${IMGBAKE_TP}/ispc_texcomp/ispc_texcomp.cpp
     PROPERTIES COMPILE_FLAGS "-w -O3")
 
-# Environment filtering integrates millions of samples per cube; keep it
+# Environment filtering integrates millions of samples per cube, and the
+# optical flow matches millions of patch texels per pair of pictures; keep them
 # optimized in debug builds too (host tooling).
 if(NOT MSVC)
-    set_source_files_properties(envmap.c PROPERTIES COMPILE_OPTIONS "-O3")
+    set_source_files_properties(envmap.c optical_flow.c PROPERTIES COMPILE_OPTIONS "-O3")
 endif()

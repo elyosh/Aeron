@@ -11,6 +11,8 @@
 #include "aeron/scene/mesh_overlay.h"
 #include "aeron/scene/probe_set.h"
 #include "aeron/scene/scene3d.h"
+#include "aeron/scene/sprites.h"
+#include "aeron/scene/volume_effect.h"
 
 #include "light_list.h"
 
@@ -378,6 +380,11 @@ typedef struct AeronSceneFogGPU {
 	float volume_forward[4];
 	float volume_grid[4];
 	float volume_size[4];
+	/* The effects' opacity targets (AeronSceneEffects_OpacityGPU), set also
+	 * without fog. */
+	float effects_opacity[4];
+	float effects_opacity_camera[4];
+	float effects_opacity_slots[4];
 } AeronSceneFogGPU;
 
 /* One view's lit fog cells (fog.c): two volumes that swap between this
@@ -443,9 +450,9 @@ typedef struct AeronSceneLightingUniformGPU {
 /* Layout checks against the HLSL blocks (ClusteredLightUniform, 96 bytes;
  * with the environment, the debug material, the emission, the render size,
  * the probe set, its occlusion grid, the reflecting floor, the light list
- * and the fog, 704 bytes). */
+ * and the fog with the effects' opacity values, 752 bytes). */
 typedef char AeronSceneClusterUniformSizeCheck[sizeof(AeronSceneClusterUniformGPU) == 96 ? 1 : -1];
-typedef char AeronSceneLightingUniformSizeCheck[sizeof(AeronSceneLightingUniformGPU) == 704 ? 1 : -1];
+typedef char AeronSceneLightingUniformSizeCheck[sizeof(AeronSceneLightingUniformGPU) == 752 ? 1 : -1];
 typedef char AeronSceneLightListSizeCheck[AERON_SCENE_LIGHT_LIST_MAX == 8 ? 1 : -1];
 typedef char AeronSceneFarLightCountCheck[AERON_SCENE_LIGHT_LIST_FAR_MAX == 2 ? 1 : -1];
 
@@ -717,6 +724,10 @@ struct AeronScene3D {
 	uint32_t                 mesh_table_vec4_count;
 	uint32_t                 mesh_table_staging_cap;
 	AeronScenePointLightGPU* point_light_staging;
+	/* the AeronSceneLight.effect of each staged point light; 0 for a light merged from a group of spot lights
+	 */
+	uint32_t*                point_light_effect;
+	uint32_t                 point_light_effect_cap;
 	uint32_t                 point_light_count;
 	/* Directional shadows ran without a normal render target (logged once). */
 	int screen_shadow_warned;
@@ -1178,15 +1189,28 @@ struct AeronScene3D {
 	AeronShader*           hidden_area_ps;
 	AeronGraphicsPipeline* hidden_area_prepass_pipeline;
 	AeronGraphicsPipeline* hidden_area_color_pipeline;
+
+	/* volume_effect.c: the frame's explosions and their GPU objects */
+	struct AeronSceneVolumeFx* volume_fx;
+	/* sprites.c: the frame's six-way sprites and their GPU objects */
+	struct AeronSceneSpritesFx* sprites_fx;
+	/* particles.c: the frame's particle rings and their GPU objects */
+	struct AeronSceneParticlesFx* particles_fx;
+	/* the sprites' and the particles' shared colour target and its composite (effects_target.c) */
+	struct AeronSceneEffectsTarget* effects_target;
+	/* ribbons.c: the frame's ribbons and their GPU objects */
+	struct AeronSceneRibbonsFx* ribbons_fx;
 };
 
 /* Shared small helpers (util.c). */
 AeronShader* AeronSceneInternal_CompileShader(const char* name, AeronShaderStage stage, uint32_t samplers,
 											  uint32_t ubs, uint32_t sbs);
-/* The same, for a shader that declares the fog volume as its storage
- * texture 0 when `fog_volume` is nonzero (AeronSceneFogVolume_Bind). */
+/* The same, for a shader that declares `storage_textures` read-only storage
+ * textures: the fog volume first when it reads it (AeronSceneFogVolume_Bind,
+ * slot 0), then the effects' three opacity targets when it reads them
+ * (AeronSceneEffects_BindOpacity). */
 AeronShader* AeronSceneInternal_CompileFogShader(const char* name, AeronShaderStage stage, uint32_t samplers,
-												 uint32_t ubs, uint32_t sbs, int fog_volume);
+												 uint32_t ubs, uint32_t sbs, int storage_textures);
 AeronRenderTarget*  AeronSceneInternal_CreateColorRt(AeronTextureFormat fmt, int w, int h,
 													 const char* debug_name);
 AeronBlendStateDesc AeronSceneInternal_BlendOpaque(void);
@@ -1478,5 +1502,115 @@ int32_t AeronSceneInternal_InstanceProbeSet(const struct AeronScene3D*    s,
 /* The culling planes (left, right, bottom, top, near; inward, normalized)
  * of a view-projection over a viewport, widened by the culling margin. */
 void AeronSceneInternal_FrustumPlanes(const float view_proj[16], int width, int height, float planes[5][4]);
+
+/* volume_effect.c (aeron/scene/volume_effect.h). Begin clears the frame's
+ * list (AeronScene_Begin). Prepare picks the view's explosions, their levels
+ * and light grids, and records the light pass; before the view's render
+ * passes. Drawn is nonzero when the view has explosions to draw, so the
+ * scene runs its depth prepass. March records the march after the prepass;
+ * Composite blends the result in the forward pass after the opaque meshes. */
+/* `light` as the shaders read it, in world space. Returns its kind: 0 a
+ * sphere, 1 a spot light, 2 a tube (the order of the scene's upload). */
+uint32_t AeronSceneInternal_PackPointLight(const AeronSceneLight* light, AeronScenePointLightGPU* out);
+/* View `view`'s view-projection, without the temporal jitter. */
+void AeronSceneInternal_ViewProjection(const struct AeronScene3D* s, int view, float out[16]);
+/* The effects' opacity targets (effects_target.c, scene_effects_opacity.hlsli), which the shaders drawn after an
+ * effect read to fade behind it: one slot for each kind of effect, the volume effects', the sprites' and the
+ * particles', which holds its target once the kind has finished drawing in this view. */
+#define AERON_SCENE_EFFECTS_OPACITY_SLOTS 3
+/* The slots' values in the fog's block (AeronSceneFogGPU.effects_opacity, effects_opacity_camera and effects_opacity_slots;
+ * AeronSceneInternal_FogGPU sets them). */
+void AeronSceneEffects_OpacityGPU(const struct AeronScene3D* s, AeronSceneFogGPU* out);
+/* Binds the slots as storage textures `first_slot` to `first_slot` + 2 of `stage`, with a placeholder in the slots
+ * that hold no target. */
+void AeronSceneEffects_BindOpacity(const struct AeronScene3D* s, AeronRenderPass* pass, AeronShaderStage stage,
+								   uint32_t first_slot);
+/* The same for a compute shader's read-only storage textures. */
+void AeronSceneEffects_BindOpacityCompute(const struct AeronScene3D* s, AeronComputePass* pass, uint32_t first_slot);
+/* The sprites' and the particles' shared colour target. Prepare starts a view. ColorTarget gives the target at the
+ * viewport's size, and in `clear` whether the pass that draws into it must clear it: nothing drew into it yet in
+ * this view. ColorDrawn says a kind drew into it, over `rect` in the forward pass's pixels (NULL: the whole view).
+ * Composite blends it over the scene in the forward pass, after the volume effects'. */
+void               AeronSceneEffects_Prepare(struct AeronScene3D* s);
+AeronRenderTarget* AeronSceneEffects_ColorTarget(struct AeronScene3D* s, int* clear);
+void               AeronSceneEffects_ColorDrawn(struct AeronScene3D* s, const AeronRectI* rect);
+void               AeronSceneEffects_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
+/* Makes the composite's pipeline ahead of the first frame that needs it. */
+int                AeronSceneEffects_PrepareComposite(struct AeronScene3D* s);
+/* The samplers and full-screen shaders that the effects share, made the first time one asks, or NULL when they
+ * can't be made. The scene owns them (AeronSceneEffects_Release): `linear` clamps and filters across mip levels,
+ * `point` clamps and doesn't filter; `quad_vs` is scene_fullscreen_quad.vert and `composite_fs`
+ * scene_volume_composite.frag, which blends a premultiplied image. */
+typedef struct AeronSceneEffectsShared {
+	AeronSampler *linear, *point;
+	AeronShader * quad_vs, *composite_fs;
+} AeronSceneEffectsShared;
+const AeronSceneEffectsShared* AeronSceneEffects_Shared(struct AeronScene3D* s);
+/* "Over" for premultiplied colour and opacity. */
+AeronBlendStateDesc AeronSceneEffects_BlendOver(void);
+/* The pipeline that draws a kind's pictures into the shared colour target, "over", and its opacity target. */
+AeronGraphicsPipeline* AeronSceneEffects_CreatePipeline(AeronShader* vs, AeronShader* fs);
+/* The depth prepass's motion pipeline for `primitive`: `targets` 2 (the normal, masked off, and the velocity) or 3
+ * (and the temporal depth, masked off), as the billboards'. */
+AeronGraphicsPipeline* AeronSceneEffects_CreateVelocityPipeline(AeronShader* vs, AeronShader* fs,
+																AeronPrimitiveType primitive, int targets);
+void               AeronSceneEffects_Release(struct AeronScene3D* s);
+
+void AeronSceneVolumeFx_Begin(struct AeronScene3D* s);
+/* The opacity target that the volume effects were marched into on this view, or NULL when they weren't marched. */
+AeronTexture* AeronSceneVolumeFx_Opacity(const struct AeronScene3D* s);
+/* The render pixels across one march pixel: the scale of AeronSceneVolumeFx_Opacity. */
+int AeronSceneVolumeFx_MarchBlock(const struct AeronScene3D* s);
+/* Once per frame, in AeronScene_PrepareFrame, with the centre camera: the
+ * explosions' light grids, shared by the views. */
+int  AeronSceneVolumeFx_PrepareFrame(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+int  AeronSceneVolumeFx_Prepare(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+int  AeronSceneVolumeFx_Drawn(const struct AeronScene3D* s);
+int  AeronSceneVolumeFx_March(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+void AeronSceneVolumeFx_Composite(struct AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass);
+void AeronSceneVolumeFx_Release(struct AeronScene3D* s);
+/* The volume effects' lighting settings, which the six-way sprites share. */
+void AeronSceneVolumeFx_Settings(struct AeronScene3D* s, float to_sun[3], float sun_color[3],
+								 AeronSceneVolumeEffectLighting* lighting, float* brightness);
+
+/* sprites.c (aeron/scene/sprites.h), the six-way and flat sprites. Begin clears the frame's
+ * list (AeronScene_Begin). Prepare picks the view's sprites and their frames,
+ * before the view's render passes; Wanted is then nonzero when the view has
+ * sprites, so the scene runs its depth prepass. DrawVelocity stamps their
+ * motion in the prepass. Draw draws them after the prepass, into the effects'
+ * shared colour target and their opacity target (effects_target.c). Opacity
+ * gives their opacity target once Draw has written it in this view, else
+ * NULL. */
+void          AeronSceneSpritesFx_Begin(struct AeronScene3D* s);
+int           AeronSceneSpritesFx_Prepare(struct AeronScene3D* s);
+int           AeronSceneSpritesFx_Wanted(const struct AeronScene3D* s);
+void          AeronSceneSpritesFx_DrawVelocity(struct AeronScene3D* s, AeronRenderPass* pass);
+int           AeronSceneSpritesFx_Draw(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+AeronTexture* AeronSceneSpritesFx_Opacity(const struct AeronScene3D* s);
+void          AeronSceneSpritesFx_Release(struct AeronScene3D* s);
+
+/* particles.c (aeron/scene/particles.h). Begin clears the frame's list (AeronScene_Begin). PrepareFrame uploads
+ * the rings' new records, once per frame (AeronScene_PrepareFrame). Prepare counts the rings the view draws,
+ * before its render passes; Wanted is then nonzero when it draws some, so the scene runs its depth prepass.
+ * DrawVelocity stamps their motion in the prepass. Draw sorts and draws them after the six-way sprites, into the
+ * effects' shared colour target and their opacity target (effects_target.c). Opacity gives their opacity target
+ * once Draw has written it in this view, else NULL. */
+void          AeronSceneParticlesFx_Begin(struct AeronScene3D* s);
+int           AeronSceneParticlesFx_PrepareFrame(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+int           AeronSceneParticlesFx_Prepare(struct AeronScene3D* s);
+int           AeronSceneParticlesFx_Wanted(const struct AeronScene3D* s);
+void          AeronSceneParticlesFx_DrawVelocity(struct AeronScene3D* s, AeronRenderPass* pass);
+int           AeronSceneParticlesFx_Draw(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+AeronTexture* AeronSceneParticlesFx_Opacity(const struct AeronScene3D* s);
+void          AeronSceneParticlesFx_Release(struct AeronScene3D* s);
+
+/* ribbons.c (aeron/scene/ribbons.h). Begin clears the frame's list (AeronScene_Begin). PrepareFrame uploads the
+ * frame's ribbons, once per frame; a failure leaves them out. DrawVelocity stamps the camera's motion in the
+ * depth prepass. Draw draws the view's ribbons in the main colour pass, before the overlay billboards. */
+void AeronSceneRibbonsFx_Begin(struct AeronScene3D* s);
+int  AeronSceneRibbonsFx_PrepareFrame(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+void AeronSceneRibbonsFx_DrawVelocity(struct AeronScene3D* s, AeronRenderPass* pass);
+void AeronSceneRibbonsFx_Draw(struct AeronScene3D* s, AeronRenderPass* pass);
+void AeronSceneRibbonsFx_Release(struct AeronScene3D* s);
 
 #endif /* AERON_SCENE_INTERNAL_H */

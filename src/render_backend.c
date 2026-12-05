@@ -608,6 +608,8 @@ static SDL_GPUTextureFormat Aeron_ToSdlTextureFormat(AeronTextureFormat format) 
 			return SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT;
 		case AERON_TEXTURE_FORMAT_RGBA16_FLOAT:
 			return SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+		case AERON_TEXTURE_FORMAT_RGBA16_UNORM:
+			return SDL_GPU_TEXTUREFORMAT_R16G16B16A16_UNORM;
 		case AERON_TEXTURE_FORMAT_RGBA32_FLOAT:
 			return SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT;
 		case AERON_TEXTURE_FORMAT_R10G10B10A2_UNORM:
@@ -2014,8 +2016,6 @@ typedef struct AeronComposeTarget {
 	float      output_rgb_scale;
 	float      sdr_decode_gamma;
 	SDL_FColor clear_color;
-	/* Let SDL give the texture new memory when it is still in use. */
-	int cycle;
 } AeronComposeTarget;
 
 /* An open render pass on a compose target, with the Aeron objects that a
@@ -2043,7 +2043,13 @@ static int Aeron_BeginComposePass(AeronComposePass* pass, SDL_GPUCommandBuffer* 
 	color_target.clear_color = target->clear_color;
 	color_target.load_op     = SDL_GPU_LOADOP_CLEAR;
 	color_target.store_op    = SDL_GPU_STOREOP_STORE;
-	color_target.cycle       = target->cycle != 0;
+	/* Render targets are never cycled. SDL's cycling gives a texture a new copy when the GPU may still be using it, so
+	 * the next frame can write it before the last frame's reads are done. Without it, the passes still run in order on
+	 * SDL's one queue, and its Metal, Vulkan and Direct3D 12 backends put a barrier before each write. Measured on an
+	 * XWA flight frame (M4 Pro, 3108 x 1748, 4x MSAA): cycling every render target kept 700 MB of copies (the MSAA
+	 * targets 254 MB, the shadow atlases 193 MB) and saved under 0.02 ms of the 5.7 ms frame. Compute passes can still
+	 * ask for it per texture: the fog volumes do (fog.c). */
+	color_target.cycle = false;
 
 	AeronGpuDebug_Push(command_buffer, label);
 	SDL_ClearError();
@@ -2538,7 +2544,6 @@ static int Aeron_PresentFrame(void) {
 		target.height           = g_aeron.xr_screen_height;
 		target.content_rect     = (SDL_Rect) { 0, 0, target.width, target.height };
 		target.output_rgb_scale = 1.0f;
-		target.cycle            = 1;
 		if (!g_aeron.xr_screen_transparent) {
 			target.clear_color = (SDL_FColor) { g_aeron.clear_color_rgba[0], g_aeron.clear_color_rgba[1],
 												g_aeron.clear_color_rgba[2], 1.0f };
@@ -2915,7 +2920,7 @@ int Aeron_ComposePixelLayerToRenderTarget(AeronRenderTarget* target, const Aeron
 	}
 	color_target.load_op  = clear_color ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
 	color_target.store_op = SDL_GPU_STOREOP_STORE;
-	color_target.cycle    = clear_color && !target->color.external;
+	color_target.cycle    = false; /* see Aeron_BeginComposePass */
 
 	SDL_ClearError();
 	render_pass = SDL_BeginGPURenderPass(command_buffer, &color_target, 1, NULL);
@@ -3583,21 +3588,19 @@ void Aeron_DestroyBufferReadback(AeronBufferReadback* readback) {
 	SDL_free(readback);
 }
 
-int Aeron_DownloadBufferCmd(AeronCommandBuffer* command_buffer, AeronBuffer* buffer,
-							AeronBufferReadback* readback) {
-	if (!command_buffer || !command_buffer->command_buffer || !buffer || !readback ||
-		buffer->size < readback->size || command_buffer->compute_pass_active ||
-		command_buffer->render_pass_active) {
-		Aeron_SetRenderError("Invalid buffer readback");
-		return 0;
-	}
+/* The slot of `readback` a download into it can use, with its transfer buffer made: NULL when every copy is still in
+ * flight or the command buffer holds its most readbacks, so there's nothing to record, and on failure, which sets
+ * *failed. */
+static AeronReadbackSlot* Aeron_ReadbackSlotForDownload(AeronCommandBuffer* command_buffer, AeronBufferReadback* readback,
+														int* failed) {
+	*failed = 0;
 	Aeron_CollectReadback(readback);
 	AeronReadbackSlot* slot = NULL;
 	for (int i = 0; i < AERON_READBACK_SLOTS && !slot; ++i)
 		if (readback->slots[i].state == AERON_READBACK_IDLE)
 			slot = &readback->slots[i];
 	if (!slot || command_buffer->readback_slot_count == AERON_COMMAND_READBACK_MAX)
-		return 1;
+		return NULL;
 	if (!slot->transfer) {
 		SDL_GPUTransferBufferCreateInfo info;
 		SDL_zero(info);
@@ -3607,22 +3610,44 @@ int Aeron_DownloadBufferCmd(AeronCommandBuffer* command_buffer, AeronBuffer* buf
 		if (!slot->transfer) {
 			Aeron_SetRenderError("SDL_CreateGPUTransferBuffer failed for buffer readback: %s",
 								 SDL_GetError());
-			return 0;
+			*failed = 1;
+			return NULL;
 		}
 	}
+	return slot;
+}
+
+/* Records the copy of `buffer` into `slot` of `readback`, in an open copy pass. */
+static void Aeron_RecordReadbackCopy(AeronCommandBuffer* command_buffer, SDL_GPUCopyPass* copy_pass, AeronBuffer* buffer,
+									 AeronBufferReadback* readback, AeronReadbackSlot* slot) {
+	const SDL_GPUBufferRegion           source      = { .buffer = buffer->buffer, .size = readback->size };
+	const SDL_GPUTransferBufferLocation destination = { .transfer_buffer = slot->transfer };
+	SDL_DownloadFromGPUBuffer(copy_pass, &source, &destination);
+	slot->state                                                           = AERON_READBACK_RECORDED;
+	slot->serial                                                          = ++readback->next_serial;
+	command_buffer->readback_slots[command_buffer->readback_slot_count++] = slot;
+}
+
+int Aeron_DownloadBufferCmd(AeronCommandBuffer* command_buffer, AeronBuffer* buffer,
+							AeronBufferReadback* readback) {
+	if (!command_buffer || !command_buffer->command_buffer || !buffer || !readback ||
+		buffer->size < readback->size || command_buffer->compute_pass_active ||
+		command_buffer->render_pass_active) {
+		Aeron_SetRenderError("Invalid buffer readback");
+		return 0;
+	}
+	int                failed = 0;
+	AeronReadbackSlot* slot   = Aeron_ReadbackSlotForDownload(command_buffer, readback, &failed);
+	if (!slot)
+		return !failed;
 	SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(command_buffer->command_buffer);
 	if (!copy_pass) {
 		Aeron_CommandBufferFail(command_buffer, "SDL_BeginGPUCopyPass failed for buffer readback: %s",
 								SDL_GetError());
 		return 0;
 	}
-	const SDL_GPUBufferRegion           source      = { .buffer = buffer->buffer, .size = readback->size };
-	const SDL_GPUTransferBufferLocation destination = { .transfer_buffer = slot->transfer };
-	SDL_DownloadFromGPUBuffer(copy_pass, &source, &destination);
+	Aeron_RecordReadbackCopy(command_buffer, copy_pass, buffer, readback, slot);
 	SDL_EndGPUCopyPass(copy_pass);
-	slot->state                                                           = AERON_READBACK_RECORDED;
-	slot->serial                                                          = ++readback->next_serial;
-	command_buffer->readback_slots[command_buffer->readback_slot_count++] = slot;
 	return 1;
 }
 
@@ -3905,15 +3930,32 @@ int Aeron_UploadBufferDataCmd(AeronCommandBuffer* command_buffer, AeronBuffer* b
 
 int Aeron_UploadBufferBatchCmd(AeronCommandBuffer* command_buffer, const AeronBufferUploadDesc* uploads,
 							   uint32_t upload_count) {
-	SDL_GPUCopyPass* copy_pass;
-	AeronUploadSlice slice;
-	uint32_t         transfer_size;
-	uint32_t         transfer_offset;
-	uint32_t         i;
+	return Aeron_UploadBufferBatchAndDownloadCmd(command_buffer, uploads, upload_count, NULL, NULL);
+}
+
+int Aeron_UploadBufferBatchAndDownloadCmd(AeronCommandBuffer* command_buffer, const AeronBufferUploadDesc* uploads,
+										  uint32_t upload_count, AeronBuffer* download, AeronBufferReadback* readback) {
+	SDL_GPUCopyPass*   copy_pass;
+	AeronUploadSlice   slice;
+	uint32_t           transfer_size;
+	uint32_t           transfer_offset;
+	uint32_t           i;
+	AeronReadbackSlot* readback_slot = NULL;
 
 	if (!g_aeron.gpu_device || !command_buffer || !command_buffer->command_buffer || command_buffer->failed ||
 		!uploads || upload_count == 0) {
 		return 0;
+	}
+	if (download || readback) {
+		int failed = 0;
+		if (!download || !readback || download->size < readback->size) {
+			Aeron_SetRenderError("Invalid buffer readback");
+			return 0;
+		}
+		readback_slot = Aeron_ReadbackSlotForDownload(command_buffer, readback, &failed);
+		if (failed) {
+			return 0;
+		}
 	}
 	if (!command_buffer->owns_wrapper || command_buffer->compute_pass_active ||
 		command_buffer->render_pass_active) {
@@ -3990,6 +4032,9 @@ int Aeron_UploadBufferBatchCmd(AeronCommandBuffer* command_buffer, const AeronBu
 		}
 		SDL_UploadToGPUBuffer(copy_pass, &source, &destination, cycle);
 		transfer_offset += uploads[i].size;
+	}
+	if (readback_slot) {
+		Aeron_RecordReadbackCopy(command_buffer, copy_pass, download, readback, readback_slot);
 	}
 	SDL_EndGPUCopyPass(copy_pass);
 	AeronGpuDebug_Pop(command_buffer->command_buffer);
@@ -4328,6 +4373,190 @@ int Aeron_UploadTextureBatchCmd(AeronCommandBuffer* command_buffer, const AeronT
 
 int Aeron_UploadTextureDataCmd(AeronCommandBuffer* command_buffer, const AeronTextureUploadDesc* desc) {
 	return Aeron_UploadTextureBatchCmd(command_buffer, desc, 1);
+}
+
+/* ===== Staging buffers ============================================== */
+
+struct AeronStagingBuffer {
+	SDL_GPUTransferBuffer* transfer;
+	uint32_t               size;
+	int                    mapped;
+};
+
+AeronStagingBuffer* Aeron_CreateStagingBuffer(uint32_t size, const char* debug_name) {
+	SDL_GPUTransferBufferCreateInfo info;
+	AeronStagingBuffer*             buffer;
+
+	(void)debug_name;
+	if (!g_aeron.gpu_device || size == 0) {
+		return NULL;
+	}
+	buffer = (AeronStagingBuffer*)SDL_calloc(1, sizeof(*buffer));
+	if (!buffer) {
+		return NULL;
+	}
+	SDL_zero(info);
+	info.usage       = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+	info.size        = size;
+	buffer->transfer = SDL_CreateGPUTransferBuffer(g_aeron.gpu_device, &info);
+	if (!buffer->transfer) {
+		Aeron_SetRenderError("SDL_CreateGPUTransferBuffer failed for a %u-byte staging buffer: %s", size,
+							 SDL_GetError());
+		SDL_free(buffer);
+		return NULL;
+	}
+	buffer->size = size;
+	return buffer;
+}
+
+void Aeron_DestroyStagingBuffer(AeronStagingBuffer* buffer) {
+	if (!buffer) {
+		return;
+	}
+	if (g_aeron.gpu_device) {
+		if (buffer->mapped) {
+			SDL_UnmapGPUTransferBuffer(g_aeron.gpu_device, buffer->transfer);
+		}
+		/* SDL defers the release until the GPU no longer reads it. */
+		SDL_ReleaseGPUTransferBuffer(g_aeron.gpu_device, buffer->transfer);
+	}
+	SDL_free(buffer);
+}
+
+void* Aeron_MapStagingBuffer(AeronStagingBuffer* buffer) {
+	void* mapped;
+
+	if (!g_aeron.gpu_device || !buffer || buffer->mapped) {
+		return NULL;
+	}
+	/* Cycling gives fresh memory when a submitted copy may still read it. */
+	mapped = SDL_MapGPUTransferBuffer(g_aeron.gpu_device, buffer->transfer, true);
+	if (!mapped) {
+		Aeron_SetRenderError("SDL_MapGPUTransferBuffer failed for a staging buffer: %s", SDL_GetError());
+		return NULL;
+	}
+	buffer->mapped = 1;
+	return mapped;
+}
+
+void Aeron_UnmapStagingBuffer(AeronStagingBuffer* buffer) {
+	if (!g_aeron.gpu_device || !buffer || !buffer->mapped) {
+		return;
+	}
+	SDL_UnmapGPUTransferBuffer(g_aeron.gpu_device, buffer->transfer);
+	buffer->mapped = 0;
+}
+
+/* The bytes a staged copy reads, or 0 if the copy isn't valid. */
+static uint64_t Aeron_StagedCopySize(const AeronStagedTextureCopy* copy) {
+	const AeronTexture* texture = copy->texture;
+	int                 mip_width, mip_height, mip_depth, depth;
+	uint32_t            row_length, rows, block, block_bytes;
+
+	if (!texture || !texture->texture || (texture->usage & AERON_TEXTURE_USAGE_TRANSFER_DST) == 0 ||
+		copy->mip_level < 0 || copy->mip_level >= texture->mip_count || copy->layer < 0 ||
+		copy->layer >= texture->layer_count || copy->x < 0 || copy->y < 0 || copy->z < 0 || copy->width <= 0 ||
+		copy->height <= 0 || copy->depth < 0) {
+		return 0;
+	}
+	mip_width  = SDL_max(texture->width >> copy->mip_level, 1);
+	mip_height = SDL_max(texture->height >> copy->mip_level, 1);
+	mip_depth  = texture->depth > 0 ? SDL_max(texture->depth >> copy->mip_level, 1) : 1;
+	depth      = copy->depth > 0 ? copy->depth : 1;
+	if (copy->x > mip_width || copy->width > mip_width - copy->x || copy->y > mip_height ||
+		copy->height > mip_height - copy->y || copy->z > mip_depth || depth > mip_depth - copy->z) {
+		return 0;
+	}
+	row_length = copy->row_length ? copy->row_length : (uint32_t)copy->width;
+	rows       = copy->rows_per_slice ? copy->rows_per_slice : (uint32_t)copy->height;
+	if (row_length < (uint32_t)copy->width || rows < (uint32_t)copy->height) {
+		return 0;
+	}
+	block       = Aeron_IsCompressedTextureFormat(texture->format) ? 4u : 1u;
+	block_bytes = SDL_GPUTextureFormatTexelBlockSize(Aeron_ToSdlTextureFormat(texture->format));
+	if (block_bytes == 0) {
+		return 0;
+	}
+	/* the bytes read: whole slices, then the region's rows of the last one */
+	const uint64_t row_bytes = (uint64_t)((row_length + block - 1u) / block) * block_bytes;
+	return row_bytes * ((rows + block - 1u) / block) * (uint64_t)(depth - 1) +
+		   row_bytes * (((uint32_t)copy->height + block - 1u) / block);
+}
+
+int Aeron_UploadTextureFromStagingCmd(AeronCommandBuffer* command_buffer, const AeronStagedTextureCopy* copies,
+									  uint32_t copy_count) {
+	SDL_GPUCopyPass* copy_pass;
+	uint32_t         i;
+
+	if (!g_aeron.gpu_device || !command_buffer || !command_buffer->command_buffer || command_buffer->failed ||
+		!copies || copy_count == 0) {
+		return 0;
+	}
+	if (!command_buffer->owns_wrapper || command_buffer->compute_pass_active ||
+		command_buffer->render_pass_active) {
+		Aeron_CommandBufferFail(command_buffer,
+								"Staged texture copies need an owned command buffer with no open pass");
+		return 0;
+	}
+	for (i = 0; i < copy_count; ++i) {
+		const AeronStagingBuffer* buffer = copies[i].buffer;
+		const uint64_t            size   = Aeron_StagedCopySize(&copies[i]);
+		if (!buffer || buffer->mapped || size == 0 || copies[i].offset > buffer->size ||
+			size > buffer->size - copies[i].offset) {
+			Aeron_CommandBufferFail(command_buffer, "Invalid staged texture copy at index %u", i);
+			return 0;
+		}
+	}
+	AeronGpuDebug_Push(command_buffer->command_buffer, "Staged texture copies");
+	SDL_ClearError();
+	copy_pass = SDL_BeginGPUCopyPass(command_buffer->command_buffer);
+	if (!copy_pass) {
+		const char* error = SDL_GetError();
+		AeronGpuDebug_Pop(command_buffer->command_buffer);
+		Aeron_CommandBufferFail(command_buffer, "SDL_BeginGPUCopyPass failed for staged texture copies: %s",
+								error && error[0] ? error : "<no SDL error provided>");
+		return 0;
+	}
+	for (i = 0; i < copy_count; ++i) {
+		const AeronStagedTextureCopy* copy = &copies[i];
+		SDL_GPUTextureTransferInfo    source;
+		SDL_GPUTextureRegion          destination;
+		int                           cycle;
+
+		SDL_zero(source);
+		source.transfer_buffer = copy->buffer->transfer;
+		source.offset          = copy->offset;
+		source.pixels_per_row  = copy->row_length;
+		source.rows_per_layer  = copy->rows_per_slice;
+		SDL_zero(destination);
+		destination.texture   = copy->texture->texture;
+		destination.mip_level = (uint32_t)copy->mip_level;
+		destination.layer     = (uint32_t)copy->layer;
+		destination.x         = (uint32_t)copy->x;
+		destination.y         = (uint32_t)copy->y;
+		destination.z         = (uint32_t)copy->z;
+		destination.w         = (uint32_t)copy->width;
+		destination.h         = (uint32_t)copy->height;
+		destination.d         = copy->depth > 0 ? (uint32_t)copy->depth : 1u;
+		if (g_aeron.upload_whole_blocks && Aeron_IsCompressedTextureFormat(copy->texture->format)) {
+			/* As in Aeron_UploadTextureBatchCmd: whole blocks at a level's edge. */
+			destination.w = (destination.w + 3u) & ~3u;
+			destination.h = (destination.h + 3u) & ~3u;
+		}
+		/* Regions of a texture other copies may also update: never cycled. */
+		if (!Aeron_CommandBufferResolveCycle(command_buffer, copy->texture, 1, 0, &cycle)) {
+			SDL_EndGPUCopyPass(copy_pass);
+			AeronGpuDebug_Pop(command_buffer->command_buffer);
+			return 0;
+		}
+		SDL_UploadToGPUTexture(copy_pass, &source, &destination, cycle);
+	}
+	SDL_EndGPUCopyPass(copy_pass);
+	AeronGpuDebug_Pop(command_buffer->command_buffer);
+	command_buffer->upload_copy_count += copy_count;
+	command_buffer->upload_copy_pass_count++;
+	g_aeron.render_data_stats.upload_copy_pass_count++;
+	return 1;
 }
 
 int Aeron_UploadTextureData(const AeronTextureUploadDesc* desc) {
@@ -4936,8 +5165,10 @@ AeronRenderTarget* Aeron_CreateRenderTarget(const AeronRenderTargetDesc* desc) {
 	SDL_zero(texture_info);
 	texture_info.type   = SDL_GPU_TEXTURETYPE_2D;
 	texture_info.format = format;
-	texture_info.usage  = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET |
-						  (sample_count == AERON_SAMPLE_COUNT_1 ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0) |
+	/* Single-sample targets can be sampled, unless graphics shaders read them as storage textures: SDL refuses a
+	 * texture with both uses. */
+	const int sampled   = sample_count == AERON_SAMPLE_COUNT_1 && !(desc->usage & AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ);
+	texture_info.usage  = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | (sampled ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0) |
 						  Aeron_ToSdlTextureUsage(desc->usage);
 	texture_info.width  = (uint32_t)desc->width;
 	texture_info.height = (uint32_t)desc->height;
@@ -5487,13 +5718,14 @@ AeronRenderPass* Aeron_BeginRenderPass(const AeronRenderPassDesc* desc) {
 		color_targets[t].texture     = rt->color.texture;
 		color_targets[t].clear_color = (SDL_FColor) { desc->clear_color_rgba[0], desc->clear_color_rgba[1],
 													  desc->clear_color_rgba[2], desc->clear_color_rgba[3] };
-		color_targets[t].load_op     = desc->clear_color     ? SDL_GPU_LOADOP_CLEAR
+		color_targets[t].load_op     = desc->clear_color && !((desc->keep_color_mask >> t) & 1u) ? SDL_GPU_LOADOP_CLEAR
 									   : desc->discard_color ? SDL_GPU_LOADOP_DONT_CARE
 															 : SDL_GPU_LOADOP_LOAD;
 		color_targets[t].store_op    = resolve_rt ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_STORE;
-		color_targets[t].cycle       = (desc->clear_color || desc->discard_color) && !rt->color.external;
+		/* Not cycled: see Aeron_BeginComposePass. */
+		color_targets[t].cycle                 = false;
 		color_targets[t].resolve_texture       = resolve_rt ? resolve_rt->color.texture : NULL;
-		color_targets[t].cycle_resolve_texture = resolve_rt != NULL && !resolve_rt->color.external;
+		color_targets[t].cycle_resolve_texture = false;
 	}
 
 	depth_target_ptr = NULL;
@@ -5505,7 +5737,7 @@ AeronRenderPass* Aeron_BeginRenderPass(const AeronRenderPassDesc* desc) {
 		depth_target.store_op    = desc->discard_depth ? SDL_GPU_STOREOP_DONT_CARE : SDL_GPU_STOREOP_STORE;
 		depth_target.stencil_load_op  = SDL_GPU_LOADOP_DONT_CARE;
 		depth_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-		depth_target.cycle            = desc->clear_depth || desc->discard_depth;
+		depth_target.cycle            = false;
 		depth_target_ptr              = &depth_target;
 	}
 

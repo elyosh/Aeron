@@ -78,7 +78,7 @@ int Capture_Run(Fixture* fixture) {
 				 Capture_WriteImage(c, frame, "bloom", bloom.width, bloom.height, sample) &&
 				 CaptureBloom_Report(c, frame, blurred, sample, bloom.width, bloom.height) &&
 				 Capture_Read(bloom.present_rt, c->width, c->height, staging, sample) &&
-				 Capture_Write(c, frame, "present", sample);
+				 Capture_WritePresented(c, frame, "present", sample);
 			if (!ok)
 				break;
 		}

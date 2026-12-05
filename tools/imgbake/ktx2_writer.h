@@ -111,6 +111,10 @@ bool write_ktx2_rgba16f_levels(const char* path, int face_count, int layer_count
 bool write_ktx2_bc7_levels(const char* path, int face_count, int layer_count, const Ktx2WriteLevel* levels,
 						   int level_count, Ktx2TransferFn tf, bool zstd, Ktx2AlphaEncoding alpha);
 
+/*   - bc5: BC5 blocks (16 bytes per 4×4, two channels), from bc5_codec_encode_image_from_rgba. */
+bool write_ktx2_bc5_levels(const char* path, int face_count, int layer_count, const Ktx2WriteLevel* levels,
+						   int level_count, bool zstd);
+
 /* Write a BC7-compressed KTX2. Each level's `data` must already be
  * a packed BC7 block stream (16 bytes per 4×4 block, ceil(w/4) ×
  * ceil(h/4) blocks). Use bc7_codec_encode_image to produce them. */
@@ -128,6 +132,13 @@ typedef enum {
 
 bool write_ktx2_bc7_with_generated_mips(const char* path, int base_w, int base_h, const uint8_t* base_rgba,
 										Ktx2Bc7Quality quality, Ktx2TransferFn tf, bool zstd);
+
+/* The same for an image that is already premultiplied: its colour is stored as given, not multiplied by its alpha
+ * again. With KTX2_TF_SRGB, each byte is the sRGB encoding of the premultiplied linear colour, so colour can be
+ * brighter than alpha allows in straight form (light from thin smoke). */
+bool write_ktx2_bc7_premultiplied_with_generated_mips(const char* path, int base_w, int base_h,
+													  const uint8_t* base_rgba, Ktx2Bc7Quality quality,
+													  Ktx2TransferFn tf, bool zstd);
 
 /* Buffer-mode sibling: build the same BC7 KTX2 image in memory and
  * hand the caller a fresh malloc'd buffer (free with `free()`). Used by

@@ -6,8 +6,11 @@
 #include "aeron/scene/image_cache.h"
 #include "aeron/scene/lens_flare.h"
 #include "aeron/scene/mesh_overlay.h"
+#include "aeron/scene/particles.h"
 #include "aeron/scene/probe_set.h"
+#include "aeron/scene/sprite_atlas.h"
 #include "aeron/scene/view_rig.h"
+#include "aeron/scene/volume_effect.h"
 #include "capture.h"
 
 #include <SDL3/SDL.h>
@@ -65,6 +68,8 @@ static AeronSceneMesh* create_cube(AeronCommandBuffer* cmd) {
 }
 
 static int create_screen_textures(Fixture* f, AeronCommandBuffer* cmd);
+static int  load_volume_effects(Fixture* f);
+static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time);
 
 /* A model whose game_scene instances give markings values gets one variant
  * index per markings value up to the highest: a used value shows its
@@ -280,7 +285,7 @@ int Fixture_Create(Fixture* f, const CaptureConfig* config) {
 	}
 	AeronEffectAtlas_Commit(f->effect_atlas);
 	if (config->blast_image[0] && !f->effect_data) {
-		Aeron_LogError("scene_capture", "blast_mark: no effects.yaml under '%s'", config->effect_dir);
+		Aeron_LogError("scene_capture", "blast_mark: no surface_effects.yaml under '%s'", config->effect_dir);
 		Fixture_Destroy(f);
 		return 0;
 	}
@@ -299,7 +304,9 @@ int Fixture_Create(Fixture* f, const CaptureConfig* config) {
 			return 0;
 		}
 	}
-	float       background = config->model_count ? 0 : .005f;
+	if (!load_volume_effects(f))
+		return 0;
+	float       background = config->volume_effects.alone ? config->volume_effects.background : config->model_count ? 0 : .005f;
 	const float clear[4]   = { background, background, background, 1 };
 	AeronScene_SetClearColor(f->scene, clear);
 	AeronScene_SetClearColor(f->reference_scene, clear);
@@ -420,6 +427,23 @@ void Fixture_Destroy(Fixture* f) {
 		AeronScene_MeshDestroy(f->meshes[i].mesh);
 	AeronEffectData_Destroy(f->effect_data);
 	AeronEffectAtlas_Destroy(f->effect_atlas);
+	AeronParticleRing_Destroy(f->particle_ring);
+	AeronFlipbookPool_Destroy(f->pool);
+	/* explosions with the same pack share it: release each once */
+	for (int i = 0; i < CAPTURE_MAX_EXPLOSIONS; ++i) {
+		int first = 1;
+		for (int k = 0; k < i && first; ++k)
+			first = f->explosions[k] != f->explosions[i];
+		if (first)
+			AeronVolumeEffect_Release(f->explosions[i]);
+	}
+	/* the six-way flipbooks were released with their pool */
+	if (f->volume_ambient_cube)
+		Aeron_DestroyTexture(f->volume_ambient_cube);
+	if (f->volume_sprite_texture)
+		Aeron_DestroyTexture(f->volume_sprite_texture);
+	if (f->volume_ambient_sampler)
+		Aeron_DestroySampler(f->volume_ambient_sampler);
 	AeronVfs_Destroy(f->vfs);
 	memset(f, 0, sizeof *f);
 }
@@ -430,7 +454,7 @@ static AeronSceneCamera camera_at(const CaptureConfig* c, double time) {
 	double           direction  = c->pan_direction * rad;
 	AeronSceneCamera camera = { .ori = { (float)cos(half_angle), (float)(-sin(direction) * sin(half_angle)),
 										 (float)(cos(direction) * sin(half_angle)), 0 },
-								.v_half_rad = .523598776f,
+								.v_half_rad = (float)(c->vertical_fov_degrees * 0.5 * rad),
 								/* The game's near plane is one OPT unit. */
 								.near_z   = c->game.enabled ? 1.0f : .1f,
 								.viewport = { 0, 0, c->width, c->height } };
@@ -891,6 +915,397 @@ static void set_game_effects(AeronScene3D* scene, const CaptureConfig* config, i
 #define STAR_TIME_PER_SECOND 0.6
 #define STAR_TIME_OFFSET 37.0
 
+/* The six-way explosions' flipbooks, each once, loaded from their folders (`sources`, each with its own VFS) into one
+ * pool, which the six-way sprites and the small explosions' particles draw from. Each explosion gets its flipbook.
+ * Destroys the VFSs. */
+static int load_sixway_pool(Fixture* fixture, AeronFlipbookPoolSource* sources, int count) {
+	if (count == 0)
+		return 1;
+	fixture->pool = AeronFlipbookPool_Load(sources, count);
+	for (int k = 0; k < count; ++k)
+		AeronVfs_Destroy(sources[k].vfs);
+	const CaptureVolumeEffects* effects = &fixture->config.volume_effects;
+	int                         ok      = fixture->pool != NULL;
+	for (int i = 0; ok && i < effects->count; ++i) {
+		if (fixture->flipbooks[i] < 0)
+			continue;
+		fixture->sixways[i] = AeronFlipbookPool_Flipbook(fixture->pool, fixture->flipbooks[i]);
+		ok = effects->explosions[i].flat ? AeronFlipbookPool_IsFlat(fixture->pool, fixture->flipbooks[i])
+										 : fixture->sixways[i] != NULL;
+	}
+	if (!ok)
+		Aeron_LogError("scene_capture", "volume_effects: the flipbooks can't all be loaded");
+	return ok;
+}
+
+/* The width in pixels of each flat explosion's first picture, for its particle's size. */
+static float s_flat_widths[CAPTURE_MAX_EXPLOSIONS];
+
+/* The small explosions: one ring with a particle for each. Each explosion's look, loop and smoke lighting is a
+ * look of the ring, shared by the explosions that have the same. A particle is where its explosion is, as wide as
+ * its pictures, and lives as long as the run. It shows the explosion's time, and with `play` plays on from it as
+ * the capture's time goes on; it doesn't wrap at the flipbook's end, but it can loop. It was born a second before
+ * the run starts, so that the shutter's samples before frame 0 see it. */
+static int load_small_explosions(Fixture* fixture) {
+	const CaptureVolumeEffects* effects = &fixture->config.volume_effects;
+	static AeronParticleLook    looks[AERON_PARTICLE_LOOKS_MAX];
+	static AeronParticleBirth   births[CAPTURE_MAX_EXPLOSIONS];
+	uint32_t                    look_count = 0, birth_count = 0;
+	for (int i = 0; i < effects->count; ++i) {
+		const CaptureExplosion* explosion = &effects->explosions[i];
+		if (!explosion->small && !explosion->flat)
+			continue;
+		AeronParticleLook look;
+		memset(&look, 0, sizeof look);
+		look.flipbook       = fixture->flipbooks[i];
+		look.loop           = explosion->flat ? (AeronSixwayFlipbookLoop) { 0 } : explosion->loop;
+		look.flow           = !explosion->flat;
+		look.smoke_lighting = explosion->smoke_lighting;
+		look.look           = explosion->look;
+		look.repeat         = explosion->flat;
+		uint32_t look_index = 0;
+		while (look_index < look_count && memcmp(&looks[look_index], &look, sizeof look) != 0)
+			++look_index;
+		if (look_index == look_count) {
+			if (look_count == AERON_PARTICLE_LOOKS_MAX) {
+				Aeron_LogError("scene_capture", "volume_effects: the small explosions have more than %d looks",
+							   AERON_PARTICLE_LOOKS_MAX);
+				return 0;
+			}
+			looks[look_count++] = look;
+		}
+		/* a flat flipbook plays 15.625 pictures a second, as the game's image groups do */
+		const float speed = explosion->play ? (explosion->flat ? 15.625f : 1.0f) : 0.0f;
+		const float width = explosion->flat ? s_flat_widths[i] * explosion->scale
+											: AeronSixwayFlipbook_PictureSize(fixture->sixways[i]) * explosion->scale;
+		births[birth_count++] = (AeronParticleBirth) {
+			.time           = -1.0,
+			.look           = (int)look_index,
+			.position       = { explosion->position[0], explosion->position[1], explosion->position[2] },
+			.lifetime       = 1e6f,
+			.size_start     = width,
+			.size_end       = width,
+			.size_power     = 1.0f,
+			.opacity_start  = 1.0f,
+			.opacity_end    = 1.0f,
+			.fire_start     = 1.0f,
+			.fire_end       = 1.0f,
+			.roll           = explosion->roll * 3.14159265f / 180.0f,
+			.flipbook_time  = explosion->time - speed,
+			.flipbook_speed = speed,
+			.color_start    = { explosion->look.smoke_tint[0], explosion->look.smoke_tint[1], explosion->look.smoke_tint[2] },
+			.color_end      = { explosion->look.smoke_tint[0], explosion->look.smoke_tint[1], explosion->look.smoke_tint[2] },
+			.mirror         = 0,
+		};
+	}
+	if (birth_count == 0)
+		return 1;
+	fixture->particle_ring = AeronParticleRing_Create(fixture->pool, birth_count);
+	if (!fixture->particle_ring || !AeronParticleRing_SetLooks(fixture->particle_ring, looks, look_count) ||
+		!AeronParticleRing_Add(fixture->particle_ring, births, birth_count)) {
+		Aeron_LogError("scene_capture", "volume_effects: the small explosions' particles can't be made");
+		return 0;
+	}
+	return 1;
+}
+
+/* A flat explosion's atlas as a flat flipbook: its pages, `name`.ktx2 then `name`_p1.ktx2 and so on, and its
+ * frames, with the paths they need. */
+typedef struct FlatAtlas {
+	AeronFlatFlipbook flat;
+	AeronFlatPage*    pages;
+	AeronFlatFrame*   frames;
+	char (*paths)[300];
+} FlatAtlas;
+
+static void free_flat_atlas(FlatAtlas* atlas) {
+	free(atlas->pages);
+	free(atlas->frames);
+	free(atlas->paths);
+	memset(atlas, 0, sizeof *atlas);
+}
+
+static int load_flat_atlas(AeronVfs* vfs, const char* name, FlatAtlas* out) {
+	char             yaml[300];
+	AeronSpriteAtlas atlas;
+	snprintf(yaml, sizeof yaml, "%s.yaml", name);
+	if (!Aeron_SpriteAtlasLoadVfs(&atlas, vfs, AERON_VFS_ROOT_ASSET, yaml))
+		return 0;
+	const int pages = atlas.page_count > 0 ? atlas.page_count : 1;
+	out->pages      = calloc((size_t)pages, sizeof *out->pages);
+	out->paths      = calloc((size_t)pages, sizeof *out->paths);
+	out->frames     = calloc((size_t)(atlas.frame_count > 0 ? atlas.frame_count : 1), sizeof *out->frames);
+	int ok          = out->pages && out->paths && out->frames && atlas.frame_count > 0;
+	for (int p = 0; ok && p < pages; ++p) {
+		if (p == 0)
+			snprintf(out->paths[p], sizeof out->paths[p], "%s.ktx2", name);
+		else
+			snprintf(out->paths[p], sizeof out->paths[p], "%s_p%d.ktx2", name, p);
+		out->pages[p] = (AeronFlatPage) { .vfs = vfs, .root = AERON_VFS_ROOT_ASSET, .ktx2_path = out->paths[p] };
+	}
+	for (int k = 0; ok && k < atlas.frame_count; ++k) {
+		const AeronSpriteRect* rect = &atlas.frames[k];
+		out->frames[k] = (AeronFlatFrame) { .page   = atlas.pages ? atlas.pages[k] : 0,
+											.x      = (int)rect->x,
+											.y      = (int)rect->y,
+											.width  = (int)rect->w,
+											.height = (int)rect->h };
+	}
+	out->flat = (AeronFlatFlipbook) {
+		.name = name, .pages = out->pages, .page_count = pages, .frames = out->frames, .frame_count = atlas.frame_count
+	};
+	Aeron_SpriteAtlasFree(&atlas);
+	if (!ok)
+		free_flat_atlas(out);
+	return ok;
+}
+
+/* volume_effects: the packs, each from its own folder. Explosions with the
+ * same pack share it, as the game's do: each asset holds all its frames on
+ * the GPU, about 300 MB for the example. */
+static int load_volume_effects(Fixture* f) {
+	const CaptureVolumeEffects*    v = &f->config.volume_effects;
+	static AeronFlipbookPoolSource sources[CAPTURE_MAX_EXPLOSIONS];
+	static FlatAtlas               flats[CAPTURE_MAX_EXPLOSIONS];
+	memset(flats, 0, sizeof flats);
+	static char                    sixway_paths[CAPTURE_MAX_EXPLOSIONS][300];
+	int                            flipbooks = 0, ok = 1;
+	for (int i = 0; ok && i < v->count; ++i) {
+		const CaptureExplosion* e = &v->explosions[i];
+		f->flipbooks[i]           = -1;
+		int same                  = -1;
+		for (int k = 0; k < i && same < 0; ++k)
+			if (!strcmp(v->explosions[k].dir, e->dir) && !strcmp(v->explosions[k].name, e->name) &&
+				v->explosions[k].sixway == e->sixway && v->explosions[k].flat == e->flat)
+				same = k;
+		if (same >= 0) {
+			f->explosions[i] = f->explosions[same], f->flipbooks[i] = f->flipbooks[same];
+			s_flat_widths[i] = s_flat_widths[same];
+			continue;
+		}
+		AeronVfs* vfs = AeronVfs_Create(&(AeronVfsConfig) {
+			.asset_root = e->dir, .resource_root = e->dir, .user_root = ".", .temp_root = "." });
+		if (e->flat) {
+			/* an atlas, as a flat flipbook of the pool, below */
+			if (!vfs || !load_flat_atlas(vfs, e->name, &flats[flipbooks])) {
+				Aeron_LogError("scene_capture", "volume_effects: the atlas %s/%s.yaml can't be read", e->dir, e->name);
+				AeronVfs_Destroy(vfs);
+				ok = 0;
+				continue;
+			}
+			s_flat_widths[i]   = (float)flats[flipbooks].frames[0].width;
+			sources[flipbooks] = (AeronFlipbookPoolSource) { vfs, AERON_VFS_ROOT_ASSET, NULL, &flats[flipbooks].flat };
+			f->flipbooks[i]    = flipbooks++;
+			continue;
+		}
+		if (e->sixway) {
+			/* loaded with the others into the pool, below */
+			snprintf(sixway_paths[flipbooks], sizeof sixway_paths[0], "%s.yaml", e->name);
+			sources[flipbooks] = (AeronFlipbookPoolSource) { vfs, AERON_VFS_ROOT_ASSET, sixway_paths[flipbooks], NULL };
+			f->flipbooks[i]    = flipbooks++;
+			ok                 = vfs != NULL;
+			continue;
+		}
+		char yaml[300], volume[300];
+		snprintf(yaml, sizeof yaml, "%s.yaml", e->name);
+		snprintf(volume, sizeof volume, "%s.volume", e->name);
+		f->explosions[i] = vfs ? AeronVolumeEffect_Load(vfs, AERON_VFS_ROOT_ASSET, yaml, volume) : NULL;
+		AeronVfs_Destroy(vfs);
+		if (!f->explosions[i]) {
+			Aeron_LogError("scene_capture", "volume_effects: %s/%s can't be loaded", e->dir, e->name);
+			ok = 0;
+		}
+	}
+	if (!ok) {
+		for (int k = 0; k < flipbooks; ++k)
+			AeronVfs_Destroy(sources[k].vfs);
+		for (int k = 0; k < flipbooks; ++k)
+			free_flat_atlas(&flats[k]);
+		Fixture_Destroy(f);
+		return 0;
+	}
+	const int pool_ok = load_sixway_pool(f, sources, flipbooks);
+	for (int k = 0; k < flipbooks; ++k)
+		free_flat_atlas(&flats[k]);
+	if (!pool_ok || !load_small_explosions(f)) {
+		Fixture_Destroy(f);
+		return 0;
+	}
+	if (v->sprite_count > 0) {
+		static const uint8_t white[4] = { 0xFF, 0xFF, 0xFF, 0xFF };
+		f->volume_sprite_texture      = Aeron_CreateTexture(&(AeronTextureDesc) {
+			.width      = 1,
+			.height     = 1,
+			.format     = AERON_TEXTURE_FORMAT_RGBA8_UNORM,
+			.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+			.debug_name = "volume_effects sprites",
+		});
+		if (!f->volume_sprite_texture ||
+			!Aeron_UploadTextureData(&(AeronTextureUploadDesc) {
+				.texture = f->volume_sprite_texture, .width = 1, .height = 1, .raw_data = white, .raw_size = sizeof white })) {
+			Aeron_LogError("scene_capture", "volume_effects: the sprites' texture can't be made");
+			Fixture_Destroy(f);
+			return 0;
+		}
+	}
+	if (v->ambient > 0) {
+		/* a uniform environment: a white cube, its diffuse strength the ambient radiance */
+		f->volume_ambient_cube = Aeron_CreateTexture(&(AeronTextureDesc) {
+			.width      = 1,
+			.height     = 1,
+			.format     = AERON_TEXTURE_FORMAT_RGBA8_UNORM,
+			.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+			.cube       = 1,
+			.debug_name = "volume_effects ambient",
+		});
+		f->volume_ambient_sampler = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_LINEAR,
+																			  .mag_filter = AERON_FILTER_LINEAR,
+																			  .mip_filter = AERON_FILTER_NEAREST,
+																			  .address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
+																			  .address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
+																			  .address_w  = AERON_ADDRESS_CLAMP_TO_EDGE });
+		static const uint8_t white[4] = { 0xFF, 0xFF, 0xFF, 0xFF };
+		int                  ok       = f->volume_ambient_cube && f->volume_ambient_sampler;
+		for (int face = 0; face < 6 && ok; ++face)
+			ok = Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture  = f->volume_ambient_cube,
+																	 .width    = 1,
+																	 .height   = 1,
+																	 .raw_data = white,
+																	 .raw_size = sizeof white,
+																	 .layer    = face });
+		if (!ok) {
+			Aeron_LogError("scene_capture", "volume_effects: the ambient light's cube can't be made");
+			Fixture_Destroy(f);
+			return 0;
+		}
+	}
+	return 1;
+}
+
+static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time) {
+	const CaptureVolumeEffects* v = &f->config.volume_effects;
+	if (!v->count)
+		return;
+	AeronScene_SetVolumeEffectSun(scene, v->sun_direction, v->sun_color);
+	AeronScene_SetVolumeEffectResolution(scene, v->resolution);
+	/* the capture's frames are its display frames, whatever time they take to draw */
+	AeronVolumeEffect_SetStreaming(&(AeronVolumeEffectStreaming) {
+		.pool_mb = v->pool_mb, .synchronous = !v->stream_async, .display_seconds = 1.0f / (float)f->config.fps });
+	AeronScene_SetVolumeEffectLighting(scene, &v->lighting);
+	for (int i = 0; i < v->light_count; ++i) {
+		const CaptureVolumeLight* l     = &v->lights[i];
+		AeronSceneLight           light = { .source_radius = l->radius };
+		float                     peak  = 0;
+		for (int k = 0; k < 3; ++k) {
+			light.pos[k]       = l->position[k] + l->velocity[k] * (float)time;
+			light.color[k]     = l->intensity[k];
+			light.half_axis[k] = l->half_axis[k];
+			peak               = fmaxf(peak, l->intensity[k]);
+		}
+		/* without a range, where its illuminance falls under the scene's cutoff */
+		light.radius = l->range > 0 ? l->range : sqrtf(peak / AERON_SCENE_LIGHT_CUTOFF);
+		AeronScene_AddLight(scene, &light);
+	}
+	/* the sprites: quads from `from` to `to`, turned to face the camera (at the origin) */
+	for (int i = 0; i < v->sprite_count; ++i) {
+		const CaptureVolumeSprite* sp = &v->sprites[i];
+		float                      a[3], b[3], axis[3], mid[3], side[3];
+		for (int k = 0; k < 3; ++k) {
+			a[k]    = sp->from[k] + sp->velocity[k] * (float)time;
+			b[k]    = sp->to[k] + sp->velocity[k] * (float)time;
+			axis[k] = b[k] - a[k];
+			mid[k]  = 0.5f * (a[k] + b[k]);
+		}
+		side[0]           = axis[1] * mid[2] - axis[2] * mid[1];
+		side[1]           = axis[2] * mid[0] - axis[0] * mid[2];
+		side[2]           = axis[0] * mid[1] - axis[1] * mid[0];
+		const float len   = sqrtf(side[0] * side[0] + side[1] * side[1] + side[2] * side[2]);
+		const float scale = len > 0 ? 0.5f * sp->width / len : 0;
+		AeronSceneBillboardDesc desc = { 0 };
+		desc.texture = f->volume_sprite_texture;
+		desc.blend   = AERON_SCENE_BILLBOARD_BLEND_ADDITIVE;
+		desc.stage   = AERON_SCENE_BILLBOARD_STAGE_OVERLAY;
+		for (int k = 0; k < 3; ++k) {
+			desc.corners[0][k] = a[k] - side[k] * scale;
+			desc.corners[1][k] = b[k] - side[k] * scale;
+			desc.corners[2][k] = b[k] + side[k] * scale;
+			desc.corners[3][k] = a[k] + side[k] * scale;
+		}
+		for (int c = 0; c < 4; ++c) {
+			desc.uv[c][0] = 0.5f, desc.uv[c][1] = 0.5f;
+			desc.colors[c][0] = sp->color[0], desc.colors[c][1] = sp->color[1], desc.colors[c][2] = sp->color[2];
+			desc.colors[c][3] = 1.0f;
+		}
+		AeronScene_AddBillboard(scene, &desc);
+	}
+	if (v->fog_visibility > 0) {
+		AeronSceneFogDesc fog = { .visibility = v->fog_visibility };
+		memcpy(fog.color, v->fog_color, sizeof fog.color);
+		AeronScene_SetFogQuality(v->fog_quality);
+		AeronScene_SetFog(scene, &fog);
+	}
+	if (f->volume_ambient_cube)
+		AeronScene_SetPbrEnvironment(scene, &(AeronScenePbrEnvironment) { .diffuse          = f->volume_ambient_cube,
+																		 .sampler          = f->volume_ambient_sampler,
+																		 .diffuse_strength = v->ambient,
+																		 .world_to_local   = { 1, 0, 0, 0, 1, 0, 0, 0, 1 } });
+	/* the small explosions' particles */
+	if (f->particle_ring)
+		AeronScene_AddParticles(scene, &(AeronSceneParticlesDesc) {
+										   .ring = f->particle_ring, .time = time, .prev_time = time - 1.0 / f->config.fps });
+	/* the six-way sprites, from the farthest (along the view) to the nearest, as the scene draws them in that order */
+	int order[CAPTURE_MAX_EXPLOSIONS], six = 0;
+	for (int i = 0; i < v->count; ++i)
+		if (v->explosions[i].sixway && !v->explosions[i].small && f->sixways[i]) {
+			int k = six++;
+			for (; k > 0 && v->explosions[order[k - 1]].position[2] < v->explosions[i].position[2]; --k)
+				order[k] = order[k - 1];
+			order[k] = i;
+		}
+	for (int n = 0; n < six; ++n) {
+		const CaptureExplosion*       e = &v->explosions[order[n]];
+		const AeronSixwayFlipbook* a = f->sixways[order[n]];
+		float                         t = e->time;
+		if (e->play && e->loop.to > e->loop.from) {
+			t = e->time + (float)time;
+		} else if (e->play) {
+			const float duration = AeronSixwayFlipbook_Duration(a);
+			t                    = duration > 0.0f ? fmodf(e->time + (float)time, duration) : e->time;
+		}
+		/* the picture faces the camera (camera axes: +Y down), turned by `roll`; its width is the picture's */
+		const float half = 0.5f * AeronSixwayFlipbook_PictureSize(a) * e->scale;
+		const float r = e->roll * 3.14159265f / 180.0f, cr = cosf(r), sr = sinf(r);
+		const float right[3] = { cr * half, sr * half, 0.0f }, up[3] = { sr * half, -cr * half, 0.0f };
+		AeronSceneSixwaySpriteDesc d = {
+			.asset = a, .time = t, .loop = e->loop, .smoke_lighting = e->smoke_lighting, .look = &e->look
+		};
+		for (int k = 0; k < 3; ++k) {
+			d.corners[0][k] = e->position[k] - right[k] + up[k];
+			d.corners[1][k] = e->position[k] + right[k] + up[k];
+			d.corners[2][k] = e->position[k] + right[k] - up[k];
+			d.corners[3][k] = e->position[k] - right[k] - up[k];
+		}
+		AeronScene_AddSixwaySprite(scene, &d);
+	}
+	for (int i = 0; i < v->count; ++i) {
+		const CaptureExplosion*    e = &v->explosions[i];
+		if (e->sixway)
+			continue;
+		float time_frames = e->time;
+		if (e->play && f->explosions[i]) {
+			/* playing at the pack's rate, looping over its frames */
+			const int   frames = AeronVolumeEffect_FrameCount(f->explosions[i]);
+			const float fs     = AeronVolumeEffect_FrameSeconds(f->explosions[i]);
+			time_frames        = fmodf(e->time + (float)(time / (fs > 0.0f ? fs : 1.0f / 24.0f)), (float)frames);
+		}
+		AeronSceneVolumeEffectDesc d = { .asset = f->explosions[i], .time = time_frames, .scale = e->scale,
+										 .smoke_lighting = e->smoke_lighting, .id = (uint32_t)i + 1 };
+		memcpy(d.position, e->position, sizeof d.position);
+		memcpy(d.rotation, e->rotation, sizeof d.rotation);
+		AeronScene_AddVolumeEffect(scene, &d);
+	}
+}
+
 /* The suns, as procedural stars on the sky, and the flare of the sun that
  * has one. The world's axes are the camera's at time 0, and the camera sits
  * at the origin. */
@@ -1076,6 +1491,7 @@ static AeronScene3D* fixture_submit(Fixture* f, AeronScene3D* scene, double time
 	}
 	AeronScene_SetAnimationTime(scene, f->config.animation_time + time);
 	add_suns(scene, &f->config, time);
+	add_volume_effects(f, scene, time);
 	if (f->config.game.enabled) {
 		set_game_effects(scene, &f->config, blur);
 		AeronScene_SetMotionContext(scene, previous_matrix, previous_ori, 1);
@@ -1117,7 +1533,8 @@ static AeronScene3D* fixture_submit(Fixture* f, AeronScene3D* scene, double time
 	set_lighting(scene, &f->config);
 	if (f->config.screen_test)
 		set_screen_sources(scene, f, time);
-	add_objects(scene, f, time);
+	if (!f->config.volume_effects.alone)
+		add_objects(scene, f, time);
 	return scene;
 }
 

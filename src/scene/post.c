@@ -415,7 +415,7 @@ int AeronScenePost_EnsureMb(struct AeronScene3D* s) {
 	const PostTarget normal_masked = { AERON_TEXTURE_FORMAT_R16G16_SNORM, 0x0 };
 	const PostTarget velocity_rw   = { AERON_TEXTURE_FORMAT_R16G16_FLOAT, 0x3 };
 	const PostTarget color_rw      = { s->color_format, 0xF };
-	const PostTarget tile_rw       = { AERON_TEXTURE_FORMAT_R16G16_FLOAT, 0x3 };
+	const PostTarget tile_rw       = { AERON_TEXTURE_FORMAT_RGBA16_FLOAT, 0xF };
 	if (s->mb_camera_fill_ps) {
 		const PostTarget fill2[2]  = { normal_masked, velocity_rw };
 		s->mb_camera_fill_pipeline = post_pipeline(s->fullscreen_vs, s->mb_camera_fill_ps, fill2, 2, 1);
@@ -448,11 +448,11 @@ int AeronScenePost_EnsureMb(struct AeronScene3D* s) {
 	s->mb_tile_rt     = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
 		.width      = s->mb_tile_w,
 		.height     = s->mb_tile_h,
-		.format     = AERON_TEXTURE_FORMAT_R16G16_FLOAT,
+		.format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
 		.usage      = AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
 		.debug_name = "scene.mb_tile",
 	});
-	s->mb_neighbor_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_R16G16_FLOAT, s->mb_tile_w,
+	s->mb_neighbor_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_RGBA16_FLOAT, s->mb_tile_w,
 														 s->mb_tile_h, "scene.mb_neighbor");
 
 	const int temporal_ok =
@@ -1063,11 +1063,13 @@ int AeronScenePost_MbResolve(struct AeronScene3D* s, AeronCommandBuffer* cmd, Ae
 	/* The scene depth classifies taps in front of or behind each pixel. */
 	AeronTexture* texs[5] = { Aeron_RenderTargetGetTexture(color), velocity, gather, s->ssao_noise_tex,
 							  Aeron_DepthTargetGetTexture(s->depth_rt) };
-	/* FSR's render-resolution motion is read at the nearest texel. */
+	/* FSR's render-resolution motion is read at the nearest texel. So is the
+	 * NeighborMax motion: filtering it would blend the motions of two tiles
+	 * into one that neither has, shorter than the pixel's own. */
 	const int             direct_gather = direct_fsr_motion && !high;
 	AeronSampler*         smps[5] = { s->post_linear_sampler,
 									  direct_fsr_motion ? s->post_point_sampler : s->post_linear_sampler,
-									  direct_gather ? s->post_point_sampler : s->post_linear_sampler,
+									  direct_gather || high ? s->post_point_sampler : s->post_linear_sampler,
 									  s->post_point_sampler, s->post_point_sampler };
 	MbReconstructUniforms u       = {
 		.shutter_scale     = s->post.mb_shutter,

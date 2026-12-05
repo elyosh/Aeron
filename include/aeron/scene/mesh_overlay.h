@@ -106,6 +106,16 @@ typedef struct AeronSceneMeshProjectedOverlayDesc {
 
 void AeronScene_AddMeshProjectedOverlay(AeronScene3D* scene, const AeronSceneMeshProjectedOverlayDesc* overlay);
 
+/* Makes the overlays' shaders and pipelines for the scene now, as
+ * AeronScene_PrepareMesh does for a mesh's: they depend on the scene's
+ * colour format and sample count, so a new scene needs them again. Call it
+ * in a frame that is already a transition, such as a loading screen;
+ * otherwise they're made in the first frame that draws an overlay (3 to 8 ms
+ * on an M4 Pro, more when the shaders aren't in the system's cache yet).
+ * AeronScene_PrepareResources makes them too. Returns 0 if they can't be
+ * made. */
+int AeronScene_PrepareMeshOverlays(AeronScene3D* scene);
+
 #ifdef __cplusplus
 }
 #endif

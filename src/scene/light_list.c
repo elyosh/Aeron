@@ -240,17 +240,32 @@ static void light_list_combine(const AeronScenePointLightGPU* shaded, const uint
 	}
 }
 
-int AeronSceneLightList_Build(const AeronSceneClusterLightGPU* lights, const AeronScenePointLightGPU* shaded,
-							  uint32_t count, uint32_t spot_start, uint32_t tube_start,
-							  const float view_center[3], const float world_center[3], float radius,
-							  uint32_t* far_scratch, uint32_t indices[AERON_SCENE_LIGHT_LIST_MAX],
-							  AeronSceneFarLightGPU far[AERON_SCENE_LIGHT_LIST_FAR_MAX],
-							  uint32_t*             far_count) {
+/* How bright near light `i` is at the instance's centre, to keep the
+ * brightest when a capped list is full: its luminance over the square of
+ * its distance, measured from at least half the instance's radius. */
+static float light_list_near_score(const AeronScenePointLightGPU* light, const float center[3], float radius) {
+	float distance2 = 0.0f;
+	for (int axis = 0; axis < 3; ++axis) {
+		const float delta = light->position_range[axis] - center[axis];
+		distance2 += delta * delta;
+	}
+	const float distance = fmaxf(sqrtf(distance2) - light->half_axis[3], 0.5f * radius);
+	return light_list_luminance(light->color) / fmaxf(distance * distance, 1e-12f);
+}
+
+/* AeronSceneLightList_Build, and with `capped` AeronSceneLightList_BuildCapped. */
+static int light_list_build(const AeronSceneClusterLightGPU* lights, const AeronScenePointLightGPU* shaded,
+							uint32_t count, uint32_t spot_start, uint32_t tube_start,
+							const float view_center[3], const float world_center[3], float radius,
+							uint32_t* far_scratch, uint32_t indices[AERON_SCENE_LIGHT_LIST_MAX],
+							AeronSceneFarLightGPU far[AERON_SCENE_LIGHT_LIST_FAR_MAX], uint32_t* far_count,
+							int capped, float skip_distance, const uint32_t* effects, uint32_t skip_effect) {
 	int      listed     = 0;
 	uint32_t far_listed = 0;
+	float    scores[AERON_SCENE_LIGHT_LIST_MAX];
 
 	if (!view_center || !indices || !far || !far_count || (count && !lights) || !(radius >= 0.0f) ||
-		(shaded && (!world_center || !far_scratch))) {
+		(shaded && (!world_center || !far_scratch)) || (capped && !shaded)) {
 		return -1;
 	}
 	*far_count = 0;
@@ -292,10 +307,26 @@ int AeronSceneLightList_Build(const AeronSceneClusterLightGPU* lights, const Aer
 					if (merge < 0.0f) {
 						continue;
 					}
-				} else {
+				} else if (!capped) {
 					/* Partly near and partly far: use the clusters. */
 					return -1;
+				} else if (merge > 0.0f) {
+					/* A capped list takes the merged light. */
+					continue;
 				}
+			}
+		}
+		if (capped && effects && skip_effect != 0 && effects[i] == skip_effect) {
+			continue;
+		}
+		if (capped && skip_distance > 0.0f) {
+			float centre2 = 0.0f;
+			for (int axis = 0; axis < 3; ++axis) {
+				const float delta = shaded[i].position_range[axis] - world_center[axis];
+				centre2 += delta * delta;
+			}
+			if (centre2 < skip_distance * skip_distance) {
+				continue;
 			}
 		}
 		if (shaded) {
@@ -310,19 +341,69 @@ int AeronSceneLightList_Build(const AeronSceneClusterLightGPU* lights, const Aer
 			}
 		}
 		if (listed == AERON_SCENE_LIGHT_LIST_MAX) {
-			/* Too many near lights for a list: use the clusters. */
-			return -1;
+			if (!capped) {
+				/* Too many near lights for a list: use the clusters. */
+				return -1;
+			}
+			/* A capped list keeps the brightest at the centre. */
+			const float score = light_list_near_score(&shaded[i], world_center, radius);
+			int         weakest = 0;
+			for (int k = 1; k < listed; ++k) {
+				if (scores[k] < scores[weakest]) {
+					weakest = k;
+				}
+			}
+			if (scores[weakest] < score) {
+				indices[weakest] = i;
+				scores[weakest]  = score;
+			}
+			continue;
+		}
+		if (capped) {
+			scores[listed] = light_list_near_score(&shaded[i], world_center, radius);
 		}
 		indices[listed++] = i;
+	}
+	if (capped) {
+		/* sorted, as the list's lights are */
+		for (int k = 1; k < listed; ++k) {
+			for (int j = k; j > 0 && indices[j] < indices[j - 1]; --j) {
+				const uint32_t t = indices[j];
+				indices[j]       = indices[j - 1];
+				indices[j - 1]   = t;
+			}
+		}
 	}
 	if (far_listed > 0) {
 		light_list_combine(shaded, far_scratch, far_listed, spot_start, tube_start, world_center, radius, far,
 						   far_count);
 	}
-	if (listed > AERON_SCENE_LIGHT_LIST_FEW &&
+	if (!capped && listed > AERON_SCENE_LIGHT_LIST_FEW &&
 		2u * ((uint32_t)listed + *far_count) > (uint32_t)listed + far_listed) {
 		/* Combining saves too little for so many near lights. */
 		return -1;
 	}
 	return listed;
+}
+
+int AeronSceneLightList_Build(const AeronSceneClusterLightGPU* lights, const AeronScenePointLightGPU* shaded,
+							  uint32_t count, uint32_t spot_start, uint32_t tube_start,
+							  const float view_center[3], const float world_center[3], float radius,
+							  uint32_t* far_scratch, uint32_t indices[AERON_SCENE_LIGHT_LIST_MAX],
+							  AeronSceneFarLightGPU far[AERON_SCENE_LIGHT_LIST_FAR_MAX],
+							  uint32_t*             far_count) {
+	return light_list_build(lights, shaded, count, spot_start, tube_start, view_center, world_center, radius,
+							far_scratch, indices, far, far_count, 0, 0.0f, NULL, 0u);
+}
+
+int AeronSceneLightList_BuildCapped(const AeronSceneClusterLightGPU* lights,
+									const AeronScenePointLightGPU* shaded, uint32_t count,
+									uint32_t spot_start, uint32_t tube_start, const float view_center[3],
+									const float world_center[3], float radius, float skip_distance,
+									const uint32_t* effects, uint32_t skip_effect, uint32_t* far_scratch,
+									uint32_t              indices[AERON_SCENE_LIGHT_LIST_MAX],
+									AeronSceneFarLightGPU far[AERON_SCENE_LIGHT_LIST_FAR_MAX],
+									uint32_t*             far_count) {
+	return light_list_build(lights, shaded, count, spot_start, tube_start, view_center, world_center, radius,
+							far_scratch, indices, far, far_count, 1, skip_distance, effects, skip_effect);
 }

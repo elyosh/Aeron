@@ -1,0 +1,37 @@
+# 2,000 copies of a six-way explosion, about 40 pixels wide, drawn as particles (small: true).
+# particles-sixway.yaml and particles-small.yaml differ only in that, to compare the two.
+fixture: shapes
+width: 3108
+height: 1748
+frames: 1
+fps: 60
+pan_degrees_per_second: 0
+pan_direction_degrees: 0
+quality: 0
+shutter: 0
+reference_samples: 0
+msaa_samples: 1
+emissive_scale: 1
+tonemap: agx
+exposure_ev100: 12.5
+volume_effects:
+  alone: true
+  background: 0.02
+  ambient: 0.3
+  sun: { direction: [0.6, -0.5, -0.6], color: [1, 1, 1] }
+  explosions:
+    - dir: captures/flipbooks
+      name: game_explosion_1
+      sixway: true
+      small: true
+      time: 0.3
+      position: [0, 0, 90]
+      scale: 0.0167
+      copies: { count: 2000, spread: [120, 70, 60], time_spread: 1.5, seed: 7 }
+benchmark:
+  warmup_seconds: 2
+  sample_seconds: 1
+  samples: 7
+  min_frames: 120
+  frames_in_flight: 2
+output_dir: captures/particles-small

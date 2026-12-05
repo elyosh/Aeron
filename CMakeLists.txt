@@ -10,9 +10,10 @@ option(AERON_DEBUG_UI "Build the Dear ImGui debug overlay into aeron" OFF)
 option(AERON_BUILD_TOOLS "Build Aeron asset and diagnostic tools" ${PROJECT_IS_TOP_LEVEL})
 option(AERON_BUILD_SCENE_CAPTURE "Build scene capture independently of other tools" OFF)
 option(AERON_HOST_TOOLS_ONLY "Build only tools that must run on the build host" OFF)
-# A build of the Blender add-on's packaged aeron_gltf_cook, which must run
-# without the build's libraries: zstd is linked statically (into everything
-# this build links), and MinGW's C++ runtime.
+# Builds the aeron_gltf_cook that the Blender add-on packages, which must run
+# without the build's libraries: zstd is linked in (into everything this
+# build links), and so is MinGW's C++ runtime. It still loads SDL, so its
+# packages put SDL next to it.
 option(AERON_GLTF_COOK_STANDALONE "Link aeron_gltf_cook to run without the build's libraries" OFF)
 option(AERON_ENABLE_COMPAT "Build the Win32/DirectX-era API compatibility target" OFF)
 option(AERON_ENABLE_DPLAY "Build DirectPlay support in aeron_compat" OFF)
@@ -441,6 +442,41 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_fog_integrate.comp.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_fog_upsample.comp.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_fog_spot.comp.hlsl
+    # Volume effects: explosions (src/scene/volume_effect.c).
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_density.comp.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_shadow.comp.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_light.comp.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_march.comp.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_depth.comp.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_march.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_composite.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_volume_upsample.frag.hlsl
+    # Effect sprites: six-way sprites, lit, and flat ones (src/scene/sprites.c).
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway.vert.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_loop.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_upsample.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_light.comp.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_vel.vert.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sixway_vel.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite.vert.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite_blend.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite_loop.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_flat_sprite_vel.frag.hlsl
+    # Ribbons: strips of a picture along a line of points (src/scene/ribbons.c).
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ribbon.vert.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ribbon.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ribbon_vel.vert.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ribbon_vel.frag.hlsl
+    # Particles: small lit sprites from rings of birth records (src/scene/particles.c).
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles.vert.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_flat.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_mixed.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_vel.vert.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_vel.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_particles_sort.comp.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_sky_sun.frag.hlsl
     # aeron_scene bloom chain + the shared fullscreen-quad VS.
@@ -1182,6 +1218,15 @@ add_library(aeron_scene STATIC
     src/scene/present.c
     src/scene/exposure.c
     src/scene/fog.c
+    src/scene/sixway_flipbook.c
+    src/scene/sprites.c
+    src/scene/flipbook_pool.c
+    src/scene/particles.c
+    src/scene/ribbons.c
+    src/scene/effects_target.c
+    src/scene/colour_treatment.c
+    src/scene/volume_effect.c
+    src/scene/volume_stream.c
     src/scene/post.c
     src/scene/temporal.c
     src/scene/draw_list2d.c
@@ -1390,7 +1435,7 @@ if(AERON_BUILD_TOOLS)
     add_executable(opt2gltf tools/opt2gltf/main.c)
     target_link_libraries(opt2gltf PRIVATE opt2gltf_tool)
     # Linked the same way as aeron_gltf_cook (tools/gltf_cook/CMakeLists.txt),
-    # which the Blender add-on packages with it. The unused SDL library is
+    # which the Blender add-on packages with it: the unused libraries are
     # dropped, and a standalone MinGW build links its C runtime statically.
     if(APPLE)
         target_link_options(opt2gltf PRIVATE LINKER:-dead_strip_dylibs)
@@ -1406,6 +1451,7 @@ endif()
 
 if(AERON_BUILD_TOOLS)
     add_subdirectory(tools/environment_bake)
+    add_subdirectory(tools/effect_bake)
 
     # Tests cube arrays and 3D textures: KTX2 round trip, uploads, readback.
     add_executable(aeron_texture_layers_test tests/texture_layers_test.c)

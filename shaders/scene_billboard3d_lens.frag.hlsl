@@ -9,14 +9,25 @@
  * (the anchor uv is a flat varying), so the taps stay cache-resident.
  */
 
+/* The explosions' smoke in front of the anchor dims it too
+ * (scene_effects_opacity.hlsli), read once at the anchor's pixel. */
+#include "scene_effects_opacity.hlsli"
+#include "scene_picture.hlsli"
+
 Texture2D<float4> g_atlas : register(t0, space2);
 SamplerState      s_atlas : register(s0, space2);
 Texture2D<float>  g_depth : register(t1, space2);
 SamplerState      s_depth : register(s1, space2);
+/* The effects' opacity targets, storage textures 0 to 2, after the sampled
+ * textures (AeronSceneEffects_BindOpacity). */
+Texture2D<float4> g_opacity_volumes : register(t2, space2);
+Texture2D<float4> g_opacity_sprites : register(t3, space2);
+Texture2D<float4> g_opacity_particles : register(t4, space2);
 
 cbuffer LensBillboardFS : register(b0, space3)
 {
     float4 params; /* x = kernel radius (texels), y = rt_w, z = rt_h */
+    SceneFog fog;  /* for the layer's values */
 };
 
 struct VSOut
@@ -25,6 +36,7 @@ struct VSOut
     float2 uv     : TEXCOORD0;
     float4 color  : COLOR0;
     float3 anchor : TEXCOORD1; /* xy = depth uv, z = ref depth (< 0: invalid) */
+    float3 anchor_world : TEXCOORD2;
 };
 
 float4 main(VSOut i) : SV_Target
@@ -46,9 +58,10 @@ float4 main(VSOut i) : SV_Target
             }
         }
         vis = open * (1.0f / 25.0f);
+        vis *= scene_effects_opacity_fade(g_opacity_volumes, g_opacity_sprites, g_opacity_particles, fog, i.anchor.xy * params.yz, i.anchor_world);
     }
     float4 c = g_atlas.Sample(s_atlas, i.uv) * i.color * vis;
-    if (c.a < 0.01f)
+    if (scene_picture_empty(c))
         discard;
     return c;
 }

@@ -42,11 +42,15 @@ struct VSIn
     float3 prev  : TEXCOORD2;   /* unused by the color pipeline */
 };
 
+/* world and fade_rgb are for the effects' opacity fade, in the colour
+ * fragment shader; they come last, so the star shader can leave them out. */
 struct VSOut
 {
-    float4 pos   : SV_Position;
-    float2 uv    : TEXCOORD0;
-    float4 color : COLOR0;
+    float4 pos      : SV_Position;
+    float2 uv       : TEXCOORD0;
+    float4 color    : COLOR0;
+    float3 world    : TEXCOORD1;
+    float  fade_rgb : TEXCOORD2;
 };
 
 VSOut main(VSIn i)
@@ -68,8 +72,10 @@ VSOut main(VSIn i)
         o.pos.z = 0.0f;
     else if (cc.w - i.bias > 0.001f)
         o.pos.z = cc.z * cc.w / (cc.w - i.bias);
-    o.uv    = i.uv;
-    o.color = i.color;
+    o.uv       = i.uv;
+    o.color    = i.color;
+    o.world    = i.pos;
+    o.fade_rgb = params.y;
     /* What is behind the sprite is already in fog, so the sprite only fades
      * out. A fade per corner is enough: the corners are at about the same
      * distance. */

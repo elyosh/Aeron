@@ -156,6 +156,7 @@ void AeronScene_SetFog(AeronScene3D* s, const AeronSceneFogDesc* fog) {
 
 void AeronSceneInternal_FogGPU(const AeronScene3D* s, AeronSceneFogGPU* out) {
 	memset(out, 0, sizeof *out);
+	AeronSceneEffects_OpacityGPU(s, out);
 	if (!s->fog_set) {
 		return;
 	}
@@ -626,6 +627,9 @@ void AeronSceneFogVolume_Build(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		}
 	}
 
+	/* The fog volumes are cycled (the last field), unlike the render targets (Aeron_BeginComposePass), because it
+	 * measurably helps: on an XWA flight frame (M4 Pro), their copies take 84 MB and save 0.05 ms of the 5.7 ms frame,
+	 * the render targets' copies 700 MB for under 0.02 ms. */
 	const AeronComputeTextureBinding lit[2] = { { h->lit[write], 0, 0, 1 }, { s->fog_spot, 0, 0, 1 } };
 	AeronComputePass*                pass   = Aeron_BeginComputePass(&(AeronComputePassDesc) {
 		.command_buffer      = cmd,
