@@ -21,8 +21,11 @@
  *     has the focus. So game hotkeys, including the key that toggles the
  *     overlay, keep working.
  *
+ * While the overlay is hidden, ImGui gets no input and builds no frames, so
+ * the overlay costs nothing.
+ *
  * The window positions and sizes, and which windows are open, are saved in
- * debug_ui.ini in the user folder.
+ * debug_ui.ini in the user folder, once the overlay has been shown.
  */
 
 #ifdef __cplusplus

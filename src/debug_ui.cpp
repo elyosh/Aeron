@@ -60,6 +60,10 @@ static struct {
 	char                    saved_open[AERON_DEBUG_MAX_SAVED_OPEN][64];
 	int                     saved_open_count = 0;
 	char                    ini_path[AERON_MAX_PATH];
+	/* ImGui's SDL3 backend runs only while the overlay is visible. */
+	bool platform_ready = false;
+	/* Whether this frame has ImGui draw data. */
+	bool frame_built = false;
 } g_debug;
 
 /* ===== Saved state =================================================== */
@@ -207,11 +211,9 @@ extern "C" void Aeron_DebugUiInitInternal(void) {
 
 	ImGui::StyleColorsDark();
 
-	/* No DPI scaling here: the SDL3 backend sets io.DisplayFramebufferScale
-	 * from the window, so the widgets have the same size on standard and
-	 * retina displays. */
-
-	ImGui_ImplSDL3_InitForSDLGPU(g_aeron.window);
+	/* The SDL3 backend starts when the overlay shows (Aeron_DebugUiBuildFrame). There's no DPI scaling: the
+	 * backend sets io.DisplayFramebufferScale from the window, so the widgets have the same size on standard
+	 * and retina displays. */
 	ImGui_ImplSDLGPU3_InitInfo info {};
 	info.Device            = g_aeron.gpu_device;
 	info.ColorTargetFormat = g_aeron.swapchain_format;
@@ -227,10 +229,14 @@ extern "C" void Aeron_DebugUiShutdownInternal(void) {
 		return;
 	}
 	ImGui_ImplSDLGPU3_Shutdown();
-	ImGui_ImplSDL3_Shutdown();
-	ImGui::DestroyContext(); /* writes debug_ui.ini */
-	g_debug.initialized = false;
-	g_debug.visible     = false;
+	if (g_debug.platform_ready) {
+		ImGui_ImplSDL3_Shutdown();
+	}
+	ImGui::DestroyContext(); /* writes debug_ui.ini if the overlay was shown */
+	g_debug.initialized    = false;
+	g_debug.visible        = false;
+	g_debug.platform_ready = false;
+	g_debug.frame_built    = false;
 }
 
 /* The ImGui SDL_GPU backend builds its pipeline for the swapchain format it
@@ -251,16 +257,13 @@ extern "C" void Aeron_DebugUiOnSwapchainFormatChanged(SDL_GPUTextureFormat forma
 /* ===== Event + input capture ========================================= */
 
 extern "C" int Aeron_DebugUiHandleEvent(const SDL_Event* event) {
-	if (!g_debug.initialized || !event) {
+	if (!g_debug.initialized || !g_debug.visible || !event) {
 		return 0;
 	}
 
-	/* Always feed ImGui so it tracks focus / dpi / mouse position even
-	 * while the overlay is hidden. */
-	ImGui_ImplSDL3_ProcessEvent(event);
-
-	if (!g_debug.visible) {
-		return 0;
+	/* ImGui gets no events while the overlay is hidden: only a frame empties its input queue. */
+	if (g_debug.platform_ready) {
+		ImGui_ImplSDL3_ProcessEvent(event);
 	}
 
 	/* While visible, swallow ALL mouse events regardless of whether the
@@ -423,30 +426,48 @@ static void Aeron_DebugDrawWindows(void) {
 }
 
 extern "C" void Aeron_DebugUiBuildFrame(void) {
+	g_debug.frame_built = false;
 	if (!g_debug.initialized) {
 		return;
 	}
 
-	/* Games hide the OS cursor and draw their own, so ImGui draws its cursor
-	 * while the overlay is visible. */
-	ImGui::GetIO().MouseDrawCursor = g_debug.visible;
+	/* While the overlay is hidden, ImGui runs no frames and its SDL3 backend doesn't run. */
+	if (!g_debug.visible) {
+		if (g_debug.platform_ready) {
+			ImGui_ImplSDL3_Shutdown();
+			g_debug.platform_ready = false;
+		}
+		return;
+	}
+
+	ImGuiIO& io = ImGui::GetIO();
+	if (!g_debug.platform_ready) {
+		/* A fresh start also resets the backend's clock and the mouse buttons it saw held. */
+		ImGui_ImplSDL3_InitForSDLGPU(g_aeron.window);
+		/* ImGui's keyboard and gamepad navigation is off, so it needs no gamepads. */
+		ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, nullptr, 0);
+		/* ImGui got no events while hidden, so a key or button released then would stay held. */
+		io.ClearInputKeys();
+		io.ClearInputMouse();
+		g_debug.platform_ready = true;
+	}
+
+	/* Games hide the OS cursor and draw their own, so ImGui draws its cursor. */
+	io.MouseDrawCursor = true;
 
 	ImGui_ImplSDLGPU3_NewFrame();
 	ImGui_ImplSDL3_NewFrame();
 	ImGui::NewFrame();
 
-	if (g_debug.visible) {
-		if (g_debug.application_draw) {
-			g_debug.application_draw(g_debug.application_user);
-		} else {
-			Aeron_DebugDrawMenuBar();
-			Aeron_DebugDrawWindows();
-		}
+	if (g_debug.application_draw) {
+		g_debug.application_draw(g_debug.application_user);
+	} else {
+		Aeron_DebugDrawMenuBar();
+		Aeron_DebugDrawWindows();
 	}
 
-	/* Render even while hidden, so the GPU backend's frame state stays
-	 * consistent. With no draws, the render steps do nothing. */
 	ImGui::Render();
+	g_debug.frame_built = true;
 
 	/* Aeron keeps SDL text input on for the game. ImGui's SDL backend turns
 	 * it off when its own text field closes, so it is turned on again. */
@@ -482,7 +503,8 @@ static void Aeron_DebugUiLinearizeColors(ImDrawData* draw) {
 }
 
 extern "C" void Aeron_DebugUiPrepareRender(SDL_GPUCommandBuffer* command_buffer) {
-	if (!g_debug.initialized || !command_buffer) {
+	/* ImGui keeps the draw data of the last frame it built, which mustn't be drawn again. */
+	if (!g_debug.frame_built || !command_buffer) {
 		return;
 	}
 	ImDrawData* draw = ImGui::GetDrawData();
@@ -498,7 +520,7 @@ extern "C" void Aeron_DebugUiPrepareRender(SDL_GPUCommandBuffer* command_buffer)
 
 extern "C" void Aeron_DebugUiRecordDraws(SDL_GPUCommandBuffer* command_buffer,
 										 SDL_GPURenderPass*    render_pass) {
-	if (!g_debug.initialized || !command_buffer || !render_pass) {
+	if (!g_debug.frame_built || !command_buffer || !render_pass) {
 		return;
 	}
 	ImDrawData* draw = ImGui::GetDrawData();
