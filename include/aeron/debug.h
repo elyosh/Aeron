@@ -52,8 +52,8 @@ typedef struct AeronDebugWindowDesc {
 	/* Optional: called once when the window closes. */
 	AeronDebugWindowFn closed;
 	void*              user;
-	/* The window's size the first time it opens, in points. 0 fits the
-	 * window to its contents on that axis. */
+	/* The window's size the first time it opens, in points at 100% display
+	 * scaling. 0 fits the window to its contents on that axis. */
 	float width;
 	float height;
 } AeronDebugWindowDesc;

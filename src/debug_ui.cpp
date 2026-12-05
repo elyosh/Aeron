@@ -64,6 +64,8 @@ static struct {
 	bool platform_ready = false;
 	/* Whether this frame has ImGui draw data. */
 	bool frame_built = false;
+	/* The scale applied to the style and the fonts, or 0 before the first frame. */
+	float scale = 0.0f;
 } g_debug;
 
 /* ===== Saved state =================================================== */
@@ -209,11 +211,7 @@ extern "C" void Aeron_DebugUiInitInternal(void) {
 	handler.WriteAllFn = Aeron_DebugIniWriteAll;
 	ImGui::AddSettingsHandler(&handler);
 
-	ImGui::StyleColorsDark();
-
-	/* The SDL3 backend starts when the overlay shows (Aeron_DebugUiBuildFrame). There's no DPI scaling: the
-	 * backend sets io.DisplayFramebufferScale from the window, so the widgets have the same size on standard
-	 * and retina displays. */
+	/* The SDL3 backend starts when the overlay shows (Aeron_DebugUiBuildFrame), which also sets the style. */
 	ImGui_ImplSDLGPU3_InitInfo info {};
 	info.Device            = g_aeron.gpu_device;
 	info.ColorTargetFormat = g_aeron.swapchain_format;
@@ -395,7 +393,8 @@ static void Aeron_DebugDrawMenuBar(void) {
 static void Aeron_DebugDrawWindow(AeronDebugTool* tool) {
 	const AeronDebugWindowDesc* desc = &tool->window;
 	if (desc->width > 0.0f || desc->height > 0.0f) {
-		ImGui::SetNextWindowSize(ImVec2(desc->width, desc->height), ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowSize(ImVec2(desc->width * g_debug.scale, desc->height * g_debug.scale),
+								 ImGuiCond_FirstUseEver);
 	}
 	bool open = true;
 	if (ImGui::Begin(desc->title, &open)) {
@@ -423,6 +422,29 @@ static void Aeron_DebugDrawWindows(void) {
 		}
 		tool->was_open = tool->open;
 	}
+}
+
+/* ImGui works in window units. On macOS and Wayland these are points, and the backend's
+ * io.DisplayFramebufferScale draws each point with more pixels on a high density display. On Windows and X11
+ * they are pixels, and the display's scaling (often 150% or 200% on a 4K screen) is only in the window's
+ * display scale. So the style and the fonts are scaled by the display scale divided by the pixel density:
+ * 2 on Windows at 200%, and 1 on a Mac. It's checked every frame, because the window can move to a display
+ * with another scaling. */
+static void Aeron_DebugUiUpdateScale(void) {
+	const float display = SDL_GetWindowDisplayScale(g_aeron.window);
+	const float density = SDL_GetWindowPixelDensity(g_aeron.window);
+	const float scale   = display > 0.0f && density > 0.0f ? display / density : 1.0f;
+	if (scale == g_debug.scale) {
+		return;
+	}
+	/* ScaleAllSizes rounds the sizes, so it starts from the default style every time. */
+	ImGuiStyle style;
+	ImGui::StyleColorsDark(&style);
+	style.ScaleAllSizes(scale);
+	style.FontScaleDpi     = scale;
+	style.MouseCursorScale = scale;
+	ImGui::GetStyle()      = style;
+	g_debug.scale          = scale;
 }
 
 extern "C" void Aeron_DebugUiBuildFrame(void) {
@@ -454,6 +476,7 @@ extern "C" void Aeron_DebugUiBuildFrame(void) {
 
 	/* Games hide the OS cursor and draw their own, so ImGui draws its cursor. */
 	io.MouseDrawCursor = true;
+	Aeron_DebugUiUpdateScale();
 
 	ImGui_ImplSDLGPU3_NewFrame();
 	ImGui_ImplSDL3_NewFrame();
