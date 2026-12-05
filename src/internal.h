@@ -382,6 +382,8 @@ typedef struct AeronRuntime {
 	uint64_t              presentation_next_frame_us;
 	float                 clear_color_rgba[4];
 	AeronInputSnapshot    input;
+	/* A text field requested OS text input during the previous frame. */
+	int                   text_input_ui_editing;
 	AeronControllerDevice controllers[AERON_CONTROLLER_MAX];
 	uint64_t              last_frame_us;
 	AeronVfs              vfs;
@@ -614,6 +616,14 @@ void Aeron_ControllersInit(void);
 void Aeron_ControllersShutdown(void);
 void Aeron_HandleControllerEvent(const SDL_Event* event);
 void Aeron_UpdateControllers(AeronInputSnapshot* input);
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Applies the effective OS text input state to SDL; idempotent. */
+void Aeron_SyncTextInput(int debug_ui_wants_text);
+#ifdef __cplusplus
+}
+#endif
 
 /* The two VR hands (src/xr/xr_input.c). They use the last two controller
  * slots, which SDL's devices never get. */
@@ -694,6 +704,8 @@ void Aeron_DebugUiFilterInput(AeronInputSnapshot* input);
 /* Build the frame's UI (NewFrame -> menu bar + tools -> ImGui::Render).
  * Called from Aeron_Present before the command buffer is acquired. */
 void Aeron_DebugUiBuildFrame(void);
+/* Nonzero while a visible ImGui text field wants OS text input. */
+int Aeron_DebugUiWantsTextInput(void);
 /* Upload ImGui draw data (own copy pass; call before any render pass). */
 void Aeron_DebugUiPrepareRender(SDL_GPUCommandBuffer* command_buffer);
 /* Record ImGui draws into the open swapchain render pass. */
@@ -709,6 +721,7 @@ void Aeron_DebugUiOnSwapchainFormatChanged(SDL_GPUTextureFormat format);
 #define Aeron_DebugUiHandleEvent(event) 0
 #define Aeron_DebugUiFilterInput(input) ((void)0)
 #define Aeron_DebugUiBuildFrame() ((void)0)
+#define Aeron_DebugUiWantsTextInput() 0
 #define Aeron_DebugUiPrepareRender(command_buffer) ((void)0)
 #define Aeron_DebugUiRecordDraws(command_buffer, render_pass) ((void)0)
 #define Aeron_DebugUiOnSwapchainFormatChanged(format) ((void)0)
