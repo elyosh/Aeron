@@ -55,9 +55,10 @@ typedef struct PartRecordGPU {
 	float motion[4];
 	/* halves: size start | end, size power | roll, roll rate | stretch, opacity start | end */
 	uint32_t look_a[4];
-	/* halves: fire start | end, flipbook time | speed; z 1 when mirrored; w its look */
+	/* halves: fire start | end, flipbook time | speed; z 1 when mirrored + 2 when it has an up; w its look */
 	uint32_t look_b[4];
-	/* halves, a flat look's colour: start red | green, start blue | end red, end green | blue; w unused */
+	/* halves, a flat look's colour: start red | green, start blue | end red, end green | blue; w its up, in the
+	 * octahedral encoding */
 	uint32_t look_c[4];
 } PartRecordGPU;
 
@@ -228,6 +229,21 @@ static uint32_t to_half(float f) {
 /* `low` and `high` as two halves, `low` in the low 16 bits. */
 static uint32_t pack_halves(float low, float high) { return to_half(low) | (to_half(high) << 16); }
 
+/* Returns the direction of `v` packed into two signed 16-bit values, x in the low 16 bits. It uses the octahedral
+ * encoding, which folds the lower half of the sphere over the upper half. `v` must not be zero. */
+static uint32_t pack_direction(const float v[3]) {
+	const float sum = fabsf(v[0]) + fabsf(v[1]) + fabsf(v[2]);
+	float       x = v[0] / sum, y = v[1] / sum;
+	if (v[2] < 0.0f) {
+		const float folded_x = (1.0f - fabsf(y)) * (x >= 0.0f ? 1.0f : -1.0f);
+		const float folded_y = (1.0f - fabsf(x)) * (y >= 0.0f ? 1.0f : -1.0f);
+		x = folded_x, y = folded_y;
+	}
+	const uint32_t low  = (uint32_t)(int32_t)lrintf(fminf(fmaxf(x, -1.0f), 1.0f) * 32767.0f) & 0xffffu;
+	const uint32_t high = (uint32_t)(int32_t)lrintf(fminf(fmaxf(y, -1.0f), 1.0f) * 32767.0f) & 0xffffu;
+	return low | (high << 16);
+}
+
 AeronParticleRing* AeronParticleRing_Create(AeronFlipbookPool* pool, uint32_t capacity) {
 	if (!pool || capacity == 0 || capacity > AERON_PARTICLE_RING_MAX) {
 		Aeron_LogError(PART_LOG, "a ring needs a pool and 1 to %d particles", AERON_PARTICLE_RING_MAX);
@@ -362,7 +378,8 @@ static int birth_valid(const AeronParticleRing* ring, const AeronParticleBirth* 
 							 birth->roll_rate,       birth->stretch,         birth->flipbook_time,
 							 birth->flipbook_speed,  birth->color_start[0],  birth->color_start[1],
 							 birth->color_start[2],  birth->color_end[0],    birth->color_end[1],
-							 birth->color_end[2] };
+							 birth->color_end[2],    birth->up[0],           birth->up[1],
+							 birth->up[2] };
 	for (size_t i = 0; i < sizeof values / sizeof values[0]; ++i)
 		if (!isfinite(values[i]))
 			return 0;
@@ -404,12 +421,13 @@ int AeronParticleRing_Add(AeronParticleRing* ring, const AeronParticleBirth* bir
 		record->look_a[3]   = pack_halves(birth->opacity_start, birth->opacity_end);
 		record->look_b[0]   = pack_halves(birth->fire_start, birth->fire_end);
 		record->look_b[1]   = pack_halves(birth->flipbook_time, birth->flipbook_speed);
-		record->look_b[2]   = birth->mirror ? 1u : 0u;
+		const int has_up    = birth->up[0] != 0.0f || birth->up[1] != 0.0f || birth->up[2] != 0.0f;
+		record->look_b[2]   = (birth->mirror ? 1u : 0u) | (has_up ? 2u : 0u);
 		record->look_b[3]   = (uint32_t)birth->look;
 		record->look_c[0]   = pack_halves(birth->color_start[0], birth->color_start[1]);
 		record->look_c[1]   = pack_halves(birth->color_start[2], birth->color_end[0]);
 		record->look_c[2]   = pack_halves(birth->color_end[1], birth->color_end[2]);
-		record->look_c[3]   = 0u;
+		record->look_c[3]   = has_up ? pack_direction(birth->up) : 0u;
 		ring->death[slot]   = born + birth->lifetime;
 		if (ring->dirty_count == 0)
 			ring->dirty_first = slot;

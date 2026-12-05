@@ -41,7 +41,9 @@
  * width is the picture's.
  *
  * Compared with the six-way sprites, a particle:
- *   - faces the camera, turned by its roll, or stretches along its motion;
+ *   - faces the camera, turned by its roll, or stretches along its motion.
+ *     Its roll can be measured from a direction in the world, so it
+ *     doesn't turn when the camera rolls;
  *   - is lit once, in the vertex shader: the sun, the ambient light and the
  *     point lights of the scene's light cluster at its centre, each on the
  *     responses on its side. It has no light grid;
@@ -138,6 +140,12 @@ typedef struct AeronParticleBirth {
 	float color_start[3], color_end[3];
 	/* its roll at birth, in radians, and how fast it turns, in radians per second */
 	float roll, roll_rate;
+	/* The direction its roll is measured from, in the ring's axes, usually the camera's up at its birth. The
+	 * particle then keeps its roll in the world and doesn't turn when the camera rolls. When the view looks almost
+	 * straight along `up`, the roll is measured from the camera's up, and the particle turns quickly as the view
+	 * passes that direction. When `up` is zero, the roll is always measured from the camera's up, so the particle
+	 * turns with the camera. */
+	float up[3];
 	/* stretches it along its motion: its tail is where it was this many seconds before. 0: it faces the
 	 * camera and the picture keeps its shape */
 	float stretch;

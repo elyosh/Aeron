@@ -209,6 +209,14 @@ bool particle_quad(uint vertex_id, uint slot, float now, out ParticleQuad quad)
 	}
 	/* facing the camera, turned by its roll; stretched along its motion across the view */
 	float roll = power_roll.y + rate_stretch.x * quad.age;
+	if ((record.look_b.z & 2u) != 0u) {
+		/* Measure the roll from the particle's up as this camera sees it, so it keeps its roll in the
+		 * world. When that up points almost straight at the camera, keep the camera's up. */
+		float3 up = ring_to_scene(particle_direction(record.look_c.w));
+		float x = dot(up, camera_right.xyz), y = dot(up, camera_up.xyz);
+		if (x * x + y * y >= 0.05 * 0.05)
+			roll += atan2(-x, y);
+	}
 	float roll_cos = cos(roll), roll_sin = sin(roll);
 	quad.toward = -camera_forward.xyz;
 	quad.right = camera_right.xyz * roll_cos + camera_up.xyz * roll_sin;

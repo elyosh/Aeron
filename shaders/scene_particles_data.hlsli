@@ -20,11 +20,11 @@ struct ParticleRecord
 	/* halves: size start | end, size power | roll, roll rate | stretch,
 	 * opacity start | end */
 	uint4 look_a;
-	/* halves: fire start | end, flipbook time | speed; z 1 when mirrored;
-	 * w its look */
+	/* halves: fire start | end, flipbook time | speed; z 1 when mirrored
+	 * + 2 when it has an up; w its look */
 	uint4 look_b;
 	/* halves, a flat look's colour: start red | green, start blue | end
-	 * red, end green | blue */
+	 * red, end green | blue; w its up, in the octahedral encoding */
 	uint4 look_c;
 };
 
@@ -94,6 +94,20 @@ struct ParticleFlipbook
 float2 particle_halves(uint packed)
 {
 	return float2(f16tof32(packed & 0xffffu), f16tof32(packed >> 16));
+}
+
+/* Returns the unit vector stored in `packed`: two signed 16-bit values, x
+ * in the low 16 bits, in the octahedral encoding. */
+float3 particle_direction(uint packed)
+{
+	float2 e = float2(asint(packed << 16) >> 16, asint(packed) >> 16) / 32767.0;
+	float3 v = float3(e, 1.0 - abs(e.x) - abs(e.y));
+	if (v.z < 0.0) {
+		float2 folded = 1.0 - abs(v.yx);
+		v.x = v.x >= 0.0 ? folded.x : -folded.x;
+		v.y = v.y >= 0.0 ? folded.y : -folded.y;
+	}
+	return normalize(v);
 }
 
 /* Where the particle is at `age`, relative to the ring's origin: the closed
