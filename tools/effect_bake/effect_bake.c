@@ -1,5 +1,5 @@
-/* effect_bake: bakes effect assets for the game: six-way flipbooks from EmberGen exports, sprite flipbooks
-   from PNG files or EmberGen exports, volumes, and the volumes' sprite flipbooks. Commands are listed in
+/* effect_bake: bakes effect assets for the game: six-way flipbooks from EmberGen exports, flat flipbooks
+   from PNG files or EmberGen exports, volumes, and the volumes' flat flipbooks. Commands are listed in
    effect_bake.h. */
 #include <math.h>
 #include <stdio.h>
@@ -19,18 +19,18 @@
 #define MAX_FRAMES 4096
 
 static const char* const USAGE =
-	"Usage: effect_bake sixway [--pixels N] [--max-error E] [--playback-fps N] [--width M] [--threads N]\n"
-	"                        [--frames FIRST-LAST] EXPORT_DIR OUT_DIR NAME\n"
-	"       effect_bake sprite [--fps N] [--pixels W] [--max-error E] [--frames FIRST-LAST] [--threads N]\n"
+	"Usage: effect_bake sixway-flipbook [--pixels N] [--max-error E] [--playback-fps N] [--width M]\n"
+	"                        [--threads N] [--frames FIRST-LAST] EXPORT_DIR OUT_DIR NAME\n"
+	"       effect_bake flipbook [--fps N] [--pixels W] [--max-error E] [--frames FIRST-LAST] [--threads N]\n"
 	"                        SOURCE OUT_DIR NAME\n"
 	"       effect_bake grids [--threads N] SRC_DIR OUT_DIR FRAMES\n"
 	"       effect_bake pack [--threads N] [--cutoff C] [--playback-fps N] --export EXPORT_DIR GRIDS_DIR\n"
 	"                        TABLES_DIR OUT_DIR NAME FRAMES\n"
 	"       effect_bake volume-flipbook [--pixels N] [--sun X,Y,Z] [--ambient A] [--peak P] FOLDER NAME\n"
-	"  sixway:          bakes a six-way flipbook (OUT_DIR/NAME_sixway.yaml and its textures) from an\n"
-	"                   EmberGen export: cam_front, cam_right and cam_left in EXR, vdb and export.json.\n"
-	"                   The look is fitted from cam_front's Render All and SDR layers.\n"
-	"  sprite:          bakes a sprite flipbook (OUT_DIR/NAME_sprite.yaml and its textures) from a\n"
+	"  sixway-flipbook: bakes a six-way flipbook (OUT_DIR/NAME.yaml and its textures), lit by the scene,\n"
+	"                   from an EmberGen export: cam_front, cam_right and cam_left in EXR, vdb and\n"
+	"                   export.json. The look is fitted from cam_front's Render All and SDR layers.\n"
+	"  flipbook:        bakes a flat flipbook (OUT_DIR/NAME.yaml and its textures), unlit, from a\n"
 	"                   folder of PNG files of the same size, played in name order at --fps N, or\n"
 	"                   from cam_front of an EmberGen export made with the six-way recipe. --pixels W\n"
 	"                   sets the width: PNGs keep theirs, EmberGen's pictures become 512. --frames\n"
@@ -42,11 +42,11 @@ static const char* const USAGE =
 	"                   N, or else \"playback_fps\" in EXPORT_DIR/export.json. --cutoff C drops smoke\n"
 	"                   thinner than C, an optical depth per metre (the fit's k times the density): 0.0045\n"
 	"                   by default, 0 keeps everything.\n"
-	"  volume-flipbook: bakes the sprite flipbook FOLDER/NAME_flipbook.yaml of the volume FOLDER/NAME\n"
+	"  volume-flipbook: bakes the flat flipbook FOLDER/NAME_flipbook.yaml of the volume FOLDER/NAME\n"
 	"                   (FOLDER holds NAME.volume and NAME.yaml) from N-pixel pictures (512). An\n"
 	"                   effect's volume layer draws it where the volume itself isn't drawn.\n"
-	"  --max-error E:   sixway and sprite keep only the frames needed to rebuild the others within E:\n"
-	"                   0.03 by default, 0 keeps every frame.\n"
+	"  --max-error E:   sixway-flipbook and flipbook keep only the frames needed to rebuild the others\n"
+	"                   within E: 0.03 by default, 0 keeps every frame.\n"
 	"  FRAMES:          0-99:1 (first-last:step) or 0,2,4.\n";
 
 /* Options of the grids and pack commands. */
@@ -167,10 +167,10 @@ int main(int argc, char** argv) {
 		fputs(USAGE, argc < 2 ? stderr : stdout);
 		return argc < 2 ? 2 : 0;
 	}
-	if (!strcmp(argv[1], "sixway"))
+	if (!strcmp(argv[1], "sixway-flipbook"))
 		return sixway_bake_main(argc, argv);
-	if (!strcmp(argv[1], "sprite"))
-		return sprite_bake_main(argc, argv);
+	if (!strcmp(argv[1], "flipbook"))
+		return flat_bake_main(argc, argv);
 	if (!strcmp(argv[1], "volume-flipbook"))
 		return volume_flipbook_main(argc, argv);
 	VolumeOptions options;

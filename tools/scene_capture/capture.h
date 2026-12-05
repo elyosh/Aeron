@@ -109,7 +109,7 @@ typedef struct CaptureExplosion {
 	/* play: the explosion plays from `time` at its pack's rate as the
 	 * capture's time goes on, looping */
 	int play;
-	/* sixway: a six-way flipbook (aeron/scene/sixway_flipbook.h), `name`_sixway.yaml in `dir`, instead of a pack:
+	/* sixway: a six-way flipbook (aeron/scene/sixway_flipbook.h), `name`.yaml in `dir`, instead of a pack:
 	 * `time` is in seconds, `scale` scene units per metre of the simulation, and the sprite faces the camera,
 	 * turned by `roll` degrees; `rotation` doesn't apply */
 	int   sixway;

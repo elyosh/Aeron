@@ -5,7 +5,7 @@
  * behind a missile. The picture is a flat flipbook's picture of a pool of
  * flipbooks (aeron/scene/flipbook_pool.h): its width goes across the ribbon,
  * and its height along it, repeated as often as the points' `v` says. A
- * sprite flipbook file's picture is empty outside its frame's crop.
+ * flat flipbook file's picture is empty outside its frame's crop.
  *
  * Each point becomes two vertices, one on each side of the line, across the
  * line from the camera, so the ribbon faces each view's camera. A point's

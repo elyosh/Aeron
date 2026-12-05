@@ -4,8 +4,8 @@
  * The renderer applies it per flipbook (aeron/src/scene/colour_treatment.c).
  *
  * The look is fitted from cam_front's pictures, which contain Render All twice: in HDR, and as EmberGen
- * displayed it (the SDR layer). effect_bake sixway fits it and writes it into the flipbook's YAML file, and
- * effect_bake pack into the volume's.
+ * displayed it (the SDR layer). effect_bake sixway-flipbook fits it and writes it into the flipbook's YAML
+ * file, and effect_bake pack into the volume's.
  */
 #ifndef SIXWAY_LOOK_H
 #define SIXWAY_LOOK_H

@@ -6,13 +6,14 @@
  * one of two kinds:
  *   - a six-way flipbook (aeron/scene/sixway_flipbook.h), lit by the scene;
  *   - a flat flipbook: pictures of premultiplied colour and alpha, unlit.
- * A flat flipbook comes from a sprite flipbook file, or from memory, as an
+ * A flat flipbook comes from a flat flipbook file, or from memory, as an
  * image group does:
- *   - A sprite flipbook file (NAME.yaml with `kind: sprite`, written by
- *     effect_bake sprite) has frame times and a duration, as a
+ *   - A flat flipbook file (NAME.yaml with `kind: flat`, written by
+ *     effect_bake flipbook) has frame times and a duration, as a
  *     six-way flipbook has. Its pictures all have one size, and each frame is
- *     a crop of its picture. It can have a flow from each frame to the next,
- *     so that the frames are blended along it at any speed, and a
+ *     a crop of its picture. It gives the largest side of the box of its
+ *     visible pixels (`box_px`). It can have a flow from each frame to the
+ *     next, so that the frames are blended along it at any speed, and a
  *     `brightness` that its colour is multiplied by.
  *   - A flat flipbook in memory (AeronFlatFlipbook) has pictures of any size,
  *     each a rectangle on one of its pages, without times or flows: each
@@ -70,7 +71,7 @@ typedef struct AeronFlatFlipbook {
 	int                   frame_count;
 } AeronFlatFlipbook;
 
-/* Where a flipbook of a pool is read from: a flipbook file in a VFS, a six-way or a sprite flipbook as its
+/* Where a flipbook of a pool is read from: a flipbook file in a VFS, a six-way or a flat flipbook as its
  * `kind` says; or, when `flat` isn't NULL, a flat flipbook in memory. */
 typedef struct AeronFlipbookPoolSource {
 	AeronVfs*                vfs;
@@ -90,14 +91,14 @@ typedef struct AeronFlipbookPoolSource {
  * can't be made. Needs the render device. */
 AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources, int count);
 /* Loads the pool's flat flipbooks again, from `sources`: the same `count` as the pool's. It reads the
- * flipbooks in memory from `sources` again, and the pool's sprite flipbook files from their files again; the
+ * flipbooks in memory from `sources` again, and the pool's flat flipbook files from their files again; the
  * six-way flipbooks don't change. The flat arrays are made again. The rings of the pool
  * take their looks' new pictures at their next upload. Returns 0, after logging why, when the flat arrays
  * can't be made: the pool then has no flat flipbooks. Needs the render device. */
 int AeronFlipbookPool_LoadFlat(AeronFlipbookPool* pool, const AeronFlipbookPoolSource* sources, int count);
 /* Six-way flipbook `flipbook` of the pool, or NULL when it was left out or is flat. */
 const AeronSixwayFlipbook* AeronFlipbookPool_Flipbook(const AeronFlipbookPool* pool, int flipbook);
-/* Whether flipbook `flipbook` of the pool is a flat flipbook that was loaded: a sprite flipbook file, or one
+/* Whether flipbook `flipbook` of the pool is a flat flipbook that was loaded: a flat flipbook file, or one
  * in memory. */
 int AeronFlipbookPool_IsFlat(const AeronFlipbookPool* pool, int flipbook);
 /* How many pictures flat flipbook `flipbook` has, or stored frames a six-way one has; 0 when there's no such
@@ -106,15 +107,19 @@ int AeronFlipbookPool_FrameCount(const AeronFlipbookPool* pool, int flipbook);
 /* Its particle rings (aeron/scene/particles.h) must be destroyed first, and its flipbooks no longer drawn.
  * Releases its flipbooks. */
 void AeronFlipbookPool_Destroy(AeronFlipbookPool* pool);
-/* How long flipbook `flipbook` of the pool lasts at speed 1, in seconds: a six-way flipbook or a sprite
+/* How long flipbook `flipbook` of the pool lasts at speed 1, in seconds: a six-way flipbook or a flat
  * flipbook file. 0 for a flipbook without times, such as an image group, or when there's no such
  * flipbook. */
 float AeronFlipbookPool_Duration(const AeronFlipbookPool* pool, int flipbook);
-/* The size of picture `picture` (from 0) of flat flipbook `flipbook`, in pixels. All the pictures of a sprite
+/* The size of picture `picture` (from 0) of flat flipbook `flipbook`, in pixels. All the pictures of a flat
  * flipbook file have the same size. Returns 0 when there's no such picture. */
 int AeronFlipbookPool_PictureSize(const AeronFlipbookPool* pool, int flipbook, int picture, int* width,
 								  int* height);
-/* What flat flipbook `flipbook`'s colour is multiplied by when it's drawn: a sprite flipbook file's
+/* Returns the largest side of the box of the visible pixels of flat flipbook file `flipbook`, in the picture
+ * where that box is largest, in pixels: its `box_px`. Returns 0 for a flipbook in memory, a six-way one, or
+ * when there's no such flipbook. */
+int AeronFlipbookPool_BoxSize(const AeronFlipbookPool* pool, int flipbook);
+/* What flat flipbook `flipbook`'s colour is multiplied by when it's drawn: a flat flipbook file's
  * `brightness`, 1 for the others. */
 float AeronFlipbookPool_Brightness(const AeronFlipbookPool* pool, int flipbook);
 

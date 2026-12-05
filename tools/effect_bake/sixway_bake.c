@@ -1,10 +1,10 @@
 /*
- * effect_bake sixway [options] EXPORT_DIR OUT_DIR NAME
+ * effect_bake sixway-flipbook [options] EXPORT_DIR OUT_DIR NAME
  *
  * Bakes a six-way explosion flipbook (sixway.h).
  *   EXPORT_DIR: an EmberGen export as sixway.h describes it: cam_front, cam_right and cam_left
  *     (<name>_<frame>.exr), vdb (<name>_<frame>.vdb, with density and velocity), and export.json
- * (playback_fps, and light_intensity if it isn't 100). Writes OUT_DIR/NAME_sixway.yaml, the textures
+ * (playback_fps, and light_intensity if it isn't 100). Writes OUT_DIR/NAME.yaml, the textures
  * OUT_DIR/NAME_<map>.ktx2 and the cells OUT_DIR/NAME_cells.bin.
  *   --pixels N: picture width (512); --width M: width the pictures cover, in metres (default: enough for the
  * smoke of every frame); --frames FIRST-LAST: frames to use (all); --playback-fps N: overrides export.json's
@@ -37,7 +37,7 @@
 #define READ_THREADS 6
 
 static const char* const USAGE =
-	"usage: effect_bake sixway [--pixels N] [--width M] [--threads N] [--frames FIRST-LAST] "
+	"usage: effect_bake sixway-flipbook [--pixels N] [--width M] [--threads N] [--frames FIRST-LAST] "
 	"[--playback-fps N] [--max-error E] EXPORT_DIR OUT_DIR NAME\n";
 
 typedef struct BakeOptions {
@@ -483,7 +483,7 @@ static void write_look(FILE* yaml, const SixwayLook* look) {
 	sixway_look_write(yaml, look, "  ");
 }
 
-/* Writes NAME_sixway.yaml. Times are in playback seconds. The export plays one frame every 1 / playback_fps
+/* Writes NAME.yaml. Times are in playback seconds. The export plays one frame every 1 / playback_fps
  * seconds, so a simulated second lasts 1 / (playback_fps spacing) seconds, where `spacing` is the simulated
  * time between export frames. The explosion lasts from its first frame to the end of its last, one more
  * 1 / playback_fps. Returns 0 after printing an error. */
@@ -496,13 +496,13 @@ static int write_yaml(const char* out_dir, const FlipbookFacts* facts, const Six
 	const char*  name     = facts->name;
 	const Pages* pages    = &facts->pages;
 	char         path[1200];
-	snprintf(path, sizeof path, "%s/%s_sixway.yaml", out_dir, name);
+	snprintf(path, sizeof path, "%s/%s.yaml", out_dir, name);
 	FILE* yaml = fopen(path, "w");
 	if (!yaml) {
 		fprintf(stderr, "%s: can't be written\n", path);
 		return 0;
 	}
-	fprintf(yaml, "# %s: six-way explosion flipbook written by effect_bake sixway\n", name);
+	fprintf(yaml, "# %s: six-way explosion flipbook written by effect_bake sixway-flipbook\n", name);
 	fprintf(yaml, "kind: sixway\n");
 	fprintf(yaml, "pixels: %d  # picture width and height\n", facts->pixels);
 	fprintf(yaml,

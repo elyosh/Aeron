@@ -4,8 +4,8 @@
  * Six-way flipbooks: explosions stored as pictures that a sprite facing the
  * camera shows, lit by the scene (aeron/scene/sprites.h).
  *
- * A six-way flipbook is NAME_sixway.yaml and its five KTX2 texture arrays,
- * written by effect_bake sixway. Each stored frame is a picture of
+ * A six-way flipbook is NAME.yaml (`kind: sixway`) and its five KTX2 texture
+ * arrays, written by effect_bake sixway-flipbook. Each stored frame is a picture of
  * the explosion seen from one side. For each pixel it holds:
  *   - the smoke's responses to a white light from each of six directions
  *     (right, left, up, down, from the viewer's side, from behind), added

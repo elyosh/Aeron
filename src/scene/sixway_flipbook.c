@@ -1,18 +1,17 @@
 /*
  * Flipbook files, read for a pool of flipbooks (flipbook_pool.c): six-way
- * flipbooks (aeron/scene/sixway_flipbook.h), and sprite flipbooks
- * (`kind: sprite`), which the pool loads as flat flipbooks. A file without
- * `kind` is a six-way flipbook.
+ * flipbooks (`kind: sixway`, aeron/scene/sixway_flipbook.h), and flat
+ * flipbooks (`kind: flat`).
  *
  * Both kinds give the pictures' size and the frames: their time, their
  * crop's page and rectangle, where the crop is in the picture, and the same
  * for their flow to the next frame. A six-way flipbook also gives each
  * frame's fire and where it shows, the light the explosion casts, the colour
- * treatment and the cells, which are uploaded whole. A sprite flipbook has
- * one colour map instead of the six-way maps, its flows are optional, and it
- * can give `brightness`. The pool loads the maps' pages, and
- * AeronSixwayInternal_OpenMap checks each map's file against the
- * description.
+ * treatment and the cells, which are uploaded whole. A flat flipbook has
+ * one colour map instead of the six-way maps, its flows are optional, it
+ * gives `box_px`, and it can give `brightness`. The pool loads the maps'
+ * pages, and AeronSixwayInternal_OpenMap checks each map's file against
+ * the description.
  *
  * This file also answers the questions of sixway_flipbook.h, and works out
  * which frames a sprite or a particle shows at a given time, with its loop,
@@ -75,8 +74,8 @@ Ktx2* AeronSixwayInternal_OpenMap(AeronVfs* vfs, AeronVfsRoot root, const char* 
 	const int                side    = is_flow ? a->flow_size : a->page_size;
 	const int                layers  = is_flow ? a->flow_pages : m == MAP_FIRE ? a->fire_pages : a->pages;
 	const int                levels  = is_flow ? 1 : a->levels;
-	/* a sprite flipbook's colour is BC7 in sRGB */
-	const int srgb      = a->sprite && !is_flow;
+	/* a flat flipbook's colour is BC7 in sRGB */
+	const int srgb      = a->flat && !is_flow;
 	const int bc7       = m == MAP_SHARES || m == MAP_SHAPE;
 	const int format_ok = srgb      ? f == AERON_TEXTURE_FORMAT_BC7_RGBA_SRGB
 						  : bc7     ? f == AERON_TEXTURE_FORMAT_BC7_RGBA_UNORM
@@ -220,8 +219,8 @@ static int map_path(const AeronConfigNode* maps, const char* key, const char* fo
 	return 1;
 }
 
-/* The rest of sprite flipbook `a` after its frames: its maps' files. Returns 0 after logging why. */
-static int read_sprite(const AeronConfigNode* r, AeronSixwayFlipbook* a, const char* yaml_path,
+/* The rest of flat flipbook `a` after its frames: its maps' files. Returns 0 after logging why. */
+static int read_flat(const AeronConfigNode* r, AeronSixwayFlipbook* a, const char* yaml_path,
 					   char map_paths[MAP_COUNT][512]) {
 	const AeronConfigNode* maps = node_at(r, "maps");
 	char                   folder[512];
@@ -252,19 +251,20 @@ AeronSixwayFlipbook* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, 
 	const AeronConfigNode* frames = node_at(r, "frames");
 	const AeronConfigNode* maps   = node_at(r, "maps");
 	const AeronConfigNode* kind      = node_at(r, "kind");
-	const char*            kind_name = kind ? AeronConfigNode_String(kind, NULL) : "sixway";
-	if (!kind_name || (strcmp(kind_name, "sixway") != 0 && strcmp(kind_name, "sprite") != 0)) {
-		Aeron_LogError(SIXWAY_LOG, "%s: kind must be sixway or sprite", yaml_path);
+	const char*            kind_name = kind ? AeronConfigNode_String(kind, NULL) : NULL;
+	if (!kind_name || (strcmp(kind_name, "sixway") != 0 && strcmp(kind_name, "flat") != 0)) {
+		Aeron_LogError(SIXWAY_LOG, "%s: kind must be sixway or flat", yaml_path);
 		AeronConfigFile_Destroy(cfg);
 		free(a);
 		return NULL;
 	}
-	a->sprite = strcmp(kind_name, "sprite") == 0;
-	if (a->sprite) {
+	a->flat = strcmp(kind_name, "flat") == 0;
+	if (a->flat) {
 		/* [width, height] */
 		int size[2] = { 0, 0 };
 		node_ints(node_at(r, "pixels"), size, 2);
 		a->pixels = size[0], a->height = size[1];
+		a->box_px     = (int)AeronConfigNode_Int(node_at(r, "box_px"), 0);
 		a->brightness = (float)AeronConfigNode_Float(node_at(r, "brightness"), 1.0);
 	} else {
 		a->pixels = a->height = (int)AeronConfigNode_Int(node_at(r, "pixels"), 0);
@@ -280,20 +280,20 @@ AeronSixwayFlipbook* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, 
 	a->flow_range = (float)AeronConfigNode_Float(node_at(fpages, "range"), 0.0);
 	a->fire_pages = (int)AeronConfigNode_Int(node_at(firep, "count"), 0);
 	a->frames     = frames && AeronConfigNode_Type(frames) == AERON_CONFIG_SEQUENCE ? (int)AeronConfigNode_SequenceCount(frames) : 0;
-	/* both kinds: the frames, their pages and their times; a sprite flipbook's flows are optional */
+	/* both kinds: the frames, their pages and their times; a flat flipbook's flows are optional */
 	const int flows_ok = a->flow_size > 0 && a->flow_pages > 0 && a->flow_range > 0.0f;
 	int       ok = a->pixels > 0 && a->height > 0 && a->duration > 0.0f && a->page_size > 0 && a->pages > 0 &&
-				   a->levels >= 1 && a->frames >= 1 && maps && (flows_ok || (a->sprite && !fpages));
-	if (ok && a->sprite)
-		ok = a->brightness > 0.0f;
+				   a->levels >= 1 && a->frames >= 1 && maps && (flows_ok || (a->flat && !fpages));
+	if (ok && a->flat)
+		ok = a->box_px > 0 && a->brightness > 0.0f;
 	else if (ok)
 		ok = a->picture_m > 0.0f && a->page_size >= a->pixels && a->fire_pages > 0 &&
 			 (int)AeronConfigNode_Int(node_at(firep, "size"), 0) == a->page_size &&
 			 (int)AeronConfigNode_Int(node_at(firep, "levels"), 0) == a->levels;
-	if (!ok && a->sprite)
+	if (!ok && a->flat)
 		Aeron_LogError(
 			SIXWAY_LOG,
-			"%s: a sprite flipbook needs pixels ([width, height]), duration_s, pages, maps and frames; "
+			"%s: a flat flipbook needs pixels ([width, height]), box_px, duration_s, pages, maps and frames; "
 			"flow_pages, when it's there, needs size, count and range; brightness must be above 0",
 			yaml_path);
 	else if (!ok)
@@ -310,8 +310,8 @@ AeronSixwayFlipbook* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, 
 						   yaml_path, f);
 			ok = 0;
 		}
-	if (a->sprite) {
-		ok = ok && read_sprite(r, a, yaml_path, map_paths);
+	if (a->flat) {
+		ok = ok && read_flat(r, a, yaml_path, map_paths);
 		AeronConfigFile_Destroy(cfg);
 		if (!ok) {
 			AeronSixwayInternal_Free(a);

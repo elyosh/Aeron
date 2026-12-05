@@ -1,6 +1,6 @@
 /*
- * Internal header of effect_bake sixway, which bakes a six-way explosion flipbook from an EmberGen export, as
- * described below.
+ * Internal header of effect_bake sixway-flipbook, which bakes a six-way explosion flipbook from an EmberGen
+ * export, as described below.
  *
  * For each frame of an explosion seen from one side, a six-way flipbook stores how the smoke responds to
  * light from six directions, the fire, the opacity, and the depth range of the smoke along the view. The game

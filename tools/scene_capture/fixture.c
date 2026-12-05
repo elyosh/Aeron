@@ -1100,7 +1100,7 @@ static int load_volume_effects(Fixture* f) {
 		}
 		if (e->sixway) {
 			/* loaded with the others into the pool, below */
-			snprintf(sixway_paths[flipbooks], sizeof sixway_paths[0], "%s_sixway.yaml", e->name);
+			snprintf(sixway_paths[flipbooks], sizeof sixway_paths[0], "%s.yaml", e->name);
 			sources[flipbooks] = (AeronFlipbookPoolSource) { vfs, AERON_VFS_ROOT_ASSET, sixway_paths[flipbooks], NULL };
 			f->flipbooks[i]    = flipbooks++;
 			ok                 = vfs != NULL;

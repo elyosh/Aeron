@@ -3,7 +3,7 @@
  * where frame A of the moment shown, times the particle's opacity, is at
  * least half opaque, as the six-way sprites stamp theirs
  * (scene_sixway_vel.frag). A flat look's frame is read from the flat
- * array, where a sprite flipbook's crops have an empty border.
+ * array, where a flat flipbook's crops have an empty border.
  */
 #include "scene_flat_frame.hlsli"
 #include "scene_sixway_maps.hlsli"

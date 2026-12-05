@@ -2,8 +2,8 @@
 #define AERON_SCENE_SIXWAY_FLIPBOOK_INTERNAL_H
 
 /* Flipbook files as sixway_flipbook.c reads them for a pool of flipbooks (flipbook_pool.c), which keeps their
- * pages for the sprites and the particles. A file is a six-way flipbook (aeron/scene/sixway_flipbook.h), or a
- * sprite flipbook (`kind: sprite`), which the pool loads as a flat flipbook. Both kinds have frames with
+ * pages for the sprites and the particles. A file is a six-way flipbook (`kind: sixway`,
+ * aeron/scene/sixway_flipbook.h), or a flat flipbook (`kind: flat`). Both kinds have frames with
  * times, crops and flows to the next frame. This header also declares the code that picks the frames shown at
  * a time, for both kinds. */
 
@@ -33,11 +33,15 @@ typedef struct SixFrame {
 } SixFrame;
 
 struct AeronSixwayFlipbook {
-	/* 1 for a sprite flipbook, which has only its frames, their colour pages and flows, and `brightness` */
-	int sprite;
+	/* 1 for a flat flipbook, which has only its frames, their colour pages and flows, `box_px` and
+	 * `brightness` */
+	int flat;
 	/* `pixels` is the pictures' width, and `height` their height: a six-way flipbook's pictures are square */
 	int frames, pixels, height, page_size, pages, levels, flow_size, flow_pages, fire_pages;
-	/* a sprite flipbook's colour is stored divided by this */
+	/* a flat flipbook: the largest side of the box of its visible pixels, in the picture where it's
+	 * largest */
+	int box_px;
+	/* a flat flipbook's colour is stored divided by this */
 	float brightness;
 	/* the cells' rectangles (NAME_cells.bin), for the vertex shader, and a cell's width in pixels */
 	AeronBuffer* cells;
@@ -90,7 +94,7 @@ int AeronSixwayInternal_Loop(const SixTimes* times, const AeronSixwayFlipbookLoo
 
 /* Reads flipbook `yaml_path` without its texture arrays: its description and frames, and for a six-way
  * flipbook its light, colour treatment and cells (uploaded with `cmd`). `map_paths` gets the path of each
- * map's KTX2 file (MAP_*); for a sprite flipbook, map_paths[0] gets its colour file and map_paths[MAP_FLOW]
+ * map's KTX2 file (MAP_*); for a flat flipbook, map_paths[0] gets its colour file and map_paths[MAP_FLOW]
  * its flow file ("" without flows). NULL on failure, with the reason logged. */
 AeronSixwayFlipbook* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, const char* yaml_path,
 												 AeronCommandBuffer* cmd, char map_paths[MAP_COUNT][512]);

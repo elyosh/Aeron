@@ -1,7 +1,7 @@
 /*
  * effect_bake volume-flipbook [--pixels N] [--sun X,Y,Z] [--ambient A] [--peak P] FOLDER NAME
  *
- * Bakes the sprite flipbook of an explosion volume (sprite_flipbook.h), which a game can draw where it
+ * Bakes the flat flipbook of an explosion volume (flat_flipbook.h), which a game can draw where it
  * doesn't draw the volume itself. FOLDER holds NAME.volume and NAME.yaml. Writes FOLDER/NAME_flipbook.yaml
  * and its pages, from pictures N pixels wide (512 by default).
  *
@@ -9,7 +9,7 @@
  * flat: a picture every 64 ms from the volume's start, for as long as the volume lasts. Each frame of the
  * flipbook has the time of its picture, and the flows between them let the game blend the pictures at any
  * moment. Each picture covers the volume's extent (AeronVolumeEffect_Extent), centred on its origin. Effects
- * draw the flipbook at the size of the volume's largest smoke box, so the sprite and the volume match.
+ * draw the flipbook so that its box_px matches the volume's largest smoke box.
  *
  * Each frame is drawn twice, over black and over white: the black picture is the premultiplied colour, and
  * the difference gives the alpha. The colour is stored divided by `peak`. By default `peak` is the 99.9th
@@ -28,7 +28,7 @@
 #include "aeron/config_file.h"
 #include "aeron/vfs.h"
 #include "effect_bake.h"
-#include "sprite_flipbook.h"
+#include "flat_flipbook.h"
 #include "tool_threads.h"
 #include "volume_render.h"
 
@@ -103,10 +103,10 @@ static int read_pack_extent(const char* folder, const char* name, PackExtent* ou
 }
 
 /* Combines the pictures over black and over white into pictures of linear premultiplied colour and alpha, 4
- * floats per pixel, each on a canvas of sprite_canvas_side(pixels). Returns the malloc'd pictures, or NULL
+ * floats per pixel, each on a canvas of flat_canvas_side(pixels). Returns the malloc'd pictures, or NULL
  * after printing an error. */
 static float** combine_frames(float* const* black, float* const* white, int game_frames, int pixels) {
-	const int    canvas   = sprite_canvas_side(pixels);
+	const int    canvas   = flat_canvas_side(pixels);
 	float**      pictures = calloc((size_t)game_frames, sizeof(float*));
 	const size_t n        = (size_t)pixels * pixels;
 	for (int i = 0; pictures && i < game_frames; ++i) {
@@ -169,7 +169,7 @@ int volume_flipbook_main(int argc, char** argv) {
 		return 1;
 	if (pack.reach > 0.5 * pack.extent * 1.001)
 		fprintf(stderr,
-				"volume-flipbook: the smoke reaches %.0f%% past the sprite's edge, measured from the "
+				"volume-flipbook: the smoke reaches %.0f%% past the picture's edge, measured from the "
 				"volume's centre, and is cut off there\n",
 				100.0 * (pack.reach / (0.5 * pack.extent) - 1.0));
 	const int game_frames = (int)ceil(pack.frames * pack.frame_seconds / FLIPBOOK_FRAME_SECONDS - 1e-6);
@@ -197,9 +197,9 @@ int volume_flipbook_main(int argc, char** argv) {
 		free(white ? white[i] : NULL);
 	}
 	free(black), free(white);
-	const size_t canvas = (size_t)sprite_canvas_side(pixels) * sprite_canvas_side(pixels);
+	const size_t canvas = (size_t)flat_canvas_side(pixels) * flat_canvas_side(pixels);
 	if (ok && !(peak > 0))
-		peak = sprite_brightness_peak(pictures, game_frames, canvas);
+		peak = flat_brightness_peak(pictures, game_frames, canvas);
 	if (ok && !(peak > 0))
 		ok = flipbook_error("the volume is empty in every picture", NULL);
 	if (ok) {
@@ -214,26 +214,26 @@ int volume_flipbook_main(int argc, char** argv) {
 		char base[300], comment[600];
 		snprintf(base, sizeof base, "%s_flipbook", name);
 		snprintf(comment, sizeof comment,
-				 "%s_flipbook: sprite flipbook of the volume %s, written by effect_bake volume-flipbook. Its "
+				 "%s_flipbook: flat flipbook of the volume %s, written by effect_bake volume-flipbook. Its "
 				 "colour "
 				 "times its brightness is the volume's radiance.",
 				 name, name);
-		StepTimes        steps = { 0 };
-		const SpriteBake bake  = { .out_dir    = folder,
-								   .base       = base,
-								   .comment    = comment,
-								   .width      = pixels,
-								   .height     = pixels,
-								   .count      = game_frames,
-								   .pictures   = pictures,
-								   .times      = times,
-								   .numbers    = numbers,
-								   .duration   = pack.frames * pack.frame_seconds,
-								   .brightness = peak,
-								   .max_error  = 0,
-								   .report     = flipbook_print_line };
-		steps.mark             = now_s();
-		ok                     = sprite_flipbook_write(&bake, &steps);
+		StepTimes      steps = { 0 };
+		const FlatBake bake  = { .out_dir    = folder,
+								 .base       = base,
+								 .comment    = comment,
+								 .width      = pixels,
+								 .height     = pixels,
+								 .count      = game_frames,
+								 .pictures   = pictures,
+								 .times      = times,
+								 .numbers    = numbers,
+								 .duration   = pack.frames * pack.frame_seconds,
+								 .brightness = peak,
+								 .max_error  = 0,
+								 .report     = flipbook_print_line };
+		steps.mark           = now_s();
+		ok                   = flat_flipbook_write(&bake, &steps);
 		if (ok)
 			printf("%s_flipbook: %d frames of %d px, brightness %.4g\n", name, game_frames, pixels, peak);
 		free(times), free(numbers);

@@ -38,12 +38,14 @@ typedef struct FlipbookGPU {
  * when its frames are picked. */
 typedef struct PoolBook {
 	AeronSixwayFlipbook* asset;
-	/* a sprite flipbook file as it was read, kept to load its pages again (AeronFlipbookPool_LoadFlat), and
+	/* a flat flipbook file as it was read, kept to load its pages again (AeronFlipbookPool_LoadFlat), and
 	 * the files of its colour pages and of its flows ("" without flows); NULL for the other flipbooks */
-	AeronSixwayFlipbook* sprite;
-	char*                sprite_maps[2];
+	AeronSixwayFlipbook* flat_file;
+	char*                flat_maps[2];
 	int                  flat;
 	int                  first_frame, frames, pixels, height;
+	/* a flat flipbook file's `box_px`; 0 for the others */
+	int                  box_px;
 	int                  timed, flows;
 	/* how long it lasts in seconds (0 without times), its brightest fire, and for a flat flipbook its
 	 * brightness and its flows' scale: the motion of a stored 1, in its pictures' pixels */

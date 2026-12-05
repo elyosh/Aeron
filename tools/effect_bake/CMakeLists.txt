@@ -1,5 +1,5 @@
-# effect_bake and volume_fit — offline bakes of explosion effects: six-way and sprite flipbooks, volume packs and
-# their lighting tables, and the volumes' sprite flipbooks.
+# effect_bake and volume_fit — offline bakes of explosion effects: six-way and flat flipbooks, volume packs
+# and their lighting tables, and the volumes' flat flipbooks.
 
 # The code both tools share: threads, text, numpy files, maths on the grids, and the VDB and EXR readers. The EXR
 # reader's zlib, stb_zlib.c, is built into each program, which picks whether it brings stb_image_write.
@@ -18,13 +18,13 @@ target_link_libraries(aeron_effect_tool PUBLIC aeron)
 # pictures. effect_bake uses it, and so can a game's own importer.
 add_library(aeron_flipbook_bake STATIC
     flipbook_bake.c
-    sprite_flipbook.c
-    sprite_pictures.c)
+    flat_flipbook.c
+    flat_pictures.c)
 target_link_libraries(aeron_flipbook_bake PUBLIC aeron_effect_tool imgbake)
 
 add_executable(effect_bake
     effect_bake.c
-    sprite_bake.c
+    flat_bake.c
     volume_flipbook.c
     volume_render.c
     volume_grids.c

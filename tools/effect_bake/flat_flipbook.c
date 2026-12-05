@@ -1,8 +1,8 @@
 /*
- * Sprite flipbooks (sprite_flipbook.h): the pictures' crops, the frames to keep, the flows between them, and
+ * Flat flipbooks (flat_flipbook.h): the pictures' crops, the frames to keep, the flows between them, and
  * the files.
  */
-#include "sprite_flipbook.h"
+#include "flat_flipbook.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -20,10 +20,10 @@
 
 static const double LUMINANCE[3] = { 0.2126, 0.7152, 0.0722 };
 
-int sprite_canvas_side(int side) { return (side + CROP_ALIGN - 1) / CROP_ALIGN * CROP_ALIGN; }
+int flat_canvas_side(int side) { return (side + CROP_ALIGN - 1) / CROP_ALIGN * CROP_ALIGN; }
 
 /* Sends a line of the report, or an error, to the bake's report function. */
-static void report(const SpriteBake* bake, int error, const char* format, ...) {
+static void report(const FlatBake* bake, int error, const char* format, ...) {
 	if (!bake->report)
 		return;
 	char    line[1400];
@@ -39,7 +39,7 @@ static int compare_floats(const void* a, const void* b) {
 	return (x > y) - (x < y);
 }
 
-double sprite_brightness_peak(float* const* pictures, int count, size_t pixels) {
+double flat_brightness_peak(float* const* pictures, int count, size_t pixels) {
 	float* lit  = malloc(pixels * sizeof *lit);
 	double peak = 0;
 	for (int i = 0; lit && i < count; ++i) {
@@ -90,27 +90,28 @@ typedef struct Frame {
 	float* test; /* canvas × 2: the luminance and the opacity, for --max-error */
 	float* luma; /* flow size: the luma of the picture as stored, 0 to 255 */
 	Crop   crop;
+	int box; /* the largest side of the box of the pixels that show something, before the crop is aligned */
 } Frame;
 
 /* The bake's sizes and pictures. */
-typedef struct Sprite {
-	const SpriteBake* bake;
-	int               cw, ch; /* the canvas */
-	int               fw, fh; /* the size of the flows' input */
-	Frame*            frames;
-} Sprite;
+typedef struct Flat {
+	const FlatBake* bake;
+	int             cw, ch; /* the canvas */
+	int             fw, fh; /* the size of the flows' input */
+	Frame*          frames;
+} Flat;
 
 /* Makes picture i's test picture and flow input, and crops it to the pixels that show something once stored.
  */
 static void prepare_frame(void* context, int i, int thread) {
 	(void)thread;
-	const Sprite* s       = context;
-	Frame*        frame   = &s->frames[i];
-	const float*  picture = s->bake->pictures[i];
-	const size_t  pixels  = (size_t)s->cw * s->ch;
-	float*        luma    = malloc(sizeof(float) * pixels);
-	frame->test           = malloc(sizeof(float) * pixels * 2);
-	frame->luma           = malloc(sizeof(float) * (size_t)s->fw * s->fh);
+	const Flat*  s       = context;
+	Frame*       frame   = &s->frames[i];
+	const float* picture = s->bake->pictures[i];
+	const size_t pixels  = (size_t)s->cw * s->ch;
+	float*       luma    = malloc(sizeof(float) * pixels);
+	frame->test          = malloc(sizeof(float) * pixels * 2);
+	frame->luma          = malloc(sizeof(float) * (size_t)s->fw * s->fh);
 	/* the luminance as the game shows it, the stored colour times the brightness, so that faint but bright
 	 * HDR smoke counts as much as it shows */
 	const double brightness = s->bake->brightness > 0 ? s->bake->brightness : 1.0;
@@ -130,8 +131,10 @@ static void prepare_frame(void* context, int i, int thread) {
 				x0 = x < x0 ? x : x0, x1 = x > x1 ? x : x1, y0 = y < y0 ? y : y0, y1 = y > y1 ? y : y1;
 		}
 	memset(&frame->crop, 0, sizeof frame->crop);
-	if (x1 >= 0)
+	if (x1 >= 0) {
+		frame->box = x1 - x0 > y1 - y0 ? x1 - x0 + 1 : y1 - y0 + 1;
 		flipbook_align_crop(x0, y0, x1, y1, s->cw, s->ch, &frame->crop);
+	}
 	shrink(luma, s->cw, s->ch, frame->luma, s->fw, s->fh);
 	free(luma);
 }
@@ -141,7 +144,7 @@ static void prepare_frame(void* context, int i, int thread) {
 /* Computes the flow from picture a to picture b at the flow size, in its pixels, with the consistency check.
  * Both pictures are stretched by the same factor so that the brighter reaches 255: fading pictures get dark,
  * and the flow needs contrast to follow. Leaves the flow at zero if it can't be computed. */
-static void small_flow(const Sprite* s, int a, int b, float* flow) {
+static void small_flow(const Flat* s, int a, int b, float* flow) {
 	const size_t n    = (size_t)s->fw * s->fh;
 	uint8_t*     a8   = malloc(n * 2);
 	uint8_t*     b8   = a8 + n;
@@ -163,7 +166,7 @@ static void small_flow(const Sprite* s, int a, int b, float* flow) {
 }
 
 /* Scales a flow at the flow size up to the canvas, in canvas pixels. */
-static void flow_on_canvas(const Sprite* s, const float* small, float* flow) {
+static void flow_on_canvas(const Flat* s, const float* small, float* flow) {
 	const float sx = (float)s->cw / s->fw, sy = (float)s->ch / s->fh;
 	for (int y = 0; y < s->ch; ++y) {
 		const float fy = fminf(fmaxf((y + 0.5f) / sy - 0.5f, 0.0f), s->fh - 1.0f);
@@ -186,8 +189,8 @@ static void flow_on_canvas(const Sprite* s, const float* small, float* flow) {
 
 /* The flow of a gap that --max-error tries, computed directly between its two pictures. */
 static void gap_flow(void* context, int from, int to, float* flow) {
-	const Sprite* s     = context;
-	float*        small = malloc(sizeof(float) * (size_t)s->fw * s->fh * 2);
+	const Flat* s     = context;
+	float*      small = malloc(sizeof(float) * (size_t)s->fw * s->fh * 2);
 	small_flow(s, from, to, small);
 	flow_on_canvas(s, small, flow);
 	free(small);
@@ -195,9 +198,9 @@ static void gap_flow(void* context, int from, int to, float* flow) {
 
 /* The flows from each kept picture to the next, at the flow size. */
 typedef struct KeptFlows {
-	const Sprite* s;
-	const int*    kept;
-	float**       small;
+	const Flat* s;
+	const int*  kept;
+	float**     small;
 } KeptFlows;
 
 static void kept_flow(void* context, int i, int thread) {
@@ -273,7 +276,7 @@ static void compress_colour(const float* picture, int cw, Crop* crop) {
 
 /* Writes a texture array of `kind`'s pages: BC7 sRGB premultiplied colour, or BC5 flows. Adds its GPU size
  * and file size to the totals. Returns 0 after reporting an error. */
-static int write_pages(const SpriteBake* bake, const char* path, const CropPages* kind, int count, int size,
+static int write_pages(const FlatBake* bake, const char* path, const CropPages* kind, int count, int size,
 					   int flows, size_t* gpu_bytes, size_t* file_bytes) {
 	uint8_t empty[16], block[64];
 	for (int p = 0; p < 16; ++p) {
@@ -311,10 +314,10 @@ static int write_pages(const SpriteBake* bake, const char* path, const CropPages
 }
 
 /* Writes BASE.yaml. */
-static int write_yaml(const Sprite* s, const int* kept, int count, const Crop* colours, const Crop* flows,
-					  int size, const CropPages* kinds, int has_flows) {
-	const SpriteBake* bake = s->bake;
-	char              path[1200];
+static int write_yaml(const Flat* s, const int* kept, int count, const Crop* colours, const Crop* flows,
+					  int size, const CropPages* kinds, int has_flows, int box_px) {
+	const FlatBake* bake = s->bake;
+	char            path[1200];
 	snprintf(path, sizeof path, "%s/%s.yaml", bake->out_dir, bake->base);
 	FILE* yaml = fopen(path, "w");
 	if (!yaml) {
@@ -322,8 +325,12 @@ static int write_yaml(const Sprite* s, const int* kept, int count, const Crop* c
 		return 0;
 	}
 	fprintf(yaml, "# %s\n", bake->comment);
-	fprintf(yaml, "kind: sprite\n");
+	fprintf(yaml, "kind: flat\n");
 	fprintf(yaml, "pixels: [%d, %d]  # picture width and height\n", bake->width, bake->height);
+	fprintf(yaml,
+			"box_px: %d  # the largest side of the box of the visible pixels, in the picture where it's "
+			"largest\n",
+			box_px);
 	fprintf(yaml, "duration_s: %.9g  # playback duration in seconds, up to the end of the last frame\n",
 			bake->duration);
 	if (bake->brightness > 0)
@@ -334,7 +341,7 @@ static int write_yaml(const Sprite* s, const int* kept, int count, const Crop* c
 				"flow_pages: {size: %d, count: %d, range: %g}  # motion is stored divided by range times the "
 				"picture width\n",
 				size / FLOW_DIVISOR, kinds[1].pages, FLOW_RANGE);
-	fprintf(yaml, "maps: {colour: %s.ktx2", bake->base);
+	fprintf(yaml, "maps: {colour: %s_colour.ktx2", bake->base);
 	if (has_flows)
 		fprintf(yaml, ", flow: %s_flow.ktx2", bake->base);
 	fprintf(yaml, "}\n");
@@ -361,9 +368,9 @@ static int write_yaml(const Sprite* s, const int* kept, int count, const Crop* c
 
 /* Picks the pictures to keep for --max-error, after reporting how many each error from 0.01 to 0.12 would
  * keep. Writes their indices to kept[] and returns their number. */
-static int choose_frames(const Sprite* s, int* kept) {
+static int choose_frames(const Flat* s, int* kept) {
 	static const double tries[] = { 0.01, 0.02, 0.03, 0.05, 0.08, 0.12 };
-	const SpriteBake*   bake    = s->bake;
+	const FlatBake*     bake    = s->bake;
 	FlipbookFrame*      shared  = malloc(sizeof(FlipbookFrame) * (size_t)bake->count);
 	uint8_t*            keep    = malloc((size_t)bake->count);
 	for (int i = 0; i < bake->count; ++i)
@@ -384,8 +391,8 @@ static int choose_frames(const Sprite* s, int* kept) {
 	return count;
 }
 
-int sprite_flipbook_write(const SpriteBake* bake, StepTimes* steps) {
-	Sprite s = { bake, sprite_canvas_side(bake->width), sprite_canvas_side(bake->height), 0, 0, NULL };
+int flat_flipbook_write(const FlatBake* bake, StepTimes* steps) {
+	Flat s = { bake, flat_canvas_side(bake->width), flat_canvas_side(bake->height), 0, 0, NULL };
 	/* the flows' input: the canvas scaled to FLOW_SIDE on its longer side, or as it is when smaller */
 	const int    longer = s.cw > s.ch ? s.cw : s.ch;
 	const double scale  = longer > FLOW_SIDE ? (double)FLOW_SIDE / longer : 1.0;
@@ -394,6 +401,10 @@ int sprite_flipbook_write(const SpriteBake* bake, StepTimes* steps) {
 	s.frames = calloc((size_t)bake->count, sizeof(Frame));
 	parallel_for(bake->count, prepare_frame, &s);
 	flipbook_step_end(steps, "crops");
+	/* the largest box over every picture, kept or not: what the flipbook shows at its largest */
+	int box_px = 0;
+	for (int i = 0; i < bake->count; ++i)
+		box_px = s.frames[i].box > box_px ? s.frames[i].box : box_px;
 
 	int* kept  = malloc(sizeof(int) * (size_t)bake->count);
 	int  count = bake->count;
@@ -454,19 +465,20 @@ int sprite_flipbook_write(const SpriteBake* bake, StepTimes* steps) {
 	if (ok) {
 		size = flipbook_place_pages(kinds, has_flows ? 2 : 1, count, longer);
 		char path[1200];
-		snprintf(path, sizeof path, "%s/%s.ktx2", bake->out_dir, bake->base);
+		snprintf(path, sizeof path, "%s/%s_colour.ktx2", bake->out_dir, bake->base);
 		ok = write_pages(bake, path, &kinds[0], count, size, 0, &gpu_bytes, &file_bytes);
 		if (ok && has_flows) {
 			snprintf(path, sizeof path, "%s/%s_flow.ktx2", bake->out_dir, bake->base);
 			ok = write_pages(bake, path, &kinds[1], count, size, 1, &gpu_bytes, &file_bytes);
 		}
-		ok = ok && write_yaml(&s, kept, count, colours, flows, size, kinds, has_flows);
+		ok = ok && write_yaml(&s, kept, count, colours, flows, size, kinds, has_flows, box_px);
 	}
 	if (ok) {
 		char flow_pages[64] = "";
 		if (has_flows)
 			snprintf(flow_pages, sizeof flow_pages, ", %d flow pages of %d", kinds[1].pages,
 					 size / FLOW_DIVISOR);
+		report(bake, 0, "BOX %d pixels", box_px);
 		report(bake, 0, "PAGES %d pages of %d pixels%s: %.1f MB on the GPU, %.1f MB of files", kinds[0].pages,
 			   size, flow_pages, gpu_bytes / 1e6, file_bytes / 1e6);
 		flipbook_step_end(steps, "pages and files");

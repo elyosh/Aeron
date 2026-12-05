@@ -1,13 +1,13 @@
-/* Pictures for the sprite flipbook writer (sprite_flipbook.h): 8-bit sRGB to linear colour, and placing and
+/* Pictures for the flat flipbook writer (flat_flipbook.h): 8-bit sRGB to linear colour, and placing and
  * resizing a picture on its canvas. */
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "sprite_flipbook.h"
+#include "flat_flipbook.h"
 #include "srgb8.h"
 
-void sprite_linear_from_srgb8(const uint8_t* rgba, size_t pixels, float* out) {
+void flat_linear_from_srgb8(const uint8_t* rgba, size_t pixels, float* out) {
 	for (size_t p = 0; p < pixels; ++p) {
 		const float a = rgba[p * 4 + 3] / 255.0f;
 		for (int c = 0; c < 3; ++c)
@@ -78,8 +78,8 @@ static void resize_rgba(const float* src, int sw, int sh, float* dst, int dw, in
 	free(rows), free(across.first), free(across.weight), free(down.first), free(down.weight);
 }
 
-void sprite_place_picture(const float* picture, int width, int height, float* canvas, int stride, int x,
-						  int y, int to_width, int to_height) {
+void flat_place_picture(const float* picture, int width, int height, float* canvas, int stride, int x, int y,
+						int to_width, int to_height) {
 	float* corner = canvas + ((size_t)y * stride + x) * 4;
 	if (width == to_width && height == to_height)
 		for (int row = 0; row < height; ++row)

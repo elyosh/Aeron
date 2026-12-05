@@ -1,7 +1,7 @@
 /*
- * effect_bake sprite [options] SOURCE OUT_DIR NAME
+ * effect_bake flipbook [options] SOURCE OUT_DIR NAME
  *
- * Bakes a sprite flipbook (sprite_flipbook.h), OUT_DIR/NAME_sprite.yaml and its pages. SOURCE is either:
+ * Bakes a flat flipbook (flat_flipbook.h), OUT_DIR/NAME.yaml and its pages. SOURCE is either:
  *   - a folder of PNG files, all the same size, 8-bit sRGB with straight alpha. They play in natural name
  *     order (puff_2.png before puff_10.png), at --fps N frames per second;
  *   - or an EmberGen export as for a six-way flipbook (sixway.h), of which only cam_front and export.json are
@@ -28,9 +28,9 @@
 #include "bc7_codec.h"
 #include "effect_bake.h"
 #include "exr_read.h"
+#include "flat_flipbook.h"
 #include "png_read.h"
 #include "sixway_look.h"
-#include "sprite_flipbook.h"
 #include "tool_text.h"
 #include "tool_threads.h"
 
@@ -40,7 +40,7 @@
 #define LOOK_MIN_ALPHA 1e-3
 
 static const char* const USAGE =
-	"usage: effect_bake sprite [--fps N] [--pixels W] [--max-error E] [--frames FIRST-LAST] "
+	"usage: effect_bake flipbook [--fps N] [--pixels W] [--max-error E] [--frames FIRST-LAST] "
 	"[--threads N] SOURCE OUT_DIR NAME\n";
 
 typedef struct Options {
@@ -172,7 +172,7 @@ static int read_pngs(const Options* options, Source* source) {
 			source->width  = options->pixels ? options->pixels : w;
 			source->height = options->pixels ? (int)lround((double)h * options->pixels / w) : h;
 			source->height = source->height < 1 ? 1 : source->height;
-			cw             = sprite_canvas_side(source->width);
+			cw             = flat_canvas_side(source->width);
 		}
 		if (w != w0 || h != h0) {
 			if (!odd++)
@@ -183,10 +183,10 @@ static int read_pngs(const Options* options, Source* source) {
 			continue;
 		}
 		float* linear = malloc(sizeof(float) * (size_t)w * h * 4);
-		sprite_linear_from_srgb8(rgba, (size_t)w * h, linear);
+		flat_linear_from_srgb8(rgba, (size_t)w * h, linear);
 		free(rgba);
-		source->pictures[i] = calloc((size_t)cw * sprite_canvas_side(source->height) * 4, sizeof(float));
-		sprite_place_picture(linear, w, h, source->pictures[i], cw, 0, 0, source->width, source->height);
+		source->pictures[i] = calloc((size_t)cw * flat_canvas_side(source->height) * 4, sizeof(float));
+		flat_place_picture(linear, w, h, source->pictures[i], cw, 0, 0, source->width, source->height);
 		free(linear);
 		source->times[i]   = i / options->fps;
 		source->numbers[i] = first + i;
@@ -249,8 +249,8 @@ static void read_export_picture(void* context, int i, int thread) {
 	const int width  = source->width;
 	const int height = (int)lround((double)h * width / w);
 	source->pictures[i] =
-		calloc((size_t)sprite_canvas_side(width) * sprite_canvas_side(height) * 4, sizeof(float));
-	sprite_place_picture(rgba, w, h, source->pictures[i], sprite_canvas_side(width), 0, 0, width, height);
+		calloc((size_t)flat_canvas_side(width) * flat_canvas_side(height) * 4, sizeof(float));
+	flat_place_picture(rgba, w, h, source->pictures[i], flat_canvas_side(width), 0, 0, width, height);
 	free(rgba);
 }
 
@@ -323,8 +323,8 @@ static int read_export(const Options* options, Source* source, double start) {
 		source->times[i] = (all[i] - all[0]) / fps;
 	source->duration = source->times[count - 1] + 1.0 / fps;
 	/* stored divided by its peak, so that its brightest pixels fit in 8 bits */
-	const size_t canvas = (size_t)sprite_canvas_side(source->width) * sprite_canvas_side(source->height);
-	source->brightness  = sprite_brightness_peak(source->pictures, count, canvas);
+	const size_t canvas = (size_t)flat_canvas_side(source->width) * flat_canvas_side(source->height);
+	source->brightness  = flat_brightness_peak(source->pictures, count, canvas);
 	if (!(source->brightness > 0)) {
 		fprintf(stderr, "%s: every picture is empty\n", dir);
 		return 0;
@@ -340,7 +340,7 @@ static int read_export(const Options* options, Source* source, double start) {
 
 /* ---- Command ---- */
 
-int sprite_bake_main(int argc, char** argv) {
+int flat_bake_main(int argc, char** argv) {
 	Options   options;
 	const int bad = parse_options(argc, argv, &options);
 	if (bad)
@@ -362,22 +362,22 @@ int sprite_bake_main(int argc, char** argv) {
 		flipbook_step_end(&steps, "pictures");
 		SDL_CreateDirectory(options.out_dir);
 		char base[300], comment[400];
-		snprintf(base, sizeof base, "%s_sprite", options.name);
-		snprintf(comment, sizeof comment, "%s: sprite flipbook written by effect_bake sprite", options.name);
-		const SpriteBake bake = { .out_dir    = options.out_dir,
-								  .base       = base,
-								  .comment    = comment,
-								  .width      = source.width,
-								  .height     = source.height,
-								  .count      = source.count,
-								  .pictures   = source.pictures,
-								  .times      = source.times,
-								  .numbers    = source.numbers,
-								  .duration   = source.duration,
-								  .brightness = source.brightness,
-								  .max_error  = options.max_error,
-								  .report     = flipbook_print_line };
-		code                  = sprite_flipbook_write(&bake, &steps) ? 0 : 1;
+		snprintf(base, sizeof base, "%s", options.name);
+		snprintf(comment, sizeof comment, "%s: flat flipbook written by effect_bake flipbook", options.name);
+		const FlatBake bake = { .out_dir    = options.out_dir,
+								.base       = base,
+								.comment    = comment,
+								.width      = source.width,
+								.height     = source.height,
+								.count      = source.count,
+								.pictures   = source.pictures,
+								.times      = source.times,
+								.numbers    = source.numbers,
+								.duration   = source.duration,
+								.brightness = source.brightness,
+								.max_error  = options.max_error,
+								.report     = flipbook_print_line };
+		code                = flat_flipbook_write(&bake, &steps) ? 0 : 1;
 		if (!code)
 			flipbook_print_done(&steps, start);
 	}
