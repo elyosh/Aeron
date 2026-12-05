@@ -27,6 +27,7 @@
 
 #include "bc6h_codec.h"
 #include "bc7_codec.h"
+#include "numpy_files.h"
 #include "sixway.h"
 #include "sixway_look.h"
 #include "tool_text.h"
@@ -142,16 +143,25 @@ typedef struct SmokeBoxes {
 	SmokeBox*   boxes;
 } SmokeBoxes;
 
+/* Returns value e of a density grid, kept in halves or not. */
+static float density_at(const VdbDense* density, size_t e) {
+	return density->in_halves ? half_to_float(density->halves[e]) : density->values[e];
+}
+
+/* Reads frame i's smoke box. The density stays in halves, as the files store it, to halve the memory of the
+ * frames read at once. */
 static void read_smoke_box(void* context, int i, int thread) {
 	(void)thread;
 	static const char* density_name[1] = { "density" };
-	static const int   origin[3]       = { 0, 0, 0 };
-	const SmokeBoxes*  job             = context;
-	SmokeBox*          box             = &job->boxes[i];
+	static const int   origin[3] = { 0, 0, 0 }, halves[1] = { 1 };
+	const SmokeBoxes*  job = context;
+	SmokeBox*          box = &job->boxes[i];
 	char               path[1200];
 	snprintf(path, sizeof path, "%s/%s%d.vdb", job->vdb_dir, job->prefix, job->numbers[i]);
 	VdbDense density;
-	if (!vdb_read_dense(path, density_name, 1, origin, job->size, &density, box->err, sizeof box->err))
+	memset(&density, 0, sizeof density);
+	if (!vdb_read_dense_reuse_halves(path, density_name, halves, 1, origin, job->size, &density, box->err,
+									 sizeof box->err))
 		return;
 	memcpy(box->size, density.size, sizeof box->size);
 	memcpy(box->origin, density.translation, sizeof box->origin);
@@ -160,11 +170,11 @@ static void read_smoke_box(void* context, int i, int thread) {
 	const int    ny = density.size[1], nz = density.size[2];
 	float        densest = 0;
 	for (size_t e = 0; e < count; ++e)
-		densest = fmaxf(densest, density.values[e]);
+		densest = fmaxf(densest, density_at(&density, e));
 	for (int a = 0; a < 3; ++a)
 		box->low[a] = density.size[a], box->high[a] = -1;
 	for (size_t e = 0; e < count && densest > 0; ++e)
-		if (density.values[e] >= densest * (0.5f / 255.0f)) {
+		if (density_at(&density, e) >= densest * (0.5f / 255.0f)) {
 			const int at[3] = { (int)(e / ((size_t)ny * nz)), (int)(e / nz % ny), (int)(e % nz) };
 			for (int a = 0; a < 3; ++a)
 				box->low[a]  = at[a] < box->low[a] ? at[a] : box->low[a],
@@ -265,8 +275,8 @@ static int solve_first_weights(Bake* bake, int count) {
 			density.values, bake->n, bake->voxel, { bake->origin[0], bake->origin[1], bake->origin[2] }
 		};
 		const int solved =
-			sixway_light_frame(&bake->export, &bake->calibration, &bake->light, bake->numbers[i], &grid,
-							   &bake->pictures, NULL, unused, &report);
+			sixway_light_frame(&bake->export, &bake->calibration, &bake->light, bake->numbers[i], &grid, NULL,
+							   &bake->pictures, NULL, NULL, unused, &report);
 		vdb_dense_free(&density);
 		if (!solved)
 			return 0;
@@ -292,12 +302,14 @@ typedef struct FrameRead {
 	SDL_Thread* thread;
 } FrameRead;
 
+/* Reads the frame's density, and its velocity as halves when the file stores it so: only the front view's
+ * motion uses the velocity, and halves take half the memory. */
 static int SDLCALL read_frame_grids(void* context) {
 	static const char* names[2]  = { "density", "velocity" };
-	static const int   origin[3] = { 0, 0, 0 };
+	static const int   origin[3] = { 0, 0, 0 }, halves[2] = { 0, 1 };
 	FrameRead*         read      = context;
-	read->ok = vdb_read_dense_reuse(read->path, names, 2, origin, read->size, read->grids, read->err,
-									sizeof read->err);
+	read->ok = vdb_read_dense_reuse_halves(read->path, names, halves, 2, origin, read->size, read->grids,
+										   read->err, sizeof read->err);
 	return 0;
 }
 
@@ -310,7 +322,6 @@ static void start_reading(FrameRead* read, const Bake* bake, int frame, const in
 /* Buffers of the frame loop. */
 typedef struct FrameBuffers {
 	float*    maps;
-	float *   view_density, *view_velocity; /* grids rotated to six-way axes */
 	FrameRead reads[2];
 } FrameBuffers;
 
@@ -340,25 +351,19 @@ static int bake_frame(Bake* bake, const VdbDense* grids, const char* path, Frame
 	const SixwayGrid grid   = {
 		grids[0].values, n, bake->voxel, { bake->origin[0], bake->origin[1], bake->origin[2] }
 	};
-	if (!sixway_light_frame(&bake->export, &bake->calibration, &bake->light, frame->number, &grid,
-							&bake->pictures, buffers->maps, frame->cast, report))
-		return 0;
-	frame->time     = grids[0].simulation_time;
-	frame->test     = malloc(sizeof(float) * (size_t)pixels * pixels * 2);
 	frame->velocity = malloc(sizeof(float) * (size_t)pixels * pixels * 2);
+	if (!sixway_light_frame(&bake->export, &bake->calibration, &bake->light, frame->number, &grid, &grids[1],
+							&bake->pictures, buffers->maps, frame->velocity, frame->cast, report))
+		return 0;
+	frame->time = grids[0].simulation_time;
+	frame->test = malloc(sizeof(float) * (size_t)pixels * pixels * 2);
 	sixway_test_image(buffers->maps, pixels, frame->test);
 	/* keep the fire over the crop; its own crop is made once the explosion's brightest fire is known */
 	if (sixway_crop_frame(buffers->maps, pixels, bake->pictures.half, crop))
 		frame->fire = sixway_crop_fire(buffers->maps, pixels, crop, &frame->fire_peak);
-	/* front-view velocity, from the rotated grids */
-	sixway_turn_to_view(grids[0].values, n, 1, buffers->view_density);
-	sixway_turn_to_view(grids[1].values, n, 3, buffers->view_velocity);
-	const SixwayGrid view = { buffers->view_density,
-							  n,
-							  bake->voxel,
-							  { bake->origin[0], bake->origin[2],
-								-(bake->origin[1] + (n - 1) * bake->voxel) } };
-	sixway_front_velocity(&view, buffers->view_velocity, report->k, &bake->pictures, frame->velocity);
+	/* The BC7 encoder keeps the blocks it encoded, to reuse them. A frame's blocks hardly ever come back in
+	 * another frame, so the cache would only grow. */
+	bc7_codec_clear_cache();
 	if (frame->time < 0) {
 		fprintf(stderr, "%s: the grid metadata has no simulation_time\n", path);
 		return 0;
@@ -374,9 +379,7 @@ static int bake_frames(Bake* bake, SixwayFrame* frames, Crop* crops, int count) 
 	const int    size[3] = { n, n, n };
 	FrameBuffers buffers;
 	memset(&buffers, 0, sizeof buffers);
-	buffers.maps          = malloc(sizeof(float) * (size_t)pixels * pixels * MAP_CHANNELS);
-	buffers.view_density  = malloc(sizeof(float) * (size_t)n * n * n);
-	buffers.view_velocity = malloc(sizeof(float) * (size_t)n * n * n * 3);
+	buffers.maps = malloc(sizeof(float) * (size_t)pixels * pixels * MAP_CHANNELS);
 	int ok = 1, edge_frames = 0;
 	start_reading(&buffers.reads[0], bake, bake->numbers[0], size);
 	for (int i = 0; i < count && ok; ++i) {
@@ -397,7 +400,7 @@ static int bake_frames(Bake* bake, SixwayFrame* frames, Crop* crops, int count) 
 			print_frame(&frames[i], &crops[i], &report, now_s() - start);
 		}
 	}
-	free(buffers.maps), free(buffers.view_density), free(buffers.view_velocity);
+	free(buffers.maps);
 	for (int r = 0; r < 2; ++r)
 		for (int g = 0; g < 2; ++g)
 			vdb_dense_free(&buffers.reads[r].grids[g]);

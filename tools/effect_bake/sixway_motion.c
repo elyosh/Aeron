@@ -65,36 +65,6 @@ static void blur_picture(float* picture, int pixels, int channels, double sigma)
 	free(kernel);
 }
 
-/* Averages the velocity along each view column (z, toward the viewer), weighting each voxel by what it adds
- * to the pixel: its opacity times the transmittance in front of it. Stores the weighted x and y and the sum
- * of weights per column. */
-typedef struct VelocityColumns {
-	const SixwayGrid* grid;
-	const float*      velocity;
-	double            k;
-	float*            columns;
-} VelocityColumns;
-
-static void velocity_plane(void* context, int x, int thread) {
-	(void)thread;
-	const VelocityColumns* job  = context;
-	const SixwayGrid*      grid = job->grid;
-	const int              n    = grid->n;
-	for (int y = 0; y < n; ++y) {
-		double through = 1, sum_x = 0, sum_y = 0, sum_weight = 0;
-		for (int z = n - 1; z >= 0; --z) {
-			const size_t i       = grid_index(n, x, y, z);
-			const double opacity = 1.0 - exp(-job->k * grid->density[i] * grid->voxel),
-						 weight  = through * opacity;
-			through *= 1.0 - opacity;
-			sum_x += weight * job->velocity[i * 3 + 0], sum_y += weight * job->velocity[i * 3 + 1],
-				sum_weight += weight;
-		}
-		float* column = job->columns + ((size_t)x * n + y) * 3;
-		column[0] = (float)sum_x, column[1] = (float)sum_y, column[2] = (float)sum_weight;
-	}
-}
-
 /* Resamples the columns bilinearly at the picture pixels. */
 static void columns_at_pixels(const SixwayGrid* grid, const float* columns, const SixwayPictures* pictures,
 							  float* out) {
@@ -104,7 +74,7 @@ static void columns_at_pixels(const SixwayGrid* grid, const float* columns, cons
 			const double gx =
 				(((c + 0.5) / pixels - 0.5) * 2 * pictures->half - grid->origin[0]) / grid->voxel;
 			const double gy =
-				(-((r + 0.5) / pixels - 0.5) * 2 * pictures->half - grid->origin[1]) / grid->voxel;
+				(-((r + 0.5) / pixels - 0.5) * 2 * pictures->half - grid->origin[2]) / grid->voxel;
 			const int    x0 = (int)floor(gx), y0 = (int)floor(gy);
 			const double fx = gx - x0, fy = gy - y0;
 			float*       o = out + ((size_t)r * pixels + c) * 3;
@@ -119,15 +89,11 @@ static void columns_at_pixels(const SixwayGrid* grid, const float* columns, cons
 		}
 }
 
-void sixway_front_velocity(const SixwayGrid* view_density, const float* view_velocity, double k,
-						   const SixwayPictures* pictures, float* out) {
-	const int       n = view_density->n, pixels = pictures->pixels;
-	float*          columns = calloc((size_t)n * n * 3, sizeof(float));
-	VelocityColumns job     = { view_density, view_velocity, k, columns };
-	parallel_for(n, velocity_plane, &job);
-	float* sharp = calloc((size_t)pixels * pixels * 3, sizeof(float));
-	columns_at_pixels(view_density, columns, pictures, sharp);
-	free(columns);
+void sixway_front_velocity(const float* columns, const SixwayGrid* grid, const SixwayPictures* pictures,
+						   float* out) {
+	const int pixels = pictures->pixels;
+	float*    sharp  = calloc((size_t)pixels * pixels * 3, sizeof(float));
+	columns_at_pixels(grid, columns, pictures, sharp);
 	float* blurred = malloc(sizeof(float) * (size_t)pixels * pixels * 3);
 	memcpy(blurred, sharp, sizeof(float) * (size_t)pixels * pixels * 3);
 	const double pixels_per_m = pixels / (2 * pictures->half);

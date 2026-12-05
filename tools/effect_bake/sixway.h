@@ -101,6 +101,7 @@ double sixway_fit_extinction(const float* column, const float* alpha, size_t cou
 /* ---- Light (sixway_light.c) ---- */
 
 typedef struct SixwayLightBuffers SixwayLightBuffers;
+struct VdbDense;
 
 /* Light weights for each angle (side-lit, front-lit, backlit), from the last frame with enough smoke in that
  * angle's camera. Zero it before use; sixway_light_free frees its buffers. */
@@ -136,7 +137,8 @@ typedef struct SixwayFrameReport {
 
 /* Grid of one frame, and the size and coverage of the flipbook pictures. */
 typedef struct SixwayGrid {
-	float* density; /* n^3, index 0 at origin; sharpened in place */
+	/* n^3, index 0 at origin. sixway_light_frame sharpens it, then turns it into the extinction. */
+	float* density;
 	int    n;
 	double voxel, origin[3];
 } SixwayGrid;
@@ -149,15 +151,14 @@ typedef struct SixwayPictures {
 /* Solves the light weights for each angle whose camera has enough smoke (other angles keep their previous
  * weights). Then writes the frame's maps as seen from the front camera (pixels^2 x MAP_CHANNELS), and `cast`,
  * the light the explosion casts on its surroundings (the fire summed over the front picture, times each
- * pixel's area). Returns 0 after printing an error. With maps NULL, only solves the weights, for the first
- * frames: returns 1 once all three angles are solved, and 2 if there's too little smoke. */
+ * pixel's area). With the maps, it also writes the front-view velocity (SixwayFrame.velocity) from
+ * `velocity`, the frame's velocity grid. Returns 0 after printing an error. With maps NULL, only solves the
+ * weights, for the first frames: returns 1 once all three angles are solved, and 2 if there's too little
+ * smoke. */
 int sixway_light_frame(const SixwayExport* export, const SixwayCalibration* calibration, SixwayLight* light,
-					   int frame, const SixwayGrid* grid, const SixwayPictures* pictures, float* maps,
-					   double cast[3], SixwayFrameReport* report);
-
-/* Rotates a grid from world axes to six-way axes: out[x][z][n-1-y] = in[x][y][z]. With 3 channels, the vector
- * components are rotated too, to (x, z, -y). The origin becomes (x, z, -(y + (n - 1) voxel)). */
-void sixway_turn_to_view(const float* in, int n, int channels, float* out);
+					   int frame, const SixwayGrid* grid, const struct VdbDense* velocity,
+					   const SixwayPictures* pictures, float* maps, float* front_velocity, double cast[3],
+					   SixwayFrameReport* report);
 
 /* ---- Motion (sixway_motion.c) ---- */
 
@@ -175,10 +176,11 @@ typedef struct SixwayFrame {
 	double fire_peak; /* brightest fire luminance */
 } SixwayFrame;
 
-/* Computes the front-view velocity from the velocity grid (3 floats per voxel) and the density grid, both
- * already rotated to six-way axes. k is the extinction. */
-void sixway_front_velocity(const SixwayGrid* view_density, const float* view_velocity, double k,
-						   const SixwayPictures* pictures, float* out);
+/* Computes the front-view velocity at the pixels from the grid's view columns (n^2 x 3, by x then z): the
+ * velocity along x and along z, each weighted by what its voxel adds to the pixel, and the sum of the
+ * weights. */
+void sixway_front_velocity(const float* columns, const SixwayGrid* grid, const SixwayPictures* pictures,
+						   float* out);
 
 /* Builds the frame's test image (SixwayFrame.test) from its maps. */
 void sixway_test_image(const float* maps, int pixels, float* out);

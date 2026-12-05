@@ -118,15 +118,46 @@ static int read_string(Reader* r, char* out, size_t out_size) {
 	return 1;
 }
 
-/* Grid being read: its value layout, and its dense output (NULL to only skip past it). */
+/* Grid being read: its value layout, and its dense output (NULL to only skip past it). keep_halves: the
+ * output keeps the file's halves (VdbDense.halves). */
 typedef struct GridRead {
-	int       channels, half;
+	int       channels, half, keep_halves;
 	float     background[3];
 	VdbDense* dense;
 	/* leaf origins in topology order, for the buffers */
 	int (*leaves)[3];
 	size_t leaf_count, leaf_capacity;
 } GridRead;
+
+/* A value to fill voxels with, ready for the dense output: as floats, and as halves for a grid kept in
+ * halves. */
+typedef struct FillValue {
+	float    floats[3];
+	uint16_t halves[3];
+} FillValue;
+
+static FillValue fill_value(const GridRead* g, const float* v) {
+	FillValue f;
+	memset(&f, 0, sizeof f);
+	for (int c = 0; c < g->channels; ++c)
+		f.floats[c] = v[c], f.halves[c] = g->keep_halves ? float_to_half(v[c]) : 0;
+	return f;
+}
+
+/* Stores value f at voxels first to first + count - 1 of the dense output. */
+static void store_value(const GridRead* g, size_t first, size_t count, const FillValue* f) {
+	VdbDense*    d        = g->dense;
+	const int    channels = g->channels;
+	const size_t from = first * channels, to = (first + count) * channels;
+	if (g->keep_halves)
+		for (size_t i = from; i < to; i += channels)
+			for (int c = 0; c < channels; ++c)
+				d->halves[i + c] = f->halves[c];
+	else
+		for (size_t i = from; i < to; i += channels)
+			for (int c = 0; c < channels; ++c)
+				d->values[i + c] = f->floats[c];
+}
 
 /* Fills the index box origin .. origin + extent - 1 with value v, clipped to the dense box. */
 static void fill_box(GridRead* g, const int origin[3], int extent, const float* v) {
@@ -140,16 +171,12 @@ static void fill_box(GridRead* g, const int origin[3], int extent, const float* 
 		if (b[t] <= a[t])
 			return;
 	}
+	const FillValue f = fill_value(g, v);
 	for (int x = a[0]; x < b[0]; ++x)
 		for (int y = a[1]; y < b[1]; ++y)
-			for (int z = a[2]; z < b[2]; ++z) {
-				float* o =
-					d->values +
-					((((size_t)(x - d->lo[0]) * d->size[1] + (y - d->lo[1])) * d->size[2]) + (z - d->lo[2])) *
-						g->channels;
-				for (int c = 0; c < g->channels; ++c)
-					o[c] = v[c];
-			}
+			store_value(
+				g, ((size_t)(x - d->lo[0]) * d->size[1] + (y - d->lo[1])) * d->size[2] + (a[2] - d->lo[2]),
+				(size_t)(b[2] - a[2]), &f);
 }
 
 /* Reads a full-precision value (the root's background and tiles). */
@@ -303,7 +330,14 @@ static int read_grid(Reader* r, GridRead* g, uint32_t version) {
 				r,
 				"no box to read: none was given, and the grid's metadata has no original_texture_resolution");
 		const size_t need = (size_t)s[0] * s[1] * s[2] * g->channels;
-		if (d->capacity < need) {
+		d->in_halves      = g->keep_halves;
+		if (g->keep_halves && d->half_capacity < need) {
+			free(d->halves);
+			d->halves        = malloc(need * sizeof(uint16_t));
+			d->half_capacity = d->halves ? need : 0;
+			if (!d->halves)
+				return fail(r, "out of memory");
+		} else if (!g->keep_halves && d->capacity < need) {
 			free(d->values);
 			d->values   = malloc(need * sizeof(float));
 			d->capacity = d->values ? need : 0;
@@ -316,10 +350,10 @@ static int read_grid(Reader* r, GridRead* g, uint32_t version) {
 		return fail(r, "trees with more than one buffer aren't supported");
 	if (!full_value(r, g, g->background))
 		return 0;
-	if (g->dense)
-		for (size_t i = 0, n = (size_t)g->dense->size[0] * g->dense->size[1] * g->dense->size[2]; i < n; ++i)
-			for (int c = 0; c < g->channels; ++c)
-				g->dense->values[i * g->channels + c] = g->background[c];
+	if (g->dense) {
+		const FillValue background = fill_value(g, g->background);
+		store_value(g, 0, (size_t)g->dense->size[0] * g->dense->size[1] * g->dense->size[2], &background);
+	}
 	const uint32_t tiles = read_u32(r), children = read_u32(r);
 	for (uint32_t i = 0; i < tiles && !r->failed; ++i) {
 		int   at[3];
@@ -358,10 +392,13 @@ static int read_grid(Reader* r, GridRead* g, uint32_t version) {
 			if (x < d->lo[0] || y < d->lo[1] || z < d->lo[2] || x >= d->lo[0] + d->size[0] ||
 				y >= d->lo[1] + d->size[1] || z >= d->lo[2] + d->size[2])
 				continue;
-			value_at(g, values, (size_t)i,
-					 d->values + ((((size_t)(x - d->lo[0]) * d->size[1] + (y - d->lo[1])) * d->size[2]) +
-								  (z - d->lo[2])) *
-									 g->channels);
+			const size_t at =
+				(((size_t)(x - d->lo[0]) * d->size[1] + (y - d->lo[1])) * d->size[2] + (z - d->lo[2])) *
+				g->channels;
+			if (g->keep_halves)
+				memcpy(d->halves + at, values + (size_t)i * g->channels * 2, (size_t)g->channels * 2);
+			else
+				value_at(g, values, (size_t)i, d->values + at);
 		}
 	}
 	return !r->failed;
@@ -375,6 +412,12 @@ int vdb_read_dense(const char* path, const char* const* names, int count, const 
 
 int vdb_read_dense_reuse(const char* path, const char* const* names, int count, const int lo[3],
 						 const int size[3], VdbDense* out, char* err, size_t err_size) {
+	return vdb_read_dense_reuse_halves(path, names, NULL, count, lo, size, out, err, err_size);
+}
+
+int vdb_read_dense_reuse_halves(const char* path, const char* const* names, const int* halves, int count,
+								const int lo[3], const int size[3], VdbDense* out, char* err,
+								size_t err_size) {
 	FILE*     file      = fopen(path, "rb");
 	long long file_size = -1;
 	if (file && vdb_fseek(file, 0, SEEK_END) == 0)
@@ -391,10 +434,10 @@ int vdb_read_dense_reuse(const char* path, const char* const* names, int count, 
 	Reader r = { data, (size_t)file_size, 0, file, 0, 0, err, err_size, 0 };
 	/* clear everything but the reused values */
 	for (int k = 0; k < count; ++k) {
-		float* const values   = out[k].values;
-		const size_t capacity = out[k].capacity;
+		const VdbDense kept = out[k];
 		memset(&out[k], 0, sizeof out[k]);
-		out[k].values = values, out[k].capacity = capacity;
+		out[k].values = kept.values, out[k].capacity = kept.capacity;
+		out[k].halves = kept.halves, out[k].half_capacity = kept.half_capacity;
 	}
 	int found = 0;
 	if (read_i64(&r) != VDB_MAGIC)
@@ -450,7 +493,8 @@ int vdb_read_dense_reuse(const char* path, const char* const* names, int count, 
 				d->simulation_time = -1.0;
 				memcpy(d->lo, lo, sizeof d->lo);
 				memcpy(d->size, size, sizeof d->size);
-				g.dense = d; /* read_grid allocates the values once the size is known */
+				g.dense       = d; /* read_grid allocates the values once the size is known */
+				g.keep_halves = halves && halves[k] && g.half;
 				++found;
 				break;
 			}
@@ -484,7 +528,8 @@ int vdb_read_dense_reuse(const char* path, const char* const* names, int count, 
 }
 
 void vdb_dense_free(VdbDense* d) {
-	free(d->values);
-	d->values   = NULL;
-	d->capacity = 0;
+	free(d->values), free(d->halves);
+	d->values = NULL, d->halves = NULL;
+	d->capacity = d->half_capacity = 0;
+	d->in_halves                   = 0;
 }
