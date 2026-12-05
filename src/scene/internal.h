@@ -609,8 +609,15 @@ struct AeronScene3D {
 	 * together (scene_reserve_instances), up to AERON_SCENE_MAX_INSTANCES. */
 	AeronSceneMeshInstance*     instances;
 	AeronScenePreparedInstance* prepared_instances;
-	int                         instance_count;
-	int                         instance_capacity;
+	/* Each instance's box along the world axes, computed once per frame by
+	 * AeronSceneStorage_Prepare for the level-of-detail choice and the
+	 * culling. world_box_valid is 0 when the instance has no usable box. A
+	 * level of detail copies its base mesh's bounds, so the box is the same
+	 * before and after the level is chosen. */
+	struct AeronSceneInstanceBox* world_boxes;
+	uint8_t*                      world_box_valid;
+	int                           instance_count;
+	int                           instance_capacity;
 	/* Camera-visible instances, nearest first (AeronSceneStorage_Prepare):
 	 * opaque passes draw in this order so depth testing rejects what the
 	 * nearer instances hide, and blending walks it backwards. */

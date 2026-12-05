@@ -2262,6 +2262,8 @@ static int scene_reserve_instances(AeronScene3D* s, int instance_capacity, int s
 	if (instance_capacity > s->instance_capacity) {
 		SCENE_GROW(s->instances, instance_capacity);
 		SCENE_GROW(s->prepared_instances, instance_capacity);
+		SCENE_GROW(s->world_boxes, instance_capacity);
+		SCENE_GROW(s->world_box_valid, instance_capacity);
 		SCENE_GROW(s->camera_order, instance_capacity);
 		SCENE_GROW(s->order_keys, instance_capacity);
 		SCENE_GROW(s->order_keys_scratch, instance_capacity);
@@ -2296,6 +2298,8 @@ static int scene_reserve_instances(AeronScene3D* s, int instance_capacity, int s
 static void scene_free_instances(AeronScene3D* s) {
 	free(s->instances);
 	free(s->prepared_instances);
+	free(s->world_boxes);
+	free(s->world_box_valid);
 	free(s->camera_order);
 	free(s->order_keys);
 	free(s->order_keys_scratch);
@@ -2603,15 +2607,14 @@ static uint32_t scene_prepare_batches(AeronScene3D* s) {
 }
 
 /* How many pixels one model unit of the instance covers at the nearest point
- * of its bounds; 0 when it has no bounds. The scale is the largest of the
- * transform's axes, so that a stretched instance stays on the detailed
- * side. `distance_out` receives the distance to that point (0 without
- * bounds). */
+ * of its bounds; 0 when it has no bounds. `box` is its world box, or NULL.
+ * The scale is the largest of the transform's axes, so that a stretched
+ * instance stays on the detailed side. `distance_out` receives the distance
+ * to that point (0 without bounds). */
 static float scene_instance_px_per_unit(const AeronScene3D* s, const AeronSceneMeshInstance* instance,
-										float focal_px, float* distance_out) {
-	AeronSceneInstanceBox        box_storage;
-	const AeronSceneInstanceBox* box = scene_instance_world_box(instance, &box_storage);
-	*distance_out                    = 0.0f;
+										const AeronSceneInstanceBox* box, float focal_px,
+										float* distance_out) {
+	*distance_out = 0.0f;
 	if (!box) {
 		return 0.0f;
 	}
@@ -2651,6 +2654,12 @@ static float scene_lod_fog_share(const AeronScene3D* s, float distance) {
 	return fogged > 0.0f ? expf(-s->fog_density * fogged) : 1.0f;
 }
 
+/* The instance's world box from the frame's cache (AeronSceneStorage_Prepare),
+ * or NULL when it has no usable bound. */
+static const AeronSceneInstanceBox* scene_instance_cached_world_box(const AeronScene3D* s, int index) {
+	return s->world_box_valid[index] ? &s->world_boxes[index] : NULL;
+}
+
 /* The level of detail of each instance (AeronScene_SetLodMaxError): its
  * mesh becomes the level's mesh, for every pass of the frame. In fog, the
  * largest error grows as the fog hides the instance (scene_lod_fog_share). */
@@ -2680,7 +2689,8 @@ static void scene_choose_lods(AeronScene3D* s) {
 			level = (uint32_t)s->lod_force < mesh->lod_count ? (uint32_t)s->lod_force : mesh->lod_count;
 		} else if (choose && mesh->lod_count) {
 			float       distance;
-			const float px_per_unit = scene_instance_px_per_unit(s, instance, focal_px, &distance);
+			const float px_per_unit = scene_instance_px_per_unit(
+				s, instance, scene_instance_cached_world_box(s, i), focal_px, &distance);
 			const float max_error_px =
 				s->lod_max_error_px *
 				fminf(1.0f / fmaxf(scene_lod_fog_share(s, distance), 1e-6f), SCENE_LOD_FOG_MAX_SCALE);
@@ -2862,6 +2872,13 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		scene_storage_report_failure(s, "scene.mesh_tables.cpu", (uint32_t)sizeof(AeronSceneMeshTable));
 		return 0;
 	}
+	/* Each instance's world box, once for the level-of-detail choice and the
+	 * culling below. */
+	for (int i = 0; i < s->instance_count; ++i) {
+		s->world_box_valid[i] = (uint8_t)AeronSceneInternal_InstanceBox(
+			&s->instances[i], scene_world_axes[0], scene_world_axes[1], scene_world_axes[2],
+			&s->world_boxes[i]);
+	}
 	/* Before anything in the frame reads the instances' meshes. */
 	scene_choose_lods(s);
 	SceneCullView cull[AERON_MAX_VIEWS];
@@ -2876,8 +2893,7 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		AeronScenePreparedInstance*   prepared = &s->prepared_instances[i];
 		memset(prepared, 0, sizeof *prepared);
 		SceneOrderKey                key;
-		AeronSceneInstanceBox        box_storage;
-		const AeronSceneInstanceBox* box = scene_instance_world_box(instance, &box_storage);
+		const AeronSceneInstanceBox* box = scene_instance_cached_world_box(s, i);
 		/* Two kinds of instance are never culled for being small: a mesh with
 		 * only blended faces, such as a laser bolt, which is thin but bright,
 		 * and an emission_only instance, such as a warhead, which
