@@ -10,9 +10,10 @@ option(AERON_DEBUG_UI "Build the Dear ImGui debug overlay into aeron" OFF)
 option(AERON_BUILD_TOOLS "Build Aeron asset and diagnostic tools" ${PROJECT_IS_TOP_LEVEL})
 option(AERON_BUILD_SCENE_CAPTURE "Build scene capture independently of other tools" OFF)
 option(AERON_HOST_TOOLS_ONLY "Build only tools that must run on the build host" OFF)
-# A build of the Blender add-on's packaged aeron_gltf_cook, which must run
-# without the build's libraries: zstd is linked statically (into everything
-# this build links), and MinGW's C++ runtime.
+# Builds the aeron_gltf_cook that the Blender add-on packages, which must run
+# without the build's libraries: zstd is linked in (into everything this
+# build links), and so is MinGW's C++ runtime. It still loads SDL, so its
+# packages put SDL next to it.
 option(AERON_GLTF_COOK_STANDALONE "Link aeron_gltf_cook to run without the build's libraries" OFF)
 option(AERON_ENABLE_COMPAT "Build the Win32/DirectX-era API compatibility target" OFF)
 option(AERON_ENABLE_DPLAY "Build DirectPlay support in aeron_compat" OFF)
@@ -1434,7 +1435,7 @@ if(AERON_BUILD_TOOLS)
     add_executable(opt2gltf tools/opt2gltf/main.c)
     target_link_libraries(opt2gltf PRIVATE opt2gltf_tool)
     # Linked the same way as aeron_gltf_cook (tools/gltf_cook/CMakeLists.txt),
-    # which the Blender add-on packages with it. The unused SDL library is
+    # which the Blender add-on packages with it: the unused libraries are
     # dropped, and a standalone MinGW build links its C runtime statically.
     if(APPLE)
         target_link_options(opt2gltf PRIVATE LINKER:-dead_strip_dylibs)

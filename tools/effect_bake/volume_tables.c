@@ -30,7 +30,7 @@ int read_table_axes(const char* dir, TableAxes* axes) {
 }
 
 double henyey_greenstein(double g, double c) {
-	return (1 - g * g) / (4 * M_PI * pow(1 + g * g - 2 * g * c, 1.5));
+	return (1 - g * g) / (4 * 3.14159265358979323846 * pow(1 + g * g - 2 * g * c, 1.5));
 }
 
 double temperature_coordinate(const TableAxes* axes, double temperature) {
