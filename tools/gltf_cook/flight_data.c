@@ -14,15 +14,14 @@
  */
 
 #include "flight_data.h"
+#include "cooked_glb.h"
 #include "lod_generate.h"
 
 #include "aeron/asset/flight_model.h"
 #include "aeron/asset/opt_sim_model.h"
 #include "aeron/collision/face_bvh.h"
 #include "cJSON.h"
-#include "cgltf.h"
 
-#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,181 +32,7 @@ static bool cook_error(char* error, size_t error_size, const char* message) {
 	return false;
 }
 
-/* ===== GLB container ================================================= */
-
-enum { GLB_MAGIC = 0x46546C67u, GLB_JSON = 0x4E4F534Au, GLB_BIN = 0x004E4942u };
-
-typedef struct Glb {
-	cJSON*   json;
-	uint8_t* bin;
-	size_t   bin_size;
-	size_t   bin_capacity;
-} Glb;
-
-static uint32_t read_u32(const uint8_t* in) {
-	return (uint32_t)in[0] | (uint32_t)in[1] << 8 | (uint32_t)in[2] << 16 | (uint32_t)in[3] << 24;
-}
-
-static void write_u32(uint8_t* out, uint32_t value) {
-	out[0] = (uint8_t)value;
-	out[1] = (uint8_t)(value >> 8);
-	out[2] = (uint8_t)(value >> 16);
-	out[3] = (uint8_t)(value >> 24);
-}
-
-static bool glb_parse(const uint8_t* bytes, size_t size, Glb* glb) {
-	memset(glb, 0, sizeof *glb);
-	if (size < 20 || read_u32(bytes) != GLB_MAGIC || read_u32(bytes + 4) != 2 || read_u32(bytes + 8) != size)
-		return false;
-	const size_t json_size = read_u32(bytes + 12);
-	if (read_u32(bytes + 16) != GLB_JSON || json_size > size - 20)
-		return false;
-	glb->json = cJSON_ParseWithLength((const char*)bytes + 20, json_size);
-	if (!cJSON_IsObject(glb->json))
-		return false;
-	size_t at = 20 + json_size;
-	if (at + 8 <= size && read_u32(bytes + at + 4) == GLB_BIN) {
-		const size_t bin_size = read_u32(bytes + at);
-		if (bin_size > size - at - 8)
-			return false;
-		glb->bin = malloc(bin_size ? bin_size : 1);
-		if (!glb->bin)
-			return false;
-		memcpy(glb->bin, bytes + at + 8, bin_size);
-		glb->bin_size     = bin_size;
-		glb->bin_capacity = bin_size;
-	}
-	return true;
-}
-
-static void glb_free(Glb* glb) {
-	cJSON_Delete(glb->json);
-	free(glb->bin);
-	memset(glb, 0, sizeof *glb);
-}
-
-/* Appends `bytes` 4-byte aligned as a new buffer view of buffer 0. */
-static bool glb_append_view(Glb* glb, const uint8_t* bytes, size_t size, uint32_t* view_index) {
-	const size_t offset = (glb->bin_size + 3) & ~(size_t)3;
-	if (offset + size > glb->bin_capacity) {
-		size_t capacity = glb->bin_capacity ? glb->bin_capacity : 4096;
-		while (capacity < offset + size)
-			capacity *= 2;
-		uint8_t* grown = realloc(glb->bin, capacity);
-		if (!grown)
-			return false;
-		glb->bin          = grown;
-		glb->bin_capacity = capacity;
-	}
-	memset(glb->bin + glb->bin_size, 0, offset - glb->bin_size);
-	memcpy(glb->bin + offset, bytes, size);
-	glb->bin_size = offset + size;
-
-	cJSON* buffers = cJSON_GetObjectItemCaseSensitive(glb->json, "buffers");
-	cJSON* views   = cJSON_GetObjectItemCaseSensitive(glb->json, "bufferViews");
-	if (!buffers) {
-		buffers = cJSON_AddArrayToObject(glb->json, "buffers");
-		cJSON_AddItemToArray(buffers, cJSON_CreateObject());
-	}
-	if (!views)
-		views = cJSON_AddArrayToObject(glb->json, "bufferViews");
-	cJSON* buffer = cJSON_GetArrayItem(buffers, 0);
-	cJSON* view   = cJSON_CreateObject();
-	if (!buffer || !view || cJSON_GetObjectItemCaseSensitive(buffer, "uri"))
-		return false;
-	cJSON_DeleteItemFromObjectCaseSensitive(buffer, "byteLength");
-	cJSON_AddNumberToObject(buffer, "byteLength", (double)glb->bin_size);
-	cJSON_AddNumberToObject(view, "buffer", 0);
-	cJSON_AddNumberToObject(view, "byteOffset", (double)offset);
-	cJSON_AddNumberToObject(view, "byteLength", (double)size);
-	*view_index = (uint32_t)cJSON_GetArraySize(views);
-	cJSON_AddItemToArray(views, view);
-	return true;
-}
-
-static bool glb_serialize(const Glb* glb, uint8_t** out, size_t* out_size) {
-	char* json = cJSON_PrintUnformatted(glb->json);
-	if (!json)
-		return false;
-	const size_t json_size   = strlen(json);
-	const size_t json_padded = (json_size + 3) & ~(size_t)3;
-	const size_t bin_padded  = (glb->bin_size + 3) & ~(size_t)3;
-	const size_t total       = 12 + 8 + json_padded + (glb->bin ? 8 + bin_padded : 0);
-	uint8_t*     bytes       = malloc(total);
-	if (!bytes || total > UINT32_MAX) {
-		free(json);
-		free(bytes);
-		return false;
-	}
-	write_u32(bytes, GLB_MAGIC);
-	write_u32(bytes + 4, 2);
-	write_u32(bytes + 8, (uint32_t)total);
-	write_u32(bytes + 12, (uint32_t)json_padded);
-	write_u32(bytes + 16, GLB_JSON);
-	memcpy(bytes + 20, json, json_size);
-	memset(bytes + 20 + json_size, ' ', json_padded - json_size);
-	free(json);
-	if (glb->bin) {
-		uint8_t* chunk = bytes + 20 + json_padded;
-		write_u32(chunk, (uint32_t)bin_padded);
-		write_u32(chunk + 4, GLB_BIN);
-		memcpy(chunk + 8, glb->bin, glb->bin_size);
-		memset(chunk + 8 + glb->bin_size, 0, bin_padded - glb->bin_size);
-	}
-	*out      = bytes;
-	*out_size = total;
-	return true;
-}
-
 /* ===== Flight-model hierarchy ======================================== */
-
-/* Returns the node's AERON_flight_model_cooked object and creates it if
- * missing. Returns NULL if the node does not exist or memory runs out. */
-static cJSON* node_cooked_extension(cJSON* json, int node_index) {
-	cJSON* node = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(json, "nodes"), node_index);
-	if (!cJSON_IsObject(node))
-		return NULL;
-	cJSON* extensions = cJSON_GetObjectItemCaseSensitive(node, "extensions");
-	if (!extensions)
-		extensions = cJSON_AddObjectToObject(node, "extensions");
-	cJSON* cooked = cJSON_GetObjectItemCaseSensitive(extensions, AERON_FLIGHT_MODEL_COOKED_EXTENSION);
-	return cooked ? cooked : cJSON_AddObjectToObject(extensions, AERON_FLIGHT_MODEL_COOKED_EXTENSION);
-}
-
-/* Resolves the model root and its ordered component node indices. */
-static bool flight_hierarchy(cJSON* json, int* root, int** components, int* component_count) {
-	const cJSON* scene_value = cJSON_GetObjectItemCaseSensitive(json, "scene");
-	const int    scene       = cJSON_IsNumber(scene_value) ? scene_value->valueint : 0;
-	cJSON*       scene_nodes = cJSON_GetObjectItemCaseSensitive(
-		cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(json, "scenes"), scene), "nodes");
-	const cJSON* root_value = cJSON_GetArrayItem(scene_nodes, 0);
-	if (!cJSON_IsNumber(root_value))
-		return false;
-	*root           = root_value->valueint;
-	cJSON* children = cJSON_GetObjectItemCaseSensitive(
-		cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(json, "nodes"), *root), "children");
-	*component_count = cJSON_GetArraySize(children);
-	*components      = malloc((size_t)(*component_count ? *component_count : 1) * sizeof **components);
-	if (!*components)
-		return false;
-	for (int index = 0; index < *component_count; ++index) {
-		const cJSON* child = cJSON_GetArrayItem(children, index);
-		if (!cJSON_IsNumber(child))
-			return false;
-		(*components)[index] = child->valueint;
-	}
-	return true;
-}
-
-static bool uses_flight_extension(const cJSON* json) {
-	const cJSON* used = cJSON_GetObjectItemCaseSensitive(json, "extensionsUsed");
-	const cJSON* item = NULL;
-	cJSON_ArrayForEach(item, used) {
-		if (cJSON_IsString(item) && strcmp(item->valuestring, AERON_FLIGHT_MODEL_EXTENSION) == 0)
-			return true;
-	}
-	return false;
-}
 
 /* Removes the reflection probes and the light grid. They are only input to
  * the bake, and a cooked file uses `probeData` instead. The reflection plane
@@ -233,20 +58,6 @@ static void strip_cooked_references(cJSON* json) {
 		if (extensions && !extensions->child)
 			cJSON_DeleteItemFromObjectCaseSensitive(node, "extensions");
 	}
-}
-
-static bool add_reference(cJSON* extension, const char* field, const char* hash_field, uint32_t view,
-						  uint64_t hash) {
-	char text[17];
-	snprintf(text, sizeof text, "%016" PRIx64, hash);
-	cJSON* reference = cJSON_CreateObject();
-	if (!extension || !reference)
-		return false;
-	cJSON_AddNumberToObject(reference, "version", 1);
-	cJSON_AddNumberToObject(reference, "bufferView", view);
-	cJSON_AddStringToObject(reference, hash_field, text);
-	cJSON_AddItemToObject(extension, field, reference);
-	return true;
 }
 
 /* ===== Cooked data =================================================== */
@@ -450,22 +261,6 @@ static bool cook_render(const AeronGltfModel* render, uint8_t** bytes, size_t* s
 	return ok;
 }
 
-/* Builds the semantic model and the merged render arrays without the render
- * BVH the full build would construct (and log) for data not cooked yet. */
-static bool load_uncooked(const uint8_t* bytes, size_t size, AeronFlightModel* model) {
-	if (!Aeron_FlightModelBuildSemanticsMemory(bytes, size, "cooked GLB", model))
-		return false;
-	cgltf_options options = { 0 };
-	cgltf_data*   data    = NULL;
-	bool          ok      = cgltf_parse(&options, bytes, size, &data) == cgltf_result_success &&
-							cgltf_load_buffers(&options, data, NULL) == cgltf_result_success &&
-							Aeron_GltfMeshBuildData(data, "cooked GLB", &model->render);
-	cgltf_free(data);
-	if (!ok)
-		Aeron_FlightModelFree(model);
-	return ok;
-}
-
 /* Loads the result the way a game does; every BVH must come from cooked
  * data. */
 static bool verify(const uint8_t* bytes, size_t size, bool expect_render_data, bool expect_probes,
@@ -506,7 +301,7 @@ bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* 
 	*applied                    = false;
 	if (!glb_parse(in, in_size, &glb))
 		return cook_error(error, error_size, "output is not a valid GLB");
-	if (!uses_flight_extension(glb.json)) {
+	if (!glb_uses_flight_extension(glb.json)) {
 		glb_free(&glb);
 		return probes_dir ? cook_error(error, error_size, "--probes needs an AERON_flight_model asset")
 						  : true;
@@ -518,13 +313,13 @@ bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* 
 		cook_error(error, error_size, "out of memory serializing GLB");
 		goto done;
 	}
-	if (!load_uncooked(stripped, stripped_size, &model)) {
+	if (!glb_load_uncooked(stripped, stripped_size, &model)) {
 		cook_error(error, error_size, "cooked GLB has an invalid AERON_flight_model contract");
 		goto done;
 	}
 	have_model = true;
 	int root = 0, component_count = 0;
-	if (!flight_hierarchy(glb.json, &root, &components, &component_count) ||
+	if (!glb_flight_hierarchy(glb.json, &root, &components, &component_count) ||
 		(uint32_t)component_count != model.component_count) {
 		cook_error(error, error_size, "flight-model hierarchy does not match the loaded model");
 		goto done;
@@ -539,8 +334,8 @@ bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* 
 			continue;
 		const bool added = cook_component(&model.components[index], &bytes, &size, &hash) &&
 						   glb_append_view(&glb, bytes, size, &view) &&
-						   add_reference(node_cooked_extension(glb.json, components[index]), "simulationData",
-										 "topologyHash", view, hash);
+						   glb_add_reference(glb_cooked_extension(glb.json, components[index]),
+											 "simulationData", "topologyHash", view, hash);
 		free(bytes);
 		if (!added) {
 			cook_error(error, error_size, "cooking simulation data failed");
@@ -553,10 +348,10 @@ bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* 
 		uint8_t*   bytes  = NULL;
 		size_t     size   = 0;
 		uint32_t   view   = 0;
-		cJSON*     cooked = node_cooked_extension(glb.json, root);
+		cJSON*     cooked = glb_cooked_extension(glb.json, root);
 		const bool added  = cook_render(&model.render, &bytes, &size, &mesh_hash) &&
 							glb_append_view(&glb, bytes, size, &view) &&
-							add_reference(cooked, "renderData", "meshHash", view, mesh_hash);
+							glb_add_reference(cooked, "renderData", "meshHash", view, mesh_hash);
 		free(bytes);
 		if (!added) {
 			cook_error(error, error_size, "cooking render data failed");
@@ -575,10 +370,11 @@ bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* 
 		uint8_t*   bytes  = NULL;
 		size_t     size   = 0;
 		uint32_t   view   = 0;
-		cJSON*     cooked = node_cooked_extension(glb.json, root);
-		const bool added  = lod_count == 0 || (cook_lods(&model.render, levels, lod_count, &bytes, &size) &&
-											   glb_append_view(&glb, bytes, size, &view) &&
-											   add_reference(cooked, "lodData", "meshHash", view, mesh_hash));
+		cJSON*     cooked = glb_cooked_extension(glb.json, root);
+		const bool added =
+			lod_count == 0 || (cook_lods(&model.render, levels, lod_count, &bytes, &size) &&
+							   glb_append_view(&glb, bytes, size, &view) &&
+							   glb_add_reference(cooked, "lodData", "meshHash", view, mesh_hash));
 		free(bytes);
 		for (int l = 0; l < lod_count; l++)
 			aeron_lod_level_free(&levels[l]);
@@ -587,7 +383,7 @@ bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* 
 			goto done;
 		}
 	}
-	if (probes_dir && !add_probes(&glb, node_cooked_extension(glb.json, root), probes_dir, error, error_size))
+	if (probes_dir && !add_probes(&glb, glb_cooked_extension(glb.json, root), probes_dir, error, error_size))
 		goto done;
 	strip_probe_authoring(glb.json);
 	if (!glb_serialize(&glb, out, out_size)) {

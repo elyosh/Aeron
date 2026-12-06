@@ -1,0 +1,85 @@
+#ifndef AERON_GLTF_COOK_EMISSIVE_LIGHT_H
+#define AERON_GLTF_COOK_EMISSIVE_LIGHT_H
+
+/* The emissive light bake of a cooked model: the light that its lit
+ * surfaces cast on the rest of the model, such as a cockpit's panels on the
+ * cockpit (aeron/asset/flight_emissive_light.h). It runs on a cooked GLB and
+ * adds `emissiveLightData` to the model root.
+ *
+ * The model root's `emissiveLight` key turns the bake on and sets it up:
+ *
+ *   "emissiveLight": { "box": { "center": [x, y, z], "size": [x, y, z] },
+ *                      "texel": 0.01 }
+ *
+ * - `box`, in the model's frame like `lightGrid`, limits the surfaces that
+ *   get light.
+ * - `texel` is the size of the lightmap's texels near the eye, in metres,
+ *   from 0.005 to 0.05 (default 0.01).
+ *
+ * The bake needs hints that the model doesn't hold: the pilot's eye and the
+ * parts that a profile can hide. They come from the craft model and the
+ * craft type. Without an eye, the surfaces near the lit surfaces get light.
+ *
+ * For now the block holds the lightmap's layout and no light. */
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct AeronEmissiveLightHints {
+	bool  has_eye;
+	float eye[3]; /* in the model's frame (Aeron axes), in metres */
+	/* The components that a profile can hide: bit n % 32 of word n / 32 is
+	 * component n. */
+	uint32_t optional_parts[8];
+} AeronEmissiveLightHints;
+
+/* Adds the hints that the craft model holds: its `pilot_eye` hardpoint (the
+ * last one, as the game picks it) and the components of its
+ * `hidden_by_profile.*` sets. Returns false when the craft model doesn't
+ * load. */
+bool aeron_emissive_light_craft_hints(const uint8_t* craft_glb, size_t size, AeronEmissiveLightHints* hints);
+
+/* Sets the eye from a craft type's `cockpit_eye_m`: right, forward and up,
+ * in metres. */
+void aeron_emissive_light_eye_from_craft_type(const float cockpit_eye_m[3], AeronEmissiveLightHints* hints);
+
+typedef struct AeronEmissiveLightReport {
+	double seconds;        /* the whole bake */
+	double sight_seconds;  /* the sight test */
+	double xatlas_seconds; /* the charts and every packing */
+	/* The share of the eye's directions that see a cockpit surface's front
+	 * face, or -1 without an eye. */
+	double   surface_share;
+	uint32_t head_positions;
+	uint32_t triangles; /* the triangles with texels */
+	uint32_t charts;
+	uint32_t width, height;
+	float    texel;  /* the base texel size, after any growth */
+	uint32_t texels; /* the texels whose centre is inside a triangle */
+	uint32_t tiles;
+	size_t   block_size;
+} AeronEmissiveLightReport;
+
+typedef enum AeronEmissiveLightResult {
+	AERON_EMISSIVE_LIGHT_FAILED,
+	/* The model root has no `emissiveLight` key: nothing to do. */
+	AERON_EMISSIVE_LIGHT_NOT_WANTED,
+	/* No surface gets light, so the model has no block. */
+	AERON_EMISSIVE_LIGHT_EMPTY,
+	AERON_EMISSIVE_LIGHT_BAKED,
+} AeronEmissiveLightResult;
+
+/* Bakes the emissive light of the cooked GLB `glb` on up to `jobs` threads.
+ * `effects_dir`, which may be NULL, is the folder of the effect libraries
+ * that the materials use. With `force`, a model without the `emissiveLight`
+ * key is baked with the default settings. An old block is replaced. On
+ * AERON_EMISSIVE_LIGHT_EMPTY and AERON_EMISSIVE_LIGHT_BAKED, *out is the new
+ * GLB, which the caller frees. Messages go to the tool log. */
+AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size_t size,
+														const char*                    effects_dir,
+														const AeronEmissiveLightHints* hints, int jobs,
+														bool force, uint8_t** out, size_t* out_size,
+														AeronEmissiveLightReport* report);
+
+#endif

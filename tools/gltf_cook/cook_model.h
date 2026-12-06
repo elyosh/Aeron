@@ -7,6 +7,8 @@
 #define AERON_GLTF_COOK_COOK_MODEL_H
 
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 #include "gltf_cook.h"
 
@@ -17,6 +19,11 @@
  * as it was. Messages go to the tool log. */
 bool aeron_gltf_cook_model_input(const AeronGltfCookInput* input, const char* glb,
 								 const AeronGltfCookOptions* opts, const char* probes_dir);
+
+/* Writes `bytes` to `path` as <path>.tmp, then renames it, so `path` is never
+ * a partly written file. On failure, <path>.tmp is removed and `path` is left
+ * as it was. Messages go to the tool log. */
+bool aeron_gltf_cook_replace_file(const char* path, const uint8_t* bytes, size_t size);
 
 /* aeron_gltf_cook_model_input for the .gltf file `gltf`, whose .bin and
  * images are the files next to it. */

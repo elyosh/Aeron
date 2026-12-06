@@ -17,13 +17,29 @@ static bool write_file(const char* path, const uint8_t* bytes, size_t size) {
 	return written && closed;
 }
 
-bool aeron_gltf_cook_model_input(const AeronGltfCookInput* input, const char* glb,
-								 const AeronGltfCookOptions* opts, const char* probes_dir) {
+bool aeron_gltf_cook_replace_file(const char* path, const uint8_t* bytes, size_t size) {
 	char temporary[4096];
-	if (snprintf(temporary, sizeof temporary, "%s.tmp", glb) >= (int)sizeof temporary) {
-		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] path too long: %s", glb);
+	if (snprintf(temporary, sizeof temporary, "%s.tmp", path) >= (int)sizeof temporary) {
+		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] path too long: %s", path);
 		return false;
 	}
+	bool ok = write_file(temporary, bytes, size);
+#ifdef _WIN32
+	/* Windows' rename doesn't replace an existing file. */
+	if (ok)
+		remove(path);
+#endif
+	if (ok && rename(temporary, path) != 0) {
+		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] cannot rename %s to %s", temporary, path);
+		ok = false;
+	}
+	if (!ok)
+		remove(temporary);
+	return ok;
+}
+
+bool aeron_gltf_cook_model_input(const AeronGltfCookInput* input, const char* glb,
+								 const AeronGltfCookOptions* opts, const char* probes_dir) {
 	uint8_t* bytes = NULL;
 	size_t   size  = 0;
 	if (!aeron_gltf_cook_glb(input, opts, &bytes, &size))
@@ -36,20 +52,9 @@ bool aeron_gltf_cook_model_input(const AeronGltfCookInput* input, const char* gl
 											  sizeof error);
 	if (!ok)
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] flight data: %s", error);
-	ok = ok && write_file(temporary, applied ? cooked : bytes, applied ? cooked_size : size);
+	ok = ok && aeron_gltf_cook_replace_file(glb, applied ? cooked : bytes, applied ? cooked_size : size);
 	free(bytes);
 	free(cooked);
-#ifdef _WIN32
-	/* Windows' rename doesn't replace an existing file. */
-	if (ok)
-		remove(glb);
-#endif
-	if (ok && rename(temporary, glb) != 0) {
-		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] cannot rename %s to %s", temporary, glb);
-		ok = false;
-	}
-	if (!ok)
-		remove(temporary);
 	return ok;
 }
 

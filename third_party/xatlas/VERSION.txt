@@ -1,0 +1,4 @@
+xatlas, commit f700c7790aaa030e794b52ba7791a05c085faf0c (2022-07-26)
+https://github.com/jpcy/xatlas
+
+Only source/xatlas is kept: xatlas.cpp, xatlas.h and xatlas_c.h.

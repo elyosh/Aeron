@@ -1081,6 +1081,18 @@ else()
     target_compile_options(aeron_meshoptimizer PRIVATE -ffp-contract=off)
 endif()
 
+if(AERON_BUILD_TOOLS)
+    # xatlas: the charts and the packing of the emissive light's lightmap
+    # (tools/gltf_cook/emissive_light_charts.c), through its C API. Only the
+    # cooker links it.
+    add_library(aeron_xatlas STATIC third_party/xatlas/xatlas.cpp)
+    target_include_directories(aeron_xatlas PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/xatlas)
+    target_compile_definitions(aeron_xatlas PRIVATE XATLAS_C_API=1)
+    find_package(Threads REQUIRED)
+    target_link_libraries(aeron_xatlas PRIVATE Threads::Threads)
+    set_target_properties(aeron_xatlas PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)
+endif()
+
 add_library(aeron_cjson STATIC
     third_party/cjson/cJSON.c
 )

@@ -57,14 +57,17 @@ set_target_properties(aeron_effect_library PROPERTIES
     C_STANDARD_REQUIRED ON)
 
 if(AERON_BUILD_TOOLS)
-    # Cooks one model with its flight data, checks materials and writes the
-    # emissive light block. aeron_gltf_cook and the mod importer link it.
-    add_library(aeron_gltf_cook_tool STATIC cook_model.c flight_data.c material_checks.c emissive_light_blob.c)
+    # Cooks one model with its flight data, checks materials and bakes the
+    # emissive light. aeron_gltf_cook and the mod importer link it.
+    add_library(aeron_gltf_cook_tool STATIC cook_model.c cooked_glb.c flight_data.c material_checks.c
+        emissive_light.c emissive_light_bake.c emissive_light_blob.c emissive_light_charts.c
+        emissive_light_sight.c emissive_light_trace.c)
     target_include_directories(aeron_gltf_cook_tool PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(aeron_gltf_cook_tool PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/bcdec)
     target_link_libraries(aeron_gltf_cook_tool
         PUBLIC aeron_gltf_cook_lib
         PRIVATE aeron_effect_library aeron_flight_model aeron_collision aeron_cjson aeron_yaml_json aeron_tool_log
-            aeron_lod_generate)
+            aeron_lod_generate aeron_scene aeron_xatlas)
     set_target_properties(aeron_gltf_cook_tool PROPERTIES
         C_STANDARD 11
         C_STANDARD_REQUIRED ON)

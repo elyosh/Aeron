@@ -1,0 +1,27 @@
+#ifndef AERON_GLTF_COOK_EMISSIVE_LIGHT_BAKE_H
+#define AERON_GLTF_COOK_EMISSIVE_LIGHT_BAKE_H
+
+/* The emissive light bake of a loaded model (emissive_light.h). */
+
+#include "emissive_light.h"
+
+#include "aeron/asset/flight_model.h"
+
+#include <stdbool.h>
+
+typedef struct EmissiveBakeSettings {
+	AeronEmissiveLightHints hints;
+	bool                    has_box;
+	float                   box_min[3], box_max[3]; /* in the model's frame (Aeron axes) */
+	float                   texel;                  /* the base texel size, in metres */
+	int                     jobs;
+} EmissiveBakeSettings;
+
+/* Bakes the model's level-0 triangles, with `bvh` over them. out->width is 0
+ * when no surface gets light. Returns false on failure, with a message in the
+ * tool log. Free *out with Aeron_FlightEmissiveLightFree. */
+bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
+						 const EmissiveBakeSettings* settings, AeronFlightEmissiveLight* out,
+						 AeronEmissiveLightReport* report);
+
+#endif
