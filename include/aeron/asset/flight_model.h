@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "aeron/asset/flight_emissive_light.h"
 #include "aeron/asset/flight_tags.h"
 #include "aeron/collision/face_bvh.h"
 #include "aeron/scene/gltf_mesh.h"
@@ -15,7 +16,7 @@ extern "C" {
 
 #define AERON_FLIGHT_MODEL_EXTENSION "AERON_flight_model"
 /* Extension added by aeron_gltf_cook. It holds the simulation, render and
- * probe data and the texture atlas pages. See
+ * probe and emissive light data and the texture atlas pages. See
  * tools/extensions/AERON_flight_model_cooked. */
 #define AERON_FLIGHT_MODEL_COOKED_EXTENSION "AERON_flight_model_cooked"
 
@@ -359,6 +360,11 @@ typedef struct AeronFlightModel {
 	/* Cooked probes from `probeData` on the model root, or NULL. Set by the
 	 * builds that include render data and freed with the render data. */
 	AeronFlightProbes* probes;
+	/* The cooked emissive light (`emissiveLightData` on the model root), or
+	 * NULL. Set by the builds that include render data and freed with the
+	 * render data. A block that doesn't fit the model or is malformed is
+	 * dropped with a message, and the model loads without it. */
+	AeronFlightEmissiveLight* emissive_light;
 } AeronFlightModel;
 
 bool Aeron_FlightModelBuildData(const struct cgltf_data* data, const char* source_label,

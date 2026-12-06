@@ -600,15 +600,14 @@ static bool parse_hash(const cJSON* value, uint64_t* out) {
 	return true;
 }
 
-/* Parses the optional component `simulationData` object and copies its buffer
- * view. Its contents are verified later, against the topology. */
-/* Parses an optional cooked-data reference ({ version, bufferView, <hash> })
- * and copies its buffer view. Its contents are verified later, against the
- * geometry they describe. */
-static bool parse_cooked_reference(const cgltf_data* data, const cJSON* extension, const char* field,
-								   const char* hash_field, bool* present, uint8_t** bytes, size_t* size,
-								   uint64_t* hash) {
+/* Parses an optional cooked-data reference ({ version, bufferView, <hash> }).
+ * Sets *bytes to its buffer view, or NULL when the reference is missing. */
+static bool cooked_reference_view(const cgltf_data* data, const cJSON* extension, const char* field,
+								  const char* hash_field, const uint8_t** bytes, size_t* size,
+								  uint64_t* hash) {
 	const cJSON* reference = cJSON_GetObjectItemCaseSensitive(extension, field);
+	*bytes                 = NULL;
+	*size                  = 0;
 	if (!reference)
 		return true;
 	int32_t  version     = 0;
@@ -623,11 +622,28 @@ static bool parse_cooked_reference(const cgltf_data* data, const cJSON* extensio
 	if (!view->buffer || !view->buffer->data || view->size == 0 || view->offset > view->buffer->size ||
 		view->size > view->buffer->size - view->offset)
 		return false;
-	*bytes = malloc(view->size);
+	*bytes = (const uint8_t*)view->buffer->data + view->offset;
+	*size  = view->size;
+	return true;
+}
+
+/* Parses an optional cooked-data reference ({ version, bufferView, <hash> })
+ * and copies its buffer view. Its contents are verified later, against the
+ * geometry they describe. */
+static bool parse_cooked_reference(const cgltf_data* data, const cJSON* extension, const char* field,
+								   const char* hash_field, bool* present, uint8_t** bytes, size_t* size,
+								   uint64_t* hash) {
+	const uint8_t* view      = NULL;
+	size_t         view_size = 0;
+	if (!cooked_reference_view(data, extension, field, hash_field, &view, &view_size, hash))
+		return false;
+	if (!view)
+		return true;
+	*bytes = malloc(view_size);
 	if (!*bytes)
 		return false;
-	memcpy(*bytes, (const uint8_t*)view->buffer->data + view->offset, view->size);
-	*size    = view->size;
+	memcpy(*bytes, view, view_size);
+	*size    = view_size;
 	*present = true;
 	return true;
 }
@@ -1371,6 +1387,78 @@ static bool build_render_bvh(AeronFlightModel* model, const char* source_label) 
 	return model->render_bvh != NULL;
 }
 
+/* The meshHash of the merged render triangles (level 0). When renderData
+ * loaded, build_render_bvh already checked that the triangles hash to its
+ * meshHash. */
+static uint64_t render_mesh_hash(const AeronFlightModel* model) {
+	if (model->has_render_data)
+		return model->render_mesh_hash;
+	const AeronGltfModel*      render   = &model->render;
+	const AeronFaceBvhGeometry geometry = {
+		.positions       = render->vertices[0].pos,
+		.position_stride = sizeof *render->vertices,
+		.position_count  = render->vertex_count,
+		.triangles       = render->indices,
+		.triangle_stride = 3 * sizeof *render->indices,
+		.triangle_count  = render->index_count / 3,
+	};
+	return AeronFaceBvh_MeshHash(&geometry);
+}
+
+/* Loads the cooked emissive light (`emissiveLightData`) of the model root,
+ * if it has one. A block that doesn't fit the model or is malformed is
+ * dropped with a message, and the model loads without it. */
+static void build_model_emissive_light(const cgltf_data* data, AeronFlightModel* model,
+									   const char* source_label) {
+	cJSON*         extension = NULL;
+	const uint8_t* bytes     = NULL;
+	size_t         size      = 0;
+	uint64_t       hash      = 0;
+	const bool     parsed =
+		parse_cooked_extension(data->scene->nodes[0], &extension) &&
+		cooked_reference_view(data, extension, "emissiveLightData", "meshHash", &bytes, &size, &hash);
+	cJSON_Delete(extension);
+	if (!parsed) {
+		SDL_Log(
+			"[flight_model] '%s' has an invalid emissiveLightData reference; it draws without the emissive "
+			"light",
+			source_label);
+		return;
+	}
+	if (!bytes)
+		return;
+	const AeronGltfModel* render = &model->render;
+	if (!render->vertex_count || render->index_count < 3 || render_mesh_hash(model) != hash) {
+		SDL_Log("[flight_model] '%s' has emissive light data made for other triangles; it draws without "
+				"the emissive light",
+				source_label);
+		return;
+	}
+	AeronFlightEmissiveLight*            light = calloc(1, sizeof *light);
+	char                                 detail[192];
+	const AeronFlightEmissiveLightResult result =
+		light ? Aeron_FlightEmissiveLightRead(bytes, size, render, model->component_count, light, detail,
+											  sizeof detail)
+			  : AERON_FLIGHT_EMISSIVE_LIGHT_OUT_OF_MEMORY;
+	if (result == AERON_FLIGHT_EMISSIVE_LIGHT_OK) {
+		model->emissive_light = light;
+		return;
+	}
+	free(light);
+	if (result == AERON_FLIGHT_EMISSIVE_LIGHT_STALE)
+		SDL_Log("[flight_model] '%s' has emissive light data made for other flipbook frames; it draws "
+				"without the emissive light",
+				source_label);
+	else if (result == AERON_FLIGHT_EMISSIVE_LIGHT_OUT_OF_MEMORY)
+		SDL_Log("[flight_model] '%s': out of memory reading its emissive light data; it draws without the "
+				"emissive light",
+				source_label);
+	else
+		SDL_Log("[flight_model] '%s' has invalid emissive light data (%s); it draws without the emissive "
+				"light",
+				source_label, detail);
+}
+
 static uint32_t lod_read_u32(const uint8_t* p) {
 	return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
@@ -1405,22 +1493,8 @@ static bool load_lod_data(AeronFlightModel* model, char* detail, size_t detail_s
 		return false;
 	}
 	/* The level indices point into the merged arrays that the loader
-	 * builds, so they only fit the triangles they were made from. When
-	 * renderData loaded, build_render_bvh already checked that the
-	 * triangles hash to its meshHash. */
-	uint64_t mesh_hash = model->render_mesh_hash;
-	if (!model->has_render_data) {
-		const AeronFaceBvhGeometry geometry = {
-			.positions       = render->vertices[0].pos,
-			.position_stride = sizeof *render->vertices,
-			.position_count  = render->vertex_count,
-			.triangles       = render->indices,
-			.triangle_stride = 3 * sizeof *render->indices,
-			.triangle_count  = render->index_count / 3,
-		};
-		mesh_hash = AeronFaceBvh_MeshHash(&geometry);
-	}
-	if (mesh_hash != model->lod_mesh_hash) {
+	 * builds, so they only fit the triangles they were made from. */
+	if (render_mesh_hash(model) != model->lod_mesh_hash) {
 		snprintf(detail, detail_size, "made for other geometry");
 		return false;
 	}
@@ -1536,6 +1610,7 @@ bool Aeron_FlightModelBuildData(const cgltf_data* data, const char* source_label
 		Aeron_FlightModelFree(out);
 		return false;
 	}
+	build_model_emissive_light(data, out, source_label ? source_label : "<memory glTF>");
 	build_lods(out, source_label ? source_label : "<memory glTF>");
 	return true;
 }
@@ -1637,6 +1712,9 @@ void Aeron_FlightModelReleaseRenderData(AeronFlightModel* model) {
 	Aeron_FlightProbesFree(model->probes);
 	free(model->probes);
 	model->probes = NULL;
+	Aeron_FlightEmissiveLightFree(model->emissive_light);
+	free(model->emissive_light);
+	model->emissive_light = NULL;
 }
 
 void Aeron_FlightModelReleaseSimulationData(AeronFlightModel* model) {
@@ -1705,13 +1783,15 @@ void Aeron_FlightModelFreeSemantics(AeronFlightModel* model) {
 	free(model->render_data);
 	free(model->lod_data);
 	/* Render data has its own release path; leave it untouched. */
-	const AeronGltfModel     render     = model->render;
-	AeronFaceBvh* const      render_bvh = model->render_bvh;
-	AeronFlightProbes* const probes     = model->probes;
+	const AeronGltfModel            render         = model->render;
+	AeronFaceBvh* const             render_bvh     = model->render_bvh;
+	AeronFlightProbes* const        probes         = model->probes;
+	AeronFlightEmissiveLight* const emissive_light = model->emissive_light;
 	memset(model, 0, sizeof *model);
-	model->render     = render;
-	model->render_bvh = render_bvh;
-	model->probes     = probes;
+	model->render         = render;
+	model->render_bvh     = render_bvh;
+	model->probes         = probes;
+	model->emissive_light = emissive_light;
 }
 
 uint32_t Aeron_FlightModelCountTag(const AeronFlightModel* model, const char* tag) {

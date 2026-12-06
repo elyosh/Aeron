@@ -1170,6 +1170,7 @@ endif()
 # aeron_scene. Diagnostics use the host-provided SDL_Log symbol.
 add_library(aeron_flight_model STATIC
     src/asset/flight_model.c
+    src/asset/flight_emissive_light.c
     src/asset/flight_probes.c
     src/asset/flight_names.c
     src/asset/flight_tags.c
