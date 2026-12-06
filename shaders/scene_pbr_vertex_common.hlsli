@@ -20,6 +20,11 @@
 #ifndef AERON_PBR_FOG_VOLUME
 #define AERON_PBR_FOG_VOLUME 0
 #endif
+/* AERON_PBR_LIGHTMAP_UVS 1: the colour vertex shaders of single instances,
+ * which read the emissive light's lightmap UVs (AeronEmissiveLightSet). */
+#ifndef AERON_PBR_LIGHTMAP_UVS
+#define AERON_PBR_LIGHTMAP_UVS 0
+#endif
 #if AERON_PBR_FOG_VOLUME
 Texture3D<float4> g_fog_volume : register(t0, space0);
 #endif
@@ -71,9 +76,11 @@ static uint     table_component_count;
 static uint     hidden_tag_groups;
 static uint     dark_tag_groups;
 /* Batches are blended, so they don't take the screen shadow pass or the
- * receiver-local map. */
+ * receiver-local map, and they never draw an instance with the emissive
+ * light. */
 static const uint screen_shadow         = 0u;
 static const uint receiver_local_shadow = 0u;
+static const uint emissive_light        = 0u;
 
 /* The record is read field by field. Through shadercross, a copy of the whole
  * struct loads its arrays wrongly in DXIL: each matrix element comes from the
@@ -130,6 +137,9 @@ cbuffer GltfMeshVSUniforms : register(b0, space1) {
 	/* Previous transforms used by the velocity-producing vertex variants. */
 	row_major float4x4 prev_view_proj;
 	row_major float4x4 prev_craft_to_world;
+	/* The instance takes its mesh's emissive light: lightmap_uvs holds a UV
+	 * per vertex. */
+	uint emissive_light;
 };
 #endif
 
@@ -151,6 +161,12 @@ StructuredBuffer<uint4> prim_tag_groups : register(t3, space0);
 StructuredBuffer<uint4> prim_tag_groups : register(t2, space0);
 #else
 StructuredBuffer<uint4> prim_tag_groups : register(t1, space0);
+#endif
+
+#if AERON_PBR_LIGHTMAP_UVS
+/* One per vertex: u in the low 16 bits and v in the high 16 bits, as
+ * unorm16, or 0xFFFFFFFF without a UV. */
+StructuredBuffer<uint> lightmap_uvs : register(t2, space0);
 #endif
 
 /* Whether the material of primitive `prim_id` has a tag group in `mask`.
@@ -205,6 +221,9 @@ struct VSIn {
 	uint   prim_id : COLOR1;
 #if AERON_PBR_INSTANCED
 	uint instance_id : SV_InstanceID;
+#endif
+#if AERON_PBR_LIGHTMAP_UVS
+	uint vertex_id : SV_VertexID;
 #endif
 };
 

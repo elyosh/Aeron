@@ -100,9 +100,11 @@ forward).
 | `key_probe_shadow`, `key_shadow_all_sides`, `probe_occlusion`, `planar_reflection` | Hangar lighting options, as in the game's Hangar Lighting tool. |
 | `small_objects` | `{ prepass_min_size, draw_min_size, shadow_min_size }`: the game's `small_objects` settings, in pixels of a 1080-line view scaled to the image height. 0 (the default) turns one off. Instances smaller than `prepass_min_size` aren't drawn in the depth prepass and cast no shadow. Instances smaller than `draw_min_size` aren't drawn at all. As in the game, these two only apply with MSAA on and temporal upscaling off. A caster smaller than `shadow_min_size` at the depth of a shadow cascade's nearest receivers is left out of that cascade. |
 | `model_lod` | `{ max_error, force, tint }`: the game's `model_lod.max_error`, in pixels of a 1080-line view scaled to the image height (default 0, full detail); `force`, a level of detail (0 to 3) to draw every model at for comparisons; and `tint`, which colours models by their level (green, yellow, red for 1, 2, 3) in builds with the debug UI. Models have levels only once cooked with them. |
+| `emissive_light` | `{ strength }`: the strength of the light that a model's lit surfaces cast on the model (`AeronSceneEmissiveLightSettings`), 0 to 4 (default 1, 0 turns it off). Only the instances with `emissive_light` take it. |
+| `isolate` | Shows one PBR term alone, as the game's debug view does, in builds with the debug UI (0, the default, for none). 12 shows the texels of the emissive light's lightmap as a checker, and the surfaces without lightmap texels in dark blue-grey. |
 | `bolts` | `{ models, count, center, extent, seed }`: up to 8192 bolts of the `models` listed (taken in turn), drawn as the game draws laser bolts, at random places in the box `center` ± `extent` (metres, camera axes) with random headings. They don't move. `seed` (default 1) picks the places. `min_width_px` (default 0, off) widens the bolts thinner than this many pixels and spreads their light over the wider strip, as the game's `projectiles.min_width_px` does. `fade_width_px` and `fade_power` (default 0, off) fade them as the game's `projectiles` settings do, in render pixels. |
 
-Each instance is `{ model, role, position, rotation_degrees, velocity, markings, probes }`:
+Each instance is `{ model, role, position, rotation_degrees, velocity, markings, probes, emissive_light }`:
 
 - `model`: one of `models`.
 - `role`: `ship` (default) or `hangar`, placed at `position` with
@@ -112,6 +114,10 @@ Each instance is `{ model, role, position, rotation_degrees, velocity, markings,
   its reference too.
 - `markings`: a markings value (0–255).
 - `probes`: a probes bake folder to use instead of the model's own.
+- `emissive_light`: `true` makes the instance take the light that its
+  model's lit surfaces cast on it, when the model was cooked with an emissive
+  light. A cockpit always takes it. Only the first visible instance with it
+  does.
 
 ## Outputs
 

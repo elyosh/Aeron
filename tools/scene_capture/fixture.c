@@ -730,9 +730,10 @@ static void add_game_instances(AeronScene3D* scene, const Fixture* f, double tim
 	for (int i = 0; i < f->config.game.instance_count; ++i) {
 		const CaptureInstance* in       = &f->config.game.instances[i];
 		AeronSceneMeshInstance instance = {
-			.mesh      = f->meshes[in->model].mesh,
-			.cull_mode = (AeronCullMode)f->config.cull_mode,
-			.variant   = in->markings > 0 ? (uint32_t)in->markings : 0u,
+			.mesh           = f->meshes[in->model].mesh,
+			.cull_mode      = (AeronCullMode)f->config.cull_mode,
+			.variant        = in->markings > 0 ? (uint32_t)in->markings : 0u,
+			.emissive_light = (uint8_t)in->emissive_light,
 		};
 		const int placed = in->role == CAPTURE_ROLE_SHIP || in->role == CAPTURE_ROLE_HANGAR;
 		if (placed) {
@@ -844,8 +845,8 @@ static void set_fog(AeronScene3D* scene, const CaptureConfig* config,
 static void set_game_lighting(AeronScene3D* scene, const CaptureConfig* config) {
 	const CaptureGameScene* game         = &config->game;
 	float                   light[23][4] = {
-		[0] = { game->key_probe_shadow >= 0 ? 1.0f : 0.0f, fmaxf(game->key_probe_shadow, 0.0f), 0,
-				game->key_shadow_all_sides ? 0.0f : 1.0f },
+		[0] = { game->key_probe_shadow >= 0 ? 1.0f : 0.0f, fmaxf(game->key_probe_shadow, 0.0f),
+				(float)game->isolate, game->key_shadow_all_sides ? 0.0f : 1.0f },
 		/* GTAO applies the power in its own pass. */
 		[1] = { 0, game->ssao.ssao_intensity,
 				game->ssao.ssao_method == AERON_SCENE_SSAO_GTAO ? 1.0f : game->ssao.ssao_power,
@@ -862,6 +863,11 @@ static void set_game_lighting(AeronScene3D* scene, const CaptureConfig* config) 
 	AeronScene_SetProbeKeyShadow(scene, game->key_probe_shadow >= 0.0f && game->key_shadow_all_sides);
 	AeronScene_SetProbeOcclusion(scene, game->probe_occlusion);
 	AeronScene_SetPlanarReflection(scene, game->planar_reflection);
+	AeronScene_SetEmissiveLightSettings(
+		scene, &(AeronSceneEmissiveLightSettings) { .strength = game->emissive_light_strength });
+	/* As the game's debug view of one PBR term. */
+	if (game->isolate)
+		AeronScene_SetPbrDebugViews(scene, 1);
 }
 
 static void set_game_effects(AeronScene3D* scene, const CaptureConfig* config, int blur) {

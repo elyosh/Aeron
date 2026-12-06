@@ -1614,6 +1614,9 @@ int AeronSceneDirectionalShadow_Render(struct AeronScene3D* scene, AeronCommandB
 	return 1;
 }
 
+/* The `depth_slot` of shadow_bind_map for a shader without the raw depth. */
+#define SHADOW_NO_DEPTH_SLOT UINT32_MAX
+
 static void shadow_bind_map(struct AeronScene3D* scene, AeronRenderPass* render_pass,
 							const AeronSceneDirectionalShadowUniform* active_uniform,
 							AeronDepthTarget* active_atlas, int active, uint32_t comparison_slot,
@@ -1628,17 +1631,21 @@ static void shadow_bind_map(struct AeronScene3D* scene, AeronRenderPass* render_
 	Aeron_BindTextureSampler(render_pass, AERON_SHADER_STAGE_FRAGMENT, comparison_slot,
 							 Aeron_DepthTargetGetTexture(active ? active_atlas : scene->shadow_fallback),
 							 scene->shadow_sampler);
-	Aeron_BindTextureSampler(render_pass, AERON_SHADER_STAGE_FRAGMENT, depth_slot,
-							 Aeron_DepthTargetGetTexture(active ? active_atlas : scene->shadow_fallback),
-							 scene->shadow_depth_sampler);
+	if (depth_slot != SHADOW_NO_DEPTH_SLOT) {
+		Aeron_BindTextureSampler(render_pass, AERON_SHADER_STAGE_FRAGMENT, depth_slot,
+								 Aeron_DepthTargetGetTexture(active ? active_atlas : scene->shadow_fallback),
+								 scene->shadow_depth_sampler);
+	}
 }
 
-void AeronSceneDirectionalShadow_Bind(struct AeronScene3D* scene, AeronRenderPass* render_pass) {
+void AeronSceneDirectionalShadow_Bind(struct AeronScene3D* scene, AeronRenderPass* render_pass,
+									  int raw_depth) {
 	if (!scene || !render_pass || !shadow_ensure_common(scene)) {
 		return;
 	}
 	const int active = scene->shadow_stats.active && scene->shadow_atlas && !scene->shadow_atlas_empty;
-	shadow_bind_map(scene, render_pass, &scene->shadow_uniform, scene->shadow_atlas, active, 5, 6, 0);
+	shadow_bind_map(scene, render_pass, &scene->shadow_uniform, scene->shadow_atlas, active, 5,
+					raw_depth ? 6 : SHADOW_NO_DEPTH_SLOT, 0);
 }
 
 void AeronSceneDirectionalShadow_BindAt(struct AeronScene3D* scene, AeronRenderPass* render_pass,
@@ -1652,7 +1659,7 @@ void AeronSceneDirectionalShadow_BindAt(struct AeronScene3D* scene, AeronRenderP
 }
 
 void AeronSceneDirectionalShadow_BindForInstance(struct AeronScene3D* scene, AeronRenderPass* render_pass,
-												 uint8_t shadow_flags) {
+												 uint8_t shadow_flags, int raw_depth) {
 	if (!scene || !render_pass || !shadow_ensure_common(scene)) {
 		return;
 	}
@@ -1661,12 +1668,14 @@ void AeronSceneDirectionalShadow_BindForInstance(struct AeronScene3D* scene, Aer
 								   scene->receiver_local_shadow_atlas;
 	const int receiver_local_empty = (shadow_flags & AERON_SCENE_INSTANCE_USE_RECEIVER_LOCAL_SHADOW) != 0 &&
 									 scene->receiver_local_owned && scene->receiver_local_empty;
+	const uint32_t depth_slot      = raw_depth ? 6 : SHADOW_NO_DEPTH_SLOT;
 	if (use_receiver_local || receiver_local_empty) {
 		shadow_bind_map(scene, render_pass, &scene->receiver_local_shadow_uniform,
-						scene->receiver_local_shadow_atlas, !receiver_local_empty, 5, 6, 0);
+						scene->receiver_local_shadow_atlas, !receiver_local_empty, 5, depth_slot, 0);
 	} else {
 		const int active = scene->shadow_stats.active && scene->shadow_atlas && !scene->shadow_atlas_empty;
-		shadow_bind_map(scene, render_pass, &scene->shadow_uniform, scene->shadow_atlas, active, 5, 6, 0);
+		shadow_bind_map(scene, render_pass, &scene->shadow_uniform, scene->shadow_atlas, active, 5,
+						depth_slot, 0);
 	}
 }
 

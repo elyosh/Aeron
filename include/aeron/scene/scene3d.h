@@ -223,6 +223,11 @@ typedef struct AeronSceneMeshInstance {
 	 * Model lights don't read it: pass the groups whose lights are off to
 	 * AeronScene_MeshLight. */
 	uint32_t dark_tag_groups;
+	/* The instance takes the light that its mesh's lit surfaces cast on it,
+	 * when the mesh has an emissive light (AeronSceneMesh.emissive_light).
+	 * Only the first visible instance with the flag takes it each frame.
+	 * These instances are never drawn in a batch. */
+	uint8_t emissive_light;
 } AeronSceneMeshInstance;
 
 typedef void (*AeronSceneAfterMeshesFn)(AeronCommandBuffer* cmd, AeronRenderPass* pass,
@@ -881,6 +886,17 @@ int AeronScene_GetMeterDebug(AeronScene3D* scene, struct AeronScenePresentDebug*
  * the caller decides how bright they are. Persists across frames; 1 by
  * default. */
 void AeronScene_SetImageRadiance(AeronScene3D* scene, float radiance);
+
+/* The light that a model's lit surfaces cast on the model
+ * (AeronSceneMeshInstance.emissive_light). */
+typedef struct AeronSceneEmissiveLightSettings {
+	/* 1 is the light that the surfaces give out, 0 turns it off. 0 to 4. */
+	float strength;
+} AeronSceneEmissiveLightSettings;
+
+/* Persists across frames. The strength is 1 by default. */
+void AeronScene_SetEmissiveLightSettings(AeronScene3D*                          scene,
+										 const AeronSceneEmissiveLightSettings* settings);
 
 /* Image-based lighting environment for the PBR shader, for the current
  * frame. `diffuse` is a Lambert irradiance / pi cube; its sample along the

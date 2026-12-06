@@ -6,8 +6,27 @@
  * fragment shader.
  */
 
+/* Single instances read the emissive light's UVs; batches never draw an
+ * instance with the light. */
+#ifndef AERON_PBR_INSTANCED
+#define AERON_PBR_LIGHTMAP_UVS 1
+#endif
+
 #include "scene_pbr_vertex_common.hlsli"
 #include "scene_pbr_vsout.hlsli"
+
+/* The vertex's lightmap UV, or (-1, -1) without one. */
+float2 pbr_lightmap_uv(VSIn input)
+{
+#if AERON_PBR_LIGHTMAP_UVS
+	if (emissive_light != 0u) {
+		uint packed = lightmap_uvs[input.vertex_id];
+		if (packed != 0xFFFFFFFFu)
+			return float2(float(packed & 0xFFFFu), float(packed >> 16u)) * (1.0f / 65535.0f);
+	}
+#endif
+	return float2(-1.0f, -1.0f);
+}
 
 PbrForwardVSOut main(VSIn input)
 {
@@ -20,6 +39,7 @@ PbrForwardVSOut main(VSIn input)
 		output.world_tangent = float3(1.0f, 0.0f, 0.0f);
 		output.tangent_sign = 1.0f;
 		output.uv = float2(0.0f, 0.0f);
+		output.lightmap_uv = float2(-1.0f, -1.0f);
 		output.emissive_mul = 1.0f;
 		output.prim_id = 0xFFFFFFFFu;
 		output.surface_flags = 0u;
@@ -57,11 +77,13 @@ PbrForwardVSOut main(VSIn input)
 	output.world_tangent = world_tangent;
 	output.tangent_sign = input.tangent.w;
 	output.uv = input.uv;
+	output.lightmap_uv = pbr_lightmap_uv(input);
 	output.emissive_mul = mesh_table_lane(AERON_MESH_LANE_EMISSIVE, component);
 	output.prim_id = input.prim_id;
 	output.surface_flags = (receive_shadow != 0u ? PBR_SHADOW_RECEIVE : 0u) |
 						   (screen_shadow != 0u ? PBR_SHADOW_SCREEN : 0u) |
-						   (pbr_surface_dark(input.prim_id) ? PBR_SURFACE_DARK : 0u);
+						   (pbr_surface_dark(input.prim_id) ? PBR_SURFACE_DARK : 0u) |
+						   (emissive_light != 0u ? PBR_SURFACE_EMISSIVE_LIGHT : 0u);
 	output.variant_row_base = variant_row_base;
 	output.variant_group_count = variant_group_count;
 	output.material_count = material_count;

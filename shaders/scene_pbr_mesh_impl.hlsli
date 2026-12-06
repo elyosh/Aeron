@@ -37,7 +37,9 @@
  *   t3/s3 — emissive atlas      (sRGB)
  *   t4/s4 — SSAO
  *   t5/s5 — comparison shadow depth
- *   t6/s6 — raw shadow depth for PCSS blocker search
+ *   t6/s6 — the emissive light's lightmap (scene_emissive_light.hlsli); in
+ *           the debug variants, the raw shadow depth for the PCSS blocker
+ *           search, with the lightmap at t12/s12 and the storage moved up one
  *   t7/s7 — diffuse environment cube (Lambert irradiance / pi)
  *   t8/s8 — specular environment cube (GGX roughness mips)
  *   t9/s9 — split-sum BRDF table (N.V, perceptual roughness) -> (A, B)
@@ -183,6 +185,19 @@
 #define AERON_PBR_PROBE_SET_REGISTER t22
 #define AERON_PBR_SCREEN_RECT_REGISTER t23
 #define AERON_PBR_SCREEN_FRAME_REGISTER t24
+#elif AERON_PBR_DEBUG_VIEWS
+/* The emissive light's lightmap at t12, as the raw shadow depth keeps t6. */
+#define AERON_FOG_VOLUME_REGISTER t13
+#define AERON_OPACITY_VOLUMES_REGISTER t14
+#define AERON_OPACITY_SPRITES_REGISTER t15
+#define AERON_OPACITY_PARTICLES_REGISTER t16
+#define AERON_PBR_MATERIAL_REGISTER t17
+#define AERON_PBR_VARIANT_REGISTER t18
+#define AERON_PBR_POINT_LIGHT_REGISTER t19
+#define AERON_CLUSTER_DATA_REGISTER t20
+#define AERON_PBR_PROBE_SET_REGISTER t21
+#define AERON_PBR_SCREEN_RECT_REGISTER t22
+#define AERON_PBR_SCREEN_FRAME_REGISTER t23
 #else
 #define AERON_FOG_VOLUME_REGISTER t12
 #define AERON_OPACITY_VOLUMES_REGISTER t13
@@ -196,10 +211,22 @@
 #define AERON_PBR_SCREEN_RECT_REGISTER t21
 #define AERON_PBR_SCREEN_FRAME_REGISTER t22
 #endif
+/* Only the debug variants filter the key light's shadow with PCSS, which
+ * reads the raw shadow depth at t6. The others have the emissive light's
+ * lightmap there. */
+#if AERON_PBR_DEBUG_VIEWS
+#define AERON_EMISSIVE_LIGHT_TEXTURE_REGISTER t12
+#define AERON_EMISSIVE_LIGHT_SAMPLER_REGISTER s12
+#else
+#define AERON_SHADOW_DEPTH_TEXTURE 0
+#define AERON_EMISSIVE_LIGHT_TEXTURE_REGISTER t6
+#define AERON_EMISSIVE_LIGHT_SAMPLER_REGISTER s6
+#endif
 #include "scene_pbr_lighting.hlsli"
 #include "scene_effects_opacity.hlsli"
 #include "scene_pbr_atlas_sample.hlsli"
 #include "scene_pbr_vsout.hlsli"
+#include "scene_emissive_light.hlsli"
 #include "srgb.hlsli"
 #include "scene_pbr_material_alpha.hlsli"
 #if !AERON_PBR_PROBES
@@ -1171,6 +1198,9 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
         environment_diffuse_rgb *= key_occlusion;
     }
 #endif
+    /* The light of the model's lit surfaces, which no shadow or occlusion
+     * above applies to: the bake already traced it. */
+    environment_diffuse_rgb += emissive_light_diffuse(i.surface_flags, i.lightmap_uv);
     float3 base_rgb = albedo *
         ((key_color * lambert_term * shadow_visibility + extra_rgb) * ao_direct + ambient_rgb * ao_ambient);
 
@@ -1406,6 +1436,7 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     else if (isolate == 8) lit = (dot(N, V) * 0.5f + 0.5f).xxx;
     else if (isolate == 9) lit = environment_diffuse_term;
     else if (isolate == 10) lit = spec_ibl_rgb;
+    else if (isolate == 12) lit = emissive_light_texels(i.surface_flags, i.lightmap_uv, dot(N, V));
     if (isolate >= 4) { _out.color = float4(lit, 1.0f); return _out; }
 #endif
 

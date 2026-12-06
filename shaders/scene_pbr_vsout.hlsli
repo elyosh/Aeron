@@ -11,14 +11,16 @@
 #endif
 
 /* The bits of PbrForwardVSOut.surface_flags: the surface receives the key
- * light's shadow, it reads that shadow from the screen-space pass, and it
- * gives out no light (AeronSceneMeshInstance.dark_tag_groups). They share one value because some variants never
+ * light's shadow, it reads that shadow from the screen-space pass, it gives
+ * out no light (AeronSceneMeshInstance.dark_tag_groups), and it takes its
+ * mesh's emissive light. They share one value because some variants never
  * read some of them. On its own, such a value would be dropped by the
  * compiler from their inputs, and Direct3D 12 rejects a pipeline whose
  * fragment inputs sit in other registers than the vertex outputs. */
 #define PBR_SHADOW_RECEIVE 1u
 #define PBR_SHADOW_SCREEN 2u
 #define PBR_SURFACE_DARK 4u
+#define PBR_SURFACE_EMISSIVE_LIGHT 8u
 
 struct PbrForwardVSOut {
 	float4 position : SV_Position;
@@ -29,6 +31,9 @@ struct PbrForwardVSOut {
 	 * input tangent.w. FS recovers bitangent = cross(N, T) * sign. */
 	float  tangent_sign : TEXCOORD2;
 	float2 uv : TEXCOORD0;
+	/* Where the surface samples the emissive light's lightmap, from 0 to 1;
+	 * (-1, -1) where it doesn't. Every fragment variant reads it. */
+	float2 lightmap_uv : TEXCOORD3;
 	float  emissive_mul : COLOR0;
 	/* Flat-interpolated material identity for the FS atlas-sample
 	 * resolution. */

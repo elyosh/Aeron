@@ -420,10 +420,11 @@ AeronScene3D* AeronScene_Create(const AeronScene3DDesc* desc) {
 		s->temporal.sharpness = 0.0f;
 	if (s->temporal.sharpness > 1.0f)
 		s->temporal.sharpness = 1.0f;
-	s->temporal.reset_history = 1;
-	s->temporal_active_mode   = s->temporal.mode;
-	s->exposure               = 1.0f;
-	s->image_radiance         = 1.0f;
+	s->temporal.reset_history  = 1;
+	s->temporal_active_mode    = s->temporal.mode;
+	s->exposure                = 1.0f;
+	s->image_radiance          = 1.0f;
+	s->emissive_light.strength = 1.0f;
 	if (!scene_calculate_render_dims(s, s->temporal_active_mode, &s->render_w, &s->render_h)) {
 		free(s);
 		return NULL;
@@ -1828,6 +1829,13 @@ void AeronScene_SetImageRadiance(AeronScene3D* s, float radiance) {
 		s->image_radiance = radiance;
 }
 
+void AeronScene_SetEmissiveLightSettings(AeronScene3D* s, const AeronSceneEmissiveLightSettings* settings) {
+	if (!s || !settings)
+		return;
+	const float strength       = settings->strength;
+	s->emissive_light.strength = isfinite(strength) ? fminf(fmaxf(strength, 0.0f), 4.0f) : 0.0f;
+}
+
 void AeronScene_SetPbrEnvironment(AeronScene3D* s, const AeronScenePbrEnvironment* environment) {
 	if (!s) {
 		return;
@@ -2494,8 +2502,8 @@ static int scene_instance_emission(const AeronScene3D* s, const AeronSceneMeshIn
 
 /* Returns whether a batch can draw a visible instance. That's always true
  * for an instance the emission shader draws. Otherwise the mesh must have
- * only plain blended faces and no animation, and the instance no probe set
- * or receiver-local shadow, which batches don't bind. */
+ * only plain blended faces and no animation, and the instance no probe set,
+ * receiver-local shadow or emissive light, which batches don't bind. */
 static int scene_instance_batchable(const AeronSceneMeshInstance*     instance,
 									const AeronScenePreparedInstance* prepared) {
 	if (prepared->emission) {
@@ -2504,7 +2512,7 @@ static int scene_instance_batchable(const AeronSceneMeshInstance*     instance,
 	const AeronSceneMesh* m = instance->mesh;
 	return m && m->vbo && m->ibo && m->opaque_index_count == 0 && m->mask_index_count == 0 &&
 		   m->blend_index_count != 0 && m->blend_screen_index_count == 0 && !m->anim_buffer &&
-		   prepared->probe_set < 0 && !instance->velocity_stamp_screens &&
+		   prepared->probe_set < 0 && !instance->velocity_stamp_screens && !instance->emissive_light &&
 		   (instance->shadow_flags & AERON_SCENE_INSTANCE_USE_RECEIVER_LOCAL_SHADOW) == 0;
 }
 
@@ -2888,6 +2896,7 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	SceneOrderKey* order_keys = s->order_keys;
 	s->camera_order_count     = 0;
 	int tables_dropped        = 0;
+	int emissive_light_taken  = 0;
 	for (int i = 0; i < s->instance_count; ++i) {
 		const AeronSceneMeshInstance* instance = &s->instances[i];
 		AeronScenePreparedInstance*   prepared = &s->prepared_instances[i];
@@ -2924,6 +2933,11 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		prepared->probe_set = prepared->view_mask ? scene_instance_probe_set_for_box(s, instance, box) : -1;
 		prepared->batch     = -1;
 		prepared->emission  = prepared->view_mask && scene_instance_emission(s, instance, prepared);
+		if (!emissive_light_taken && prepared->view_mask && instance->emissive_light && instance->mesh &&
+			instance->mesh->emissive_light) {
+			prepared->emissive_light = 1;
+			emissive_light_taken     = 1;
+		}
 		if (prepared->view_mask) {
 			scene_instance_order_key(s, box, &key);
 			key.index                           = (uint16_t)i;

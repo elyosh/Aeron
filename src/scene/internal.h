@@ -182,6 +182,10 @@ typedef struct AeronScenePreparedInstance {
 	 * batched; if their batch can't be stored, the flag is cleared and the
 	 * instance draws as usual. */
 	uint8_t emission;
+	/* Set when the instance takes its mesh's emissive light this frame:
+	 * the first visible instance with AeronSceneMeshInstance.emissive_light
+	 * whose mesh has the light. */
+	uint8_t emissive_light;
 	/* The larger side of the bound's projection, clipped to the viewport, in
 	 * render pixels: 0 outside the viewport, FLT_MAX across the near plane
 	 * and for an instance outside the frustum. With several views, it is the
@@ -445,14 +449,18 @@ typedef struct AeronSceneLightingUniformGPU {
 	uint32_t              light_list_indices[4];
 	AeronSceneFarLightGPU far_lights[AERON_SCENE_LIGHT_LIST_FAR_MAX];
 	AeronSceneFogGPU      fog;
+	/* The emissive light's strength (AeronSceneEmissiveLightSettings), 0
+	 * when off, then 0, 0, 0. */
+	float emissive_light_strengths[4];
 } AeronSceneLightingUniformGPU;
 
 /* Layout checks against the HLSL blocks (ClusteredLightUniform, 96 bytes;
  * with the environment, the debug material, the emission, the render size,
- * the probe set, its occlusion grid, the reflecting floor, the light list
- * and the fog with the effects' opacity values, 752 bytes). */
+ * the probe set, its occlusion grid, the reflecting floor, the light list,
+ * the fog with the effects' opacity values and the emissive light, 768
+ * bytes). */
 typedef char AeronSceneClusterUniformSizeCheck[sizeof(AeronSceneClusterUniformGPU) == 96 ? 1 : -1];
-typedef char AeronSceneLightingUniformSizeCheck[sizeof(AeronSceneLightingUniformGPU) == 752 ? 1 : -1];
+typedef char AeronSceneLightingUniformSizeCheck[sizeof(AeronSceneLightingUniformGPU) == 768 ? 1 : -1];
 typedef char AeronSceneLightListSizeCheck[AERON_SCENE_LIGHT_LIST_MAX == 8 ? 1 : -1];
 typedef char AeronSceneFarLightCountCheck[AERON_SCENE_LIGHT_LIST_FAR_MAX == 2 ? 1 : -1];
 
@@ -650,6 +658,10 @@ struct AeronScene3D {
 	/* pbr.c: the colour pass's t12 and t13 hold the occlusion grid and the
 	 * floor's reflection, not the `_anim` shaders' effect textures. */
 	int                          pbr_occlusion_in_effect_slot;
+	/* pbr.c: the lightmap bound for the colour shaders in the pass being
+	 * recorded, and its sampler slot: 6, or 12 in the debug shaders. */
+	AeronTexture*                pbr_lightmap_bound;
+	uint32_t                     pbr_lightmap_slot;
 	AeronSceneLightingUniformGPU lighting_uniform;
 	/* The lighting block that is bound now: lighting_uniform, plus the
 	 * probe set and the light list of the last instance drawn. */
@@ -861,6 +873,10 @@ struct AeronScene3D {
 	int                       exposure_readout_valid;
 	/* AeronScene_SetImageRadiance. */
 	float              image_radiance;
+
+	/* AeronScene_SetEmissiveLightSettings. */
+	AeronSceneEmissiveLightSettings emissive_light;
+
 	float              mb_prev_view_proj[16];
 	float              mb_prev_ori[4]; /* previous frame's camera orientation (rotation gate) */
 	int                mb_velocity_regen;
@@ -1224,6 +1240,9 @@ AeronBlendStateDesc AeronSceneInternal_BlendOpaque(void);
 AeronTexture*       AeronSceneInternal_WhiteTexture(void);
 AeronTexture*       AeronSceneInternal_WhiteCubeTexture(void);
 AeronTexture*       AeronSceneInternal_WhiteArrayTexture(void);
+/* Process-shared 1x1 texture of zeros, bound where a model has no
+ * lightmap. */
+AeronTexture* AeronSceneInternal_ZeroTexture(void);
 /* Process-shared split-sum BRDF table: 64x64 RG16F, u = N.V, v = perceptual
  * roughness, (A, B) with F = F0 * A + B. Generated once on the CPU. */
 AeronTexture*              AeronSceneInternal_BrdfLutTexture(void);
@@ -1353,13 +1372,20 @@ int  AeronSceneDirectionalShadow_Render(struct AeronScene3D* scene, AeronCommand
 int  AeronSceneDirectionalShadow_DrawDepth(struct AeronScene3D* scene, AeronRenderPass* pass,
 										   const float view_proj[16], const uint16_t* casters,
 										   uint16_t caster_count);
-void AeronSceneDirectionalShadow_Bind(struct AeronScene3D* scene, AeronRenderPass* render_pass);
-/* As AeronSceneDirectionalShadow_Bind, with the comparison and depth
- * textures at other fragment sampler slots. */
+/* Binds the shadow block and the comparison texture (slot 5) for the PBR
+ * colour shaders. With `raw_depth`, also the raw depth (slot 6), which only
+ * the debug shaders read; the others have the emissive light's lightmap
+ * there. */
+void AeronSceneDirectionalShadow_Bind(struct AeronScene3D* scene, AeronRenderPass* render_pass,
+									  int raw_depth);
+/* As AeronSceneDirectionalShadow_Bind with the raw depth, with the
+ * comparison and depth textures at other fragment sampler slots. */
 void AeronSceneDirectionalShadow_BindAt(struct AeronScene3D* scene, AeronRenderPass* render_pass,
 										uint32_t comparison_slot, uint32_t depth_slot);
+/* As AeronSceneDirectionalShadow_Bind, with the map that `shadow_flags`
+ * choose. */
 void AeronSceneDirectionalShadow_BindForInstance(struct AeronScene3D* scene, AeronRenderPass* render_pass,
-												 uint8_t shadow_flags);
+												 uint8_t shadow_flags, int raw_depth);
 void AeronSceneDirectionalShadow_BindScreen(struct AeronScene3D* scene, AeronRenderPass* render_pass);
 
 /* How the screen pass shades receiver-local pixels: from the cascades

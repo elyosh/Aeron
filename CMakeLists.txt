@@ -1235,6 +1235,7 @@ add_library(aeron_scene STATIC
     src/scene/settings.c
     src/scene/environment.c
     src/scene/probe_set.c
+    src/scene/emissive_light.c
     src/scene/environment_library.c
     src/scene/environment_builder.c
     src/scene/billboards3d.c

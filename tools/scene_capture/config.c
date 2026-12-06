@@ -339,7 +339,7 @@ static int load_game_instances(const AeronConfigNode* list, CaptureConfig* confi
 		return 0;
 	}
 	static const char* const keys[] = { "model",    "role",   "position", "rotation_degrees",
-										"markings", "probes", "velocity" };
+										"markings", "probes", "velocity", "emissive_light" };
 	for (size_t i = 0; i < count; ++i) {
 		const AeronConfigNode* item = AeronConfigNode_SequenceGet(list, i);
 		CaptureInstance*       out  = &game->instances[i];
@@ -385,6 +385,12 @@ static int load_game_instances(const AeronConfigNode* list, CaptureConfig* confi
 			return 0;
 		}
 		snprintf(out->probes, sizeof out->probes, "%s", folder);
+		const AeronConfigNode* emissive_light = AeronConfigNode_MapGet(item, "emissive_light");
+		if (emissive_light && AeronConfigNode_Type(emissive_light) != AERON_CONFIG_BOOL) {
+			fprintf(stderr, "game_scene.instances[%zu].emissive_light must be true or false\n", i);
+			return 0;
+		}
+		out->emissive_light = out->role == CAPTURE_ROLE_COCKPIT || AeronConfigNode_Bool(emissive_light, 0);
 		const AeronConfigNode* position = AeronConfigNode_MapGet(item, "position");
 		const AeronConfigNode* rotation = AeronConfigNode_MapGet(item, "rotation_degrees");
 		const AeronConfigNode* velocity = AeronConfigNode_MapGet(item, "velocity");
@@ -933,6 +939,19 @@ static int load_game_model_lod(const AeronConfigNode* node, CaptureGameScene* ga
 	return game_bool(node, "tint", 0, &game->lod_tint);
 }
 
+static int load_game_emissive_light(const AeronConfigNode* node, CaptureGameScene* game) {
+	static const char* const keys[]   = { "strength" };
+	const AeronConfigNode*   strength = AeronConfigNode_MapGet(node, "strength");
+	if (!only_keys(node, "game_scene.emissive_light", keys, sizeof keys / sizeof keys[0]))
+		return 0;
+	if (strength && (!scalar(strength, &game->emissive_light_strength) ||
+					 !(game->emissive_light_strength >= 0.0f && game->emissive_light_strength <= 4.0f))) {
+		fprintf(stderr, "game_scene.emissive_light.strength must be 0..4\n");
+		return 0;
+	}
+	return 1;
+}
+
 static int load_game_scene(AeronVfs* vfs, const AeronConfigFile* yaml, CaptureConfig* config) {
 	const AeronConfigNode* node = AeronConfigFile_GetNode(yaml, "game_scene");
 	if (!node)
@@ -956,7 +975,9 @@ static int load_game_scene(AeronVfs* vfs, const AeronConfigFile* yaml, CaptureCo
 										"environment",
 										"bolts",
 										"small_objects",
-										"model_lod" };
+										"model_lod",
+										"emissive_light",
+										"isolate" };
 	CaptureGameScene*        game   = &config->game;
 	if (!only_keys(node, "game_scene", keys, sizeof keys / sizeof keys[0]))
 		return 0;
@@ -1090,15 +1111,24 @@ static int load_game_scene(AeronVfs* vfs, const AeronConfigFile* yaml, CaptureCo
 		snprintf(game->environment_manifest, sizeof game->environment_manifest, "%s", manifest);
 		snprintf(game->environment_name, sizeof game->environment_name, "%s", name);
 	}
-	const AeronConfigNode* lights = AeronConfigNode_MapGet(node, "point_lights");
-	const AeronConfigNode* bolts  = AeronConfigNode_MapGet(node, "bolts");
-	const AeronConfigNode* small  = AeronConfigNode_MapGet(node, "small_objects");
-	const AeronConfigNode* lod    = AeronConfigNode_MapGet(node, "model_lod");
-	game->lod_force               = -1;
+	const AeronConfigNode* lights  = AeronConfigNode_MapGet(node, "point_lights");
+	const AeronConfigNode* bolts   = AeronConfigNode_MapGet(node, "bolts");
+	const AeronConfigNode* small   = AeronConfigNode_MapGet(node, "small_objects");
+	const AeronConfigNode* lod     = AeronConfigNode_MapGet(node, "model_lod");
+	const AeronConfigNode* light   = AeronConfigNode_MapGet(node, "emissive_light");
+	const AeronConfigNode* isolate = AeronConfigNode_MapGet(node, "isolate");
+	game->lod_force                = -1;
+	game->emissive_light_strength  = 1.0f;
+	game->isolate                  = isolate ? (int)AeronConfigNode_Int(isolate, -1) : 0;
+	if (isolate &&
+		(AeronConfigNode_Type(isolate) != AERON_CONFIG_INT || game->isolate < 0 || game->isolate > 12)) {
+		fprintf(stderr, "game_scene.isolate must be 0..12\n");
+		return 0;
+	}
 	if ((lights && !load_game_lights(lights, game)) ||
 		!load_game_instances(AeronConfigNode_MapGet(node, "instances"), config) ||
 		(bolts && !load_game_bolts(bolts, config)) || (small && !load_game_small_objects(small, game)) ||
-		(lod && !load_game_model_lod(lod, game)))
+		(lod && !load_game_model_lod(lod, game)) || (light && !load_game_emissive_light(light, game)))
 		return 0;
 	game->enabled = 1;
 	return 1;

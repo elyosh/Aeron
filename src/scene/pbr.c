@@ -7,6 +7,9 @@
  * Shader ABI (scene_pbr_mesh, scene_pbr_prepass, and stamp variants):
  *   VS b0 space1: AeronScenePbrVsBlock (transforms + storage selection)
  *   VS storage 0: packed current/previous articulation tables
+ *   VS storage 1: the primitives' tag groups
+ *   VS storage 2: the lightmap UVs (AeronEmissiveLightSet), in the colour
+ *     vertex shaders only
  *   FS sampler 7: optional diffuse environment cubemap
  *   FS storage 0: per-mesh material entries (t8)
  *   FS storage 1: per-mesh packed variant map (t9)
@@ -16,7 +19,9 @@
  *   FS b0 space3: AeronSceneDirectionalShadowUniform
  *   FS b1 space3: fixed PBR environment and tuning
  *   FS b2 space3: clustered-light grid and camera data
- *   FS t0..t3: channel atlases, t4: AO, t5/t6: compared/raw directional shadow depth
+ *   FS t0..t3: channel atlases, t4: AO, t5: compared directional shadow depth,
+ *     t6: the emissive light's lightmap (the raw shadow depth in the debug
+ *     shaders, which take the lightmap at t12)
  *   FS storage textures 0 to 3: the fog volume and the effects' three
  *     opacity targets (scene_effects_opacity.hlsli), which the blended colour
  *     shaders fade by
@@ -35,6 +40,7 @@
 
 #include "internal.h"
 
+#include "aeron/scene/emissive_light.h"
 #include "aeron/scene/environment.h"
 
 #include <string.h>
@@ -59,9 +65,12 @@ typedef struct AeronScenePbrVsBlock {
 	uint32_t table_component_count;
 	float    prev_view_proj[16];
 	float    prev_model_to_world[16];
-} AeronScenePbrVsBlock; /* 368 B */
+	/* The instance takes its mesh's emissive light (AeronScenePreparedInstance). */
+	uint32_t emissive_light;
+	uint32_t _pad[3];
+} AeronScenePbrVsBlock; /* 384 B */
 
-typedef char AeronScenePbrVsBlockSizeCheck[sizeof(AeronScenePbrVsBlock) == 368 ? 1 : -1];
+typedef char AeronScenePbrVsBlockSizeCheck[sizeof(AeronScenePbrVsBlock) == 384 ? 1 : -1];
 
 /* Animation FS cbuffer (b3 space3), per instance — mirrors `cbuffer
  * PbrAnimFS` in scene_pbr_mesh_impl.hlsli. */
@@ -194,13 +203,14 @@ static AeronShader* pbr_mesh_shader(uint32_t features) {
 		 * base shader uses 12 textures, 1 storage texture (the fog volume),
 		 * 3 uniform blocks and 7 storage buffers. Animation adds 2 textures,
 		 * 1 uniform block and 1 storage buffer. Probes add 2 textures. Debug
-		 * views add 1 uniform block. */
+		 * views add 1 texture (the lightmap at t12) and 1 uniform block. */
 		const uint32_t anim   = (features & (AERON_PBR_FEATURE_ANIM | AERON_PBR_FEATURE_DETAILS)) != 0;
 		const uint32_t probes = (features & (AERON_PBR_FEATURE_PROBES | AERON_PBR_FEATURE_MIRROR)) != 0;
 		const uint32_t debug  = (features & AERON_PBR_FEATURE_DEBUG) != 0;
 		/* storage textures: the fog volume and the effects' opacity targets */
-		return pbr_shader_with_storage_textures(k_pbr_mesh_variants[i].name, 12 + 2 * anim + 2 * probes,
-												3 + anim + debug, 7 + anim, 1 + AERON_SCENE_EFFECTS_OPACITY_SLOTS);
+		return pbr_shader_with_storage_textures(k_pbr_mesh_variants[i].name,
+												12 + 2 * anim + 2 * probes + debug, 3 + anim + debug,
+												7 + anim, 1 + AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	}
 	return NULL;
 }
@@ -596,7 +606,7 @@ static AeronGraphicsPipeline* pbr_anim_pipeline_ibl(struct AeronScene3D* s, int 
 	if (!s->pbr_anim_tried[details]) {
 		s->pbr_anim_tried[details] = 1;
 		if (!s->pbr_anim_vs)
-			s->pbr_anim_vs = pbr_shader("scene_pbr_mesh_anim.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
+			s->pbr_anim_vs = pbr_shader("scene_pbr_mesh_anim.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 3);
 		for (int i = 0; i < 2; ++i)
 			for (int v = 0; v < 5; ++v)
 				s->pbr_anim_fs[details][i][v] =
@@ -682,7 +692,7 @@ static AeronGraphicsPipeline* pbr_list_pipeline(struct AeronScene3D* s, int fami
 	if (!s->pbr_list_tried[family]) {
 		s->pbr_list_tried[family] = 1;
 		if (animated && !s->pbr_anim_vs)
-			s->pbr_anim_vs = pbr_shader("scene_pbr_mesh_anim.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
+			s->pbr_anim_vs = pbr_shader("scene_pbr_mesh_anim.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 3);
 		/* Some entries stay NULL: the probe families have no screen
 		 * shaders. */
 		for (int v = 0; v < 5; ++v) {
@@ -783,7 +793,7 @@ static AeronGraphicsPipeline* pbr_probe_pipeline(struct AeronScene3D* s, int kin
 	if (!s->pbr_probe_tried[details]) {
 		s->pbr_probe_tried[details] = 1;
 		if (!s->pbr_anim_vs)
-			s->pbr_anim_vs = pbr_shader("scene_pbr_mesh_anim.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
+			s->pbr_anim_vs = pbr_shader("scene_pbr_mesh_anim.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 3);
 		for (int v = 0; v < 5; ++v) {
 			if (details) {
 				s->pbr_probe_fs[2][v] = pbr_mesh_shader(probe_features[v] | AERON_PBR_FEATURE_DETAILS);
@@ -840,6 +850,40 @@ static AeronGraphicsPipeline* pbr_debug_pipeline(struct AeronScene3D* s, int kin
 	return s->pbr_debug_pipes[kind][cull];
 }
 #endif
+
+/* Whether the colour draws use the debug shaders this frame
+ * (pbr_draw_pipeline). They read the raw shadow depth at t6 and the
+ * lightmap at t12. */
+static int pbr_debug_drawing(struct AeronScene3D* s) {
+#ifdef AERON_DEBUG_UI
+	/* Loads the debug shaders. */
+	(void)pbr_debug_pipeline(s, AERON_PBR_PIPE_MESH, AERON_CULL_NONE);
+	return pbr_debug_active(s) && s->pbr_debug_fs && s->pbr_mask_debug_fs;
+#else
+	(void)s;
+	return 0;
+#endif
+}
+
+/* Binds the lightmap that the colour shaders read: the set's, or zeros
+ * without one. */
+static void pbr_bind_lightmap(struct AeronScene3D* s, AeronRenderPass* pass,
+							  const AeronEmissiveLightSet* set) {
+	AeronTexture* texture = set ? set->lightmap : AeronSceneInternal_ZeroTexture();
+	if (texture && texture != s->pbr_lightmap_bound) {
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, s->pbr_lightmap_slot, texture,
+								 set ? set->sampler : s->pbr_sampler);
+		s->pbr_lightmap_bound = texture;
+	}
+}
+
+/* Starts a colour walk's lightmaps: they go at t12 in the debug shaders,
+ * else at t6, and zeros are bound until an instance binds its own. */
+static void pbr_begin_lightmaps(struct AeronScene3D* s, AeronRenderPass* pass, int debug_shaders) {
+	s->pbr_lightmap_slot  = debug_shaders ? 12u : 6u;
+	s->pbr_lightmap_bound = NULL;
+	pbr_bind_lightmap(s, pass, NULL);
+}
 
 /* `anim`: the animation level of the drawn instance
  * (pbr_instance_anim_level). Debug views draw without animation, and so does
@@ -1066,7 +1110,8 @@ int AeronScenePbr_Ensure(struct AeronScene3D* s) {
 	}
 	s->pbr_tried = 1;
 
-	s->pbr_vs               = pbr_shader("scene_pbr_mesh.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
+	/* The colour vertex shaders also read the lightmap UVs. */
+	s->pbr_vs               = pbr_shader("scene_pbr_mesh.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 3);
 	s->pbr_prepass_vs       = pbr_shader("scene_pbr_prepass.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
 	s->pbr_prepass_mask_vs  = pbr_shader("scene_pbr_prepass_mask.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
 	s->pbr_prepass_stamp_vs = pbr_shader("scene_pbr_prepass_stamp.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
@@ -1409,9 +1454,16 @@ static void pbr_push_instance_uniforms(struct AeronScene3D* s, AeronRenderPass* 
 	vsb.table_component_count = prepared->table_component_count;
 	vsb.hidden_tag_groups     = in->hidden_tag_groups;
 	vsb.dark_tag_groups       = in->dark_tag_groups;
+	vsb.emissive_light        = prepared->emissive_light;
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &vsb, sizeof vsb);
 	if (!depth_only) {
 		pbr_set_light_list(s, pass, prepared);
+		/* Only the instance that takes the emissive light reads its UVs;
+		 * the others have the tag groups in their slot, which they don't
+		 * read. */
+		const AeronEmissiveLightSet* light = prepared->emissive_light ? m->emissive_light : NULL;
+		Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_VERTEX, 2, light ? light->uvs : m->tag_group_buffer);
+		pbr_bind_lightmap(s, pass, light);
 	}
 	Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_VERTEX, 1, m->tag_group_buffer);
 
@@ -1753,9 +1805,11 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 	/* AO input at t4 (pbr FS declares it unconditionally); a white 1x1
 	 * placeholder keeps AO reading as 1 when SSAO is off. Prepass FS
 	 * samples nothing. */
+	const int debug_shaders = !depth_only && pbr_debug_drawing(s);
 	if (!depth_only) {
 		pbr_bind_ao(s, pass, ao_tex);
-		AeronSceneDirectionalShadow_Bind(s, pass);
+		AeronSceneDirectionalShadow_Bind(s, pass, debug_shaders);
+		pbr_begin_lightmaps(s, pass, debug_shaders);
 	}
 
 	AeronSampler* atlas_sampler = s->mesh_sampler ? s->mesh_sampler : s->pbr_sampler;
@@ -1799,7 +1853,7 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 			const int receiver_local_shadow =
 				(in->shadow_flags & AERON_SCENE_INSTANCE_USE_RECEIVER_LOCAL_SHADOW) != 0;
 			if (receiver_local_shadow != bound_receiver_local_shadow) {
-				AeronSceneDirectionalShadow_BindForInstance(s, pass, in->shadow_flags);
+				AeronSceneDirectionalShadow_BindForInstance(s, pass, in->shadow_flags, debug_shaders);
 				bound_receiver_local_shadow = receiver_local_shadow;
 			}
 		}
@@ -1860,7 +1914,7 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 				const int receiver_local_shadow =
 					(in->shadow_flags & AERON_SCENE_INSTANCE_USE_RECEIVER_LOCAL_SHADOW) != 0;
 				if (receiver_local_shadow != bound_receiver_local_shadow) {
-					AeronSceneDirectionalShadow_BindForInstance(s, pass, in->shadow_flags);
+					AeronSceneDirectionalShadow_BindForInstance(s, pass, in->shadow_flags, debug_shaders);
 					bound_receiver_local_shadow = receiver_local_shadow;
 				}
 			}
@@ -2150,7 +2204,9 @@ int AeronScenePbr_DrawTransparentInstances(struct AeronScene3D* s, AeronRenderPa
 	 * this later transparent layer. Bind white while preserving the already
 	 * shaded background's AO. */
 	pbr_bind_ao(s, pass, NULL);
-	AeronSceneDirectionalShadow_Bind(s, pass);
+	const int debug_shaders = pbr_debug_drawing(s);
+	AeronSceneDirectionalShadow_Bind(s, pass, debug_shaders);
+	pbr_begin_lightmaps(s, pass, debug_shaders);
 	AeronSampler*          atlas_sampler               = s->mesh_sampler ? s->mesh_sampler : s->pbr_sampler;
 	const AeronSceneMesh*  bound_mesh                  = NULL;
 	AeronGraphicsPipeline* bound                       = NULL;
@@ -2190,7 +2246,7 @@ int AeronScenePbr_DrawTransparentInstances(struct AeronScene3D* s, AeronRenderPa
 		const int receiver_local_shadow =
 			(in->shadow_flags & AERON_SCENE_INSTANCE_USE_RECEIVER_LOCAL_SHADOW) != 0;
 		if (receiver_local_shadow != bound_receiver_local_shadow) {
-			AeronSceneDirectionalShadow_BindForInstance(s, pass, in->shadow_flags);
+			AeronSceneDirectionalShadow_BindForInstance(s, pass, in->shadow_flags, debug_shaders);
 			bound_receiver_local_shadow = receiver_local_shadow;
 		}
 		const AeronCullMode cull        = (AeronCullMode)in->cull_mode;

@@ -66,12 +66,15 @@ static AeronTexture* s_whiteTexture;
 static AeronTexture* s_whiteArrayTexture;
 static AeronTexture* s_whiteCubeTexture;
 static AeronTexture* s_brdfLutTexture;
+static AeronTexture* s_zeroTexture;
 
 static void AeronSceneInternal_ReleaseSharedTextures(void) {
 	Aeron_DestroyTexture(s_whiteTexture);
 	Aeron_DestroyTexture(s_whiteArrayTexture);
 	Aeron_DestroyTexture(s_whiteCubeTexture);
 	Aeron_DestroyTexture(s_brdfLutTexture);
+	Aeron_DestroyTexture(s_zeroTexture);
+	s_zeroTexture       = NULL;
 	s_whiteTexture      = NULL;
 	s_whiteArrayTexture = NULL;
 	s_whiteCubeTexture  = NULL;
@@ -106,6 +109,32 @@ AeronTexture* AeronSceneInternal_WhiteTexture(void) {
 		Aeron_RequestFatalRendererError("shared scene texture upload");
 	}
 	return s_whiteTexture;
+}
+
+AeronTexture* AeronSceneInternal_ZeroTexture(void) {
+	if (s_zeroTexture) {
+		return s_zeroTexture;
+	}
+	Aeron_AddRenderShutdownHook(AeronSceneInternal_ReleaseSharedTextures);
+	s_zeroTexture = Aeron_CreateTexture(&(AeronTextureDesc) {
+		.width      = 1,
+		.height     = 1,
+		.format     = AERON_TEXTURE_FORMAT_RGBA8_UNORM,
+		.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+		.debug_name = "scene.zero_1x1",
+	});
+	if (!s_zeroTexture) {
+		Aeron_RequestFatalRendererError("shared scene texture creation");
+		return NULL;
+	}
+	static const uint8_t zero[4] = { 0 };
+	if (!Aeron_UploadTextureData(&(AeronTextureUploadDesc) {
+			.texture = s_zeroTexture, .width = 1, .height = 1, .raw_data = zero, .raw_size = sizeof zero })) {
+		Aeron_DestroyTexture(s_zeroTexture);
+		s_zeroTexture = NULL;
+		Aeron_RequestFatalRendererError("shared scene texture upload");
+	}
+	return s_zeroTexture;
 }
 
 /* Process-shared 1-layer array placeholder for the model atlas slots, which

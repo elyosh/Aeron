@@ -125,10 +125,18 @@ Texture2D<float> g_directional_shadow
     : register(AERON_SHADOW_COMPARISON_TEXTURE_REGISTER, space2);
 SamplerComparisonState g_directional_shadow_sampler
     : register(AERON_SHADOW_COMPARISON_SAMPLER_REGISTER, space2);
+/* AERON_SHADOW_DEPTH_TEXTURE 0: the shader doesn't declare the raw depth,
+ * which only the PCSS blocker search reads, and sample_shadow_raw_depth
+ * returns the far depth. Such a shader must never run the search. */
+#ifndef AERON_SHADOW_DEPTH_TEXTURE
+#define AERON_SHADOW_DEPTH_TEXTURE 1
+#endif
+#if AERON_SHADOW_DEPTH_TEXTURE
 Texture2D<float> g_directional_shadow_depth
     : register(AERON_SHADOW_DEPTH_TEXTURE_REGISTER, space2);
 SamplerState g_directional_shadow_depth_sampler
     : register(AERON_SHADOW_DEPTH_SAMPLER_REGISTER, space2);
+#endif
 
 float sample_shadow_tap(uint cascade, float2 local_uv, float receiver_depth,
                         float2 receiver_depth_per_texel, float2 offset)
@@ -146,6 +154,7 @@ float sample_shadow_tap(uint cascade, float2 local_uv, float receiver_depth,
 
 float sample_shadow_raw_depth(uint cascade, float2 local_uv, float2 offset)
 {
+#if AERON_SHADOW_DEPTH_TEXTURE
     float4 scale_bias = shadow_atlas_scale_bias[cascade];
     float2 atlas_uv = local_uv * scale_bias.xy + scale_bias.zw;
     atlas_uv = clamp(atlas_uv + offset * shadow_fade.zw,
@@ -153,6 +162,10 @@ float sample_shadow_raw_depth(uint cascade, float2 local_uv, float2 offset)
                      shadow_atlas_clamp[cascade].zw);
     return g_directional_shadow_depth.SampleLevel(
         g_directional_shadow_depth_sampler, atlas_uv, 0.0f);
+#else
+    /* Reversed Z: nothing in front of the receiver. */
+    return 0.0f;
+#endif
 }
 
 float2 shadow_pcss_filter_rotation(float2 screen_position)

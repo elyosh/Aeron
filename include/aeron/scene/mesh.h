@@ -90,8 +90,10 @@ typedef struct AeronSceneMeshPickMaterial {
 #define AERON_SCENE_MESH_LIGHT_VARIANT_WORDS (AERON_SCENE_MESH_LIGHT_VARIANT_INDICES / 32u)
 
 typedef struct AeronSceneMesh {
-	AeronBuffer* vbo; /* merged AeronGltfVertex stream, then the levels' added vertices */
-	AeronBuffer* ibo; /* uint32 indices */
+	/* Merged AeronGltfVertex stream, then the levels' added vertices, then
+	 * the copies made for the emissive light's UVs (AeronEmissiveLightSet). */
+	AeronBuffer* vbo;
+	AeronBuffer* ibo; /* uint32 indices, which point at those copies where needed */
 	/* The opaque range's triangles for the shadow pass, which only reads a
 	 * vertex's position, component and primitive: each corner uses the first
 	 * vertex with the same three, so that vertices split by normals or UVs
@@ -196,6 +198,9 @@ typedef struct AeronSceneMesh {
 	 * reflection plane. NULL when the model has no probes or the device
 	 * cannot sample them. */
 	struct AeronProbeSet* probes;
+	/* GPU side of the source flight model's emissive light (owned). NULL
+	 * when the model has none or it can't be loaded. */
+	struct AeronEmissiveLightSet* emissive_light;
 	/* The source flight model's reflection plane, for a caller that builds
 	 * the mesh's probe set from other probes. */
 	bool                       has_reflection_plane;

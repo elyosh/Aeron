@@ -6,6 +6,7 @@
 #include "aeron/scene/mesh.h"
 
 #include "aeron/log.h"
+#include "aeron/scene/emissive_light.h"
 #include "aeron/scene/image_cache.h"
 #include "aeron/scene/ktx2_reader.h"
 #include "aeron/scene/probe_set.h"
@@ -74,6 +75,7 @@ void AeronScene_MeshDestroy(AeronSceneMesh* m) {
 	free(m->controls);
 	free(m->light_variant_masks);
 	AeronProbeSet_Destroy(m->probes);
+	AeronEmissiveLightSet_Destroy(m->emissive_light);
 	free(m->cpu_vertices);
 	free(m->cpu_indices);
 	free(m->cpu_uvs);
@@ -906,11 +908,13 @@ static void build_lods(AeronCommandBuffer* cmd, AeronSceneMesh* s, const AeronGl
 		copy->blend_screen_index_count  = lod->ranges[5];
 		copy->lod_count                 = 0;
 		memset(copy->lods, 0, sizeof copy->lods);
-		copy->lod_base      = s;
-		copy->lod_level     = level + 1;
-		s->lods[level]      = copy;
-		s->lod_error[level] = lod->error;
-		s->lod_count        = level + 1;
+		/* The block's UVs are for level 0's triangles. */
+		copy->emissive_light = NULL;
+		copy->lod_base       = s;
+		copy->lod_level      = level + 1;
+		s->lods[level]       = copy;
+		s->lod_error[level]  = lod->error;
+		s->lod_count         = level + 1;
 	}
 }
 
@@ -1023,12 +1027,23 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 	}
 
 	/* ---- Merged VBO / IBO upload ---- */
+	/* With an emissive light, the GPU's vertices and indices come from its
+	 * set, and are uploaded here. Otherwise they are the model's, uploaded
+	 * with the materials below. */
+	bool geometry_uploaded = false;
 	if (model->vertex_count > 0 && model->index_count > 0) {
-		/* The levels' added vertices follow level 0's in the same buffer. */
-		const uint64_t gpu_vertices = (uint64_t)model->vertex_count + model->lod_vertex_count;
+		AeronEmissiveLightGeometry lit = { 0 };
+		if (flight_model->emissive_light) {
+			s->emissive_light = AeronEmissiveLightSet_Create(cmd, flight_model, name, &lit);
+		}
+		/* The levels' added vertices follow level 0's in the same buffer,
+		 * then the emissive light's copies. */
+		const uint64_t gpu_vertices =
+			lit.vertices ? lit.vertex_count : (uint64_t)model->vertex_count + model->lod_vertex_count;
 		if (gpu_vertices > UINT32_MAX / (uint32_t)sizeof(AeronGltfVertex) ||
 			model->index_count > UINT32_MAX / (uint32_t)sizeof(uint32_t)) {
 			Aeron_LogError("aeron.scene", "%s: geometry exceeds 4 GiB buffer limits", name);
+			AeronEmissiveLightGeometry_Free(&lit);
 			close_channel_payloads(channel_payloads);
 			AeronScene_MeshDestroy(s);
 			return NULL;
@@ -1046,6 +1061,21 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 			snprintf(buffer_name, sizeof buffer_name, "%s.indices", name);
 			Aeron_GpuDebugNameBuffer(s->ibo, buffer_name);
 		}
+		if (s->vbo && s->ibo && lit.vertices) {
+			const AeronBufferUploadDesc uploads[2] = {
+				{ .buffer = s->vbo, .data = lit.vertices, .size = vbo_bytes },
+				{ .buffer = s->ibo, .data = lit.indices, .size = ibo_bytes },
+			};
+			geometry_uploaded = Aeron_UploadBufferBatchCmd(cmd, uploads, 2) != 0;
+			if (!geometry_uploaded) {
+				Aeron_LogError("aeron.scene", "%s: geometry upload failed", name);
+				AeronEmissiveLightGeometry_Free(&lit);
+				close_channel_payloads(channel_payloads);
+				AeronScene_MeshDestroy(s);
+				return NULL;
+			}
+		}
+		AeronEmissiveLightGeometry_Free(&lit);
 		if (!s->vbo || !s->ibo) {
 			Aeron_LogError("aeron.scene", "%s: geometry buffer creation failed", name);
 			close_channel_payloads(channel_payloads);
@@ -1241,7 +1271,7 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 	free(anim);
 	AeronBufferUploadDesc buffer_uploads[7];
 	uint32_t              buffer_upload_count = 0;
-	if (s->vbo) {
+	if (s->vbo && !geometry_uploaded) {
 		buffer_uploads[buffer_upload_count++] =
 			(AeronBufferUploadDesc) { .buffer = s->vbo, .data = model->vertices, .size = vbo_bytes };
 		buffer_uploads[buffer_upload_count++] =

@@ -45,6 +45,9 @@ typedef struct CaptureInstance {
 	 * owns these probes instead of its model's. Empty to use the model's own
 	 * probes. */
 	char probes[1024];
+	/* The instance takes its model's emissive light
+	 * (AeronSceneMeshInstance.emissive_light); always on for a cockpit. */
+	int emissive_light;
 } CaptureInstance;
 
 /* A game light: position in metres and intensity (the linear illuminance
@@ -230,9 +233,14 @@ typedef struct CaptureGameScene {
 	float small_prepass_min_size, small_draw_min_size, small_shadow_min_size;
 	/* The game's model_lod.max_error, in pixels of a 1080-line view (0 is
 	 * off), and a level to force for comparisons (-1 for none). */
-	float        lod_max_error;
-	int          lod_force;
-	int          lod_tint; /* the debug tint by level, in builds with the debug UI */
+	float lod_max_error;
+	int   lod_force;
+	int   lod_tint; /* the debug tint by level, in builds with the debug UI */
+	/* game_scene.emissive_light.strength (AeronSceneEmissiveLightSettings). */
+	float emissive_light_strength;
+	/* game_scene.isolate: the PBR term shown alone, as the game's debug
+	 * view, in builds with the debug UI; 0 for none. */
+	int          isolate;
 	CaptureLight lights[CAPTURE_MAX_LIGHTS];
 	int          light_count;
 } CaptureGameScene;
