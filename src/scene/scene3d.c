@@ -1843,7 +1843,8 @@ void AeronScene_SetEmissiveLightSettings(AeronScene3D* s, const AeronSceneEmissi
 	if (!s || !settings)
 		return;
 	const float strength = settings->strength;
-	s->emissive_light.strength = isfinite(strength) ? fminf(fmaxf(strength, 0.0f), 4.0f) : 0.0f;
+	s->emissive_light.strength =
+		isfinite(strength) ? fminf(fmaxf(strength, 0.0f), AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH) : 0.0f;
 }
 
 void AeronScene_SetPbrEnvironment(AeronScene3D* s, const AeronScenePbrEnvironment* environment) {

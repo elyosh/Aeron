@@ -890,8 +890,13 @@ void AeronScene_SetImageRadiance(AeronScene3D* scene, float radiance);
 
 /* The light that a model's lit surfaces cast on the model
  * (AeronSceneMeshInstance.emissive_light). */
+/* The highest strength of the emissive light. */
+#define AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH 16.0f
+
 typedef struct AeronSceneEmissiveLightSettings {
-	/* 1 is the light that the surfaces give out, 0 turns it off. 0 to 4. */
+	/* Multiplies the baked light. 1 is physically correct for the lit
+	 * surfaces as they are drawn, and 0 turns the light off. From 0 to
+	 * AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH. */
 	float strength;
 } AeronSceneEmissiveLightSettings;
 

@@ -990,8 +990,10 @@ static int load_game_emissive_light(const AeronConfigNode* node, CaptureGameScen
 	if (!only_keys(node, "game_scene.emissive_light", keys, sizeof keys / sizeof keys[0]))
 		return 0;
 	if (strength && (!scalar(strength, &game->emissive_light_strength) ||
-					 !(game->emissive_light_strength >= 0.0f && game->emissive_light_strength <= 4.0f))) {
-		fprintf(stderr, "game_scene.emissive_light.strength must be 0..4\n");
+					 !(game->emissive_light_strength >= 0.0f &&
+					   game->emissive_light_strength <= AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH))) {
+		fprintf(stderr, "game_scene.emissive_light.strength must be 0..%g\n",
+				(double)AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH);
 		return 0;
 	}
 	return 1;
