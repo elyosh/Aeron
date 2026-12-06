@@ -1,5 +1,6 @@
 add_executable(scene_capture main.c config.c fixture.c capture.c runner.c bloom.c bloom_chart.c bloom_metrics.c compare.c benchmark.c)
 target_link_libraries(scene_capture PRIVATE aeron_asset)
+add_dependencies(scene_capture aeron_shaders)
 target_include_directories(scene_capture PRIVATE ${PROJECT_SOURCE_DIR}/third_party/stb)
 set_target_properties(scene_capture PROPERTIES
     C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF

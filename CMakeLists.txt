@@ -625,6 +625,9 @@ add_custom_command(
 add_custom_target(aeron_fsr3_shaders
     DEPENDS ${AERON_FSR3_GENERATED_DIR}/fsr3_shader_bundle.stamp)
 
+# The programs that start aeron's renderer depend on this target, so that
+# building them compiles the shaders that they load. The libraries don't, so
+# that tools which only link them, such as the cooker, don't compile them.
 add_custom_target(aeron_shaders DEPENDS ${AERON_SHADER_OUTPUTS})
 add_dependencies(aeron_shaders aeron_fsr3_shaders)
 
@@ -749,7 +752,6 @@ target_link_libraries(aeron
         aeron_yaml
 )
 
-add_dependencies(aeron aeron_shaders)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_sources(aeron PRIVATE src/crash_handler_linux.c)
@@ -869,7 +871,6 @@ if(AERON_ENABLE_COMPAT)
     if(AERON_ENABLE_AUDIO_DECODE)
         target_link_libraries(aeron_compat PRIVATE aeron_audio_decode SDL3::SDL3)
     endif()
-    add_dependencies(aeron_compat aeron_shaders)
     if(MSVC)
         target_compile_options(aeron_compat PRIVATE /W4)
     else()
@@ -1494,6 +1495,7 @@ if(AERON_BUILD_TOOLS)
     # Tests cube arrays and 3D textures: KTX2 round trip, uploads, readback.
     add_executable(aeron_texture_layers_test tests/texture_layers_test.c)
     target_link_libraries(aeron_texture_layers_test PRIVATE aeron_scene imgbake)
+    add_dependencies(aeron_texture_layers_test aeron_shaders)
     set_target_properties(aeron_texture_layers_test PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
     file(RELATIVE_PATH TEXTURE_TEST_SHADER_DIR "${CMAKE_BINARY_DIR}" "${AERON_SHADER_OUTPUT_DIR}")

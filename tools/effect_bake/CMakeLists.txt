@@ -46,6 +46,7 @@ target_compile_definitions(effect_bake PRIVATE STB_ZLIB_NO_WRITE EFFECT_BAKE_SHA
 # imgbake, through aeron_flipbook_bake, has the BC7 and BC5 encoders and zstd; the six-way flipbooks' light and fire
 # are in BC6H; aeron_scene draws the volumes.
 target_link_libraries(effect_bake PRIVATE aeron_flipbook_bake imgbake_bc6h aeron_scene)
+add_dependencies(effect_bake aeron_shaders)
 aeron_drop_unused_code(effect_bake)
 
 # The explosion volume's look fitted to EmberGen's renders.

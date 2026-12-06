@@ -2,6 +2,7 @@
 
 add_executable(ui_demo main.c)
 target_link_libraries(ui_demo PRIVATE aeron_scene)
+add_dependencies(ui_demo aeron_shaders)
 set_target_properties(ui_demo PROPERTIES
     C_STANDARD 99
     C_STANDARD_REQUIRED ON
