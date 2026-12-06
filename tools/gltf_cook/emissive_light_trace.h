@@ -53,6 +53,12 @@ uint32_t emissive_trace_part_count(const EmissiveTracer* tracer);
 bool emissive_trace_closest(const EmissiveTracer* tracer, const float origin[3], const float direction[3],
 							float max_distance, uint32_t shown_parts, EmissiveHit* hit);
 
+/* The shadow-ray query: true when the ray hits a triangle between 0 and
+ * max_distance, both excluded. It skips and tests triangles as
+ * emissive_trace_closest does. */
+bool emissive_trace_occluded(const EmissiveTracer* tracer, const float origin[3], const float direction[3],
+							 float max_distance, uint32_t shown_parts);
+
 /* The query of the sight test. `hit` is the closest hit on a triangle that
  * isn't on an optional part. part_hits[p], for each slot p, is the closest
  * hit on part p before `hit`: the part's first hit if it were the only

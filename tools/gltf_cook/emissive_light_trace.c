@@ -378,6 +378,37 @@ bool emissive_trace_closest(const EmissiveTracer* tracer, const float origin[3],
 	return hit->triangle != EMISSIVE_TRACE_NO_HIT;
 }
 
+bool emissive_trace_occluded(const EmissiveTracer* tracer, const float origin[3], const float direction[3],
+							 float max_distance, uint32_t shown_parts) {
+	const AeronFaceBvh* bvh = tracer->bvh;
+	Ray ray;
+	ray_init(&ray, origin, direction);
+	uint32_t stack[TRACE_STACK];
+	int depth = 0;
+	float enter = 0.0f;
+	if (ray_box(&ray, &bvh->nodes[0], max_distance, &enter))
+		stack[depth++] = 0;
+	while (depth) {
+		const AeronFaceBvhNode* node = &bvh->nodes[stack[--depth]];
+		if (!node->count) {
+			push_children(bvh, &ray, node, max_distance, stack, &depth);
+			continue;
+		}
+		for (uint32_t k = node->first_or_child; k < node->first_or_child + node->count; ++k) {
+			const TraceTriangle* t = &tracer->triangles[k];
+			float distance, u, v;
+			if (t->kind == TRACE_PASS ||
+				(t->part != EMISSIVE_TRACE_NO_PART && !(shown_parts & (1u << t->part))) ||
+				!ray_triangle(&ray, t, &distance, &u, &v) || !(distance > 0.0f) ||
+				!(distance < max_distance) ||
+				(t->kind == TRACE_MASKED && !masked_solid(tracer, t->triangle, u, v)))
+				continue;
+			return true;
+		}
+	}
+	return false;
+}
+
 void emissive_trace_sight(const EmissiveTracer* tracer, const float origin[3], const float direction[3],
 						  EmissiveHit* hit, EmissiveHit part_hits[EMISSIVE_TRACE_MAX_PARTS]) {
 	const AeronFaceBvh* bvh = tracer->bvh;

@@ -14,6 +14,10 @@ typedef struct EmissiveBakeSettings {
 	bool has_box;
 	float box_min[3], box_max[3]; /* in the model's frame (Aeron axes) */
 	float texel;                  /* the base texel size, in metres */
+	/* Per material, its emissiveLightScale. NULL when every material has
+	 * the default, 1. */
+	const float* material_scales;
+	const char* effects_dir; /* the folder of the effect libraries, or NULL */
 	int jobs;
 } EmissiveBakeSettings;
 

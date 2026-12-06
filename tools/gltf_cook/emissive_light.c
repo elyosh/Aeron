@@ -18,6 +18,7 @@
 #define DEFAULT_TEXEL 0.01f
 #define MIN_TEXEL 0.005f
 #define MAX_TEXEL 0.05f
+#define MAX_LIGHT_SCALE 4.0
 
 bool aeron_emissive_light_craft_hints(const uint8_t* craft_glb, size_t size, AeronEmissiveLightHints* hints) {
 	AeronFlightModel craft;
@@ -105,6 +106,43 @@ static bool read_settings(const cJSON* key, EmissiveBakeSettings* settings) {
 	return true;
 }
 
+/* Reads each material's `emissiveLightScale` into a new array. *scales stays
+ * NULL when no material has one. Returns false when a value is wrong, with
+ * a message in the tool log, or when out of memory. */
+static bool read_light_scales(const cJSON* json, float** scales) {
+	*scales = NULL;
+	const cJSON* materials = cJSON_GetObjectItemCaseSensitive(json, "materials");
+	const int count = cJSON_GetArraySize(materials);
+	for (int m = 0; m < count; ++m) {
+		const cJSON* material = cJSON_GetArrayItem(materials, m);
+		const cJSON* extension = cJSON_GetObjectItemCaseSensitive(
+			cJSON_GetObjectItemCaseSensitive(material, "extensions"), AERON_FLIGHT_MODEL_EXTENSION);
+		const cJSON* scale = cJSON_GetObjectItemCaseSensitive(extension, "emissiveLightScale");
+		if (!scale)
+			continue;
+		if (!cJSON_IsNumber(scale) || !(scale->valuedouble >= 0.0 && scale->valuedouble <= MAX_LIGHT_SCALE)) {
+			const cJSON* name = cJSON_GetObjectItemCaseSensitive(material, "name");
+			ToolLog_Write(TOOL_LOG_ERROR,
+						  LOG_PREFIX "material %d (%s): `emissiveLightScale` must be from 0 to %g", m,
+						  cJSON_IsString(name) ? name->valuestring : "no name", MAX_LIGHT_SCALE);
+			free(*scales);
+			*scales = NULL;
+			return false;
+		}
+		if (!*scales) {
+			*scales = malloc((size_t)count * sizeof **scales);
+			if (!*scales) {
+				ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
+				return false;
+			}
+			for (int i = 0; i < count; ++i)
+				(*scales)[i] = 1.0f;
+		}
+		(*scales)[m] = (float)scale->valuedouble;
+	}
+	return true;
+}
+
 /* ---- The GLB ------------------------------------------------------------- */
 
 static cJSON* root_extension(cJSON* json, int root, const char* name) {
@@ -160,7 +198,6 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 														const AeronEmissiveLightHints* hints, int jobs,
 														bool force, uint8_t** out, size_t* out_size,
 														AeronEmissiveLightReport* report) {
-	(void)effects_dir; /* The light of the library frames comes later. */
 	const uint64_t start = Aeron_NowUs();
 	memset(report, 0, sizeof *report);
 	report->surface_share = -1.0;
@@ -179,7 +216,10 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 	bool have_model = false;
 	AeronFaceBvh* bvh = NULL;
 	AeronFlightEmissiveLight light;
-	EmissiveBakeSettings settings = { .hints = *hints, .jobs = jobs > 0 ? jobs : 1 };
+	float* light_scales = NULL;
+	EmissiveBakeSettings settings = { .hints = *hints,
+									  .effects_dir = effects_dir,
+									  .jobs = jobs > 0 ? jobs : 1 };
 	AeronEmissiveLightResult result = AERON_EMISSIVE_LIGHT_FAILED;
 	memset(&light, 0, sizeof light);
 
@@ -194,8 +234,9 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 		result = AERON_EMISSIVE_LIGHT_NOT_WANTED;
 		goto done;
 	}
-	if (!read_settings(key, &settings))
+	if (!read_settings(key, &settings) || !read_light_scales(g.json, &light_scales))
 		goto done;
+	settings.material_scales = light_scales;
 	drop_old_block(&g, root);
 	if (!glb_serialize(&g, &stripped, &stripped_size)) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
@@ -267,6 +308,7 @@ done:
 	if (have_model)
 		Aeron_FlightModelFree(&model);
 	free(block);
+	free(light_scales);
 	free(stripped);
 	free(components);
 	glb_free(&g);

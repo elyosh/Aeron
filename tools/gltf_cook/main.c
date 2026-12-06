@@ -162,8 +162,10 @@ static void usage(void) {
 					"that its profiles hide. --eye gives the eye as the craft type's\n"
 					"cockpit_eye_m, in metres; a pilot_eye hardpoint replaces it, as in\n"
 					"the game. --effects-dir is the folder of the effect libraries that\n"
-					"the materials use. --threads bakes on at most N threads (default:\n"
-					"one per hardware thread).\n");
+					"the materials use; without it, the bake uses the materials' static\n"
+					"emission for flipbook frames. --threads bakes on at most N threads\n"
+					"(default: one per hardware thread). --verbose also prints the size\n"
+					"of each packing that the bake tries.\n");
 	exit(2);
 }
 
@@ -400,12 +402,27 @@ static int bake_emissive_light(int argc, char** argv) {
 					 100.0 * report.surface_share, report.head_positions);
 		ToolLog_Write(
 			TOOL_LOG_INFO,
-			"[aeron_gltf_cook] %s: %s; %u triangles in %u charts; lightmap %u x %u, texels of %.2f cm, "
-			"%u texels (%.0f%% full), %u tiles; block %.1f KiB; sight test %.2f s, xatlas %.2f s, "
-			"%.2f s in all",
-			model, seen, report.triangles, report.charts, report.width, report.height, 100.0 * report.texel,
-			report.texels, 100.0 * report.texels / ((double)report.width * report.height), report.tiles,
-			report.block_size / 1024.0, report.sight_seconds, report.xatlas_seconds, report.seconds);
+			"[aeron_gltf_cook] %s: %u emitters (%u static, %u lamp groups in %u animated materials, %u "
+			"screens); %s; %u triangles in %u charts; lightmap %u x %u, texels of %.2f cm, %u texels "
+			"(%.0f%% full), %u tiles, %u entries, %.1f MiB of light; block %.1f MiB",
+			model, report.emitters, report.static_emitters, report.lamp_groups, report.animated_materials,
+			report.screens, seen, report.triangles, report.charts, report.width, report.height,
+			100.0 * report.texel, report.texels,
+			100.0 * report.texels / ((double)report.width * report.height), report.tiles, report.entries,
+			report.data_bytes / 1048576.0, report.block_size / 1048576.0);
+		ToolLog_Write(
+			TOOL_LOG_INFO,
+			"[aeron_gltf_cook] %s: emitters %.2f s, sight test %.2f s, lamp test %.2f s (%llu rays), "
+			"xatlas %.2f s, light %.2f s (%llu rays), %.2f s in all",
+			model, report.emitter_seconds, report.sight_seconds, report.lamp_test_seconds,
+			(unsigned long long)report.lamp_test_rays, report.xatlas_seconds, report.light_seconds,
+			(unsigned long long)report.light_rays, report.seconds);
+		if (report.missing_frames)
+			ToolLog_Write(
+				TOOL_LOG_WARNING,
+				"[aeron_gltf_cook] %s: %u flipbook frames aren't in their effect library, so the bake "
+				"used their material's static emission for them. Check --effects-dir.",
+				model, report.missing_frames);
 	}
 	if (out)
 		ok = aeron_gltf_cook_replace_file(model, out, out_size);

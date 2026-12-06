@@ -1,0 +1,171 @@
+#ifndef AERON_GLTF_COOK_EMISSIVE_LIGHT_EMITTERS_H
+#define AERON_GLTF_COOK_EMISSIVE_LIGHT_EMITTERS_H
+
+/* The light sources of the emissive light bake, called emitters, and the
+ * points that the bake samples on them (aeron/asset/flight_emissive_light.h).
+ *
+ * - Static materials (fixed emission) merge into one emitter per tag-group
+ *   mask and optional part. Their light is RGB.
+ * - Animated materials (an emissive flipbook, or a colour flipbook drawn
+ *   partly unlit) split into lamp groups: the texels that light up in the
+ *   same images. Each group gives one emitter per optional part. A frame
+ *   table gives each group's light in each image.
+ * - Each screen material (not a hologram) gives one emitter per optional
+ *   part.
+ *
+ * Each emitter has a pattern P over its surface: the light that its
+ * surface gives out at full strength, RGB for static emitters, and a
+ * luminance for lamp groups. Screens have P = 1. The bake spreads points
+ * over the emitters' triangles, about four per texel of the base size, and
+ * gives each the P of its texel. */
+
+#include "aeron/asset/flight_emissive_light.h"
+#include "aeron/asset/flight_model.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/* The default image radiance (classic_lighting.image_radiance in
+ * resources/remaster/config.yaml), which the shader multiplies colour
+ * frames by. */
+#define EMISSIVE_IMAGE_RADIANCE 59.2056f
+
+/* A point on an emitter, standing for a small area of its surface. */
+typedef struct EmissivePoint {
+	float pos[3];
+	float normal[3]; /* the front face of its triangle */
+	/* P times the area that the point stands for, times the material's
+	 * emissiveLightScale: RGB for static emitters, value[0] for the others. */
+	float value[3];
+	/* How likely the point is to be picked: value[0], or the largest of the
+	 * three for static emitters. */
+	float weight;
+	/* The sum of the weights of the cell's points up to this one. */
+	float cumulative;
+	uint32_t two_sided;
+} EmissivePoint;
+
+/* The points of an emitter inside one cube of EMISSIVE_CELL_SIZE. The reach
+ * bound and the picking of points work per cell. */
+#define EMISSIVE_CELL_SIZE 0.25f
+
+typedef struct EmissiveCell {
+	float min[3], max[3];
+	float weight; /* the sum of its points' weights */
+	uint32_t point_first, point_count;
+} EmissiveCell;
+
+typedef struct EmissiveEmitter {
+	/* The most light per unit of P that the emitter can give: 1 for static
+	 * emitters, the largest value of a lamp group's frame table, and for
+	 * screens, the light of white at the default display strength. */
+	float peak;
+	float weight; /* the sum of its points' weights */
+	uint32_t cell_first, cell_count;
+} EmissiveEmitter;
+
+typedef struct EmissiveEmitters {
+	uint32_t count;
+	EmissiveEmitter* emitters;
+	AeronFlightEmissiveEmitter* block; /* one per emitter */
+	EmissiveCell* cells;
+	uint32_t cell_count;
+	EmissivePoint* points;
+	uint32_t point_count;
+	/* The bounds of all points. */
+	float min[3], max[3];
+
+	/* The block's other parts. */
+	AeronFlightEmissivePoint* colour_points;
+	uint32_t colour_point_count;
+	AeronFlightEmissiveAnimMaterial* anim_materials;
+	uint32_t anim_material_count;
+	uint32_t* table;
+	uint32_t table_row_count, table_word_count;
+	uint32_t* frame_rows; /* one per flipbook frame of the model */
+
+	/* For the report. */
+	uint32_t static_count, lamp_group_count, screen_count;
+	uint32_t missing_frames;
+} EmissiveEmitters;
+
+typedef struct EmissiveEmitterInput {
+	const AeronFlightModel* model;
+	/* Per level-0 triangle, its optional part slot or
+	 * AERON_FLIGHT_EMISSIVE_LIGHT_NO_PART. */
+	const uint8_t* parts;
+	/* Per material, its emissiveLightScale: 0 leaves it out. */
+	const float* material_scales;
+	const char* effects_dir; /* NULL without libraries */
+	/* The base texel size, in metres: points are half of it apart. */
+	float texel;
+} EmissiveEmitterInput;
+
+/* Finds the emitters of the model and spreads their points. A model can
+ * have no emitter. Returns false when out of memory, with a message in the
+ * tool log. */
+bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters* out);
+void emissive_emitters_free(EmissiveEmitters* emitters);
+
+/* The most light that emitter `e` can give at a point of the box [min, max],
+ * with nothing in the way, in the bake's unit (irradiance / pi): the sum
+ * over its cells of peak * weight / (pi * d^2), where d is the distance
+ * between the cell's box and [min, max], at least `min_distance`. */
+float emissive_emitter_bound(const EmissiveEmitters* emitters, uint32_t e, const float min[3],
+							 const float max[3], float min_distance);
+
+/* Picks a point of the cell by weight. `u`, in [0, 1), is the position in
+ * the cell's total weight. */
+const EmissivePoint* emissive_cell_pick(const EmissiveEmitters* emitters, const EmissiveCell* cell, float u);
+
+/* ---- Lamp groups --------------------------------------------------------- */
+
+/* One animated material, sampled for its lamp groups. Its texels are the
+ * texels of its texture that its triangles use. */
+typedef struct EmissiveLampInput {
+	uint32_t texel_count;
+	uint32_t image_count;
+	/* [texel][image][3]: each image's light at each texel. */
+	const float* light;
+	/* [image]: what an image's light is multiplied by to compare it with
+	 * the others' (the image radiance for colour frames, else 1). */
+	const float* image_scale;
+	/* [image]: the share of time that each image shows, for P. */
+	const float* usual;
+	/* [image]: 1 when the image can show. The others count only in the
+	 * frame table. */
+	const uint8_t* shows;
+	/* Samples spread over the surface by area: their texel and area. */
+	uint32_t sample_count;
+	const uint32_t* sample_texel;
+	const float* sample_area;
+	/* The material is small: all its texels form one group. */
+	bool one_group;
+} EmissiveLampInput;
+
+typedef struct EmissiveLampGroups {
+	uint32_t group_count; /* at most AERON_FLIGHT_EMISSIVE_LIGHT_MAX_GROUPS */
+	int32_t* texel_group; /* per texel, or -1 when the texel isn't lit */
+	float* texel_power;   /* per texel: P */
+	/* [image][group][3]: the group's light in the image, divided by its P,
+	 * both summed over the group's samples by area. */
+	float* table;
+} EmissiveLampGroups;
+
+/* Splits a material's texels into lamp groups:
+ * - only the images that can show count, except in the frame table;
+ * - a texel is lit when its brightest image gives more than 2% of the
+ *   material's brightest texel;
+ * - its signature has a bit per image, set when the image gives more than
+ *   25% of the texel's brightest value;
+ * - the texels with the same signature form a group;
+ * - beyond AERON_FLIGHT_EMISSIVE_LIGHT_MAX_GROUPS groups, those with the
+ *   least light join the kept group whose signature differs in the fewest
+ *   bits.
+ * Groups are sorted by their light, the brightest first. P is the luminance
+ * of the usual light plus 10% of the texel's brightest image. Returns false
+ * when out of memory. */
+bool emissive_lamp_groups(const EmissiveLampInput* input, EmissiveLampGroups* out);
+void emissive_lamp_groups_free(EmissiveLampGroups* groups);
+
+#endif

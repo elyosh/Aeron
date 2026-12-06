@@ -61,7 +61,8 @@ if(AERON_BUILD_TOOLS)
     # emissive light. aeron_gltf_cook and the mod importer link it.
     add_library(aeron_gltf_cook_tool STATIC cook_model.c cooked_glb.c flight_data.c material_checks.c
         emissive_light.c emissive_light_bake.c emissive_light_blob.c emissive_light_charts.c
-        emissive_light_sight.c emissive_light_trace.c)
+        emissive_light_sight.c emissive_light_trace.c emissive_light_emitters.c emissive_light_lightmap.c
+        effect_library_texels.c)
     target_include_directories(aeron_gltf_cook_tool PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     target_include_directories(aeron_gltf_cook_tool PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/bcdec)
     target_link_libraries(aeron_gltf_cook_tool

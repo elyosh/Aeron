@@ -16,11 +16,16 @@
  * - `texel` is the size of the lightmap's texels near the eye, in metres,
  *   from 0.005 to 0.05 (default 0.01).
  *
+ * A material's `emissiveLightScale`, from 0 to 4 (default 1), scales the
+ * light that it casts. 0 leaves it out. It doesn't change how the material
+ * looks.
+ *
  * The bake needs hints that the model doesn't hold: the pilot's eye and the
  * parts that a profile can hide. They come from the craft model and the
  * craft type. Without an eye, the surfaces near the lit surfaces get light.
  *
- * For now the block holds the lightmap's layout and no light. */
+ * The bake reads the light of flipbook frames from the effect libraries.
+ * Without them, it uses the material's static emission for every frame. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -45,9 +50,18 @@ bool aeron_emissive_light_craft_hints(const uint8_t* craft_glb, size_t size, Aer
 void aeron_emissive_light_eye_from_craft_type(const float cockpit_eye_m[3], AeronEmissiveLightHints* hints);
 
 typedef struct AeronEmissiveLightReport {
-	double seconds;        /* the whole bake */
-	double sight_seconds;  /* the sight test */
-	double xatlas_seconds; /* the charts and every packing */
+	double seconds;           /* the whole bake */
+	double emitter_seconds;   /* finding the emitters, texture decoding included */
+	double sight_seconds;     /* the sight test */
+	double lamp_test_seconds; /* the lamp test of the triangles */
+	double xatlas_seconds;    /* the charts and every packing */
+	double light_seconds;     /* the light of the texels */
+	uint32_t emitters;
+	uint32_t static_emitters, lamp_groups, screens;
+	uint32_t animated_materials; /* the materials with lamp groups */
+	/* Flipbook frames missing from their library. */
+	uint32_t missing_frames;
+	uint64_t lamp_test_rays, light_rays;
 	/* The share of the eye's directions that see a cockpit surface's front
 	 * face, or -1 without an eye. */
 	double surface_share;
@@ -58,6 +72,8 @@ typedef struct AeronEmissiveLightReport {
 	float texel;     /* the base texel size, after any growth */
 	uint32_t texels; /* the texels whose centre is inside a triangle */
 	uint32_t tiles;
+	uint32_t entries;    /* the (tile, emitter) pairs with light */
+	uint64_t data_bytes; /* the size of the baked light in the block */
 	size_t block_size;
 } AeronEmissiveLightReport;
 
