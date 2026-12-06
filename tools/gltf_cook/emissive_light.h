@@ -25,7 +25,13 @@
  * craft type. Without an eye, the surfaces near the lit surfaces get light.
  *
  * The bake reads the light of flipbook frames from the effect libraries.
- * Without them, it uses the material's static emission for every frame. */
+ * Without them, it uses the material's static emission for every frame.
+ *
+ * With a GPU (aeron_emissive_light_gpu_open), the light takes 256 samples
+ * per texel on the GPU, and Open Image Denoise's lightmap network removes
+ * their noise, also on the GPU. Without one, it takes 1024 samples per
+ * texel on the CPU and a small blur removes some of their noise, which is
+ * many times slower and leaves more noise. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -53,12 +59,24 @@ bool aeron_emissive_light_craft_hints(const uint8_t* craft_glb, size_t size, Aer
  * in metres. */
 void aeron_emissive_light_eye_from_craft_type(const float cockpit_eye_m[3], AeronEmissiveLightHints* hints);
 
+/* The GPU of the bake: an SDL GPU device of its own. Bakes on several
+ * threads can share it, and they take turns on it. */
+typedef struct AeronEmissiveLightGpu AeronEmissiveLightGpu;
+
+/* Opens a GPU for the bake, and starts SDL's video subsystem if it isn't
+ * running. Returns NULL, with a warning in the tool log, when there is no
+ * GPU that the bake can use. */
+AeronEmissiveLightGpu* aeron_emissive_light_gpu_open(void);
+void aeron_emissive_light_gpu_close(AeronEmissiveLightGpu* gpu);
+
 typedef struct AeronEmissiveLightReport {
-	double seconds;           /* the whole bake */
-	double emitter_seconds;   /* finding the emitters, texture decoding included */
-	double sight_seconds;     /* the sight test */
-	double xatlas_seconds;    /* the charts and every packing */
-	double light_seconds;     /* the light of the texels */
+	double seconds;         /* the whole bake */
+	double emitter_seconds; /* finding the emitters, texture decoding included */
+	double sight_seconds;   /* the sight test */
+	double xatlas_seconds;  /* the charts and every packing */
+	double light_seconds;   /* the light of the texels, denoising and compression included */
+	double denoise_seconds; /* the denoising */
+	bool gpu;               /* the light was baked on the GPU */
 	uint32_t emitters;
 	uint32_t static_emitters, lamp_groups, screens;
 	uint32_t animated_materials; /* the materials with lamp groups */
@@ -89,16 +107,16 @@ typedef enum AeronEmissiveLightResult {
 	AERON_EMISSIVE_LIGHT_BAKED,
 } AeronEmissiveLightResult;
 
-/* Bakes the emissive light of the cooked GLB `glb` on up to `jobs` threads.
- * `effects_dir`, which may be NULL, is the folder of the effect libraries
- * that the materials use. With `force`, a model without the `emissiveLight`
+/* Bakes the emissive light of the cooked GLB `glb` on up to `jobs` threads,
+ * and on `gpu` when it isn't NULL. `effects_dir`, which may be NULL, is the
+ * folder of the effect libraries that the materials use. With `force`, a model without the `emissiveLight`
  * key is baked with the default settings. An old block is replaced. On
  * AERON_EMISSIVE_LIGHT_EMPTY and AERON_EMISSIVE_LIGHT_BAKED, *out is the new
  * GLB, which the caller frees. Messages go to the tool log. */
 AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size_t size,
 														const char* effects_dir,
 														const AeronEmissiveLightHints* hints, int jobs,
-														bool force, uint8_t** out, size_t* out_size,
-														AeronEmissiveLightReport* report);
+														AeronEmissiveLightGpu* gpu, bool force, uint8_t** out,
+														size_t* out_size, AeronEmissiveLightReport* report);
 
 #endif

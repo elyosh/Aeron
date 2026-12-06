@@ -165,7 +165,9 @@ static void usage(void) {
 					"the materials use; without it, the bake uses the materials' static\n"
 					"emission for flipbook frames. --threads bakes on at most N threads\n"
 					"(default: one per hardware thread). --verbose also prints the size\n"
-					"of each packing that the bake tries.\n");
+					"of each packing that the bake tries. The bake runs on the GPU and\n"
+					"denoises the light there. Without a GPU, it runs on the CPU, which\n"
+					"is many times slower.\n");
 	exit(2);
 }
 
@@ -382,8 +384,10 @@ static int bake_emissive_light(int argc, char** argv) {
 	uint8_t* out = NULL;
 	size_t out_size = 0;
 	AeronEmissiveLightReport report;
+	AeronEmissiveLightGpu* gpu = aeron_emissive_light_gpu_open();
 	const AeronEmissiveLightResult result = aeron_gltf_cook_emissive_light(
-		bytes, size, effects_dir, &hints, threads, force, &out, &out_size, &report);
+		bytes, size, effects_dir, &hints, threads, gpu, force, &out, &out_size, &report);
+	aeron_emissive_light_gpu_close(gpu);
 	free(bytes);
 	bool ok = result != AERON_EMISSIVE_LIGHT_FAILED;
 	if (result == AERON_EMISSIVE_LIGHT_NOT_WANTED)
@@ -412,10 +416,11 @@ static int bake_emissive_light(int argc, char** argv) {
 			report.data_bytes / 1048576.0, report.block_size / 1048576.0);
 		ToolLog_Write(
 			TOOL_LOG_INFO,
-			"[aeron_gltf_cook] %s: emitters %.2f s, sight test %.2f s, xatlas %.2f s, light %.2f s "
-			"(%llu rays), %.2f s in all",
+			"[aeron_gltf_cook] %s: emitters %.2f s, sight test %.2f s, xatlas %.2f s, light %.2f s on the %s "
+			"(%llu rays, denoising %.2f s), %.2f s in all",
 			model, report.emitter_seconds, report.sight_seconds, report.xatlas_seconds, report.light_seconds,
-			(unsigned long long)report.light_rays, report.seconds);
+			report.gpu ? "GPU" : "CPU", (unsigned long long)report.light_rays, report.denoise_seconds,
+			report.seconds);
 		if (report.missing_frames)
 			ToolLog_Write(
 				TOOL_LOG_WARNING,

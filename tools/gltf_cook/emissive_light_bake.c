@@ -383,6 +383,7 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 		.scales = scales,
 		.texel = fine,
 		.jobs = settings->jobs,
+		.gpu = settings->gpu,
 	};
 	emissive_reach_test(&lightmap_input, wanted);
 	uint32_t wanted_count = 0;
@@ -497,6 +498,8 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 	report->entries = out->entry_count;
 	report->data_bytes = Aeron_FlightEmissiveLightDataBytes(out);
 	report->light_rays = light_report.rays;
+	report->denoise_seconds = light_report.denoise_seconds;
+	report->gpu = light_report.gpu;
 
 done:
 	if (!ok || !packing.chart_count)

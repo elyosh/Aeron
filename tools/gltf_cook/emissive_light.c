@@ -217,8 +217,8 @@ bool aeron_emissive_light_wanted(const char* json) {
 AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size_t size,
 														const char* effects_dir,
 														const AeronEmissiveLightHints* hints, int jobs,
-														bool force, uint8_t** out, size_t* out_size,
-														AeronEmissiveLightReport* report) {
+														AeronEmissiveLightGpu* gpu, bool force, uint8_t** out,
+														size_t* out_size, AeronEmissiveLightReport* report) {
 	const uint64_t start = Aeron_NowUs();
 	memset(report, 0, sizeof *report);
 	report->surface_share = -1.0;
@@ -238,9 +238,9 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 	AeronFaceBvh* bvh = NULL;
 	AeronFlightEmissiveLight light;
 	float* light_scales = NULL;
-	EmissiveBakeSettings settings = { .hints = *hints,
-									  .effects_dir = effects_dir,
-									  .jobs = jobs > 0 ? jobs : 1 };
+	EmissiveBakeSettings settings = {
+		.hints = *hints, .effects_dir = effects_dir, .jobs = jobs > 0 ? jobs : 1, .gpu = gpu
+	};
 	AeronEmissiveLightResult result = AERON_EMISSIVE_LIGHT_FAILED;
 	memset(&light, 0, sizeof light);
 

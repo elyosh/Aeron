@@ -33,7 +33,7 @@ float emissive_tree_importance(const EmissiveEmitters* emitters, uint32_t e, con
 
 typedef struct EmissiveCut {
 	uint32_t count;
-	float total; /* the sum of `importance` */
+	float total;                       /* the sum of `importance` */
 	uint32_t index[EMISSIVE_CUT_SIZE]; /* a node, or a point with EMISSIVE_CUT_POINT */
 	float importance[EMISSIVE_CUT_SIZE];
 } EmissiveCut;
@@ -46,17 +46,18 @@ typedef struct EmissiveCut {
 float emissive_tree_estimate(const EmissiveEmitters* emitters, uint32_t e, const float p[3], const float n[3],
 							 float floor_squared, EmissiveCut* cut);
 
-/* Picks a point of emitter e for a receiver at `p` with normal `n`, where
- * the receiver's squared distances count as at least `floor_squared`. `u`,
- * in [0, 1), drives the walk. *factor receives 1 / the chance of picking the
- * point. Returns NULL when no point can light the receiver. */
-const EmissivePoint* emissive_tree_pick(const EmissiveEmitters* emitters, uint32_t e, const float p[3],
-										const float n[3], float floor_squared, double u, float* factor);
-
-/* Picks a point as emissive_tree_pick does, starting from a cut that
- * emissive_tree_estimate filled for the same receiver. */
-const EmissivePoint* emissive_tree_pick_cut(const EmissiveEmitters* emitters, const EmissiveCut* cut,
-											const float p[3], const float n[3], float floor_squared, double u,
-											float* factor);
+/* Picks `count` points of an emitter for a receiver at `p` with normal `n`,
+ * starting from a cut that emissive_tree_estimate filled for the same
+ * receiver. The receiver's squared distances count as at least
+ * `floor_squared`. Each value of `u`, in [0, 1) and in increasing order,
+ * drives one pick: it takes the cut's nodes and points, then each node's
+ * children, in proportion to the light that they can give the receiver.
+ * The picks that reach the same node share its children's importance.
+ * points[i] receives the point of u[i], or NULL when no point can light the
+ * receiver, and factors[i] 1 / the chance of picking it. `u` and `chance`
+ * are work space: u is overwritten. */
+void emissive_tree_pick_cut(const EmissiveEmitters* emitters, const EmissiveCut* cut, const float p[3],
+							const float n[3], float floor_squared, uint32_t count, double* u, double* chance,
+							const EmissivePoint** points, float* factors);
 
 #endif

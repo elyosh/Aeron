@@ -284,31 +284,54 @@ float emissive_tree_estimate(const EmissiveEmitters* emitters, uint32_t e, const
 	return cut->total;
 }
 
-/* Walks down from node `index`, which was picked with chance `chance`, as
- * emissive_tree_pick does. */
-static const EmissivePoint* walk(const EmissiveEmitters* emitters, uint32_t index, double chance,
-								 const float p[3], const float n[3], float floor_squared, double u,
-								 float* factor) {
+/* Rounding can push a u to 1. */
+static double below_one(double u) { return u < 1.0 ? u : nextafter(1.0, 0.0); }
+
+/* Walks the `count` samples down from node `index` together. Sample i has
+ * value u[i], in increasing order, and was given the node with chance
+ * chance[i]. At each node, the samples take each child in proportion to the
+ * light that it can give the receiver: those whose u is below the left
+ * child's share go left. So the samples that reach a node share the
+ * importance of its children, and each sample's u stays in [0, 1) and in
+ * order. At a leaf, each sample picks a point in proportion to its light.
+ * Fills points[i] (NULL when no point can light the receiver) and
+ * factors[i], 1 / the chance of picking the point. */
+static void walk(const EmissiveEmitters* emitters, uint32_t index, const float p[3], const float n[3],
+				 float floor_squared, uint32_t count, double* u, double* chance, const EmissivePoint** points,
+				 float* factors) {
 	const EmissiveTreeNode* nodes = emitters->tree_nodes;
-	while (nodes[index].count == 0) {
+	while (count && nodes[index].count == 0) {
 		const uint32_t child = nodes[index].first;
 		const double a = node_importance(&nodes[child], p, n, floor_squared);
 		const double b = node_importance(&nodes[child + 1], p, n, floor_squared);
-		if (!(a + b > 0.0))
-			return NULL;
-		const double left = a / (a + b);
-		if (u < left) {
-			u /= left;
-			chance *= left;
-			index = child;
-		} else {
-			u = (u - left) / (1.0 - left);
-			chance *= 1.0 - left;
-			index = child + 1;
+		if (!(a + b > 0.0)) {
+			for (uint32_t i = 0; i < count; ++i)
+				points[i] = NULL;
+			return;
 		}
-		/* Rounding can push u to 1. */
-		u = u < 1.0 ? u : nextafter(1.0, 0.0);
+		const double left = a / (a + b);
+		uint32_t split = 0;
+		while (split < count && u[split] < left)
+			++split;
+		for (uint32_t i = 0; i < split; ++i) {
+			u[i] = below_one(u[i] / left);
+			chance[i] *= left;
+		}
+		for (uint32_t i = split; i < count; ++i) {
+			u[i] = below_one((u[i] - left) / (1.0 - left));
+			chance[i] *= 1.0 - left;
+		}
+		/* The left samples go down here; the right ones continue. */
+		walk(emitters, child, p, n, floor_squared, split, u, chance, points, factors);
+		index = child + 1;
+		count -= split;
+		u += split;
+		chance += split;
+		points += split;
+		factors += split;
 	}
+	if (!count)
+		return;
 	const EmissiveTreeNode* leaf = &nodes[index];
 	float importance[LEAF_POINTS];
 	double total = 0.0;
@@ -317,46 +340,64 @@ static const EmissivePoint* walk(const EmissiveEmitters* emitters, uint32_t inde
 			point_importance(&emitters->points[emitters->tree_points[leaf->first + i]], p, n, floor_squared);
 		total += importance[i];
 	}
-	if (!(total > 0.0))
-		return NULL;
-	double target = u * total;
-	uint32_t i = 0;
-	while (i + 1 < leaf->count && (importance[i] <= 0.0f || target >= importance[i])) {
-		target -= importance[i];
-		++i;
+	for (uint32_t s = 0; s < count; ++s) {
+		points[s] = NULL;
+		if (!(total > 0.0))
+			continue;
+		double target = u[s] * total;
+		uint32_t i = 0;
+		while (i + 1 < leaf->count && (importance[i] <= 0.0f || target >= importance[i])) {
+			target -= importance[i];
+			++i;
+		}
+		if (!(importance[i] > 0.0f))
+			continue;
+		factors[s] = (float)(total / (chance[s] * importance[i]));
+		points[s] = &emitters->points[emitters->tree_points[leaf->first + i]];
 	}
-	if (!(importance[i] > 0.0f))
-		return NULL;
-	*factor = (float)(total / (chance * importance[i]));
-	return &emitters->points[emitters->tree_points[leaf->first + i]];
 }
 
-const EmissivePoint* emissive_tree_pick(const EmissiveEmitters* emitters, uint32_t e, const float p[3],
-										const float n[3], float floor_squared, double u, float* factor) {
-	/* An emitter without points has a root with count 0, which would read as
-	 * a node with children. */
-	if (!(emitters->emitters[e].weight > 0.0f))
-		return NULL;
-	return walk(emitters, emitters->emitters[e].tree_root, 1.0, p, n, floor_squared, u, factor);
-}
-
-const EmissivePoint* emissive_tree_pick_cut(const EmissiveEmitters* emitters, const EmissiveCut* cut,
-											const float p[3], const float n[3], float floor_squared, double u,
-											float* factor) {
-	if (!cut->count)
-		return NULL;
-	double target = u * cut->total;
-	uint32_t i = 0;
-	while (i + 1 < cut->count && target >= cut->importance[i]) {
-		target -= cut->importance[i];
-		++i;
+void emissive_tree_pick_cut(const EmissiveEmitters* emitters, const EmissiveCut* cut, const float p[3],
+							const float n[3], float floor_squared, uint32_t count, double* u, double* chance,
+							const EmissivePoint** points, float* factors) {
+	uint32_t s = 0;
+	while (s < count) {
+		points[s] = NULL;
+		if (!cut->count) {
+			++s;
+			continue;
+		}
+		double target = u[s] * cut->total;
+		uint32_t i = 0;
+		while (i + 1 < cut->count && target >= cut->importance[i]) {
+			target -= cut->importance[i];
+			++i;
+		}
+		chance[s] = (double)cut->importance[i] / cut->total;
+		if (cut->index[i] & EMISSIVE_CUT_POINT) {
+			factors[s] = (float)(1.0 / chance[s]);
+			points[s] = &emitters->points[cut->index[i] & ~EMISSIVE_CUT_POINT];
+			++s;
+			continue;
+		}
+		/* The next samples that pick the same node walk down with this one. */
+		const uint32_t first = s;
+		u[s] = target / cut->importance[i];
+		u[s] = u[s] < 0.0 ? 0.0 : below_one(u[s]);
+		for (++s; s < count; ++s) {
+			double next = u[s] * cut->total;
+			uint32_t j = 0;
+			while (j + 1 < cut->count && next >= cut->importance[j]) {
+				next -= cut->importance[j];
+				++j;
+			}
+			if (j != i)
+				break;
+			chance[s] = (double)cut->importance[i] / cut->total;
+			u[s] = next / cut->importance[i];
+			u[s] = u[s] < 0.0 ? 0.0 : below_one(u[s]);
+		}
+		walk(emitters, cut->index[i], p, n, floor_squared, s - first, u + first, chance + first,
+			 points + first, factors + first);
 	}
-	const double chance = (double)cut->importance[i] / cut->total;
-	if (cut->index[i] & EMISSIVE_CUT_POINT) {
-		*factor = (float)(1.0 / chance);
-		return &emitters->points[cut->index[i] & ~EMISSIVE_CUT_POINT];
-	}
-	u = target / cut->importance[i];
-	u = u < 0.0 ? 0.0 : u < 1.0 ? u : nextafter(1.0, 0.0);
-	return walk(emitters, cut->index[i], chance, p, n, floor_squared, u, factor);
 }

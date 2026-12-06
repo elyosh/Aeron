@@ -1,9 +1,14 @@
 #include "emissive_light_lightmap.h"
 
 #include "emissive_light_compress.h"
+#include "emissive_light_denoise.h"
+#include "emissive_light_gpu_bake.h"
 #include "emissive_light_model.h"
 #include "emissive_light_tree.h"
 #include "envmap.h"
+
+#include "aeron/time.h"
+#include "tool_log.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -16,8 +21,11 @@
 #define LIFT 0.00005f
 /* Each texel takes about SAMPLES samples, shared between the emitters that
  * reach its tile by the estimate of the light that each one gives it. Each
- * emitter that can light the texel gets at least MIN_SAMPLES. */
+ * emitter that can light the texel gets at least MIN_SAMPLES. On the GPU,
+ * the denoiser removes the noise of GPU_SAMPLES samples better than the
+ * blur removes the noise of SAMPLES. */
 #define SAMPLES 1024u
+#define GPU_SAMPLES 256u
 #define MIN_SAMPLES 4u
 /* The reach test takes this many triangles at a time. */
 #define REACH_CHUNK 64u
@@ -538,12 +546,16 @@ typedef struct BakeJob {
 	EmissiveLightmap* map;
 	const AeronFlightEmissiveLight* light;
 	/* Per entry r of reach: where its values start in `raw` and `filtered`,
-	 * 64 per channel. */
+	 * 64 per channel. The denoiser works in place, so on the GPU both are
+	 * the same. */
 	size_t* offset;
 	float* raw;
 	float* filtered;
 	uint64_t* rays; /* per tile */
 	volatile int failed;
+	/* The texels of a batch of the GPU light step. */
+	uint32_t gpu_first;
+	EmissiveGpuTexel* gpu_texels;
 } BakeJob;
 
 /* Moves a texel's point out of a wall: when one of 8 rays in the plane of
@@ -597,10 +609,19 @@ static void bake_tile(void* context, int index) {
 	uint32_t* samples = malloc(count * sizeof *samples);
 	float* estimate = malloc(count * sizeof *estimate);
 	EmissiveCut* cuts = malloc(count * sizeof *cuts);
-	if (!samples || !estimate || !cuts) {
+	/* The picks of one emitter for one texel: at most SAMPLES. */
+	double* u = malloc(SAMPLES * sizeof *u);
+	double* chance = malloc(SAMPLES * sizeof *chance);
+	const EmissivePoint** points = malloc(SAMPLES * sizeof *points);
+	float* factors = malloc(SAMPLES * sizeof *factors);
+	if (!samples || !estimate || !cuts || !u || !chance || !points || !factors) {
 		free(samples);
 		free(estimate);
 		free(cuts);
+		free(u);
+		free(chance);
+		free(points);
+		free(factors);
 		job->failed = 1;
 		return;
 	}
@@ -637,11 +658,13 @@ static void bake_tile(void* context, int index) {
 				const uint32_t e = map->reach[first + r];
 				const uint32_t shown = receiver | part_bit(emitters->block[e].part);
 				double sum[3] = { 0.0, 0.0, 0.0 };
+				for (uint32_t s = 0; s < samples[r]; ++s)
+					u[s] = ((double)s + emissive_random_double(&random)) / (double)samples[r];
+				emissive_tree_pick_cut(emitters, &cuts[r], p, normal, floor_squared, samples[r], u, chance,
+									   points, factors);
 				for (uint32_t s = 0; s < samples[r]; ++s) {
-					const double u = ((double)s + emissive_random_double(&random)) / (double)samples[r];
-					float factor;
-					const EmissivePoint* point =
-						emissive_tree_pick_cut(emitters, &cuts[r], p, normal, floor_squared, u, &factor);
+					const EmissivePoint* point = points[s];
+					const float factor = factors[s];
 					if (!point)
 						continue;
 					const float g = transfer(in->tracer, p, front, normal, &map->smooth[3 * k], point, shown,
@@ -661,6 +684,100 @@ static void bake_tile(void* context, int index) {
 	free(samples);
 	free(estimate);
 	free(cuts);
+	free(u);
+	free(chance);
+	free(points);
+	free(factors);
+}
+
+/* ---- The light on the GPU ------------------------------------------------ */
+
+/* Fills the texels of a tile of a batch for the GPU, as bake_tile sets them
+ * up. A tile that no emitter reaches is left empty. */
+static void gpu_texel_tile(void* context, int index) {
+	BakeJob* job = context;
+	const EmissiveLightmap* map = job->map;
+	const EmissiveLightmapInput* in = map->in;
+	const uint32_t i = job->gpu_first + (uint32_t)index;
+	const AeronFlightEmissiveTile* tile = &job->light->tiles[i];
+	EmissiveGpuTexel* texels = &job->gpu_texels[(size_t)index * TILE_TEXELS];
+	memset(texels, 0, TILE_TEXELS * sizeof *texels);
+	if (map->reach_first[i] == map->reach_first[i + 1])
+		return;
+	uint64_t rays = 0;
+	for (uint32_t k = 0; k < TILE_TEXELS; ++k) {
+		EmissiveGpuTexel* g = &texels[k];
+		const size_t at = (size_t)(tile->y * TILE + k / TILE) * map->width + tile->x * TILE + k % TILE;
+		const uint32_t t = map->owner[at];
+		if (t == NONE)
+			continue;
+		emissive_triangle_front(in->render, t, g->front);
+		memcpy(g->p, &map->point[3 * at], sizeof g->p);
+		const float texel = in->texel * (float)(1u << in->scales[t]);
+		g->receiver = part_bit(in->parts[t]);
+		leave_walls(in, t, g->front, texel, g->receiver, g->p, &rays);
+		g->floor_squared = 0.25f * texel * texel;
+		memcpy(g->normal, &map->normal[3 * at], sizeof g->normal);
+		memcpy(g->smooth, &map->smooth[3 * at], sizeof g->smooth);
+		g->owned = 1;
+	}
+	job->rays[i] = rays;
+}
+
+static void gpu_texels(void* context, uint32_t first, uint32_t end, EmissiveGpuTexel* texels) {
+	BakeJob* job = context;
+	job->gpu_first = first;
+	job->gpu_texels = texels;
+	envmap_parallel_for((int)(end - first), job->map->in->jobs, gpu_texel_tile, job);
+}
+
+/* Bakes the light on the GPU and denoises it. Returns false when the GPU
+ * can't, with *ok false when out of memory. The light may be done without
+ * its denoising: then *lit is true. */
+static bool bake_on_gpu(BakeJob* job, EmissiveLightmapReport* report, bool* lit, bool* ok) {
+	EmissiveLightmap* map = job->map;
+	AeronEmissiveLightGpu* gpu = map->in->gpu;
+	const EmissiveGpuLightInput light_input = {
+		.emitters = map->in->emitters,
+		.tracer = map->in->tracer,
+		.tile_count = map->tile_count,
+		.reach_first = map->reach_first,
+		.reach = map->reach,
+		.offset = job->offset,
+		.samples = GPU_SAMPLES,
+		.min_samples = MIN_SAMPLES,
+		.texels = gpu_texels,
+		.context = job,
+	};
+	const EmissiveDenoiseInput denoise_input = {
+		.emitters = map->in->emitters,
+		.width = map->width,
+		.height = map->height,
+		.tiles = job->light->tiles,
+		.tile_count = map->tile_count,
+		.reach_first = map->reach_first,
+		.reach = map->reach,
+		.offset = job->offset,
+		.owner = map->owner,
+		.charts = map->in->charts,
+		.jobs = map->in->jobs,
+	};
+	emissive_gpu_lock(gpu);
+	EmissiveGpuResult result = emissive_gpu_light(gpu, &light_input, job->raw, &report->rays);
+	*lit = result == EMISSIVE_GPU_DONE;
+	if (*lit) {
+		const uint64_t start = Aeron_NowUs();
+		result = emissive_denoise(gpu, &denoise_input, job->raw);
+		report->denoise_seconds += (double)(Aeron_NowUs() - start) / 1e6;
+	}
+	emissive_gpu_unlock(gpu);
+	*ok = result != EMISSIVE_GPU_OUT_OF_MEMORY;
+	if (result == EMISSIVE_GPU_NO_ROOM)
+		ToolLog_Write(
+			TOOL_LOG_WARNING,
+			"[aeron_gltf_cook] emissive light: the GPU has no room for the %s, so it runs on the CPU",
+			*lit ? "denoiser" : "bake");
+	return result == EMISSIVE_GPU_DONE;
 }
 
 /* The entry of emitter e in tile `tile`, or NONE. */
@@ -770,12 +887,23 @@ bool emissive_lightmap_bake(EmissiveLightmap* map, AeronFlightEmissiveLight* lig
 		values += (size_t)TILE_TEXELS * emitters->block[map->reach[r]].channels;
 	}
 	job.raw = calloc(values + 1, sizeof *job.raw);
-	job.filtered = calloc(values + 1, sizeof *job.filtered);
-	bool ok = job.offset && job.rays && job.raw && job.filtered;
-	if (ok) {
-		envmap_parallel_for((int)map->tile_count, map->in->jobs, bake_tile, &job);
-		envmap_parallel_for((int)map->tile_count, map->in->jobs, filter_tile, &job);
-		ok = !job.failed;
+	bool ok = job.offset && job.rays && job.raw;
+	bool lit = false;
+	report->gpu = ok && map->in->gpu && bake_on_gpu(&job, report, &lit, &ok);
+	if (report->gpu) {
+		job.filtered = job.raw;
+		job.raw = NULL;
+	} else if (ok) {
+		/* On the CPU, or the blur alone when the GPU did the light. */
+		job.filtered = calloc(values + 1, sizeof *job.filtered);
+		ok = job.filtered != NULL;
+		if (ok && !lit)
+			envmap_parallel_for((int)map->tile_count, map->in->jobs, bake_tile, &job);
+		if (ok)
+			envmap_parallel_for((int)map->tile_count, map->in->jobs, filter_tile, &job);
+		ok = ok && !job.failed;
+		free(job.raw);
+		job.raw = NULL;
 	}
 	for (uint32_t i = 0; i < map->tile_count; ++i)
 		report->rays += job.rays[i];

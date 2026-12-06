@@ -19,6 +19,7 @@ typedef struct EmissiveBakeSettings {
 	const float* material_scales;
 	const char* effects_dir; /* the folder of the effect libraries, or NULL */
 	int jobs;
+	AeronEmissiveLightGpu* gpu; /* or NULL */
 } EmissiveBakeSettings;
 
 /* Bakes the model's level-0 triangles, with `bvh` over them. out->width is 0

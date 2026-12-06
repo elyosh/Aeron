@@ -59,6 +59,22 @@ bool emissive_trace_closest(const EmissiveTracer* tracer, const float origin[3],
 bool emissive_trace_occluded(const EmissiveTracer* tracer, const float origin[3], const float direction[3],
 							 float max_distance, uint32_t shown_parts);
 
+/* The triangles of the shadow rays of the bake on the GPU, in the layout of
+ * shaders/emissive_light_common.hlsli, as float4s: the nodes of a BVH over
+ * them (emissive_light_gpu_bvh.h), 2 each; the triangles, 3 each; the
+ * masked triangles' materials, 4 each; then the alpha of the masked
+ * materials' pages, 16 bytes per float4. The triangles that rays go through
+ * are left out. */
+typedef struct EmissiveTraceGpuScene {
+	float* data;
+	uint64_t size; /* float4s */
+	uint32_t tris_at, masked_at, alpha_at;
+} EmissiveTraceGpuScene;
+
+/* Fills the scene. Returns false when out of memory. Free its data with
+ * free(). */
+bool emissive_trace_gpu_scene(const EmissiveTracer* tracer, EmissiveTraceGpuScene* out);
+
 /* The query of the sight test. `hit` is the closest hit on a triangle that
  * isn't on an optional part. part_hits[p], for each slot p, is the closest
  * hit on part p before `hit`: the part's first hit if it were the only

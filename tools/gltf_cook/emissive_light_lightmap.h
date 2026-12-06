@@ -5,6 +5,7 @@
  * can reach, the lightmap's texels and tiles, the emitters that reach each
  * tile, and the light that each of them gives each texel. */
 
+#include "emissive_light.h"
 #include "emissive_light_emitters.h"
 #include "emissive_light_trace.h"
 
@@ -33,6 +34,7 @@ typedef struct EmissiveLightmapInput {
 	const int32_t* charts;
 	float texel; /* the size of the texels of scale 0, in metres */
 	int jobs;
+	AeronEmissiveLightGpu* gpu; /* or NULL */
 } EmissiveLightmapInput;
 
 /* The reach test: clears wanted[t] for each triangle that no emitter can
@@ -63,11 +65,14 @@ uint64_t emissive_lightmap_data_estimate(const EmissiveLightmap* lightmap);
 typedef struct EmissiveLightmapReport {
 	uint64_t rays;
 	uint32_t entries;
+	double denoise_seconds;
+	bool gpu; /* the light was baked on the GPU */
 } EmissiveLightmapReport;
 
-/* Bakes the light of each emitter that reaches each tile, filters it, and
- * writes the entries of `light` and their compressed light. Returns false
- * when out of memory. */
+/* Bakes the light of each emitter that reaches each tile, and removes its
+ * noise: on the GPU with the denoiser when the input has a GPU that has room
+ * for the bake, else on the CPU with a blur. Then writes the entries of
+ * `light` and their compressed light. Returns false when out of memory. */
 bool emissive_lightmap_bake(EmissiveLightmap* lightmap, AeronFlightEmissiveLight* light,
 							EmissiveLightmapReport* report);
 

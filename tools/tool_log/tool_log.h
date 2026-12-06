@@ -8,6 +8,9 @@
  * Each call writes one line. Without a sink, the line goes to stderr in one
  * write, so lines from different threads don't mix. A program that runs the
  * tools in its own process sets a sink to receive the lines instead.
+ *
+ * A thread can hold its lines and write them later, so that the lines of a
+ * task that runs beside others stay together.
  */
 
 #include <stdarg.h>
@@ -48,6 +51,16 @@ int ToolLog_Details(void);
  * 4 KB. */
 TOOL_LOG_PRINTF(2, 3) void ToolLog_Write(ToolLogLevel level, const char* format, ...);
 void ToolLog_WriteV(ToolLogLevel level, const char* format, va_list args);
+
+/* From now on, the lines that the calling thread writes are kept until it
+ * calls ToolLog_Release. The lines of other threads, including the threads
+ * that this thread starts, are written as usual. */
+void ToolLog_Hold(void);
+/* Returns the number of warnings and errors that the calling thread holds. */
+int ToolLog_HeldMessages(void);
+/* Writes the lines that the calling thread holds, in order, and stops
+ * holding. A line that can't be kept for lack of memory is written at once. */
+void ToolLog_Release(void);
 
 #ifdef __cplusplus
 }
