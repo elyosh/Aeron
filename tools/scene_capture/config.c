@@ -182,12 +182,22 @@ static int load_effects(const AeronConfigFile* yaml, CaptureConfig* config) {
 	config->backface_fill = fill_node ? AeronConfigNode_Bool(fill_node, 1) : 1;
 
 	const AeronConfigNode* screen = AeronConfigFile_GetNode(yaml, "screen_test");
+	config->screen_display_strength = 1.0f;
 	if (screen) {
 		const AeronConfigNode* eye = AeronConfigNode_MapGet(screen, "eye");
 		if (AeronConfigNode_Type(screen) != AERON_CONFIG_MAP || AeronConfigNode_SequenceCount(eye) != 3 ||
 			!config->model_count) {
 			fprintf(stderr, "screen_test needs models and eye: [x, y, z]\n");
 			return 0;
+		}
+		const AeronConfigNode* display = AeronConfigNode_MapGet(screen, "display_strength");
+		if (display) {
+			const double strength = AeronConfigNode_Float(display, NAN);
+			if (!(strength >= 0.0 && isfinite(strength))) {
+				fprintf(stderr, "screen_test.display_strength must be 0 or more\n");
+				return 0;
+			}
+			config->screen_display_strength = (float)strength;
 		}
 		for (int k = 0; k < 3; ++k)
 			config->screen_eye[k] =

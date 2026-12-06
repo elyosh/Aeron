@@ -62,7 +62,7 @@ Presets that use game models need `asset_root` set to your game data.
 | `blast_mark` | `{ image, center, size }`: a blast mark on the first model (not with `game_scene`). Needs `effect_dir`. |
 | `cull` | `none` (default), `front` or `back`. Use `back` for game models. |
 | `backface_fill` | `true` (default) or `false`. |
-| `screen_test` | `{ eye, yaw_degrees, pitch_degrees }`: shows the first model from that point with test images on its screens. |
+| `screen_test` | `{ eye, yaw_degrees, pitch_degrees, display_strength }`: shows the first model from that point with test images on its screens. `display_strength` (default 1) multiplies what the screens show, and so the light that they cast; 0 makes them dark. |
 | `emissive_scale` | Emission multiplier (default 1). |
 | `bloom` | `{ intensity, kernel }` (kernel 1 or 4). Omit to disable bloom. |
 | `exposure_ev100` | Camera exposure in EV100, for scene values in W/m² at 683 lm/W (default 9.153, which shows a scene value of 1 as 1). |
@@ -100,7 +100,7 @@ forward).
 | `key_probe_shadow`, `key_shadow_all_sides`, `probe_occlusion`, `planar_reflection` | Hangar lighting options, as in the game's Hangar Lighting tool. |
 | `small_objects` | `{ prepass_min_size, draw_min_size, shadow_min_size }`: the game's `small_objects` settings, in pixels of a 1080-line view scaled to the image height. 0 (the default) turns one off. Instances smaller than `prepass_min_size` aren't drawn in the depth prepass and cast no shadow. Instances smaller than `draw_min_size` aren't drawn at all. As in the game, these two only apply with MSAA on and temporal upscaling off. A caster smaller than `shadow_min_size` at the depth of a shadow cascade's nearest receivers is left out of that cascade. |
 | `model_lod` | `{ max_error, force, tint }`: the game's `model_lod.max_error`, in pixels of a 1080-line view scaled to the image height (default 0, full detail); `force`, a level of detail (0 to 3) to draw every model at for comparisons; and `tint`, which colours models by their level (green, yellow, red for 1, 2, 3) in builds with the debug UI. Models have levels only once cooked with them. |
-| `emissive_light` | `{ strength }`: the strength of the light that a model's lit surfaces cast on the model (`AeronSceneEmissiveLightSettings`), 0 to 4 (default 1, 0 turns it off). Only the instances with `emissive_light` take it. |
+| `emissive_light` | `{ strength }`: the strength of the light that a model's lit surfaces cast on the model (`AeronSceneEmissiveLightSettings`), 0 to 16 (default 1, 0 turns it off). Only the instances with `emissive_light` take it. |
 | `isolate` | Shows one PBR term alone, as the game's debug view does, in builds with the debug UI (0, the default, for none). 12 shows the texels of the emissive light's lightmap as a checker, and the surfaces without lightmap texels in dark blue-grey. 13 shows the emissive light alone, before the surface colour, to compare with Cycles' Diffuse Direct pass. |
 | `bolts` | `{ models, count, center, extent, seed }`: up to 8192 bolts of the `models` listed (taken in turn), drawn as the game draws laser bolts, at random places in the box `center` ± `extent` (metres, camera axes) with random headings. They don't move. `seed` (default 1) picks the places. `min_width_px` (default 0, off) widens the bolts thinner than this many pixels and spreads their light over the wider strip, as the game's `projectiles.min_width_px` does. `fade_width_px` and `fade_power` (default 0, off) fade them as the game's `projectiles` settings do, in render pixels. |
 
@@ -155,8 +155,14 @@ bloom looks the same at both sizes.
 ## Compare with Cycles
 
 Renders a game scene with `scene_capture` and in Blender's Cycles (5.1), then
-compares them per light term. The .blend holds each model under its own root
-object, a camera, and the lights the probes were baked from.
+compares them. The .blend holds each model under its own root object, and a
+camera. `cycles_match.py --vertical-fov` sets the vertical field of view of
+both renders (default 60).
+
+### A hangar
+
+Compares the light of a hangar's probes, per light term. The .blend also
+holds the lights that the probes were baked from.
 
 ```sh
 blender -b scene.blend --python cycles_match.py -- --out DIR \
@@ -175,6 +181,42 @@ blender -b --python cycles_compare.py -- DIR [--box NAME X0 Y0 X1 Y1]
 - `cycles_compare.py` writes `DIR/compare`: both renders, their ratio per term,
   an edge overlay to check the views line up, and `regions.txt` with mean
   values per region.
+
+### A cockpit
+
+Compares a cockpit's emissive light, the light that its lit surfaces cast on
+it, with Cycles' direct light. Blender can't read the cooked GLB, so import
+the cockpit into the .blend from the `.gltf` in the mod importer's authoring
+folder. Put the camera at the pilot's eye, without roll.
+
+```sh
+blender -b cockpit.blend --python cycles_match.py -- --out DIR \
+    --asset-root MOD --cockpit OPT_COCKPIT \
+    --model OPT_COCKPIT=flight/models/xwingcockpit.glb \
+    --effect-dir flight/effects --authoring-effects AUTHORING/effects \
+    --defaults aeron/config/scene3d_defaults.yaml --vertical-fov 50.38
+(cd DIR && SCENE_CAPTURE light.yaml)
+blender -b cockpit.blend --python cycles_render.py -- DIR --samples 1024
+blender -b --python cycles_compare.py -- DIR [--box NAME X0 Y0 X1 Y1]
+```
+
+- `MOD` is the mod's folder, and `AUTHORING` its authoring folder, whose
+  effect libraries hold the flipbook frames as PNG images.
+- The game's cockpit view uses the field of view of the craft's cockpit
+  camera: 50.38° for the X-wing.
+- Both renders show the cockpit at time 0 with no material state on: each
+  flipbook that always plays shows its first frame. In Cycles, the surfaces
+  are white and diffuse and only direct light is traced, so the image holds
+  the light before the surface colour, as `isolate: 13` shows it.
+- The game's screens are dark, because Cycles can't show their pictures, so
+  they cast no light. Screens, blended materials and glass aren't compared.
+- `cycles_render.py` takes about a minute at 1600 × 900 with 1024 samples.
+- `cycles_compare.py` compares the surfaces that don't give light themselves.
+  It writes `DIR/compare`: both renders, their ratio, an edge overlay, and
+  `regions.txt` with the mean light of all these surfaces, of those facing up,
+  sideways and down, and of each `--box`.
+- In Cycles, the parts that a profile can hide block light like the other
+  parts. The bake lets them block only the rays that start or end on them.
 
 Remove `DIR/captures` before running the captures again.
 

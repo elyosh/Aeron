@@ -20,7 +20,16 @@ Writes DIR/compare/:
   their ratio. Regions come from Cycles' passes: the floor (the lowest
   up-facing surface), split by the models' footprint; the models' surfaces
   facing up, sideways and down, and those within --near-floor metres of the
-  floor; each --box (pixels, from the top left) adds the open floor inside it."""
+  floor; each --box (pixels, from the top left) adds the open floor inside it.
+
+For a cockpit (cycles_match.py --cockpit), compares the light term instead:
+DIR/captures/light, the game's emissive light before the surface colour,
+with Cycles' combined image of white diffuse surfaces. Only the surfaces
+that are compared count: not those that give light themselves, nor the
+materials with material index 1, and not within 2 pixels of their edges.
+Writes cycles_light.png, game_light.png, ratio_light.png (grey where nothing
+is compared), align_edges.png, and regions.txt for all the compared
+surfaces, those facing up, sideways and down, and each --box."""
 
 import json
 import os
@@ -33,7 +42,7 @@ LUMINANCE = np.array([0.2126, 0.7152, 0.0722])
 # Pass names: Blender 5's, then the older short ones.
 PASSES = {
     "combined": ("Combined",), "position": ("Position",), "normal": ("Normal",),
-    "index": ("Object Index", "IndexOB"), "emit": ("Emission", "Emit"),
+    "index": ("Object Index", "IndexOB"), "material": ("Material Index", "IndexMA"), "emit": ("Emission", "Emit"),
     "diffuse_direct": ("Diffuse Direct", "DiffDir"), "diffuse_indirect": ("Diffuse Indirect", "DiffInd"),
     "diffuse_color": ("Diffuse Color", "DiffCol"), "glossy_direct": ("Glossy Direct", "GlossDir"),
     "glossy_indirect": ("Glossy Indirect", "GlossInd"), "glossy_color": ("Glossy Color", "GlossCol"),
@@ -160,11 +169,66 @@ def regions(channels, scene, root, boxes, near_floor):
     return out, floor_z
 
 
+def masked_mean(a, mask, radius=4):
+    """The mean of `a` over the pixels of `mask` around each pixel."""
+    return box_mean(a * mask, radius) / np.maximum(box_mean(mask.astype(np.float64), radius), 1e-9)
+
+
+def compare_cockpit(root, channels, boxes):
+    combined = get_pass(channels, "combined", "RGB")
+    alpha = get_pass(channels, "combined", "A")
+    material = get_pass(channels, "material", "X")
+    emit = get_pass(channels, "emit", "RGB")
+    normal = get_pass(channels, "normal", "XYZ")
+    if alpha is None or material is None or emit is None or normal is None:
+        sys.exit("cycles_compare.py: cycles.exr lacks the alpha, material index, emission or normal pass")
+    game = read_pfm(os.path.join(root, "captures", "light", "frame_000_sharp.pfm"))
+    if game.shape != combined.shape:
+        sys.exit(f"cycles_compare.py: sizes differ: game {game.shape}, Cycles {combined.shape}")
+    mask = ((alpha[..., 0] > 0.999) & (material[..., 0] < 0.5) & (emit @ LUMINANCE < 1e-4) &
+            np.isfinite(game).all(-1))
+    # Leave out the pixels within 2 of an edge, where the two views can show different surfaces.
+    mask = box_mean(mask.astype(np.float64), 2) > 0.999
+    if not mask.any():
+        sys.exit("cycles_compare.py: no surface to compare")
+
+    out = os.path.join(root, "compare")
+    os.makedirs(out, exist_ok=True)
+    cycles_l, game_l = combined @ LUMINANCE, game @ LUMINANCE
+    exposure = 0.5 / max(np.percentile(cycles_l[mask], 90), 1e-6)
+    grey = np.array([0.05, 0.06, 0.12])
+    save(os.path.join(out, "cycles_light.png"), np.where(mask[..., None], combined * exposure, grey))
+    save(os.path.join(out, "game_light.png"), np.where(mask[..., None], game * exposure, grey))
+    ratio = ratio_image(masked_mean(game_l, mask), masked_mean(cycles_l, mask))
+    save(os.path.join(out, "ratio_light.png"), np.where(mask[..., None], ratio, grey ** 2.2))
+    overlay = np.stack([edges(game), edges(combined), np.zeros(mask.shape)], -1)
+    save(os.path.join(out, "align_edges.png"), overlay ** 2.2)
+
+    rows, cols = np.mgrid[0:mask.shape[0], 0:mask.shape[1]]
+    masks = {"surfaces": mask, "surfaces facing up": mask & (normal[..., 2] > 0.7),
+             "surfaces facing sideways": mask & (np.abs(normal[..., 2]) < 0.3),
+             "surfaces facing down": mask & (normal[..., 2] < -0.7)}
+    for name, x0, y0, x1, y1 in boxes:
+        masks[f"surfaces in {name}"] = mask & (cols >= x0) & (cols < x1) & (rows >= y0) & (rows < y1)
+    lines = [f"exposure {exposure:.4g}",
+             f"{'region':40s} {'term':8s} {'Cycles':>9s} {'game':>9s} {'game/Cycles':>12s} {'pixels':>8s}"]
+    for name, region in masks.items():
+        if region.any():
+            c, g = cycles_l[region].mean(), game_l[region].mean()
+            lines.append(f"{name:40s} {'light':8s} {c:9.4f} {g:9.4f} {g / max(c, 1e-6):12.2f} {int(region.sum()):8d}")
+    text = "\n".join(lines) + "\n"
+    open(os.path.join(out, "regions.txt"), "w").write(text)
+    print(text, end="")
+
+
 def main():
     args = parse_args()
     root = args["dir"]
     scene = json.load(open(os.path.join(root, "scene.json")))
     channels = read_exr(os.path.join(root, "cycles.exr"))
+    if "cockpit" in scene:
+        compare_cockpit(root, channels, args["boxes"])
+        return
     cycles = {"full": get_pass(channels, "combined", "RGB")}
     parts = [get_pass(channels, k, "RGB") for k in ("diffuse_direct", "diffuse_indirect", "diffuse_color",
                                                      "glossy_direct", "glossy_indirect", "glossy_color")]

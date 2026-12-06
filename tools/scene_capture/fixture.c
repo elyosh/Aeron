@@ -368,7 +368,7 @@ static int create_screen_textures(Fixture* f, AeronCommandBuffer* cmd) {
 static void set_screen_sources(AeronScene3D* scene, const Fixture* f, double time) {
 	AeronSceneScreenFrame frame = { .valid = { 0xFFFFFFFFu, 0xFFFFFFFFu },
 									.flags = AERON_SCENE_SCREEN_BAR_VISIBLE,
-									.display_strength = 1.0f,
+									.display_strength = f->config.screen_display_strength,
 									.bar_level = .6f,
 									.holo_time = (float)time,
 									.holo_fade = 1.0f,

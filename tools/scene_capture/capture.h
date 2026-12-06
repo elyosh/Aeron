@@ -279,9 +279,11 @@ typedef struct CaptureConfig {
 	int agx_highlight;
 	float agx_highlight_saturation, agx_highlight_ev_start, agx_highlight_ev_end, agx_highlight_hue;
 	/* screen_test: the first model alone, seen from `screen_eye` (model
-	 * metres) at yaw/pitch degrees, with test screen inputs. */
+	 * metres) at yaw/pitch degrees, with test screen inputs.
+	 * `screen_display_strength` (default 1) multiplies what the screens
+	 * show, and so the light that they cast. */
 	int screen_test;
-	float screen_eye[3], screen_yaw, screen_pitch;
+	float screen_eye[3], screen_yaw, screen_pitch, screen_display_strength;
 	CaptureBenchmarkConfig benchmark;
 	int benchmark_mode;
 	CaptureSun suns[CAPTURE_MAX_SUNS];
