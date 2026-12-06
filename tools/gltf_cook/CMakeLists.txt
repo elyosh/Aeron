@@ -77,15 +77,27 @@ if(AERON_BUILD_TOOLS)
     # (third_party/oidn-weights). They are built into the library, so the
     # cooker and the importer need no extra file. emissive_light_shaders.h
     # declares the table of the shaders.
+    # The _half shaders are the denoiser's convolutions with 16-bit values,
+    # for GPUs that have 16-bit shader types (emissive_light_gpu.c).
     set(emissive_shader_names
         emissive_light_estimate emissive_light_total emissive_light_sample emissive_light_denoise_input
         emissive_light_denoise_conv emissive_light_denoise_conv_pool emissive_light_denoise_conv_concat
         emissive_light_denoise_output)
+    set(emissive_half_shader_names
+        emissive_light_denoise_conv_half emissive_light_denoise_conv_pool_half
+        emissive_light_denoise_conv_concat_half)
     set(emissive_shader_sources)
     foreach(name IN LISTS emissive_shader_names)
         list(APPEND emissive_shader_sources ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${name}.comp.hlsl)
     endforeach()
+    set(emissive_half_shader_sources)
+    foreach(name IN LISTS emissive_half_shader_names)
+        list(APPEND emissive_half_shader_sources ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${name}.comp.hlsl)
+    endforeach()
     aeron_compile_hlsl(emissive_shader_files ${CMAKE_CURRENT_BINARY_DIR}/shaders ${emissive_shader_sources})
+    aeron_compile_hlsl(emissive_half_shader_files ${CMAKE_CURRENT_BINARY_DIR}/shaders
+        ${emissive_half_shader_sources} FLAGS --enable-16bit-types)
+    list(APPEND emissive_shader_files ${emissive_half_shader_files})
     set(emissive_generated ${CMAKE_CURRENT_BINARY_DIR}/generated)
     set(embed_script ${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/embed_file.cmake)
     set(emissive_embedded)

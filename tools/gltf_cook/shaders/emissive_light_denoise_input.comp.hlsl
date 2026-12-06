@@ -1,9 +1,10 @@
 // The denoiser's input transform, Open Image Denoise's for HDR colour with
 // its log transfer function: times the input scale, clamped to [0, max
-// float], then log(x + 1) / log(65505). It writes the 3 planes of the
-// network's input, which is padded to a multiple of 16 with zeros.
+// float], then log(x + 1) / log(65505). It writes the network's input, which
+// is padded to a multiple of 16 with zeros, as half floats: red and green in
+// the first plane, then blue and zero (emissive_light_denoise_conv.hlsli).
 StructuredBuffer<float> g_color : register(t0, space0); // RGB per texel, top row first
-RWStructuredBuffer<float> g_dst : register(u0, space1);
+RWStructuredBuffer<uint> g_dst : register(u0, space1);
 
 cbuffer Params : register(b0, space2) {
 	uint g_h, g_w; // padded
@@ -20,13 +21,15 @@ void main(uint3 id : SV_DispatchThreadID) {
 	if (i >= g_h * g_w)
 		return;
 	const uint y = i / g_w, x = i % g_w;
+	float v[3];
 	[unroll] for (uint c = 0; c < 3; ++c) {
-		float v = 0.0f;
+		v[c] = 0.0f;
 		if (y < g_image_h && x < g_image_w) {
-			v = g_color[(y * g_image_w + x) * 3 + c] * g_scale;
-			v = isnan(v) ? 0.0f : clamp(v, 0.0f, 3.402823466e38f);
-			v = log(v + 1.0f) * g_norm;
+			v[c] = g_color[(y * g_image_w + x) * 3 + c] * g_scale;
+			v[c] = isnan(v[c]) ? 0.0f : clamp(v[c], 0.0f, 3.402823466e38f);
+			v[c] = log(v[c] + 1.0f) * g_norm;
 		}
-		g_dst[(c * g_h + y) * g_w + x] = v;
 	}
+	g_dst[y * g_w + x] = f32tof16(v[0]) | (f32tof16(v[1]) << 16);
+	g_dst[(g_h + y) * g_w + x] = f32tof16(v[2]);
 }

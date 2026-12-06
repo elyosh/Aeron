@@ -1,3 +1,4 @@
+#include "aeron/gpu_device.h"
 #include "gpu_debug.h"
 #include "internal.h"
 
@@ -1532,11 +1533,13 @@ static SDL_GPUDevice* Aeron_CreateGPUDeviceWithOptions(SDL_GPUShaderFormat shade
 
 /* Creates the device with 16-bit float and integer shader types on Vulkan,
  * which the FP16 FSR shaders need, and without them when the driver has
- * none. SDL only reads the Vulkan 1.0 feature struct and the
- * VkPhysicalDeviceVulkan1xFeatures structs, and only from Vulkan 1.2: it
- * skips the older per-extension feature structs without an error. */
-static SDL_GPUDevice* Aeron_CreateGPUDeviceWithOptionalFp16(SDL_GPUShaderFormat shader_formats, int xr) {
-	g_aeron.vulkan_shader_fp16 = 0;
+ * none. *vulkan_fp16 is set when the Vulkan features are on. SDL only reads
+ * the Vulkan 1.0 feature struct and the VkPhysicalDeviceVulkan1xFeatures
+ * structs, and only from Vulkan 1.2: it skips the older per-extension
+ * feature structs without an error. */
+static SDL_GPUDevice* Aeron_CreateGPUDeviceWithOptionalFp16(SDL_GPUShaderFormat shader_formats, int xr,
+															int* vulkan_fp16) {
+	*vulkan_fp16 = 0;
 #if defined(AERON_HAS_VULKAN_FP16_DEVICE_OPTIONS)
 	VkPhysicalDeviceFeatures features;
 	VkPhysicalDeviceVulkan12Features features12;
@@ -1555,7 +1558,7 @@ static SDL_GPUDevice* Aeron_CreateGPUDeviceWithOptionalFp16(SDL_GPUShaderFormat 
 
 	device = Aeron_CreateGPUDeviceWithOptions(shader_formats, &vulkan_options, xr);
 	if (device) {
-		g_aeron.vulkan_shader_fp16 = 1;
+		*vulkan_fp16 = 1;
 		return device;
 	}
 	/* With `xr`, the usual reason is that there is no headset, and the
@@ -1578,7 +1581,7 @@ static SDL_GPUDevice* Aeron_CreateXrGPUDevice(SDL_GPUShaderFormat shader_formats
 	if (!AeronXr_PrepareDevice(reason, reason_size)) {
 		return NULL;
 	}
-	device = Aeron_CreateGPUDeviceWithOptionalFp16(shader_formats, 1);
+	device = Aeron_CreateGPUDeviceWithOptionalFp16(shader_formats, 1, &g_aeron.vulkan_shader_fp16);
 	if (!device) {
 		SDL_snprintf(reason, reason_size, "no headset is ready (%s)", SDL_GetError());
 		AeronXr_DeviceCreateFailed();
@@ -1618,7 +1621,8 @@ static SDL_GPUDevice* Aeron_CreateGPUDeviceForXrMode(SDL_GPUShaderFormat shader_
 		}
 		Aeron_LogWarn("aeron.xr", "VR could not start: %s", g_aeron.xr_start_error);
 	}
-	SDL_GPUDevice* device = Aeron_CreateGPUDeviceWithOptionalFp16(shader_formats, 0);
+	SDL_GPUDevice* device =
+		Aeron_CreateGPUDeviceWithOptionalFp16(shader_formats, 0, &g_aeron.vulkan_shader_fp16);
 	if (!device) {
 		Aeron_LogError("aeron", "SDL_CreateGPUDevice failed: %s", SDL_GetError());
 	}
@@ -1731,13 +1735,27 @@ static int Aeron_CreateXrScreen(void) {
 	return Aeron_CreateXrPointerTexture();
 }
 
-int Aeron_ShaderFp16Supported(void) {
-	const char* driver = g_aeron.gpu_device ? SDL_GetGPUDeviceDriver(g_aeron.gpu_device) : NULL;
+/* 16-bit shader types are optional device features on Vulkan. The other
+ * backends always have them. */
+static int Aeron_DeviceShaderFp16(SDL_GPUDevice* device, int vulkan_fp16) {
+	const char* driver = device ? SDL_GetGPUDeviceDriver(device) : NULL;
 
 	if (!driver) {
 		return 0;
 	}
-	return SDL_strcmp(driver, "vulkan") != 0 || g_aeron.vulkan_shader_fp16;
+	return SDL_strcmp(driver, "vulkan") != 0 || vulkan_fp16;
+}
+
+int Aeron_ShaderFp16Supported(void) {
+	return Aeron_DeviceShaderFp16(g_aeron.gpu_device, g_aeron.vulkan_shader_fp16);
+}
+
+SDL_GPUDevice* Aeron_CreateSeparateGPUDevice(SDL_GPUShaderFormat shader_formats, int* fp16) {
+	int vulkan_fp16;
+	SDL_GPUDevice* device = Aeron_CreateGPUDeviceWithOptionalFp16(shader_formats, 0, &vulkan_fp16);
+
+	*fp16 = Aeron_DeviceShaderFp16(device, vulkan_fp16);
+	return device;
 }
 
 int Aeron_GpuRemovesHiddenSurfaces(void) {

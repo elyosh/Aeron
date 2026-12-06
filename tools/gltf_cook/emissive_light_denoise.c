@@ -72,10 +72,13 @@ static bool make_network(Network* n, AeronEmissiveLightGpu* gpu, uint32_t image_
 	n->image_h = image_h;
 	n->w = (image_w + 15) / 16 * 16;
 	n->h = (image_h + 15) / 16 * 16;
-	const uint64_t full = (uint64_t)n->w * n->h * 4, image = (uint64_t)image_w * image_h * 12;
-	const uint64_t row = (uint64_t)n->w * 4;
+	/* The tensors hold half floats, two channels in each uint
+	 * (shaders/emissive_light_denoise_conv.hlsli). So a channel takes 2
+	 * bytes per texel, and the input's 3 channels take as much as 4. */
+	const uint64_t full = (uint64_t)n->w * n->h * 2, image = (uint64_t)image_w * image_h * 12;
+	const uint64_t row = (uint64_t)n->w * 2;
 	n->color = emissive_gpu_buffer(gpu, image, true);
-	n->input = emissive_gpu_buffer(gpu, 3 * full, true);
+	n->input = emissive_gpu_buffer(gpu, 4 * full, true);
 	n->pool1 = emissive_gpu_buffer(gpu, 32 * full / 4, true);
 	n->pool2 = emissive_gpu_buffer(gpu, 48 * full / 16, true);
 	n->pool3 = emissive_gpu_buffer(gpu, 64 * full / 64, true);

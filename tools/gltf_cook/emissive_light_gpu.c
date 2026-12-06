@@ -3,6 +3,8 @@
 #include "emissive_light_shaders.h"
 #include "tool_log.h"
 
+#include "aeron/gpu_device.h"
+
 #include <SDL3/SDL.h>
 
 #include <stdio.h>
@@ -28,19 +30,25 @@ static const ShaderFormat FORMATS[] = {
 
 typedef struct PipelineInfo {
 	const char* name;
+	/* The build with 16-bit values, which the bake takes when the GPU has
+	 * 16-bit shader types and the pipeline can be made. */
+	const char* half_name;
 	uint32_t reads;
 	uint32_t threads_x, threads_y;
 } PipelineInfo;
 
 static const PipelineInfo PIPELINES[EMISSIVE_PIPELINE_COUNT] = {
-	[EMISSIVE_PIPELINE_ESTIMATE] = { "emissive_light_estimate", 7, 64, 1 },
-	[EMISSIVE_PIPELINE_TOTAL] = { "emissive_light_total", 7, 64, 1 },
-	[EMISSIVE_PIPELINE_SAMPLE] = { "emissive_light_sample", 7, 64, 1 },
-	[EMISSIVE_PIPELINE_DENOISE_INPUT] = { "emissive_light_denoise_input", 1, 64, 1 },
-	[EMISSIVE_PIPELINE_DENOISE_CONV] = { "emissive_light_denoise_conv", 4, 8, 8 },
-	[EMISSIVE_PIPELINE_DENOISE_CONV_POOL] = { "emissive_light_denoise_conv_pool", 4, 8, 8 },
-	[EMISSIVE_PIPELINE_DENOISE_CONV_CONCAT] = { "emissive_light_denoise_conv_concat", 4, 8, 8 },
-	[EMISSIVE_PIPELINE_DENOISE_OUTPUT] = { "emissive_light_denoise_output", 1, 64, 1 },
+	[EMISSIVE_PIPELINE_ESTIMATE] = { "emissive_light_estimate", NULL, 7, 64, 1 },
+	[EMISSIVE_PIPELINE_TOTAL] = { "emissive_light_total", NULL, 7, 64, 1 },
+	[EMISSIVE_PIPELINE_SAMPLE] = { "emissive_light_sample", NULL, 7, 64, 1 },
+	[EMISSIVE_PIPELINE_DENOISE_INPUT] = { "emissive_light_denoise_input", NULL, 1, 64, 1 },
+	[EMISSIVE_PIPELINE_DENOISE_CONV] = { "emissive_light_denoise_conv", "emissive_light_denoise_conv_half", 4,
+										 8, 8 },
+	[EMISSIVE_PIPELINE_DENOISE_CONV_POOL] = { "emissive_light_denoise_conv_pool",
+											  "emissive_light_denoise_conv_pool_half", 4, 8, 8 },
+	[EMISSIVE_PIPELINE_DENOISE_CONV_CONCAT] = { "emissive_light_denoise_conv_concat",
+												"emissive_light_denoise_conv_concat_half", 4, 8, 8 },
+	[EMISSIVE_PIPELINE_DENOISE_OUTPUT] = { "emissive_light_denoise_output", NULL, 1, 64, 1 },
 };
 
 /* The names of the layers' tensors in the weights file. */
@@ -308,6 +316,30 @@ static const EmissiveShaderCode* find_code(const char* name, const char* format)
 	return NULL;
 }
 
+/* Makes the pipeline of `info` from the shader `name`. Returns NULL when the
+ * shader isn't built or the GPU refuses it. */
+static SDL_GPUComputePipeline* make_pipeline(AeronEmissiveLightGpu* gpu, const ShaderFormat* format,
+											 const PipelineInfo* info, const char* name) {
+	const EmissiveShaderCode* code = find_code(name, format->name);
+	if (!code) {
+		SDL_SetError("the shader %s is missing", name);
+		return NULL;
+	}
+	const SDL_GPUComputePipelineCreateInfo create = {
+		.code_size = *code->size,
+		.code = code->code,
+		.entrypoint = format->entrypoint,
+		.format = format->format,
+		.num_readonly_storage_buffers = info->reads,
+		.num_readwrite_storage_buffers = 1,
+		.num_uniform_buffers = 1,
+		.threadcount_x = info->threads_x,
+		.threadcount_y = info->threads_y,
+		.threadcount_z = 1,
+	};
+	return SDL_CreateGPUComputePipeline(gpu->device, &create);
+}
+
 AeronEmissiveLightGpu* aeron_emissive_light_gpu_open(void) {
 	SDL_GPUShaderFormat built = 0;
 	for (size_t f = 0; f < sizeof FORMATS / sizeof *FORMATS; ++f)
@@ -326,7 +358,8 @@ AeronEmissiveLightGpu* aeron_emissive_light_gpu_open(void) {
 		}
 		gpu->quit_video = true;
 	}
-	gpu->device = SDL_CreateGPUDevice(built, false, NULL);
+	int half = 0;
+	gpu->device = Aeron_CreateSeparateGPUDevice(built, &half);
 	gpu->lock = SDL_CreateMutex();
 	if (!gpu->device || !gpu->lock) {
 		problem = SDL_GetError();
@@ -341,26 +374,15 @@ AeronEmissiveLightGpu* aeron_emissive_light_gpu_open(void) {
 		problem = "the GPU takes none of the built shader formats";
 		goto fail;
 	}
+	/* A Direct3D 12 GPU without 16-bit shader types refuses the 16-bit builds,
+	 * though Aeron_CreateSeparateGPUDevice can't tell. Both builds read and
+	 * write the same tensors, so pipelines of the two can work together. */
 	for (int p = 0; p < EMISSIVE_PIPELINE_COUNT; ++p) {
 		const PipelineInfo* info = &PIPELINES[p];
-		const EmissiveShaderCode* code = find_code(info->name, format->name);
-		if (!code) {
-			problem = "a shader is missing";
-			goto fail;
-		}
-		const SDL_GPUComputePipelineCreateInfo create = {
-			.code_size = *code->size,
-			.code = code->code,
-			.entrypoint = format->entrypoint,
-			.format = format->format,
-			.num_readonly_storage_buffers = info->reads,
-			.num_readwrite_storage_buffers = 1,
-			.num_uniform_buffers = 1,
-			.threadcount_x = info->threads_x,
-			.threadcount_y = info->threads_y,
-			.threadcount_z = 1,
-		};
-		gpu->pipelines[p] = SDL_CreateGPUComputePipeline(gpu->device, &create);
+		if (half && info->half_name)
+			gpu->pipelines[p] = make_pipeline(gpu, format, info, info->half_name);
+		if (!gpu->pipelines[p])
+			gpu->pipelines[p] = make_pipeline(gpu, format, info, info->name);
 		if (!gpu->pipelines[p]) {
 			problem = SDL_GetError();
 			goto fail;

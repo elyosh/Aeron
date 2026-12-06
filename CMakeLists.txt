@@ -238,10 +238,12 @@ message(STATUS "Aeron shader formats: ${aeron_shader_formats_display}")
 # Compiles each .vert.hlsl / .frag.hlsl / .comp.hlsl file to the configured
 # runtime formats in output_dir, appending the generated paths to the
 # parent-scope variable named by out_files_var. Consumers call this and hang a
-# custom target off the output list.
+# custom target off the output list. The arguments after FLAGS go to
+# shadercross, such as --enable-16bit-types.
 function(aeron_compile_hlsl out_files_var output_dir)
+    cmake_parse_arguments(PARSE_ARGV 2 arg "" "" "FLAGS")
     set(generated)
-    foreach(hlsl IN LISTS ARGN)
+    foreach(hlsl IN LISTS arg_UNPARSED_ARGUMENTS)
         get_filename_component(base ${hlsl} NAME)
         if(base MATCHES "\\.vert\\.hlsl$")
             set(stage vertex)
@@ -271,7 +273,7 @@ function(aeron_compile_hlsl out_files_var output_dir)
             list(APPEND commands
                 COMMAND ${AERON_SHADERCROSS_EXECUTABLE} ${hlsl}
                     --source HLSL --dest ${format} --stage ${stage} --entrypoint main
-                    -I ${CMAKE_CURRENT_SOURCE_DIR}/shaders
+                    -I ${CMAKE_CURRENT_SOURCE_DIR}/shaders ${arg_FLAGS}
                     --output ${output_dir}/${stem}.${extension}
             )
         endforeach()
