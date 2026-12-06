@@ -892,7 +892,8 @@ static cJSON* turn_steps_degrees(int steps) {
 /* Builds the AERON_flight_model object of the model root. It holds the
  * articulations in option order, the articulation settings, the component
  * sets, the markings, the energy shared by the materials (bits of
- * kAnimEnergies), and `lods` for a model seen only from close.
+ * kAnimEnergies), `lods` for a model seen only from close, and
+ * `emissiveLight` for a model that gets the light of its lit surfaces.
  * speedBackDegrees is written only when it differs from speedDegrees.
  * Returns NULL when out of memory. */
 static cJSON* root_extension(const Build* b, unsigned energy) {
@@ -934,6 +935,8 @@ static cJSON* root_extension(const Build* b, unsigned energy) {
 		cJSON* lods = OptJson_AddObject(root, "lods");
 		ok = lods && OptJson_Add(lods, "generate", cJSON_CreateFalse());
 	}
+	if (ok && o->model.emissive_light)
+		ok = OptJson_AddObject(root, "emissiveLight") != NULL;
 	if (!ok) {
 		cJSON_Delete(root);
 		return NULL;

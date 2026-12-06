@@ -899,6 +899,33 @@ typedef struct AeronSceneEmissiveLightSettings {
 void AeronScene_SetEmissiveLightSettings(AeronScene3D* scene,
 										 const AeronSceneEmissiveLightSettings* settings);
 
+typedef enum AeronSceneEmissiveLightState {
+	/* No instance took the light this frame. */
+	AERON_SCENE_EMISSIVE_LIGHT_NONE = 0,
+	/* The strength is 0. */
+	AERON_SCENE_EMISSIVE_LIGHT_OFF,
+	/* The model's block has no emitters or no tiles. */
+	AERON_SCENE_EMISSIVE_LIGHT_EMPTY,
+	/* The compute shaders didn't load, or the passes didn't start. */
+	AERON_SCENE_EMISSIVE_LIGHT_FAILED,
+	/* The passes filled the lightmap. */
+	AERON_SCENE_EMISSIVE_LIGHT_ON,
+} AeronSceneEmissiveLightState;
+
+/* The emissive light of the last prepared frame, for debug displays. The
+ * sizes come from the set of the instance that got the light, and are 0
+ * without one. */
+typedef struct AeronSceneEmissiveLightStats {
+	AeronSceneEmissiveLightState state;
+	uint32_t emitter_count;
+	uint32_t width; /* lightmap size, in texels */
+	uint32_t height;
+	float texel_size; /* metres */
+	uint64_t bytes;   /* GPU memory */
+} AeronSceneEmissiveLightStats;
+
+void AeronScene_GetEmissiveLightStats(const AeronScene3D* scene, AeronSceneEmissiveLightStats* out);
+
 /* Image-based lighting environment for the PBR shader, for the current
  * frame. `diffuse` is a Lambert irradiance / pi cube; its sample along the
  * shading normal, times `diffuse_strength`, adds to the diffuse ambient.

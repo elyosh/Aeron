@@ -629,6 +629,7 @@ int AeronScene_Begin(AeronScene3D* s, const AeronSceneCamera* camera) {
 	memset(&s->directional_shadow, 0, sizeof s->directional_shadow);
 	memset(&s->shadow_uniform, 0, sizeof s->shadow_uniform);
 	memset(&s->shadow_stats, 0, sizeof s->shadow_stats);
+	memset(&s->emissive_light_stats, 0, sizeof s->emissive_light_stats);
 	s->shadow_only_count = 0;
 	s->shadow_only_dropped = 0;
 	s->sky_cube = NULL;
@@ -1005,6 +1006,12 @@ void AeronScene_AddShadowCaster(AeronScene3D* s, const AeronSceneMeshInstance* i
 void AeronScene_GetDirectionalShadowStats(const AeronScene3D* s, AeronSceneDirectionalShadowStats* out) {
 	if (s && out) {
 		*out = s->shadow_stats;
+	}
+}
+
+void AeronScene_GetEmissiveLightStats(const AeronScene3D* s, AeronSceneEmissiveLightStats* out) {
+	if (s && out) {
+		*out = s->emissive_light_stats;
 	}
 }
 

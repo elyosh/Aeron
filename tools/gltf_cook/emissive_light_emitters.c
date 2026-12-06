@@ -2,6 +2,7 @@
 
 #include "effect_library_texels.h"
 #include "emissive_light_model.h"
+#include "emissive_light_tree.h"
 #include "tool_log.h"
 
 #include <math.h>
@@ -15,8 +16,8 @@
 #define MAX_POINTS 262144u
 /* A screen takes its colour at this many points. */
 #define COLOUR_POINTS 32u
-/* A material keeps one lamp group when the diagonal of its triangles'
- * bounds is shorter than this, in metres. */
+/* The texels of a material all have one signature when the diagonal of its
+ * triangles' bounds is shorter than this, in metres. */
 #define ONE_GROUP_SIZE 0.25f
 /* Lamp groups are found on a grid over the texture, with at most this many
  * texels per side. */
@@ -30,6 +31,11 @@
  * texel. */
 #define SIGNATURE_ON 0.25f
 #define LIT 0.02f
+/* Texels with the same signature stay in one group when their colours are
+ * at most this far apart: the distance between their (r, g) / (r + g + b).
+ * Red and yellow are about 0.45 apart, and two whites of slightly different
+ * tints about 0.05. */
+#define COLOUR_APART 0.1f
 /* The share of a texel's brightest image that P adds to its usual light. */
 #define POWER_FLOOR 0.1f
 
@@ -70,6 +76,11 @@ static int compare_ranks(const void* a, const void* b) {
 	return x->group < y->group ? -1 : x->group > y->group;
 }
 
+static float colour_distance(const float a[2], const float b[2]) {
+	const float x = a[0] - b[0], y = a[1] - b[1];
+	return sqrtf(x * x + y * y);
+}
+
 static uint32_t bit_count(uint64_t v) {
 	uint32_t n = 0;
 	for (; v; v &= v - 1)
@@ -95,13 +106,14 @@ bool emissive_lamp_groups(const EmissiveLampInput* in, EmissiveLampGroups* out) 
 	GroupRank* ranks = malloc((size_t)texels * sizeof *ranks + 1);
 	uint32_t* group_ref = malloc((size_t)texels * sizeof *group_ref + 1);
 	int32_t* remap = malloc((size_t)texels * sizeof *remap + 1);
+	float* colour = malloc((size_t)texels * 2 * sizeof *colour + 1);
 	double* denominator = calloc(AERON_FLIGHT_EMISSIVE_LIGHT_MAX_GROUPS, sizeof *denominator);
 	double* numerator =
 		calloc((size_t)images * AERON_FLIGHT_EMISSIVE_LIGHT_MAX_GROUPS * 3 + 1, sizeof *numerator);
 	out->texel_group = malloc((size_t)texels * sizeof *out->texel_group + 1);
 	out->texel_power = calloc((size_t)texels + 1, sizeof *out->texel_power);
-	bool ok = lum && brightest && signatures && refs && ranks && group_ref && remap && denominator &&
-			  numerator && out->texel_group && out->texel_power;
+	bool ok = lum && brightest && signatures && refs && ranks && group_ref && remap && colour &&
+			  denominator && numerator && out->texel_group && out->texel_power;
 	if (!ok)
 		goto done;
 
@@ -122,29 +134,52 @@ bool emissive_lamp_groups(const EmissiveLampInput* in, EmissiveLampGroups* out) 
 		if (!(material_brightest > 0.0f) || !(brightest[t] > LIT * material_brightest))
 			continue;
 		float usual = 0.0f;
+		double rgb[3] = { 0.0, 0.0, 0.0 };
 		for (uint32_t i = 0; i < images; ++i) {
 			const float v = lum[(size_t)t * images + i];
 			usual += in->usual[i] * v;
-			if (in->shows[i] && v > SIGNATURE_ON * brightest[t])
+			if (in->shows[i] && v > SIGNATURE_ON * brightest[t]) {
 				signatures[(size_t)t * words + i / 64] |= 1ull << (i % 64);
+				for (int c = 0; c < 3; ++c)
+					rgb[c] +=
+						(double)in->light[3 * ((size_t)t * images + i) + (size_t)c] * in->image_scale[i];
+			}
 		}
 		out->texel_power[t] = usual + POWER_FLOOR * brightest[t];
+		/* The texel's colour in the images where it is on. */
+		const double sum = rgb[0] + rgb[1] + rgb[2];
+		colour[2 * t] = sum > 0.0 ? (float)(rgb[0] / sum) : 1.0f / 3.0f;
+		colour[2 * t + 1] = sum > 0.0 ? (float)(rgb[1] / sum) : 1.0f / 3.0f;
 		refs[lit_count++] = (SignatureRef) { &signatures[(size_t)t * words], words, t };
 	}
 
-	/* Each distinct signature is a group. Then sum each group's light. */
+	/* The texels with the same signature, or all of them in a small
+	 * material, are split by colour into groups: the brightest texel left
+	 * starts a group, with the texels left whose colour is near its colour.
+	 * Then sum each group's light. */
 	uint32_t group_count = 0;
-	if (in->one_group) {
-		for (uint32_t k = 0; k < lit_count; ++k)
-			out->texel_group[refs[k].texel] = 0;
-		group_count = lit_count ? 1 : 0;
-	} else {
+	if (!in->one_group)
 		qsort(refs, lit_count, sizeof *refs, compare_signatures);
-		for (uint32_t k = 0; k < lit_count; ++k) {
-			if (k == 0 || memcmp(refs[k].bits, refs[k - 1].bits, words * sizeof *refs[k].bits) != 0)
-				group_ref[group_count++] = k;
-			out->texel_group[refs[k].texel] = (int32_t)group_count - 1;
+	for (uint32_t run = 0; run < lit_count;) {
+		uint32_t end = in->one_group ? lit_count : run + 1;
+		while (end < lit_count && memcmp(refs[end].bits, refs[run].bits, words * sizeof *refs[run].bits) == 0)
+			++end;
+		for (;;) {
+			uint32_t seed = UINT32_MAX;
+			for (uint32_t k = run; k < end; ++k)
+				if (out->texel_group[refs[k].texel] < 0 &&
+					(seed == UINT32_MAX || brightest[refs[k].texel] > brightest[refs[seed].texel]))
+					seed = k;
+			if (seed == UINT32_MAX)
+				break;
+			const float* seed_colour = &colour[2 * refs[seed].texel];
+			for (uint32_t k = run; k < end; ++k)
+				if (out->texel_group[refs[k].texel] < 0 &&
+					colour_distance(&colour[2 * refs[k].texel], seed_colour) <= COLOUR_APART)
+					out->texel_group[refs[k].texel] = (int32_t)group_count;
+			group_ref[group_count++] = seed;
 		}
+		run = end;
 	}
 	for (uint32_t g = 0; g < group_count; ++g)
 		ranks[g] = (GroupRank) { 0.0, g };
@@ -160,17 +195,21 @@ bool emissive_lamp_groups(const EmissiveLampInput* in, EmissiveLampGroups* out) 
 	for (uint32_t r = 0; r < group_count; ++r)
 		remap[ranks[r].group] = (int32_t)r;
 	/* A group beyond the kept ones joins the kept group whose signature
-	 * differs in the fewest bits, the one with more light on a tie. */
+	 * differs in the fewest bits, then whose colour is nearest, then that
+	 * has more light. */
 	for (uint32_t r = kept; r < group_count; ++r) {
-		const uint64_t* bits = refs[group_ref[ranks[r].group]].bits;
+		const SignatureRef* ref = &refs[group_ref[ranks[r].group]];
 		uint32_t best = 0, best_bits = UINT32_MAX;
+		float best_apart = INFINITY;
 		for (uint32_t k = 0; k < kept; ++k) {
-			const uint64_t* other = refs[group_ref[ranks[k].group]].bits;
+			const SignatureRef* other = &refs[group_ref[ranks[k].group]];
 			uint32_t differ = 0;
 			for (uint32_t w = 0; w < words; ++w)
-				differ += bit_count(bits[w] ^ other[w]);
-			if (differ < best_bits) {
+				differ += bit_count(ref->bits[w] ^ other->bits[w]);
+			const float apart = colour_distance(&colour[2 * ref->texel], &colour[2 * other->texel]);
+			if (differ < best_bits || (differ == best_bits && apart < best_apart)) {
 				best_bits = differ;
+				best_apart = apart;
 				best = k;
 			}
 		}
@@ -214,6 +253,7 @@ done:
 	free(ranks);
 	free(group_ref);
 	free(remap);
+	free(colour);
 	free(denominator);
 	free(numerator);
 	if (!ok)
@@ -1056,7 +1096,6 @@ static bool make_cells(Builder* b) {
 			EmissiveCell* cell = &out->cells[out->cell_count - 1];
 			cell->point_count++;
 			cell->weight += point->weight;
-			point->cumulative = cell->weight;
 			emitter->weight += point->weight;
 			for (int a = 0; a < 3; ++a) {
 				cell->min[a] = point->pos[a] < cell->min[a] ? point->pos[a] : cell->min[a];
@@ -1149,7 +1188,7 @@ bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters
 			ok = build_screen(&b, m);
 	if (ok) {
 		drop_weakest(&b);
-		ok = make_cells(&b);
+		ok = make_cells(&b) && emissive_tree_build(out);
 	}
 	if (!ok)
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
@@ -1173,6 +1212,8 @@ void emissive_emitters_free(EmissiveEmitters* emitters) {
 	free(emitters->block);
 	free(emitters->cells);
 	free(emitters->points);
+	free(emitters->tree_nodes);
+	free(emitters->tree_points);
 	free(emitters->colour_points);
 	free(emitters->anim_materials);
 	free(emitters->table);
@@ -1205,18 +1246,4 @@ float emissive_emitter_bound(const EmissiveEmitters* emitters, uint32_t e, const
 		sum += cell->weight / (d2 > floor_squared ? d2 : floor_squared);
 	}
 	return (float)(emitter->peak * sum / 3.14159265358979323846);
-}
-
-const EmissivePoint* emissive_cell_pick(const EmissiveEmitters* emitters, const EmissiveCell* cell, float u) {
-	const EmissivePoint* points = &emitters->points[cell->point_first];
-	const float target = u * cell->weight;
-	uint32_t lo = 0, hi = cell->point_count - 1;
-	while (lo < hi) {
-		const uint32_t mid = lo + (hi - lo) / 2;
-		if (points[mid].cumulative > target)
-			hi = mid;
-		else
-			lo = mid + 1;
-	}
-	return &points[lo];
 }

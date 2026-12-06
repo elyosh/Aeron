@@ -11,8 +11,8 @@
 
 /* The texel scale of a triangle that gets no texels. */
 #define EMISSIVE_CHARTS_NO_TEXELS 0xFFu
-/* Texel scales are 0 to 3. */
-#define EMISSIVE_CHARTS_SCALES 4u
+/* Texel scales are 0 to 5. */
+#define EMISSIVE_CHARTS_SCALES 6u
 
 typedef struct EmissiveCharts EmissiveCharts;
 

@@ -132,6 +132,10 @@ bool ModelConversion_Build(const ModelConversion* mc, const char* opt_path, cons
 const OptGltfDocument* ModelConversion_Document(const ModelConversionModel* model);
 void ModelConversion_FreeModel(ModelConversionModel* model);
 
+/* Returns whether the model named `basename` gets the light of its lit
+ * surfaces: the cockpits and gunner seats. */
+bool ModelConversion_GetsEmissiveLight(const char* basename);
+
 /* Converts the OPT at `opt_path`, named `basename`, into <out_dir> with
  * OptGltf_WriteFiles. Problems are reported with `opt_path` as the label. */
 bool ModelConversion_Convert(const ModelConversion* mc, const char* opt_path, const char* basename,

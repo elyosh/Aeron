@@ -113,11 +113,15 @@ EmissiveCharts* emissive_charts_compute(const AeronGltfModel* model, const uint8
 		} else {
 			xatlasAddMeshJoin(charts->atlas);
 			/* Larger charts than with the defaults, so fewer texels on their
-			 * borders. */
+			 * borders. A chart never crosses a hard edge (vertices with split
+			 * normals): the light changes at once there, and the edge must
+			 * be a chart border to stay sharp. Inside a chart, bilinear
+			 * filtering would blur it into steps along the texels. */
 			xatlasChartOptions options;
 			xatlasChartOptionsInit(&options);
 			options.maxCost = 8.0f;
 			options.maxIterations = 4;
+			options.normalSeamWeight = 2000.0f; /* above 1000: never crossed */
 			xatlasComputeCharts(charts->atlas, &options);
 			charts->triangle_count = triangle_count;
 		}
@@ -149,13 +153,17 @@ bool emissive_charts_pack(EmissiveCharts* charts, float texel, EmissivePacking* 
 	memset(out, 0, sizeof *out);
 	xatlasPackOptions options;
 	xatlasPackOptionsInit(&options);
-	/* The bilinear gap keeps filtering from mixing two charts, without any
-	 * more padding. The brute-force packer packs tighter. */
-	options.padding = 0;
+	/* Bilinear filtering reads one texel past a chart's edge. The bilinear
+	 * option keeps a gap of one texel between charts, but two charts can
+	 * share that gap, and a gap texel holds the light of only one of them.
+	 * A padding of one texel gives each chart its own border. The
+	 * brute-force packer takes about 30 s per packing on a cockpit, against
+	 * under a second, and its lightmaps are no smaller. */
+	options.padding = 1;
 	options.texelsPerUnit = 1.0f / (texel * XATLAS_UNITS_PER_METRE);
 	options.resolution = 0;
 	options.bilinear = true;
-	options.bruteForce = true;
+	options.bruteForce = false;
 	const uint64_t start = Aeron_NowUs();
 	xatlasPackCharts(charts->atlas, &options);
 	*seconds = (double)(Aeron_NowUs() - start) / 1e6;

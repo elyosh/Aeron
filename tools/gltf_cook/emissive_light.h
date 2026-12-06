@@ -31,6 +31,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Returns whether the model root of the glTF JSON `json` (0-terminated)
+ * has the `emissiveLight` key. */
+bool aeron_emissive_light_wanted(const char* json);
+
 typedef struct AeronEmissiveLightHints {
 	bool has_eye;
 	float eye[3]; /* in the model's frame (Aeron axes), in metres */
@@ -40,9 +44,9 @@ typedef struct AeronEmissiveLightHints {
 } AeronEmissiveLightHints;
 
 /* Adds the hints that the craft model holds: its `pilot_eye` hardpoint (the
- * last one, as the game picks it) and the components of its
- * `hidden_by_profile.*` sets. Returns false when the craft model doesn't
- * load. */
+ * last one, as the game picks it) and the cockpit components that its
+ * `hidden_by_profile.*` sets name, past the craft model's own components.
+ * Returns false when the craft model doesn't load. */
 bool aeron_emissive_light_craft_hints(const uint8_t* craft_glb, size_t size, AeronEmissiveLightHints* hints);
 
 /* Sets the eye from a craft type's `cockpit_eye_m`: right, forward and up,
@@ -53,7 +57,6 @@ typedef struct AeronEmissiveLightReport {
 	double seconds;           /* the whole bake */
 	double emitter_seconds;   /* finding the emitters, texture decoding included */
 	double sight_seconds;     /* the sight test */
-	double lamp_test_seconds; /* the lamp test of the triangles */
 	double xatlas_seconds;    /* the charts and every packing */
 	double light_seconds;     /* the light of the texels */
 	uint32_t emitters;
@@ -61,7 +64,7 @@ typedef struct AeronEmissiveLightReport {
 	uint32_t animated_materials; /* the materials with lamp groups */
 	/* Flipbook frames missing from their library. */
 	uint32_t missing_frames;
-	uint64_t lamp_test_rays, light_rays;
+	uint64_t light_rays;
 	/* The share of the eye's directions that see a cockpit surface's front
 	 * face, or -1 without an eye. */
 	double surface_share;

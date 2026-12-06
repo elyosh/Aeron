@@ -33,7 +33,8 @@ static uint64_t block_size(const AeronFlightEmissiveLight* l) {
 	uint64_t size = AERON_FLIGHT_EMISSIVE_LIGHT_HEADER_SIZE;
 	size += 4ull * l->part_count + 32ull * l->emitter_count + 16ull * l->point_count;
 	size += 16ull * l->anim_material_count + 4ull * l->table_word_count + 4ull * l->frame_count;
-	size += 4ull * l->corner_count + 12ull * l->tile_count + 8ull * l->entry_count + 4ull * l->data_words;
+	size += 4ull * l->corner_count + 12ull * l->tile_count + 8ull * l->entry_count;
+	size += Aeron_FlightEmissiveLightDataBytes(l);
 	if (l->flags & AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY)
 		size += (uint64_t)AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS * l->tile_count;
 	return size;
@@ -60,7 +61,7 @@ bool aeron_emissive_light_write(const AeronFlightEmissiveLight* l, uint8_t** out
 	put_u32(&w, l->emitter_count);
 	put_u32(&w, l->point_count);
 	put_u32(&w, l->entry_count);
-	put_u32(&w, l->data_words);
+	put_u32(&w, l->bc4_tile_count);
 	put_u32(&w, l->anim_material_count);
 	put_u32(&w, l->table_row_count);
 	put_u32(&w, l->frame_count);
@@ -69,7 +70,7 @@ bool aeron_emissive_light_write(const AeronFlightEmissiveLight* l, uint8_t** out
 	put_u32(&w, l->part_count);
 	put_u32(&w, l->flags);
 	put_u32(&w, l->decode_width);
-	put_u32(&w, 0);
+	put_u32(&w, l->bc6h_tile_count);
 	put_u32(&w, 0);
 
 	for (uint32_t k = 0; k < l->part_count; ++k)
@@ -114,11 +115,18 @@ bool aeron_emissive_light_write(const AeronFlightEmissiveLight* l, uint8_t** out
 		put_u32(&w, l->tiles[k].entry_count);
 	}
 	for (uint32_t k = 0; k < l->entry_count; ++k) {
-		put_u32(&w, l->entries[k].emitter);
-		put_u32(&w, l->entries[k].data_offset);
+		put_u16(&w, l->entries[k].emitter);
+		put_u16(&w, l->entries[k].scale);
+		put_u32(&w, l->entries[k].slot);
 	}
-	for (uint32_t k = 0; k < l->data_words; ++k)
-		put_u32(&w, l->data[k]);
+	const size_t bc4 = (size_t)l->bc4_tile_count * AERON_FLIGHT_EMISSIVE_LIGHT_BC4_TILE_BYTES;
+	const size_t bc6h = (size_t)l->bc6h_tile_count * AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES;
+	if (bc4)
+		memcpy(w.p, l->bc4_tiles, bc4);
+	w.p += bc4;
+	if (bc6h)
+		memcpy(w.p, l->bc6h_tiles, bc6h);
+	w.p += bc6h;
 	if (l->flags & AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY) {
 		const size_t visibility = (size_t)AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS * l->tile_count;
 		if (visibility)

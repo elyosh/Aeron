@@ -882,6 +882,8 @@ struct AeronScene3D {
 	AeronComputePipeline* emissive_light_colours;
 	AeronComputePipeline* emissive_light_lightmap;
 	int emissive_light_failed;
+	/* AeronScene_GetEmissiveLightStats. */
+	AeronSceneEmissiveLightStats emissive_light_stats;
 
 	float mb_prev_view_proj[16];
 	float mb_prev_ori[4]; /* previous frame's camera orientation (rotation gate) */

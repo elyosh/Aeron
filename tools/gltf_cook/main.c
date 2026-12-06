@@ -412,10 +412,9 @@ static int bake_emissive_light(int argc, char** argv) {
 			report.data_bytes / 1048576.0, report.block_size / 1048576.0);
 		ToolLog_Write(
 			TOOL_LOG_INFO,
-			"[aeron_gltf_cook] %s: emitters %.2f s, sight test %.2f s, lamp test %.2f s (%llu rays), "
-			"xatlas %.2f s, light %.2f s (%llu rays), %.2f s in all",
-			model, report.emitter_seconds, report.sight_seconds, report.lamp_test_seconds,
-			(unsigned long long)report.lamp_test_rays, report.xatlas_seconds, report.light_seconds,
+			"[aeron_gltf_cook] %s: emitters %.2f s, sight test %.2f s, xatlas %.2f s, light %.2f s "
+			"(%llu rays), %.2f s in all",
+			model, report.emitter_seconds, report.sight_seconds, report.xatlas_seconds, report.light_seconds,
 			(unsigned long long)report.light_rays, report.seconds);
 		if (report.missing_frames)
 			ToolLog_Write(

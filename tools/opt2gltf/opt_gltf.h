@@ -434,6 +434,11 @@ typedef struct OptGltfModelOptions {
 	/* The model is only seen from close, such as a cockpit: the root sets
 	 * `lods.generate` to false, so the cooker makes no levels of detail. */
 	bool seen_close;
+	/* The root gets `emissiveLight: {}`, so the cooker bakes the light that
+	 * the model's lit surfaces cast on it (aeron_gltf_cook --emissive-light).
+	 * It needs seen_close, as the bake refuses models with levels of
+	 * detail. */
+	bool emissive_light;
 } OptGltfModelOptions;
 
 /* Conversion options. Zero-initialized options give the defaults. */

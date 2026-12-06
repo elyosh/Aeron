@@ -49,7 +49,7 @@ StructuredBuffer<uint4> g_emitters : register(t4, space0);
 StructuredBuffer<uint> g_tables : register(t5, space0);
 StructuredBuffer<GltfMaterial> g_materials : register(t6, space0);
 StructuredBuffer<uint4> g_anim_records : register(t7, space0);
-/* rgb: the colour, w: the emitter's channel count. */
+/* rgb: the colour, w: 0. */
 RWStructuredBuffer<float4> g_colours : register(u0, space1);
 
 #define AERON_ANIM_RECORD(i) g_anim_records[i]
@@ -196,5 +196,5 @@ void main(uint3 id : SV_DispatchThreadID)
         else if (kind == EMITTER_SCREEN)
             c = screen_colour(a, b);
     }
-    g_colours[e] = float4(c, (float)((a.x >> 8) & 0xFFu));
+    g_colours[e] = float4(c, 0.0f);
 }

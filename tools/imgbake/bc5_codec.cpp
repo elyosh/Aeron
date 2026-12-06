@@ -36,6 +36,11 @@ void bc5_codec_encode_block_from_rgba(uint8_t out_block[16], const uint8_t in_rg
 	rgbcx::encode_bc5(out_block, in_rgba_4x4, 0, 1, 4);
 }
 
+void bc5_codec_encode_bc4_block(uint8_t out_block[8], const uint8_t in_4x4[16]) {
+	ensure_rgbcx_initialised();
+	rgbcx::encode_bc4_hq(out_block, in_4x4, 1);
+}
+
 size_t bc5_codec_image_size(int w, int h) {
 	if (w <= 0 || h <= 0)
 		return 0;

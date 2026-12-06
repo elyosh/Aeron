@@ -15,8 +15,8 @@ set(IMGBAKE_TP ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party)
 # BC6H, and BC7 when it is there, use the ISPC Texture Compressor
 # (third_party/ispc_texcomp), whose kernel is compiled by the ISPC compiler
 # for the target CPU. It is a separate library, imgbake_ispc, so the
-# libraries that don't use it need no ISPC. The add-on's cooker
-# (AERON_GLTF_COOK_STANDALONE) doesn't build it: its BC7 uses bc7enc.
+# libraries that don't use it need no ISPC. The cookers need it for the
+# emissive light's BC6H, the add-on's (AERON_GLTF_COOK_STANDALONE) too.
 if(DEFINED AERON_ISPC_EXECUTABLE AND AERON_ISPC_EXECUTABLE STREQUAL "")
     unset(AERON_ISPC_EXECUTABLE CACHE)
 endif()
@@ -59,7 +59,7 @@ else()
     if(AERON_ISPC_EXECUTABLE)
         set(imgbake_ispc_problem "ISPC has no target for processor '${CMAKE_SYSTEM_PROCESSOR}'")
     endif()
-    if(AERON_BUILD_TOOLS AND NOT AERON_GLTF_COOK_STANDALONE)
+    if(AERON_BUILD_TOOLS)
         message(FATAL_ERROR "imgbake: ${imgbake_ispc_problem}")
     endif()
     message(STATUS "imgbake: ${imgbake_ispc_problem}; imgbake_bc6h cannot be built")

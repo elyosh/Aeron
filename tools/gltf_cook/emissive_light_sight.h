@@ -9,8 +9,10 @@
  * the 8 corners of the eye moved 10 cm along all three axes. A position is
  * dropped when a surface is between it and the eye.
  *
- * A triangle is seen when it is a ray's first hit and the ray meets its
- * front face: the side its vertex normals point to. Each optional part is
+ * More rays go from each head position to the centre of each triangle and
+ * to a point near each of its corners, so that small triangles are found
+ * too. A triangle is seen when it is a ray's first hit and the ray meets
+ * its front face: the side its vertex normals point to. Each optional part is
  * tested as if it were the only one shown, so a ray can see a triangle of
  * each optional part before the first surface that is always shown. */
 

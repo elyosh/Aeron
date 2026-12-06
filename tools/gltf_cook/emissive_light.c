@@ -35,10 +35,13 @@ bool aeron_emissive_light_craft_hints(const uint8_t* craft_glb, size_t size, Aer
 			hints->eye[1] = hardpoint->position.y;
 			hints->eye[2] = hardpoint->position.z;
 		}
+	/* A profile set names the craft model's own components first, and can
+	 * name cockpit components past them. Only those are optional parts of
+	 * the cockpit. */
 	for (uint32_t s = 0; s < craft.component_set_count; ++s)
 		if (strncmp(craft.component_sets[s].name, PROFILE_SET_PREFIX, strlen(PROFILE_SET_PREFIX)) == 0)
-			for (int word = 0; word < 8; ++word)
-				hints->optional_parts[word] |= craft.component_sets[s].members[word];
+			for (uint32_t c = craft.component_count; c < 256; ++c)
+				hints->optional_parts[c / 32] |= craft.component_sets[s].members[c / 32] & (1u << (c % 32));
 	Aeron_FlightModelFreeSemantics(&craft);
 	return true;
 }
@@ -191,6 +194,24 @@ static bool verify(const uint8_t* bytes, size_t size) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the model loads without its block");
 	Aeron_FlightModelFree(&model);
 	return ok;
+}
+
+bool aeron_emissive_light_wanted(const char* json) {
+	/* Most models don't have the key, and parsing their JSON is slow. */
+	if (!strstr(json, "\"emissiveLight\""))
+		return false;
+	cJSON* document = cJSON_Parse(json);
+	int* components = NULL;
+	int count = 0;
+	int root = 0;
+	const bool wanted =
+		document && glb_uses_flight_extension(document) &&
+		glb_flight_hierarchy(document, &root, &components, &count) &&
+		cJSON_GetObjectItemCaseSensitive(root_extension(document, root, AERON_FLIGHT_MODEL_EXTENSION),
+										 "emissiveLight") != NULL;
+	free(components);
+	cJSON_Delete(document);
+	return wanted;
 }
 
 AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size_t size,

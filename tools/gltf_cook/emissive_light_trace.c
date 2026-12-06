@@ -11,6 +11,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef AERON_EMBREE
+#include <embree4/rtcore.h>
+#endif
+
 /* What a ray does at a triangle. */
 enum { TRACE_SOLID, TRACE_MASKED, TRACE_PASS };
 
@@ -45,6 +49,12 @@ struct EmissiveTracer {
 	 * materials. Pages that no masked material uses stay NULL. */
 	AlphaPage* pages;
 	uint32_t page_count;
+#ifdef AERON_EMBREE
+	RTCDevice device;
+	RTCScene scene;
+	/* Per triangle of the filtered geometry: its index in `triangles`. */
+	uint32_t* filtered;
+#endif
 };
 
 static float dot3(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -185,6 +195,96 @@ static bool masked_solid(const EmissiveTracer* tracer, uint32_t triangle, float 
 	return !(alpha < m->alpha_cutoff);
 }
 
+#ifdef AERON_EMBREE
+typedef struct TraceContext {
+	struct RTCRayQueryContext base;
+	const EmissiveTracer* tracer;
+	uint32_t shown_parts;
+} TraceContext;
+
+/* Drops the hits on hidden optional parts and on the clear texels of masked
+ * materials. */
+static void filter_hit(const struct RTCFilterFunctionNArguments* args) {
+	const TraceContext* context = (const TraceContext*)args->context;
+	const EmissiveTracer* tracer = context->tracer;
+	const unsigned n = args->N;
+	const float* hit = (const float*)args->hit;
+	for (unsigned i = 0; i < n; ++i) {
+		if (!args->valid[i])
+			continue;
+		const uint32_t prim = ((const unsigned*)args->hit)[5 * n + i];
+		const TraceTriangle* t = &tracer->triangles[tracer->filtered[prim]];
+		if ((t->part != EMISSIVE_TRACE_NO_PART && !(context->shown_parts & (1u << t->part))) ||
+			(t->kind == TRACE_MASKED && !masked_solid(tracer, t->triangle, hit[3 * n + i], hit[4 * n + i])))
+			args->valid[i] = 0;
+	}
+}
+
+static bool add_geometry(EmissiveTracer* tracer, bool filtered, uint32_t count) {
+	if (!count)
+		return true;
+	const AeronGltfModel* model = tracer->model;
+	RTCGeometry g = rtcNewGeometry(tracer->device, RTC_GEOMETRY_TYPE_TRIANGLE);
+	float* v = rtcSetNewGeometryBuffer(g, RTC_BUFFER_TYPE_VERTEX, 0, RTC_FORMAT_FLOAT3, 3 * sizeof(float),
+									   3 * (size_t)count);
+	unsigned* index =
+		rtcSetNewGeometryBuffer(g, RTC_BUFFER_TYPE_INDEX, 0, RTC_FORMAT_UINT3, 3 * sizeof(unsigned), count);
+	if (!v || !index) {
+		rtcReleaseGeometry(g);
+		return false;
+	}
+	const uint32_t triangle_count = model->index_count / 3;
+	uint32_t n = 0;
+	for (uint32_t k = 0; k < triangle_count; ++k) {
+		const TraceTriangle* t = &tracer->triangles[k];
+		if (t->kind == TRACE_PASS ||
+			filtered != (t->kind == TRACE_MASKED || t->part != EMISSIVE_TRACE_NO_PART))
+			continue;
+		for (int c = 0; c < 3; ++c) {
+			memcpy(&v[9 * (size_t)n + 3 * c],
+				   model->vertices[model->indices[3 * (size_t)t->triangle + c]].pos, 3 * sizeof(float));
+			index[3 * (size_t)n + c] = 3 * n + (unsigned)c;
+		}
+		if (filtered)
+			tracer->filtered[n] = k;
+		++n;
+	}
+	if (filtered) {
+		rtcSetGeometryOccludedFilterFunction(g, filter_hit);
+		rtcSetGeometryIntersectFilterFunction(g, filter_hit);
+	}
+	rtcCommitGeometry(g);
+	rtcAttachGeometry(tracer->scene, g);
+	rtcReleaseGeometry(g);
+	return true;
+}
+
+static bool build_embree(EmissiveTracer* tracer) {
+	const uint32_t triangle_count = tracer->model->index_count / 3;
+	uint32_t solid = 0, filtered = 0;
+	for (uint32_t k = 0; k < triangle_count; ++k) {
+		const TraceTriangle* t = &tracer->triangles[k];
+		if (t->kind == TRACE_PASS)
+			continue;
+		if (t->kind == TRACE_MASKED || t->part != EMISSIVE_TRACE_NO_PART)
+			++filtered;
+		else
+			++solid;
+	}
+	tracer->filtered = malloc(((size_t)filtered + 1) * sizeof *tracer->filtered);
+	tracer->device = rtcNewDevice(NULL);
+	if (!tracer->filtered || !tracer->device)
+		return false;
+	tracer->scene = rtcNewScene(tracer->device);
+	rtcSetSceneFlags(tracer->scene, RTC_SCENE_FLAG_ROBUST);
+	rtcSetSceneBuildQuality(tracer->scene, RTC_BUILD_QUALITY_HIGH);
+	if (!add_geometry(tracer, false, solid) || !add_geometry(tracer, true, filtered))
+		return false;
+	rtcCommitScene(tracer->scene);
+	return rtcGetDeviceError(tracer->device) == RTC_ERROR_NONE;
+}
+#endif
+
 static int tree_depth(const AeronFaceBvh* bvh, uint32_t node) {
 	const AeronFaceBvhNode* n = &bvh->nodes[node];
 	if (n->count)
@@ -237,6 +337,10 @@ EmissiveTracer* emissive_trace_create(const AeronGltfModel* model, const AeronFa
 	if (!AeronFaceBvh_ReorderToLeafOrder(tracer->bvh, tracer->triangles, sizeof *tracer->triangles, NULL) ||
 		!decode_alpha_pages(tracer))
 		goto fail;
+#ifdef AERON_EMBREE
+	if (!build_embree(tracer))
+		goto fail;
+#endif
 	return tracer;
 fail:
 	if (!too_deep)
@@ -251,6 +355,13 @@ void emissive_trace_free(EmissiveTracer* tracer) {
 	for (uint32_t k = 0; tracer->pages && k < tracer->page_count; ++k)
 		free(tracer->pages[k].alpha);
 	free(tracer->pages);
+#ifdef AERON_EMBREE
+	if (tracer->scene)
+		rtcReleaseScene(tracer->scene);
+	if (tracer->device)
+		rtcReleaseDevice(tracer->device);
+	free(tracer->filtered);
+#endif
 	AeronFaceBvh_Free(tracer->bvh);
 	free(tracer->triangles);
 	free(tracer);
@@ -380,6 +491,26 @@ bool emissive_trace_closest(const EmissiveTracer* tracer, const float origin[3],
 
 bool emissive_trace_occluded(const EmissiveTracer* tracer, const float origin[3], const float direction[3],
 							 float max_distance, uint32_t shown_parts) {
+#ifdef AERON_EMBREE
+	TraceContext context;
+	rtcInitRayQueryContext(&context.base);
+	context.tracer = tracer;
+	context.shown_parts = shown_parts;
+	struct RTCOccludedArguments args;
+	rtcInitOccludedArguments(&args);
+	args.context = &context.base;
+	struct RTCRay ray = { .org_x = origin[0],
+						  .org_y = origin[1],
+						  .org_z = origin[2],
+						  .tnear = 0.0f,
+						  .dir_x = direction[0],
+						  .dir_y = direction[1],
+						  .dir_z = direction[2],
+						  .tfar = max_distance,
+						  .mask = 0xFFFFFFFFu };
+	rtcOccluded1(tracer->scene, &ray, &args);
+	return ray.tfar < 0.0f;
+#else
 	const AeronFaceBvh* bvh = tracer->bvh;
 	Ray ray;
 	ray_init(&ray, origin, direction);
@@ -407,6 +538,7 @@ bool emissive_trace_occluded(const EmissiveTracer* tracer, const float origin[3]
 		}
 	}
 	return false;
+#endif
 }
 
 void emissive_trace_sight(const EmissiveTracer* tracer, const float origin[3], const float direction[3],

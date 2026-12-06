@@ -1425,6 +1425,9 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     else if (isolate == 11)
         lit = albedo * (1.0f - metallic) * emissive_light_rgb * environment_diffuse_weight * ao_ambient;
     else if (isolate == 12) lit = emissive_light_texels(i.surface_flags, i.lightmap_uv, dot(N, V));
+    /* The emissive light alone, before the surface's colour: comparable to
+     * Cycles' Diffuse Direct pass of a scene lit only by its emission. */
+    else if (isolate == 13) lit = emissive_light_rgb;
     if (isolate >= 4) { _out.color = float4(lit, 1.0f); return _out; }
 #endif
 

@@ -1166,8 +1166,8 @@ static int load_game_scene(AeronVfs* vfs, const AeronConfigFile* yaml, CaptureCo
 	game->emissive_light_strength = 1.0f;
 	game->isolate = isolate ? (int)AeronConfigNode_Int(isolate, -1) : 0;
 	if (isolate &&
-		(AeronConfigNode_Type(isolate) != AERON_CONFIG_INT || game->isolate < 0 || game->isolate > 12)) {
-		fprintf(stderr, "game_scene.isolate must be 0..12\n");
+		(AeronConfigNode_Type(isolate) != AERON_CONFIG_INT || game->isolate < 0 || game->isolate > 13)) {
+		fprintf(stderr, "game_scene.isolate must be 0..13\n");
 		return 0;
 	}
 	if ((lights && !load_game_lights(lights, game)) ||

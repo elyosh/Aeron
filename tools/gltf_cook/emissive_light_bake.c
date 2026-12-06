@@ -27,7 +27,21 @@
  * this factor and the charts are packed again. */
 #define TEXEL_GROWTH 1.1f
 #define MAX_PACKINGS 100
-#define MAX_DATA_BYTES (16u << 20)
+/* The bake's texels of scale 0 are the base size / 2^FINE_LEVELS. Only the
+ * triangles near a lamp get them. */
+#define FINE_LEVELS 2u
+/* The light of a lamp changes over about the distance to the lamp. So a
+ * triangle at distance d from the nearest lamp point gets texels of at most
+ * d / LIGHT_DETAIL. */
+#define LIGHT_DETAIL 4.0f
+/* A triangle at distance d from the eye gets texels of at most
+ * EYE_DETAIL * d, so that its texels look about as large on screen at any
+ * distance: about 9 pixels across in a view 1600 pixels wide. */
+#define EYE_DETAIL 0.005f
+/* The compressed light can't be larger than this. It only stops a bake that
+ * went wrong, such as one with a much too large box: the light of the
+ * X-wing's cockpit is about 30 MiB at its finest texels. */
+#define MAX_DATA_BYTES (64u << 20)
 /* The data estimate counts every emitter whose bound reaches a tile, so it
  * can be several times the baked size. When the estimate is more than this
  * many times the limit, the texels grow without a bake. */
@@ -99,11 +113,91 @@ static double triangle_distance(const float point[3], const float a[3], const fl
 	return sqrt(dot3d(q, q));
 }
 
-/* The texel scale k of a triangle at `distance` from the eye: its texels
- * are 2^k times the base size, so they look about as large on screen at 2,
- * 4 and 8 m as they do within 2 m. */
-static uint8_t texel_scale(double distance) {
-	return distance < 2.0 ? 0 : distance < 4.0 ? 1 : distance < 8.0 ? 2 : 3;
+/* The texel scale k of a triangle at `distance` from the eye: the largest
+ * whose texels, fine * 2^k, are at most EYE_DETAIL * distance. */
+static uint8_t eye_scale(double distance, float fine) {
+	uint32_t k = 0;
+	while (k + 1 < EMISSIVE_CHARTS_SCALES && fine * (float)(2u << k) <= EYE_DETAIL * distance)
+		++k;
+	return (uint8_t)k;
+}
+
+static float box_gap(const float a_min[3], const float a_max[3], const float b_min[3], const float b_max[3]) {
+	float sum = 0.0f;
+	for (int i = 0; i < 3; ++i) {
+		const float gap = a_min[i] > b_max[i]   ? a_min[i] - b_max[i]
+						  : b_min[i] > a_max[i] ? b_min[i] - a_max[i]
+												: 0.0f;
+		sum += gap * gap;
+	}
+	return sqrtf(sum);
+}
+
+/* Returns the distance from triangle t to the nearest emitter point in
+ * front of its plane, or `limit` when none is nearer. */
+static float nearest_lamp(const AeronGltfModel* render, const EmissiveEmitters* emitters, uint32_t t,
+						  float limit) {
+	const float* c[3] = { emissive_corner(render, t, 0)->pos, emissive_corner(render, t, 1)->pos,
+						  emissive_corner(render, t, 2)->pos };
+	float front[3], lo[3], hi[3];
+	emissive_triangle_front(render, t, front);
+	for (int i = 0; i < 3; ++i) {
+		lo[i] = fminf(c[0][i], fminf(c[1][i], c[2][i]));
+		hi[i] = fmaxf(c[0][i], fmaxf(c[1][i], c[2][i]));
+	}
+	const EmissiveTreeNode* nodes = emitters->tree_nodes;
+	double best = limit;
+	uint32_t stack[128];
+	for (uint32_t e = 0; e < emitters->count; ++e) {
+		if (!(emitters->emitters[e].weight > 0.0f))
+			continue;
+		int depth = 0;
+		stack[depth++] = emitters->emitters[e].tree_root;
+		while (depth) {
+			const EmissiveTreeNode* node = &nodes[stack[--depth]];
+			if (!(box_gap(node->min, node->max, lo, hi) < best))
+				continue;
+			if (node->count == 0) {
+				if (depth + 2 <= (int)(sizeof stack / sizeof *stack)) {
+					stack[depth++] = node->first;
+					stack[depth++] = node->first + 1;
+				}
+				continue;
+			}
+			for (uint32_t i = 0; i < node->count; ++i) {
+				const float* p = emitters->points[emitters->tree_points[node->first + i]].pos;
+				const float above =
+					(p[0] - c[0][0]) * front[0] + (p[1] - c[0][1]) * front[1] + (p[2] - c[0][2]) * front[2];
+				/* Points in the triangle's plane, such as its own, give it no
+				 * light. */
+				if (!(above > 1e-4f))
+					continue;
+				const double d = triangle_distance(p, c[0], c[1], c[2]);
+				best = d < best ? d : best;
+			}
+		}
+	}
+	return (float)best;
+}
+
+/* The texel scale of triangle t: its texels are `fine` times 2^k. Far from
+ * the lamps it is FINE_LEVELS plus its scale by the eye, and it is lower near
+ * a lamp, down to 0. */
+static uint8_t texel_scale(const AeronGltfModel* render, const EmissiveEmitters* emitters,
+						   const AeronEmissiveLightHints* hints, uint32_t t, float fine) {
+	uint32_t k = FINE_LEVELS;
+	if (hints->has_eye)
+		k = eye_scale(triangle_distance(hints->eye, emissive_corner(render, t, 0)->pos,
+										emissive_corner(render, t, 1)->pos,
+										emissive_corner(render, t, 2)->pos),
+					  fine);
+	/* No lamp further than this can lower the scale. */
+	const float limit = LIGHT_DETAIL * fine * (float)(1u << k);
+	const float d = nearest_lamp(render, emitters, t, limit);
+	uint32_t near = 0;
+	while (near < k && LIGHT_DETAIL * fine * (float)(2u << near) <= d)
+		++near;
+	return (uint8_t)near;
 }
 
 /* ---- Optional parts ------------------------------------------------------ */
@@ -207,6 +301,7 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 	uint8_t* slots = malloc(per_triangle);
 	uint8_t* wanted = calloc(per_triangle, 1);
 	uint8_t* scales = malloc(per_triangle);
+	const float fine = settings->texel / (float)(1u << FINE_LEVELS);
 	EmissiveEmitters emitters = { 0 };
 	EmissiveTracer* tracer = NULL;
 	EmissiveSight sight = { 0 };
@@ -227,7 +322,7 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 		.parts = slots,
 		.material_scales = settings->material_scales,
 		.effects_dir = settings->effects_dir,
-		.texel = settings->texel,
+		.texel = fine,
 	};
 	ok = emissive_emitters_build(&emitter_input, &emitters);
 	if (!ok)
@@ -270,7 +365,7 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 	}
 
 	/* The triangles that get texels: seen, inside the box, not blended,
-	 * and reached by a lamp. Then their texel scales. */
+	 * and within an emitter's reach. Then their texel scales. */
 	for (uint32_t t = 0; t < triangle_count; ++t) {
 		float centre[3];
 		const uint32_t material = emissive_triangle_material(render, t);
@@ -286,33 +381,22 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 		.emitters = &emitters,
 		.parts = slots,
 		.scales = scales,
-		.texel = settings->texel,
+		.texel = fine,
 		.jobs = settings->jobs,
 	};
-	start = Aeron_NowUs();
-	ok = emissive_lamp_test(&lightmap_input, wanted, &report->lamp_test_rays);
-	report->lamp_test_seconds = (double)(Aeron_NowUs() - start) / 1e6;
-	if (!ok) {
-		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
-		goto done;
-	}
+	emissive_reach_test(&lightmap_input, wanted);
 	uint32_t wanted_count = 0;
 	for (uint32_t t = 0; t < triangle_count; ++t) {
 		scales[t] = EMISSIVE_CHARTS_NO_TEXELS;
 		if (!wanted[t])
 			continue;
-		scales[t] = hints->has_eye
-						? texel_scale(triangle_distance(hints->eye, emissive_corner(render, t, 0)->pos,
-														emissive_corner(render, t, 1)->pos,
-														emissive_corner(render, t, 2)->pos))
-						: 0;
+		scales[t] = texel_scale(render, &emitters, hints, t, fine);
 		++wanted_count;
 	}
 	if (!wanted_count)
 		goto done;
 
 	/* The block's arrays that don't depend on the packing. */
-	out->texel_size = settings->texel;
 	out->decode_width = DECODED_PAGES_WIDTH;
 	out->frame_count = render->flipbook_frame_count;
 	out->frame_keys_hash = Aeron_FlightEmissiveLightFrameKeysHash(render);
@@ -330,7 +414,7 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 	charts = emissive_charts_compute(render, scales, &seconds);
 	report->xatlas_seconds += seconds;
 	ok = charts != NULL;
-	float texel = settings->texel;
+	float texel = fine;
 	EmissiveLightmapReport light_report = { 0 };
 	for (int packings = 0; ok; ++packings) {
 		ok = emissive_charts_pack(charts, texel, &packing, &seconds);
@@ -354,15 +438,17 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 			const uint64_t estimate = emissive_lightmap_data_estimate(lightmap);
 			fits = estimate <= (uint64_t)MAX_ESTIMATE_RATIO * MAX_DATA_BYTES;
 			ToolLog_Write(TOOL_LOG_DETAIL,
-						  LOG_PREFIX "texels of %.2f cm: lightmap %u x %u, at most %.1f MiB of light%s",
-						  100.0 * texel, out->width, out->height, (double)estimate / 1048576.0,
-						  fits ? "" : ", too much to bake");
+						  LOG_PREFIX "base texels of %.2f cm: lightmap %u x %u, at most %.1f MiB of light%s",
+						  100.0 * texel * (float)(1u << FINE_LEVELS), out->width, out->height,
+						  (double)estimate / 1048576.0, fits ? "" : ", too much to bake");
 		}
 		if (fits) {
 			free(out->entries);
-			free(out->data);
+			free(out->bc4_tiles);
+			free(out->bc6h_tiles);
 			out->entries = NULL;
-			out->data = NULL;
+			out->bc4_tiles = NULL;
+			out->bc6h_tiles = NULL;
 			start = Aeron_NowUs();
 			ok = emissive_lightmap_bake(lightmap, out, &light_report);
 			report->light_seconds += (double)(Aeron_NowUs() - start) / 1e6;
@@ -370,9 +456,10 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 				ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
 				break;
 			}
-			fits = 4ull * out->data_words <= MAX_DATA_BYTES;
-			ToolLog_Write(TOOL_LOG_DETAIL, LOG_PREFIX "texels of %.2f cm: %.1f MiB of light", 100.0 * texel,
-						  4.0 * out->data_words / 1048576.0);
+			const uint64_t bytes = Aeron_FlightEmissiveLightDataBytes(out);
+			fits = bytes <= MAX_DATA_BYTES;
+			ToolLog_Write(TOOL_LOG_DETAIL, LOG_PREFIX "base texels of %.2f cm: %.1f MiB of light",
+						  100.0 * texel * (float)(1u << FINE_LEVELS), (double)bytes / 1048576.0);
 		}
 		if (fits)
 			break;
@@ -390,24 +477,25 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 	}
 	if (!ok || !packing.chart_count)
 		goto done;
-	if (texel != settings->texel)
+	const float base = texel * (float)(1u << FINE_LEVELS);
+	if (texel != fine)
 		ToolLog_Write(TOOL_LOG_INFO,
 					  LOG_PREFIX "the texels grow from %.2f to %.2f cm, so that the lightmap fits in %u x %u "
 								 "and its data in %u MiB",
-					  100.0 * settings->texel, 100.0 * texel, AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE,
+					  100.0 * settings->texel, 100.0 * base, AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE,
 					  AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE, MAX_DATA_BYTES >> 20);
-	out->texel_size = texel;
+	out->texel_size = base;
 	take_emitters(&emitters, out);
 	for (uint32_t t = 0; t < triangle_count; ++t)
 		report->triangles += packing.triangle_chart[t] >= 0;
 	report->charts = packing.chart_count;
 	report->width = out->width;
 	report->height = out->height;
-	report->texel = texel;
+	report->texel = base;
 	report->texels = emissive_lightmap_texel_count(lightmap);
 	report->tiles = out->tile_count;
 	report->entries = out->entry_count;
-	report->data_bytes = 4ull * out->data_words;
+	report->data_bytes = Aeron_FlightEmissiveLightDataBytes(out);
 	report->light_rays = light_report.rays;
 
 done:

@@ -39,6 +39,8 @@ typedef struct AeronEmissiveLightSet {
 	AeronSampler* sampler;
 	uint32_t width;
 	uint32_t height;
+	/* The base texel size, in metres. Texels far from the eye are larger. */
+	float texel_size;
 	/* One u32 per GPU vertex: its lightmap UV, u in the low 16 bits and v in
 	 * the high 16 bits, as in the block's corner UVs, or
 	 * AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV. */
@@ -55,11 +57,15 @@ typedef struct AeronEmissiveLightSet {
 	 * it. */
 	AeronBuffer* tables;
 	uint32_t table_word_count;
-	/* Tiles, entries and baked data for the lightmap pass. */
+	/* Tiles and entries for the lightmap pass. */
 	AeronBuffer* tiles;
 	AeronBuffer* entries;
-	AeronBuffer* data;
 	uint32_t tile_count;
+	/* The entries' light: texture arrays of the block's BC4 and BC6H tiles,
+	 * or NULL when it has no tiles of that kind. emissive_light.c gives the
+	 * layout. */
+	AeronTexture* bc4_light;
+	AeronTexture* bc6h_light;
 	/* One float4 per emitter, written by the colour pass and read by the
 	 * lightmap pass. */
 	AeronBuffer* colours;
@@ -67,7 +73,7 @@ typedef struct AeronEmissiveLightSet {
 	 * Emitters on a hidden part give no light. */
 	uint32_t part_count;
 	uint32_t parts[AERON_FLIGHT_EMISSIVE_LIGHT_MAX_PARTS];
-	uint64_t bytes; /* GPU memory of the lightmap and all the buffers */
+	uint64_t bytes; /* GPU memory of all the textures and buffers */
 } AeronEmissiveLightSet;
 
 /* What a mesh with an emissive light uploads in place of the model's

@@ -16,7 +16,7 @@
  * Each emitter has a pattern P over its surface: the light that its
  * surface gives out at full strength, RGB for static emitters, and a
  * luminance for lamp groups. Screens have P = 1. The bake spreads points
- * over the emitters' triangles, about four per texel of the base size, and
+ * over the emitters' triangles, about four per texel of the smallest size, and
  * gives each the P of its texel. */
 
 #include "aeron/asset/flight_emissive_light.h"
@@ -40,8 +40,6 @@ typedef struct EmissivePoint {
 	/* How likely the point is to be picked: value[0], or the largest of the
 	 * three for static emitters. */
 	float weight;
-	/* The sum of the weights of the cell's points up to this one. */
-	float cumulative;
 	uint32_t two_sided;
 } EmissivePoint;
 
@@ -55,6 +53,23 @@ typedef struct EmissiveCell {
 	uint32_t point_first, point_count;
 } EmissiveCell;
 
+/* A node of an emitter's light tree (emissive_light_tree.h). */
+typedef struct EmissiveTreeNode {
+	float min[3], max[3]; /* the box of its points */
+	/* The box's centre and half-diagonal: the sphere around the box. */
+	float centre[3];
+	float radius;
+	/* The cone of its points' normals: its axis, and the cosine and sine of
+	 * the largest angle between a normal and the axis. cos_spread is -1 when
+	 * light can leave in any direction, as from a two-sided point. */
+	float axis[3];
+	float cos_spread, sin_spread;
+	float weight; /* the sum of its points' weights */
+	/* A leaf has `count` points, from tree_points[first]. Another node has
+	 * count 0 and its two children at `first` and `first + 1`. */
+	uint32_t first, count;
+} EmissiveTreeNode;
+
 typedef struct EmissiveEmitter {
 	/* The most light per unit of P that the emitter can give: 1 for static
 	 * emitters, the largest value of a lamp group's frame table, and for
@@ -62,6 +77,7 @@ typedef struct EmissiveEmitter {
 	float peak;
 	float weight; /* the sum of its points' weights */
 	uint32_t cell_first, cell_count;
+	uint32_t tree_root; /* in tree_nodes */
 } EmissiveEmitter;
 
 typedef struct EmissiveEmitters {
@@ -72,6 +88,11 @@ typedef struct EmissiveEmitters {
 	uint32_t cell_count;
 	EmissivePoint* points;
 	uint32_t point_count;
+	/* The emitters' light trees. tree_points lists the points of the leaves,
+	 * as indices into `points`. */
+	EmissiveTreeNode* tree_nodes;
+	uint32_t tree_node_count;
+	uint32_t* tree_points;
 	/* The bounds of all points. */
 	float min[3], max[3];
 
@@ -114,10 +135,6 @@ void emissive_emitters_free(EmissiveEmitters* emitters);
 float emissive_emitter_bound(const EmissiveEmitters* emitters, uint32_t e, const float min[3],
 							 const float max[3], float min_distance);
 
-/* Picks a point of the cell by weight. `u`, in [0, 1), is the position in
- * the cell's total weight. */
-const EmissivePoint* emissive_cell_pick(const EmissiveEmitters* emitters, const EmissiveCell* cell, float u);
-
 /* ---- Lamp groups --------------------------------------------------------- */
 
 /* One animated material, sampled for its lamp groups. Its texels are the
@@ -139,7 +156,7 @@ typedef struct EmissiveLampInput {
 	uint32_t sample_count;
 	const uint32_t* sample_texel;
 	const float* sample_area;
-	/* The material is small: all its texels form one group. */
+	/* The material is small: all its texels have one signature. */
 	bool one_group;
 } EmissiveLampInput;
 
@@ -158,10 +175,13 @@ typedef struct EmissiveLampGroups {
  *   material's brightest texel;
  * - its signature has a bit per image, set when the image gives more than
  *   25% of the texel's brightest value;
- * - the texels with the same signature form a group;
+ * - the texels with the same signature, or all the texels of a small
+ *   material, form groups of texels of about the same colour, so that each
+ *   group has one colour, such as red buttons and yellow buttons that light
+ *   up together;
  * - beyond AERON_FLIGHT_EMISSIVE_LIGHT_MAX_GROUPS groups, those with the
  *   least light join the kept group whose signature differs in the fewest
- *   bits.
+ *   bits, then whose colour is nearest.
  * Groups are sorted by their light, the brightest first. P is the luminance
  * of the usual light plus 10% of the texel's brightest image. Returns false
  * when out of memory. */

@@ -17,20 +17,23 @@
  * The lightmap is split into tiles of 8 x 8 texels. For each tile, the
  * block lists the emitters whose light reaches it, with the light that each
  * emitter gives each texel at full strength. Each frame, the renderer weights
- * these values by each emitter's colour and adds them up.
+ * these values by each emitter's colour and adds them up. The light is
+ * stored block-compressed, so that the GPU decodes it: BC4 for the emitters
+ * with one channel, BC6H for the RGB ones.
  *
  * The block is one little-endian blob, with 4-byte alignment:
  *
  *   header (80 bytes):
- *     char magic[4] = "AEML", u32 version = 1,
+ *     char magic[4] = "AEML", u32 version = 2,
  *     u32 width, u32 height        lightmap texels, multiples of 8, 8 to 2048
  *     f32 texel_size               the base texel size, in metres
  *     u32 tile_count, u32 emitter_count, u32 point_count, u32 entry_count,
- *     u32 data_words, u32 anim_material_count, u32 table_row_count,
+ *     u32 bc4_tile_count, u32 anim_material_count, u32 table_row_count,
  *     u32 frame_count              the model's flipbook frame count
  *     u32 frame_keys_hash          Aeron_FlightEmissiveLightFrameKeysHash
  *     u32 corner_count             the model's index count (level 0)
- *     u32 part_count, u32 flags, u32 decode_width, u32 reserved[2]
+ *     u32 part_count, u32 flags, u32 decode_width, u32 bc6h_tile_count,
+ *     u32 reserved
  *   u32 parts[part_count]
  *   emitter[emitter_count]:
  *     u8 kind, u8 channels, u8 part, u8 reserved, u32 material,
@@ -44,8 +47,9 @@
  *   u32 frame_rows[frame_count]
  *   u32 corner_uvs[corner_count]
  *   tile[tile_count]: u16 x, u16 y, u32 entry_first, u32 entry_count
- *   entry[entry_count]: u32 emitter, u32 data_offset
- *   u32 data[data_words]
+ *   entry[entry_count]: u16 emitter, u16 scale (fp16), u32 slot
+ *   u8 bc4_tiles[bc4_tile_count][32]
+ *   u8 bc6h_tiles[bc6h_tile_count][64]
  *   u8 sky_visibility[tile_count][64]   only with the SKY_VISIBILITY flag
  *
  * The loader checks every count, index and range against the blob and the
@@ -64,13 +68,16 @@ extern "C" {
 #endif
 
 #define AERON_FLIGHT_EMISSIVE_LIGHT_MAGIC "AEML"
-#define AERON_FLIGHT_EMISSIVE_LIGHT_VERSION 1u
+#define AERON_FLIGHT_EMISSIVE_LIGHT_VERSION 2u
 #define AERON_FLIGHT_EMISSIVE_LIGHT_HEADER_SIZE 80u
 /* The largest lightmap width and height, in texels. */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE 2048u
 /* Tiles are 8 x 8 texels. */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_TILE 8u
 #define AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS 64u
+/* The bytes of one tile's light: four 4 x 4 blocks. */
+#define AERON_FLIGHT_EMISSIVE_LIGHT_BC4_TILE_BYTES 32u
+#define AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES 64u
 #define AERON_FLIGHT_EMISSIVE_LIGHT_MAX_EMITTERS 256u
 /* The most parts that a profile can hide, per model. The renderer passes
  * the parts that are shown as a 32-bit mask. */
@@ -163,13 +170,23 @@ typedef struct AeronFlightEmissiveTile {
 	uint32_t entry_count;
 } AeronFlightEmissiveTile;
 
-/* One emitter's light on one tile: 64 x channels fp16 values starting at
- * word `data_offset` of the data, two per word, the first in the low 16
- * bits. The tile's 64 texels come in row order, one channel after the
- * other. The data is stored one entry after the other, with no gaps. */
+/* One emitter's light on one tile. It is tile `slot` of the BC4 tiles when
+ * the emitter has one channel, or of the BC6H tiles when it has three. The
+ * entries of each kind use the slots in order: the first one slot 0, the
+ * next one slot 1, and so on.
+ *
+ * A tile is four 4 x 4 blocks: top left, top right, bottom left, bottom
+ * right. `scale` is an fp16 above 0. The light of a texel is:
+ * - BC4: scale * d^2, with d the texel's value, from 0 to 1. The square root
+ *   keeps more precision in the dark;
+ * - BC6H: scale * rgb.
+ *
+ * The struct matches the block's layout on little-endian machines, so the
+ * renderer can upload the entries as they are. */
 typedef struct AeronFlightEmissiveEntry {
-	uint32_t emitter;
-	uint32_t data_offset;
+	uint16_t emitter;
+	uint16_t scale;
+	uint32_t slot;
 } AeronFlightEmissiveEntry;
 
 /* A baked emissive light: every part of the block, in the block's order.
@@ -216,17 +233,23 @@ typedef struct AeronFlightEmissiveLight {
 	AeronFlightEmissiveTile* tiles;
 	uint32_t entry_count;
 	AeronFlightEmissiveEntry* entries;
-	uint32_t data_words;
-	uint32_t* data;
+	/* The light of the entries: bc4_tile_count tiles of
+	 * AERON_FLIGHT_EMISSIVE_LIGHT_BC4_TILE_BYTES, and bc6h_tile_count of
+	 * AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES. */
+	uint32_t bc4_tile_count;
+	uint8_t* bc4_tiles;
+	uint32_t bc6h_tile_count;
+	uint8_t* bc6h_tiles;
 	/* With the SKY_VISIBILITY flag: for each tile, its 64 texels in row
 	 * order, the share of the sky that each one sees (unorm8). NULL
 	 * otherwise. */
 	uint8_t* sky_visibility;
 } AeronFlightEmissiveLight;
 
-/* The number of u32 words in one entry's data. */
-static inline uint32_t Aeron_FlightEmissiveLightEntryWords(uint32_t channels) {
-	return AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS / 2u * channels;
+/* The bytes of the entries' light. */
+static inline uint64_t Aeron_FlightEmissiveLightDataBytes(const AeronFlightEmissiveLight* light) {
+	return (uint64_t)light->bc4_tile_count * AERON_FLIGHT_EMISSIVE_LIGHT_BC4_TILE_BYTES +
+		   (uint64_t)light->bc6h_tile_count * AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES;
 }
 
 /* FNV-1a (32 bits) over the model's flipbook frames, in the order of its

@@ -1,8 +1,8 @@
 #ifndef AERON_GLTF_COOK_EMISSIVE_LIGHT_LIGHTMAP_H
 #define AERON_GLTF_COOK_EMISSIVE_LIGHT_LIGHTMAP_H
 
-/* The lightmap of the emissive light bake: the triangles that a lamp
- * reaches, the lightmap's texels and tiles, the emitters that reach each
+/* The lightmap of the emissive light bake: the triangles that an emitter
+ * can reach, the lightmap's texels and tiles, the emitters that reach each
  * tile, and the light that each of them gives each texel. */
 
 #include "emissive_light_emitters.h"
@@ -13,10 +13,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* An emitter's light below this, in irradiance / pi, is left out: the
- * emitter doesn't reach the triangle or the tile. It is about 0.3% of the
- * default ambient light of 3. */
-#define EMISSIVE_LIGHT_THRESHOLD 0.01f
+/* An emitter whose light can't reach this, in irradiance / pi, doesn't
+ * reach the triangle or the tile. The light of the X-wing's cockpit is about
+ * 0.1 on the surfaces away from its lamps. */
+#define EMISSIVE_LIGHT_THRESHOLD 0.00005f
+/* An emitter's light in a tile is left out when, at every texel of the
+ * tile, it gives less than this share of the texel's light, with every
+ * emitter at its brightest. */
+#define EMISSIVE_LIGHT_SHARE 0.001f
 
 typedef struct EmissiveLightmapInput {
 	const AeronGltfModel* render;
@@ -27,34 +31,33 @@ typedef struct EmissiveLightmapInput {
 	const uint8_t* parts;
 	const uint8_t* scales;
 	const int32_t* charts;
-	float texel; /* the base texel size, in metres */
+	float texel; /* the size of the texels of scale 0, in metres */
 	int jobs;
 } EmissiveLightmapInput;
 
-/* The lamp test: clears wanted[t] for each triangle that no emitter
- * reaches. An emitter reaches a triangle when its bound there is at least
- * EMISSIVE_LIGHT_THRESHOLD, and when one of 64 shadow rays from 4 points of
- * the triangle to the emitters in reach arrives. `scales` and `charts` of
- * the input aren't used. Adds the rays cast to *rays. Returns false when
- * out of memory. */
-bool emissive_lamp_test(const EmissiveLightmapInput* input, uint8_t* wanted, uint64_t* rays);
+/* The reach test: clears wanted[t] for each triangle that no emitter can
+ * reach, by the bound of its light at the triangle's box
+ * (emissive_emitter_bound), with nothing in the way. Only `render`,
+ * `emitters`, `texel` and `jobs` of the input are used. */
+void emissive_reach_test(const EmissiveLightmapInput* input, uint8_t* wanted);
 
 typedef struct EmissiveLightmap EmissiveLightmap;
 
 /* Lays out the texels of `light`, whose size and corner UVs must be set,
- * and lists its tiles. A texel belongs to the triangle that holds its
- * centre, or to the first one when two overlap. A tile is listed when
- * bilinear filtering on some triangle reads one of its texels. Then finds
+ * and lists its tiles. Every texel that bilinear filtering on a triangle
+ * reads gets light: at its centre when a triangle holds the centre (the
+ * first one when two overlap), else at the nearest point of the first
+ * triangle that reads it. A tile is listed when one of its texels is read. Then finds
  * the emitters that reach each tile. The input must stay alive until the
  * lightmap is freed. Returns NULL when out of memory. */
 EmissiveLightmap* emissive_lightmap_layout(const EmissiveLightmapInput* input,
 										   AeronFlightEmissiveLight* light);
 void emissive_lightmap_free(EmissiveLightmap* lightmap);
 
-/* Returns the number of texels whose centre is inside a triangle. */
+/* Returns the number of texels that get light. */
 uint32_t emissive_lightmap_texel_count(const EmissiveLightmap* lightmap);
-/* An upper bound of the data size, in bytes: the size if every emitter
- * that reaches a tile gives it light. */
+/* An upper bound of the compressed light's size, in bytes: the size if
+ * every emitter that reaches a tile gives it light. */
 uint64_t emissive_lightmap_data_estimate(const EmissiveLightmap* lightmap);
 
 typedef struct EmissiveLightmapReport {
@@ -63,8 +66,8 @@ typedef struct EmissiveLightmapReport {
 } EmissiveLightmapReport;
 
 /* Bakes the light of each emitter that reaches each tile, filters it, and
- * writes the entries and the data of `light`. Returns false when out of
- * memory. */
+ * writes the entries of `light` and their compressed light. Returns false
+ * when out of memory. */
 bool emissive_lightmap_bake(EmissiveLightmap* lightmap, AeronFlightEmissiveLight* light,
 							EmissiveLightmapReport* report);
 

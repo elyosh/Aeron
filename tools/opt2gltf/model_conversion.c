@@ -354,6 +354,17 @@ typedef struct Conversion {
 	int32_t* control_textures;
 } Conversion;
 
+/* Returns whether `name` ends with one of the `count` endings, in any case. */
+static bool ends_with_any(const char* name, const char* const* endings, size_t count) {
+	const size_t length = strlen(name);
+	for (size_t i = 0; i < count; ++i) {
+		const size_t ending = strlen(endings[i]);
+		if (length >= ending && strcasecmp(name + length - ending, endings[i]) == 0)
+			return true;
+	}
+	return false;
+}
+
 /* Whether the game only shows the model from close. It knows these models
  * by the names it gives them: <name>Cockpit and <name>Exterior for the
  * player's craft, <ship>Gunner and <ship>Gunner2 for its gunner seats, and
@@ -362,13 +373,14 @@ typedef struct Conversion {
  * levels of detail it never uses. */
 static bool seen_close(const char* basename) {
 	static const char* const kEndings[] = { "cockpit", "exterior", "gunner", "gunner2" };
-	const size_t length = strlen(basename);
-	for (size_t i = 0; i < sizeof kEndings / sizeof kEndings[0]; ++i) {
-		const size_t ending = strlen(kEndings[i]);
-		if (length >= ending && strcasecmp(basename + length - ending, kEndings[i]) == 0)
-			return true;
-	}
-	return false;
+	return ends_with_any(basename, kEndings, sizeof kEndings / sizeof kEndings[0]);
+}
+
+/* The models that seen_close finds, except the exterior views, which show
+ * the craft from outside. */
+bool ModelConversion_GetsEmissiveLight(const char* basename) {
+	static const char* const kEndings[] = { "cockpit", "gunner", "gunner2" };
+	return ends_with_any(basename, kEndings, sizeof kEndings / sizeof kEndings[0]);
 }
 
 /* Sets the options of stock mode, as the original game draws the model. */
@@ -1073,6 +1085,7 @@ bool ModelConversion_Build(const ModelConversion* mc, const char* opt_path, cons
 	else if (ok)
 		ok = prepare_stock(c, mc, basename, opt_path) && place_cockpit(c, opt, opt_path);
 	c->options.model.seen_close = seen_close(basename);
+	c->options.model.emissive_light = ModelConversion_GetsEmissiveLight(basename);
 	/* The classic emission of the model, as physical radiance. */
 	if (ok)
 		c->options.material.emission_radiance = CLASSIC_RADIANCE;

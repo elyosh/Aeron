@@ -33,6 +33,11 @@ extern "C" {
  * G are read. `out_block` is 16 bytes (two 8-byte BC4 sub-blocks: R, G). */
 void bc5_codec_encode_block_from_rgba(uint8_t out_block[16], const uint8_t in_rgba_4x4[64]);
 
+/* Encode one 4×4 block of a single channel. `in_4x4` is 16 bytes in row
+ * order; `out_block` is one 8-byte BC4 block. It uses rgbcx's wider
+ * endpoint search, which is slower than the BC5 path's. */
+void bc5_codec_encode_bc4_block(uint8_t out_block[8], const uint8_t in_4x4[16]);
+
 /* Encode a whole RGBA8 image (tightly packed, R first) into a flat BC5
  * block stream. Out buffer must be ≥ ceil(w/4)*ceil(h/4)*16 bytes.
  * Pixels at the right/bottom edges that don't fill a full 4×4 block
