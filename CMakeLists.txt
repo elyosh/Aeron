@@ -428,6 +428,8 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_probe_occlusion_grid.comp.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_probe_occupancy_compose.comp.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_probe_occupancy_downsample.comp.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_emissive_light_colours.comp.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_emissive_light_lightmap.comp.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_planar_reflection_resolve.comp.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_hidden_area.vert.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_hidden_area.frag.hlsl

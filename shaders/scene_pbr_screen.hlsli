@@ -34,19 +34,24 @@ struct ScreenRect
     uint4  info;      /* layers, source */
 };
 
-StructuredBuffer<ScreenRect> g_screen_rects : register(AERON_PBR_SCREEN_RECT_REGISTER, space2);
+/* The including shader sets the registers and the register space: space2
+ * (the default) in fragment shaders, space0 in compute shaders. */
+#ifndef AERON_PBR_SCREEN_SPACE
+#define AERON_PBR_SCREEN_SPACE space2
+#endif
+StructuredBuffer<ScreenRect> g_screen_rects : register(AERON_PBR_SCREEN_RECT_REGISTER, AERON_PBR_SCREEN_SPACE);
 /* AeronSceneScreenFrame: rows 0-2 header, then one row per source. */
-StructuredBuffer<float4> g_screen_frame : register(AERON_PBR_SCREEN_FRAME_REGISTER, space2);
+StructuredBuffer<float4> g_screen_frame : register(AERON_PBR_SCREEN_FRAME_REGISTER, AERON_PBR_SCREEN_SPACE);
 #ifndef AERON_PBR_SCREEN_GRAPHICS_TEXTURE_REGISTER
 #define AERON_PBR_SCREEN_GRAPHICS_TEXTURE_REGISTER t10
 #define AERON_PBR_SCREEN_GRAPHICS_SAMPLER_REGISTER s10
 #define AERON_PBR_SCREEN_TEXT_TEXTURE_REGISTER t11
 #define AERON_PBR_SCREEN_TEXT_SAMPLER_REGISTER s11
 #endif
-Texture2D<float4> g_screen_graphics : register(AERON_PBR_SCREEN_GRAPHICS_TEXTURE_REGISTER, space2);
-SamplerState g_screen_graphics_sampler : register(AERON_PBR_SCREEN_GRAPHICS_SAMPLER_REGISTER, space2);
-Texture2D<float4> g_screen_text : register(AERON_PBR_SCREEN_TEXT_TEXTURE_REGISTER, space2);
-SamplerState g_screen_text_sampler : register(AERON_PBR_SCREEN_TEXT_SAMPLER_REGISTER, space2);
+Texture2D<float4> g_screen_graphics : register(AERON_PBR_SCREEN_GRAPHICS_TEXTURE_REGISTER, AERON_PBR_SCREEN_SPACE);
+SamplerState g_screen_graphics_sampler : register(AERON_PBR_SCREEN_GRAPHICS_SAMPLER_REGISTER, AERON_PBR_SCREEN_SPACE);
+Texture2D<float4> g_screen_text : register(AERON_PBR_SCREEN_TEXT_TEXTURE_REGISTER, AERON_PBR_SCREEN_SPACE);
+SamplerState g_screen_text_sampler : register(AERON_PBR_SCREEN_TEXT_SAMPLER_REGISTER, AERON_PBR_SCREEN_SPACE);
 
 struct ScreenFrame
 {

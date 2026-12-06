@@ -877,6 +877,11 @@ struct AeronScene3D {
 
 	/* AeronScene_SetEmissiveLightSettings. */
 	AeronSceneEmissiveLightSettings emissive_light;
+	/* The emissive light's pipelines (emissive_light.c), created on first
+	 * use. After a failure, emissive_light_failed stops further tries. */
+	AeronComputePipeline* emissive_light_colours;
+	AeronComputePipeline* emissive_light_lightmap;
+	int emissive_light_failed;
 
 	float mb_prev_view_proj[16];
 	float mb_prev_ori[4]; /* previous frame's camera orientation (rotation gate) */
@@ -1269,6 +1274,12 @@ void AeronSceneClusteredLights_Release(struct AeronScene3D* s);
  * occluder changed, before the visibility pass and the colour passes read
  * them; it switches the feature off rather than fail the frame. */
 void AeronSceneProbeOcclusion_Update(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+/* Fills the lightmap of the instance that gets the emissive light this
+ * frame (AeronScenePreparedInstance.emissive_light), with the colour pass
+ * and the lightmap pass. Does nothing while the strength is 0. Runs
+ * outside a render pass, after the storage upload. */
+void AeronSceneEmissiveLight_Update(struct AeronScene3D* s, AeronCommandBuffer* cmd);
+void AeronSceneEmissiveLight_Release(struct AeronScene3D* s);
 void AeronSceneProbeOcclusion_Release(struct AeronScene3D* s);
 /* The occupancy (the visibility pass's cone) and the grid (the probe
  * shaders); a 1x1x1 placeholder while inactive. */

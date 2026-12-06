@@ -267,6 +267,12 @@ static uint32_t populate_material_entries(AeronPbrMaterialEntry* entries, const 
 	return n;
 }
 
+/* Usage flags of the mesh's material, screen and animation buffers. When
+ * the mesh has the emissive light, its colour pass reads them too. */
+static uint32_t mesh_storage_usage(const AeronSceneMesh* s) {
+	return AERON_BUFFER_USAGE_STORAGE | (s->emissive_light ? AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ : 0u);
+}
+
 static int build_material_storage(AeronSceneMesh* s, const AeronGltfModel* model,
 								  const AeronSceneMeshVariants* set,
 								  const uint32_t core_layers[AERON_GLTF_CHANNEL_COUNT],
@@ -291,7 +297,7 @@ static int build_material_storage(AeronSceneMesh* s, const AeronGltfModel* model
 	const uint32_t bytes = allocation_count * (uint32_t)sizeof *entries;
 	s->material_buffer = Aeron_CreateBuffer(&(AeronBufferDesc) {
 		.size = bytes,
-		.usage = AERON_BUFFER_USAGE_STORAGE,
+		.usage = mesh_storage_usage(s),
 		.debug_name = name,
 	});
 	if (!s->material_buffer) {
@@ -334,7 +340,7 @@ static int build_screen_storage(AeronSceneMesh* s, const AeronGltfModel* model, 
 	const uint32_t bytes = model->screen_rect_count * (uint32_t)sizeof *rects;
 	s->screen_rect_buffer = Aeron_CreateBuffer(&(AeronBufferDesc) {
 		.size = bytes,
-		.usage = AERON_BUFFER_USAGE_STORAGE,
+		.usage = mesh_storage_usage(s),
 		.debug_name = name,
 	});
 	if (!s->screen_rect_buffer) {
@@ -540,7 +546,7 @@ static bool anim_energy(AnimRecords* r, const AeronEffectData* data, float exten
  * when out of memory. */
 static int build_anim_records(AeronSceneMesh* s, AeronCommandBuffer* cmd, const AeronGltfModel* model,
 							  const AeronEffectData* effect_data, float extent, const char* name,
-							  AnimRecords* r, uint32_t (**out_anim)[4]) {
+							  AnimRecords* r, uint32_t (**out_anim)[4], uint32_t* frame_records) {
 	*out_anim = NULL;
 	uint32_t energy_mask = 0;
 	for (uint32_t m = 0; effect_data && m < model->material_count; m++)
@@ -587,6 +593,8 @@ static int build_anim_records(AeronSceneMesh* s, AeronCommandBuffer* cmd, const 
 			r->items[book][1] = r->count;
 			for (uint32_t f = 0; ok && f < fb->frame_count; f++) {
 				const AeronGltfFlipbookFrame* frame = &model->flipbook_frames[fb->frame_first + f];
+				if (frame_records)
+					frame_records[fb->frame_first + f] = r->count;
 				end += frame->seconds;
 				ok = anim_frame(r, s->effect_atlas, library, fb->layer, frame->key, end,
 								fb->emissive_strength * frame->strength, &missing);
@@ -1242,12 +1250,21 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 	const float extent = fmaxf(flight_model->bounds.max.x - flight_model->bounds.min.x,
 							   fmaxf(flight_model->bounds.max.y - flight_model->bounds.min.y,
 									 flight_model->bounds.max.z - flight_model->bounds.min.z));
-	int built = build_anim_records(s, cmd, model, effect_data, extent > 0.0f ? extent : 1.0f, name,
-								   &anim_records, &anim);
+	/* The emissive light needs the animation record of each flipbook
+	 * frame. */
+	uint32_t* frame_records = NULL;
+	if (s->emissive_light) {
+		frame_records = (uint32_t*)malloc((model->flipbook_frame_count + 1u) * sizeof *frame_records);
+		for (uint32_t f = 0; frame_records && f < model->flipbook_frame_count; ++f)
+			frame_records[f] = AERON_FLIGHT_EMISSIVE_LIGHT_NONE;
+	}
+	int built = (!s->emissive_light || frame_records) &&
+				build_anim_records(s, cmd, model, effect_data, extent > 0.0f ? extent : 1.0f, name,
+								   &anim_records, &anim, frame_records);
 	if (built && anim_records.count > 1) {
 		s->anim_buffer = Aeron_CreateBuffer(&(AeronBufferDesc) {
 			.size = anim_records.count * (uint32_t)sizeof *anim_records.items,
-			.usage = AERON_BUFFER_USAGE_STORAGE,
+			.usage = mesh_storage_usage(s),
 			.debug_name = anim_name,
 		});
 		built = s->anim_buffer != NULL;
@@ -1264,6 +1281,7 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 		free(screen_rects);
 		free(anim_records.items);
 		free(anim);
+		free(frame_records);
 		Aeron_LogError("aeron.scene", "%s: material storage build failed", name);
 		AeronScene_MeshDestroy(s);
 		return NULL;
@@ -1305,9 +1323,19 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 	free(anim_records.items);
 	if (!buffers_uploaded) {
 		Aeron_LogError("aeron.scene", "%s: geometry/material batch upload failed", name);
+		free(frame_records);
 		AeronScene_MeshDestroy(s);
 		return NULL;
 	}
+	/* Without its tables, the set can't give light. The GPU vertices keep
+	 * their copies, which draw the same without the set. */
+	if (s->emissive_light && !AeronEmissiveLightSet_SetFrameRecords(
+								 s->emissive_light, cmd, flight_model->emissive_light, frame_records,
+								 s->anim_buffer ? anim_records.count : 0u, name)) {
+		AeronEmissiveLightSet_Destroy(s->emissive_light);
+		s->emissive_light = NULL;
+	}
+	free(frame_records);
 
 	/* ---- Articulation + bounds ---- */
 	s->component_count = flight_model->component_count < AERON_MAX_MESH_COMPONENTS

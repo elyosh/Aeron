@@ -14,6 +14,11 @@
  * block gives a UV for each triangle corner, so the mesh's GPU vertices are
  * the model's vertices, then copies of those whose corners need other UVs.
  * The model, its hashes and its CPU copy keep the original vertices.
+ *
+ * Each frame, two compute passes fill the lightmap of the instance that
+ * gets the light (AeronSceneEmissiveLight_Update). The colour pass computes
+ * the colour of each emitter. The lightmap pass adds up the baked light at
+ * each texel, multiplied by those colours.
  */
 
 #include <stdbool.h>
@@ -40,7 +45,29 @@ typedef struct AeronEmissiveLightSet {
 	AeronBuffer* uvs;
 	/* The vertices added after the model's for their UVs. */
 	uint32_t copy_count;
-	uint64_t bytes; /* the lightmap and the UVs */
+	/* Emitter records for the colour pass: two uint4 per emitter, then the
+	 * screens' colour points. build_emitter_records gives the layout. */
+	AeronBuffer* emitters;
+	uint32_t emitter_count;
+	/* The frame tables, then one word per animation record of the mesh:
+	 * the table row of the record's frame. Created by
+	 * AeronEmissiveLightSet_SetFrameRecords. The passes don't run without
+	 * it. */
+	AeronBuffer* tables;
+	uint32_t table_word_count;
+	/* Tiles, entries and baked data for the lightmap pass. */
+	AeronBuffer* tiles;
+	AeronBuffer* entries;
+	AeronBuffer* data;
+	uint32_t tile_count;
+	/* One float4 per emitter, written by the colour pass and read by the
+	 * lightmap pass. */
+	AeronBuffer* colours;
+	/* The component of each optional part, which a profile can hide.
+	 * Emitters on a hidden part give no light. */
+	uint32_t part_count;
+	uint32_t parts[AERON_FLIGHT_EMISSIVE_LIGHT_MAX_PARTS];
+	uint64_t bytes; /* GPU memory of the lightmap and all the buffers */
 } AeronEmissiveLightSet;
 
 /* What a mesh with an emissive light uploads in place of the model's
@@ -63,6 +90,16 @@ typedef struct AeronEmissiveLightGeometry {
  * then draws without the light. */
 AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, const AeronFlightModel* model,
 													const char* name, AeronEmissiveLightGeometry* geometry);
+/* Creates the tables buffer, after the mesh's animation records are built.
+ * `frame_records[f]` is the animation record of the model's flipbook frame
+ * f, or AERON_FLIGHT_EMISSIVE_LIGHT_NONE when the frame has no record.
+ * `record_count` is the number of animation records, 0 when the mesh has
+ * none. On failure, logs a warning with the mesh's `name` and returns
+ * false. The caller then destroys the set. */
+bool AeronEmissiveLightSet_SetFrameRecords(AeronEmissiveLightSet* set, AeronCommandBuffer* cmd,
+										   const AeronFlightEmissiveLight* light,
+										   const uint32_t* frame_records, uint32_t record_count,
+										   const char* name);
 void AeronEmissiveLightSet_Destroy(AeronEmissiveLightSet* set);
 void AeronEmissiveLightGeometry_Free(AeronEmissiveLightGeometry* geometry);
 

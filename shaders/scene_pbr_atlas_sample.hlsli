@@ -48,4 +48,12 @@ float4 atlas_sample(Texture2DArray tex, SamplerState s,
     return tex.SampleGrad(s, float3(atlas_uv, (float)page), dx * shrink, dy * shrink);
 }
 
+/* Samples the sub-rect at mip `level`, for shaders without derivatives,
+ * such as compute shaders. The caller keeps `level` within the sub-rect's
+ * `max_lod`. */
+float4 atlas_sample_level(Texture2DArray tex, SamplerState s, float2 uv, float4 sub_rect, uint page, float level)
+{
+    return tex.SampleLevel(s, float3(sub_rect.xy + frac(uv) * sub_rect.zw, (float)page), level);
+}
+
 #endif

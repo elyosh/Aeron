@@ -469,6 +469,7 @@ void AeronScene_Destroy(AeronScene3D* s) {
 	AeronSceneRibbonsFx_Release(s);
 	AeronSceneEffects_Release(s);
 	AeronSceneProbeOcclusion_Release(s);
+	AeronSceneEmissiveLight_Release(s);
 	AeronScenePlanarReflection_Release(s);
 	AeronSceneViewArea_Release(s);
 	AeronSceneStorage_Release(s);
@@ -3017,8 +3018,10 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		return 0;
 	}
 	const uint32_t screen_bytes = (uint32_t)sizeof s->screen_frame;
-	if (!scene_storage_ensure_buffer(&s->screen_frame_buffer, &s->screen_frame_buffer_cap, screen_bytes,
-									 "scene.screen_frame")) {
+	/* The emissive light's colour pass reads it too. */
+	if (!scene_storage_ensure_buffer_usage(
+			&s->screen_frame_buffer, &s->screen_frame_buffer_cap, screen_bytes,
+			AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ, "scene.screen_frame")) {
 		scene_storage_report_failure(s, "scene.screen_frame", screen_bytes);
 		return 0;
 	}
@@ -3587,6 +3590,8 @@ int AeronScene_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	 * mirrored view. */
 	if (needs.pbr) {
 		AeronSceneProbeOcclusion_Update(s, cmd);
+		/* Before the views, whose PBR draws sample the lightmap. */
+		AeronSceneEmissiveLight_Update(s, cmd);
 	}
 	/* Submit the shadow passes now, so the GPU can start on them while the
 	 * views are recorded. */

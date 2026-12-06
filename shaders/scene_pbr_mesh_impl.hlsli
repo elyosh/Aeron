@@ -279,7 +279,9 @@ cbuffer PbrAnimFS : register(b3, space3)
     float4 fs_anim_onset[8]; /* state onsets (seconds), 4 per float4 */
 };
 #define AERON_ANIM_RECORD(i) g_anim_records[i]
+#define AERON_ANIM_ONSET(state) fs_anim_onset[(state) >> 2u][(state) & 3u]
 #include "material_anim.hlsli"
+#include "material_anim_frame.hlsli"
 
 /* Samples the image of a frame record. */
 float4 anim_frame_sample(Texture2DArray tex, SamplerState s, uint4 frame, float2 uv)
@@ -365,29 +367,6 @@ float3 anim_energy(uint4 anim, float3 model_pos, float3 model_normal)
                w.y * anim_frame_sample_grad(g_effect_emissive, g_effect_emissive_sampler, f, frac(p.xz), dx.xz, dy.xz).rgb +
                w.z * anim_frame_sample_grad(g_effect_emissive, g_effect_emissive_sampler, f, frac(p.xy), dx.xy, dy.xy).rgb;
     return e * strength;
-}
-
-/* The playing frame record of a layer's flipbook (0: none, or a frame
- * missing from its library), and the flipbook record: the first one whose
- * state is active, timed from when its state last became set. For a
- * flipbook that blends its frames, `next` is the frame record the playing
- * frame blends into and `blend` how much of it shows; `blend` is 0
- * otherwise, and when the next frame is missing from its library. */
-uint anim_layer_frame(uint4 anim, uint layer, out uint flipbook, out uint next, out float blend)
-{
-    flipbook = material_anim_select(anim.y & 0xFFFFu, anim.y >> 16, layer, fs_anim_state.x);
-    uint state = g_anim_records[flipbook].x & 0x1Fu;
-    float onset = state == AERON_ANIM_STATE_ALWAYS ? 0.0f : fs_anim_onset[state >> 2u][state & 3u];
-    float t = fs_anim.x - onset;
-    uint frame = flipbook != 0u ? material_anim_frame(flipbook, t) : 0u;
-    next  = frame;
-    blend = 0.0f;
-    if (frame == 0u || (g_anim_records[frame].x & 0xFFFu) == AERON_ANIM_NO_LAYER)
-        return 0u;
-    next = material_anim_next_frame(flipbook, frame);
-    if (next != frame && (g_anim_records[next].x & 0xFFFu) != AERON_ANIM_NO_LAYER)
-        blend = material_anim_frame_progress(flipbook, frame, t);
-    return frame;
 }
 
 #if AERON_PBR_DETAILS
@@ -894,9 +873,13 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
         uint colour_book = 0u, lit_book = 0u, colour_next = 0u, lit_next = 0u;
         float colour_blend = 0.0f, lit_blend = 0.0f;
         uint colour_frame = anim.y != 0u
-            ? anim_layer_frame(anim, AERON_ANIM_LAYER_COLOUR, colour_book, colour_next, colour_blend) : 0u;
+            ? material_anim_layer_frame(anim, AERON_ANIM_LAYER_COLOUR, fs_anim_state.x, fs_anim.x, colour_book,
+                                        colour_next, colour_blend)
+            : 0u;
         uint lit_frame = anim.y != 0u
-            ? anim_layer_frame(anim, AERON_ANIM_LAYER_ILLUMINATION, lit_book, lit_next, lit_blend) : 0u;
+            ? material_anim_layer_frame(anim, AERON_ANIM_LAYER_ILLUMINATION, fs_anim_state.x, fs_anim.x, lit_book,
+                                        lit_next, lit_blend)
+            : 0u;
         float4 damage     = anim_damage(anim, i.uv);
         anim_gloss        = damage.a;
         /* Frames paint over the base colour, its factor included. */
@@ -1200,7 +1183,8 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
 #endif
     /* The light of the model's lit surfaces, which no shadow or occlusion
      * above applies to: the bake already traced it. */
-    environment_diffuse_rgb += emissive_light_diffuse(i.surface_flags, i.lightmap_uv);
+    const float3 emissive_light_rgb = emissive_light_diffuse(i.surface_flags, i.lightmap_uv);
+    environment_diffuse_rgb += emissive_light_rgb;
     float3 base_rgb = albedo *
         ((key_color * lambert_term * shadow_visibility + extra_rgb) * ao_direct + ambient_rgb * ao_ambient);
 
@@ -1436,6 +1420,10 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     else if (isolate == 8) lit = (dot(N, V) * 0.5f + 0.5f).xxx;
     else if (isolate == 9) lit = environment_diffuse_term;
     else if (isolate == 10) lit = spec_ibl_rgb;
+    /* The part of the environment diffuse term that the emissive light
+     * gives. */
+    else if (isolate == 11)
+        lit = albedo * (1.0f - metallic) * emissive_light_rgb * environment_diffuse_weight * ao_ambient;
     else if (isolate == 12) lit = emissive_light_texels(i.surface_flags, i.lightmap_uv, dot(N, V));
     if (isolate >= 4) { _out.color = float4(lit, 1.0f); return _out; }
 #endif
