@@ -32,6 +32,9 @@
 
 #define XWAU_CUBE_FACE_PATH_MAX 1300
 
+/* Raise SKY_BAKE_VERSION (env_bake.h) when a change here changes the faces
+ * read from the same files. */
+
 /* Finds the six face files of the cube folder `dir` as ddraw does, and
  * writes their paths to `paths`, from face 0 to 5. ddraw gives each file a
  * key: the character just before the last '.' of its name, read as a number,

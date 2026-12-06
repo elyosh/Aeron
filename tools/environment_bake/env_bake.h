@@ -33,6 +33,13 @@
 
 #include "cube_faces.h"
 
+/* Version number of the sky and overlay cubes that the mod importer makes
+ * with XwauCubeFaces_Read, EnvBake_Sky and EnvBake_Overlay. Raise it when a
+ * change to any of them changes the cubes made from the same face images.
+ * The importer then converts the skies again instead of reusing the ones
+ * from the previous import. */
+#define SKY_BAKE_VERSION 1
+
 /* The options of every mode. Each mode reads the ones that it uses. */
 typedef struct EnvBakeOptions {
 	const char* input;

@@ -42,6 +42,16 @@ bool Xwau_FindFile(const char* game, const char* rel, char* out, size_t cap);
  * there is none. */
 bool Xwau_FindDir(const char* game, const char* rel, char* out, size_t cap);
 
+/* Called after each Xwau_FindFile and Xwau_FindDir call, with the call's
+ * arguments and whether the file or folder was found. The mod importer uses
+ * it to list the files that a step reads, so that the next import can tell
+ * whether they changed. It may be called from several threads at once. */
+typedef void (*XwauLookupHook)(void* user, const char* game, const char* rel, bool dir, bool found);
+
+/* Sets the hook. NULL removes it. Don't call it while another thread is
+ * looking up files. */
+void Xwau_SetLookupHook(XwauLookupHook hook, void* user);
+
 /* Returns whether the file at `path` holds the bytes of `text`. The
  * importer uses it to find the features of a hook DLL from its strings,
  * since the mods don't ship the same hook versions. While the folder cache

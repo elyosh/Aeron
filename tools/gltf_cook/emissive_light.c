@@ -1,17 +1,23 @@
 #include "emissive_light.h"
 
 #include "cooked_glb.h"
+#include "effect_library_texels.h"
 #include "emissive_light_bake.h"
 #include "emissive_light_blob.h"
 
+#include "aeron/asset/flight_emissive_light.h"
 #include "aeron/asset/flight_model.h"
 #include "aeron/asset/flight_names.h"
 #include "aeron/time.h"
 #include "tool_log.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define XXH_INLINE_ALL
+#include "xxhash.h"
 
 #define LOG_PREFIX "[aeron_gltf_cook] emissive light: "
 #define PROFILE_SET_PREFIX "hidden_by_profile."
@@ -212,6 +218,87 @@ bool aeron_emissive_light_wanted(const char* json) {
 	free(components);
 	cJSON_Delete(document);
 	return wanted;
+}
+
+/* Adds the size and contents of `path` to `state`, or a size of -1 if the
+ * file doesn't exist. Returns false on a read error. */
+static bool hash_file(XXH3_state_t* state, const char* path) {
+	FILE* f = fopen(path, "rb");
+	long long size = -1;
+	bool ok =
+		f == NULL || (fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) >= 0 && fseek(f, 0, SEEK_SET) == 0);
+	XXH3_128bits_update(state, &size, sizeof size);
+	uint8_t buffer[1 << 16];
+	size_t n;
+	while (ok && f && (n = fread(buffer, 1, sizeof buffer, f)) > 0)
+		XXH3_128bits_update(state, buffer, n);
+	if (f) {
+		ok = ok && !ferror(f);
+		fclose(f);
+	}
+	return ok;
+}
+
+/* Adds to `names` the value of every `library` key in `node`, at any depth,
+ * without duplicates. Some may be libraries that the bake doesn't read,
+ * which only makes the hash change when it doesn't need to. */
+static bool find_libraries(const cJSON* node, const char*** names, size_t* count) {
+	const cJSON* child;
+	cJSON_ArrayForEach(child, node) {
+		if (child->string && strcmp(child->string, "library") == 0 && cJSON_IsString(child)) {
+			size_t k = 0;
+			while (k < *count && strcmp((*names)[k], child->valuestring) != 0)
+				++k;
+			if (k == *count) {
+				const char** grown = realloc(*names, (*count + 1) * sizeof *grown);
+				if (!grown)
+					return false;
+				*names = grown;
+				grown[(*count)++] = child->valuestring;
+			}
+		} else if ((cJSON_IsObject(child) || cJSON_IsArray(child)) && !find_libraries(child, names, count)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+bool aeron_emissive_light_input_hash(const uint8_t* glb, size_t size, const char* effects_dir,
+									 const AeronEmissiveLightHints* hints, bool gpu, bool force,
+									 uint64_t hash[2]) {
+	Glb g = { 0 };
+	const char** libraries = NULL;
+	size_t library_count = 0;
+	XXH3_state_t* state = XXH3_createState();
+	bool ok = state && XXH3_128bits_reset(state) == XXH_OK && glb_parse(glb, size, &g) &&
+			  find_libraries(g.json, &libraries, &library_count);
+	if (ok) {
+		const uint32_t numbers[] = { EMISSIVE_LIGHT_BAKE_VERSION, AERON_FLIGHT_EMISSIVE_LIGHT_VERSION, gpu,
+									 force, hints->has_eye };
+		XXH3_128bits_update(state, numbers, sizeof numbers);
+		XXH3_128bits_update(state, hints->eye, sizeof hints->eye);
+		XXH3_128bits_update(state, hints->optional_parts, sizeof hints->optional_parts);
+		const uint64_t glb_size = size;
+		XXH3_128bits_update(state, &glb_size, sizeof glb_size);
+		XXH3_128bits_update(state, glb, size);
+	}
+	for (size_t i = 0; ok && effects_dir && i < library_count; ++i) {
+		XXH3_128bits_update(state, libraries[i], strlen(libraries[i]) + 1);
+		for (int file = 0; ok && file < EFFECT_TEXELS_FILES; ++file) {
+			char path[4096];
+			ok = effect_texels_library_file(effects_dir, libraries[i], file, path, sizeof path) &&
+				 hash_file(state, path);
+		}
+	}
+	if (ok) {
+		const XXH128_hash_t digest = XXH3_128bits_digest(state);
+		hash[0] = digest.low64;
+		hash[1] = digest.high64;
+	}
+	free(libraries);
+	glb_free(&g);
+	XXH3_freeState(state);
+	return ok;
 }
 
 AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size_t size,

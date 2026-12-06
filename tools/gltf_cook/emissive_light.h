@@ -107,6 +107,21 @@ typedef enum AeronEmissiveLightResult {
 	AERON_EMISSIVE_LIGHT_BAKED,
 } AeronEmissiveLightResult;
 
+/* Version number of the bake's output. Raise it when a change, including to
+ * the denoiser or the block format, changes the light baked for the same
+ * model. The mod importer then bakes the models again instead of reusing
+ * the light from the previous import. */
+#define EMISSIVE_LIGHT_BAKE_VERSION 1
+
+/* Computes a hash of everything that a bake of the cooked GLB `glb` reads:
+ * the model, the effect library files that it names, the hints, `force`,
+ * whether the bake runs on a GPU, and EMISSIVE_LIGHT_BAKE_VERSION. Two bakes
+ * with the same hash give the same light. Returns false if the GLB can't be
+ * parsed or a file can't be read. */
+bool aeron_emissive_light_input_hash(const uint8_t* glb, size_t size, const char* effects_dir,
+									 const AeronEmissiveLightHints* hints, bool gpu, bool force,
+									 uint64_t hash[2]);
+
 /* Bakes the emissive light of the cooked GLB `glb` on up to `jobs` threads,
  * and on `gpu` when it isn't NULL. `effects_dir`, which may be NULL, is the
  * folder of the effect libraries that the materials use. With `force`, a model without the `emissiveLight`

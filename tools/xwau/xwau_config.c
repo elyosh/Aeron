@@ -309,13 +309,27 @@ static bool resolve(const char* base, const char* rel, char* out, size_t cap) {
 	return true;
 }
 
+static XwauLookupHook g_lookup_hook;
+static void* g_lookup_user;
+
+void Xwau_SetLookupHook(XwauLookupHook hook, void* user) {
+	g_lookup_hook = hook;
+	g_lookup_user = user;
+}
+
 bool Xwau_FindFile(const char* game, const char* rel, char* out, size_t cap) {
 	char path[1024];
-	return resolve(game, rel, path, sizeof path) && IsFile(path) && PathFormat(out, cap, "%s", path);
+	const bool found = resolve(game, rel, path, sizeof path) && IsFile(path);
+	if (g_lookup_hook)
+		g_lookup_hook(g_lookup_user, game, rel, false, found);
+	return found && PathFormat(out, cap, "%s", path);
 }
 
 bool Xwau_FindDir(const char* game, const char* rel, char* out, size_t cap) {
-	return resolve(game, rel, out, cap) && IsDir(out);
+	const bool found = resolve(game, rel, out, cap) && IsDir(out);
+	if (g_lookup_hook)
+		g_lookup_hook(g_lookup_user, game, rel, true, found);
+	return found;
 }
 
 /* Whether the `size` bytes of `data` hold `text`. */

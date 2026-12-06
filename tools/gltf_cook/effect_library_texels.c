@@ -138,6 +138,14 @@ struct EffectTexels {
 
 static const char* const k_part_suffix[EFFECT_TEXELS_PARTS] = { "layer", "emissive" };
 
+bool effect_texels_library_file(const char* effects_dir, const char* library, int file, char* out,
+								size_t cap) {
+	const int length = file == EFFECT_TEXELS_INDEX_FILE
+						   ? snprintf(out, cap, "%s/%s.yaml", effects_dir, library)
+						   : snprintf(out, cap, "%s/%s.%s.ktx2", effects_dir, library, k_part_suffix[file]);
+	return length >= 0 && (size_t)length < cap;
+}
+
 EffectTexels* effect_texels_open(const char* effects_dir) {
 	EffectTexels* texels = calloc(1, sizeof *texels);
 	if (!texels)
@@ -220,13 +228,13 @@ static bool load_library(EffectTexels* texels, const char* name, Library** out) 
 	if (!path)
 		return false;
 	char error[256] = "";
-	snprintf(path, path_size, "%s/%s.yaml", texels->dir, name);
+	effect_texels_library_file(texels->dir, name, EFFECT_TEXELS_INDEX_FILE, path, path_size);
 	l->index = YamlJson_Load(path, error, sizeof error);
 	const cJSON* page_size = cJSON_GetObjectItemCaseSensitive(l->index, "page_size");
 	l->page_size = cJSON_IsNumber(page_size) ? page_size->valuedouble : 0.0;
 	bool readable = l->index && l->page_size > 0.0;
 	for (int part = 0; readable && part < EFFECT_TEXELS_PARTS; ++part) {
-		snprintf(path, path_size, "%s/%s.%s.ktx2", texels->dir, name, k_part_suffix[part]);
+		effect_texels_library_file(texels->dir, name, part, path, path_size);
 		size_t size = 0;
 		/* A library with no image that has this part has no file for it. */
 		if (!read_file(path, &l->files[part], &size))
