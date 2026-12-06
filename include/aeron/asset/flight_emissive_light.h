@@ -24,7 +24,7 @@
  * The block is one little-endian blob, with 4-byte alignment:
  *
  *   header (80 bytes):
- *     char magic[4] = "AEML", u32 version = 2,
+ *     char magic[4] = "AEML", u32 version = 3,
  *     u32 width, u32 height        lightmap texels, multiples of 8, 8 to 2048
  *     f32 texel_size               the base texel size, in metres
  *     u32 tile_count, u32 emitter_count, u32 point_count, u32 entry_count,
@@ -46,8 +46,9 @@
  *     u32 flags, f32 rgb[group_count][3]
  *   u32 frame_rows[frame_count]
  *   u32 corner_uvs[corner_count]
- *   tile[tile_count]: u16 x, u16 y, u32 entry_first, u32 entry_count
- *   entry[entry_count]: u16 emitter, u16 scale (fp16), u32 slot
+ *   tile[tile_count]: u16 x, u16 y, u32 entry_first, u16 entry_count,
+ *     u16 rgb_count, u32 bc6h_first
+ *   entry[entry_count]: u16 emitter, u16 scale (fp16)
  *   u8 bc4_tiles[bc4_tile_count][32]
  *   u8 bc6h_tiles[bc6h_tile_count][64]
  *   u8 sky_visibility[tile_count][64]   only with the SKY_VISIBILITY flag
@@ -68,7 +69,7 @@ extern "C" {
 #endif
 
 #define AERON_FLIGHT_EMISSIVE_LIGHT_MAGIC "AEML"
-#define AERON_FLIGHT_EMISSIVE_LIGHT_VERSION 2u
+#define AERON_FLIGHT_EMISSIVE_LIGHT_VERSION 3u
 #define AERON_FLIGHT_EMISSIVE_LIGHT_HEADER_SIZE 80u
 /* The largest lightmap width and height, in texels. */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE 2048u
@@ -161,22 +162,31 @@ typedef struct AeronFlightEmissiveAnimMaterial {
 
 /* A tile of 8 x 8 texels at (x, y) in tiles. Its entries are
  * [entry_first, entry_first + entry_count), one per emitter whose light
- * reaches it, sorted by emitter. The entries are stored one tile after the
- * other. */
+ * reaches it: first the rgb_count emitters with three channels, then those
+ * with one, each sorted by emitter. The entries are stored one tile after
+ * the other.
+ *
+ * Each entry's light is a tile of the BC6H tiles for an emitter with three
+ * channels, or of the BC4 tiles for one with one channel. The entries of
+ * each kind use these tiles in order: the first one tile 0, the next one
+ * tile 1, and so on. So a tile's RGB entries use the BC6H tiles from
+ * bc6h_first on, and its other entries the BC4 tiles from entry_first -
+ * bc6h_first on (Aeron_FlightEmissiveLightSlot).
+ *
+ * The struct matches the block's layout on little-endian machines, so the
+ * renderer can upload the tiles as they are. */
 typedef struct AeronFlightEmissiveTile {
 	uint16_t x;
 	uint16_t y;
 	uint32_t entry_first;
-	uint32_t entry_count;
+	uint16_t entry_count;
+	uint16_t rgb_count;
+	uint32_t bc6h_first;
 } AeronFlightEmissiveTile;
 
-/* One emitter's light on one tile. It is tile `slot` of the BC4 tiles when
- * the emitter has one channel, or of the BC6H tiles when it has three. The
- * entries of each kind use the slots in order: the first one slot 0, the
- * next one slot 1, and so on.
- *
- * A tile is four 4 x 4 blocks: top left, top right, bottom left, bottom
- * right. `scale` is an fp16 above 0. The light of a texel is:
+/* One emitter's light on one tile. Its light is four 4 x 4 blocks: top
+ * left, top right, bottom left, bottom right. `scale` is an fp16 above 0.
+ * The light of a texel is:
  * - BC4: scale * d^2, with d the texel's value, from 0 to 1. The square root
  *   keeps more precision in the dark;
  * - BC6H: scale * rgb.
@@ -186,8 +196,14 @@ typedef struct AeronFlightEmissiveTile {
 typedef struct AeronFlightEmissiveEntry {
 	uint16_t emitter;
 	uint16_t scale;
-	uint32_t slot;
 } AeronFlightEmissiveEntry;
+
+/* The light of entry `k` of `tile` (k < entry_count): a tile of the BC6H
+ * tiles when k < rgb_count, else of the BC4 tiles. */
+static inline uint32_t Aeron_FlightEmissiveLightSlot(const AeronFlightEmissiveTile* tile, uint32_t k) {
+	return k < tile->rgb_count ? tile->bc6h_first + k
+							   : tile->entry_first - tile->bc6h_first + (k - tile->rgb_count);
+}
 
 /* A baked emissive light: every part of the block, in the block's order.
  * The writer takes it as it is, and the loader fills it. */

@@ -301,19 +301,21 @@ static AeronFlightEmissiveLightResult read_tiles(Reader* r) {
 	const uint32_t tiles_x = out->width / AERON_FLIGHT_EMISSIVE_LIGHT_TILE;
 	const uint32_t tiles_y = out->height / AERON_FLIGHT_EMISSIVE_LIGHT_TILE;
 	const uint8_t* p;
-	TAKE(r, p, out->tile_count, 12, "tiles");
+	TAKE(r, p, out->tile_count, 16, "tiles");
 	ALLOC(r, out->tiles, out->tile_count);
 	uint8_t* listed = calloc((size_t)tiles_x * tiles_y, 1);
 	if (!listed)
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_OUT_OF_MEMORY, "out of memory");
-	uint64_t entries = 0;
+	uint64_t entries = 0, rgb_entries = 0;
 	AeronFlightEmissiveLightResult result = AERON_FLIGHT_EMISSIVE_LIGHT_OK;
-	for (uint32_t k = 0; k < out->tile_count && result == AERON_FLIGHT_EMISSIVE_LIGHT_OK; ++k, p += 12) {
+	for (uint32_t k = 0; k < out->tile_count && result == AERON_FLIGHT_EMISSIVE_LIGHT_OK; ++k, p += 16) {
 		AeronFlightEmissiveTile* tile = &out->tiles[k];
 		tile->x = read_u16(p);
 		tile->y = read_u16(p + 2);
 		tile->entry_first = read_u32(p + 4);
-		tile->entry_count = read_u32(p + 8);
+		tile->entry_count = read_u16(p + 8);
+		tile->rgb_count = read_u16(p + 10);
+		tile->bc6h_first = read_u32(p + 12);
 		if (tile->x >= tiles_x || tile->y >= tiles_y)
 			result = fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
 						  "tile %u at (%u, %u) is outside the lightmap", k, tile->x, tile->y);
@@ -324,7 +326,13 @@ static AeronFlightEmissiveLightResult read_tiles(Reader* r) {
 			result = fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
 						  "tile %u's entries start at entry %u, not where the previous tile's end", k,
 						  tile->entry_first);
+		else if (tile->rgb_count > tile->entry_count || tile->bc6h_first != rgb_entries)
+			result = fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
+						  "tile %u has %u RGB entries of %u, with their light from BC6H tile %u, which "
+						  "doesn't follow the previous tile's",
+						  k, tile->rgb_count, tile->entry_count, tile->bc6h_first);
 		entries += tile->entry_count;
+		rgb_entries += tile->rgb_count;
 	}
 	free(listed);
 	if (result == AERON_FLIGHT_EMISSIVE_LIGHT_OK && entries != out->entry_count)
@@ -340,32 +348,33 @@ static bool positive_half(uint16_t bits) { return bits != 0 && bits < 0x7C00u; }
 static AeronFlightEmissiveLightResult read_entries(Reader* r) {
 	AeronFlightEmissiveLight* out = r->out;
 	const uint8_t* p;
-	TAKE(r, p, out->entry_count, 8, "entries");
+	TAKE(r, p, out->entry_count, 4, "entries");
 	ALLOC(r, out->entries, out->entry_count);
 	for (uint32_t k = 0; k < out->entry_count; ++k) {
-		out->entries[k].emitter = read_u16(p + 8 * (size_t)k);
-		out->entries[k].scale = read_u16(p + 8 * (size_t)k + 2);
-		out->entries[k].slot = read_u32(p + 8 * (size_t)k + 4);
+		out->entries[k].emitter = read_u16(p + 4 * (size_t)k);
+		out->entries[k].scale = read_u16(p + 4 * (size_t)k + 2);
 	}
+	/* read_tiles checked the tiles' entry ranges and their BC6H tiles. */
 	uint32_t bc4 = 0, bc6h = 0;
 	for (uint32_t t = 0; t < out->tile_count; ++t) {
 		const AeronFlightEmissiveTile* tile = &out->tiles[t];
-		for (uint32_t k = tile->entry_first; k < tile->entry_first + tile->entry_count; ++k) {
+		for (uint32_t i = 0; i < tile->entry_count; ++i) {
+			const uint32_t k = tile->entry_first + i;
 			const AeronFlightEmissiveEntry* entry = &out->entries[k];
+			const bool rgb = i < tile->rgb_count;
 			if (entry->emitter >= out->emitter_count ||
-				(k > tile->entry_first && entry->emitter <= out->entries[k - 1].emitter))
+				(i != 0 && i != tile->rgb_count && entry->emitter <= out->entries[k - 1].emitter))
 				return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
 							"tile %u lists emitter %u, which doesn't exist or is out of order", t,
 							entry->emitter);
+			if ((out->emitters[entry->emitter].channels == 3) != rgb)
+				return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
+							"tile %u lists emitter %u with the %s entries", t, entry->emitter,
+							rgb ? "RGB" : "one-channel");
 			if (!positive_half(entry->scale))
 				return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
 							"entry %u's scale isn't a finite number above 0", k);
-			uint32_t* next = out->emitters[entry->emitter].channels == 3 ? &bc6h : &bc4;
-			if (entry->slot != *next)
-				return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
-							"entry %u's light is in slot %u, not in the one after the previous entry's", k,
-							entry->slot);
-			++*next;
+			++*(rgb ? &bc6h : &bc4);
 		}
 	}
 	if (bc4 != out->bc4_tile_count || bc6h != out->bc6h_tile_count)

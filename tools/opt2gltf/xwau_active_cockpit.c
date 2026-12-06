@@ -126,9 +126,10 @@ bool XwauActiveCockpit_Load(const char* ac_path, const opt_file_t* opt, const ch
 			for (int32_t i = 0; same_model && i < opt->texture_count && texture < 0; ++i)
 				if (strcasecmp(opt->textures[i].name, comma + 1) == 0)
 					texture = i;
+			/* XWAU ignores such a section too, so this is only a detail. */
 			if (texture < 0)
-				Report(label, "%s: the model has no texture for the section [%s,%s], which is left out",
-					   ac_path, name, comma + 1);
+				ReportDetail(label, "%s: the model has no texture for the section [%s,%s], which is left out",
+							 ac_path, name, comma + 1);
 			continue;
 		}
 		const char* value = strchr(buf, '=');
@@ -145,11 +146,13 @@ bool XwauActiveCockpit_Load(const char* ac_path, const opt_file_t* opt, const ch
 			XwauActiveCockpitButton button;
 			char key[64];
 			const int result = XwauActiveCockpit_ParseAction(value, width, height, true, names, &button, key);
+			/* The button would do nothing in the game, so leaving it out is
+			   only a detail. */
 			if (result == 0) {
-				Report(label,
-					   "%s: the key %s has no action in the game's default key bindings, so its button is "
-					   "left out",
-					   ac_path, key);
+				ReportDetail(label,
+							 "%s: the key %s has no action in the game's default key bindings, so its button "
+							 "is left out",
+							 ac_path, key);
 				out->skipped++;
 			} else if (result > 0 && counts[texture] < XWAU_ACTIVE_COCKPIT_MAX_BUTTONS) {
 				buttons[(size_t)texture * XWAU_ACTIVE_COCKPIT_MAX_BUTTONS + (size_t)counts[texture]++] =

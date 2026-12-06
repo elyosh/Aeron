@@ -1,83 +1,125 @@
 /* The emissive light's lightmap pass (emissive_light.c). It computes the
- * light of each texel in the block's tiles, with one 8 x 4 thread group per
- * tile. Each thread computes two texels, four rows apart, so that the work
- * of each entry (reading it and its colour, and finding its texels) is
- * shared by two texels. Each texel adds up the baked light of the
- * emitters that reach its tile, multiplied by their colours from the colour
- * pass. Emitters whose colour is zero are skipped, so their light isn't
- * read. Tiles that the block doesn't list are never sampled, so they aren't
+ * light of each texel in the block's tiles, with one thread group of 32
+ * threads per tile. Each texel adds up the baked light of the emitters that
+ * reach its tile, multiplied by their colours from the colour pass.
+ *
+ * A thread computes a 2 x 2 block of texels, so that one gather reads its
+ * light. The two halves of the group take every other entry of the tile, and
+ * the first half then adds the second half's sums. So the work of each entry
+ * (reading it and its colour, and finding its texels) is shared by four
+ * texels, and each half loops over half the entries.
+ *
+ * Emitters whose colour is zero are skipped, so their light isn't read.
+ * Tiles that the block doesn't list are never sampled, so they aren't
  * written. */
 
 cbuffer EmissiveLightLightmap : register(b0, space2)
 {
     /* x: tiles, y: thread groups per row of the dispatch, z: log2 of the
-     * tiles per side of a layer of the light textures. */
+     * tiles per side of a layer of the light textures, w: asfloat, 1 / the
+     * texels per side of a layer. */
     uint4 counts;
 };
 
 /* The entries' light (aeron/asset/flight_emissive_light.h): BC4 for the
- * emitters with one channel, BC6H for the RGB ones. They are read with
- * Load, so the samplers aren't used. */
+ * emitters with one channel, BC6H for the RGB ones. Gathers read them. They
+ * gather the four texels of a 2 x 2 block, whatever the sampler's filter. */
 Texture2DArray<float>  g_bc4          : register(t0, space0);
 SamplerState           g_bc4_sampler  : register(s0, space0);
 Texture2DArray<float4> g_bc6h         : register(t1, space0);
 SamplerState           g_bc6h_sampler : register(s1, space0);
-/* x | y << 16 (in tiles), first entry, entry count, the number of entries
- * with RGB light. Those come first. */
+/* The block's tiles: x | y << 16 (in tiles), first entry, entry count | RGB
+ * entry count << 16, and the BC6H tile of the first RGB entry. The RGB
+ * entries come first. Their light is in consecutive BC6H tiles, and the
+ * light of the other entries in consecutive BC4 tiles, from first entry -
+ * that BC6H tile on (Aeron_FlightEmissiveLightSlot). */
 StructuredBuffer<uint4> g_tiles : register(t2, space0);
-/* emitter | scale (fp16) << 16, slot. */
-StructuredBuffer<uint2> g_entries : register(t3, space0);
+/* The block's entries: emitter | scale (fp16) << 16. */
+StructuredBuffer<uint> g_entries : register(t3, space0);
 /* rgb: the emitter's colour. */
 StructuredBuffer<float4> g_colours : register(t4, space0);
 RWTexture2D<float4> g_lightmap : register(u0, space1);
 
-/* The texel of the light textures that holds texel `local` of tile
- * `slot`. */
-int4 light_texel(uint slot, uint2 local)
+/* The second half's sums, for the first half: the four texels of each
+ * thread. */
+groupshared float3 s_sums[16][4];
+
+/* Where a gather reads the 2 x 2 block at texel `block` of tile `slot` of
+ * the light textures: the corner that the block's four texels share. */
+float3 light_corner(uint slot, uint2 block)
 {
     uint shift = counts.z;
     uint mask  = (1u << shift) - 1u;
-    uint2 texel = uint2(slot & mask, (slot >> shift) & mask) * 8u + local;
-    return int4(texel, slot >> (2u * shift), 0);
+    uint2 corner = uint2(slot & mask, (slot >> shift) & mask) * 8u + block + 1u;
+    return float3(float2(corner) * asfloat(counts.w), float(slot >> (2u * shift)));
 }
 
-[numthreads(8, 4, 1)]
-void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID)
+/* A gather's four texels in the order of the sums: top left, top right,
+ * bottom left, bottom right. A gather returns bottom left, bottom right, top
+ * right, top left. */
+float4 block_order(float4 gathered)
+{
+    return gathered.wzxy;
+}
+
+[numthreads(32, 1, 1)]
+void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex)
 {
     uint t = group.y * counts.y + group.x;
+    /* The whole group leaves together, before the barrier. */
     if (t >= counts.x)
         return;
     uint4 tile = g_tiles[t];
-    int4 below = int4(0, 4, 0, 0);
-    float3 top_sum = float3(0.0f, 0.0f, 0.0f);
-    float3 bottom_sum = float3(0.0f, 0.0f, 0.0f);
-    uint rgb_end = tile.y + tile.w;
+    uint half_index = index >> 4;
+    uint2 block = uint2(index & 3u, (index >> 2) & 3u) * 2u;
+    float3 sums[4] = {
+        float3(0.0f, 0.0f, 0.0f), float3(0.0f, 0.0f, 0.0f), float3(0.0f, 0.0f, 0.0f), float3(0.0f, 0.0f, 0.0f)
+    };
+    uint rgb_end = tile.y + (tile.z >> 16);
+    uint end     = tile.y + (tile.z & 0xFFFFu);
+    /* Entry q's light is in tile q + offset of its kind. The offsets can be
+     * negative: they wrap around. */
+    uint bc6h_offset = tile.w - tile.y;
+    uint bc4_offset  = 0u - tile.w - (tile.z >> 16);
     [loop]
-    for (uint q = tile.y; q < rgb_end; ++q) {
-        uint2  entry  = g_entries[q];
-        float3 colour = g_colours[entry.x & 0xFFFFu].rgb;
+    for (uint q = tile.y + half_index; q < rgb_end; q += 2u) {
+        uint   entry  = g_entries[q];
+        float3 colour = g_colours[entry & 0xFFFFu].rgb;
         if (all(colour == 0.0f))
             continue;
-        float3 weight = colour * f16tof32(entry.x >> 16);
-        int4   at     = light_texel(entry.y, local.xy);
-        top_sum += weight * g_bc6h.Load(at).rgb;
-        bottom_sum += weight * g_bc6h.Load(at + below).rgb;
+        float3 weight = colour * f16tof32(entry >> 16);
+        float3 at     = light_corner(q + bc6h_offset, block);
+        float4 r = block_order(g_bc6h.GatherRed(g_bc6h_sampler, at));
+        float4 g = block_order(g_bc6h.GatherGreen(g_bc6h_sampler, at));
+        float4 b = block_order(g_bc6h.GatherBlue(g_bc6h_sampler, at));
+        [unroll]
+        for (uint k = 0; k < 4u; ++k)
+            sums[k] += weight * float3(r[k], g[k], b[k]);
     }
     [loop]
-    for (uint q = rgb_end; q < tile.y + tile.z; ++q) {
-        uint2  entry  = g_entries[q];
-        float3 colour = g_colours[entry.x & 0xFFFFu].rgb;
+    for (uint q = rgb_end + half_index; q < end; q += 2u) {
+        uint   entry  = g_entries[q];
+        float3 colour = g_colours[entry & 0xFFFFu].rgb;
         if (all(colour == 0.0f))
             continue;
-        float3 weight = colour * f16tof32(entry.x >> 16);
-        int4   at     = light_texel(entry.y, local.xy);
+        float3 weight = colour * f16tof32(entry >> 16);
         /* The BC4 values are square roots. */
-        float top    = g_bc4.Load(at);
-        float bottom = g_bc4.Load(at + below);
-        top_sum += weight * (top * top);
-        bottom_sum += weight * (bottom * bottom);
+        float4 d = block_order(g_bc4.GatherRed(g_bc4_sampler, light_corner(q + bc4_offset, block)));
+        [unroll]
+        for (uint k = 0; k < 4u; ++k)
+            sums[k] += weight * (d[k] * d[k]);
     }
-    uint2 texel = uint2(tile.x & 0xFFFFu, tile.x >> 16) * 8u + local.xy;
-    g_lightmap[texel] = float4(top_sum, 1.0f);
-    g_lightmap[texel + uint2(0u, 4u)] = float4(bottom_sum, 1.0f);
+    if (half_index == 1u) {
+        [unroll]
+        for (uint k = 0; k < 4u; ++k)
+            s_sums[index - 16u][k] = sums[k];
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (half_index == 1u)
+        return;
+    uint2 texel = uint2(tile.x & 0xFFFFu, tile.x >> 16) * 8u + block;
+    g_lightmap[texel] = float4(sums[0] + s_sums[index][0], 1.0f);
+    g_lightmap[texel + uint2(1u, 0u)] = float4(sums[1] + s_sums[index][1], 1.0f);
+    g_lightmap[texel + uint2(0u, 1u)] = float4(sums[2] + s_sums[index][2], 1.0f);
+    g_lightmap[texel + uint2(1u, 1u)] = float4(sums[3] + s_sums[index][3], 1.0f);
 }

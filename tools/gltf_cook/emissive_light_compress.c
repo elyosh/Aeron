@@ -10,8 +10,8 @@
 
 #define TILE AERON_FLIGHT_EMISSIVE_LIGHT_TILE
 #define TILE_TEXELS AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS
-/* Entries per task. */
-#define CHUNK 1024u
+/* Tiles per task. */
+#define CHUNK 64u
 /* The largest finite fp16. */
 #define HALF_MAX 0x7BFFu
 
@@ -64,21 +64,21 @@ static uint16_t entry_scale(float most) {
 
 typedef struct CompressJob {
 	AeronFlightEmissiveLight* light;
-	const EmissiveEmitters* emitters;
 	const float* const* values;
 	/* The BC6H entries' light divided by their scale: an RGB image 8 texels
 	 * wide, one tile under the other, by slot. */
 	float* rgb;
 } CompressJob;
 
-/* Encodes a BC4 entry's tile into its slot. */
-static void encode_bc4(const CompressJob* job, AeronFlightEmissiveEntry* entry, const float* v) {
+/* Encodes a BC4 entry's light into BC4 tile `slot`. */
+static void encode_bc4(const CompressJob* job, AeronFlightEmissiveEntry* entry, uint32_t slot,
+					   const float* v) {
 	float most = 0.0f;
 	for (uint32_t k = 0; k < TILE_TEXELS; ++k)
 		most = fmaxf(most, v[k]);
 	entry->scale = entry_scale(most);
 	const float inverse = 1.0f / half_value(entry->scale);
-	uint8_t* out = &job->light->bc4_tiles[(size_t)entry->slot * AERON_FLIGHT_EMISSIVE_LIGHT_BC4_TILE_BYTES];
+	uint8_t* out = &job->light->bc4_tiles[(size_t)slot * AERON_FLIGHT_EMISSIVE_LIGHT_BC4_TILE_BYTES];
 	for (uint32_t b = 0; b < 4; ++b) {
 		const uint32_t bx = (b & 1) * 4, by = (b >> 1) * 4;
 		uint8_t block[16];
@@ -91,14 +91,16 @@ static void encode_bc4(const CompressJob* job, AeronFlightEmissiveEntry* entry, 
 	}
 }
 
-/* Writes a BC6H entry's tile, divided by its scale, into the RGB image. */
-static void place_bc6h(const CompressJob* job, AeronFlightEmissiveEntry* entry, const float* v) {
+/* Writes a BC6H entry's light, divided by its scale, into tile `slot` of the
+ * RGB image. */
+static void place_bc6h(const CompressJob* job, AeronFlightEmissiveEntry* entry, uint32_t slot,
+					   const float* v) {
 	float most = 0.0f;
 	for (uint32_t k = 0; k < 3 * TILE_TEXELS; ++k)
 		most = fmaxf(most, v[k]);
 	entry->scale = entry_scale(most);
 	const float inverse = 1.0f / half_value(entry->scale);
-	float* out = &job->rgb[(size_t)entry->slot * TILE_TEXELS * 3];
+	float* out = &job->rgb[(size_t)slot * TILE_TEXELS * 3];
 	for (uint32_t k = 0; k < TILE_TEXELS; ++k)
 		for (uint32_t c = 0; c < 3; ++c)
 			out[3 * k + c] = fminf(fmaxf(v[c * TILE_TEXELS + k] * inverse, 0.0f), 1.0f);
@@ -108,27 +110,30 @@ static void compress_chunk(void* context, int index) {
 	const CompressJob* job = context;
 	AeronFlightEmissiveLight* light = job->light;
 	const uint32_t first = (uint32_t)index * CHUNK;
-	const uint32_t end = light->entry_count - first < CHUNK ? light->entry_count : first + CHUNK;
-	for (uint32_t k = first; k < end; ++k) {
-		AeronFlightEmissiveEntry* entry = &light->entries[k];
-		if (job->emitters->block[entry->emitter].channels == 3)
-			place_bc6h(job, entry, job->values[k]);
-		else
-			encode_bc4(job, entry, job->values[k]);
+	const uint32_t end = light->tile_count - first < CHUNK ? light->tile_count : first + CHUNK;
+	for (uint32_t t = first; t < end; ++t) {
+		const AeronFlightEmissiveTile* tile = &light->tiles[t];
+		for (uint32_t i = 0; i < tile->entry_count; ++i) {
+			const uint32_t k = tile->entry_first + i;
+			const uint32_t slot = Aeron_FlightEmissiveLightSlot(tile, i);
+			if (i < tile->rgb_count)
+				place_bc6h(job, &light->entries[k], slot, job->values[k]);
+			else
+				encode_bc4(job, &light->entries[k], slot, job->values[k]);
+		}
 	}
 }
 
-bool emissive_compress(AeronFlightEmissiveLight* light, const EmissiveEmitters* emitters,
-					   const float* const* values, int jobs) {
+bool emissive_compress(AeronFlightEmissiveLight* light, const float* const* values, int jobs) {
 	const size_t bc4_bytes = (size_t)light->bc4_tile_count * AERON_FLIGHT_EMISSIVE_LIGHT_BC4_TILE_BYTES;
 	const size_t bc6h_bytes = (size_t)light->bc6h_tile_count * AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES;
-	CompressJob job = { .light = light, .emitters = emitters, .values = values };
+	CompressJob job = { .light = light, .values = values };
 	light->bc4_tiles = malloc(bc4_bytes ? bc4_bytes : 1);
 	light->bc6h_tiles = malloc(bc6h_bytes ? bc6h_bytes : 1);
 	job.rgb = malloc(((size_t)light->bc6h_tile_count * TILE_TEXELS * 3 + 1) * sizeof *job.rgb);
 	bool ok = light->bc4_tiles && light->bc6h_tiles && job.rgb;
 	if (ok)
-		envmap_parallel_for((int)((light->entry_count + CHUNK - 1) / CHUNK), jobs, compress_chunk, &job);
+		envmap_parallel_for((int)((light->tile_count + CHUNK - 1) / CHUNK), jobs, compress_chunk, &job);
 	/* The image's blocks come in rows of two, so each tile's four blocks are
 	 * in a row: top left, top right, bottom left, bottom right. */
 	if (ok && light->bc6h_tile_count) {

@@ -357,8 +357,10 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 		report->sight_seconds = (double)(Aeron_NowUs() - start) / 1e6;
 		report->surface_share = sight.surface_share;
 		report->head_positions = sight.head_positions;
+		/* Some mods' cockpit models don't fit the eye that the game uses.
+		 * XWAU shows them from the same place, so this is only a detail. */
 		if (sight.surface_share < MIN_SURFACE_SHARE)
-			ToolLog_Write(TOOL_LOG_WARNING,
+			ToolLog_Write(TOOL_LOG_DETAIL,
 						  LOG_PREFIX "from the eye at (%.3f, %.3f, %.3f), the model fills only %.0f%% of the "
 									 "view. The eye is probably in the wrong place.",
 						  hints->eye[0], hints->eye[1], hints->eye[2], 100.0 * sight.surface_share);
@@ -479,8 +481,9 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 	if (!ok || !packing.chart_count)
 		goto done;
 	const float base = texel * (float)(1u << FINE_LEVELS);
+	/* The model's line in the log gives the texel size. */
 	if (texel != fine)
-		ToolLog_Write(TOOL_LOG_INFO,
+		ToolLog_Write(TOOL_LOG_DETAIL,
 					  LOG_PREFIX "the texels grow from %.2f to %.2f cm, so that the lightmap fits in %u x %u "
 								 "and its data in %u MiB",
 					  100.0 * settings->texel, 100.0 * base, AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE,

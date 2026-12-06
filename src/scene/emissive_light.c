@@ -89,30 +89,10 @@ static uint32_t (*build_emitter_records(const AeronFlightEmissiveLight* light))[
 	return records;
 }
 
-/* Tile records for the lightmap pass: x | y << 16, entry_first,
- * entry_count, and the number of its entries with RGB light. Fills
- * `entries` with the block's entries, with each tile's RGB entries first, so
- * that the pass reads them in a loop of their own. */
-static uint32_t (*build_tile_records(const AeronFlightEmissiveLight* light,
-									 AeronFlightEmissiveEntry* entries))[4] {
-	uint32_t (*records)[4] =
-		(uint32_t (*)[4])calloc(light->tile_count ? light->tile_count : 1u, sizeof *records);
-	for (uint32_t t = 0; records && t < light->tile_count; ++t) {
-		const AeronFlightEmissiveTile* tile = &light->tiles[t];
-		const uint32_t end = tile->entry_first + tile->entry_count;
-		uint32_t next = tile->entry_first;
-		for (uint32_t pass = 0; pass < 2u; ++pass)
-			for (uint32_t k = tile->entry_first; k < end; ++k)
-				if ((light->emitters[light->entries[k].emitter].channels == 3) == (pass == 0))
-					entries[next++] = light->entries[k];
-		records[t][0] = tile->x | (uint32_t)tile->y << 16;
-		records[t][1] = tile->entry_first;
-		records[t][2] = tile->entry_count;
-		for (uint32_t k = tile->entry_first; k < end; ++k)
-			records[t][3] += light->emitters[light->entries[k].emitter].channels == 3;
-	}
-	return records;
-}
+/* The lightmap pass reads the block's tiles and entries as they are: a
+ * uint4 per tile and a uint per entry. */
+typedef char EmissiveLightTileSizeCheck[sizeof(AeronFlightEmissiveTile) == 16 ? 1 : -1];
+typedef char EmissiveLightEntrySizeCheck[sizeof(AeronFlightEmissiveEntry) == 4 ? 1 : -1];
 
 /* The description of a texture array that holds `count` tiles of light. */
 static AeronTextureDesc light_texture_desc(AeronTextureFormat format, uint32_t count, const char* label) {
@@ -291,15 +271,9 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 		return NULL;
 	}
 	uint32_t (*emitters)[4] = build_emitter_records(light);
-	AeronFlightEmissiveEntry* entries =
-		malloc((light->entry_count ? light->entry_count : 1u) * sizeof *entries);
-	uint32_t (*tiles)[4] = entries ? build_tile_records(light, entries) : NULL;
-	if (!emitters || !tiles) {
+	if (!emitters) {
 		Aeron_LogWarn("aeron.scene", "%s: out of memory for the emissive light; the model draws without it",
 					  name);
-		free(emitters);
-		free(entries);
-		free(tiles);
 		free(uvs);
 		free(zero);
 		free(set);
@@ -330,7 +304,7 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 	const uint32_t read = AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ;
 	const uint32_t emitter_bytes =
 		(2u * light->emitter_count + light->point_count) * (uint32_t)sizeof *emitters;
-	const uint32_t tile_bytes = light->tile_count * (uint32_t)sizeof *tiles;
+	const uint32_t tile_bytes = light->tile_count * (uint32_t)sizeof *light->tiles;
 	const uint32_t entry_bytes = light->entry_count * (uint32_t)sizeof *light->entries;
 	const uint32_t colour_bytes = light->emitter_count * 4u * (uint32_t)sizeof(float);
 	set->emitters = create_buffer(name, "emitters", emitter_bytes, read);
@@ -341,8 +315,8 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 	const AeronBufferUploadDesc uploads[4] = {
 		{ set->uvs, 0, uvs, uv_bytes },
 		{ set->emitters, 0, emitters, emitter_bytes },
-		{ set->tiles, 0, tiles, tile_bytes },
-		{ set->entries, 0, entries, entry_bytes },
+		{ set->tiles, 0, light->tiles, tile_bytes },
+		{ set->entries, 0, light->entries, entry_bytes },
 	};
 	/* Empty buffers aren't uploaded. */
 	AeronBufferUploadDesc batch[4];
@@ -370,8 +344,6 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 	free(uvs);
 	free(zero);
 	free(emitters);
-	free(entries);
-	free(tiles);
 	if (!ok) {
 		Aeron_LogWarn("aeron.scene", "%s: the emissive light failed to load; the model draws without it",
 					  name);
@@ -457,6 +429,8 @@ typedef struct EmissiveLightColoursBlock {
 typedef char EmissiveLightColoursBlockSizeCheck[sizeof(EmissiveLightColoursBlock) == 192 ? 1 : -1];
 
 #define COLOUR_THREADS 64u
+/* The threads of the lightmap pass per tile (scene_emissive_light_lightmap.comp.hlsl). */
+#define LIGHTMAP_THREADS 32u
 /* The lightmap pass lays out its thread groups in rows of at most this
  * many. */
 #define MAX_GROUPS_PER_ROW 4096u
@@ -486,8 +460,8 @@ static bool ensure_pipelines(AeronScene3D* s) {
 			.readonly_storage_buffer_count = 3,
 			.readwrite_storage_texture_count = 1,
 			.uniform_buffer_count = 1,
-			.thread_count_x = AERON_FLIGHT_EMISSIVE_LIGHT_TILE,
-			.thread_count_y = AERON_FLIGHT_EMISSIVE_LIGHT_TILE / 2u,
+			.thread_count_x = LIGHTMAP_THREADS,
+			.thread_count_y = 1,
 			.thread_count_z = 1,
 		});
 	if (s->emissive_light_colours && s->emissive_light_lightmap)
@@ -574,7 +548,9 @@ static bool colour_pass(AeronScene3D* s, AeronCommandBuffer* cmd, const AeronSce
 
 static bool lightmap_pass(AeronCommandBuffer* cmd, AeronScene3D* s, AeronEmissiveLightSet* set) {
 	const uint32_t per_row = set->tile_count < MAX_GROUPS_PER_ROW ? set->tile_count : MAX_GROUPS_PER_ROW;
-	const uint32_t counts[4] = { set->tile_count, per_row, LIGHT_LAYER_SHIFT, 0 };
+	const uint32_t counts[4] = { set->tile_count, per_row, LIGHT_LAYER_SHIFT,
+								 float_bits(1.0f /
+											(float)(LIGHT_LAYER_TILES * AERON_FLIGHT_EMISSIVE_LIGHT_TILE)) };
 	/* The pass writes every tile that the PBR shaders sample, so the old
 	 * contents can be discarded. */
 	const AeronComputeTextureBinding output = { set->lightmap, 0, 0, 1 };
@@ -587,9 +563,9 @@ static bool lightmap_pass(AeronCommandBuffer* cmd, AeronScene3D* s, AeronEmissiv
 	if (!pass)
 		return false;
 	Aeron_BindComputePipeline(pass, s->emissive_light_lightmap);
-	/* The shader reads the light with Load, so the sampler isn't used. A
-	 * block without tiles of a kind binds another texture in its slot, which
-	 * the shader doesn't read then. */
+	/* The shader reads the light with gathers, which don't filter. A block
+	 * without tiles of a kind binds another texture in its slot, which the
+	 * shader doesn't read then. */
 	Aeron_BindComputeTextureSampler(
 		pass, 0, set->bc4_light ? set->bc4_light : AeronSceneInternal_WhiteArrayTexture(), set->sampler);
 	Aeron_BindComputeTextureSampler(

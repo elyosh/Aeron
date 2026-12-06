@@ -33,7 +33,7 @@ static uint64_t block_size(const AeronFlightEmissiveLight* l) {
 	uint64_t size = AERON_FLIGHT_EMISSIVE_LIGHT_HEADER_SIZE;
 	size += 4ull * l->part_count + 32ull * l->emitter_count + 16ull * l->point_count;
 	size += 16ull * l->anim_material_count + 4ull * l->table_word_count + 4ull * l->frame_count;
-	size += 4ull * l->corner_count + 12ull * l->tile_count + 8ull * l->entry_count;
+	size += 4ull * l->corner_count + 16ull * l->tile_count + 4ull * l->entry_count;
 	size += Aeron_FlightEmissiveLightDataBytes(l);
 	if (l->flags & AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY)
 		size += (uint64_t)AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS * l->tile_count;
@@ -112,12 +112,13 @@ bool aeron_emissive_light_write(const AeronFlightEmissiveLight* l, uint8_t** out
 		put_u16(&w, l->tiles[k].x);
 		put_u16(&w, l->tiles[k].y);
 		put_u32(&w, l->tiles[k].entry_first);
-		put_u32(&w, l->tiles[k].entry_count);
+		put_u16(&w, l->tiles[k].entry_count);
+		put_u16(&w, l->tiles[k].rgb_count);
+		put_u32(&w, l->tiles[k].bc6h_first);
 	}
 	for (uint32_t k = 0; k < l->entry_count; ++k) {
 		put_u16(&w, l->entries[k].emitter);
 		put_u16(&w, l->entries[k].scale);
-		put_u32(&w, l->entries[k].slot);
 	}
 	const size_t bc4 = (size_t)l->bc4_tile_count * AERON_FLIGHT_EMISSIVE_LIGHT_BC4_TILE_BYTES;
 	const size_t bc6h = (size_t)l->bc6h_tile_count * AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES;

@@ -911,7 +911,7 @@ bool emissive_lightmap_bake(EmissiveLightmap* map, AeronFlightEmissiveLight* lig
 	 * the texel's light at some texel of their tile, then compress their
 	 * light. A tile holds texels of unrelated charts, so a share of the
 	 * tile's brightest light would drop an emitter from texels where it
-	 * matters. */
+	 * matters. Each tile lists its RGB entries first, as the format wants. */
 	const float** kept = NULL;
 	if (ok) {
 		light->entries = malloc(((size_t)entries + 1) * sizeof *light->entries);
@@ -924,29 +924,37 @@ bool emissive_lightmap_bake(EmissiveLightmap* map, AeronFlightEmissiveLight* lig
 	for (uint32_t i = 0; ok && i < map->tile_count; ++i) {
 		AeronFlightEmissiveTile* tile = &light->tiles[i];
 		tile->entry_first = light->entry_count;
+		tile->bc6h_first = light->bc6h_tile_count;
 		float texel_light[TILE_TEXELS] = { 0.0f };
 		for (uint32_t r = map->reach_first[i]; r < map->reach_first[i + 1]; ++r)
 			for (uint32_t k = 0; k < TILE_TEXELS; ++k)
 				texel_light[k] += entry_light(&job, emitters, map->reach[r], r, k);
+		/* The reach of a tile is at most one entry per emitter. */
+		bool keep[AERON_FLIGHT_EMISSIVE_LIGHT_MAX_EMITTERS];
 		for (uint32_t r = map->reach_first[i]; r < map->reach_first[i + 1]; ++r) {
 			const uint32_t e = map->reach[r];
-			const uint32_t channels = emitters->block[e].channels;
-			const float* v = &job.filtered[job.offset[r]];
-			bool keep = false;
-			for (uint32_t k = 0; k < TILE_TEXELS && !keep; ++k) {
+			bool* keep_r = &keep[r - map->reach_first[i]];
+			*keep_r = false;
+			for (uint32_t k = 0; k < TILE_TEXELS && !*keep_r; ++k) {
 				const float light_k = entry_light(&job, emitters, e, r, k);
-				keep =
+				*keep_r =
 					light_k >= EMISSIVE_LIGHT_THRESHOLD && light_k >= EMISSIVE_LIGHT_SHARE * texel_light[k];
 			}
-			if (!keep)
-				continue;
-			uint32_t* slots = channels == 3 ? &light->bc6h_tile_count : &light->bc4_tile_count;
-			kept[light->entry_count] = v;
-			light->entries[light->entry_count++] = (AeronFlightEmissiveEntry) { (uint16_t)e, 0, (*slots)++ };
 		}
-		tile->entry_count = light->entry_count - tile->entry_first;
+		for (int pass = 0; pass < 2; ++pass)
+			for (uint32_t r = map->reach_first[i]; r < map->reach_first[i + 1]; ++r) {
+				const uint32_t e = map->reach[r];
+				const bool rgb = emitters->block[e].channels == 3;
+				if (!keep[r - map->reach_first[i]] || rgb != (pass == 0))
+					continue;
+				++*(rgb ? &light->bc6h_tile_count : &light->bc4_tile_count);
+				kept[light->entry_count] = &job.filtered[job.offset[r]];
+				light->entries[light->entry_count++] = (AeronFlightEmissiveEntry) { (uint16_t)e, 0 };
+			}
+		tile->entry_count = (uint16_t)(light->entry_count - tile->entry_first);
+		tile->rgb_count = (uint16_t)(light->bc6h_tile_count - tile->bc6h_first);
 	}
-	ok = ok && emissive_compress(light, emitters, kept, map->in->jobs);
+	ok = ok && emissive_compress(light, kept, map->in->jobs);
 	report->entries = light->entry_count;
 	free(kept);
 	free(job.offset);
