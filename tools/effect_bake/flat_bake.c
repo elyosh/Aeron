@@ -44,8 +44,8 @@ static const char* const USAGE =
 	"[--threads N] SOURCE OUT_DIR NAME\n";
 
 typedef struct Options {
-	int         pixels, first, last, threads;
-	double      fps, max_error;
+	int pixels, first, last, threads;
+	double fps, max_error;
 	const char *source, *out_dir, *name;
 } Options;
 
@@ -53,7 +53,7 @@ typedef struct Options {
 static int parse_options(int argc, char** argv, Options* options) {
 	*options = (Options) { 0, -1, -1, SDL_GetNumLogicalCPUCores(), 0, DEFAULT_MAX_ERROR, NULL, NULL, NULL };
 	const char* positional[3];
-	int         count = 0;
+	int count = 0;
 	for (int i = 2; i < argc; ++i) {
 		const char* arg = argv[i];
 		if (!strcmp(arg, "--fps") && i + 1 < argc)
@@ -121,16 +121,16 @@ static int natural_compare(const void* a, const void* b) {
 
 /* The pictures read from the source, on their canvases, and their times. */
 typedef struct Source {
-	int     width, height, count;
+	int width, height, count;
 	float** pictures;
 	double* times;
-	int*    numbers;
-	double  duration, brightness;
+	int* numbers;
+	double duration, brightness;
 } Source;
 
 /* Reads the PNG files of a folder. Returns 0 after printing an error. */
 static int read_pngs(const Options* options, Source* source) {
-	int    found = 0;
+	int found = 0;
 	char** names = SDL_GlobDirectory(options->source, "*.png", SDL_GLOB_CASEINSENSITIVE, &found);
 	if (!names || found < 1) {
 		fprintf(stderr, "%s: no PNG files\n", options->source);
@@ -152,15 +152,15 @@ static int read_pngs(const Options* options, Source* source) {
 		SDL_free(names);
 		return 0;
 	}
-	source->count    = last - first + 1;
+	source->count = last - first + 1;
 	source->pictures = calloc((size_t)source->count, sizeof(float*));
-	source->times    = malloc(sizeof(double) * (size_t)source->count);
-	source->numbers  = malloc(sizeof(int) * (size_t)source->count);
+	source->times = malloc(sizeof(double) * (size_t)source->count);
+	source->numbers = malloc(sizeof(int) * (size_t)source->count);
 	int ok = 1, w0 = 0, h0 = 0, cw = 0, odd = 0;
 	for (int i = 0; ok && i < source->count; ++i) {
-		char     path[1200], err[256];
+		char path[1200], err[256];
 		uint8_t* rgba = NULL;
-		int      w = 0, h = 0;
+		int w = 0, h = 0;
 		snprintf(path, sizeof path, "%s/%s", options->source, names[first + i]);
 		if (!read_png_rgba(path, &rgba, &w, &h, err, sizeof err)) {
 			fprintf(stderr, "%s: %s\n", path, err);
@@ -169,10 +169,10 @@ static int read_pngs(const Options* options, Source* source) {
 		}
 		if (i == 0) {
 			w0 = w, h0 = h;
-			source->width  = options->pixels ? options->pixels : w;
+			source->width = options->pixels ? options->pixels : w;
 			source->height = options->pixels ? (int)lround((double)h * options->pixels / w) : h;
 			source->height = source->height < 1 ? 1 : source->height;
-			cw             = flat_canvas_side(source->width);
+			cw = flat_canvas_side(source->width);
 		}
 		if (w != w0 || h != h0) {
 			if (!odd++)
@@ -188,7 +188,7 @@ static int read_pngs(const Options* options, Source* source) {
 		source->pictures[i] = calloc((size_t)cw * flat_canvas_side(source->height) * 4, sizeof(float));
 		flat_place_picture(linear, w, h, source->pictures[i], cw, 0, 0, source->width, source->height);
 		free(linear);
-		source->times[i]   = i / options->fps;
+		source->times[i] = i / options->fps;
 		source->numbers[i] = first + i;
 	}
 	SDL_free(names);
@@ -205,24 +205,24 @@ static int read_pngs(const Options* options, Source* source) {
 
 /* Reading cam_front's pictures, one per thread. */
 typedef struct ExportRead {
-	const char*       dir;
-	const char*       prefix;
-	const int*        numbers;
+	const char* dir;
+	const char* prefix;
+	const int* numbers;
 	const SixwayLook* look;
-	Source*           source;
-	int *             widths, *heights; /* each picture's size, to check they're all the same */
-	int               failed;
-	char              err[600];
+	Source* source;
+	int *widths, *heights; /* each picture's size, to check they're all the same */
+	int failed;
+	char err[600];
 } ExportRead;
 
 static void read_export_picture(void* context, int i, int thread) {
 	(void)thread;
 	static const char* const channels[4] = { "Render All.R", "Render All.G", "Render All.B", "Render All.A" };
-	ExportRead*              job         = context;
-	Source*                  source      = job->source;
-	char                     path[1400], err[512];
-	float*                   in[4] = { NULL, NULL, NULL, NULL };
-	int                      w = 0, h = 0;
+	ExportRead* job = context;
+	Source* source = job->source;
+	char path[1400], err[512];
+	float* in[4] = { NULL, NULL, NULL, NULL };
+	int w = 0, h = 0;
 	snprintf(path, sizeof path, "%s/%s%d.exr", job->dir, job->prefix, job->numbers[i]);
 	if (!exr_read_channels(path, 4, channels, &w, &h, in, err, sizeof err)) {
 		job->failed = 1;
@@ -233,10 +233,10 @@ static void read_export_picture(void* context, int i, int thread) {
 	float* rgba = malloc(sizeof(float) * (size_t)w * h * 4);
 	for (size_t p = 0; p < (size_t)w * h; ++p) {
 		const double a = fmin(fmax(isfinite(in[3][p]) ? in[3][p] : 0.0, 0.0), 1.0);
-		double       colour[3], treated[3];
+		double colour[3], treated[3];
 		for (int c = 0; c < 3; ++c) {
 			const double v = isfinite(in[c][p]) ? fmax(in[c][p], 0.0) : 0.0;
-			colour[c]      = a > LOOK_MIN_ALPHA ? v / a : v;
+			colour[c] = a > LOOK_MIN_ALPHA ? v / a : v;
 		}
 		sixway_look_apply(job->look, colour, treated);
 		for (int c = 0; c < 3; ++c)
@@ -246,7 +246,7 @@ static void read_export_picture(void* context, int i, int thread) {
 	for (int c = 0; c < 4; ++c)
 		free(in[c]);
 	job->widths[i] = w, job->heights[i] = h;
-	const int width  = source->width;
+	const int width = source->width;
 	const int height = (int)lround((double)h * width / w);
 	source->pictures[i] =
 		calloc((size_t)flat_canvas_side(width) * flat_canvas_side(height) * 4, sizeof(float));
@@ -260,7 +260,7 @@ static int read_export(const Options* options, Source* source, double start) {
 	int* all = NULL;
 	snprintf(dir, sizeof dir, "%s/cam_front", options->source);
 	const int found = sixway_list_frames(dir, prefix, sizeof prefix, &all);
-	int       count = 0;
+	int count = 0;
 	for (int i = 0; i < found; ++i)
 		if (options->first < 0 || (all[i] >= options->first && all[i] <= options->last))
 			all[count++] = all[i];
@@ -274,7 +274,7 @@ static int read_export(const Options* options, Source* source, double start) {
 		char path[1200];
 		snprintf(path, sizeof path, "%s/export.json", options->source);
 		char* json = read_file(path, NULL);
-		fps        = json ? json_number_at(json, "playback_fps", 0) : 0;
+		fps = json ? json_number_at(json, "playback_fps", 0) : 0;
 		free(json);
 		if (!(fps > 0)) {
 			fprintf(stderr,
@@ -285,7 +285,7 @@ static int read_export(const Options* options, Source* source, double start) {
 		}
 	}
 	SixwayLook look;
-	char       err[1024];
+	char err[1024];
 	if (!sixway_look_from_export(options->source, &look, err, sizeof err)) {
 		fprintf(stderr, "%s\nTo fit the look, export cam_front's Render All in SDR too\n", err);
 		free(all);
@@ -295,13 +295,13 @@ static int read_export(const Options* options, Source* source, double start) {
 		   "%.4f with "
 		   "the look and %.4f without (%.1f s)\n",
 		   look.frames, look.sdr_layer, look.exposure, look.gap_look, look.gap_agx, now_s() - start);
-	source->count    = count;
-	source->width    = options->pixels ? options->pixels : EMBERGEN_PIXELS;
+	source->count = count;
+	source->width = options->pixels ? options->pixels : EMBERGEN_PIXELS;
 	source->pictures = calloc((size_t)count, sizeof(float*));
-	source->times    = malloc(sizeof(double) * (size_t)count);
-	source->numbers  = all;
-	int*       sizes = malloc(sizeof(int) * (size_t)count * 2);
-	ExportRead job   = { dir, prefix, all, &look, source, sizes, sizes + count, 0, "" };
+	source->times = malloc(sizeof(double) * (size_t)count);
+	source->numbers = all;
+	int* sizes = malloc(sizeof(int) * (size_t)count * 2);
+	ExportRead job = { dir, prefix, all, &look, source, sizes, sizes + count, 0, "" };
 	parallel_for(count, read_export_picture, &job);
 	int odd = 0;
 	for (int i = 1; !job.failed && i < count; ++i)
@@ -324,7 +324,7 @@ static int read_export(const Options* options, Source* source, double start) {
 	source->duration = source->times[count - 1] + 1.0 / fps;
 	/* stored divided by its peak, so that its brightest pixels fit in 8 bits */
 	const size_t canvas = (size_t)flat_canvas_side(source->width) * flat_canvas_side(source->height);
-	source->brightness  = flat_brightness_peak(source->pictures, count, canvas);
+	source->brightness = flat_brightness_peak(source->pictures, count, canvas);
 	if (!(source->brightness > 0)) {
 		fprintf(stderr, "%s: every picture is empty\n", dir);
 		return 0;
@@ -341,7 +341,7 @@ static int read_export(const Options* options, Source* source, double start) {
 /* ---- Command ---- */
 
 int flat_bake_main(int argc, char** argv) {
-	Options   options;
+	Options options;
 	const int bad = parse_options(argc, argv, &options);
 	if (bad)
 		return bad;
@@ -349,35 +349,35 @@ int flat_bake_main(int argc, char** argv) {
 	bc7_codec_init();
 	bc7_codec_set_max_threads((unsigned)g_threads);
 	const double start = now_s();
-	StepTimes    steps = { 0 };
-	steps.mark         = start;
+	StepTimes steps = { 0 };
+	steps.mark = start;
 	Source source;
 	memset(&source, 0, sizeof source);
 	char cam_front[1100];
 	snprintf(cam_front, sizeof cam_front, "%s/cam_front", options.source);
-	const int ok   = SDL_GetPathInfo(cam_front, NULL) ? read_export(&options, &source, start)
-													  : read_pngs(&options, &source);
-	int       code = ok ? 0 : 1;
+	const int ok = SDL_GetPathInfo(cam_front, NULL) ? read_export(&options, &source, start)
+													: read_pngs(&options, &source);
+	int code = ok ? 0 : 1;
 	if (ok) {
 		flipbook_step_end(&steps, "pictures");
 		SDL_CreateDirectory(options.out_dir);
 		char base[300], comment[400];
 		snprintf(base, sizeof base, "%s", options.name);
 		snprintf(comment, sizeof comment, "%s: flat flipbook written by effect_bake flipbook", options.name);
-		const FlatBake bake = { .out_dir    = options.out_dir,
-								.base       = base,
-								.comment    = comment,
-								.width      = source.width,
-								.height     = source.height,
-								.count      = source.count,
-								.pictures   = source.pictures,
-								.times      = source.times,
-								.numbers    = source.numbers,
-								.duration   = source.duration,
+		const FlatBake bake = { .out_dir = options.out_dir,
+								.base = base,
+								.comment = comment,
+								.width = source.width,
+								.height = source.height,
+								.count = source.count,
+								.pictures = source.pictures,
+								.times = source.times,
+								.numbers = source.numbers,
+								.duration = source.duration,
 								.brightness = source.brightness,
-								.max_error  = options.max_error,
-								.report     = flipbook_print_line };
-		code                = flat_flipbook_write(&bake, &steps) ? 0 : 1;
+								.max_error = options.max_error,
+								.report = flipbook_print_line };
+		code = flat_flipbook_write(&bake, &steps) ? 0 : 1;
 		if (!code)
 			flipbook_print_done(&steps, start);
 	}

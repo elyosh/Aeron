@@ -56,8 +56,8 @@
 /* One line of a bank list. */
 typedef struct XwauSoundLine {
 	char name[256]; /* the file name, in the bank's folder */
-	int  volume;
-	int  distance;
+	int volume;
+	int distance;
 } XwauSoundLine;
 
 /* Reads one list line, with its line end or without it. Returns false when

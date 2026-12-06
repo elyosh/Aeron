@@ -8,10 +8,10 @@
 typedef struct AeronIso9660 AeronIso9660;
 
 AeronIso9660* AeronIso9660_Open(const char* source_path);
-void          AeronIso9660_Destroy(AeronIso9660* iso);
+void AeronIso9660_Destroy(AeronIso9660* iso);
 SDL_IOStream* AeronIso9660_OpenFile(const AeronIso9660* iso, const char* path, int case_insensitive);
-int           AeronIso9660_Stat(const AeronIso9660* iso, const char* path, int case_insensitive,
-								AeronFileInfo* out_info);
+int AeronIso9660_Stat(const AeronIso9660* iso, const char* path, int case_insensitive,
+					  AeronFileInfo* out_info);
 int AeronIso9660_Glob(const AeronIso9660* iso, const char* directory, const char* pattern, uint32_t flags,
 					  int root_case_insensitive, AeronVfsGlobCallback callback, void* userdata);
 

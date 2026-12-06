@@ -21,7 +21,7 @@ extern "C" {
  * count; all modes, all 64 partitions and the maximum uber level. */
 typedef enum {
 	BC7_QUALITY_FAST = 0,
-	BC7_QUALITY_MED  = 1,
+	BC7_QUALITY_MED = 1,
 	BC7_QUALITY_UBER = 2,
 } Bc7Quality;
 

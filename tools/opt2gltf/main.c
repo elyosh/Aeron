@@ -85,17 +85,17 @@ static int usage(void) {
 /* ===== Arguments ======================================================== */
 
 enum {
-	FLAG_STOCK        = 1 << 0,
-	FLAG_XWAU_ROOT    = 1 << 1,
+	FLAG_STOCK = 1 << 0,
+	FLAG_XWAU_ROOT = 1 << 1,
 	FLAG_SMOOTH_ANGLE = 1 << 2,
-	FLAG_PROJECT      = 1 << 3,
-	FLAG_REPLACE      = 1 << 4,
+	FLAG_PROJECT = 1 << 3,
+	FLAG_REPLACE = 1 << 4,
 };
 
 static const struct {
 	const char* name;
-	unsigned    flag;
-	bool        value;
+	unsigned flag;
+	bool value;
 } kFlags[] = {
 	{ "--stock", FLAG_STOCK, false },
 	{ "--xwau-root", FLAG_XWAU_ROOT, true },
@@ -106,12 +106,12 @@ static const struct {
 
 typedef struct Args {
 	const char* xwau_root;
-	bool        stock;
-	float       smooth_angle; /* negative when not given */
+	bool stock;
+	float smooth_angle; /* negative when not given */
 	const char* project;
-	bool        replace;
-	char**      inputs; /* the arguments after the flags */
-	int         input_count;
+	bool replace;
+	char** inputs; /* the arguments after the flags */
+	int input_count;
 } Args;
 
 /* Parses the flags, then the inputs. Returns false, after reporting it, when a
@@ -119,7 +119,7 @@ typedef struct Args {
 static bool parse_args(int argc, char** argv, Args* out) {
 	memset(out, 0, sizeof *out);
 	out->smooth_angle = -1.0f;
-	int ai            = 0;
+	int ai = 0;
 	for (; ai < argc && strncmp(argv[ai], "--", 2) == 0; ++ai) {
 		size_t f = 0;
 		while (f < sizeof kFlags / sizeof kFlags[0] && strcmp(argv[ai], kFlags[f].name) != 0)
@@ -146,7 +146,7 @@ static bool parse_args(int argc, char** argv, Args* out) {
 				out->xwau_root = value;
 				break;
 			case FLAG_SMOOTH_ANGLE: {
-				char* end         = NULL;
+				char* end = NULL;
 				out->smooth_angle = strtof(value, &end);
 				if (end == value || *end || !isfinite(out->smooth_angle) || out->smooth_angle < 0.0f ||
 					out->smooth_angle > 180.0f) {
@@ -163,7 +163,7 @@ static bool parse_args(int argc, char** argv, Args* out) {
 				break;
 		}
 	}
-	out->inputs      = argv + ai;
+	out->inputs = argv + ai;
 	out->input_count = argc - ai;
 	return true;
 }
@@ -211,7 +211,7 @@ static int run_convert(int argc, char** argv) {
 		if (*c == '/' || *c == '\\')
 			fname = c + 1;
 	const char* dot = strrchr(fname, '.');
-	char        base[256];
+	char base[256];
 	if (!PathFormat(base, sizeof base, "%.*s", dot ? (int)(dot - fname) : (int)strlen(fname), fname)) {
 		ModelConversion_Free(&mc);
 		return 1;

@@ -94,14 +94,14 @@ typedef struct AeronSceneBillboardStar {
  * Draw order is submission order within a stage; consecutive
  * submissions sharing (texture, blend) batch into one draw. */
 typedef struct AeronSceneBillboardDesc {
-	AeronTexture*            texture;
+	AeronTexture* texture;
 	AeronSceneBillboardBlend blend;
 	AeronSceneBillboardStage stage;
-	float                    corners[4][3];
-	float                    uv[4][2];
-	float                    colors[4][4];
-	const float*             center_color; /* RGBA or NULL */
-	float                    depth_bias_view;
+	float corners[4][3];
+	float uv[4][2];
+	float colors[4][4];
+	const float* center_color; /* RGBA or NULL */
+	float depth_bias_view;
 	const float (*prev_corners)[3]; /* [4][3] or NULL */
 	/* LENS stage only: the flare SOURCE point (world space) whose
 	 * depth-buffer visibility scales the quad's color. All quads of
@@ -111,7 +111,7 @@ typedef struct AeronSceneBillboardDesc {
 	/* The SKY stage takes AERON_SCENE_BILLBOARD_SHADER_STAR, with `star`;
 	 * `texture` may then be NULL. Each star is its own draw. */
 	AeronSceneBillboardShader shader;
-	AeronSceneBillboardStar   star;
+	AeronSceneBillboardStar star;
 	/* The views that draw the billboard, one bit for each view of
 	 * AeronScene_SetViews. 0 draws it in every view. Use it for a billboard
 	 * that was built for one view's camera. */

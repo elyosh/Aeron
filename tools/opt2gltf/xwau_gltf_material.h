@@ -72,9 +72,9 @@ typedef struct XwauGltfMaterial {
 	float glossiness;   /* Glossiness */
 	float nm_intensity; /* NMIntensity */
 	float specular_val; /* SpecularVal: luma floor of the dark-texel fade */
-	bool  shadeless;
-	bool  alpha_isnt_glass;
-	bool  alpha_to_bloom;
+	bool shadeless;
+	bool alpha_isnt_glass;
+	bool alpha_to_bloom;
 	/* Bake as a plain lit surface, with no unlit weight and no glass,
 	 * regardless of Shadeless or AlphaToBloom. */
 	bool lit;
@@ -86,7 +86,7 @@ typedef struct XwauGltfMaterial {
 	 * used in the file name of the baked image, and must be unique for each
 	 * distinct map. */
 	OptGltfImageView normal_map;
-	const char*      normal_map_name;
+	const char* normal_map_name;
 	/* The tag of the texture's faces when its .mat section has conditions on
 	 * the craft (XwauMatParams.surface_tag), or NULL. */
 	const char* surface_tag;
@@ -112,10 +112,10 @@ typedef struct XwauGltfMaterial {
  */
 typedef struct XwauGltfAnim {
 	const char* json;
-	bool        anim_base;
-	bool        always_illumination;
-	bool        normal_detail;
-	bool        lava;
+	bool anim_base;
+	bool always_illumination;
+	bool normal_detail;
+	bool lava;
 } XwauGltfAnim;
 
 /* Returns whether XWAU's renderer gives texture `t` an illumination layer.
@@ -139,9 +139,9 @@ float XwauGltf_EmissiveStrength(const XwauGltfMaterial* xm);
  * the skin variants. This struct owns the images they use, so it must
  * outlive the documents built from it. */
 typedef struct XwauGltfMaterials {
-	OptGltfMaterial*          textures; /* opt->texture_count */
-	OptGltfMaterial           untextured;
-	OptGltfVariants           variants; /* the skin variants; none when there are no skins */
+	OptGltfMaterial* textures; /* opt->texture_count */
+	OptGltfMaterial untextured;
+	OptGltfVariants variants; /* the skin variants; none when there are no skins */
 	struct XwauGltfBakeState* state;
 } XwauGltfMaterials;
 
@@ -163,14 +163,14 @@ void XwauGltf_Free(XwauGltfMaterials* materials, int32_t texture_count);
 /* ---- The bake, shared with the skins (xwau_gltf_skins.c) ----------------- */
 
 typedef struct XwauBaked {
-	uint8_t* base;           /* RGBA */
-	uint8_t* emissive;       /* RGBA / XWAU_GLTF_ILLUM_GAIN; NULL when no texel emits */
-	uint8_t* metal_rough;    /* RGBA, G roughness, B metallic; NULL when uniform */
-	uint8_t* transmission;   /* RGBA, R = transmission; NULL without glass texels */
-	float    metallic;       /* factors when metal_rough is NULL */
-	float    roughness;      /* factors when metal_rough is NULL */
-	float    specular_color; /* KHR_materials_specular specularColorFactor */
-	bool     transparent;
+	uint8_t* base;         /* RGBA */
+	uint8_t* emissive;     /* RGBA / XWAU_GLTF_ILLUM_GAIN; NULL when no texel emits */
+	uint8_t* metal_rough;  /* RGBA, G roughness, B metallic; NULL when uniform */
+	uint8_t* transmission; /* RGBA, R = transmission; NULL without glass texels */
+	float metallic;        /* factors when metal_rough is NULL */
+	float roughness;       /* factors when metal_rough is NULL */
+	float specular_color;  /* KHR_materials_specular specularColorFactor */
+	bool transparent;
 } XwauBaked;
 
 /* Bakes `rgba`, the decoded colors of texture `t`. The function takes

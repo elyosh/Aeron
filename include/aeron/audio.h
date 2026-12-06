@@ -84,9 +84,9 @@ AeronClip Aeron_AudioClipCreate(const void* pcm, size_t frame_count, int sample_
 AeronClip Aeron_AudioClipCreateMutable(size_t frame_count, int sample_rate, int channels, AeronPcmFormat fmt);
 
 typedef struct AeronPcmWrite {
-	size_t      offset;
+	size_t offset;
 	const void* pcm;
-	size_t      bytes;
+	size_t bytes;
 } AeronPcmWrite;
 
 /* Validates every region before committing them together under the mixer lock.
@@ -161,22 +161,22 @@ AeronAudioStream Aeron_AudioStreamOpen(int rate, int channels, AeronPcmFormat fo
 size_t Aeron_AudioStreamWrite(AeronAudioStream stream, const void* pcm, size_t frame_count);
 /* Event-based producer wait. Returns zero when the stream is paused, closed,
  * or cannot ever hold required_frames. */
-int    Aeron_AudioStreamWaitWritable(AeronAudioStream stream, size_t required_frames);
+int Aeron_AudioStreamWaitWritable(AeronAudioStream stream, size_t required_frames);
 size_t Aeron_AudioStreamWritableFrames(AeronAudioStream stream);
 size_t Aeron_AudioStreamQueuedFrames(AeronAudioStream stream);
 size_t Aeron_AudioStreamCapacityFrames(AeronAudioStream stream);
 /* Grows a paused, never-consumed stream while preserving queued samples.
  * Intended for bounded decoder prebuffering before playback starts. */
-int      Aeron_AudioStreamEnsureCapacity(AeronAudioStream stream, size_t minimum_capacity_frames);
-void     Aeron_AudioStreamPlay(AeronAudioStream stream);
-void     Aeron_AudioStreamPause(AeronAudioStream stream);
-void     Aeron_AudioStreamFlush(AeronAudioStream stream);
-void     Aeron_AudioStreamSetGain(AeronAudioStream stream, float gain);
-int      Aeron_AudioStreamIsPlaying(AeronAudioStream stream);
+int Aeron_AudioStreamEnsureCapacity(AeronAudioStream stream, size_t minimum_capacity_frames);
+void Aeron_AudioStreamPlay(AeronAudioStream stream);
+void Aeron_AudioStreamPause(AeronAudioStream stream);
+void Aeron_AudioStreamFlush(AeronAudioStream stream);
+void Aeron_AudioStreamSetGain(AeronAudioStream stream, float gain);
+int Aeron_AudioStreamIsPlaying(AeronAudioStream stream);
 uint64_t Aeron_AudioStreamConsumedFrames(AeronAudioStream stream);
 uint64_t Aeron_AudioStreamAudibleFrames(AeronAudioStream stream);
 uint64_t Aeron_AudioStreamUnderrunCount(AeronAudioStream stream);
-void     Aeron_AudioStreamClose(AeronAudioStream stream);
+void Aeron_AudioStreamClose(AeronAudioStream stream);
 
 /* Master ------------------------------------------------------------------ */
 

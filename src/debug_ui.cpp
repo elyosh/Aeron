@@ -31,35 +31,35 @@
 static const char* const k_tools_menu = "Tools";
 
 typedef struct AeronDebugTool {
-	const char*          menu;
-	const char*          title;
-	AeronDebugToolFn     legacy_draw; /* Aeron_DebugRegisterTool */
-	void*                legacy_user;
+	const char* menu;
+	const char* title;
+	AeronDebugToolFn legacy_draw; /* Aeron_DebugRegisterTool */
+	void* legacy_user;
 	AeronDebugWindowDesc window; /* Aeron_DebugAddWindow */
-	int                  open;
-	int                  was_open;
+	int open;
+	int was_open;
 } AeronDebugTool;
 
 typedef struct AeronDebugMenuItems {
-	const char*      menu;
+	const char* menu;
 	AeronDebugMenuFn draw;
-	void*            user;
+	void* user;
 } AeronDebugMenuItems;
 
 static struct {
-	bool                    initialized      = false;
-	bool                    visible          = false;
+	bool initialized = false;
+	bool visible = false;
 	AeronDebugApplicationFn application_draw = nullptr;
-	void*                   application_user = nullptr;
-	AeronDebugTool          tools[AERON_DEBUG_MAX_TOOLS];
-	int                     tool_count = 0;
-	AeronDebugMenuItems     menu_items[AERON_DEBUG_MAX_MENU_ITEMS];
-	int                     menu_item_count = 0;
-	const char*             menu_order[AERON_DEBUG_MAX_MENUS];
-	int                     menu_order_count = 0;
-	char                    saved_open[AERON_DEBUG_MAX_SAVED_OPEN][64];
-	int                     saved_open_count = 0;
-	char                    ini_path[AERON_MAX_PATH];
+	void* application_user = nullptr;
+	AeronDebugTool tools[AERON_DEBUG_MAX_TOOLS];
+	int tool_count = 0;
+	AeronDebugMenuItems menu_items[AERON_DEBUG_MAX_MENU_ITEMS];
+	int menu_item_count = 0;
+	const char* menu_order[AERON_DEBUG_MAX_MENUS];
+	int menu_order_count = 0;
+	char saved_open[AERON_DEBUG_MAX_SAVED_OPEN][64];
+	int saved_open_count = 0;
+	char ini_path[AERON_MAX_PATH];
 	/* ImGui's SDL3 backend runs only while the overlay is visible. */
 	bool platform_ready = false;
 	/* Whether this frame has ImGui draw data. */
@@ -131,7 +131,7 @@ static AeronDebugTool* Aeron_DebugNewTool(const char* menu, const char* title) {
 	}
 	AeronDebugTool* tool = &g_debug.tools[g_debug.tool_count++];
 	memset(tool, 0, sizeof *tool);
-	tool->menu  = menu;
+	tool->menu = menu;
 	tool->title = title;
 	tool->open = tool->was_open = Aeron_DebugWasSavedOpen(title);
 	return tool;
@@ -204,8 +204,8 @@ extern "C" void Aeron_DebugUiInitInternal(void) {
 	}
 
 	ImGuiSettingsHandler handler;
-	handler.TypeName   = "AeronDebug";
-	handler.TypeHash   = ImHashStr("AeronDebug");
+	handler.TypeName = "AeronDebug";
+	handler.TypeHash = ImHashStr("AeronDebug");
 	handler.ReadOpenFn = Aeron_DebugIniOpen;
 	handler.ReadLineFn = Aeron_DebugIniReadLine;
 	handler.WriteAllFn = Aeron_DebugIniWriteAll;
@@ -213,9 +213,9 @@ extern "C" void Aeron_DebugUiInitInternal(void) {
 
 	/* The SDL3 backend starts when the overlay shows (Aeron_DebugUiBuildFrame), which also sets the style. */
 	ImGui_ImplSDLGPU3_InitInfo info {};
-	info.Device            = g_aeron.gpu_device;
+	info.Device = g_aeron.gpu_device;
 	info.ColorTargetFormat = g_aeron.swapchain_format;
-	info.MSAASamples       = SDL_GPU_SAMPLECOUNT_1;
+	info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
 	ImGui_ImplSDLGPU3_Init(&info);
 
 	g_debug.initialized = true;
@@ -231,10 +231,10 @@ extern "C" void Aeron_DebugUiShutdownInternal(void) {
 		ImGui_ImplSDL3_Shutdown();
 	}
 	ImGui::DestroyContext(); /* writes debug_ui.ini if the overlay was shown */
-	g_debug.initialized    = false;
-	g_debug.visible        = false;
+	g_debug.initialized = false;
+	g_debug.visible = false;
 	g_debug.platform_ready = false;
-	g_debug.frame_built    = false;
+	g_debug.frame_built = false;
 }
 
 /* The ImGui SDL_GPU backend builds its pipeline for the swapchain format it
@@ -246,9 +246,9 @@ extern "C" void Aeron_DebugUiOnSwapchainFormatChanged(SDL_GPUTextureFormat forma
 	}
 	ImGui_ImplSDLGPU3_Shutdown();
 	ImGui_ImplSDLGPU3_InitInfo info {};
-	info.Device            = g_aeron.gpu_device;
+	info.Device = g_aeron.gpu_device;
 	info.ColorTargetFormat = format;
-	info.MSAASamples       = SDL_GPU_SAMPLECOUNT_1;
+	info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
 	ImGui_ImplSDLGPU3_Init(&info);
 }
 
@@ -293,11 +293,11 @@ extern "C" void Aeron_DebugUiFilterInput(AeronInputSnapshot* input) {
 	 * clear the whole per-frame mouse activity while the overlay owns
 	 * the pointer. Held-state is cleared too so a button held when the
 	 * overlay opens doesn't stay latched in the game. */
-	input->mouse.relative_x             = 0.0f;
-	input->mouse.relative_y             = 0.0f;
-	input->mouse.buttons                = 0;
-	input->mouse.pressed_buttons        = 0;
-	input->mouse.released_buttons       = 0;
+	input->mouse.relative_x = 0.0f;
+	input->mouse.relative_y = 0.0f;
+	input->mouse.buttons = 0;
+	input->mouse.pressed_buttons = 0;
+	input->mouse.released_buttons = 0;
 	input->mouse.double_clicked_buttons = 0;
 
 	if (ImGui::GetIO().WantCaptureKeyboard) {
@@ -305,7 +305,7 @@ extern "C" void Aeron_DebugUiFilterInput(AeronInputSnapshot* input) {
 		memset(input->key_released, 0, sizeof(input->key_released));
 		memset(input->key_typed, 0, sizeof(input->key_typed));
 		memset(input->key_alt_typed, 0, sizeof(input->key_alt_typed));
-		input->text[0]     = '\0';
+		input->text[0] = '\0';
 		input->text_length = 0;
 	}
 }
@@ -354,7 +354,7 @@ static void Aeron_DebugDrawMenuBar(void) {
 
 	/* The menus of the set order, then the others as they were added. */
 	const char* menus[AERON_DEBUG_MAX_MENUS];
-	int         count = 0;
+	int count = 0;
 	for (int i = 0; i < g_debug.menu_order_count; ++i) {
 		menus[count++] = g_debug.menu_order[i];
 	}
@@ -433,7 +433,7 @@ static void Aeron_DebugDrawWindows(void) {
 static void Aeron_DebugUiUpdateScale(void) {
 	const float display = SDL_GetWindowDisplayScale(g_aeron.window);
 	const float density = SDL_GetWindowPixelDensity(g_aeron.window);
-	const float scale   = display > 0.0f && density > 0.0f ? display / density : 1.0f;
+	const float scale = display > 0.0f && density > 0.0f ? display / density : 1.0f;
 	if (scale == g_debug.scale) {
 		return;
 	}
@@ -441,10 +441,10 @@ static void Aeron_DebugUiUpdateScale(void) {
 	ImGuiStyle style;
 	ImGui::StyleColorsDark(&style);
 	style.ScaleAllSizes(scale);
-	style.FontScaleDpi     = scale;
+	style.FontScaleDpi = scale;
 	style.MouseCursorScale = scale;
-	ImGui::GetStyle()      = style;
-	g_debug.scale          = scale;
+	ImGui::GetStyle() = style;
+	g_debug.scale = scale;
 }
 
 extern "C" void Aeron_DebugUiBuildFrame(void) {
@@ -504,12 +504,12 @@ extern "C" void Aeron_DebugUiBuildFrame(void) {
  * are sampled as they are. */
 static void Aeron_DebugUiLinearizeColors(ImDrawData* draw) {
 	static unsigned char linear[256];
-	static bool          made = false;
+	static bool made = false;
 	if (!made) {
 		for (int i = 0; i < 256; ++i) {
 			const float c = (float)i / 255.0f;
 			const float l = c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
-			linear[i]     = (unsigned char)(l * 255.0f + 0.5f);
+			linear[i] = (unsigned char)(l * 255.0f + 0.5f);
 		}
 		made = true;
 	}
@@ -517,10 +517,10 @@ static void Aeron_DebugUiLinearizeColors(ImDrawData* draw) {
 		ImDrawList* list = draw->CmdLists[n];
 		for (int v = 0; v < list->VtxBuffer.Size; ++v) {
 			ImU32& col = list->VtxBuffer.Data[v].col;
-			col        = ((ImU32)linear[(col >> IM_COL32_R_SHIFT) & 0xFF] << IM_COL32_R_SHIFT) |
-						 ((ImU32)linear[(col >> IM_COL32_G_SHIFT) & 0xFF] << IM_COL32_G_SHIFT) |
-						 ((ImU32)linear[(col >> IM_COL32_B_SHIFT) & 0xFF] << IM_COL32_B_SHIFT) |
-						 (col & IM_COL32_A_MASK);
+			col = ((ImU32)linear[(col >> IM_COL32_R_SHIFT) & 0xFF] << IM_COL32_R_SHIFT) |
+				  ((ImU32)linear[(col >> IM_COL32_G_SHIFT) & 0xFF] << IM_COL32_G_SHIFT) |
+				  ((ImU32)linear[(col >> IM_COL32_B_SHIFT) & 0xFF] << IM_COL32_B_SHIFT) |
+				  (col & IM_COL32_A_MASK);
 		}
 	}
 }
@@ -542,7 +542,7 @@ extern "C" void Aeron_DebugUiPrepareRender(SDL_GPUCommandBuffer* command_buffer)
 }
 
 extern "C" void Aeron_DebugUiRecordDraws(SDL_GPUCommandBuffer* command_buffer,
-										 SDL_GPURenderPass*    render_pass) {
+										 SDL_GPURenderPass* render_pass) {
 	if (!g_debug.frame_built || !command_buffer || !render_pass) {
 		return;
 	}

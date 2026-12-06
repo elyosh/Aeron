@@ -27,7 +27,7 @@
 #include <stdint.h>
 
 typedef struct AeronEmissiveLightHints {
-	bool  has_eye;
+	bool has_eye;
 	float eye[3]; /* in the model's frame (Aeron axes), in metres */
 	/* The components that a profile can hide: bit n % 32 of word n / 32 is
 	 * component n. */
@@ -50,15 +50,15 @@ typedef struct AeronEmissiveLightReport {
 	double xatlas_seconds; /* the charts and every packing */
 	/* The share of the eye's directions that see a cockpit surface's front
 	 * face, or -1 without an eye. */
-	double   surface_share;
+	double surface_share;
 	uint32_t head_positions;
 	uint32_t triangles; /* the triangles with texels */
 	uint32_t charts;
 	uint32_t width, height;
-	float    texel;  /* the base texel size, after any growth */
+	float texel;     /* the base texel size, after any growth */
 	uint32_t texels; /* the texels whose centre is inside a triangle */
 	uint32_t tiles;
-	size_t   block_size;
+	size_t block_size;
 } AeronEmissiveLightReport;
 
 typedef enum AeronEmissiveLightResult {
@@ -77,7 +77,7 @@ typedef enum AeronEmissiveLightResult {
  * AERON_EMISSIVE_LIGHT_EMPTY and AERON_EMISSIVE_LIGHT_BAKED, *out is the new
  * GLB, which the caller frees. Messages go to the tool log. */
 AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size_t size,
-														const char*                    effects_dir,
+														const char* effects_dir,
 														const AeronEmissiveLightHints* hints, int jobs,
 														bool force, uint8_t** out, size_t* out_size,
 														AeronEmissiveLightReport* report);

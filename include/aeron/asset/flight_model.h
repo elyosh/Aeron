@@ -32,14 +32,14 @@ typedef struct AeronFlightBounds {
 } AeronFlightBounds;
 
 typedef struct AeronFlightFace {
-	uint32_t        indices[3];
+	uint32_t indices[3];
 	AeronFlightVec3 normal;
 } AeronFlightFace;
 
 typedef struct AeronFlightTopology {
-	uint32_t         position_count;
+	uint32_t position_count;
 	AeronFlightVec3* positions;
-	uint32_t         face_count;
+	uint32_t face_count;
 	AeronFlightFace* faces;
 } AeronFlightTopology;
 
@@ -51,7 +51,7 @@ typedef struct AeronFlightRotation {
 } AeronFlightRotation;
 
 typedef struct AeronFlightHardpoint {
-	int32_t         type;
+	int32_t type;
 	AeronFlightVec3 position;
 	/* The vertical field of view of the hardpoint's perspective camera, in
 	   radians, or 0 when it has no camera. */
@@ -64,10 +64,10 @@ typedef struct AeronFlightEngineGlow {
 	AeronFlightVec3 up;
 	AeronFlightVec3 right;
 	AeronFlightVec3 dimensions;
-	float           core_rgba[4];
-	float           outer_rgba[4];
-	uint32_t        component_index;
-	bool            enabled;
+	float core_rgba[4];
+	float outer_rgba[4];
+	uint32_t component_index;
+	bool enabled;
 } AeronFlightEngineGlow;
 
 typedef enum AeronFlightLightShape {
@@ -112,22 +112,22 @@ typedef enum AeronFlightLightShape {
 #define AERON_FLIGHT_LIGHT_OWN_MATERIALS 255u
 
 typedef struct AeronFlightLight {
-	AeronFlightVec3       position;
-	float                 color[3];
-	float                 intensity;
-	float                 range;
-	uint32_t              component_index;
+	AeronFlightVec3 position;
+	float color[3];
+	float intensity;
+	float range;
+	uint32_t component_index;
 	AeronFlightLightShape shape;
-	AeronFlightVec3       half_x;
-	AeronFlightVec3       half_y;
-	AeronFlightVec3       direction;
-	float                 source_radius;
-	float                 spot_inner_angle;
-	float                 spot_outer_angle;
+	AeronFlightVec3 half_x;
+	AeronFlightVec3 half_y;
+	AeronFlightVec3 direction;
+	float source_radius;
+	float spot_inner_angle;
+	float spot_outer_angle;
 	/* Baked into the model's probes: the game leaves the light out
 	 * while the model's probes light the scene. */
-	bool     baked;
-	bool     has_variants;
+	bool baked;
+	bool has_variants;
 	uint32_t variant_mask[AERON_FLIGHT_LIGHT_VARIANT_WORDS];
 	uint32_t tag_groups;
 } AeronFlightLight;
@@ -146,16 +146,16 @@ typedef struct AeronFlightLight {
 #define AERON_FLIGHT_CONTROL_MAX_TAGS 4
 
 typedef struct AeronFlightControl {
-	uint32_t        parent_row;
-	uint32_t        component;
-	bool            slides;
+	uint32_t parent_row;
+	uint32_t component;
+	bool slides;
 	AeronFlightVec3 pivot;
 	AeronFlightVec3 axis;
-	float           angle;
-	uint32_t        tag_count;
-	AeronFlightTag  tags[AERON_FLIGHT_CONTROL_MAX_TAGS];
+	float angle;
+	uint32_t tag_count;
+	AeronFlightTag tags[AERON_FLIGHT_CONTROL_MAX_TAGS];
 	/* Bounds of its mesh at rest; zero without a mesh. */
-	bool              has_bounds;
+	bool has_bounds;
 	AeronFlightBounds bounds;
 } AeronFlightControl;
 
@@ -168,8 +168,8 @@ typedef struct AeronFlightControl {
  * the loader rounds them to the game's steps. `angle` is in 1/256 turn, and
  * `speed` and `speed_back` are in 1/256 turn per game step. */
 typedef struct AeronFlightArticulation {
-	char    group[AERON_FLIGHT_TAG_MAX];
-	char    behavior[AERON_FLIGHT_TAG_MAX];
+	char group[AERON_FLIGHT_TAG_MAX];
+	char behavior[AERON_FLIGHT_TAG_MAX];
 	uint8_t component;
 	int16_t angle;
 	uint8_t speed;
@@ -179,7 +179,7 @@ typedef struct AeronFlightArticulation {
 /* Game-defined model articulation setting: a name with the tag syntax and an
  * integer value. */
 typedef struct AeronFlightArticulationSetting {
-	char    name[AERON_FLIGHT_TAG_MAX];
+	char name[AERON_FLIGHT_TAG_MAX];
 	int32_t value;
 } AeronFlightArticulationSetting;
 
@@ -188,40 +188,40 @@ typedef struct AeronFlightArticulationSetting {
  * it indexes the game's per-component state, which the game may also draw
  * another model with. `name` follows the tag syntax. */
 typedef struct AeronFlightComponentSet {
-	char     name[AERON_FLIGHT_TAG_MAX];
+	char name[AERON_FLIGHT_TAG_MAX];
 	uint32_t members[8]; /* bit n % 32 of word n / 32: component n */
 } AeronFlightComponentSet;
 
 typedef struct AeronFlightComponent {
-	int32_t             mesh_type;       /* an index in AERON_FLIGHT_MESH_TYPES */
-	uint32_t            explosion_flags; /* bits of AERON_FLIGHT_EXPLOSION_FLAGS */
-	int32_t             target_id;
-	AeronFlightVec3     target;
-	bool                has_descriptor;
-	AeronFlightVec3     descriptor_span;
-	AeronFlightVec3     descriptor_center;
-	AeronFlightBounds   descriptor_bounds;
-	bool                has_rotation;
+	int32_t mesh_type;        /* an index in AERON_FLIGHT_MESH_TYPES */
+	uint32_t explosion_flags; /* bits of AERON_FLIGHT_EXPLOSION_FLAGS */
+	int32_t target_id;
+	AeronFlightVec3 target;
+	bool has_descriptor;
+	AeronFlightVec3 descriptor_span;
+	AeronFlightVec3 descriptor_center;
+	AeronFlightBounds descriptor_bounds;
+	bool has_rotation;
 	AeronFlightRotation rotation;
 	/* Simulation topology: the collision child's mesh when has_collision is
 	 * set, otherwise the component's render mesh. */
-	bool                has_collision;
+	bool has_collision;
 	AeronFlightTopology topology;
 	/* Render-mesh bounds; the model bounds are their union with the
 	 * controls' bounds. They remain independent from the authored descriptor
 	 * and from a collision child. */
-	AeronFlightBounds     bounds;
-	uint32_t              hardpoint_count;
+	AeronFlightBounds bounds;
+	uint32_t hardpoint_count;
 	AeronFlightHardpoint* hardpoints;
-	uint32_t              first_engine_glow;
-	uint32_t              engine_glow_count;
-	uint32_t              tag_count;
-	AeronFlightTag*       tags;
+	uint32_t first_engine_glow;
+	uint32_t engine_glow_count;
+	uint32_t tag_count;
+	AeronFlightTag* tags;
 	/* Cooked simulation data (`simulationData`): an owned copy of its buffer
 	 * view, verified against the topology by its consumer. */
-	bool     has_simulation_data;
+	bool has_simulation_data;
 	uint8_t* simulation_data;
-	size_t   simulation_data_size;
+	size_t simulation_data_size;
 	uint64_t simulation_topology_hash;
 } AeronFlightComponent;
 
@@ -252,12 +252,12 @@ typedef enum AeronFlightProbeShape {
  * `parallax_center`. Several probes in a room can use the room's box as
  * their parallax volume. */
 typedef struct AeronFlightProbe {
-	float                 center[3];
-	float                 size[3];
+	float center[3];
+	float size[3];
 	AeronFlightProbeShape shape;
-	float                 falloff; /* (0, 1] */
-	float                 parallax_center[3];
-	float                 parallax_size[3];
+	float falloff; /* (0, 1] */
+	float parallax_center[3];
+	float parallax_size[3];
 	AeronFlightProbeShape parallax_shape;
 } AeronFlightProbe;
 
@@ -268,11 +268,11 @@ typedef struct AeronFlightProbeLayout {
 	/* Irradiance grid: an axis-aligned box with grid_resolution points per
 	 * axis. Points are placed like in Blender's volume probe: point i is at
 	 * (i + 1) / (resolution + 1) of the box. */
-	float            grid_center[3];
-	float            grid_size[3];
-	uint32_t         grid_resolution[3];
+	float grid_center[3];
+	float grid_size[3];
+	uint32_t grid_resolution[3];
 	AeronFlightProbe probes[AERON_FLIGHT_MAX_PROBES];
-	uint32_t         probe_count; /* 1 to AERON_FLIGHT_MAX_PROBES */
+	uint32_t probe_count; /* 1 to AERON_FLIGHT_MAX_PROBES */
 	/* Fraction of the probe light (0-1) that the key light's shadow removes,
 	 * used when the bake includes the scene's key light (for example a
 	 * hangar ceiling light). */
@@ -285,10 +285,10 @@ typedef struct AeronFlightProbeLayout {
  * order +x, -x, +y, -y, +z, -z and ry the grid resolution along y. */
 typedef struct AeronFlightProbes {
 	AeronFlightProbeLayout layout;
-	uint8_t*               cubes;
-	size_t                 cubes_size;
-	uint8_t*               grid;
-	size_t                 grid_size;
+	uint8_t* cubes;
+	size_t cubes_size;
+	uint8_t* grid;
+	size_t grid_size;
 } AeronFlightProbes;
 
 /* Parses a probe layout from the text of a JSON object. Unknown fields are
@@ -316,41 +316,41 @@ typedef struct AeronFlightReflectionPlane {
 } AeronFlightReflectionPlane;
 
 typedef struct AeronFlightModel {
-	AeronGltfModel         render;
-	uint32_t               component_count;
-	AeronFlightComponent*  components;
-	uint32_t               engine_glow_count;
+	AeronGltfModel render;
+	uint32_t component_count;
+	AeronFlightComponent* components;
+	uint32_t engine_glow_count;
 	AeronFlightEngineGlow* engine_glows;
-	uint32_t               light_count;
-	AeronFlightLight*      lights;
+	uint32_t light_count;
+	AeronFlightLight* lights;
 	/* At most AERON_MAX_MESH_COMPONENTS - component_count. */
-	uint32_t                        control_count;
-	AeronFlightControl*             controls;
-	AeronFlightBounds               bounds;
-	float                           max_extent;
-	int32_t                         bridge_component;
-	uint32_t                        articulation_count;
-	AeronFlightArticulation*        articulations;
-	uint32_t                        articulation_setting_count;
+	uint32_t control_count;
+	AeronFlightControl* controls;
+	AeronFlightBounds bounds;
+	float max_extent;
+	int32_t bridge_component;
+	uint32_t articulation_count;
+	AeronFlightArticulation* articulations;
+	uint32_t articulation_setting_count;
 	AeronFlightArticulationSetting* articulation_settings;
-	uint32_t                        component_set_count;
-	AeronFlightComponentSet*        component_sets;
-	bool                            has_reflection_plane;
-	AeronFlightReflectionPlane      reflection_plane;
+	uint32_t component_set_count;
+	AeronFlightComponentSet* component_sets;
+	bool has_reflection_plane;
+	AeronFlightReflectionPlane reflection_plane;
 	/* Cooked render data (`renderData` on the model root): an owned copy of
 	 * its buffer view, verified against the merged render arrays. */
-	bool     has_render_data;
+	bool has_render_data;
 	uint8_t* render_data;
-	size_t   render_data_size;
+	size_t render_data_size;
 	uint64_t render_mesh_hash;
 	/* Cooked levels of detail (`lodData` on the model root): an owned copy
 	 * of its buffer view, which the builds that include render data turn
 	 * into render.lods. Its layout is in
 	 * tools/extensions/AERON_flight_model_cooked/README.md. Its meshHash is
 	 * the same as renderData's. */
-	bool     has_lod_data;
+	bool has_lod_data;
 	uint8_t* lod_data;
-	size_t   lod_data_size;
+	size_t lod_data_size;
 	uint64_t lod_mesh_hash;
 	/* Box-only BVH over the merged render triangles (renderer frame, metres),
 	 * filled by the render-including builds: cooked when renderData is

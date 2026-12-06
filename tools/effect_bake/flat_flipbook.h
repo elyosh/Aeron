@@ -31,21 +31,21 @@ int flat_canvas_side(int side);
 /* What a flat flipbook is made from. */
 typedef struct FlatBake {
 	const char* out_dir;
-	const char* base;          /* the files are OUT_DIR/BASE.yaml, BASE_colour.ktx2 and BASE_flow.ktx2 */
-	const char* comment;       /* the YAML file's first line, after "# " */
-	int         width, height; /* the pictures' size */
-	int         count;
+	const char* base;    /* the files are OUT_DIR/BASE.yaml, BASE_colour.ktx2 and BASE_flow.ktx2 */
+	const char* comment; /* the YAML file's first line, after "# " */
+	int width, height;   /* the pictures' size */
+	int count;
 	/* each picture, on its canvas: 4 floats per pixel, the linear colour premultiplied by the opacity,
 	 * divided by `brightness` */
 	float* const* pictures;
-	const double* times;      /* each picture's time from the first, in seconds, increasing */
-	const int*    numbers;    /* each picture's number in its source, for messages */
-	double        duration;   /* from the first picture to the end of the last, in seconds */
-	double        brightness; /* the colour is stored divided by this; written when above 0 */
-	double        max_error;  /* above 0: keep only the pictures needed within this error, as --max-error */
+	const double* times; /* each picture's time from the first, in seconds, increasing */
+	const int* numbers;  /* each picture's number in its source, for messages */
+	double duration;     /* from the first picture to the end of the last, in seconds */
+	double brightness;   /* the colour is stored divided by this; written when above 0 */
+	double max_error;    /* above 0: keep only the pictures needed within this error, as --max-error */
 	/* receives the report's lines and the errors; NULL reports nothing */
 	FlipbookReport report;
-	void*          report_context;
+	void* report_context;
 } FlatBake;
 
 /* Bakes and writes the flipbook. It runs on g_threads threads (tool_threads.h), and the BC7 encoder on as

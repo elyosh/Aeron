@@ -68,7 +68,7 @@ bool font_atlas_load(const char* basename, FontAtlasResult* r, char* err, size_t
 	}
 	memset(r, 0, sizeof *r);
 
-	char   path[1024];
+	char path[1024];
 	size_t fnt_size = 0;
 	snprintf(path, sizeof path, "%s.fnt", basename);
 	uint8_t* fnt = read_file(path, &fnt_size);
@@ -88,12 +88,12 @@ bool font_atlas_load(const char* basename, FontAtlasResult* r, char* err, size_t
 		return false;
 	}
 
-	int first    = rd_u16le(fnt + 6);
-	int count    = rd_u16le(fnt + 8);
-	int atlas_w  = rd_u16le(fnt + 10);
-	int atlas_h  = rd_u16le(fnt + 12);
-	int cell_w   = rd_u16le(fnt + 14);
-	int cell_h   = rd_u16le(fnt + 16);
+	int first = rd_u16le(fnt + 6);
+	int count = rd_u16le(fnt + 8);
+	int atlas_w = rd_u16le(fnt + 10);
+	int atlas_h = rd_u16le(fnt + 12);
+	int cell_w = rd_u16le(fnt + 14);
+	int cell_h = rd_u16le(fnt + 16);
 	int baseline = rd_u16le(fnt + 18);
 
 	if (fnt_size < (size_t)24 + (size_t)count * 10) {
@@ -107,24 +107,24 @@ bool font_atlas_load(const char* basename, FontAtlasResult* r, char* err, size_t
 		free(fnt);
 		return false;
 	}
-	const uint8_t* recs        = fnt + 24;
-	int            max_advance = 0;
+	const uint8_t* recs = fnt + 24;
+	int max_advance = 0;
 	for (int i = 0; i < count; i++) {
 		const uint8_t* rec = recs + (size_t)i * 10;
-		glyphs[i].atlas_x  = rd_u16le(rec + 0);
-		glyphs[i].atlas_y  = rd_u16le(rec + 2);
-		glyphs[i].atlas_w  = rd_u16le(rec + 4);
-		glyphs[i].atlas_h  = rd_u16le(rec + 6);
-		glyphs[i].advance  = rd_u16le(rec + 8);
+		glyphs[i].atlas_x = rd_u16le(rec + 0);
+		glyphs[i].atlas_y = rd_u16le(rec + 2);
+		glyphs[i].atlas_w = rd_u16le(rec + 4);
+		glyphs[i].atlas_h = rd_u16le(rec + 6);
+		glyphs[i].advance = rd_u16le(rec + 8);
 		if (glyphs[i].advance > max_advance)
 			max_advance = glyphs[i].advance;
 	}
 	free(fnt);
 
 	snprintf(path, sizeof path, "%s.png", basename);
-	int      png_w = 0, png_h = 0;
+	int png_w = 0, png_h = 0;
 	uint8_t* rgba = NULL;
-	char     png_err[256];
+	char png_err[256];
 	if (!read_png_rgba(path, &rgba, &png_w, &png_h, png_err, sizeof png_err)) {
 		set_err(err, err_size, "%s", png_err);
 		free(glyphs);
@@ -147,7 +147,7 @@ bool font_atlas_load(const char* basename, FontAtlasResult* r, char* err, size_t
 	 * Used by tools that match ink rather than advance, and that align
 	 * candidate ink LSB to reference LSB. */
 	int* ink_widths = (int*)calloc((size_t)count, sizeof(int));
-	int* ink_lsbs   = (int*)calloc((size_t)count, sizeof(int));
+	int* ink_lsbs = (int*)calloc((size_t)count, sizeof(int));
 	if (!ink_widths || !ink_lsbs) {
 		set_err(err, err_size, "out of memory (ink_widths/ink_lsbs)");
 		free(rgba);
@@ -178,24 +178,24 @@ bool font_atlas_load(const char* basename, FontAtlasResult* r, char* err, size_t
 		}
 		if (max_x >= min_x) {
 			ink_widths[g] = max_x - min_x + 1;
-			ink_lsbs[g]   = min_x;
+			ink_lsbs[g] = min_x;
 		}
 	}
 
-	r->atlas_w           = atlas_w;
-	r->atlas_h           = atlas_h;
-	r->cell_w            = cell_w;
-	r->cell_h            = cell_h;
-	r->first_char        = first;
-	r->num_chars         = count;
-	r->baseline          = baseline;
-	r->ascent_atlas      = baseline; /* rough — bitmap atlases pack tightly */
-	r->descent_atlas     = cell_h - baseline;
-	r->cap_height_atlas  = baseline; /* same — bitmap caps fill above baseline */
+	r->atlas_w = atlas_w;
+	r->atlas_h = atlas_h;
+	r->cell_w = cell_w;
+	r->cell_h = cell_h;
+	r->first_char = first;
+	r->num_chars = count;
+	r->baseline = baseline;
+	r->ascent_atlas = baseline; /* rough — bitmap atlases pack tightly */
+	r->descent_atlas = cell_h - baseline;
+	r->cap_height_atlas = baseline; /* same — bitmap caps fill above baseline */
 	r->max_advance_atlas = max_advance;
-	r->rgba              = rgba;
-	r->glyphs            = glyphs;
-	r->ink_widths        = ink_widths;
-	r->ink_lsbs          = ink_lsbs;
+	r->rgba = rgba;
+	r->glyphs = glyphs;
+	r->ink_widths = ink_widths;
+	r->ink_lsbs = ink_lsbs;
 	return true;
 }

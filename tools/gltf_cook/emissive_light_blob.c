@@ -40,8 +40,8 @@ static uint64_t block_size(const AeronFlightEmissiveLight* l) {
 }
 
 bool aeron_emissive_light_write(const AeronFlightEmissiveLight* l, uint8_t** out, size_t* out_size) {
-	*out                = NULL;
-	*out_size           = 0;
+	*out = NULL;
+	*out_size = 0;
 	const uint64_t size = block_size(l);
 	if (l->part_count > AERON_FLIGHT_EMISSIVE_LIGHT_MAX_PARTS || size >= UINT32_MAX)
 		return false;
@@ -125,7 +125,7 @@ bool aeron_emissive_light_write(const AeronFlightEmissiveLight* l, uint8_t** out
 			memcpy(w.p, l->sky_visibility, visibility);
 		w.p += visibility;
 	}
-	*out      = bytes;
+	*out = bytes;
 	*out_size = (size_t)size;
 	return true;
 }

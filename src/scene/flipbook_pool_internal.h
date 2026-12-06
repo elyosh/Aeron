@@ -41,12 +41,12 @@ typedef struct PoolBook {
 	/* a flat flipbook file as it was read, kept to load its pages again (AeronFlipbookPool_LoadFlat), and
 	 * the files of its colour pages and of its flows ("" without flows); NULL for the other flipbooks */
 	AeronSixwayFlipbook* flat_file;
-	char*                flat_maps[2];
-	int                  flat;
-	int                  first_frame, frames, pixels, height;
+	char* flat_maps[2];
+	int flat;
+	int first_frame, frames, pixels, height;
 	/* a flat flipbook file's `box_px`; 0 for the others */
-	int                  box_px;
-	int                  timed, flows;
+	int box_px;
+	int timed, flows;
 	/* how long it lasts in seconds (0 without times), its brightest fire, and for a flat flipbook its
 	 * brightness and its flows' scale: the motion of a stored 1, in its pictures' pixels */
 	float duration, fire_peak, brightness, flow_scale;
@@ -56,24 +56,24 @@ struct AeronFlipbookPool {
 	int count;
 	/* the size of the layers of the pages and of the flow's pages, and the mip levels */
 	int page_size, flow_size, levels;
-	/* an array for each of the six-way flipbooks' maps (MAP_*): the pages' maps, the fire's pages and the flow's
-	 * pages. Without a six-way flipbook, a page of nothing each. */
+	/* an array for each of the six-way flipbooks' maps (MAP_*): the pages' maps, the fire's pages and the
+	 * flow's pages. Without a six-way flipbook, a page of nothing each. */
 	AeronTexture* maps[MAP_COUNT];
 	AeronTexture *grade, *saturation;
 	/* the flat flipbooks' pages, BC7 in sRGB, and the size of its layers; without a flat flipbook, a page of
 	 * nothing. The same for their flows, BC5. */
 	AeronTexture* flat;
-	int           flat_size;
+	int flat_size;
 	AeronTexture* flat_flows;
-	int           flat_flow_size;
-	AeronBuffer * frames, *flipbooks;
-	PoolBook*     books;
+	int flat_flow_size;
+	AeronBuffer *frames, *flipbooks;
+	PoolBook* books;
 	/* every frame's crops, as the GPU has them, which the sprites also take for their blocks: the six-way
 	 * flipbooks' first, `sixway_frames` of them, then the flat flipbooks', `frame_count` in all; and every
 	 * frame's time, for picking the frames on the CPU */
 	FlipbookFrameGPU* frame_crops;
-	int               sixway_frames, frame_count;
-	float*            times;
+	int sixway_frames, frame_count;
+	float* times;
 	/* goes up each time the flat flipbooks are loaded again, so that the rings make their looks again */
 	uint32_t generation;
 };

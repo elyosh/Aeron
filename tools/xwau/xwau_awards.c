@@ -33,19 +33,19 @@ static bool read_names(const char* game, const char* name, XwauLines* out, bool*
 	if (!*found)
 		return true;
 	size_t size = 0;
-	char*  data = ReadWholeFile(path, &size);
+	char* data = ReadWholeFile(path, &size);
 	if (!data) {
 		Report(path, "cannot be read");
 		return false;
 	}
 	bool ok = true;
 	for (size_t start = 0; ok && start < size;) {
-		const char* nl  = memchr(data + start, '\n', size - start);
-		size_t      end = nl ? (size_t)(nl - data) : size;
-		size_t      len = end - start;
+		const char* nl = memchr(data + start, '\n', size - start);
+		size_t end = nl ? (size_t)(nl - data) : size;
+		size_t len = end - start;
 		if (nl && len && data[end - 1] == '\r')
 			--len;
-		ok    = len ? XwauLines_Add(out, data + start, len) : XwauLines_Add(out, "Unknown", 7);
+		ok = len ? XwauLines_Add(out, data + start, len) : XwauLines_Add(out, "Unknown", 7);
 		start = end + 1;
 	}
 	free(data);
@@ -98,7 +98,7 @@ static bool read_values(const char* game, const char* name, long long* values, s
 /* Whether the installation has the image at `rel`. The game loads a .bmp
  * path from the .cbm file of the same name. */
 static bool image_exists(const char* game, const char* rel) {
-	char        found[1024], cbm[1024];
+	char found[1024], cbm[1024];
 	const char* dot = strrchr(rel, '.');
 	return Xwau_FindFile(game, rel, found, sizeof found) ||
 		   (dot && PathFormat(cbm, sizeof cbm, "%.*s.cbm", (int)(dot - rel), rel) &&
@@ -118,7 +118,7 @@ static void write_values(FILE* f, const char* key, const long long* values, size
    value of `key` in ConcourseDoors.txt, or `stock` if the key is missing or
    if its value isn't a number, which XWAU fails on. */
 static long long unlock_mission(const XwauLines* doors, const char* key, long long stock) {
-	char      value[64];
+	char value[64];
 	long long mission;
 	XwauLines_Value(doors, key, XWAU_RULES_CPP, value, sizeof value);
 	if (!value[0])
@@ -133,13 +133,13 @@ bool XwauAwards_Write(const char* game, const char* path) {
 	char dll[1024];
 	if (!Xwau_FindFile(game, "hook_concourse.dll", dll, sizeof dll))
 		return true;
-	XwauLines  medals = { 0 }, kalidor_names = { 0 }, memento_names = { 0 }, images = { 0 }, doors = { 0 };
-	bool       has_medals = false, has_kalidor_names = false, has_memento_names = false;
-	long long  kalidor_points[KALIDOR_MAX], ranks[RANK_COUNT], ratings[RATING_COUNT];
-	size_t     kalidor_count = 0, rank_count = 0, rating_count = 0;
-	char       images_path[1024];
+	XwauLines medals = { 0 }, kalidor_names = { 0 }, memento_names = { 0 }, images = { 0 }, doors = { 0 };
+	bool has_medals = false, has_kalidor_names = false, has_memento_names = false;
+	long long kalidor_points[KALIDOR_MAX], ranks[RANK_COUNT], ratings[RATING_COUNT];
+	size_t kalidor_count = 0, rank_count = 0, rating_count = 0;
+	char images_path[1024];
 	const bool has_images = Xwau_FindFile(game, "MedalDetailList.txt", images_path, sizeof images_path);
-	bool       ok =
+	bool ok =
 		read_names(game, "MedalsDescriptions.txt", &medals, &has_medals) &&
 		read_names(game, "KalidorCrescentDescriptions.txt", &kalidor_names, &has_kalidor_names) &&
 		read_names(game, "FamilyMedalsDescriptions.txt", &memento_names, &has_memento_names) &&
@@ -154,9 +154,9 @@ bool XwauAwards_Write(const char* game, const char* path) {
 		Report(NULL, "out of memory (ConcourseDoors.txt)");
 	const long long lady_blue =
 		unlock_mission(&doors, "familyroom_ladyblue_mission", STOCK_LADY_BLUE_MISSION);
-	const long long cologne     = unlock_mission(&doors, "familyroom_cologne_mission", STOCK_COLOGNE_MISSION);
-	const bool      unlocks     = lady_blue != STOCK_LADY_BLUE_MISSION || cologne != STOCK_COLOGNE_MISSION;
-	size_t          medal_count = medals.count;
+	const long long cologne = unlock_mission(&doors, "familyroom_cologne_mission", STOCK_COLOGNE_MISSION);
+	const bool unlocks = lady_blue != STOCK_LADY_BLUE_MISSION || cologne != STOCK_COLOGNE_MISSION;
+	size_t medal_count = medals.count;
 	if (ok && medal_count > BATTLE_MAX) {
 		ReportFatal("MedalsDescriptions.txt", "%zu names, and OpenXWA has at most %d battle medals",
 					medal_count, BATTLE_MAX);
@@ -165,7 +165,7 @@ bool XwauAwards_Write(const char* game, const char* path) {
 
 	/* Without KalidorCrescentPoints.txt, the hook keeps the 6 stock levels. */
 	const size_t kalidor_levels = kalidor_count ? kalidor_count : (has_kalidor_names ? 6 : 0);
-	size_t       memento_count  = images.count > memento_names.count ? images.count : memento_names.count;
+	size_t memento_count = images.count > memento_names.count ? images.count : memento_names.count;
 	if (memento_count > MEMENTO_MAX) {
 		ReportFatal("mementos", "%zu missions, and OpenXWA has mementos for at most %d missions",
 					memento_count, MEMENTO_MAX);
@@ -174,9 +174,9 @@ bool XwauAwards_Write(const char* game, const char* path) {
 	size_t missing = 0;
 	if (ok && (medal_count || kalidor_levels || rank_count || rating_count || has_images ||
 			   memento_names.count || unlocks)) {
-		char  dir[1024];
+		char dir[1024];
 		char* slash = strrchr(path, '/');
-		ok      = !slash || (PathFormat(dir, sizeof dir, "%.*s", (int)(slash - path), path) && MakeDirs(dir));
+		ok = !slash || (PathFormat(dir, sizeof dir, "%.*s", (int)(slash - path), path) && MakeDirs(dir));
 		FILE* f = ok ? fopen(path, "w") : NULL;
 		if (!f) {
 			Report(NULL, "cannot write %s", path);

@@ -18,14 +18,14 @@ static float half_to_float(uint16_t half) {
 	}
 	uint32_t bits = ((uint32_t)(half & 0x8000u) << 16) |
 					(exponent == 31 ? 0x7f800000u : (exponent + 112u) << 23) | (mantissa << 13);
-	float    result;
+	float result;
 	memcpy(&result, &bits, sizeof result);
 	return result;
 }
 
 int Capture_Read(AeronRenderTarget* target, int width, int height, uint16_t* staging, float* rgb) {
 	AeronTexture* texture = Aeron_RenderTargetGetTexture(target);
-	size_t        pixels  = (size_t)width * (size_t)height;
+	size_t pixels = (size_t)width * (size_t)height;
 	if (!texture || Aeron_TextureGetWidth(texture) != width || Aeron_TextureGetHeight(texture) != height ||
 		Aeron_TextureGetFormat(texture) != AERON_TEXTURE_FORMAT_RGBA16_FLOAT ||
 		!Aeron_ReadRenderTargetRawPixels(target, staging, pixels * 8, (size_t)width * 8))
@@ -51,7 +51,7 @@ static int output_path(const CaptureConfig* c, int frame, const char* name, cons
 
 typedef struct PngWriter {
 	SDL_IOStream* stream;
-	int           ok;
+	int ok;
 } PngWriter;
 
 static void png_write(void* context, void* data, int size) {
@@ -60,14 +60,15 @@ static void png_write(void* context, void* data, int size) {
 		w->ok = 0;
 }
 
-/* The PNGs show an image as the game would: through the renderer's exposure and tonemap (AeronScenePresentChain),
- * without bloom. The image is uploaded, presented into a target of its size on the GPU, and read back. */
+/* The PNGs show an image as the game would: through the renderer's exposure and tonemap
+ * (AeronScenePresentChain), without bloom. The image is uploaded, presented into a target of its size on the
+ * GPU, and read back. */
 static struct {
 	AeronScenePresentChain* chain;
-	AeronSampler*           sampler;
-	AeronTexture*           source;
-	AeronRenderTarget*      target;
-	int                     width, height;
+	AeronSampler* sampler;
+	AeronTexture* source;
+	AeronRenderTarget* target;
+	int width, height;
 } s_present;
 
 void Capture_ReleasePresent(void) {
@@ -78,56 +79,62 @@ void Capture_ReleasePresent(void) {
 	memset(&s_present, 0, sizeof s_present);
 }
 
-/* Linear scene values `rgb` (width x height) as the screen shows them, in `out`: linear values from 0 to 1. */
+/* Linear scene values `rgb` (width x height) as the screen shows them, in `out`: linear values from 0 to 1.
+ */
 static int present_image(const CaptureConfig* c, int width, int height, const float* rgb, float* out) {
 	if (!s_present.chain) {
-		s_present.chain   = AeronScenePresentChain_Create(AERON_TEXTURE_FORMAT_RGBA16_FLOAT);
-		s_present.sampler = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_NEAREST,
-																	  .mag_filter = AERON_FILTER_NEAREST,
-																	  .address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
-																	  .address_v  = AERON_ADDRESS_CLAMP_TO_EDGE });
+		s_present.chain = AeronScenePresentChain_Create(AERON_TEXTURE_FORMAT_RGBA16_FLOAT);
+		s_present.sampler =
+			Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_NEAREST,
+													  .mag_filter = AERON_FILTER_NEAREST,
+													  .address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
+													  .address_v = AERON_ADDRESS_CLAMP_TO_EDGE });
 	}
 	if (s_present.width != width || s_present.height != height) {
 		Aeron_DestroyTexture(s_present.source);
 		Aeron_DestroyRenderTarget(s_present.target);
 		s_present.source = Aeron_CreateTexture(&(AeronTextureDesc) {
-			.width      = width,
-			.height     = height,
-			.format     = AERON_TEXTURE_FORMAT_RGBA32_FLOAT,
-			.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+			.width = width,
+			.height = height,
+			.format = AERON_TEXTURE_FORMAT_RGBA32_FLOAT,
+			.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
 			.debug_name = "capture.png.source",
 		});
-		s_present.target = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
-			.width = width, .height = height, .format = AERON_TEXTURE_FORMAT_RGBA16_FLOAT, .debug_name = "capture.png" });
+		s_present.target =
+			Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) { .width = width,
+																.height = height,
+																.format = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
+																.debug_name = "capture.png" });
 		s_present.width = width, s_present.height = height;
 	}
 	if (!s_present.chain || !s_present.sampler || !s_present.source || !s_present.target)
 		return 0;
-	const size_t pixels  = (size_t)width * (size_t)height;
-	float*       rgba    = malloc(pixels * 4 * sizeof(float));
-	uint16_t*    staging = malloc(pixels * 8);
-	int          ok      = rgba && staging;
+	const size_t pixels = (size_t)width * (size_t)height;
+	float* rgba = malloc(pixels * 4 * sizeof(float));
+	uint16_t* staging = malloc(pixels * 8);
+	int ok = rgba && staging;
 	for (size_t i = 0; ok && i < pixels; ++i) {
 		memcpy(&rgba[i * 4], &rgb[i * 3], 3 * sizeof(float));
 		rgba[i * 4 + 3] = 1.0f;
 	}
-	ok = ok && Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture  = s_present.source,
-																	.width    = width,
-																	.height   = height,
-																	.raw_data = rgba,
-																	.raw_size = (uint32_t)(pixels * 4 * sizeof(float)) });
+	ok = ok && Aeron_UploadTextureData(
+				   &(AeronTextureUploadDesc) { .texture = s_present.source,
+											   .width = width,
+											   .height = height,
+											   .raw_data = rgba,
+											   .raw_size = (uint32_t)(pixels * 4 * sizeof(float)) });
 	AeronCommandBuffer* cmd = ok ? Aeron_AcquireCommandBuffer() : NULL;
-	AeronRenderPass*    pass =
-		cmd ? Aeron_BeginRenderPass(&(AeronRenderPassDesc) { .color_target   = s_present.target,
-															 .clear_color    = 1,
-															 .viewport       = { 0, 0, width, height },
+	AeronRenderPass* pass =
+		cmd ? Aeron_BeginRenderPass(&(AeronRenderPassDesc) { .color_target = s_present.target,
+															 .clear_color = 1,
+															 .viewport = { 0, 0, width, height },
 															 .command_buffer = cmd,
-															 .debug_label    = "Capture PNG tonemap" })
+															 .debug_label = "Capture PNG tonemap" })
 			: NULL;
 	if (pass) {
 		AeronScenePresentChain_Draw(s_present.chain, pass, s_present.source, s_present.sampler, NULL, 0.0f,
-									AeronScenePresent_ExposureFromEv100(c->exposure_ev100), NULL, width, height, 1.0f,
-									NULL, 0, NULL, NULL);
+									AeronScenePresent_ExposureFromEv100(c->exposure_ev100), NULL, width,
+									height, 1.0f, NULL, 0, NULL, NULL);
 		Aeron_EndRenderPass(pass);
 		ok = Aeron_SubmitCommandBuffer(cmd) && Capture_Read(s_present.target, width, height, staging, out);
 	} else {
@@ -142,14 +149,14 @@ static int present_image(const CaptureConfig* c, int width, int height, const fl
 
 /* `rgb`, linear values from 0 to 1, as an 8-bit sRGB PNG. */
 static int write_png(const char* path, int width, int height, const float* rgb) {
-	size_t   count = (size_t)width * (size_t)height * 3;
+	size_t count = (size_t)width * (size_t)height * 3;
 	uint8_t* bytes = malloc(count);
 	if (!bytes)
 		return 0;
 	for (size_t i = 0; i < count; ++i) {
 		float value = fminf(1, fmaxf(0, rgb[i]));
-		float srgb  = value <= .0031308f ? 12.92f * value : 1.055f * powf(value, 1 / 2.4f) - .055f;
-		bytes[i]    = (uint8_t)(srgb * 255 + .5f);
+		float srgb = value <= .0031308f ? 12.92f * value : 1.055f * powf(value, 1 / 2.4f) - .055f;
+		bytes[i] = (uint8_t)(srgb * 255 + .5f);
 	}
 	PngWriter writer = { .stream = SDL_IOFromFile(path, "wb"), .ok = 1 };
 	int ok = writer.stream &&
@@ -164,10 +171,10 @@ static int write_pfm(const char* path, int width, int height, const float* rgb) 
 	SDL_IOStream* stream = SDL_IOFromFile(path, "wb");
 	if (!stream)
 		return 0;
-	char   header[64];
-	int    n         = snprintf(header, sizeof header, "PF\n%d %d\n%s1.0\n", width, height,
-								SDL_BYTEORDER == SDL_LIL_ENDIAN ? "-" : "");
-	int    ok        = SDL_WriteIO(stream, header, (size_t)n) == (size_t)n;
+	char header[64];
+	int n = snprintf(header, sizeof header, "PF\n%d %d\n%s1.0\n", width, height,
+					 SDL_BYTEORDER == SDL_LIL_ENDIAN ? "-" : "");
+	int ok = SDL_WriteIO(stream, header, (size_t)n) == (size_t)n;
 	size_t row_bytes = (size_t)width * 3 * sizeof(float);
 	for (int y = height - 1; ok && y >= 0; --y)
 		ok = SDL_WriteIO(stream, rgb + (size_t)y * width * 3, row_bytes) == row_bytes;
@@ -186,7 +193,7 @@ int Capture_WriteImage(const CaptureConfig* c, int frame, const char* name, int 
 	if (!output_path(c, frame, name, "pfm", path, sizeof path) || !write_pfm(path, width, height, rgb))
 		return 0;
 	float* shown = malloc((size_t)width * (size_t)height * 3 * sizeof(float));
-	int    ok    = shown && present_image(c, width, height, rgb, shown) &&
+	int ok = shown && present_image(c, width, height, rgb, shown) &&
 			 output_path(c, frame, name, "png", path, sizeof path) && write_png(path, width, height, shown);
 	if (shown && !ok)
 		Aeron_LogError("scene_capture", "%s: the image can't be tonemapped for its PNG", name);
@@ -196,7 +203,8 @@ int Capture_WriteImage(const CaptureConfig* c, int frame, const char* name, int 
 
 int Capture_WritePresented(const CaptureConfig* c, int frame, const char* name, const float* rgb) {
 	char path[1200];
-	return output_path(c, frame, name, "pfm", path, sizeof path) && write_pfm(path, c->width, c->height, rgb) &&
+	return output_path(c, frame, name, "pfm", path, sizeof path) &&
+		   write_pfm(path, c->width, c->height, rgb) &&
 		   output_path(c, frame, name, "png", path, sizeof path) && write_png(path, c->width, c->height, rgb);
 }
 
@@ -205,7 +213,7 @@ static int write_text(const char* path, const char* text) {
 	if (!stream)
 		return 0;
 	size_t size = strlen(text);
-	int    ok   = SDL_WriteIO(stream, text, size) == size;
+	int ok = SDL_WriteIO(stream, text, size) == size;
 	if (!SDL_CloseIO(stream))
 		ok = 0;
 	return ok;
@@ -213,7 +221,7 @@ static int write_text(const char* path, const char* text) {
 
 static int write_yaml_path(SDL_IOStream* stream, const char* prefix, const char* value) {
 	char line[2080];
-	int  n = snprintf(line, sizeof line, "%s'", prefix);
+	int n = snprintf(line, sizeof line, "%s'", prefix);
 	if (n < 0 || (size_t)n >= sizeof line)
 		return 0;
 	for (; *value; ++value) {
@@ -230,7 +238,7 @@ static int write_yaml_path(SDL_IOStream* stream, const char* prefix, const char*
 
 int Capture_SaveConfig(const CaptureConfig* c) {
 	char path[1200], text[2048];
-	int  n = snprintf(path, sizeof path, "%s/capture.yaml", c->output_dir);
+	int n = snprintf(path, sizeof path, "%s/capture.yaml", c->output_dir);
 	if (n < 0 || (size_t)n >= sizeof path)
 		return 0;
 	snprintf(text, sizeof text,
@@ -293,9 +301,9 @@ int Capture_SaveConfig(const CaptureConfig* c) {
 							   "light_direction: [0.32444284, 0.48666426, 0.81110711]\n"
 							   "light_color: [0.9, 0.9, 0.9]\nambient: [0.08, 0.08, 0.08]\n"
 							   "smooth_angle_degrees: 90\n";
-		ok                   = SDL_WriteIO(stream, lighting, strlen(lighting)) == strlen(lighting) &&
-							   write_yaml_path(stream, "asset_root: ", c->asset_root) &&
-							   SDL_WriteIO(stream, "models:\n", 8) == 8;
+		ok = SDL_WriteIO(stream, lighting, strlen(lighting)) == strlen(lighting) &&
+			 write_yaml_path(stream, "asset_root: ", c->asset_root) &&
+			 SDL_WriteIO(stream, "models:\n", 8) == 8;
 		for (int i = 0; ok && i < c->model_count; ++i) {
 			/* Sequence entries use YAML's quoted scalar form, including paths with apostrophes. */
 			ok = write_yaml_path(stream, "  - ", c->models[i]);
@@ -313,9 +321,9 @@ int Capture_SaveConfig(const CaptureConfig* c) {
 
 int Capture_CompareView(const CaptureConfig* c, int frame, int view, const float* shared,
 						const float* alone) {
-	const size_t pixels    = (size_t)c->width * c->height;
-	size_t       different = 0;
-	double       squared = 0, maximum = 0;
+	const size_t pixels = (size_t)c->width * c->height;
+	size_t different = 0;
+	double squared = 0, maximum = 0;
 	for (size_t i = 0; i < pixels; ++i) {
 		double pixel_error = 0;
 		for (int k = 0; k < 3; ++k) {

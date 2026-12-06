@@ -28,15 +28,15 @@ uint8_t* Aeron_ImageReadPngRgba8(AeronVfs* vfs, AeronVfsRoot root, const char* p
 	if (!vfs || !path || !out_width || !out_height)
 		return NULL;
 	uint8_t* bytes = NULL;
-	size_t   size  = 0;
+	size_t size = 0;
 	if (!AeronVfs_ReadAll(vfs, root, path, INT_MAX, &bytes, &size))
 		return NULL;
-	int      width = 0, height = 0, channels = 0;
+	int width = 0, height = 0, channels = 0;
 	uint8_t* pixels = stbi_load_from_memory(bytes, (int)size, &width, &height, &channels, 4);
 	free(bytes);
 	if (!pixels)
 		return NULL;
-	*out_width  = width;
+	*out_width = width;
 	*out_height = height;
 	return pixels;
 }
@@ -44,11 +44,11 @@ uint8_t* Aeron_ImageReadPngRgba8(AeronVfs* vfs, AeronVfsRoot root, const char* p
 uint8_t* Aeron_ImageDecodeRgba8(const uint8_t* bytes, size_t size, int* out_width, int* out_height) {
 	if (!bytes || size == 0 || size > (size_t)INT_MAX || !out_width || !out_height)
 		return NULL;
-	int      width = 0, height = 0, channels = 0;
+	int width = 0, height = 0, channels = 0;
 	uint8_t* pixels = stbi_load_from_memory(bytes, (int)size, &width, &height, &channels, 4);
 	if (!pixels)
 		return NULL;
-	*out_width  = width;
+	*out_width = width;
 	*out_height = height;
 	return pixels;
 }

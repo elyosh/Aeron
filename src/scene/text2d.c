@@ -14,10 +14,10 @@
  * decode as one replacement codepoint each so the walk always makes
  * progress. */
 static uint32_t text2d_next_cp(const char* s, int len, int* i) {
-	const uint8_t* u     = (const uint8_t*)s;
-	uint8_t        first = u[*i];
-	int            extra;
-	uint32_t       cp;
+	const uint8_t* u = (const uint8_t*)s;
+	uint8_t first = u[*i];
+	int extra;
+	uint32_t cp;
 
 	(*i)++;
 	if (first < 0x80u) {
@@ -25,13 +25,13 @@ static uint32_t text2d_next_cp(const char* s, int len, int* i) {
 	}
 	if ((first & 0xE0u) == 0xC0u) {
 		extra = 1;
-		cp    = first & 0x1Fu;
+		cp = first & 0x1Fu;
 	} else if ((first & 0xF0u) == 0xE0u) {
 		extra = 2;
-		cp    = first & 0x0Fu;
+		cp = first & 0x0Fu;
 	} else if ((first & 0xF8u) == 0xF0u) {
 		extra = 3;
-		cp    = first & 0x07u;
+		cp = first & 0x07u;
 	} else {
 		return 0xFFFDu;
 	}
@@ -98,10 +98,10 @@ float AeronText_LineHeight(const AeronTextStyle* style) {
  * at (x, y) + offset. */
 static void text2d_emit(AeronDrawList2D* list, const AeronTextStyle* style, float x, float y,
 						const float tint_pma[4], const char* utf8, int len, const AeronRectI* scissor) {
-	const AeronFontAtlas* font  = style->font;
-	const float           inv_w = 1.0f / (float)(font->atlas_w > 0 ? font->atlas_w : 1);
-	const float           inv_h = 1.0f / (float)(font->atlas_h > 0 ? font->atlas_h : 1);
-	float                 pen   = x;
+	const AeronFontAtlas* font = style->font;
+	const float inv_w = 1.0f / (float)(font->atlas_w > 0 ? font->atlas_w : 1);
+	const float inv_h = 1.0f / (float)(font->atlas_h > 0 ? font->atlas_h : 1);
+	float pen = x;
 
 	for (int i = 0; i < len;) {
 		const AeronFontGlyph* g = text2d_glyph(font, text2d_next_cp(utf8, len, &i));
@@ -110,19 +110,19 @@ static void text2d_emit(AeronDrawList2D* list, const AeronTextStyle* style, floa
 		}
 		if (g->atlas_w > 0 && g->atlas_h > 0) {
 			AeronDrawList2DSprite s = { 0 };
-			s.texture               = font->texture;
-			s.src_u0                = (float)g->atlas_x * inv_w;
-			s.src_v0                = (float)g->atlas_y * inv_h;
-			s.src_u1                = (float)(g->atlas_x + g->atlas_w) * inv_w;
-			s.src_v1                = (float)(g->atlas_y + g->atlas_h) * inv_h;
+			s.texture = font->texture;
+			s.src_u0 = (float)g->atlas_x * inv_w;
+			s.src_v0 = (float)g->atlas_y * inv_h;
+			s.src_u1 = (float)(g->atlas_x + g->atlas_w) * inv_w;
+			s.src_v1 = (float)(g->atlas_y + g->atlas_h) * inv_h;
 			/* Whole-pixel snap keeps 1:1-ish downscales crisp. */
 			s.dst_x = floorf(pen + 0.5f);
 			s.dst_y = floorf(y + 0.5f);
 			s.dst_w = (float)g->atlas_w * style->scale;
 			s.dst_h = (float)g->atlas_h * style->scale;
 			memcpy(s.tint, tint_pma, sizeof s.tint);
-			s.blend    = AERON_BLIT2D_BLEND_PMA;
-			s.filter   = style->filter;
+			s.blend = AERON_BLIT2D_BLEND_PMA;
+			s.filter = style->filter;
 			s.mip_bias = style->mip_bias;
 			if (scissor) {
 				s.scissor = *scissor;
@@ -150,10 +150,10 @@ void AeronText_Draw(AeronDrawList2D* list, const AeronTextStyle* style, float x,
 	}
 	if (style->shadow[3] > 0.0f) {
 		const float offset = fmaxf(1.0f, floorf(AeronText_LineHeight(style) / 16.0f + 0.5f));
-		pma[0]             = style->shadow[0] * style->shadow[3];
-		pma[1]             = style->shadow[1] * style->shadow[3];
-		pma[2]             = style->shadow[2] * style->shadow[3];
-		pma[3]             = style->shadow[3];
+		pma[0] = style->shadow[0] * style->shadow[3];
+		pma[1] = style->shadow[1] * style->shadow[3];
+		pma[2] = style->shadow[2] * style->shadow[3];
+		pma[3] = style->shadow[3];
 		text2d_emit(list, style, x + offset, y + offset, pma, utf8, len, scissor);
 	}
 	pma[0] = style->tint[0] * style->tint[3];
@@ -174,13 +174,13 @@ static float text2d_cp_advance(const AeronTextStyle* style, const char* utf8, in
 
 int AeronText_Wrap(const AeronTextStyle* style, const char* utf8, int len, float max_width_px,
 				   AeronTextLine* out_lines, int max_lines) {
-	int   count      = 0;
-	int   line_start = 0;
+	int count = 0;
+	int line_start = 0;
 	float line_width = 0.0f;
 	/* End/width of the line's last word — flushes trim trailing spaces. */
-	int   content_end   = 0;
+	int content_end = 0;
 	float content_width = 0.0f;
-	int   overflowed    = 0;
+	int overflowed = 0;
 
 	if (!text2d_style_valid(style) || !out_lines || max_lines <= 0) {
 		return 0;
@@ -195,15 +195,15 @@ int AeronText_Wrap(const AeronTextStyle* style, const char* utf8, int len, float
 				overflowed = 1;
 			}
 			i++;
-			line_start    = i;
-			line_width    = 0.0f;
-			content_end   = i;
+			line_start = i;
+			line_width = 0.0f;
+			content_end = i;
 			content_width = 0.0f;
 			continue;
 		}
 
 		/* Measure the next token: a run of spaces, or one word. */
-		int   token_start = i;
+		int token_start = i;
 		float token_width = 0.0f;
 		if (utf8[i] == ' ') {
 			while (i < len && utf8[i] == ' ') {
@@ -213,7 +213,7 @@ int AeronText_Wrap(const AeronTextStyle* style, const char* utf8, int len, float
 			}
 		} else {
 			while (i < len && utf8[i] != ' ' && utf8[i] != '\n') {
-				int   j = i;
+				int j = i;
 				float a = text2d_cp_advance(style, utf8, len, &j);
 				/* Hard-break an overlong word at glyph granularity,
 				 * keeping at least one glyph per line. */
@@ -240,17 +240,17 @@ int AeronText_Wrap(const AeronTextStyle* style, const char* utf8, int len, float
 			} else {
 				/* Re-scan the word at line start so the hard-break rule
 				 * for overlong words applies to it. */
-				i          = token_start;
+				i = token_start;
 				line_start = token_start;
 			}
-			line_width    = 0.0f;
-			content_end   = line_start;
+			line_width = 0.0f;
+			content_end = line_start;
 			content_width = 0.0f;
 			continue;
 		}
 		line_width += token_width;
 		if (utf8[token_start] != ' ') {
-			content_end   = i;
+			content_end = i;
 			content_width = line_width;
 		}
 	}

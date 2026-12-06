@@ -24,9 +24,9 @@ extern "C" {
 #endif
 
 typedef enum AeronTextAlign {
-	AERON_TEXT_LEFT   = 0,
+	AERON_TEXT_LEFT = 0,
 	AERON_TEXT_CENTER = 1,
-	AERON_TEXT_RIGHT  = 2,
+	AERON_TEXT_RIGHT = 2,
 } AeronTextAlign;
 
 /* `scale` maps atlas pixels to target pixels (wanted_px / bake_px).
@@ -35,12 +35,12 @@ typedef enum AeronTextAlign {
  * shadow pass. `tracking_px` is extra advance per glyph in target px. */
 typedef struct AeronTextStyle {
 	const AeronFontAtlas* font;
-	float                 scale;
-	float                 tint[4];
-	float                 shadow[4];
-	float                 tracking_px;
-	AeronBlit2DFilter     filter;
-	float                 mip_bias; /* as in AeronDrawList2DSprite */
+	float scale;
+	float tint[4];
+	float shadow[4];
+	float tracking_px;
+	AeronBlit2DFilter filter;
+	float mip_bias; /* as in AeronDrawList2DSprite */
 } AeronTextStyle;
 
 /* Width of one line in target pixels (no wrapping; '\n' measures as a
@@ -59,8 +59,8 @@ void AeronText_Draw(AeronDrawList2D* list, const AeronTextStyle* style, float x,
 
 /* One wrapped line: byte range into the source string + measured width. */
 typedef struct AeronTextLine {
-	int   start;
-	int   length;
+	int start;
+	int length;
 	float width_px;
 } AeronTextLine;
 

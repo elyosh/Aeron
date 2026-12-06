@@ -66,17 +66,17 @@ void ui_record_widget(AeronUiContext* ctx, AeronUiId id, const UiRect* rect, int
 		return;
 	}
 	UiWidgetRec* w = &ctx->widgets[ctx->widget_count++];
-	w->id          = id;
-	w->rect        = *rect;
-	w->focusable   = (uint8_t)(focusable != 0);
-	w->scope       = (uint8_t)ctx->scope_depth;
-	w->column      = -1;
-	w->col_run     = -1;
-	w->scroll_id   = 0;
+	w->id = id;
+	w->rect = *rect;
+	w->focusable = (uint8_t)(focusable != 0);
+	w->scope = (uint8_t)ctx->scope_depth;
+	w->column = -1;
+	w->col_run = -1;
+	w->scroll_id = 0;
 
 	const UiLayout* top = ui_layout_top(ctx);
 	if (top && top->columns > 0) {
-		w->column  = (int8_t)top->col_index;
+		w->column = (int8_t)top->col_index;
 		w->col_run = top->col_run;
 	}
 	/* Nearest enclosing scroll region owns the widget for
@@ -105,9 +105,9 @@ void AeronUi_BeginColumns(AeronUiContext* ctx, int count, const float* weights) 
 
 	/* Fixed widths (negative weights, in reference px) come off the top;
 	 * positive weights share the remainder. */
-	const float spacing     = ui_ref(ctx, ctx->theme.column_spacing);
-	float       flex_total  = 0.0f;
-	float       fixed_total = 0.0f;
+	const float spacing = ui_ref(ctx, ctx->theme.column_spacing);
+	float flex_total = 0.0f;
+	float fixed_total = 0.0f;
 	for (int i = 0; i < count; i++) {
 		const float weight = weights ? weights[i] : 1.0f;
 		if (weight < 0.0f) {
@@ -121,7 +121,7 @@ void AeronUi_BeginColumns(AeronUiContext* ctx, int count, const float* weights) 
 	float x = top->x;
 	for (int i = 0; i < count; i++) {
 		const float weight = weights ? weights[i] : 1.0f;
-		float       width;
+		float width;
 		if (weight < 0.0f) {
 			width = ui_ref(ctx, -weight);
 		} else {
@@ -131,11 +131,11 @@ void AeronUi_BeginColumns(AeronUiContext* ctx, int count, const float* weights) 
 		top->col_w[i] = ui_snap(width);
 		x += width + spacing;
 	}
-	top->columns     = count;
-	top->col_index   = 0;
-	top->col_run     = ctx->next_col_run++;
+	top->columns = count;
+	top->col_index = 0;
+	top->col_run = ctx->next_col_run++;
 	top->col_start_y = top->cursor_y;
-	top->col_max_y   = top->cursor_y;
+	top->col_max_y = top->cursor_y;
 }
 
 void AeronUi_NextColumn(AeronUiContext* ctx) {
@@ -156,6 +156,6 @@ void AeronUi_EndColumns(AeronUiContext* ctx) {
 	if (!top || top->columns <= 0) {
 		return;
 	}
-	top->columns  = 0;
+	top->columns = 0;
 	top->cursor_y = top->col_max_y; /* advance past the tallest column */
 }

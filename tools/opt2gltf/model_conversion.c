@@ -37,12 +37,12 @@ static bool copy_name(const char* begin, const char* end, char out[64]) {
 
 /* Parses N=GROUP:ANGLE:SPEED[:SPEED_BACK][:BEHAVIOR]. */
 static bool parse_articulation(const char* text, OptGltfComponentArticulation* out) {
-	char*               end  = NULL;
+	char* end = NULL;
 	const unsigned long mesh = strtoul(text, &end, 10);
 	if (end == text || *end != '=' || mesh > UINT32_MAX)
 		return false;
 	memset(out, 0, sizeof *out);
-	out->component    = (uint32_t)mesh;
+	out->component = (uint32_t)mesh;
 	const char* group = end + 1;
 	const char* colon = strchr(group, ':');
 	if (!colon || !copy_name(group, colon, out->group))
@@ -50,15 +50,15 @@ static bool parse_articulation(const char* text, OptGltfComponentArticulation* o
 	long value = strtol(colon + 1, &end, 10);
 	if (end == colon + 1 || *end != ':' || value < INT32_MIN || value > INT32_MAX)
 		return false;
-	out->angle      = (int32_t)value;
+	out->angle = (int32_t)value;
 	const char* cur = end + 1;
-	value           = strtol(cur, &end, 10);
+	value = strtol(cur, &end, 10);
 	if (end == cur || (*end && *end != ':') || value < 0 || value > INT32_MAX)
 		return false;
 	out->speed = out->speed_back = (int32_t)value;
 	if (!*end)
 		return true;
-	cur   = end + 1;
+	cur = end + 1;
 	value = strtol(cur, &end, 10);
 	if (end != cur) {
 		if ((*end && *end != ':') || value < 0 || value > INT32_MAX)
@@ -73,11 +73,11 @@ static bool parse_articulation(const char* text, OptGltfComponentArticulation* o
 
 /* The tags and articulations of a model in the original game (model_tables.h). */
 typedef struct StockTags {
-	OptGltfComponentTag*          tags;
-	size_t                        tag_count;
+	OptGltfComponentTag* tags;
+	size_t tag_count;
 	OptGltfComponentArticulation* articulations;
-	size_t                        articulation_count;
-	char*                         text; /* copy of the table text, which the tags point into */
+	size_t articulation_count;
+	char* text; /* copy of the table text, which the tags point into */
 } StockTags;
 
 static void stock_tags_free(StockTags* t) {
@@ -95,9 +95,9 @@ static bool stock_tags_read(StockTags* t, const char* model, const char* label) 
 	size_t count = 1;
 	for (const char* c = table; *c; ++c)
 		count += *c == ' ';
-	t->tags          = (OptGltfComponentTag*)calloc(count, sizeof *t->tags);
+	t->tags = (OptGltfComponentTag*)calloc(count, sizeof *t->tags);
 	t->articulations = (OptGltfComponentArticulation*)calloc(count, sizeof *t->articulations);
-	t->text          = StrDup(table);
+	t->text = StrDup(table);
 	if (!t->tags || !t->articulations || !t->text)
 		return false;
 	for (char *token = t->text, *next; token; token = next) {
@@ -106,9 +106,9 @@ static bool stock_tags_read(StockTags* t, const char* model, const char* label) 
 			*next++ = 0;
 		if (!*token)
 			continue;
-		char*         equals = strchr(token, '=');
-		char*         end    = NULL;
-		unsigned long mesh   = strtoul(token, &end, 10);
+		char* equals = strchr(token, '=');
+		char* end = NULL;
+		unsigned long mesh = strtoul(token, &end, 10);
 		if (strchr(token, ':')) {
 			if (!parse_articulation(token, &t->articulations[t->articulation_count])) {
 				Report(label, "bad stock articulation %s", token);
@@ -117,7 +117,7 @@ static bool stock_tags_read(StockTags* t, const char* model, const char* label) 
 			t->articulation_count++;
 		} else if (equals && end == equals) {
 			t->tags[t->tag_count].mesh_index = (uint32_t)mesh;
-			t->tags[t->tag_count++].tag      = equals + 1;
+			t->tags[t->tag_count++].tag = equals + 1;
 		}
 	}
 	return true;
@@ -141,10 +141,10 @@ static int xwau_find(const ModelConversion* mc, const char* rel, char* out, size
 }
 
 typedef struct XwauNormalMap {
-	char         key[1100]; /* resolved path + group + image */
-	char         name[160]; /* used in file names: <datbase>_<group>_<image> */
+	char key[1100]; /* resolved path + group + image */
+	char name[160]; /* used in file names: <datbase>_<group>_<image> */
 	XwauDatImage image;
-	int          ok;
+	int ok;
 } XwauNormalMap;
 
 /* Loads the image that a NormalMap value names ("<path>.dat-G-I"), once per
@@ -168,11 +168,11 @@ static const XwauNormalMap* xwau_normal_map(const ModelConversion* mc, const cha
 	char* group_sep = NULL;
 	if (image_sep) {
 		*image_sep = 0;
-		group_sep  = strrchr(spec, '-');
+		group_sep = strrchr(spec, '-');
 	}
 	if (!group_sep)
 		return NULL;
-	*group_sep      = 0;
+	*group_sep = 0;
 	const int group = atoi(group_sep + 1), image = atoi(image_sep + 1);
 	if (!EndsWithNoCase(spec, ".dat")) {
 		ReportUnsupported("NormalMap images that aren't in a DAT file");
@@ -186,7 +186,7 @@ static const XwauNormalMap* xwau_normal_map(const ModelConversion* mc, const cha
 	for (size_t i = 0; i < *count; ++i)
 		if (strcmp((*cache)[i]->key, key) == 0)
 			return (*cache)[i]->ok ? (*cache)[i] : NULL;
-	XwauNormalMap*  nm   = (XwauNormalMap*)calloc(1, sizeof *nm);
+	XwauNormalMap* nm = (XwauNormalMap*)calloc(1, sizeof *nm);
 	XwauNormalMap** slot = nm ? ARRAY_PUSH(*cache, *count) : NULL;
 	if (!slot) {
 		free(nm);
@@ -195,7 +195,7 @@ static const XwauNormalMap* xwau_normal_map(const ModelConversion* mc, const cha
 	*slot = nm;
 	snprintf(nm->key, sizeof nm->key, "%s", key);
 	const char* base = strrchr(path, '/');
-	char        stem[128];
+	char stem[128];
 	snprintf(stem, sizeof stem, "%s", base ? base + 1 : path);
 	char* dot = strrchr(stem, '.');
 	if (dot)
@@ -212,10 +212,10 @@ static const XwauNormalMap* xwau_normal_map(const ModelConversion* mc, const cha
 		 * rebuilds Z from 0..1 values, which is a bug and is not reproduced. */
 		const size_t n = (size_t)nm->image.width * nm->image.height;
 		for (size_t i = 0; i < n; ++i) {
-			uint8_t*     px = &nm->image.rgba[i * 4];
+			uint8_t* px = &nm->image.rgba[i * 4];
 			const double nx = px[0] / 127.5 - 1.0, ny = px[1] / 127.5 - 1.0;
 			const double z2 = 1.0 - nx * nx - ny * ny;
-			px[2]           = (uint8_t)lround((sqrt(z2 > 0.0 ? z2 : 0.0) * 0.5 + 0.5) * 255.0);
+			px[2] = (uint8_t)lround((sqrt(z2 > 0.0 ? z2 : 0.0) * 0.5 + 0.5) * 255.0);
 		}
 	}
 	return nm;
@@ -223,17 +223,17 @@ static const XwauNormalMap* xwau_normal_map(const ModelConversion* mc, const cha
 
 static void xwau_fill(XwauGltfMaterial* out, const XwauMatParams* p) {
 	memset(out, 0, sizeof *out);
-	out->metallic         = p->metallic;
-	out->intensity        = p->intensity;
-	out->glossiness       = p->glossiness;
-	out->nm_intensity     = p->nm_intensity;
-	out->specular_val     = p->specular_val;
-	out->shadeless        = p->shadeless;
+	out->metallic = p->metallic;
+	out->intensity = p->intensity;
+	out->glossiness = p->glossiness;
+	out->nm_intensity = p->nm_intensity;
+	out->specular_val = p->specular_val;
+	out->shadeless = p->shadeless;
 	out->alpha_isnt_glass = p->alpha_isnt_glass;
 	/* NoColorAlpha only has an effect together with AlphaToBloom, and
 	 * AlphaToBloom already maps to a texel that only glows. */
 	out->alpha_to_bloom = p->alpha_to_bloom;
-	out->surface_tag    = p->surface_tag[0] ? p->surface_tag : NULL;
+	out->surface_tag = p->surface_tag[0] ? p->surface_tag : NULL;
 }
 
 static int xwau_find_file(void* context, const char* rel, char* out, size_t cap) {
@@ -260,8 +260,8 @@ static int32_t main_hull_mesh(const opt_file_t* opt) {
  * eye's -Y. The new hardpoint goes on the first MainHull mesh, or on mesh 0. */
 static int apply_cockpit_eye(opt_file_t* opt, const int eye[3]) {
 	for (int32_t mi = 0; mi < opt->mesh_count; ++mi) {
-		opt_mesh_t* m    = &opt->meshes[mi];
-		int32_t     kept = 0;
+		opt_mesh_t* m = &opt->meshes[mi];
+		int32_t kept = 0;
 		for (int32_t hi = 0; hi < m->hardpoint_count; ++hi) {
 			if ((int)m->hardpoints[hi].type != OPT_GLTF_COCKPIT_HARDPOINT)
 				m->hardpoints[kept++] = m->hardpoints[hi];
@@ -271,13 +271,13 @@ static int apply_cockpit_eye(opt_file_t* opt, const int eye[3]) {
 	const int32_t owner_index = main_hull_mesh(opt);
 	if (owner_index < 0)
 		return 0;
-	opt_mesh_t*      owner     = &opt->meshes[owner_index];
+	opt_mesh_t* owner = &opt->meshes[owner_index];
 	opt_hardpoint_t* eye_point = ARRAY_PUSH(owner->hardpoints, owner->hardpoint_count);
 	if (!eye_point)
 		return 0;
 	*eye_point = (opt_hardpoint_t) {
 		.type = OPT_GLTF_COCKPIT_HARDPOINT,
-		.pos  = { (float)eye[0], (float)-eye[1], (float)eye[2] },
+		.pos = { (float)eye[0], (float)-eye[1], (float)eye[2] },
 	};
 	return 1;
 }
@@ -319,39 +319,39 @@ static void report_opt_drops(const ModelConversion* mc, const opt_file_t* opt, c
 /* The build options of one OPT and the data they point to. */
 typedef struct Conversion {
 	OptGltfBuildOptions options;
-	const int*          cockpit_eye; /* craft-table units, or NULL */
+	const int* cockpit_eye; /* craft-table units, or NULL */
 
 	/* Stock mode. */
 	StockTags stock;
-	int       stock_eye[3];
+	int stock_eye[3];
 
 	/* XWAU mode. */
-	XwauModel*         model;
-	XwauSkins          skins;
+	XwauModel* model;
+	XwauSkins skins;
 	XwauDynamicCockpit dc;
-	XwauActiveCockpit  ac;
+	XwauActiveCockpit ac;
 	/* Textures shaded as lit surfaces even though their material makes them
 	 * Shadeless. The names point into lit_text. */
-	char        lit_text[1024];
+	char lit_text[1024];
 	const char* lit[MAX_LIT_TEXTURES];
-	int         lit_count;
+	int lit_count;
 	/* The material inputs and the baked result. */
-	XwauMatFile*      mat;
-	char              mat_path[1024];
+	XwauMatFile* mat;
+	char mat_path[1024];
 	XwauGltfMaterial* materials;
-	XwauGltfAnim*     anims;
-	XwauAnim*         anim;
-	XwauNormalMap**   maps;
-	size_t            map_count;
+	XwauGltfAnim* anims;
+	XwauAnim* anim;
+	XwauNormalMap** maps;
+	size_t map_count;
 	XwauGltfMaterials baked;
-	bool              has_baked;
+	bool has_baked;
 	/* The lights of a bolt model. */
 	OptGltfLight* lights;
-	size_t        light_count;
+	size_t light_count;
 	/* The cockpit levers, with the textures of each in turn. */
 	OptGltfControl* controls;
-	size_t          control_count;
-	int32_t*        control_textures;
+	size_t control_count;
+	int32_t* control_textures;
 } Conversion;
 
 /* Whether the game only shows the model from close. It knows these models
@@ -362,7 +362,7 @@ typedef struct Conversion {
  * levels of detail it never uses. */
 static bool seen_close(const char* basename) {
 	static const char* const kEndings[] = { "cockpit", "exterior", "gunner", "gunner2" };
-	const size_t             length     = strlen(basename);
+	const size_t length = strlen(basename);
 	for (size_t i = 0; i < sizeof kEndings / sizeof kEndings[0]; ++i) {
 		const size_t ending = strlen(kEndings[i]);
 		if (length >= ending && strcasecmp(basename + length - ending, kEndings[i]) == 0)
@@ -373,19 +373,19 @@ static bool seen_close(const char* basename) {
 
 /* Sets the options of stock mode, as the original game draws the model. */
 static bool prepare_stock(Conversion* c, const ModelConversion* mc, const char* basename, const char* label) {
-	c->options.geometry.normals              = OPT_GLTF_NORMALS_SMOOTHED;
+	c->options.geometry.normals = OPT_GLTF_NORMALS_SMOOTHED;
 	c->options.geometry.smooth_angle_degrees = mc->smooth_angle >= 0.0f ? mc->smooth_angle : 90.0f;
-	c->options.material.emissive             = true;
+	c->options.material.emissive = true;
 	if (ModelTables_IsProjectile(basename))
 		c->options.material =
-			(OptGltfMaterialOptions) { .source              = OPT_GLTF_MATERIALS_FULLBRIGHT,
+			(OptGltfMaterialOptions) { .source = OPT_GLTF_MATERIALS_FULLBRIGHT,
 									   .fullbright_strength = OPT_GLTF_PROJECTILE_STRENGTH };
 	if (ModelTables_StockEye(basename, c->stock_eye))
 		c->cockpit_eye = c->stock_eye;
-	const bool ok                       = stock_tags_read(&c->stock, basename, label);
-	c->options.model.tags               = c->stock.tags;
-	c->options.model.tag_count          = c->stock.tag_count;
-	c->options.model.articulations      = c->stock.articulations;
+	const bool ok = stock_tags_read(&c->stock, basename, label);
+	c->options.model.tags = c->stock.tags;
+	c->options.model.tag_count = c->stock.tag_count;
+	c->options.model.articulations = c->stock.articulations;
 	c->options.model.articulation_count = c->stock.articulation_count;
 	return ok;
 }
@@ -393,7 +393,7 @@ static bool prepare_stock(Conversion* c, const ModelConversion* mc, const char* 
 /* Reads what XWAU's files give the model, except its materials. */
 static bool prepare_xwau(Conversion* c, const ModelConversion* mc, const opt_file_t* opt,
 						 const char* basename, const char* label) {
-	c->model  = (XwauModel*)malloc(sizeof *c->model);
+	c->model = (XwauModel*)malloc(sizeof *c->model);
 	bool read = c->model && XwauModel_Read(mc->game, mc->missions, basename, c->model, label);
 	/* hook_pilot gives the stock hangar droids their parts when the model of
 	   the type's list row has no Pilot lines. */
@@ -401,13 +401,13 @@ static bool prepare_xwau(Conversion* c, const ModelConversion* mc, const opt_fil
 		if (strcasecmp(XwauGameTables_RowModel(mc->tables, type), basename) == 0)
 			read = XwauModel_AddStockDroidParts(c->model, type, label);
 	if (read) {
-		c->options.model.articulations      = c->model->articulations;
+		c->options.model.articulations = c->model->articulations;
 		c->options.model.articulation_count = c->model->articulation_count;
-		c->options.model.sets               = c->model->sets;
-		c->options.model.set_count          = c->model->set_count;
-		c->options.model.settings           = c->model->settings;
-		c->options.model.setting_count      = c->model->setting_count;
-		c->cockpit_eye                      = c->model->has_eye ? c->model->eye : NULL;
+		c->options.model.sets = c->model->sets;
+		c->options.model.set_count = c->model->set_count;
+		c->options.model.settings = c->model->settings;
+		c->options.model.setting_count = c->model->setting_count;
+		c->cockpit_eye = c->model->has_eye ? c->model->eye : NULL;
 		/* The eye camera gets the regular field of view of the cockpit. */
 		if (c->model->fov.has_regular && c->cockpit_eye)
 			c->options.model.eye_vertical_fov =
@@ -420,14 +420,14 @@ static bool prepare_xwau(Conversion* c, const ModelConversion* mc, const opt_fil
 	   model gets the stock tags of the components it has. Its articulations
 	   come from XWAU's files. */
 	const bool tags_read = stock_tags_read(&c->stock, basename, label);
-	size_t     kept      = 0;
+	size_t kept = 0;
 	for (size_t i = 0; tags_read && i < c->stock.tag_count; ++i)
 		if (c->stock.tags[i].mesh_index < (uint32_t)opt->mesh_count)
 			c->stock.tags[kept++] = c->stock.tags[i];
-	c->stock.tag_count         = kept;
-	c->options.model.tags      = c->stock.tags;
+	c->stock.tag_count = kept;
+	c->options.model.tags = c->stock.tags;
 	c->options.model.tag_count = c->stock.tag_count;
-	const char* listed         = ModelTables_LitTextures(basename);
+	const char* listed = ModelTables_LitTextures(basename);
 	if (listed)
 		snprintf(c->lit_text, sizeof c->lit_text, "%s", listed);
 	char* token = c->lit_text[0] ? c->lit_text : NULL;
@@ -436,7 +436,7 @@ static bool prepare_xwau(Conversion* c, const ModelConversion* mc, const opt_fil
 		if (next)
 			*next++ = 0;
 		c->lit[c->lit_count++] = token;
-		token                  = next;
+		token = next;
 	}
 	return read && tags_read && XwauSkins_Resolve(mc->game, mc->missions, basename, opt, label, &c->skins);
 }
@@ -521,17 +521,17 @@ static bool xwau_bolt_lights(Conversion* c, const opt_file_t* opt) {
 	for (int32_t mi = 0; c->mat && mi < opt->mesh_count; ++mi) {
 		const opt_mesh_t* m = &opt->meshes[mi];
 		for (int32_t g = 0; m->lod_count > 0 && g < m->lods[0].group_count; ++g) {
-			const opt_face_group_t* group  = &m->lods[0].groups[g];
-			const int32_t           states = group->state_count > 1 ? group->state_count : 1;
+			const opt_face_group_t* group = &m->lods[0].groups[g];
+			const int32_t states = group->state_count > 1 ? group->state_count : 1;
 			for (int32_t s = 0; s < states; ++s) {
 				const int32_t texture =
 					group->state_count > 1 ? group->state_textures[s] : group->texture_index;
 				const int32_t state = group->state_count > 1 ? s : -1;
 				if (texture < 0 || texture >= opt->texture_count)
 					continue;
-				const XwauMatParams* p    = XwauMat_Find(c->mat, opt->textures[texture].name);
-				const float          peak = fmaxf(p->light[0], fmaxf(p->light[1], p->light[2]));
-				bool                 seen = false;
+				const XwauMatParams* p = XwauMat_Find(c->mat, opt->textures[texture].name);
+				const float peak = fmaxf(p->light[0], fmaxf(p->light[1], p->light[2]));
+				bool seen = false;
 				for (size_t i = 0; i < c->light_count; ++i)
 					seen |= c->lights[i].mesh_index == (uint32_t)mi && c->lights[i].state == state;
 				if (!p->has_light || !(peak > 0.0f) || seen)
@@ -539,12 +539,12 @@ static bool xwau_bolt_lights(Conversion* c, const opt_file_t* opt) {
 				OptGltfLight* grown = (OptGltfLight*)realloc(c->lights, (c->light_count + 1) * sizeof *grown);
 				if (!grown)
 					return false;
-				c->lights           = grown;
+				c->lights = grown;
 				OptGltfLight* light = &grown[c->light_count++];
-				*light              = (OptGltfLight) {
+				*light = (OptGltfLight) {
 					.mesh_index = (uint32_t)mi,
-					.state      = state,
-					.intensity  = peak * XWAU_BOLT_LIGHT_CANDELA,
+					.state = state,
+					.intensity = peak * XWAU_BOLT_LIGHT_CANDELA,
 				};
 				/* XWAU shades with Light as a linear colour. */
 				for (int k = 0; k < 3; ++k)
@@ -552,7 +552,7 @@ static bool xwau_bolt_lights(Conversion* c, const opt_file_t* opt) {
 			}
 		}
 	}
-	c->options.model.lights      = c->lights;
+	c->options.model.lights = c->lights;
 	c->options.model.light_count = c->light_count;
 	return true;
 }
@@ -580,13 +580,13 @@ static bool xwau_inside_triangle(const opt_vec2_t* p, const opt_vec2_t* a, const
 	const float v2[2] = { p->u - a->u, p->v - a->v };
 	const float dot00 = v0[0] * v0[0] + v0[1] * v0[1], dot01 = v0[0] * v1[0] + v0[1] * v1[1];
 	const float dot02 = v0[0] * v2[0] + v0[1] * v2[1], dot11 = v1[0] * v1[0] + v1[1] * v1[1];
-	const float dot12       = v1[0] * v2[0] + v1[1] * v2[1];
+	const float dot12 = v1[0] * v2[0] + v1[1] * v2[1];
 	const float denominator = dot00 * dot11 - dot01 * dot01;
 	if (denominator == 0.0f)
 		return false;
 	const float inverse = 1.0f / denominator;
-	*u                  = (dot11 * dot02 - dot01 * dot12) * inverse;
-	*v                  = (dot00 * dot12 - dot01 * dot02) * inverse;
+	*u = (dot11 * dot02 - dot01 * dot12) * inverse;
+	*v = (dot00 * dot12 - dot01 * dot02) * inverse;
 	return *u >= -0.000001f && *v >= -0.000001f && *u + *v < 1.000001f;
 }
 
@@ -618,7 +618,7 @@ static bool xwau_mat_light_repeats(const Conversion* c, const OptGltfLight* ligh
 		const OptGltfLight* other = &c->lights[i];
 		const float dx = other->position.x - light->position.x, dy = other->position.y - light->position.y,
 					dz = other->position.z - light->position.z;
-		const bool  same_tag =
+		const bool same_tag =
 			(!other->tag && !light->tag) || (other->tag && light->tag && strcmp(other->tag, light->tag) == 0);
 		if (other->mesh_index == light->mesh_index && other->state == light->state && same_tag &&
 			memcmp(other->color, light->color, sizeof light->color) == 0 &&
@@ -660,8 +660,8 @@ static bool xwau_mat_lights(Conversion* c, const opt_file_t* opt, size_t* found)
 	for (int32_t mi = 0; c->mat && mi < opt->mesh_count; ++mi) {
 		const opt_mesh_t* m = &opt->meshes[mi];
 		for (int32_t g = 0; m->lod_count > 0 && g < m->lods[0].group_count; ++g) {
-			const opt_face_group_t* group     = &m->lods[0].groups[g];
-			bool                    per_state = false;
+			const opt_face_group_t* group = &m->lods[0].groups[g];
+			bool per_state = false;
 			for (int32_t s = 1; s < group->state_count; ++s) {
 				const int32_t t0 = group->state_textures[0], ts = group->state_textures[s];
 				per_state |= t0 < 0 || t0 >= opt->texture_count || ts < 0 || ts >= opt->texture_count ||
@@ -673,22 +673,22 @@ static bool xwau_mat_lights(Conversion* c, const opt_file_t* opt, size_t* found)
 				const int32_t texture = per_state ? group->state_textures[s] : group->texture_index;
 				if (texture < 0 || texture >= opt->texture_count)
 					continue;
-				const XwauMatParams* p    = XwauMat_Find(c->mat, opt->textures[texture].name);
-				const float          peak = fmaxf(p->light[0], fmaxf(p->light[1], p->light[2]));
+				const XwauMatParams* p = XwauMat_Find(c->mat, opt->textures[texture].name);
+				const float peak = fmaxf(p->light[0], fmaxf(p->light[1], p->light[2]));
 				/* XWAU keeps the cosine of light_angle, and a cosine of 1 or
 				 * more gives no cone. */
-				const float cosine       = p->has_light_angle ? cosf(p->light_angle * 0.0174532925f) : 0.0f;
-				const bool  bolt_falloff = p->light_falloff == 0.0f;
+				const float cosine = p->has_light_angle ? cosf(p->light_angle * 0.0174532925f) : 0.0f;
+				const bool bolt_falloff = p->light_falloff == 0.0f;
 				if (!p->has_light || !(peak > 0.0f) || !(bolt_falloff || p->light_falloff > 0.0f) ||
 					!(cosine < 1.0f))
 					continue;
 				OptGltfLight light = {
 					.mesh_index = (uint32_t)mi,
-					.state      = per_state ? s : -1,
-					.tag        = p->surface_tag[0] ? p->surface_tag : NULL,
-					.intensity  = bolt_falloff ? XWAU_BOLT_LIGHT_CANDELA * peak
-											   : XWAU_MAT_LIGHT_CANDELA * p->light_falloff * peak,
-					.placed     = true,
+					.state = per_state ? s : -1,
+					.tag = p->surface_tag[0] ? p->surface_tag : NULL,
+					.intensity = bolt_falloff ? XWAU_BOLT_LIGHT_CANDELA * peak
+											  : XWAU_MAT_LIGHT_CANDELA * p->light_falloff * peak,
+					.placed = true,
 					.spot_angle = cosine > 0.0f ? acosf(cosine) : 0.0f,
 				};
 				/* XWAU shades with Light as a linear colour. */
@@ -696,25 +696,25 @@ static bool xwau_mat_lights(Conversion* c, const opt_file_t* opt, size_t* found)
 					light.color[k] = fmaxf(p->light[k], 0.0f) / peak;
 				const opt_vec2_t at = { p->light_uv[0], p->light_uv[1] };
 				for (int32_t fi = 0; fi < group->face_count; ++fi) {
-					const opt_face_t* f       = &group->faces[fi];
-					const int         corners = f->verts[3] == -1 ? 3 : 4;
-					bool              valid   = true;
+					const opt_face_t* f = &group->faces[fi];
+					const int corners = f->verts[3] == -1 ? 3 : 4;
+					bool valid = true;
 					for (int k = 0; k < corners; ++k)
 						valid = valid && f->verts[k] >= 0 && f->verts[k] < m->vertex_count &&
 								f->uvs[k] >= 0 && f->uvs[k] < m->uv_count;
 					/* As XWAU, the corners 0, 1, 2, then 0, 2, 3. */
 					for (int edge = 2; valid && edge < corners; ++edge) {
 						const int corner[3] = { 0, edge - 1, edge };
-						float     u, v;
+						float u, v;
 						if (!xwau_inside_triangle(&at, &m->uvs[f->uvs[corner[0]]], &m->uvs[f->uvs[corner[1]]],
 												  &m->uvs[f->uvs[corner[2]]], &u, &v))
 							continue;
 						const opt_vec3_t* a = &m->vertices[f->verts[corner[0]]];
 						const opt_vec3_t* b = &m->vertices[f->verts[corner[1]]];
 						const opt_vec3_t* d = &m->vertices[f->verts[corner[2]]];
-						light.position      = (opt_vec3_t) { a->x + u * (d->x - a->x) + v * (b->x - a->x),
-															 a->y + u * (d->y - a->y) + v * (b->y - a->y),
-															 a->z + u * (d->z - a->z) + v * (b->z - a->z) };
+						light.position = (opt_vec3_t) { a->x + u * (d->x - a->x) + v * (b->x - a->x),
+														a->y + u * (d->y - a->y) + v * (b->y - a->y),
+														a->z + u * (d->z - a->z) + v * (b->z - a->z) };
 						if (!xwau_face_normal(m, f, corners, &light.direction)) {
 							ReportUnsupported(".mat lights on faces without a normal");
 							continue;
@@ -726,14 +726,14 @@ static bool xwau_mat_lights(Conversion* c, const opt_file_t* opt, size_t* found)
 							(OptGltfLight*)realloc(c->lights, (c->light_count + 1) * sizeof *grown);
 						if (!grown)
 							return false;
-						c->lights                   = grown;
+						c->lights = grown;
 						c->lights[c->light_count++] = light;
 					}
 				}
 			}
 		}
 	}
-	c->options.model.lights      = c->lights;
+	c->options.model.lights = c->lights;
 	c->options.model.light_count = c->light_count;
 	return true;
 }
@@ -755,11 +755,11 @@ static bool xwau_same_lever(const XwauMatParams* a, const XwauMatParams* b) {
  * out. */
 static void xwau_lever_control(const XwauMatParams* p, OptGltfControl* out) {
 	memset(out, 0, sizeof *out);
-	const float* root  = p->lever == XWAU_LEVER_JOYSTICK ? p->joystick_root : p->lever_root;
-	const float  scale = 1.0f / (1600.0f / 65536.0f);
-	out->pivot         = (opt_vec3_t) { root[0] * scale, root[1] * scale, root[2] * scale };
+	const float* root = p->lever == XWAU_LEVER_JOYSTICK ? p->joystick_root : p->lever_root;
+	const float scale = 1.0f / (1600.0f / 65536.0f);
+	out->pivot = (opt_vec3_t) { root[0] * scale, root[1] * scale, root[2] * scale };
 	OptGltfHinge hinges[2];
-	uint32_t     count = 0;
+	uint32_t count = 0;
 	if (p->lever == XWAU_LEVER_JOYSTICK) {
 		hinges[count++] = (OptGltfHinge) { 0, p->joystick_max_pitch, "cockpit.stick.y" };
 		hinges[count++] = (OptGltfHinge) { 1, p->joystick_max_yaw, "cockpit.stick.x" };
@@ -782,9 +782,9 @@ static bool xwau_levers(Conversion* c, const opt_file_t* opt, const char* label)
 		return true;
 	const size_t textures = (size_t)opt->texture_count;
 	/* Each texture's lever, and the first texture of each lever. */
-	int32_t* owner      = (int32_t*)malloc(textures * sizeof *owner);
-	size_t*  first      = (size_t*)malloc(textures * sizeof *first);
-	c->controls         = (OptGltfControl*)calloc(textures, sizeof *c->controls);
+	int32_t* owner = (int32_t*)malloc(textures * sizeof *owner);
+	size_t* first = (size_t*)malloc(textures * sizeof *first);
+	c->controls = (OptGltfControl*)calloc(textures, sizeof *c->controls);
 	c->control_textures = (int32_t*)malloc(textures * sizeof *c->control_textures);
 	if (!owner || !first || !c->controls || !c->control_textures) {
 		free(owner);
@@ -794,7 +794,7 @@ static bool xwau_levers(Conversion* c, const opt_file_t* opt, const char* label)
 	size_t moved = 0;
 	for (size_t t = 0; t < textures; ++t) {
 		const XwauMatParams* p = XwauMat_Find(c->mat, opt->textures[t].name);
-		owner[t]               = -1;
+		owner[t] = -1;
 		if (p->lever == XWAU_LEVER_OTHER) {
 			ReportUnsupported("sliding or free-axis cockpit levers");
 			continue;
@@ -807,9 +807,9 @@ static bool xwau_levers(Conversion* c, const opt_file_t* opt, const char* label)
 			if (xwau_same_lever(p, XwauMat_Find(c->mat, opt->textures[first[k]].name)))
 				owner[t] = (int32_t)k;
 		if (owner[t] < 0) {
-			first[c->control_count]       = t;
+			first[c->control_count] = t;
 			c->controls[c->control_count] = control;
-			owner[t]                      = (int32_t)c->control_count++;
+			owner[t] = (int32_t)c->control_count++;
 		}
 		moved += owner[t] >= 0;
 	}
@@ -825,7 +825,7 @@ static bool xwau_levers(Conversion* c, const opt_file_t* opt, const char* label)
 	free(first);
 	if (c->control_count)
 		ReportDetail(label, "%zu cockpit levers, from %zu textures", c->control_count, moved);
-	c->options.model.controls      = c->controls;
+	c->options.model.controls = c->controls;
 	c->options.model.control_count = c->control_count;
 	return true;
 }
@@ -851,13 +851,13 @@ static bool xwau_projectile_light(Conversion* c, const opt_file_t* opt) {
 			if (m->lods[0].groups[g].state_count > states)
 				states = m->lods[0].groups[g].state_count;
 	}
-	OptGltfLight* kept  = (OptGltfLight*)malloc((size_t)states * sizeof *kept);
-	size_t        count = 0;
+	OptGltfLight* kept = (OptGltfLight*)malloc((size_t)states * sizeof *kept);
+	size_t count = 0;
 	if (!kept)
 		return false;
 	for (int32_t s = 0; c->light_count && s < states; ++s) {
-		const int32_t       state = per_state ? s : -1;
-		const OptGltfLight* best  = NULL;
+		const int32_t state = per_state ? s : -1;
+		const OptGltfLight* best = NULL;
 		for (size_t i = 0; i < c->light_count; ++i) {
 			const OptGltfLight* light = &c->lights[i];
 			if ((light->state == state || light->state == -1) &&
@@ -868,17 +868,17 @@ static bool xwau_projectile_light(Conversion* c, const opt_file_t* opt) {
 			continue;
 		kept[count] = (OptGltfLight) {
 			.mesh_index = best->mesh_index,
-			.state      = state,
-			.tag        = best->tag,
-			.color      = { best->color[0], best->color[1], best->color[2] },
-			.intensity  = best->intensity,
+			.state = state,
+			.tag = best->tag,
+			.color = { best->color[0], best->color[1], best->color[2] },
+			.intensity = best->intensity,
 		};
 		++count;
 	}
 	free(c->lights);
-	c->lights                    = kept;
-	c->light_count               = count;
-	c->options.model.lights      = c->lights;
+	c->lights = kept;
+	c->light_count = count;
+	c->options.model.lights = c->lights;
 	c->options.model.light_count = c->light_count;
 	return true;
 }
@@ -889,8 +889,8 @@ static XwauGltfProjectile xwau_projectile(const ModelConversion* mc, const char*
 	bool projectile = false;
 	for (int type = 0; mc->tables && !projectile && type < XWAU_GAME_OBJECT_TYPES; ++type) {
 		const XwauGameType t = XwauGameTables_Type(mc->tables, type);
-		projectile           = (t.genus == 6 || t.genus == 7) &&
-							   strcasecmp(XwauGameTables_Model(mc->tables, type), basename) == 0;
+		projectile = (t.genus == 6 || t.genus == 7) &&
+					 strcasecmp(XwauGameTables_Model(mc->tables, type), basename) == 0;
 	}
 	if (!mc->tables)
 		projectile = ModelTables_IsProjectile(basename);
@@ -919,26 +919,26 @@ static bool bake_xwau(Conversion* c, const ModelConversion* mc, const opt_file_t
 		xwau_find(mc, rel, c->mat_path, sizeof c->mat_path) ? XwauMat_Load(c->mat_path, &mc->global) : NULL;
 
 	const OptGltfScreen* screens = c->dc.screens;
-	const size_t         count   = opt->texture_count ? (size_t)opt->texture_count : 1;
-	c->materials                 = (XwauGltfMaterial*)calloc(count, sizeof *c->materials);
-	c->anims                     = (XwauGltfAnim*)calloc(count, sizeof *c->anims);
-	c->anim                      = XwauAnim_Begin(basename, xwau_find_file, (void*)mc, label);
+	const size_t count = opt->texture_count ? (size_t)opt->texture_count : 1;
+	c->materials = (XwauGltfMaterial*)calloc(count, sizeof *c->materials);
+	c->anims = (XwauGltfAnim*)calloc(count, sizeof *c->anims);
+	c->anim = XwauAnim_Begin(basename, xwau_find_file, (void*)mc, label);
 	if (!c->materials || !c->anims || !c->anim)
 		return false;
-	size_t                   normal_textures = 0;
-	const XwauGltfProjectile projectile      = xwau_projectile(mc, basename);
+	size_t normal_textures = 0;
+	const XwauGltfProjectile projectile = xwau_projectile(mc, basename);
 	if (projectile)
 		ReportDetail(label, "%s: unlit at strength %g", projectile == XWAU_GLTF_LASER ? "laser" : "warhead",
 					 (double)XwauGltf_EmissiveStrength(&(XwauGltfMaterial) { .projectile = projectile }));
 	for (int32_t i = 0; i < opt->texture_count; ++i) {
-		XwauGltfMaterial*    material = &c->materials[i];
-		const XwauMatParams* p        = c->mat ? XwauMat_Find(c->mat, opt->textures[i].name) : &mc->global;
+		XwauGltfMaterial* material = &c->materials[i];
+		const XwauMatParams* p = c->mat ? XwauMat_Find(c->mat, opt->textures[i].name) : &mc->global;
 		xwau_fill(material, p);
 		material->projectile = projectile;
 		for (int k = 0; k < c->lit_count; ++k) {
 			if (xwau_texture_named(opt->textures[i].name, c->lit[k])) {
 				material->shadeless = false;
-				material->lit       = true;
+				material->lit = true;
 			}
 		}
 		XwauAnimScreen screen = XWAU_ANIM_SCREEN_NONE;
@@ -954,10 +954,10 @@ static bool bake_xwau(Conversion* c, const ModelConversion* mc, const opt_file_t
 		if (p->normal_map[0]) {
 			const XwauNormalMap* nm = xwau_normal_map(mc, p->normal_map, &c->maps, &c->map_count, label);
 			if (nm) {
-				material->normal_map.rgba   = nm->image.rgba;
-				material->normal_map.width  = nm->image.width;
+				material->normal_map.rgba = nm->image.rgba;
+				material->normal_map.width = nm->image.width;
 				material->normal_map.height = nm->image.height;
-				material->normal_map_name   = nm->name;
+				material->normal_map_name = nm->name;
 				normal_textures++;
 			}
 		}
@@ -976,12 +976,12 @@ static bool bake_xwau(Conversion* c, const ModelConversion* mc, const opt_file_t
 	if (!c->has_baked)
 		return false;
 	OptGltfMaterialOptions* m = &c->options.material;
-	m->source                 = OPT_GLTF_MATERIALS_GIVEN;
-	m->given                  = c->baked.textures;
-	m->untextured             = &c->baked.untextured;
+	m->source = OPT_GLTF_MATERIALS_GIVEN;
+	m->given = c->baked.textures;
+	m->untextured = &c->baked.untextured;
 	m->variants = c->baked.variants.count || c->baked.variants.skin_variant_count ? &c->baked.variants : NULL;
-	m->screens  = screens;
-	m->buttons  = (const char* const*)c->ac.buttons;
+	m->screens = screens;
+	m->buttons = (const char* const*)c->ac.buttons;
 	/* XWAU's renderer uses the stored normal of each corner, without
 	 * remapping or repairing it. */
 	c->options.geometry.normals = OPT_GLTF_NORMALS_STORED;
@@ -989,8 +989,8 @@ static bool bake_xwau(Conversion* c, const ModelConversion* mc, const opt_file_t
 		Report(label, "out of memory (levers)");
 		return false;
 	}
-	const bool bolt  = xwau_is_laser(basename);
-	size_t     faces = 0;
+	const bool bolt = xwau_is_laser(basename);
+	size_t faces = 0;
 	if (!(bolt ? xwau_bolt_lights(c, opt) : xwau_mat_lights(c, opt, &faces))) {
 		Report(label, "out of memory (lights)");
 		return false;
@@ -1032,8 +1032,8 @@ static void conversion_free(Conversion* c, const opt_file_t* opt) {
 }
 
 struct ModelConversionModel {
-	opt_file_t*      opt;
-	Conversion*      c; /* what the document's images point to */
+	opt_file_t* opt;
+	Conversion* c; /* what the document's images point to */
 	OptGltfDocument* document;
 };
 
@@ -1050,9 +1050,9 @@ void ModelConversion_FreeModel(ModelConversionModel* model) {
 
 bool ModelConversion_Build(const ModelConversion* mc, const char* opt_path, const char* basename,
 						   ModelConversionModel** out) {
-	*out                        = NULL;
+	*out = NULL;
 	ModelConversionModel* model = (ModelConversionModel*)calloc(1, sizeof *model);
-	opt_error_t           err;
+	opt_error_t err;
 	if (!model) {
 		Report(opt_path, "out of memory");
 		return false;
@@ -1065,7 +1065,7 @@ bool ModelConversion_Build(const ModelConversion* mc, const char* opt_path, cons
 	opt_file_t* opt = model->opt;
 	report_opt_drops(mc, opt, opt_path);
 	Conversion* c = model->c = (Conversion*)calloc(1, sizeof *c);
-	bool        ok           = c != NULL;
+	bool ok = c != NULL;
 	if (ok && mc->xwau)
 		ok = prepare_xwau(c, mc, opt, basename, opt_path) && place_cockpit(c, opt, opt_path) &&
 			 load_dynamic_cockpit(c, mc, opt, basename, opt_path) &&

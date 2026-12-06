@@ -14,25 +14,25 @@
 #include <new>
 
 struct AeronTemporalUpscaler {
-	AeronFsr3Backend*      backend;
+	AeronFsr3Backend* backend;
 	FfxFsr3UpscalerContext context;
-	AeronTexture*          dilatedDepth;
-	AeronTexture*          scratchDilatedMotionVectors;
-	AeronTexture*          retainedDilatedMotionVectors;
-	AeronTexture*          currentDilatedMotionVectors;
-	AeronBuffer*           reconstructedDepth;
+	AeronTexture* dilatedDepth;
+	AeronTexture* scratchDilatedMotionVectors;
+	AeronTexture* retainedDilatedMotionVectors;
+	AeronTexture* currentDilatedMotionVectors;
+	AeronBuffer* reconstructedDepth;
 	/* A 1x1 zero mask, used when the caller gives no transparency and
 	 * composition mask. Without it FSR uses its default reactive mask for
 	 * both mask inputs, and one pass then binds that texture both with a
 	 * sampler and as a storage texture, which SDL_GPU can't do on Vulkan. */
-	AeronTexture*             defaultTransparency;
-	AeronRenderTarget*        outputTarget;
+	AeronTexture* defaultTransparency;
+	AeronRenderTarget* outputTarget;
 	AeronTemporalUpscalerDesc description;
-	char                      lastError[256];
-	bool                      contextCreated;
-	bool                      dispatchSucceeded;
-	bool                      retainedMotionValid;
-	uint32_t                  pipelineRecreationCount;
+	char lastError[256];
+	bool contextCreated;
+	bool dispatchSucceeded;
+	bool retainedMotionValid;
+	uint32_t pipelineRecreationCount;
 };
 
 namespace {
@@ -82,19 +82,19 @@ static bool TextureMatches(const AeronTexture* texture, uint32_t width, uint32_t
 
 static bool CreateSharedResources(AeronTemporalUpscaler* upscaler) {
 	AeronTextureDesc texture {};
-	texture.width          = static_cast<int>(upscaler->description.max_render_width);
-	texture.height         = static_cast<int>(upscaler->description.max_render_height);
-	texture.mip_count      = 1;
-	texture.usage          = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ |
-							 AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE;
-	texture.format         = AERON_TEXTURE_FORMAT_R32_FLOAT;
-	texture.debug_name     = "FSR3 shared dilated depth";
+	texture.width = static_cast<int>(upscaler->description.max_render_width);
+	texture.height = static_cast<int>(upscaler->description.max_render_height);
+	texture.mip_count = 1;
+	texture.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ |
+					AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE;
+	texture.format = AERON_TEXTURE_FORMAT_R32_FLOAT;
+	texture.debug_name = "FSR3 shared dilated depth";
 	upscaler->dilatedDepth = Aeron_CreateTexture(&texture);
-	texture.format         = AERON_TEXTURE_FORMAT_R16G16_FLOAT;
-	texture.debug_name     = "FSR3 scratch dilated motion vectors";
+	texture.format = AERON_TEXTURE_FORMAT_R16G16_FLOAT;
+	texture.debug_name = "FSR3 scratch dilated motion vectors";
 	upscaler->scratchDilatedMotionVectors = Aeron_CreateTexture(&texture);
 	if (upscaler->description.retain_motion_vectors) {
-		texture.debug_name                     = "FSR3 retained dilated motion vectors";
+		texture.debug_name = "FSR3 retained dilated motion vectors";
 		upscaler->retainedDilatedMotionVectors = Aeron_CreateTexture(&texture);
 	}
 	upscaler->currentDilatedMotionVectors = upscaler->scratchDilatedMotionVectors;
@@ -105,26 +105,26 @@ static bool CreateSharedResources(AeronTemporalUpscaler* upscaler) {
 		return false;
 	}
 	AeronBufferDesc buffer {};
-	buffer.size         = static_cast<uint32_t>(reconstructedSize);
-	buffer.usage        = AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ | AERON_BUFFER_USAGE_COMPUTE_STORAGE_WRITE;
+	buffer.size = static_cast<uint32_t>(reconstructedSize);
+	buffer.usage = AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ | AERON_BUFFER_USAGE_COMPUTE_STORAGE_WRITE;
 	buffer.memory_usage = AERON_MEMORY_USAGE_GPU_ONLY;
-	buffer.debug_name   = "FSR3 shared reconstructed depth";
+	buffer.debug_name = "FSR3 shared reconstructed depth";
 	upscaler->reconstructedDepth = Aeron_CreateBuffer(&buffer);
 
 	AeronTextureDesc mask {};
-	mask.width      = 1;
-	mask.height     = 1;
-	mask.mip_count  = 1;
-	mask.format     = AERON_TEXTURE_FORMAT_R8_UNORM;
-	mask.usage      = AERON_TEXTURE_USAGE_TRANSFER_DST | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ;
+	mask.width = 1;
+	mask.height = 1;
+	mask.mip_count = 1;
+	mask.format = AERON_TEXTURE_FORMAT_R8_UNORM;
+	mask.usage = AERON_TEXTURE_USAGE_TRANSFER_DST | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ;
 	mask.debug_name = "FSR3 default transparency mask";
 	upscaler->defaultTransparency = Aeron_CreateTexture(&mask);
 	if (upscaler->defaultTransparency) {
-		static const uint8_t   zero = 0;
+		static const uint8_t zero = 0;
 		AeronTextureUploadDesc upload {};
-		upload.texture  = upscaler->defaultTransparency;
-		upload.width    = 1;
-		upload.height   = 1;
+		upload.texture = upscaler->defaultTransparency;
+		upload.width = 1;
+		upload.height = 1;
 		upload.raw_data = &zero;
 		upload.raw_size = sizeof(zero);
 		if (!Aeron_UploadTextureData(&upload)) {
@@ -230,8 +230,8 @@ static bool TryCreateContext(AeronTemporalUpscaler* upscaler, const AeronTempora
 			contextDesc.flags |= FFX_FSR3UPSCALER_ENABLE_DEBUG_CHECKING;
 			contextDesc.fpMessage = FsrMessage;
 		}
-		contextDesc.maxRenderSize    = { desc->max_render_width, desc->max_render_height };
-		contextDesc.maxUpscaleSize   = { desc->max_output_width, desc->max_output_height };
+		contextDesc.maxRenderSize = { desc->max_render_width, desc->max_render_height };
+		contextDesc.maxUpscaleSize = { desc->max_output_width, desc->max_output_height };
 		contextDesc.backendInterface = AeronFsr3Backend_GetInterface(upscaler->backend);
 		++upscaler->pipelineRecreationCount;
 		*lastResult = ffxFsr3UpscalerContextCreate(&upscaler->context, &contextDesc);
@@ -282,7 +282,7 @@ extern "C" AeronTemporalUpscaler* AeronTemporalUpscaler_Create(const AeronTempor
 		return nullptr;
 	}
 	upscaler->description = *desc;
-	char         failedProfiles[512] {};
+	char failedProfiles[512] {};
 	FfxErrorCode lastResult = FFX_ERROR_BACKEND_API_ERROR;
 	if (desc->output_format == AERON_TEXTURE_FORMAT_RGBA16_FLOAT) {
 		TryCreateContext(upscaler, desc, true, failedProfiles, sizeof(failedProfiles), &lastResult);
@@ -320,14 +320,14 @@ extern "C" void AeronTemporalUpscaler_Destroy(AeronTemporalUpscaler* upscaler) {
 	delete upscaler;
 }
 
-extern "C" int AeronTemporalUpscaler_Dispatch(AeronTemporalUpscaler*           upscaler,
+extern "C" int AeronTemporalUpscaler_Dispatch(AeronTemporalUpscaler* upscaler,
 											  const AeronTemporalDispatchDesc* desc) {
 	if (upscaler) {
 		upscaler->dispatchSucceeded = false;
-		upscaler->outputTarget      = nullptr;
+		upscaler->outputTarget = nullptr;
 	}
-	const bool    directOutput = upscaler && desc && AeronFsr3Backend_UsesDirectHistory(upscaler->backend) &&
-								 !desc->enable_sharpening && !desc->debug_view;
+	const bool directOutput = upscaler && desc && AeronFsr3Backend_UsesDirectHistory(upscaler->backend) &&
+							  !desc->enable_sharpening && !desc->debug_view;
 	AeronTexture* output =
 		directOutput ? AeronFsr3Backend_OutputAlias(upscaler->backend) : (desc ? desc->output : nullptr);
 	if (!upscaler || !ValidateDispatch(upscaler, desc, output)) {
@@ -336,20 +336,20 @@ extern "C" int AeronTemporalUpscaler_Dispatch(AeronTemporalUpscaler*           u
 	if (desc->reset_history) {
 		upscaler->retainedMotionValid = false;
 	}
-	const bool    updateRetained = desc->update_retained_motion_vectors != 0;
+	const bool updateRetained = desc->update_retained_motion_vectors != 0;
 	AeronTexture* motionTarget =
 		updateRetained ? upscaler->retainedDilatedMotionVectors : upscaler->scratchDilatedMotionVectors;
 	AeronFsr3Backend_BeginDispatch(upscaler->backend);
 	FfxFsr3UpscalerDispatchDescription dispatch {};
-	dispatch.commandList   = desc->command_buffer;
-	dispatch.color         = AeronFsr3Backend_TextureResource(desc->color, L"Aeron FSR input color",
-															  FFX_RESOURCE_STATE_COMPUTE_READ);
-	dispatch.depth         = AeronFsr3Backend_TextureResource(desc->depth, L"Aeron FSR input depth",
-															  FFX_RESOURCE_STATE_COMPUTE_READ);
+	dispatch.commandList = desc->command_buffer;
+	dispatch.color = AeronFsr3Backend_TextureResource(desc->color, L"Aeron FSR input color",
+													  FFX_RESOURCE_STATE_COMPUTE_READ);
+	dispatch.depth = AeronFsr3Backend_TextureResource(desc->depth, L"Aeron FSR input depth",
+													  FFX_RESOURCE_STATE_COMPUTE_READ);
 	dispatch.motionVectors = AeronFsr3Backend_TextureResource(
 		desc->motion_vectors, L"Aeron FSR motion vectors", FFX_RESOURCE_STATE_COMPUTE_READ);
-	dispatch.exposure                   = OptionalTexture(desc->exposure, L"Aeron FSR exposure");
-	dispatch.reactive                   = OptionalTexture(desc->reactive, L"Aeron FSR reactive mask");
+	dispatch.exposure = OptionalTexture(desc->exposure, L"Aeron FSR exposure");
+	dispatch.reactive = OptionalTexture(desc->reactive, L"Aeron FSR reactive mask");
 	dispatch.transparencyAndComposition = AeronFsr3Backend_TextureResource(
 		desc->transparency_and_composition ? desc->transparency_and_composition
 										   : upscaler->defaultTransparency,
@@ -366,22 +366,22 @@ extern "C" int AeronTemporalUpscaler_Dispatch(AeronTemporalUpscaler*           u
 		FFX_RESOURCE_STATE_UNORDERED_ACCESS);
 	dispatch.output =
 		AeronFsr3Backend_TextureResource(output, L"Aeron FSR output", FFX_RESOURCE_STATE_UNORDERED_ACCESS);
-	dispatch.jitterOffset      = { desc->jitter_x, desc->jitter_y };
+	dispatch.jitterOffset = { desc->jitter_x, desc->jitter_y };
 	dispatch.motionVectorScale = { desc->motion_vector_scale_x, desc->motion_vector_scale_y };
-	dispatch.renderSize        = { desc->render_width, desc->render_height };
-	dispatch.upscaleSize       = { desc->output_width, desc->output_height };
-	dispatch.enableSharpening  = desc->enable_sharpening != 0;
-	dispatch.sharpness         = std::clamp(desc->sharpness, 0.0f, 1.0f);
-	dispatch.frameTimeDelta    = desc->frame_time_delta_ms;
-	dispatch.preExposure       = desc->pre_exposure;
-	dispatch.reset             = desc->reset_history != 0;
+	dispatch.renderSize = { desc->render_width, desc->render_height };
+	dispatch.upscaleSize = { desc->output_width, desc->output_height };
+	dispatch.enableSharpening = desc->enable_sharpening != 0;
+	dispatch.sharpness = std::clamp(desc->sharpness, 0.0f, 1.0f);
+	dispatch.frameTimeDelta = desc->frame_time_delta_ms;
+	dispatch.preExposure = desc->pre_exposure;
+	dispatch.reset = desc->reset_history != 0;
 	/* AMD names these by depth-buffer orientation. Reversed infinite depth
 	 * uses FLT_MAX in cameraNear and the physical near plane in cameraFar. */
-	dispatch.cameraNear              = FLT_MAX;
-	dispatch.cameraFar               = desc->camera_near;
-	dispatch.cameraFovAngleVertical  = desc->camera_vertical_fov_radians;
+	dispatch.cameraNear = FLT_MAX;
+	dispatch.cameraFar = desc->camera_near;
+	dispatch.cameraFovAngleVertical = desc->camera_vertical_fov_radians;
 	dispatch.viewSpaceToMetersFactor = desc->view_space_to_meters;
-	dispatch.flags                   = desc->debug_view ? FFX_FSR3UPSCALER_DISPATCH_DRAW_DEBUG_VIEW : 0;
+	dispatch.flags = desc->debug_view ? FFX_FSR3UPSCALER_DISPATCH_DRAW_DEBUG_VIEW : 0;
 
 	const FfxErrorCode result = ffxFsr3UpscalerContextDispatch(&upscaler->context, &dispatch);
 	if (result != FFX_OK) {
@@ -406,7 +406,7 @@ extern "C" int AeronTemporalUpscaler_Dispatch(AeronTemporalUpscaler*           u
 			return 0;
 		}
 	}
-	upscaler->dispatchSucceeded           = true;
+	upscaler->dispatchSucceeded = true;
 	upscaler->currentDilatedMotionVectors = motionTarget;
 	if (updateRetained) {
 		upscaler->retainedMotionValid = true;
@@ -446,22 +446,22 @@ extern "C" const char* AeronTemporalUpscaler_LastError(const AeronTemporalUpscal
 }
 
 extern "C" int AeronTemporalUpscaler_GetProfileInfo(const AeronTemporalUpscaler* upscaler,
-													AeronTemporalProfileInfo*    info) {
+													AeronTemporalProfileInfo* info) {
 	if (!upscaler || !upscaler->backend || !info) {
 		return 0;
 	}
-	*info                           = {};
-	info->manifest_schema           = AeronFsr3Backend_ManifestSchema();
-	info->manifest_hash             = AeronFsr3Backend_ManifestHash();
-	info->profile_name              = AeronFsr3Backend_ProfileName(upscaler->backend);
-	info->backend_driver            = Aeron_RenderDriverName();
-	info->fallback_reason           = AeronFsr3Backend_FallbackReason(upscaler->backend);
-	info->atomic_layout             = AeronFsr3Backend_AtomicLayout(upscaler->backend);
+	*info = {};
+	info->manifest_schema = AeronFsr3Backend_ManifestSchema();
+	info->manifest_hash = AeronFsr3Backend_ManifestHash();
+	info->profile_name = AeronFsr3Backend_ProfileName(upscaler->backend);
+	info->backend_driver = Aeron_RenderDriverName();
+	info->fallback_reason = AeronFsr3Backend_FallbackReason(upscaler->backend);
+	info->atomic_layout = AeronFsr3Backend_AtomicLayout(upscaler->backend);
 	info->pipeline_recreation_count = upscaler->pipelineRecreationCount;
-	info->fp16                      = AeronFsr3Backend_UsesFp16(upscaler->backend);
-	info->wave_spd                  = AeronFsr3Backend_UsesWaveSpd(upscaler->backend);
-	info->lanczos_lut               = AeronFsr3Backend_UsesLanczosLut(upscaler->backend);
-	info->direct_history_output     = AeronFsr3Backend_UsesDirectHistory(upscaler->backend);
+	info->fp16 = AeronFsr3Backend_UsesFp16(upscaler->backend);
+	info->wave_spd = AeronFsr3Backend_UsesWaveSpd(upscaler->backend);
+	info->lanczos_lut = AeronFsr3Backend_UsesLanczosLut(upscaler->backend);
+	info->direct_history_output = AeronFsr3Backend_UsesDirectHistory(upscaler->backend);
 	return 1;
 }
 
@@ -503,7 +503,7 @@ extern "C" int AeronTemporal_GetRenderResolution(AeronTemporalMode mode, uint32_
 		return 0;
 	}
 	if (mode == AERON_TEMPORAL_OFF) {
-		*render_width  = output_width;
+		*render_width = output_width;
 		*render_height = output_height;
 		return 1;
 	}

@@ -28,22 +28,22 @@
 #include <stdint.h>
 
 enum {
-	XWAU_GAME_OBJECT_TYPES      = 557,
-	XWAU_GAME_OBJECT_TYPE_SIZE  = 24,
+	XWAU_GAME_OBJECT_TYPES = 557,
+	XWAU_GAME_OBJECT_TYPE_SIZE = 24,
 	XWAU_GAME_STOCK_CRAFT_TYPES = 232,
-	XWAU_GAME_CRAFT_TYPES       = 233,
-	XWAU_GAME_RECORDS           = 265,
-	XWAU_GAME_RECORD_SIZE       = 987,
-	XWAU_GAME_SOUND_SWITCHES    = 4,
+	XWAU_GAME_CRAFT_TYPES = 233,
+	XWAU_GAME_RECORDS = 265,
+	XWAU_GAME_RECORD_SIZE = 987,
+	XWAU_GAME_SOUND_SWITCHES = 4,
 	/* Object types 1 to 65 have a sound case; the others take the default
 	   case. */
-	XWAU_GAME_SOUND_CASES     = 65,
-	XWAU_GAME_FORMATIONS      = 34,
+	XWAU_GAME_SOUND_CASES = 65,
+	XWAU_GAME_FORMATIONS = 34,
 	XWAU_GAME_FORMATION_SLOTS = 6,
 	/* The projectile tables have an entry for each weapon type from 280 to
 	   307, and the homing tables 6 rows of 7 entries. */
 	XWAU_GAME_PROJECTILE_TYPES = 28,
-	XWAU_GAME_HOMING_RATES     = 42,
+	XWAU_GAME_HOMING_RATES = 42,
 };
 
 /* The formation tables: the side, forward and up values of each slot, and
@@ -59,22 +59,22 @@ typedef struct XwauGameExe XwauGameExe;
 /* Reads the XWINGALLIANCE.EXE at `root`. Returns NULL when there is none,
  * and NULL with a report when it isn't a Windows executable. */
 XwauGameExe* XwauGameExe_Load(const char* root);
-void         XwauGameExe_Free(XwauGameExe* exe);
+void XwauGameExe_Free(XwauGameExe* exe);
 /* The `size` bytes at address `address`, or NULL when they aren't in the
  * data of a section. */
 const uint8_t* XwauGameExe_At(const XwauGameExe* exe, uint32_t address, size_t size);
 
 typedef struct XwauGameTables {
-	uint8_t  types[XWAU_GAME_OBJECT_TYPES][XWAU_GAME_OBJECT_TYPE_SIZE];
-	uint8_t  records[XWAU_GAME_RECORDS][XWAU_GAME_RECORD_SIZE];
+	uint8_t types[XWAU_GAME_OBJECT_TYPES][XWAU_GAME_OBJECT_TYPE_SIZE];
+	uint8_t records[XWAU_GAME_RECORDS][XWAU_GAME_RECORD_SIZE];
 	uint16_t craft[XWAU_GAME_CRAFT_TYPES];
 	/* The case of each object type in each sound switch, and the switch's
 	   table of jump addresses. */
-	uint8_t  soundCases[XWAU_GAME_SOUND_SWITCHES][XWAU_GAME_SOUND_CASES];
+	uint8_t soundCases[XWAU_GAME_SOUND_SWITCHES][XWAU_GAME_SOUND_CASES];
 	uint8_t* soundJumps[XWAU_GAME_SOUND_SWITCHES];
-	size_t   soundJumpSize[XWAU_GAME_SOUND_SWITCHES];
-	char**   rows[2]; /* the model names of the two lists, by row */
-	size_t   rowCount[2];
+	size_t soundJumpSize[XWAU_GAME_SOUND_SWITCHES];
+	char** rows[2]; /* the model names of the two lists, by row */
+	size_t rowCount[2];
 	/* The executable that the tables come from, for the readers that need
 	   more of it. NULL for the stock tables of XwauGameTables_CreateStock. */
 	XwauGameExe* exe;
@@ -82,9 +82,9 @@ typedef struct XwauGameTables {
 
 /* The fields of an entry of the object type table. */
 typedef struct XwauGameType {
-	uint8_t  recordFlags, assetFlags, family, genus;
+	uint8_t recordFlags, assetFlags, family, genus;
 	uint16_t flags;
-	int16_t  record;
+	int16_t record;
 	uint16_t list, row;
 } XwauGameType;
 
@@ -92,19 +92,19 @@ typedef struct XwauGameType {
  * type have an entry for each weapon type from 280 (projectile_tables.inc in
  * the game). */
 typedef struct XwauProjectileTables {
-	int32_t  damage[XWAU_GAME_PROJECTILE_TYPES];
+	int32_t damage[XWAU_GAME_PROJECTILE_TYPES];
 	uint16_t speed[XWAU_GAME_PROJECTILE_TYPES];
 	/* The life of a shot: whole game seconds, and a fraction of a game second
 	   in Q16. */
 	uint16_t lifetime_seconds[XWAU_GAME_PROJECTILE_TYPES];
 	uint16_t lifetime_fractions[XWAU_GAME_PROJECTILE_TYPES];
-	int16_t  launch_offset[XWAU_GAME_PROJECTILE_TYPES];
-	uint8_t  warhead_class[XWAU_GAME_PROJECTILE_TYPES];
+	int16_t launch_offset[XWAU_GAME_PROJECTILE_TYPES];
+	uint8_t warhead_class[XWAU_GAME_PROJECTILE_TYPES];
 	uint16_t score[XWAU_GAME_PROJECTILE_TYPES];
-	uint8_t  side[XWAU_GAME_PROJECTILE_TYPES];
+	uint8_t side[XWAU_GAME_PROJECTILE_TYPES];
 	uint16_t side_model[XWAU_GAME_PROJECTILE_TYPES];
 	/* The first row of each weapon type's homing profile: 0, 7, ... 35. */
-	uint8_t  homing_profile[XWAU_GAME_PROJECTILE_TYPES];
+	uint8_t homing_profile[XWAU_GAME_PROJECTILE_TYPES];
 	uint16_t homing_turn_rates[XWAU_GAME_HOMING_RATES];
 	uint16_t homing_speed_rates[XWAU_GAME_HOMING_RATES];
 } XwauProjectileTables;
@@ -120,12 +120,12 @@ typedef struct XwauStockValues {
 	/* The hull and map icon of each object type: the image number times 100,
 	   or 0 for no icon. */
 	const uint16_t* hull_icons;
-	size_t          hull_icon_count;
+	size_t hull_icon_count;
 	const uint16_t* map_icons;
-	size_t          map_icon_count;
+	size_t map_icon_count;
 	/* The kind of each hardpoint type: 0 none, 1 laser, 2 warhead. */
 	const uint8_t* hardpoint_kinds;
-	size_t         hardpoint_kind_count;
+	size_t hardpoint_kind_count;
 	/* The projectile tables, or NULL to leave them out. */
 	const XwauProjectileTables* projectiles;
 	/* The side, forward and up values of the formation slots, each
@@ -143,7 +143,7 @@ XwauGameTables* XwauGameTables_Load(const char* root);
  * The caller fills in the object types, craft types and craft records.
  * Returns NULL and reports the problem when a list can't be read. */
 XwauGameTables* XwauGameTables_CreateStock(const char* flight_models);
-void            XwauGameTables_Free(XwauGameTables* tables);
+void XwauGameTables_Free(XwauGameTables* tables);
 
 XwauGameType XwauGameTables_Type(const XwauGameTables* tables, int object_type);
 /* Whether the object type has a list row. */

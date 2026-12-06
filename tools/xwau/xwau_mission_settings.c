@@ -26,7 +26,7 @@ static bool int_list(const char* text, bool auto_base, int** out, size_t* count)
 		if (!(auto_base ? Xwau_StoiAuto(words.items[i], &value) : Xwau_Stoi(words.items[i], &value)))
 			continue;
 		int* added = ARRAY_PUSH(*out, *count);
-		ok         = added != NULL;
+		ok = added != NULL;
 		if (ok)
 			*added = (int)value;
 	}
@@ -39,17 +39,17 @@ static bool int_list(const char* text, bool auto_base, int** out, size_t* count)
 bool XwauSettingsConfig_Read(const char* game, XwauSettingsConfig* out) {
 	memset(out, 0, sizeof *out);
 	char path[1024];
-	out->mission_tie            = Xwau_FindFile(game, "hook_mission_tie.dll", path, sizeof path);
-	out->engine_sound           = Xwau_FindFile(game, "hook_engine_sound.dll", path, sizeof path);
+	out->mission_tie = Xwau_FindFile(game, "hook_mission_tie.dll", path, sizeof path);
+	out->engine_sound = Xwau_FindFile(game, "hook_engine_sound.dll", path, sizeof path);
 	out->opt_limit_engine_glows = Xwau_DllHasText(game, "hook_opt_limit.dll", "EngineGlows");
-	out->weapon_switch          = XwauCraft_ReadGlobalSwitchByIff(game, &out->weapon_switch_by_iff);
-	out->mission_tie_stats      = Xwau_DllHasText(game, "hook_mission_tie.dll", "StatsProfile");
+	out->weapon_switch = XwauCraft_ReadGlobalSwitchByIff(game, &out->weapon_switch_by_iff);
+	out->mission_tie_stats = Xwau_DllHasText(game, "hook_mission_tie.dll", "StatsProfile");
 	if (Xwau_FindFile(game, "hook_weapon_rate.dll", path, sizeof path)) {
-		out->weapon_rate_fire_check      = Xwau_FileHasText(path, "_EnergyLowHighSeparation");
-		out->weapon_rate_rack_check      = Xwau_FileHasText(path, "Craft_Offset_292");
-		out->weapon_rate_slot_cap        = Xwau_FileHasText(path, "WarheadTypeCount_fg_");
+		out->weapon_rate_fire_check = Xwau_FileHasText(path, "_EnergyLowHighSeparation");
+		out->weapon_rate_rack_check = Xwau_FileHasText(path, "Craft_Offset_292");
+		out->weapon_rate_slot_cap = Xwau_FileHasText(path, "WarheadTypeCount_fg_");
 		out->weapon_rate_hardpoint_types = Xwau_FileHasText(path, "WeaponHardpointTypes");
-		out->weapon_rate_rearm_statuses  = Xwau_FileHasText(path, "WarheadCapacity_00460904_Hook");
+		out->weapon_rate_rearm_statuses = Xwau_FileHasText(path, "WarheadCapacity_00460904_Hook");
 		if (Xwau_FileHasText(path, "EnableFireMeshFilter")) {
 			XwauSection rate;
 			if (!XwauSection_ReadHook(game, "hook_weapon_rate", &rate))
@@ -59,7 +59,7 @@ bool XwauSettingsConfig_Read(const char* game, XwauSettingsConfig* out) {
 		}
 	}
 	if (Xwau_DllHasText(game, "hook_mission_objects.dll", "Turrets.txt")) {
-		const bool  unlimited = Xwau_DllHasText(game, "hook_mission_objects.dll", "UnlimitedTurretLaser");
+		const bool unlimited = Xwau_DllHasText(game, "hook_mission_objects.dll", "UnlimitedTurretLaser");
 		XwauSection turrets;
 		out->gunner_seats = true;
 		if (!XwauSection_ReadHook(game, "hook_mission_objects", &turrets))
@@ -82,7 +82,7 @@ bool XwauSettingsConfig_Read(const char* game, XwauSettingsConfig* out) {
 		XwauSection_Free(&settings);
 	}
 	if (Xwau_FindFile(game, "hook_weapon_type.dll", path, sizeof path)) {
-		out->weapon_type          = true;
+		out->weapon_type = true;
 		out->weapon_type_missiles = Xwau_FileHasText(path, "To call the hook that fixes missile count");
 	}
 	if (Xwau_FindFile(game, "hook_jamming.dll", path, sizeof path)) {
@@ -102,7 +102,7 @@ bool XwauSettingsConfig_Read(const char* game, XwauSettingsConfig* out) {
 		return false;
 	/* Without the hook, its settings do nothing. */
 	out->warhead_collision_damage = XwauSection_IntOr(&settings, "IsWarheadCollisionDamagesEnabled", 1) != 0;
-	out->target_method            = XwauSection_IntOr(&settings, "TargetCraftKeyMethod", 0);
+	out->target_method = XwauSection_IntOr(&settings, "TargetCraftKeyMethod", 0);
 	out->target_only_not_inspected =
 		XwauSection_IntOr(&settings, "TargetCraftKeySelectOnlyNotInspected", 0) != 0;
 	out->damage_through_shields =
@@ -169,16 +169,16 @@ static void write_ints(FILE* f, const int* values, size_t count) {
 }
 
 bool XwauMissionSettings_WriteDefaults(FILE* f, const XwauSettingsConfig* config) {
-	const XwauExePatches* patches   = &config->exe_patches;
-	const bool            exe_rules = XwauExePatches_AnyRule(patches);
-	const bool            rules =
-		exe_rules || config->mission_tie || config->opt_limit_engine_glows || config->weapon_switch ||
-		config->mission_tie_stats || config->weapon_rate_fire_check || config->weapon_rate_rack_check ||
-		config->starship_ambient || config->weapon_rate_slot_cap || config->gunner_seats ||
-		config->weapon_rate_mesh_filter || config->weapon_rate_hardpoint_types ||
-		config->weapon_rate_rearm_statuses || config->jamming || config->weapon_type ||
-		config->crafts_count_sounds || config->pilot_hangar_droids || config->hyperspace.hyperspace ||
-		config->tour_multiplayer;
+	const XwauExePatches* patches = &config->exe_patches;
+	const bool exe_rules = XwauExePatches_AnyRule(patches);
+	const bool rules = exe_rules || config->mission_tie || config->opt_limit_engine_glows ||
+					   config->weapon_switch || config->mission_tie_stats || config->weapon_rate_fire_check ||
+					   config->weapon_rate_rack_check || config->starship_ambient ||
+					   config->weapon_rate_slot_cap || config->gunner_seats ||
+					   config->weapon_rate_mesh_filter || config->weapon_rate_hardpoint_types ||
+					   config->weapon_rate_rearm_statuses || config->jamming || config->weapon_type ||
+					   config->crafts_count_sounds || config->pilot_hangar_droids ||
+					   config->hyperspace.hyperspace || config->tour_multiplayer;
 	if (rules)
 		fputs("rules:\n", f);
 	if (config->mission_tie)
@@ -229,8 +229,8 @@ bool XwauMissionSettings_WriteDefaults(FILE* f, const XwauSettingsConfig* config
 	if (config->tour_multiplayer)
 		fputs("  player_waves_any_mission: true\n  craft_jumping_any_mission: true\n", f);
 	XwauExePatches_WriteRules(f, patches);
-	const bool     warheads = config->mission_tie && !config->warhead_collision_damage;
-	const bool     shields  = config->mission_tie && config->damage_through_shields;
+	const bool warheads = config->mission_tie && !config->warhead_collision_damage;
+	const bool shields = config->mission_tie && config->damage_through_shields;
 	const unsigned abort =
 		config->engine_sound
 			? region_bits(config->interdiction, config->interdiction_count, "FlightModels [Interdiction]")
@@ -267,9 +267,9 @@ static const char* list_text(const char* line) {
 static bool split_lines(char* text, XwauLines* out) {
 	memset(out, 0, sizeof *out);
 	for (char* line = text; *line;) {
-		char*        end  = strchr(line, '\n');
-		const size_t len  = end ? (size_t)(end - line) : strlen(line);
-		size_t       trim = len;
+		char* end = strchr(line, '\n');
+		const size_t len = end ? (size_t)(end - line) : strlen(line);
+		size_t trim = len;
 		while (trim && line[trim - 1] == '\r')
 			--trim;
 		if (!XwauLines_Add(out, line, trim)) {
@@ -290,11 +290,11 @@ static bool split_lines(char* text, XwauLines* out) {
  * line. */
 static bool read_list(const char* path, const char* dir, XwauMissionNumbers* out) {
 	size_t size = 0;
-	char*  text = ReadWholeFile(path, &size);
+	char* text = ReadWholeFile(path, &size);
 	if (!text)
 		return true;
 	XwauLines lines;
-	bool      ok = split_lines(text, &lines);
+	bool ok = split_lines(text, &lines);
 	free(text);
 	size_t i = 0;
 	while (ok && i < lines.count) {
@@ -380,7 +380,7 @@ bool XwauMissionSettings_Read(const char* game, const char* base, int number, co
 	memset(out, 0, sizeof *out);
 	out->red_alert = out->skip_hyperspaced_messages = out->skip_arrival_iff = out->force_turret = -1;
 	out->damage_through_shields = out->order_top = -1;
-	bool ok                                      = true;
+	bool ok = true;
 	/* Without hook_mission_tie.dll, XWAU never reads the key = value lines. */
 	if (config->mission_tie) {
 		/* The hangar's red alert: stock in mission 20. */
@@ -396,18 +396,18 @@ bool XwauMissionSettings_Read(const char* game, const char* base, int number, co
 
 		/* The arrival messages of an IFF: stock for IFF 1 in missions 49 to
 		   52. XWAU compares the value with a byte, and 255 means every IFF. */
-		const bool      stock_iff = number >= 49 && number <= 52;
-		const long long iff       = XwauSection_IntOr(lines, "SkipObjectsMessagesIff", stock_iff ? 1 : -1);
-		const int       skip_iff  = iff >= 0 && iff <= 255 ? (int)iff : 256;
+		const bool stock_iff = number >= 49 && number <= 52;
+		const long long iff = XwauSection_IntOr(lines, "SkipObjectsMessagesIff", stock_iff ? 1 : -1);
+		const int skip_iff = iff >= 0 && iff <= 255 ? (int)iff : 256;
 		if (skip_iff != (stock_iff ? 1 : 256))
 			out->skip_arrival_iff = skip_iff;
 
 		/* The forced turret: stock at 0:00:08 in mission 1. */
-		const bool      turret  = XwauSection_IntOr(lines, "ForcePlayerInTurret", number == 1) != 0;
-		const long long hours   = XwauSection_IntOr(lines, "ForcePlayerInTurretHours", 0);
+		const bool turret = XwauSection_IntOr(lines, "ForcePlayerInTurret", number == 1) != 0;
+		const long long hours = XwauSection_IntOr(lines, "ForcePlayerInTurretHours", 0);
 		const long long minutes = XwauSection_IntOr(lines, "ForcePlayerInTurretMinutes", 0);
 		const long long seconds = XwauSection_IntOr(lines, "ForcePlayerInTurretSeconds", 8);
-		const bool      valid =
+		const bool valid =
 			hours >= 0 && hours <= 255 && minutes >= 0 && minutes <= 59 && seconds >= 0 && seconds <= 59;
 		/* The mission clock never reads an invalid time, so the turret is
 		   never forced. */
@@ -419,7 +419,7 @@ bool XwauMissionSettings_Read(const char* game, const char* base, int number, co
 			out->force_turret = 0;
 		}
 
-		out->disable_lasers   = XwauSection_IntOr(lines, "DisablePlayerLaserShoot", 0) != 0;
+		out->disable_lasers = XwauSection_IntOr(lines, "DisablePlayerLaserShoot", 0) != 0;
 		out->disable_warheads = XwauSection_IntOr(lines, "DisablePlayerWarheadShoot", 0) != 0;
 		/* The global setting is the default of flight/flight.yaml. */
 		out->no_warhead_collision_damage =
@@ -437,15 +437,15 @@ bool XwauMissionSettings_Read(const char* game, const char* base, int number, co
 		ok = int_list(text, true, &out->target_fgs, &out->target_fg_count);
 		if (ok && out->target_fg_count) {
 			const long long method = XwauSection_IntOr(lines, "TargetCraftKeyMethod", -1);
-			const long long only   = XwauSection_IntOr(lines, "TargetCraftKeySelectOnlyNotInspected", -1);
-			out->target_key        = true;
-			out->target_cycle      = (method == -1 ? config->target_method : method) == 1;
+			const long long only = XwauSection_IntOr(lines, "TargetCraftKeySelectOnlyNotInspected", -1);
+			out->target_key = true;
+			out->target_cycle = (method == -1 ? config->target_method : method) == 1;
 			out->target_only_not_inspected = only == -1 ? config->target_only_not_inspected : only != 0;
 		}
 
 		/* The order of battle. */
 		XwauSection_Text(lines, "CampaignCraftsList", text, sizeof text);
-		ok              = ok && int_list(text, false, &out->order_fgs, &out->order_fg_count);
+		ok = ok && int_list(text, false, &out->order_fgs, &out->order_fg_count);
 		out->order_list = out->order_fg_count != 0;
 		for (size_t i = 0; ok && i < out->order_fg_count; ++i) {
 			char key[64], name[256];
@@ -457,13 +457,13 @@ bool XwauMissionSettings_Read(const char* game, const char* base, int number, co
 			if (seen || !name[0] || out->order_fgs[i] < 0 || !check_text(name, key, base))
 				continue;
 			struct XwauOrderName* added = ARRAY_PUSH(out->order_names, out->order_name_count);
-			ok                          = added && (added->text = StrDup(name)) != NULL;
+			ok = added && (added->text = StrDup(name)) != NULL;
 			if (ok)
 				added->fg = out->order_fgs[i];
 		}
 		XwauSection_Text(lines, "CampaignCraftsListLines", text, sizeof text);
 		XwauLines words = { 0 };
-		ok              = ok && Xwau_Tokenize(text, XWAU_RULES_CPP, &words);
+		ok = ok && Xwau_Tokenize(text, XWAU_RULES_CPP, &words);
 		for (size_t i = 0; ok && i < words.count; ++i) {
 			if (out->order_lines.count == ORDER_LINES_MAX) {
 				ReportFatal(base,
@@ -492,12 +492,12 @@ bool XwauMissionSettings_Read(const char* game, const char* base, int number, co
 		ok = XwauSection_ReadMission(game, base, "Interdiction", XWAU_RULES_CPP, &interdiction);
 		/* Without hook_engine_sound.dll, XWAU never reads these lines. */
 		if (ok && config->engine_sound) {
-			int*   regions = NULL;
-			size_t count   = 0;
+			int* regions = NULL;
+			size_t count = 0;
 			if (interdiction.lines.count) {
 				char text[1024];
 				XwauSection_Text(&interdiction, "Region", text, sizeof text);
-				ok               = int_list(text, false, &regions, &count);
+				ok = int_list(text, false, &regions, &count);
 				out->own_regions = true;
 			}
 			out->abort_regions = interdiction.lines.count

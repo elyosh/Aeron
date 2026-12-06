@@ -71,11 +71,11 @@
  * effects. Without AeronSceneSixwaySpriteDesc.own_light, a light closer to the sprite's centre than this
  * fraction of its half width counts as the explosion's own. */
 #define OWN_LIGHT_FRACTION 1e-3f
-/* A flat sprite fades, as a card does, where the scene is within this share of its width around its plane: what's in
- * front of the plane hides it, as it hides a billboard, with a short soft edge. */
+/* A flat sprite fades, as a card does, where the scene is within this share of its width around its plane:
+ * what's in front of the plane hides it, as it hides a billboard, with a short soft edge. */
 #define FLAT_SLAB_SHARE 0.05f
-/* The nearest sprites whose pictures' texels each cover at least COARSE_TEXEL_PX render pixels across are drawn at
- * half resolution, then scaled up before the others go under them. */
+/* The nearest sprites whose pictures' texels each cover at least COARSE_TEXEL_PX render pixels across are
+ * drawn at half resolution, then scaled up before the others go under them. */
 #define COARSE_TEXEL_PX 2.0f
 
 /* ---- the GPU blocks (the shaders' cbuffers) ---- */
@@ -94,13 +94,13 @@ typedef struct SixwayVS {
 } SixwayVS;
 
 typedef struct SixwaySpriteFS {
-	float            frame_a[4], frame_a_box[4], frame_b[4], frame_b_box[4], flow[4], flow_box[4], timing[4], scales[4];
-	float            axis_right[4], axis_up[4], axis_toward[4];
-	float            sun[6][4];
-	float            lights[4], camera[4], forward[4], viewport[4];
-	float            treatment_weights[4], treatment_range[4], treatment_on[4];
-	float            fire_a[4], fire_a_box[4], fire_b[4], fire_b_box[4];
-	float            grid_centre[4], light_grid[4], grid_scale[4];
+	float frame_a[4], frame_a_box[4], frame_b[4], frame_b_box[4], flow[4], flow_box[4], timing[4], scales[4];
+	float axis_right[4], axis_up[4], axis_toward[4];
+	float sun[6][4];
+	float lights[4], camera[4], forward[4], viewport[4];
+	float treatment_weights[4], treatment_range[4], treatment_on[4];
+	float fire_a[4], fire_a_box[4], fire_b[4], fire_b_box[4];
+	float grid_centre[4], light_grid[4], grid_scale[4];
 	/* the look (AeronSceneSixwaySpriteLook):
 	 *   smoke_tint: rgb the smoke's tint, a the opacity;
 	 *   fire_tint: rgb the fire's tint times its brightness;
@@ -124,12 +124,12 @@ typedef char SixwayBlendFSFits[sizeof(SixwayBlendFS) <= AERON_MAX_UNIFORM_DATA_S
 
 /* scene_sixway_light.comp's job: a sprite's light grid and its light list (light_list.h) */
 typedef struct SixwayLightJob {
-	float                 centre[4], right[4], up[4], toward[4];
-	float                 counts[4];
-	uint32_t              indices[AERON_SCENE_LIGHT_LIST_MAX];
+	float centre[4], right[4], up[4], toward[4];
+	float counts[4];
+	uint32_t indices[AERON_SCENE_LIGHT_LIST_MAX];
 	AeronSceneFarLightGPU far[AERON_SCENE_LIGHT_LIST_FAR_MAX];
 	/* xyz: the grid's first texel in the texture; w: its number of cells along each axis */
-	float                 slot[4];
+	float slot[4];
 } SixwayLightJob;
 
 /* The light grids (scene_sixway_light.hlsli). A cell is GRID_TEXELS texels, so a grid of n cells along each
@@ -152,7 +152,6 @@ typedef struct SixwayVelVS {
 	float corners[4][4], prev_corners[4][4];
 } SixwayVelVS;
 
-
 /* scene_flat_sprite.vert's block */
 typedef struct FlatSpriteVS {
 	float view_proj[16];
@@ -168,8 +167,8 @@ typedef struct FlatSpriteVS {
  * radiance, a the opacity; pages: x 1 / the flat array's size, y half the soft edge's depth
  * (FLAT_SLAB_SHARE), z 1 / the flat flows' array's size */
 typedef struct FlatSpriteFS {
-	float            frame_a[4], frame_a_box[4], frame_b[4], frame_b_box[4], flow[4], flow_box[4], timing[4];
-	float            color[4], camera[4], forward[4], viewport[4], pages[4];
+	float frame_a[4], frame_a_box[4], frame_b[4], frame_b_box[4], flow[4], flow_box[4], timing[4];
+	float color[4], camera[4], forward[4], viewport[4], pages[4];
 	AeronSceneFogGPU fog;
 } FlatSpriteFS;
 
@@ -185,88 +184,88 @@ typedef char FlatBlendFSFits[sizeof(FlatBlendFS) <= AERON_MAX_UNIFORM_DATA_SIZE 
 /* A sprite of the frame, and for the view being rendered its frames and axes. */
 typedef struct SpriteDraw {
 	AeronSceneSixwaySpriteDesc desc;
-	float                      prev_corners[4][3];
-	int                        has_prev;
+	float prev_corners[4][3];
+	int has_prev;
 	/* this view: whether it's drawn, the moment it shows, and for a loop's blend, the moment one loop earlier
 	 * and how much of it shows (0: none) */
-	int       shown;
+	int shown;
 	SixMoment now, earlier;
-	float     blend;
+	float blend;
 	/* its axes, centre and half width */
 	float right[3], up[3], toward[3], centre[3], half_width;
 	/* its light grid's first texel along z, or -1 without one */
 	int grid;
 	/* its rectangle on screen in the viewport's pixels, and its whole area and largest side in pixels,
 	   including the parts off screen */
-	int   rect[4];
+	int rect[4];
 	float area, width_px;
 	/* its look, if it has one */
 	AeronSceneSixwaySpriteLook look;
-	int                        has_look;
+	int has_look;
 	/* A flat sprite (AeronScene_AddFlatSprite). desc.asset is NULL, and desc holds its corners, its views,
 	 * and its time and loop, counted in pictures for a flipbook without times. flat_pool and flat_book are
 	 * its flipbook, and flat_color its colour as given. Its moments' frames count from its flipbook's
 	 * first frame. */
-	int                      flat;
+	int flat;
 	const AeronFlipbookPool* flat_pool;
-	int                      flat_book;
-	float                    flat_color[4];
+	int flat_book;
+	float flat_color[4];
 } SpriteDraw;
 
 typedef struct AeronSceneSpritesFx {
 	SpriteDraw list[MAX_LISTED];
-	int     count;
+	int count;
 	/* GPU objects, made at the first frame with sprites; `failed` turns the sprites off for good */
-	int                    tried, failed;
-	AeronShader *          vs, *fs, *vel_vs, *vel_fs;
+	int tried, failed;
+	AeronShader *vs, *fs, *vel_vs, *vel_fs;
 	/* the effects' shared full-screen shaders and samplers (AeronSceneEffects_Shared), not owned */
-	AeronShader *          quad_vs, *composite_fs;
+	AeronShader *quad_vs, *composite_fs;
 	AeronGraphicsPipeline *pipe, *vel_pipe, *temporal_vel_pipe;
 	/* for the sprites that fade toward a second moment */
-	AeronShader*           loop_fs;
+	AeronShader* loop_fs;
 	AeronGraphicsPipeline* loop_pipe;
 	/* for the flat sprites: those that show one stored frame, those that blend two along their flow, and
 	 * those that also fade toward a second moment */
-	AeronShader *          flat_vs, *flat_fs, *flat_blend_fs, *flat_loop_fs, *flat_vel_fs;
+	AeronShader *flat_vs, *flat_fs, *flat_blend_fs, *flat_loop_fs, *flat_vel_fs;
 	AeronGraphicsPipeline *flat_pipe, *flat_blend_pipe, *flat_loop_pipe, *flat_vel_pipe,
 		*flat_temporal_vel_pipe;
 	/* the light grids: their pass, the texture and the jobs */
 	AeronComputePipeline* light_pipe;
-	AeronTexture*         grids;
-	AeronBuffer*          jobs;
+	AeronTexture* grids;
+	AeronBuffer* jobs;
 	/* the jobs: those with grids of GRID cells first, then GRID / 2, then 1. job_sizes counts each kind. */
-	SixwayLightJob        job_list[MAX_SPRITES];
-	int                   job_count, job_sizes[3];
+	SixwayLightJob job_list[MAX_SPRITES];
+	int job_count, job_sizes[3];
 	/* the light list of each group of the view's sprites, kept by its first sprite */
-	SixwayLightJob         group_list[MAX_SPRITES];
-	int                    group_lit[MAX_SPRITES];
+	SixwayLightJob group_list[MAX_SPRITES];
+	int group_lit[MAX_SPRITES];
 	/* the effects' shared samplers (AeronSceneEffects_Shared), not owned */
-	AeronSampler *         linear, *point;
-	AeronRenderTarget*     opacity_rt;
-	int                    w, h;
-	/* the magnified sprites at half resolution (coarse_w x coarse_h); the scale-up of their opacity into opacity_rt
-	 * (scene_sixway_upsample.frag), and of their image over the shared colour target (composite_fs,
-	 * scene_volume_composite.frag) */
-	AeronRenderTarget *    coarse_color_rt, *coarse_opacity_rt;
-	int                    coarse_w, coarse_h;
-	AeronShader*           upsample_fs;
+	AeronSampler *linear, *point;
+	AeronRenderTarget* opacity_rt;
+	int w, h;
+	/* the magnified sprites at half resolution (coarse_w x coarse_h); the scale-up of their opacity into
+	 * opacity_rt (scene_sixway_upsample.frag), and of their image over the shared colour target
+	 * (composite_fs, scene_volume_composite.frag) */
+	AeronRenderTarget *coarse_color_rt, *coarse_opacity_rt;
+	int coarse_w, coarse_h;
+	AeronShader* upsample_fs;
 	AeronGraphicsPipeline* upsample_pipe;
 	AeronGraphicsPipeline* coarse_color_pipe;
 	/* the half-resolution sprites of the view */
-	int                    coarse_drawn;
+	int coarse_drawn;
 	/* this view's blocks of each sprite, in the order drawn, the same in every pass; sprite_blend only for
 	 * those that fade toward a second moment */
-	SixwayVS       sprite_vs[MAX_SPRITES];
+	SixwayVS sprite_vs[MAX_SPRITES];
 	SixwaySpriteFS sprite_fs[MAX_SPRITES];
-	SixwayBlendFS  sprite_blend[MAX_SPRITES];
+	SixwayBlendFS sprite_blend[MAX_SPRITES];
 	/* a flat sprite's blocks, in its place in the order drawn; flat_blend_blocks only for those that fade
 	 * toward a second moment */
 	FlatSpriteVS flat_vs_blocks[MAX_SPRITES];
 	FlatSpriteFS flat_fs_blocks[MAX_SPRITES];
-	FlatBlendFS  flat_blend_blocks[MAX_SPRITES];
-	/* the view being rendered: sprites to draw, whether they were drawn, and the rectangle around them, in the
-	 * forward pass's pixels */
-	int        shown, drawn;
+	FlatBlendFS flat_blend_blocks[MAX_SPRITES];
+	/* the view being rendered: sprites to draw, whether they were drawn, and the rectangle around them, in
+	 * the forward pass's pixels */
+	int shown, drawn;
 	AeronRectI rect;
 } AeronSceneSpritesFx;
 
@@ -299,9 +298,9 @@ static void mirror_corners(float corners[4][3], float prev_corners[4][3]) {
 	float (*c[2])[3] = { corners, prev_corners };
 	for (int k = 0; k < 2; ++k)
 		for (int t = 0; t < 3; ++t) {
-			float x    = c[k][0][t];
+			float x = c[k][0][t];
 			c[k][0][t] = c[k][1][t], c[k][1][t] = x;
-			x          = c[k][2][t];
+			x = c[k][2][t];
 			c[k][2][t] = c[k][3][t], c[k][3][t] = x;
 		}
 }
@@ -321,9 +320,9 @@ int AeronScene_AddSixwaySprite(AeronScene3D* s, const AeronSceneSixwaySpriteDesc
 	d->has_prev = desc->prev_corners != NULL;
 	memcpy(d->prev_corners, desc->prev_corners ? desc->prev_corners : desc->corners, sizeof d->prev_corners);
 	d->desc.prev_corners = NULL;
-	d->desc.look         = NULL;
+	d->desc.look = NULL;
 	if (desc->look) {
-		d->look     = *desc->look;
+		d->look = *desc->look;
 		d->has_look = 1;
 		if (d->look.fire_ramp_count > AERON_SIXWAY_FIRE_RAMP_MAX)
 			d->look.fire_ramp_count = AERON_SIXWAY_FIRE_RAMP_MAX;
@@ -341,7 +340,7 @@ static int fx_create(AeronScene3D* s, AeronSceneSpritesFx* fx) {
 		return !fx->failed;
 	fx->tried = 1;
 	/* the environment; the sprite's block; the asset's cells */
-	fx->vs    = AeronSceneInternal_CompileShader("scene_sixway.vert", AERON_SHADER_STAGE_VERTEX, 1, 1, 1);
+	fx->vs = AeronSceneInternal_CompileShader("scene_sixway.vert", AERON_SHADER_STAGE_VERTEX, 1, 1, 1);
 	/* samplers: the five maps, the scene's depth, the colour treatment's two tables and the light grids;
 	 * uniforms: the sprite's block; storage: the fog volume and the effects' opacity targets */
 	fx->fs = AeronSceneInternal_CompileFogShader("scene_sixway.frag", AERON_SHADER_STAGE_FRAGMENT, 9, 1, 0,
@@ -350,33 +349,38 @@ static int fx_create(AeronScene3D* s, AeronSceneSpritesFx* fx) {
 	fx->loop_fs = AeronSceneInternal_CompileFogShader("scene_sixway_loop.frag", AERON_SHADER_STAGE_FRAGMENT,
 													  9, 2, 0, 1 + AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	/* samplers: the half-resolution opacity target; uniforms: its size */
-	fx->upsample_fs = AeronSceneInternal_CompileShader("scene_sixway_upsample.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
+	fx->upsample_fs =
+		AeronSceneInternal_CompileShader("scene_sixway_upsample.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
 	fx->light_pipe = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
-		.name                            = "scene_sixway_light.comp",
-		.readonly_storage_buffer_count   = 2,
+		.name = "scene_sixway_light.comp",
+		.readonly_storage_buffer_count = 2,
 		.readwrite_storage_texture_count = 1,
-		.uniform_buffer_count            = 1,
-		.thread_count_x                  = 4,
-		.thread_count_y                  = 4,
-		.thread_count_z                  = 4,
+		.uniform_buffer_count = 1,
+		.thread_count_x = 4,
+		.thread_count_y = 4,
+		.thread_count_z = 4,
 	});
-	fx->grids      = Aeron_CreateTexture(&(AeronTextureDesc) {
-		.width      = GRID * GRID_TEXELS * BLOCKS_X,
-		.height     = GRID * BLOCKS_Y,
-		.depth      = GRID * BLOCKS_Z,
-		.format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
-		.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
+	fx->grids = Aeron_CreateTexture(&(AeronTextureDesc) {
+		.width = GRID * GRID_TEXELS * BLOCKS_X,
+		.height = GRID * BLOCKS_Y,
+		.depth = GRID * BLOCKS_Z,
+		.format = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
+		.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
 		.debug_name = "six-way light grids",
 	});
-	fx->jobs = Aeron_CreateBuffer(&(AeronBufferDesc) { .size       = sizeof fx->job_list,
-													   .usage      = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
-													   .debug_name = "six-way light jobs" });
-	fx->vel_vs       = AeronSceneInternal_CompileShader("scene_sixway_vel.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0);
-	fx->vel_fs       = AeronSceneInternal_CompileShader("scene_sixway_vel.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
+	fx->jobs = Aeron_CreateBuffer(
+		&(AeronBufferDesc) { .size = sizeof fx->job_list,
+							 .usage = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
+							 .debug_name = "six-way light jobs" });
+	fx->vel_vs =
+		AeronSceneInternal_CompileShader("scene_sixway_vel.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0);
+	fx->vel_fs =
+		AeronSceneInternal_CompileShader("scene_sixway_vel.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
 	/* the flat sprites: samplers: the flat array, the scene's depth and, to blend frames, the flat flows'
 	 * array; storage textures: the fog volume and the effects' opacity targets; the loop's shader has one
 	 * more uniform block */
-	fx->flat_vs = AeronSceneInternal_CompileShader("scene_flat_sprite.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0);
+	fx->flat_vs =
+		AeronSceneInternal_CompileShader("scene_flat_sprite.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0);
 	fx->flat_fs = AeronSceneInternal_CompileFogShader("scene_flat_sprite.frag", AERON_SHADER_STAGE_FRAGMENT,
 													  2, 1, 0, 1 + AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	fx->flat_blend_fs =
@@ -393,40 +397,46 @@ static int fx_create(AeronScene3D* s, AeronSceneSpritesFx* fx) {
 		fx->quad_vs = shared->quad_vs, fx->composite_fs = shared->composite_fs;
 		fx->linear = shared->linear, fx->point = shared->point;
 	}
-	fx->pipe                   = AeronSceneEffects_CreatePipeline(fx->vs, fx->fs);
-	fx->loop_pipe              = AeronSceneEffects_CreatePipeline(fx->vs, fx->loop_fs);
-	fx->flat_pipe              = AeronSceneEffects_CreatePipeline(fx->flat_vs, fx->flat_fs);
-	fx->flat_blend_pipe        = AeronSceneEffects_CreatePipeline(fx->flat_vs, fx->flat_blend_fs);
-	fx->flat_loop_pipe         = AeronSceneEffects_CreatePipeline(fx->flat_vs, fx->flat_loop_fs);
-	fx->vel_pipe               = AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->vel_fs, AERON_PRIMITIVE_TRIANGLES, 2);
-	fx->temporal_vel_pipe      = AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->vel_fs, AERON_PRIMITIVE_TRIANGLES, 3);
-	fx->flat_vel_pipe          = AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->flat_vel_fs, AERON_PRIMITIVE_TRIANGLES, 2);
-	fx->flat_temporal_vel_pipe = AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->flat_vel_fs, AERON_PRIMITIVE_TRIANGLES, 3);
+	fx->pipe = AeronSceneEffects_CreatePipeline(fx->vs, fx->fs);
+	fx->loop_pipe = AeronSceneEffects_CreatePipeline(fx->vs, fx->loop_fs);
+	fx->flat_pipe = AeronSceneEffects_CreatePipeline(fx->flat_vs, fx->flat_fs);
+	fx->flat_blend_pipe = AeronSceneEffects_CreatePipeline(fx->flat_vs, fx->flat_blend_fs);
+	fx->flat_loop_pipe = AeronSceneEffects_CreatePipeline(fx->flat_vs, fx->flat_loop_fs);
+	fx->vel_pipe =
+		AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->vel_fs, AERON_PRIMITIVE_TRIANGLES, 2);
+	fx->temporal_vel_pipe =
+		AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->vel_fs, AERON_PRIMITIVE_TRIANGLES, 3);
+	fx->flat_vel_pipe =
+		AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->flat_vel_fs, AERON_PRIMITIVE_TRIANGLES, 2);
+	fx->flat_temporal_vel_pipe =
+		AeronSceneEffects_CreateVelocityPipeline(fx->vel_vs, fx->flat_vel_fs, AERON_PRIMITIVE_TRIANGLES, 3);
 	if (fx->quad_vs && fx->upsample_fs) {
-		/* the opacity written as it is into the cleared opacity target, before any sprite; the colour isn't written */
+		/* the opacity written as it is into the cleared opacity target, before any sprite; the colour isn't
+		 * written */
 		const AeronColorTargetStateDesc up[2] = {
 			{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, { .color_write_mask_enable = 1, .color_write_mask = 0x0 } },
 			{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneInternal_BlendOpaque() },
 		};
 		fx->upsample_pipe = AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
-			.vertex_shader      = fx->quad_vs,
-			.fragment_shader    = fx->upsample_fs,
+			.vertex_shader = fx->quad_vs,
+			.fragment_shader = fx->upsample_fs,
 			.color_target_count = 2,
-			.color_targets      = up,
-			.sample_count       = AERON_SAMPLE_COUNT_1,
+			.color_targets = up,
+			.sample_count = AERON_SAMPLE_COUNT_1,
 		});
-		/* the half-resolution image over the shared colour target, after the other sprites; the opacity isn't written */
+		/* the half-resolution image over the shared colour target, after the other sprites; the opacity isn't
+		 * written */
 		const AeronColorTargetStateDesc coarse_color[2] = {
 			{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, AeronSceneEffects_BlendOver() },
 			{ AERON_TEXTURE_FORMAT_RGBA16_FLOAT, { .color_write_mask_enable = 1, .color_write_mask = 0x0 } },
 		};
 		if (fx->composite_fs)
 			fx->coarse_color_pipe = AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
-				.vertex_shader      = fx->quad_vs,
-				.fragment_shader    = fx->composite_fs,
+				.vertex_shader = fx->quad_vs,
+				.fragment_shader = fx->composite_fs,
 				.color_target_count = 2,
-				.color_targets      = coarse_color,
-				.sample_count       = AERON_SAMPLE_COUNT_1,
+				.color_targets = coarse_color,
+				.sample_count = AERON_SAMPLE_COUNT_1,
 			});
 	}
 	fx->failed = !fx->pipe || !fx->loop_pipe || !fx->flat_pipe || !fx->flat_blend_pipe ||
@@ -447,17 +457,17 @@ static int fx_targets(AeronSceneSpritesFx* fx, int w, int h) {
 			Aeron_DestroyRenderTarget(old[i]);
 	/* read as a storage texture by what is drawn after the sprites (effects_target.c) */
 	fx->opacity_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
-		.width      = w,
-		.height     = h,
-		.format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
-		.usage      = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
+		.width = w,
+		.height = h,
+		.format = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
+		.usage = AERON_TEXTURE_USAGE_GRAPHICS_STORAGE_READ | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
 		.debug_name = "sprites' opacity",
 	});
 	fx->coarse_w = (w + 1) / 2, fx->coarse_h = (h + 1) / 2;
 	fx->coarse_color_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_RGBA16_FLOAT, fx->coarse_w,
 														   fx->coarse_h, "six-way sprites, half resolution");
-	fx->coarse_opacity_rt = AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_RGBA16_FLOAT, fx->coarse_w,
-														   fx->coarse_h, "sprites' opacity, half resolution");
+	fx->coarse_opacity_rt = AeronSceneInternal_CreateColorRt(
+		AERON_TEXTURE_FORMAT_RGBA16_FLOAT, fx->coarse_w, fx->coarse_h, "sprites' opacity, half resolution");
 	fx->w = w, fx->h = h;
 	return fx->opacity_rt && fx->coarse_color_rt && fx->coarse_opacity_rt;
 }
@@ -468,7 +478,7 @@ int AeronScene_AddFlatSprite(AeronScene3D* s, const AeronSceneFlatSpriteDesc* de
 		isnan(desc->loop.from) || isnan(desc->loop.to) || isnan(desc->loop.blend) || fx->count >= MAX_LISTED)
 		return 0;
 	/* a flipbook without times counts its time in pictures */
-	const int   timed = desc->pool->books[desc->flipbook].timed;
+	const int timed = desc->pool->books[desc->flipbook].timed;
 	const float scale = timed ? 1.0f : desc->frames_per_s;
 	if (!timed && !(desc->frames_per_s > 0.0f && isfinite(desc->frames_per_s)))
 		return 0;
@@ -481,7 +491,7 @@ int AeronScene_AddFlatSprite(AeronScene3D* s, const AeronSceneFlatSpriteDesc* de
 			return 0;
 	SpriteDraw* d = &fx->list[fx->count++];
 	memset(d, 0, sizeof *d);
-	d->flat      = 1;
+	d->flat = 1;
 	d->flat_pool = desc->pool;
 	d->flat_book = desc->flipbook;
 	memcpy(d->flat_color, desc->color, sizeof d->flat_color);
@@ -490,7 +500,7 @@ int AeronScene_AddFlatSprite(AeronScene3D* s, const AeronSceneFlatSpriteDesc* de
 											   desc->loop.blend * scale };
 	memcpy(d->desc.corners, desc->corners, sizeof d->desc.corners);
 	d->desc.view_mask = desc->view_mask;
-	d->has_prev       = desc->prev_corners != NULL;
+	d->has_prev = desc->prev_corners != NULL;
 	memcpy(d->prev_corners, desc->prev_corners ? desc->prev_corners : desc->corners, sizeof d->prev_corners);
 	if (desc->mirror)
 		mirror_corners(d->desc.corners, d->prev_corners);
@@ -546,9 +556,7 @@ void AeronSceneSpritesFx_Release(AeronScene3D* s) {
 
 /* ---- each view ---- */
 
-static float dot3(const float a[3], const float b[3]) {
-	return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
+static float dot3(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 
 static float normalize3(float v[3]) {
 	const float n = sqrtf(dot3(v, v));
@@ -560,7 +568,7 @@ static float normalize3(float v[3]) {
 /* A sprite of the view and its area on screen, to keep the largest. */
 typedef struct SpriteRank {
 	float area;
-	int   index;
+	int index;
 } SpriteRank;
 
 /* Whether moment `m` has no smoke. */
@@ -606,13 +614,13 @@ int AeronSceneSpritesFx_Prepare(AeronScene3D* s) {
 	if (fx->count == 0 || !fx_create(s, fx))
 		return 1;
 	const AeronSceneCamera* cam = &s->camera;
-	const float*            m   = s->jittered_view_proj;
-	SpriteRank                 rank[MAX_LISTED];
-	int                     ranked = 0;
+	const float* m = s->jittered_view_proj;
+	SpriteRank rank[MAX_LISTED];
+	int ranked = 0;
 	for (int i = 0; i < fx->count; ++i) {
-		SpriteDraw*                      d = &fx->list[i];
+		SpriteDraw* d = &fx->list[i];
 		const AeronSixwayFlipbook* a = d->desc.asset;
-		d->shown                        = 0;
+		d->shown = 0;
 		if (d->desc.view_mask && !((d->desc.view_mask >> s->current_view) & 1u))
 			continue;
 		if (!d->flat) {
@@ -627,10 +635,10 @@ int AeronSceneSpritesFx_Prepare(AeronScene3D* s) {
 				continue;
 		}
 		/* the axes, from the corners: top left, top right, bottom right, bottom left */
-		const float(*c)[3] = d->desc.corners;
+		const float (*c)[3] = d->desc.corners;
 		for (int t = 0; t < 3; ++t) {
 			d->right[t] = c[1][t] - c[0][t];
-			d->up[t]    = c[0][t] - c[3][t];
+			d->up[t] = c[0][t] - c[3][t];
 		}
 		d->half_width = 0.5f * normalize3(d->right);
 		normalize3(d->up);
@@ -650,9 +658,9 @@ int AeronSceneSpritesFx_Prepare(AeronScene3D* s) {
 		float nlo[2] = { 1e30f, 1e30f }, nhi[2] = { -1e30f, -1e30f };
 		for (int k = 0; k < 4 && !whole; ++k) {
 			const float* p = c[k];
-			const float  x = m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3];
-			const float  y = m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7];
-			const float  w = m[12] * p[0] + m[13] * p[1] + m[14] * p[2] + m[15];
+			const float x = m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3];
+			const float y = m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7];
+			const float w = m[12] * p[0] + m[13] * p[1] + m[14] * p[2] + m[15];
 			if (w <= cam->near_z * 0.5f) {
 				whole = 1;
 				break;
@@ -672,7 +680,7 @@ int AeronSceneSpritesFx_Prepare(AeronScene3D* s) {
 		if (!seen)
 			continue;
 		/* its whole size on screen, to keep the largest; one around the camera is the largest */
-		d->area     = whole ? 1e30f : (float)(hi[0] - lo[0]) * (float)(hi[1] - lo[1]);
+		d->area = whole ? 1e30f : (float)(hi[0] - lo[0]) * (float)(hi[1] - lo[1]);
 		d->width_px = whole ? 1e30f : (float)(hi[0] - lo[0] > hi[1] - lo[1] ? hi[0] - lo[0] : hi[1] - lo[1]);
 		d->rect[0] = lo[0] < 0 ? 0 : lo[0], d->rect[1] = lo[1] < 0 ? 0 : lo[1];
 		d->rect[2] = hi[0] > cam->viewport.width ? cam->viewport.width : hi[0];
@@ -696,7 +704,7 @@ int AeronSceneSpritesFx_Prepare(AeronScene3D* s) {
 	if (ranked == 0 || x1 <= x0 || y1 <= y0)
 		return 1;
 	fx->shown = ranked;
-	fx->rect  = (AeronRectI) { cam->viewport.x + x0, cam->viewport.y + y0, x1 - x0, y1 - y0 };
+	fx->rect = (AeronRectI) { cam->viewport.x + x0, cam->viewport.y + y0, x1 - x0, y1 - y0 };
 	return 1;
 }
 
@@ -724,15 +732,15 @@ static void fire_gpu(const SpriteDraw* d, int index, float frame[4], float box[4
 	memcpy(frame, f->fire, sizeof f->fire), memcpy(box, f->fire_box, sizeof f->fire_box);
 }
 
-/* Frame `index`'s crop for the shaders: its first texel and layer in the pool's pages (w 1 with smoke), and its
- * place in the picture and size. */
+/* Frame `index`'s crop for the shaders: its first texel and layer in the pool's pages (w 1 with smoke), and
+ * its place in the picture and size. */
 static void crop_gpu(const SpriteDraw* d, int index, float frame[4], float box[4]) {
 	const FlipbookFrameGPU* f = pool_frame(d, index);
 	memcpy(frame, f->crop, sizeof f->crop), memcpy(box, f->box, sizeof f->box);
 }
 
-/* A moment's flow for the shaders, as crop_gpu gives a crop: its frame A's flow page, w 1 when the moment moves
- * along it. */
+/* A moment's flow for the shaders, as crop_gpu gives a crop: its frame A's flow page, w 1 when the moment
+ * moves along it. */
 static void flow_gpu(const SpriteDraw* d, const SixMoment* m, float flow[4], float box[4]) {
 	memset(flow, 0, 4 * sizeof flow[0]);
 	memset(box, 0, 4 * sizeof box[0]);
@@ -747,7 +755,7 @@ static void flow_gpu(const SpriteDraw* d, const SixMoment* m, float flow[4], flo
 static float cell_bounds(const AeronSixwayFlipbook* a, const SixFrame* f, const SixFrame* g,
 						 float bounds[4]) {
 	const SixFrame* steps[2] = { f, g };
-	int             lo[2] = { 255, 255 }, hi[2] = { 0, 0 };
+	int lo[2] = { 255, 255 }, hi[2] = { 0, 0 };
 	for (int k = 0; k < 2; ++k)
 		if (steps[k]->cell_count > 0)
 			for (int t = 0; t < 2; ++t) {
@@ -756,7 +764,7 @@ static float cell_bounds(const AeronSixwayFlipbook* a, const SixFrame* f, const 
 			}
 	const float to_picture = (float)a->cell_size / (float)a->pixels;
 	for (int t = 0; t < 2; ++t) {
-		bounds[t]     = (float)lo[t] * to_picture;
+		bounds[t] = (float)lo[t] * to_picture;
 		bounds[2 + t] = (float)hi[t] * to_picture;
 	}
 	return hi[0] > lo[0] && hi[1] > lo[1] ? 1.0f : 0.0f;
@@ -766,7 +774,7 @@ void AeronSceneSpritesFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) {
 	AeronSceneSpritesFx* fx = s->sprites_fx;
 	if (!AeronSceneSpritesFx_Wanted(s))
 		return;
-	AeronGraphicsPipeline* six_pipe  = s->temporal_active ? fx->temporal_vel_pipe : fx->vel_pipe;
+	AeronGraphicsPipeline* six_pipe = s->temporal_active ? fx->temporal_vel_pipe : fx->vel_pipe;
 	AeronGraphicsPipeline* flat_pipe = s->temporal_active ? fx->flat_temporal_vel_pipe : fx->flat_vel_pipe;
 	AeronGraphicsPipeline* bound_pipe = NULL;
 	SixwayVelVS u;
@@ -777,7 +785,7 @@ void AeronSceneSpritesFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) {
 	u.params[0] = s->temporal_active || s->post.mb_camera_blur ? 1.0f : 0.0f;
 	const AeronTexture* bound = NULL;
 	for (int i = 0; i < fx->count; ++i) {
-		const SpriteDraw*                d = &fx->list[i];
+		const SpriteDraw* d = &fx->list[i];
 		const AeronSixwayFlipbook* a = d->desc.asset;
 		if (!d->shown || !d->has_prev || (!d->flat && a->frame[d->now.a].page < 0) ||
 			(d->flat && flat_frame(d, d->now.a)->crop[3] <= 0.0f))
@@ -788,7 +796,7 @@ void AeronSceneSpritesFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) {
 		if (pipe != bound_pipe) {
 			Aeron_BindGraphicsPipeline(pass, pipe);
 			bound_pipe = pipe;
-			bound      = NULL;
+			bound = NULL;
 		}
 		AeronTexture* colour = d->flat ? d->flat_pool->flat : sprite_map(d, MAP_SHAPE);
 		if (colour != bound) {
@@ -801,7 +809,7 @@ void AeronSceneSpritesFx_DrawVelocity(AeronScene3D* s, AeronRenderPass* pass) {
 		if (d->flat) {
 			/* the flat shaders' block: frame A, the picture's size, its opacity and the array's size */
 			const FlipbookFrameGPU* f = flat_frame(d, d->now.a);
-			FlatSpriteFS            fu;
+			FlatSpriteFS fu;
 			memset(&fu, 0, sizeof fu);
 			memcpy(fu.frame_a, f->crop, sizeof fu.frame_a);
 			memcpy(fu.frame_a_box, f->box, sizeof fu.frame_a_box);
@@ -840,13 +848,14 @@ static int smoke_lights(AeronScene3D* s, const AeronSceneVolumeEffectLighting* l
 	memset(out, 0, sizeof *out);
 	if (!s->cluster_ready || s->point_light_count == 0)
 		return 0;
-	const float offset[3] = { centre[0] - s->camera.pos[0], centre[1] - s->camera.pos[1], centre[2] - s->camera.pos[2] };
-	float       view_centre[3];
+	const float offset[3] = { centre[0] - s->camera.pos[0], centre[1] - s->camera.pos[1],
+							  centre[2] - s->camera.pos[2] };
+	float view_centre[3];
 	for (int row = 0; row < 3; ++row)
 		view_centre[row] = view_rotation[row * 3 + 0] * offset[0] + view_rotation[row * 3 + 1] * offset[1] +
 						   view_rotation[row * 3 + 2] * offset[2];
 	uint32_t far_count = 0;
-	int      count     = AeronSceneLightList_BuildCapped(
+	int count = AeronSceneLightList_BuildCapped(
 		s->cluster_light_staging, s->point_light_staging, s->point_light_count, s->point_spot_start,
 		s->point_tube_start, view_centre, centre, radius, own_light ? 0.0f : own,
 		own_light ? s->point_light_effect : NULL, own_light, s->light_list_far_scratch, out->indices,
@@ -855,12 +864,14 @@ static int smoke_lights(AeronScene3D* s, const AeronSceneVolumeEffectLighting* l
 	/* at the smoke's nearest point, from the light's nearest point */
 	int kept = 0;
 	for (int k = 0; k < count; ++k) {
-		const AeronScenePointLightGPU* l    = &s->point_light_staging[out->indices[k]];
-		const float                    dx   = l->position_range[0] - centre[0], dy = l->position_range[1] - centre[1];
-		const float                    dz   = l->position_range[2] - centre[2];
-		const float                    near = fmaxf(sqrtf(dx * dx + dy * dy + dz * dz) - radius - l->half_axis[3], fmaxf(fabsf(l->color[3]), 1e-3f));
-		const float                    peak = fmaxf(fmaxf(l->color[0], l->color[1]), l->color[2]);
-		if (lt->weak_light > 0.0f && peak * lt->point_lights / (near * near) < lt->weak_light * lt->fitted_illuminance)
+		const AeronScenePointLightGPU* l = &s->point_light_staging[out->indices[k]];
+		const float dx = l->position_range[0] - centre[0], dy = l->position_range[1] - centre[1];
+		const float dz = l->position_range[2] - centre[2];
+		const float near = fmaxf(sqrtf(dx * dx + dy * dy + dz * dz) - radius - l->half_axis[3],
+								 fmaxf(fabsf(l->color[3]), 1e-3f));
+		const float peak = fmaxf(fmaxf(l->color[0], l->color[1]), l->color[2]);
+		if (lt->weak_light > 0.0f &&
+			peak * lt->point_lights / (near * near) < lt->weak_light * lt->fitted_illuminance)
 			continue;
 		out->indices[kept++] = out->indices[k];
 	}
@@ -883,7 +894,7 @@ static int blocks_needed(const int grid_counts[3]) {
 /* A sprite of the view that a light reaches, with its index in `order`, for sorting by width on screen. */
 typedef struct SixLitSprite {
 	float width_px;
-	int   order_index;
+	int order_index;
 } SixLitSprite;
 
 static int lit_larger_first(const void* x, const void* y) {
@@ -896,7 +907,7 @@ static int lit_larger_first(const void* x, const void* y) {
 /* The first texel and the cells of grid number `index` of size `size`, when the grids of that size are
  * packed into the blocks from block `first_block`. */
 static void grid_first_texel(int first_block, int size, int index, float slot[4]) {
-	const int per_side  = size == 0 ? 1 : size == 1 ? 2 : GRID;
+	const int per_side = size == 0 ? 1 : size == 1 ? 2 : GRID;
 	const int per_block = per_side * per_side * per_side;
 	const int b = first_block + index / per_block, i = index % per_block, cells = GRID_CELLS[size];
 	const int bx = b % BLOCKS_X, by = (b / BLOCKS_X) % BLOCKS_Y, bz = b / (BLOCKS_X * BLOCKS_Y);
@@ -920,12 +931,12 @@ static void light_jobs(AeronScene3D* s, AeronSceneSpritesFx* fx, const AeronScen
 	enum { TABLE = 2 * MAX_SPRITES };
 
 	static uint32_t table_group[TABLE];
-	static int      table_leader[TABLE];
-	int             leader[MAX_SPRITES];
+	static int table_leader[TABLE];
+	int leader[MAX_SPRITES];
 	memset(table_group, 0, sizeof table_group);
 	for (int k = 0; k < shown; ++k) {
 		const uint32_t group = fx->list[order[k]].desc.group;
-		leader[k]            = k;
+		leader[k] = k;
 		if (group == 0)
 			continue;
 		uint32_t h = (group * 0x9e3779b1u) & (TABLE - 1);
@@ -940,8 +951,8 @@ static void light_jobs(AeronScene3D* s, AeronSceneSpritesFx* fx, const AeronScen
 	static float lo[MAX_SPRITES][3], hi[MAX_SPRITES][3];
 	for (int k = 0; k < shown; ++k) {
 		const SpriteDraw* d = &fx->list[order[k]];
-		const float    r = d->half_width * 1.7320508f;
-		const int      g = leader[k];
+		const float r = d->half_width * 1.7320508f;
+		const int g = leader[k];
 		for (int t = 0; t < 3; ++t) {
 			if (g == k)
 				lo[g][t] = d->centre[t] - r, hi[g][t] = d->centre[t] + r;
@@ -963,7 +974,7 @@ static void light_jobs(AeronScene3D* s, AeronSceneSpritesFx* fx, const AeronScen
 			for (int t = 0; t < 3; ++t)
 				centre[t] = 0.5f * (lo[k][t] + hi[k][t]);
 			radius = sqrtf(dot3(half, half));
-			own    = OWN_LIGHT_FRACTION * radius / 1.7320508f;
+			own = OWN_LIGHT_FRACTION * radius / 1.7320508f;
 		}
 		fx->group_lit[k] =
 			smoke_lights(s, lt, view_rotation, centre, radius, own, d->desc.own_light, &fx->group_list[k]);
@@ -971,8 +982,8 @@ static void light_jobs(AeronScene3D* s, AeronSceneSpritesFx* fx, const AeronScen
 	/* the grid size of each lit sprite, picked from the largest sprite on screen to the smallest, so that all
 	 * the grids fit in the blocks */
 	static SixLitSprite lit[MAX_SPRITES];
-	static int          grid_size[MAX_SPRITES];
-	int                 lit_count = 0;
+	static int grid_size[MAX_SPRITES];
+	int lit_count = 0;
 	for (int k = shown - 1; k >= 0; --k) {
 		fx->list[order[k]].grid = -1;
 		if (fx->group_lit[leader[k]])
@@ -981,8 +992,8 @@ static void light_jobs(AeronScene3D* s, AeronSceneSpritesFx* fx, const AeronScen
 	qsort(lit, (size_t)lit_count, sizeof lit[0], lit_larger_first);
 	int grid_counts[3] = { 0, 0, 0 };
 	for (int i = 0; i < lit_count; ++i) {
-		const float w    = lit[i].width_px;
-		int         size = w >= (float)GRID_FULL_PX ? 0 : w >= (float)GRID_HALF_PX ? 1 : 2;
+		const float w = lit[i].width_px;
+		int size = w >= (float)GRID_FULL_PX ? 0 : w >= (float)GRID_HALF_PX ? 1 : 2;
 		/* take a smaller grid if this one wouldn't leave room for one cell for each of the remaining sprites
 		 */
 		for (; size < 2; ++size) {
@@ -997,7 +1008,7 @@ static void light_jobs(AeronScene3D* s, AeronSceneSpritesFx* fx, const AeronScen
 	/* The jobs, grouped by grid size, each group in the order the sprites were added (from the farthest).
 	 * The grids of GRID cells take the first blocks, then come those of GRID / 2, then those of 1. */
 	const int first_block[3] = { 0, grid_counts[0], grid_counts[0] + (grid_counts[1] + 7) / 8 };
-	fx->job_count            = 0;
+	fx->job_count = 0;
 	for (int size = 0; size < 3; ++size) {
 		int placed = 0;
 		for (int k = shown - 1; k >= 0; --k) {
@@ -1005,7 +1016,7 @@ static void light_jobs(AeronScene3D* s, AeronSceneSpritesFx* fx, const AeronScen
 			if (!fx->group_lit[leader[k]] || grid_size[k] != size)
 				continue;
 			SixwayLightJob* job = &fx->job_list[fx->job_count];
-			*job                = fx->group_list[leader[k]];
+			*job = fx->group_list[leader[k]];
 			/* the grid over the sprite's smoke: half the picture's width each way along its axes */
 			for (int t = 0; t < 3; ++t) {
 				job->centre[t] = d->centre[t];
@@ -1020,18 +1031,19 @@ static void light_jobs(AeronScene3D* s, AeronSceneSpritesFx* fx, const AeronScen
 }
 
 /* Draws sprites order[end - 1] down to order[first], the farthest first, in `pass`, with their blocks
- * (sprite_vs[k], sprite_fs[k], and sprite_blend[k] for a sprite that fades toward a second moment), against the
- * scene's depth `depth`. */
-static void draw_sprites(AeronScene3D* s, AeronSceneSpritesFx* fx, AeronRenderPass* pass, const int* order, int first, int end,
-						 AeronTexture* depth, AeronTexture* environment_cube, AeronSampler* environment_sampler) {
+ * (sprite_vs[k], sprite_fs[k], and sprite_blend[k] for a sprite that fades toward a second moment), against
+ * the scene's depth `depth`. */
+static void draw_sprites(AeronScene3D* s, AeronSceneSpritesFx* fx, AeronRenderPass* pass, const int* order,
+						 int first, int end, AeronTexture* depth, AeronTexture* environment_cube,
+						 AeronSampler* environment_sampler) {
 	if (first >= end)
 		return;
 	const AeronSixwayFlipbook* bound = NULL;
-	const AeronTexture*           bound_flat = NULL;
-	AeronGraphicsPipeline*        bound_pipe = NULL;
+	const AeronTexture* bound_flat = NULL;
+	AeronGraphicsPipeline* bound_pipe = NULL;
 	/* the farthest first, each over what's drawn */
 	for (int k = end - 1; k >= first; --k) {
-		const SpriteDraw*                d  = &fx->list[order[k]];
+		const SpriteDraw* d = &fx->list[order[k]];
 		const AeronSixwayFlipbook* a = d->desc.asset;
 		if (d->flat) {
 			/* the cheapest shader that draws it: the plain one on a stored frame, the blend one between two
@@ -1048,13 +1060,15 @@ static void draw_sprites(AeronScene3D* s, AeronSceneSpritesFx* fx, AeronRenderPa
 				bound_flat = NULL;
 			}
 			if (d->flat_pool->flat != bound_flat) {
-				Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, d->flat_pool->flat, fx->linear);
+				Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, d->flat_pool->flat,
+										 fx->linear);
 				if (pipe != fx->flat_pipe)
 					Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 2, d->flat_pool->flat_flows,
 											 fx->linear);
 				bound_flat = d->flat_pool->flat;
 			}
-			Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &fx->flat_vs_blocks[k], sizeof fx->flat_vs_blocks[k]);
+			Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &fx->flat_vs_blocks[k],
+								  sizeof fx->flat_vs_blocks[k]);
 			Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, &fx->flat_fs_blocks[k],
 								  sizeof fx->flat_fs_blocks[k]);
 			if (pipe == fx->flat_loop_pipe)
@@ -1063,8 +1077,8 @@ static void draw_sprites(AeronScene3D* s, AeronSceneSpritesFx* fx, AeronRenderPa
 			Aeron_Draw(pass, 6, 0);
 			continue;
 		}
-		const SixFrame*               fa   = &a->frame[d->now.a];
-		const int                     rect = fx->sprite_vs[k].cells[2] > 0.5f;
+		const SixFrame* fa = &a->frame[d->now.a];
+		const int rect = fx->sprite_vs[k].cells[2] > 0.5f;
 		if (fa->cell_count == 0 && !rect)
 			continue;
 		/* only the sprites that fade toward a second moment use the shader that reads it */
@@ -1076,21 +1090,24 @@ static void draw_sprites(AeronScene3D* s, AeronSceneSpritesFx* fx, AeronRenderPa
 			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, MAP_COUNT, depth, fx->point);
 			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, MAP_COUNT + 3, fx->grids, fx->linear);
 			AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
-			/* the effects' opacity targets: the volume effects', when the view draws them, so the volumes' smoke
-			 * can hide the sprites */
+			/* the effects' opacity targets: the volume effects', when the view draws them, so the volumes'
+			 * smoke can hide the sprites */
 			AeronSceneEffects_BindOpacity(s, pass, AERON_SHADER_STAGE_FRAGMENT, 1);
 			bound_pipe = pipe;
-			bound      = NULL;
+			bound = NULL;
 		}
 		if (a != bound) {
 			for (int m = 0; m < MAP_COUNT; ++m)
-				Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, (uint32_t)m, sprite_map(d, m), fx->linear);
+				Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, (uint32_t)m, sprite_map(d, m),
+										 fx->linear);
 			Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_VERTEX, 0, a->cells);
 			const int treat = a->treatment.on && a->treatment_tables.grade;
 			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, MAP_COUNT + 1,
-									 treat ? a->treatment_tables.grade : AeronSceneInternal_WhiteTexture(), fx->linear);
-			Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, MAP_COUNT + 2,
-									 treat ? a->treatment_tables.saturation : AeronSceneInternal_WhiteTexture(), fx->linear);
+									 treat ? a->treatment_tables.grade : AeronSceneInternal_WhiteTexture(),
+									 fx->linear);
+			Aeron_BindTextureSampler(
+				pass, AERON_SHADER_STAGE_FRAGMENT, MAP_COUNT + 2,
+				treat ? a->treatment_tables.saturation : AeronSceneInternal_WhiteTexture(), fx->linear);
 			bound = a;
 		}
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &fx->sprite_vs[k], sizeof fx->sprite_vs[k]);
@@ -1107,21 +1124,22 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	AeronSceneSpritesFx* fx = s->sprites_fx;
 	if (!AeronSceneSpritesFx_Wanted(s))
 		return 1;
-	const AeronSceneCamera* cam   = &s->camera;
-	AeronTexture*           depth = Aeron_DepthTargetGetTexture(s->depth_rt);
-	int                clear_color = 0;
-	AeronRenderTarget* color       = AeronSceneEffects_ColorTarget(s, &clear_color);
+	const AeronSceneCamera* cam = &s->camera;
+	AeronTexture* depth = Aeron_DepthTargetGetTexture(s->depth_rt);
+	int clear_color = 0;
+	AeronRenderTarget* color = AeronSceneEffects_ColorTarget(s, &clear_color);
 	if (!depth || !color || !fx_targets(fx, cam->viewport.width, cam->viewport.height))
 		return 1;
-	float                          to_sun[3], sun_color[3], brightness;
+	float to_sun[3], sun_color[3], brightness;
 	AeronSceneVolumeEffectLighting lighting;
 	AeronSceneVolumeFx_Settings(s, to_sun, sun_color, &lighting, &brightness);
 	/* the camera's forward axis (view depth): the third row of the world -> eye rotation */
 	float eye[9];
 	AeronSceneInternal_QuatToMat3(cam->ori, eye);
 	const float forward[3] = { eye[6], eye[7], eye[8] };
-	const int   environment = s->pbr_environment_set && s->pbr_environment.diffuse && s->pbr_environment.sampler;
-	const int   points      = lighting.point_lights > 0.0f;
+	const int environment =
+		s->pbr_environment_set && s->pbr_environment.diffuse && s->pbr_environment.sampler;
+	const int points = lighting.point_lights > 0.0f;
 
 	/* the sprites from the nearest (the game adds them from the farthest); they're drawn from the end of this
 	 * list, the farthest first */
@@ -1144,11 +1162,15 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	}
 	const int jobs = fx->job_count;
 	if (jobs > 0) {
-		if (!Aeron_UploadBufferDataCmd(cmd, fx->jobs, 0, fx->job_list, (uint32_t)(sizeof fx->job_list[0] * (size_t)jobs)))
+		if (!Aeron_UploadBufferDataCmd(cmd, fx->jobs, 0, fx->job_list,
+									   (uint32_t)(sizeof fx->job_list[0] * (size_t)jobs)))
 			return 0;
 		AeronComputeTextureBinding grid_write = { fx->grids, 0, 0, 0 };
-		AeronComputePass*          cp         = Aeron_BeginComputePass(&(AeronComputePassDesc) {
-			.command_buffer = cmd, .write_textures = &grid_write, .write_texture_count = 1, .debug_label = "Six-way light grids" });
+		AeronComputePass* cp =
+			Aeron_BeginComputePass(&(AeronComputePassDesc) { .command_buffer = cmd,
+															 .write_textures = &grid_write,
+															 .write_texture_count = 1,
+															 .debug_label = "Six-way light grids" });
 		if (!cp)
 			return 0;
 		Aeron_BindComputePipeline(cp, fx->light_pipe);
@@ -1160,19 +1182,21 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			const int count = fx->job_sizes[size], cells = GRID_CELLS[size];
 			if (count == 0)
 				continue;
-			const float    ju[4] = { (float)first, (float)count, (float)cells, 0.0f };
-			const uint32_t side  = (uint32_t)(cells + 3) / 4;
+			const float ju[4] = { (float)first, (float)count, (float)cells, 0.0f };
+			const uint32_t side = (uint32_t)(cells + 3) / 4;
 			Aeron_BindComputeUniformData(cp, 0, ju, sizeof ju);
 			Aeron_DispatchCompute(cp, side, side, (uint32_t)(count * cells + 3) / 4);
 		}
 		Aeron_EndComputePass(cp);
 	}
 
-	AeronTexture* const environment_cube = environment ? s->pbr_environment.diffuse : AeronSceneInternal_WhiteCubeTexture();
+	AeronTexture* const environment_cube =
+		environment ? s->pbr_environment.diffuse : AeronSceneInternal_WhiteCubeTexture();
 	AeronSampler* const environment_sampler = environment ? s->pbr_environment.sampler : fx->linear;
 
-	/* The nearest sprites whose texels cover at least COARSE_TEXEL_PX render pixels are drawn at half resolution.
-	 * Along a ship's edge, a half-resolution pixel reads the scene's depth at one of its four render pixels. */
+	/* The nearest sprites whose texels cover at least COARSE_TEXEL_PX render pixels are drawn at half
+	 * resolution. Along a ship's edge, a half-resolution pixel reads the scene's depth at one of its four
+	 * render pixels. */
 	int coarse = 0;
 	while (fx->upsample_pipe && fx->coarse_color_pipe && coarse < shown) {
 		const SpriteDraw* d = &fx->list[order[coarse]];
@@ -1190,10 +1214,10 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	SixwaySpriteFS fu;
 	memset(&fu, 0, sizeof fu);
 	for (int t = 0; t < 3; ++t) {
-		fu.camera[t]  = cam->pos[t];
+		fu.camera[t] = cam->pos[t];
 		fu.forward[t] = forward[t];
 	}
-	fu.camera[3]   = cam->near_z;
+	fu.camera[3] = cam->near_z;
 	fu.viewport[0] = (float)cam->viewport.x;
 	fu.viewport[1] = (float)cam->viewport.y;
 	fu.viewport[2] = fu.viewport[3] = 1.0f;
@@ -1201,7 +1225,7 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	/* a flat sprite's colour is shown as the scene's unlit images are */
 	const float image_radiance = AeronScene_EmissiveScale() * s->image_radiance;
 	for (int k = 0; k < shown; ++k) {
-		const SpriteDraw*                d     = &fx->list[order[k]];
+		const SpriteDraw* d = &fx->list[order[k]];
 		const AeronSixwayFlipbook* a = d->desc.asset;
 		if (d->flat) {
 			FlatSpriteVS* fv = &fx->flat_vs_blocks[k];
@@ -1213,8 +1237,8 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 				fv->corners[c][3] = 1.0f;
 			}
 			/* frames A and B, and A's flow when the moment moves along it; the picture's size is frame A's */
-			const PoolBook*         book = &d->flat_pool->books[d->flat_book];
-			const FlipbookFrameGPU* fa   = flat_frame(d, d->now.a);
+			const PoolBook* book = &d->flat_pool->books[d->flat_book];
+			const FlipbookFrameGPU* fa = flat_frame(d, d->now.a);
 			flat_crops(d, &d->now, ff->frame_a, ff->frame_a_box, ff->frame_b, ff->frame_b_box, ff->flow,
 					   ff->flow_box);
 			ff->timing[0] = d->now.s;
@@ -1247,12 +1271,13 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		fu.treatment_weights[3] = AeronColourTreatment_Exposure(&a->treatment) * brightness;
 		memcpy(fu.treatment_range, a->treatment_tables.range, sizeof fu.treatment_range);
 		fu.treatment_on[0] = treat ? 1.0f : 0.0f;
-		/* The light, in the asset's units: the responses are the smoke under the light it was fitted under, from
-		 * one side. The sun's colour is relative to that light already; a point light's illuminance and the
-		 * environment's are over the fitted illuminance. The environment's radiance from each side lights its
-		 * response over a third of the sphere, weighted: 2 pi / 3. */
-		const float lit  = d->desc.smoke_lighting / lighting.fitted_illuminance;
-		const float side = 2.0943951f * lighting.ambient * (environment ? s->pbr_environment.diffuse_strength : 0.0f);
+		/* The light, in the asset's units: the responses are the smoke under the light it was fitted under,
+		 * from one side. The sun's colour is relative to that light already; a point light's illuminance and
+		 * the environment's are over the fitted illuminance. The environment's radiance from each side lights
+		 * its response over a third of the sphere, weighted: 2 pi / 3. */
+		const float lit = d->desc.smoke_lighting / lighting.fitted_illuminance;
+		const float side =
+			2.0943951f * lighting.ambient * (environment ? s->pbr_environment.diffuse_strength : 0.0f);
 		for (int c = 0; c < 3; ++c)
 			vu.ambient[c] = side * lit;
 		for (int k = 0; k < 4; ++k)
@@ -1267,7 +1292,7 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		const float sun_dir[3] = { dot3(to_sun, d->right), dot3(to_sun, d->up), dot3(to_sun, d->toward) };
 		for (int ax = 0; ax < 3; ++ax)
 			for (int c = 0; c < 3; ++c) {
-				const float w             = sun_dir[ax] * sun_dir[ax] * sun_color[c] * d->desc.smoke_lighting;
+				const float w = sun_dir[ax] * sun_dir[ax] * sun_color[c] * d->desc.smoke_lighting;
 				fu.sun[ax * 2 + 0][c] = sun_dir[ax] > 0.0f ? w : 0.0f;
 				fu.sun[ax * 2 + 1][c] = sun_dir[ax] < 0.0f ? w : 0.0f;
 			}
@@ -1279,10 +1304,10 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			for (int t = 0; t < 3; ++t)
 				fu.grid_centre[t] = d->centre[t];
 			fu.grid_centre[3] = 1.0f / d->half_width;
-			fu.light_grid[0]  = slot[3];
-			fu.light_grid[1]  = slot[0];
-			fu.light_grid[2]  = slot[1];
-			fu.light_grid[3]  = slot[2];
+			fu.light_grid[0] = slot[3];
+			fu.light_grid[1] = slot[0];
+			fu.light_grid[2] = slot[1];
+			fu.light_grid[3] = slot[2];
 		}
 		fu.grid_scale[0] = 1.0f / (float)(GRID * GRID_TEXELS * BLOCKS_X);
 		fu.grid_scale[1] = 1.0f / (float)(GRID * BLOCKS_Y);
@@ -1295,7 +1320,7 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			AeronSceneSixwaySpriteLook_Default(&look);
 		for (int c = 0; c < 3; ++c) {
 			fu.smoke_tint[c] = fmaxf(look.smoke_tint[c], 0.0f);
-			fu.fire_tint[c]  = fmaxf(look.fire_tint[c] * look.fire_brightness, 0.0f);
+			fu.fire_tint[c] = fmaxf(look.fire_tint[c] * look.fire_brightness, 0.0f);
 		}
 		fu.smoke_tint[3] = fminf(fmaxf(look.opacity, 0.0f), 1.0f);
 		memset(fu.fire_ramp, 0, sizeof fu.fire_ramp);
@@ -1309,7 +1334,7 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			}
 		}
 		const SixMoment* now = &d->now;
-		const SixFrame * fa = &a->frame[now->a], *fb = &a->frame[now->b];
+		const SixFrame *fa = &a->frame[now->a], *fb = &a->frame[now->b];
 		crop_gpu(d, now->a, fu.frame_a, fu.frame_a_box);
 		crop_gpu(d, now->b, fu.frame_b, fu.frame_b_box);
 		fire_gpu(d, now->a, fu.fire_a, fu.fire_a_box);
@@ -1330,8 +1355,8 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		vu.cells[2] = 0.0f;
 		if (d->blend > 0.0f) {
 			const SixMoment* then = &d->earlier;
-			const SixFrame*  fc   = &a->frame[then->a];
-			SixwayBlendFS*   bu = &fx->sprite_blend[k];
+			const SixFrame* fc = &a->frame[then->a];
+			SixwayBlendFS* bu = &fx->sprite_blend[k];
 			crop_gpu(d, then->a, bu->frame_c, bu->frame_c_box);
 			crop_gpu(d, then->b, bu->frame_d, bu->frame_d_box);
 			fire_gpu(d, then->a, bu->fire_c, bu->fire_c_box);
@@ -1340,7 +1365,7 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			bu->blend[0] = then->s;
 			bu->blend[1] = d->blend;
 			bu->blend[2] = bu->blend[3] = 0.0f;
-			vu.cells[2]                 = cell_bounds(a, fa, fc, vu.bounds);
+			vu.cells[2] = cell_bounds(a, fa, fc, vu.bounds);
 		} else if (!now->flow && now->a != now->b) {
 			vu.cells[2] = cell_bounds(a, fa, fb, vu.bounds);
 		}
@@ -1355,36 +1380,36 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	/* the magnified nearest ones at half resolution */
 	if (coarse > 0) {
 		AeronRenderTarget* coarse_opacity = fx->coarse_opacity_rt;
-		AeronRenderPass*   coarse_pass  = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-			   .color_target             = fx->coarse_color_rt,
-			   .extra_color_target_count = 1,
-			   .extra_color_targets      = &coarse_opacity,
-			   .viewport                 = { 0, 0, fx->coarse_w, fx->coarse_h },
-			   .clear_color              = 1,
-			   .clear_color_rgba         = { 0.0f, 0.0f, 0.0f, 0.0f },
-			   .command_buffer           = cmd,
-			   .debug_label              = "Six-way sprites, half resolution",
-		   });
+		AeronRenderPass* coarse_pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
+			.color_target = fx->coarse_color_rt,
+			.extra_color_target_count = 1,
+			.extra_color_targets = &coarse_opacity,
+			.viewport = { 0, 0, fx->coarse_w, fx->coarse_h },
+			.clear_color = 1,
+			.clear_color_rgba = { 0.0f, 0.0f, 0.0f, 0.0f },
+			.command_buffer = cmd,
+			.debug_label = "Six-way sprites, half resolution",
+		});
 		if (!coarse_pass)
 			return 0;
 		draw_sprites(s, fx, coarse_pass, order, 0, coarse, depth, environment_cube, environment_sampler);
 		Aeron_EndRenderPass(coarse_pass);
 	}
-	/* the others at full resolution, farthest first, into the shared colour target and the opacity target; then the
-	 * magnified ones, nearer than all of them, scaled up over them. The colour target keeps what another kind drew
-	 * before in this view; the opacity target starts cleared. */
+	/* the others at full resolution, farthest first, into the shared colour target and the opacity target;
+	 * then the magnified ones, nearer than all of them, scaled up over them. The colour target keeps what
+	 * another kind drew before in this view; the opacity target starts cleared. */
 	AeronRenderTarget* opacity = fx->opacity_rt;
-	AeronRenderPass*   pass  = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-		   .color_target             = color,
-		   .extra_color_target_count = 1,
-		   .extra_color_targets      = &opacity,
-		   .viewport                 = { 0, 0, fx->w, fx->h },
-		   .clear_color              = 1,
-		   .clear_color_rgba         = { 0.0f, 0.0f, 0.0f, 0.0f },
-		   .keep_color_mask          = clear_color ? 0u : 1u,
-		   .command_buffer           = cmd,
-		   .debug_label              = "Six-way sprites",
-	   });
+	AeronRenderPass* pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
+		.color_target = color,
+		.extra_color_target_count = 1,
+		.extra_color_targets = &opacity,
+		.viewport = { 0, 0, fx->w, fx->h },
+		.clear_color = 1,
+		.clear_color_rgba = { 0.0f, 0.0f, 0.0f, 0.0f },
+		.keep_color_mask = clear_color ? 0u : 1u,
+		.command_buffer = cmd,
+		.debug_label = "Six-way sprites",
+	});
 	if (!pass)
 		return 0;
 	AeronRectI coarse_rect = { 0, 0, 0, 0 };
@@ -1395,11 +1420,11 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			x0 = r[0] < x0 ? r[0] : x0, y0 = r[1] < y0 ? r[1] : y0;
 			x1 = r[2] > x1 ? r[2] : x1, y1 = r[3] > y1 ? r[3] : y1;
 		}
-		coarse_rect       = (AeronRectI) { x0, y0, x1 - x0, y1 - y0 };
+		coarse_rect = (AeronRectI) { x0, y0, x1 - x0, y1 - y0 };
 		const float u[4] = { 0.0f, 0.0f, 1.0f / (float)fx->w, 1.0f / (float)fx->h };
 		Aeron_BindGraphicsPipeline(pass, fx->upsample_pipe);
-		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, Aeron_RenderTargetGetTexture(fx->coarse_opacity_rt),
-								 fx->linear);
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0,
+								 Aeron_RenderTargetGetTexture(fx->coarse_opacity_rt), fx->linear);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, u, sizeof u);
 		Aeron_SetScissor(pass, &coarse_rect);
 		AeronSceneFullscreen_Draw(pass, NULL);
@@ -1410,14 +1435,16 @@ int AeronSceneSpritesFx_Draw(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		/* The half-resolution image over the others, at the viewport's uv with bilinear filtering, as the
 		 * composite of both images did. The filter reaches a half-resolution pixel past the rectangle around
 		 * them, so the scissor is that much wider. */
-		const int  x0   = coarse_rect.x - 2 > 0 ? coarse_rect.x - 2 : 0;
-		const int  y0   = coarse_rect.y - 2 > 0 ? coarse_rect.y - 2 : 0;
-		const int  x1   = coarse_rect.x + coarse_rect.width + 2 < fx->w ? coarse_rect.x + coarse_rect.width + 2 : fx->w;
-		const int  y1   = coarse_rect.y + coarse_rect.height + 2 < fx->h ? coarse_rect.y + coarse_rect.height + 2 : fx->h;
+		const int x0 = coarse_rect.x - 2 > 0 ? coarse_rect.x - 2 : 0;
+		const int y0 = coarse_rect.y - 2 > 0 ? coarse_rect.y - 2 : 0;
+		const int x1 =
+			coarse_rect.x + coarse_rect.width + 2 < fx->w ? coarse_rect.x + coarse_rect.width + 2 : fx->w;
+		const int y1 =
+			coarse_rect.y + coarse_rect.height + 2 < fx->h ? coarse_rect.y + coarse_rect.height + 2 : fx->h;
 		const float u[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 		Aeron_BindGraphicsPipeline(pass, fx->coarse_color_pipe);
-		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0, Aeron_RenderTargetGetTexture(fx->coarse_color_rt),
-								 fx->linear);
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 0,
+								 Aeron_RenderTargetGetTexture(fx->coarse_color_rt), fx->linear);
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 0, u, sizeof u);
 		Aeron_SetScissor(pass, &(AeronRectI) { x0, y0, x1 - x0, y1 - y0 });
 		AeronSceneFullscreen_Draw(pass, NULL);

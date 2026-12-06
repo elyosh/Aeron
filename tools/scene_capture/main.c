@@ -47,15 +47,15 @@ int main(int argc, char** argv) {
 		fprintf(stderr, "Output directory already contains a capture: %s\n", c.output_dir);
 		return 2;
 	}
-	AeronConfig startup = { .org_name          = "Aeron",
-							.app_name          = "SceneCapture",
-							.window_title      = "Aeron scene capture",
-							.window_width      = 800,
-							.window_height     = 450,
-							.window_hidden     = 1,
-							.logical_width     = c.width,
-							.logical_height    = c.height,
-							.shader_path       = SCENE_CAPTURE_SHADER_DIR,
+	AeronConfig startup = { .org_name = "Aeron",
+							.app_name = "SceneCapture",
+							.window_title = "Aeron scene capture",
+							.window_width = 800,
+							.window_height = 450,
+							.window_hidden = 1,
+							.logical_width = c.width,
+							.logical_height = c.height,
+							.shader_path = SCENE_CAPTURE_SHADER_DIR,
 							.presentation_mode = AERON_PRESENTATION_ASPECT_FIT };
 	/* Runs offscreen: no Dock icon or focus change on macOS. */
 	SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
@@ -72,18 +72,19 @@ int main(int argc, char** argv) {
 	AeronScenePresent_SetBloomKernel(c.bloom_kernel);
 	/* static: the explosions' settings make it a few megabytes */
 	static Fixture fixture;
-	int            ok = Fixture_Create(&fixture, &c);
+	int ok = Fixture_Create(&fixture, &c);
 	if (ok) {
 		ok = Capture_SaveConfig(&c) && (benchmark ? Capture_Benchmark(&fixture) : Capture_Run(&fixture));
 		if (c.volume_effects.count) {
 			AeronVolumeEffectStreamingStats st;
 			AeronVolumeEffect_GetStreamingStats(&st);
 			Aeron_LogInfo("scene_capture",
-						  "explosions' streamed levels: pool rows %d/%d (BC4), %d/%d (BC5), regions %d/%d; %d resident, %d waiting; "
+						  "explosions' streamed levels: pool rows %d/%d (BC4), %d/%d (BC5), regions %d/%d; "
+						  "%d resident, %d waiting; "
 						  "%llu overflows, %llu late; %.1f MB copied",
 						  st.rows_used[0], st.rows[0], st.rows_used[1], st.rows[1], st.regions_used,
-						  st.regions, st.resident, st.waiting, (unsigned long long)st.overflows, (unsigned long long)st.late,
-						  st.copied_total / 1e6);
+						  st.regions, st.resident, st.waiting, (unsigned long long)st.overflows,
+						  (unsigned long long)st.late, st.copied_total / 1e6);
 		}
 		Fixture_Destroy(&fixture);
 	}

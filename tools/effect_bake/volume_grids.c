@@ -27,20 +27,20 @@
 /* ---- Sampling along one axis: a fine line of n voxels from a coarse line of m = n / 2 ---- */
 
 typedef struct Reading {
-	int     fine, coarse;
-	int *   first, *second;                 /* per fine voxel: the two coarse voxels it samples */
+	int fine, coarse;
+	int *first, *second;                    /* per fine voxel: the two coarse voxels it samples */
 	double *first_weight, *second_weight;   /* and their weights */
 	double *diagonal, *beside;              /* U^T U: diagonal and off-diagonal (j, j + 1) entries */
 	double *factor_diagonal, *factor_lower; /* LDL^T factorisation of U^T U, for the plain solution */
-	double  largest_eigenvalue;
+	double largest_eigenvalue;
 } Reading;
 
 /* Returns the largest eigenvalue of U^T U, by power iteration. */
 static double largest_eigenvalue(const Reading* r) {
-	const int m      = r->coarse;
-	double*   v      = malloc(sizeof(double) * m);
-	double*   w      = malloc(sizeof(double) * m);
-	double    lambda = 0;
+	const int m = r->coarse;
+	double* v = malloc(sizeof(double) * m);
+	double* w = malloc(sizeof(double) * m);
+	double lambda = 0;
 	for (int j = 0; j < m; ++j)
 		v[j] = 1.0 + 0.01 * (j % 7);
 	for (int step = 0; step < 3000; ++step) {
@@ -60,18 +60,18 @@ static double largest_eigenvalue(const Reading* r) {
 }
 
 static Reading make_reading(int fine) {
-	Reading   r = { fine, fine / 2 };
+	Reading r = { fine, fine / 2 };
 	const int m = r.coarse;
 	r.first = malloc(sizeof(int) * fine), r.second = malloc(sizeof(int) * fine);
 	r.first_weight = malloc(sizeof(double) * fine), r.second_weight = malloc(sizeof(double) * fine);
 	r.diagonal = calloc(m, sizeof(double)), r.beside = calloc(m, sizeof(double));
 	r.factor_diagonal = malloc(sizeof(double) * m), r.factor_lower = malloc(sizeof(double) * m);
 	for (int i = 0; i < fine; ++i) {
-		const double x    = i / 2.0 - 0.25; /* fine voxel centre, in coarse voxels */
-		const int    j0   = (int)floor(x);
-		const double w    = x - j0;
-		r.first[i]        = j0 < 0 ? 0 : j0 > m - 1 ? m - 1 : j0;
-		r.second[i]       = j0 + 1 < 0 ? 0 : j0 + 1 > m - 1 ? m - 1 : j0 + 1;
+		const double x = i / 2.0 - 0.25; /* fine voxel centre, in coarse voxels */
+		const int j0 = (int)floor(x);
+		const double w = x - j0;
+		r.first[i] = j0 < 0 ? 0 : j0 > m - 1 ? m - 1 : j0;
+		r.second[i] = j0 + 1 < 0 ? 0 : j0 + 1 > m - 1 ? m - 1 : j0 + 1;
 		r.first_weight[i] = 1.0 - w, r.second_weight[i] = w;
 		if (r.first[i] == r.second[i])
 			r.diagonal[r.first[i]] += 1.0;
@@ -86,7 +86,7 @@ static Reading make_reading(int fine) {
 	r.factor_diagonal[0] = r.diagonal[0];
 	for (int j = 1; j < m; ++j) {
 		r.factor_lower[j - 1] = r.beside[j - 1] / r.factor_diagonal[j - 1];
-		r.factor_diagonal[j]  = r.diagonal[j] - r.factor_lower[j - 1] * r.beside[j - 1];
+		r.factor_diagonal[j] = r.diagonal[j] - r.factor_lower[j - 1] * r.beside[j - 1];
 	}
 	r.largest_eigenvalue = largest_eigenvalue(&r);
 	return r;
@@ -132,28 +132,28 @@ static void solve_reading(const Reading* r, const double* in, double* out) {
  * out_length on that axis. */
 typedef struct AxisJob {
 	const Reading* reading;
-	LineOperator   apply;
-	const double*  in;
-	double*        out;
-	int            shape[3], axis, out_length;
+	LineOperator apply;
+	const double* in;
+	double* out;
+	int shape[3], axis, out_length;
 } AxisJob;
 
 static void axis_line(void* context, int item, int thread) {
 	(void)thread;
-	const AxisJob* job  = context;
-	const int      axis = job->axis, in_length = job->shape[axis];
-	int            other[2], other_length[2], k = 0;
+	const AxisJob* job = context;
+	const int axis = job->axis, in_length = job->shape[axis];
+	int other[2], other_length[2], k = 0;
 	for (int a = 0; a < 3; ++a)
 		if (a != axis)
 			other_length[k] = job->shape[a], other[k++] = a;
 	const int p0 = item / other_length[1], p1 = item % other_length[1];
-	int       out_shape[3]     = { job->shape[0], job->shape[1], job->shape[2] };
-	out_shape[axis]            = job->out_length;
-	const size_t in_stride[3]  = { (size_t)job->shape[1] * job->shape[2], (size_t)job->shape[2], 1 };
+	int out_shape[3] = { job->shape[0], job->shape[1], job->shape[2] };
+	out_shape[axis] = job->out_length;
+	const size_t in_stride[3] = { (size_t)job->shape[1] * job->shape[2], (size_t)job->shape[2], 1 };
 	const size_t out_stride[3] = { (size_t)out_shape[1] * out_shape[2], (size_t)out_shape[2], 1 };
-	const size_t in_first      = (size_t)p0 * in_stride[other[0]] + (size_t)p1 * in_stride[other[1]];
-	const size_t out_first     = (size_t)p0 * out_stride[other[0]] + (size_t)p1 * out_stride[other[1]];
-	double       in[4096], out[4096];
+	const size_t in_first = (size_t)p0 * in_stride[other[0]] + (size_t)p1 * in_stride[other[1]];
+	const size_t out_first = (size_t)p0 * out_stride[other[0]] + (size_t)p1 * out_stride[other[1]];
+	double in[4096], out[4096];
 	for (int i = 0; i < in_length; ++i)
 		in[i] = job->in[in_first + (size_t)i * in_stride[axis]];
 	job->apply(job->reading, in, out);
@@ -165,10 +165,10 @@ static void axis_line(void* context, int item, int thread) {
 static double* along_axis(const Reading* reading, LineOperator apply, const double* in, int shape[3],
 						  int axis, int out_length) {
 	int out_shape[3] = { shape[0], shape[1], shape[2] };
-	out_shape[axis]  = out_length;
-	double* out      = malloc(sizeof(double) * (size_t)out_shape[0] * out_shape[1] * out_shape[2]);
-	AxisJob job      = { reading, apply, in, out, { shape[0], shape[1], shape[2] }, axis, out_length };
-	int     lines    = 1;
+	out_shape[axis] = out_length;
+	double* out = malloc(sizeof(double) * (size_t)out_shape[0] * out_shape[1] * out_shape[2]);
+	AxisJob job = { reading, apply, in, out, { shape[0], shape[1], shape[2] }, axis, out_length };
+	int lines = 1;
 	for (int a = 0; a < 3; ++a)
 		if (a != axis)
 			lines *= shape[a];
@@ -194,8 +194,8 @@ static double* along_every_axis(const Reading* reading, LineOperator apply, cons
 
 /* Returns the 2 x 2 x 2 mean of a grid, the starting point of the non-negative solve. */
 static double* box_mean(const double* grid, int n) {
-	const int m   = n / 2;
-	double*   out = malloc(sizeof(double) * (size_t)m * m * m);
+	const int m = n / 2;
+	double* out = malloc(sizeof(double) * (size_t)m * m * m);
 	for (int x = 0; x < m; ++x)
 		for (int y = 0; y < m; ++y)
 			for (int z = 0; z < m; ++z) {
@@ -210,30 +210,30 @@ static double* box_mean(const double* grid, int n) {
 
 /* Solves the non-negative least squares with 40 steps of projected gradient with momentum (FISTA). */
 static double* solve_nonnegative(const Reading* reading, const double* grid, int n) {
-	const int    m       = n / 2;
-	const size_t count   = (size_t)m * m * m;
-	double       largest = 0;
+	const int m = n / 2;
+	const size_t count = (size_t)m * m * m;
+	double largest = 0;
 	for (size_t i = 0, all = (size_t)n * n * n; i < all; ++i)
 		largest = fmax(largest, grid[i]);
 	double* x = box_mean(grid, n);
 	if (!(largest > 0))
 		return x;
-	int     shape[3]   = { n, n, n };
+	int shape[3] = { n, n, n };
 	double* transposed = along_every_axis(reading, transpose_reading, grid, shape, m);
-	double* y          = malloc(sizeof(double) * count);
+	double* y = malloc(sizeof(double) * count);
 	memcpy(y, x, sizeof(double) * count);
 	const double step =
 		1.0 / (reading->largest_eigenvalue * reading->largest_eigenvalue * reading->largest_eigenvalue);
 	double t = 1.0;
 	for (int iteration = 0; iteration < 40; ++iteration) {
-		int          coarse_shape[3] = { m, m, m };
-		double*      normal          = along_every_axis(reading, normal_reading, y, coarse_shape, m);
-		const double t_next          = 0.5 * (1.0 + sqrt(1.0 + 4.0 * t * t));
-		const double momentum        = (t - 1.0) / t_next;
+		int coarse_shape[3] = { m, m, m };
+		double* normal = along_every_axis(reading, normal_reading, y, coarse_shape, m);
+		const double t_next = 0.5 * (1.0 + sqrt(1.0 + 4.0 * t * t));
+		const double momentum = (t - 1.0) / t_next;
 		for (size_t i = 0; i < count; ++i) {
 			const double next = fmax(y[i] - step * (normal[i] - transposed[i]), 0.0);
-			y[i]              = next + momentum * (next - x[i]);
-			x[i]              = next;
+			y[i] = next + momentum * (next - x[i]);
+			x[i] = next;
 		}
 		t = t_next;
 		free(normal);
@@ -247,8 +247,8 @@ static double* solve_plain(const Reading* reading, const double* grid, int n) {
 	double lowest = INFINITY, highest = -INFINITY;
 	for (size_t i = 0, all = (size_t)n * n * n; i < all; ++i)
 		lowest = fmin(lowest, grid[i]), highest = fmax(highest, grid[i]);
-	int     shape[3] = { n, n, n };
-	double* x        = along_every_axis(reading, solve_reading, grid, shape, n / 2);
+	int shape[3] = { n, n, n };
+	double* x = along_every_axis(reading, solve_reading, grid, shape, n / 2);
 	for (size_t i = 0, all = (size_t)(n / 2) * (n / 2) * (n / 2); i < all; ++i)
 		x[i] = fmin(fmax(x[i], lowest), highest);
 	return x;
@@ -266,7 +266,7 @@ static int write_coarse_meta(const char* src, const char* out) {
 	}
 	const double origin[3] = { json_number_at(meta, "origin", 0), json_number_at(meta, "origin", 1),
 							   json_number_at(meta, "origin", 2) };
-	const double voxel     = json_number_at(meta, "voxel", 0);
+	const double voxel = json_number_at(meta, "voxel", 0);
 	free(meta);
 	if (!(voxel > 0) || !isfinite(origin[0])) {
 		fprintf(stderr, "%s: no origin or voxel\n", path);
@@ -287,8 +287,8 @@ static int write_coarse_meta(const char* src, const char* out) {
  * others. Returns 0 after printing an error. */
 static int coarsen_grid(const char* src, const char* out, int frame, int which, Reading* reading) {
 	static const char* const names[3] = { "density", "temperature", "flames" };
-	char                     path[1024];
-	int                      n = 0;
+	char path[1024];
+	int n = 0;
 	snprintf(path, sizeof path, "%s/f%03d_%s.npy", src, frame, names[which]);
 	float* fine = load_npy_cube(path, &n);
 	if (!fine)
@@ -303,14 +303,14 @@ static int coarsen_grid(const char* src, const char* out, int frame, int which, 
 		*reading = make_reading(n);
 	}
 	const size_t count = (size_t)n * n * n;
-	double*      grid  = malloc(sizeof(double) * count);
+	double* grid = malloc(sizeof(double) * count);
 	for (size_t e = 0; e < count; ++e)
 		grid[e] = fine[e];
 	free(fine);
-	double*      coarse = which == 1 ? solve_plain(reading, grid, n) : solve_nonnegative(reading, grid, n);
-	const int    m      = n / 2;
+	double* coarse = which == 1 ? solve_plain(reading, grid, n) : solve_nonnegative(reading, grid, n);
+	const int m = n / 2;
 	const size_t coarse_count = (size_t)m * m * m;
-	float*       values       = malloc(sizeof(float) * coarse_count);
+	float* values = malloc(sizeof(float) * coarse_count);
 	for (size_t e = 0; e < coarse_count; ++e)
 		values[e] = (float)coarse[e];
 	snprintf(path, sizeof path, "%s/f%03d_%s.npy", out, frame, names[which]);

@@ -20,9 +20,9 @@ static const char* const kOrder[] = { "library", "kind",    "baseColor", "emissi
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 
 typedef struct Text {
-	char*  s;
+	char* s;
 	size_t len, cap;
-	bool   failed;
+	bool failed;
 } Text;
 
 static void put(Text* t, const char* s, size_t n) {
@@ -37,7 +37,7 @@ static void put(Text* t, const char* s, size_t n) {
 			t->failed = true;
 			return;
 		}
-		t->s   = grown;
+		t->s = grown;
 		t->cap = cap;
 	}
 	memcpy(t->s + t->len, s, n);
@@ -96,7 +96,7 @@ static void put_string(Text* t, const char* s) {
  * 32-bit float; integers without decimals. */
 static void put_number(Text* t, double value) {
 	const float f = (float)value;
-	char        s[128];
+	char s[128];
 	if (f == 0.0f || (f == floorf(f) && fabsf(f) < 16777216.0f)) {
 		snprintf(s, sizeof s, "%.0f", f == 0.0f ? 0.0 : (double)f);
 	} else {
@@ -148,8 +148,8 @@ static const cJSON** sorted_children(const cJSON* parent, int (*compare)(const v
 		for (size_t i = 1; i < n; ++i)
 			for (size_t j = i; j > 0 && compare(&items[j - 1], &items[j]) > 0; --j) {
 				const cJSON* swap = items[j - 1];
-				items[j - 1]      = items[j];
-				items[j]          = swap;
+				items[j - 1] = items[j];
+				items[j] = swap;
 			}
 	}
 	return items;
@@ -158,7 +158,7 @@ static const cJSON** sorted_children(const cJSON* parent, int (*compare)(const v
 static void put_value(Text* t, const cJSON* v, bool by_name);
 
 static void put_members(Text* t, const cJSON* object, bool by_name) {
-	size_t        n;
+	size_t n;
 	const cJSON** items = sorted_children(object, member_compare, by_name, &n);
 	if (!items) {
 		t->failed = true;
@@ -180,7 +180,7 @@ static void put_value(Text* t, const cJSON* v, bool by_name) {
 	if (cJSON_IsObject(v)) {
 		put_members(t, v, by_name);
 	} else if (cJSON_IsArray(v)) {
-		size_t        n;
+		size_t n;
 		const cJSON** items = sorted_children(v, NULL, false, &n);
 		if (!items) {
 			t->failed = true;
@@ -206,7 +206,7 @@ static void put_value(Text* t, const cJSON* v, bool by_name) {
 
 /* `map` (the images) one entry per line, in key order. */
 static void put_map(Text* t, const char* name, const cJSON* map) {
-	size_t        n;
+	size_t n;
 	const cJSON** items = sorted_children(map, member_compare, true, &n);
 	if (!items) {
 		t->failed = true;
@@ -226,7 +226,7 @@ static void put_map(Text* t, const char* name, const cJSON* map) {
 
 char* EffectFiles_Format(const cJSON* file, const char* header) {
 	const cJSON* library = cJSON_GetObjectItemCaseSensitive(file, "library");
-	const cJSON* images  = cJSON_GetObjectItemCaseSensitive(file, "images");
+	const cJSON* images = cJSON_GetObjectItemCaseSensitive(file, "images");
 	if (!cJSON_IsObject(file) || !cJSON_IsString(library) || !cJSON_IsObject(images))
 		return NULL;
 	Text t = { 0 };
@@ -244,9 +244,9 @@ char* EffectFiles_Format(const cJSON* file, const char* header) {
 
 /* The leading comment lines of the file `path`, or "" (malloc'd). */
 static char* leading_comments(const char* path) {
-	Text  t = { 0 };
+	Text t = { 0 };
 	FILE* f = fopen(path, "rb");
-	char  line[4096];
+	char line[4096];
 	while (f && fgets(line, sizeof line, f) && line[0] == '#') {
 		put_text(&t, line);
 		if (!strchr(line, '\n'))
@@ -270,9 +270,9 @@ bool EffectFiles_Write(const char* tool, const cJSON* file, const char* header, 
 		ToolLog_Write(TOOL_LOG_ERROR, "%s: %s: cannot format the file", tool, path);
 		return false;
 	}
-	FILE*      f       = fopen(path, "wb");
+	FILE* f = fopen(path, "wb");
 	const bool written = f && fputs(text, f) >= 0;
-	const bool closed  = f && fclose(f) == 0;
+	const bool closed = f && fclose(f) == 0;
 	free(text);
 	if (!written || !closed)
 		ToolLog_Write(TOOL_LOG_ERROR, "%s: cannot write %s", tool, path);

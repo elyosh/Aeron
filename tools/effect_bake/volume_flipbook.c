@@ -38,7 +38,7 @@
 #define CAMERA_DISTANCE 50.0
 
 typedef struct PackExtent {
-	int    frames;
+	int frames;
 	double frame_seconds, extent, reach;
 } PackExtent;
 
@@ -57,10 +57,10 @@ static int flipbook_exit(int code, const char* message, const char* detail) {
  * smoke boxes, grown by a voxel on each side. Also sets `reach`, the farthest a box goes from the grid's
  * centre along any axis. */
 static int read_pack_extent(const char* folder, const char* name, PackExtent* out) {
-	AeronVfs*        vfs  = AeronVfs_Create(NULL);
+	AeronVfs* vfs = AeronVfs_Create(NULL);
 	AeronConfigFile* file = NULL;
 	AeronConfigError error;
-	char             path[512];
+	char path[512];
 	memset(&error, 0, sizeof error);
 	snprintf(path, sizeof path, "%s.yaml", name);
 	if (!vfs || !AeronVfs_SetRoot(vfs, AERON_VFS_ROOT_ASSET, folder) ||
@@ -68,15 +68,15 @@ static int read_pack_extent(const char* folder, const char* name, PackExtent* ou
 		AeronVfs_Destroy(vfs);
 		return flipbook_error("the pack's YAML can't be read", path);
 	}
-	const AeronConfigNode* root   = AeronConfigFile_Root(file);
+	const AeronConfigNode* root = AeronConfigFile_Root(file);
 	const AeronConfigNode* frames = AeronConfigNode_MapGet(root, "frame");
-	const int              grid   = (int)AeronConfigNode_Int(AeronConfigNode_MapGet(root, "grid"), 0);
-	const double           voxel  = AeronConfigNode_Float(AeronConfigNode_MapGet(root, "voxel"), 0);
-	out->frames                   = (int)AeronConfigNode_Int(AeronConfigNode_MapGet(root, "frames"), 0);
-	out->frame_seconds            = AeronConfigNode_Float(AeronConfigNode_MapGet(root, "frame_seconds"), 0);
+	const int grid = (int)AeronConfigNode_Int(AeronConfigNode_MapGet(root, "grid"), 0);
+	const double voxel = AeronConfigNode_Float(AeronConfigNode_MapGet(root, "voxel"), 0);
+	out->frames = (int)AeronConfigNode_Int(AeronConfigNode_MapGet(root, "frames"), 0);
+	out->frame_seconds = AeronConfigNode_Float(AeronConfigNode_MapGet(root, "frame_seconds"), 0);
 	out->extent = out->reach = 0;
-	int ok                   = grid > 0 && voxel > 0 && out->frames > 0 && out->frame_seconds > 0 &&
-							   (int)AeronConfigNode_SequenceCount(frames) == out->frames;
+	int ok = grid > 0 && voxel > 0 && out->frames > 0 && out->frame_seconds > 0 &&
+			 (int)AeronConfigNode_SequenceCount(frames) == out->frames;
 	for (int f = 0; ok && f < out->frames; ++f) {
 		const AeronConfigNode* box =
 			AeronConfigNode_MapGet(AeronConfigNode_SequenceGet(frames, (size_t)f), "box");
@@ -92,7 +92,7 @@ static int read_pack_extent(const char* folder, const char* name, PackExtent* ou
 		for (int a = 0; a < 3; ++a) {
 			const int lo = b[a] - 1 > 0 ? b[a] - 1 : 0, hi = b[3 + a] + 2 < grid ? b[3 + a] + 2 : grid;
 			out->extent = fmax(out->extent, (hi - lo) * voxel);
-			out->reach  = fmax(out->reach, fmax(0.5 * grid - lo, hi - 0.5 * grid) * voxel);
+			out->reach = fmax(out->reach, fmax(0.5 * grid - lo, hi - 0.5 * grid) * voxel);
 		}
 	}
 	AeronConfigFile_Destroy(file);
@@ -106,9 +106,9 @@ static int read_pack_extent(const char* folder, const char* name, PackExtent* ou
  * floats per pixel, each on a canvas of flat_canvas_side(pixels). Returns the malloc'd pictures, or NULL
  * after printing an error. */
 static float** combine_frames(float* const* black, float* const* white, int game_frames, int pixels) {
-	const int    canvas   = flat_canvas_side(pixels);
-	float**      pictures = calloc((size_t)game_frames, sizeof(float*));
-	const size_t n        = (size_t)pixels * pixels;
+	const int canvas = flat_canvas_side(pixels);
+	float** pictures = calloc((size_t)game_frames, sizeof(float*));
+	const size_t n = (size_t)pixels * pixels;
 	for (int i = 0; pictures && i < game_frames; ++i) {
 		const float *b = black[i], *w = white[i];
 		pictures[i] = calloc((size_t)canvas * canvas * 4, sizeof(float));
@@ -136,9 +136,9 @@ static int parse_vector(const char* s, double v[3]) {
 }
 
 int volume_flipbook_main(int argc, char** argv) {
-	double      sun[3] = { -0.45, 0.55, -0.70 }, ambient = 0.0, peak = 0.0;
+	double sun[3] = { -0.45, 0.55, -0.70 }, ambient = 0.0, peak = 0.0;
 	const char* pos[2];
-	int         npos = 0, pixels = 512;
+	int npos = 0, pixels = 512;
 	for (int i = 2; i < argc; ++i) {
 		if (!strcmp(argv[i], "--pixels") && i + 1 < argc)
 			pixels = atoi(argv[++i]);
@@ -160,11 +160,11 @@ int volume_flipbook_main(int argc, char** argv) {
 		return flipbook_exit(2, "give FOLDER NAME", NULL);
 	if (pixels < 4 || pixels > 2048)
 		return flipbook_exit(2, "--pixels must be from 4 to 2048", NULL);
-	g_threads          = SDL_GetNumLogicalCPUCores();
-	g_threads          = g_threads < 1 ? 1 : g_threads > MAX_THREADS ? MAX_THREADS : g_threads;
+	g_threads = SDL_GetNumLogicalCPUCores();
+	g_threads = g_threads < 1 ? 1 : g_threads > MAX_THREADS ? MAX_THREADS : g_threads;
 	const char* folder = pos[0];
-	const char* name   = pos[1];
-	PackExtent  pack;
+	const char* name = pos[1];
+	PackExtent pack;
 	if (!read_pack_extent(folder, name, &pack))
 		return 1;
 	if (pack.reach > 0.5 * pack.extent * 1.001)
@@ -177,21 +177,21 @@ int volume_flipbook_main(int argc, char** argv) {
 		return flipbook_exit(1, "the volume lasts too long: a flipbook holds at most 1024 pictures of 64 ms",
 							 NULL);
 	/* the camera far enough that the view is nearly flat, its field of view holding the volume's extent */
-	const double       distance = CAMERA_DISTANCE * pack.extent;
-	const VolumeRender render   = { folder,
-									name,
-									pixels,
-									game_frames,
-									1.0 / FLIPBOOK_FRAME_SECONDS,
-									distance,
-									2.0 * atan(0.5 * pack.extent / distance) * 180.0 / 3.14159265358979,
-									{ sun[0], sun[1], sun[2] },
-									ambient };
-	float**            black    = calloc((size_t)game_frames, sizeof(float*));
-	float**            white    = calloc((size_t)game_frames, sizeof(float*));
-	float**            pictures = NULL;
-	int                ok       = black && white && volume_render(&render, black, white) &&
-								  (pictures = combine_frames(black, white, game_frames, pixels)) != NULL;
+	const double distance = CAMERA_DISTANCE * pack.extent;
+	const VolumeRender render = { folder,
+								  name,
+								  pixels,
+								  game_frames,
+								  1.0 / FLIPBOOK_FRAME_SECONDS,
+								  distance,
+								  2.0 * atan(0.5 * pack.extent / distance) * 180.0 / 3.14159265358979,
+								  { sun[0], sun[1], sun[2] },
+								  ambient };
+	float** black = calloc((size_t)game_frames, sizeof(float*));
+	float** white = calloc((size_t)game_frames, sizeof(float*));
+	float** pictures = NULL;
+	int ok = black && white && volume_render(&render, black, white) &&
+			 (pictures = combine_frames(black, white, game_frames, pixels)) != NULL;
 	for (int i = 0; i < game_frames; ++i) {
 		free(black ? black[i] : NULL);
 		free(white ? white[i] : NULL);
@@ -203,8 +203,8 @@ int volume_flipbook_main(int argc, char** argv) {
 	if (ok && !(peak > 0))
 		ok = flipbook_error("the volume is empty in every picture", NULL);
 	if (ok) {
-		double* times   = malloc(sizeof(double) * (size_t)game_frames);
-		int*    numbers = malloc(sizeof(int) * (size_t)game_frames);
+		double* times = malloc(sizeof(double) * (size_t)game_frames);
+		int* numbers = malloc(sizeof(int) * (size_t)game_frames);
 		for (int i = 0; i < game_frames; ++i) {
 			times[i] = i * FLIPBOOK_FRAME_SECONDS, numbers[i] = i;
 			for (size_t p = 0; p < canvas; ++p)
@@ -218,22 +218,22 @@ int volume_flipbook_main(int argc, char** argv) {
 				 "colour "
 				 "times its brightness is the volume's radiance.",
 				 name, name);
-		StepTimes      steps = { 0 };
-		const FlatBake bake  = { .out_dir    = folder,
-								 .base       = base,
-								 .comment    = comment,
-								 .width      = pixels,
-								 .height     = pixels,
-								 .count      = game_frames,
-								 .pictures   = pictures,
-								 .times      = times,
-								 .numbers    = numbers,
-								 .duration   = pack.frames * pack.frame_seconds,
-								 .brightness = peak,
-								 .max_error  = 0,
-								 .report     = flipbook_print_line };
-		steps.mark           = now_s();
-		ok                   = flat_flipbook_write(&bake, &steps);
+		StepTimes steps = { 0 };
+		const FlatBake bake = { .out_dir = folder,
+								.base = base,
+								.comment = comment,
+								.width = pixels,
+								.height = pixels,
+								.count = game_frames,
+								.pictures = pictures,
+								.times = times,
+								.numbers = numbers,
+								.duration = pack.frames * pack.frame_seconds,
+								.brightness = peak,
+								.max_error = 0,
+								.report = flipbook_print_line };
+		steps.mark = now_s();
+		ok = flat_flipbook_write(&bake, &steps);
 		if (ok)
 			printf("%s_flipbook: %d frames of %d px, brightness %.4g\n", name, game_frames, pixels, peak);
 		free(times), free(numbers);

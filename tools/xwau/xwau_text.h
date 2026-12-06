@@ -57,7 +57,7 @@ typedef struct XwauTextRecord {
 
 typedef struct XwauTextFile {
 	XwauTextRecord* records;
-	size_t          count;
+	size_t count;
 } XwauTextFile;
 
 /* Reads the "!ID!text" lines of `path`, in order. Lines end at '\n', and the

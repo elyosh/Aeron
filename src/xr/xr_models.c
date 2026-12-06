@@ -18,13 +18,13 @@
 /* The model that a hand holds. */
 typedef struct XrHandModel {
 	XrRenderModelEXT model;
-	XrSpace          space;
-	uint8_t*         glb;
-	size_t           glb_size;
-	uint32_t         node_count;
+	XrSpace space;
+	uint8_t* glb;
+	size_t glb_size;
+	uint32_t node_count;
 	/* Changes when the hand's file changes. */
 	uint32_t generation;
-	char     node_names[AERON_XR_MODEL_NODE_MAX][XR_MAX_RENDER_MODEL_ASSET_NODE_NAME_SIZE_EXT];
+	char node_names[AERON_XR_MODEL_NODE_MAX][XR_MAX_RENDER_MODEL_ASSET_NODE_NAME_SIZE_EXT];
 } XrHandModel;
 
 static XrHandModel g_hand_models[2];
@@ -50,11 +50,11 @@ void AeronXrModels_Shutdown(void) {
 
 void AeronXrModels_Init(void) {
 	PFN_xrGetInstanceProcAddr get_proc = (PFN_xrGetInstanceProcAddr)SDL_OpenXR_GetXrGetInstanceProcAddr();
-	int                       found    = get_proc != NULL;
+	int found = get_proc != NULL;
 
 	SDL_zero(g_xr.model_fn);
 	g_xr.models_available = 0;
-	g_xr.models_stale     = 0;
+	g_xr.models_stale = 0;
 	/* The functions only exist when the extensions were requested. */
 	if (!g_xr.extension_enabled[AERON_XR_EXT_RENDER_MODEL] ||
 		!g_xr.extension_enabled[AERON_XR_EXT_INTERACTION_RENDER_MODEL])
@@ -78,7 +78,7 @@ void AeronXrModels_Init(void) {
 	if (!found)
 		SDL_zero(g_xr.model_fn);
 	g_xr.models_available = found;
-	g_xr.models_stale     = found;
+	g_xr.models_stale = found;
 	Aeron_LogInfo("aeron.xr", "controller models: %s",
 				  found ? "available"
 						: "not available (the runtime has no XR_EXT_render_model or "
@@ -112,8 +112,8 @@ static int xr_model_create(XrRenderModelIdEXT id, XrRenderModelEXT* model) {
 	if (result == XR_ERROR_RENDER_MODEL_GLTF_EXTENSION_REQUIRED_EXT) {
 		Aeron_LogInfo("aeron.xr", "controller model: the model needs glTF extensions");
 		info.gltfExtensionCount = SDL_arraysize(extensions);
-		info.gltfExtensions     = extensions;
-		result                  = g_xr.model_fn.xrCreateRenderModelEXT(g_xr.machine.session, &info, model);
+		info.gltfExtensions = extensions;
+		result = g_xr.model_fn.xrCreateRenderModelEXT(g_xr.machine.session, &info, model);
 	}
 	if (XR_FAILED(result)) {
 		*model = XR_NULL_HANDLE;
@@ -126,9 +126,9 @@ static int xr_model_create(XrRenderModelIdEXT id, XrRenderModelEXT* model) {
 /* Which hand the model is drawn for: 0 or 1, or -1. */
 static int xr_model_hand(XrRenderModelEXT model) {
 	const XrInteractionRenderModelTopLevelUserPathGetInfoEXT info = {
-		.type                  = XR_TYPE_INTERACTION_RENDER_MODEL_TOP_LEVEL_USER_PATH_GET_INFO_EXT,
+		.type = XR_TYPE_INTERACTION_RENDER_MODEL_TOP_LEVEL_USER_PATH_GET_INFO_EXT,
 		.topLevelUserPathCount = 2,
-		.topLevelUserPaths     = g_xr.input.hand_paths,
+		.topLevelUserPaths = g_xr.input.hand_paths,
 	};
 	XrPath path = XR_NULL_PATH;
 	if (XR_FAILED(g_xr.model_fn.xrGetRenderModelPoseTopLevelUserPathEXT(model, &info, &path)))
@@ -142,7 +142,7 @@ static void xr_model_read(XrRenderModelIdEXT id) {
 	XrRenderModelEXT model;
 	if (!xr_model_create(id, &model))
 		return;
-	const int    hand = xr_model_hand(model);
+	const int hand = xr_model_hand(model);
 	XrHandModel* slot = hand >= 0 ? &g_hand_models[hand] : NULL;
 	if (!slot || slot->model) {
 		Aeron_LogInfo("aeron.xr", "controller model: %s, left out",
@@ -151,9 +151,9 @@ static void xr_model_read(XrRenderModelIdEXT id) {
 		return;
 	}
 
-	const XrRenderModelPropertiesGetInfoEXT get_info   = { .type =
-															   XR_TYPE_RENDER_MODEL_PROPERTIES_GET_INFO_EXT };
-	XrRenderModelPropertiesEXT              properties = { .type = XR_TYPE_RENDER_MODEL_PROPERTIES_EXT };
+	const XrRenderModelPropertiesGetInfoEXT get_info = { .type =
+															 XR_TYPE_RENDER_MODEL_PROPERTIES_GET_INFO_EXT };
+	XrRenderModelPropertiesEXT properties = { .type = XR_TYPE_RENDER_MODEL_PROPERTIES_EXT };
 	XrResult result = g_xr.model_fn.xrGetRenderModelPropertiesEXT(model, &get_info, &properties);
 	if (XR_FAILED(result)) {
 		xr_model_warn("could not read the model's properties", result);
@@ -163,7 +163,7 @@ static void xr_model_read(XrRenderModelIdEXT id) {
 
 	/* The model's file belongs to an asset, which several models can share. */
 	const XrRenderModelAssetCreateInfoEXT asset_info = {
-		.type    = XR_TYPE_RENDER_MODEL_ASSET_CREATE_INFO_EXT,
+		.type = XR_TYPE_RENDER_MODEL_ASSET_CREATE_INFO_EXT,
 		.cacheId = properties.cacheId,
 	};
 	XrRenderModelAssetEXT asset = XR_NULL_HANDLE;
@@ -175,15 +175,15 @@ static void xr_model_read(XrRenderModelIdEXT id) {
 	}
 	const XrRenderModelAssetDataGetInfoEXT data_info = { .type =
 															 XR_TYPE_RENDER_MODEL_ASSET_DATA_GET_INFO_EXT };
-	XrRenderModelAssetDataEXT              data      = { .type = XR_TYPE_RENDER_MODEL_ASSET_DATA_EXT };
-	uint8_t*                               glb       = NULL;
+	XrRenderModelAssetDataEXT data = { .type = XR_TYPE_RENDER_MODEL_ASSET_DATA_EXT };
+	uint8_t* glb = NULL;
 	result = g_xr.model_fn.xrGetRenderModelAssetDataEXT(asset, &data_info, &data);
 	if (XR_SUCCEEDED(result) && data.bufferCountOutput > 0) {
-		glb                      = (uint8_t*)SDL_malloc(data.bufferCountOutput);
+		glb = (uint8_t*)SDL_malloc(data.bufferCountOutput);
 		data.bufferCapacityInput = data.bufferCountOutput;
-		data.buffer              = glb;
-		result                   = glb ? g_xr.model_fn.xrGetRenderModelAssetDataEXT(asset, &data_info, &data)
-									   : XR_ERROR_OUT_OF_MEMORY;
+		data.buffer = glb;
+		result = glb ? g_xr.model_fn.xrGetRenderModelAssetDataEXT(asset, &data_info, &data)
+					 : XR_ERROR_OUT_OF_MEMORY;
 	}
 	if (XR_FAILED(result) || !glb) {
 		xr_model_warn("could not read the model's file", result);
@@ -199,9 +199,9 @@ static void xr_model_read(XrRenderModelIdEXT id) {
 		.type = XR_TYPE_RENDER_MODEL_ASSET_PROPERTIES_GET_INFO_EXT,
 	};
 	XrRenderModelAssetPropertiesEXT asset_properties = {
-		.type              = XR_TYPE_RENDER_MODEL_ASSET_PROPERTIES_EXT,
+		.type = XR_TYPE_RENDER_MODEL_ASSET_PROPERTIES_EXT,
 		.nodePropertyCount = node_count,
-		.nodeProperties    = nodes,
+		.nodeProperties = nodes,
 	};
 	SDL_zero(nodes);
 	/* The states are given for every moving node, in this order, so a model
@@ -221,7 +221,7 @@ static void xr_model_read(XrRenderModelIdEXT id) {
 	g_xr.model_fn.xrDestroyRenderModelAssetEXT(asset);
 
 	const XrRenderModelSpaceCreateInfoEXT space_info = {
-		.type        = XR_TYPE_RENDER_MODEL_SPACE_CREATE_INFO_EXT,
+		.type = XR_TYPE_RENDER_MODEL_SPACE_CREATE_INFO_EXT,
 		.renderModel = model,
 	};
 	result = g_xr.model_fn.xrCreateRenderModelSpaceEXT(g_xr.machine.session, &space_info, &slot->space);
@@ -232,8 +232,8 @@ static void xr_model_read(XrRenderModelIdEXT id) {
 		SDL_zerop(slot);
 		return;
 	}
-	slot->model    = model;
-	slot->glb      = glb;
+	slot->model = model;
+	slot->glb = glb;
 	slot->glb_size = data.bufferCountOutput;
 	Aeron_LogInfo("aeron.xr", "controller model (%s hand): %u bytes, %u moving nodes",
 				  hand ? "right" : "left", (unsigned)slot->glb_size, (unsigned)slot->node_count);
@@ -249,12 +249,12 @@ void AeronXrModels_Update(void) {
 	 * often they are the same files. A hand whose file didn't change keeps
 	 * its generation, so that the application doesn't build its model again. */
 	uint8_t* old_glb[2];
-	size_t   old_size[2];
+	size_t old_size[2];
 	uint32_t old_generation[2];
 	for (int hand = 0; hand < 2; hand++) {
-		old_glb[hand]           = g_hand_models[hand].glb;
-		old_size[hand]          = g_hand_models[hand].glb_size;
-		old_generation[hand]    = g_hand_models[hand].generation;
+		old_glb[hand] = g_hand_models[hand].glb;
+		old_size[hand] = g_hand_models[hand].glb_size;
+		old_generation[hand] = g_hand_models[hand].generation;
 		g_hand_models[hand].glb = NULL;
 	}
 	xr_models_release();
@@ -263,7 +263,7 @@ void AeronXrModels_Update(void) {
 		.type = XR_TYPE_INTERACTION_RENDER_MODEL_IDS_ENUMERATE_INFO_EXT,
 	};
 	XrRenderModelIdEXT ids[XR_MODEL_MAX];
-	uint32_t           count = 0;
+	uint32_t count = 0;
 	const XrResult result = g_xr.model_fn.xrEnumerateInteractionRenderModelIdsEXT(g_xr.machine.session, &info,
 																				  XR_MODEL_MAX, &count, ids);
 	if (XR_FAILED(result)) {
@@ -278,8 +278,8 @@ void AeronXrModels_Update(void) {
 	for (int hand = 0; hand < 2; hand++) {
 		XrHandModel* slot = &g_hand_models[hand];
 		if (slot->model) {
-			const int same   = old_glb[hand] && old_size[hand] == slot->glb_size &&
-							   SDL_memcmp(old_glb[hand], slot->glb, slot->glb_size) == 0;
+			const int same = old_glb[hand] && old_size[hand] == slot->glb_size &&
+							 SDL_memcmp(old_glb[hand], slot->glb, slot->glb_size) == 0;
 			slot->generation = same ? old_generation[hand] : ++g_model_generation;
 		}
 		SDL_free(old_glb[hand]);
@@ -292,8 +292,8 @@ int Aeron_XrControllerModel(int hand, AeronXrControllerModel* out) {
 	const XrHandModel* slot = &g_hand_models[hand];
 	SDL_zerop(out);
 	out->generation = slot->generation;
-	out->glb        = slot->glb;
-	out->glb_size   = slot->glb_size;
+	out->glb = slot->glb;
+	out->glb_size = slot->glb_size;
 	out->node_count = (int)slot->node_count;
 	for (uint32_t i = 0; i < slot->node_count; i++)
 		out->node_names[i] = slot->node_names[i];
@@ -303,31 +303,31 @@ int Aeron_XrControllerModel(int hand, AeronXrControllerModel* out) {
 int Aeron_XrControllerModelState(int hand, AeronXrControllerModelState* out) {
 	if (!out || hand < 0 || hand > 1 || !g_hand_models[hand].model || !g_xr.machine.running || g_xr.failed)
 		return 0;
-	const XrHandModel*         slot     = &g_hand_models[hand];
-	XrSpaceLocation            location = { .type = XR_TYPE_SPACE_LOCATION };
+	const XrHandModel* slot = &g_hand_models[hand];
+	XrSpaceLocation location = { .type = XR_TYPE_SPACE_LOCATION };
 	const XrSpaceLocationFlags needed =
 		XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
 	if (XR_FAILED(g_xr.fn.xrLocateSpace(slot->space, g_xr.rig_space, g_xr.frame_display_time, &location)) ||
 		(location.locationFlags & needed) != needed)
 		return 0;
 	SDL_zerop(out);
-	out->pose.position_m[0]  = location.pose.position.x;
-	out->pose.position_m[1]  = location.pose.position.y;
-	out->pose.position_m[2]  = location.pose.position.z;
+	out->pose.position_m[0] = location.pose.position.x;
+	out->pose.position_m[1] = location.pose.position.y;
+	out->pose.position_m[2] = location.pose.position.z;
 	out->pose.orientation[0] = location.pose.orientation.x;
 	out->pose.orientation[1] = location.pose.orientation.y;
 	out->pose.orientation[2] = location.pose.orientation.z;
 	out->pose.orientation[3] = location.pose.orientation.w;
 
-	XrRenderModelNodeStateEXT          states[AERON_XR_MODEL_NODE_MAX];
+	XrRenderModelNodeStateEXT states[AERON_XR_MODEL_NODE_MAX];
 	const XrRenderModelStateGetInfoEXT info = {
-		.type        = XR_TYPE_RENDER_MODEL_STATE_GET_INFO_EXT,
+		.type = XR_TYPE_RENDER_MODEL_STATE_GET_INFO_EXT,
 		.displayTime = g_xr.frame_display_time,
 	};
 	XrRenderModelStateEXT state = {
-		.type           = XR_TYPE_RENDER_MODEL_STATE_EXT,
+		.type = XR_TYPE_RENDER_MODEL_STATE_EXT,
 		.nodeStateCount = slot->node_count,
-		.nodeStates     = states,
+		.nodeStates = states,
 	};
 	/* Without the nodes' states the model is still drawn, at rest. */
 	if (slot->node_count == 0 ||
@@ -335,9 +335,9 @@ int Aeron_XrControllerModelState(int hand, AeronXrControllerModelState* out) {
 		return 1;
 	out->node_count = (int)slot->node_count;
 	for (uint32_t i = 0; i < slot->node_count; i++) {
-		out->nodes[i].position_m[0]  = states[i].nodePose.position.x;
-		out->nodes[i].position_m[1]  = states[i].nodePose.position.y;
-		out->nodes[i].position_m[2]  = states[i].nodePose.position.z;
+		out->nodes[i].position_m[0] = states[i].nodePose.position.x;
+		out->nodes[i].position_m[1] = states[i].nodePose.position.y;
+		out->nodes[i].position_m[2] = states[i].nodePose.position.z;
 		out->nodes[i].orientation[0] = states[i].nodePose.orientation.x;
 		out->nodes[i].orientation[1] = states[i].nodePose.orientation.y;
 		out->nodes[i].orientation[2] = states[i].nodePose.orientation.z;

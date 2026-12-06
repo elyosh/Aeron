@@ -44,8 +44,8 @@ static bool face_bounds(const AeronFaceBvhGeometry* geometry, uint32_t face, flo
 /* 1 / max(|nx|, |ny|, |nz|), computed identically by the builder and the
  * cooked-data verifier. */
 static bool face_inv_dominant(const AeronFaceBvhGeometry* geometry, uint32_t face, float* out) {
-	const float* normal   = geometry_normal(geometry, face);
-	float        dominant = fabsf(normal[0]);
+	const float* normal = geometry_normal(geometry, face);
+	float dominant = fabsf(normal[0]);
 	if (fabsf(normal[1]) > dominant)
 		dominant = fabsf(normal[1]);
 	if (fabsf(normal[2]) > dominant)
@@ -64,10 +64,10 @@ static bool geometry_valid(const AeronFaceBvhGeometry* geometry, bool box_only) 
 /* ===== Build ========================================================= */
 
 typedef struct BuildFace {
-	float  min[3];
-	float  max[3];
+	float min[3];
+	float max[3];
 	double centroid[3];
-	float  inv_dominant;
+	float inv_dominant;
 } BuildFace;
 
 typedef struct BuildRange {
@@ -92,9 +92,9 @@ static void sift_down(const BuildFace* faces, int axis, uint32_t* items, uint32_
 		if (!face_less(faces, axis, items[root], items[child]))
 			return;
 		const uint32_t swap = items[root];
-		items[root]         = items[child];
-		items[child]        = swap;
-		root                = child;
+		items[root] = items[child];
+		items[child] = swap;
+		root = child;
 	}
 }
 
@@ -103,8 +103,8 @@ static void heap_sort(const BuildFace* faces, int axis, uint32_t* items, uint32_
 		sift_down(faces, axis, items, index, count);
 	for (uint32_t end = count; end-- > 1;) {
 		const uint32_t swap = items[0];
-		items[0]            = items[end];
-		items[end]          = swap;
+		items[0] = items[end];
+		items[end] = swap;
 		sift_down(faces, axis, items, 0, end);
 	}
 }
@@ -113,8 +113,8 @@ static void heap_sort(const BuildFace* faces, int axis, uint32_t* items, uint32_
  * are unique, so the resulting split is the same for any correct selection;
  * a heap sort bounds the worst case. */
 static void select_smallest(const BuildFace* faces, int axis, uint32_t* items, uint32_t count, uint32_t k) {
-	uint32_t lo     = 0;
-	uint32_t hi     = count;
+	uint32_t lo = 0;
+	uint32_t hi = count;
 	uint32_t budget = 64;
 	while (hi - lo > 1) {
 		if (budget-- == 0) {
@@ -123,8 +123,8 @@ static void select_smallest(const BuildFace* faces, int axis, uint32_t* items, u
 		}
 		/* Median of three as the pivot. */
 		const uint32_t mid = lo + (hi - lo) / 2;
-		uint32_t       a = items[lo], b = items[mid], c = items[hi - 1];
-		uint32_t       pivot;
+		uint32_t a = items[lo], b = items[mid], c = items[hi - 1];
+		uint32_t pivot;
 		if (face_less(faces, axis, a, b))
 			pivot = face_less(faces, axis, b, c) ? b : (face_less(faces, axis, a, c) ? c : a);
 		else
@@ -134,12 +134,12 @@ static void select_smallest(const BuildFace* faces, int axis, uint32_t* items, u
 		while (index < greater) {
 			if (face_less(faces, axis, items[index], pivot)) {
 				const uint32_t swap = items[less];
-				items[less++]       = items[index];
-				items[index++]      = swap;
+				items[less++] = items[index];
+				items[index++] = swap;
 			} else if (face_less(faces, axis, pivot, items[index])) {
 				const uint32_t swap = items[--greater];
-				items[greater]      = items[index];
-				items[index]        = swap;
+				items[greater] = items[index];
+				items[index] = swap;
 			} else {
 				++index;
 			}
@@ -166,12 +166,12 @@ static AeronFaceBvh* build_tree(const AeronFaceBvhGeometry* geometry, bool box_o
 	if (face_count > UINT32_MAX / 2)
 		return NULL;
 	const uint32_t node_capacity = 2 * face_count;
-	BuildFace*     faces         = malloc((size_t)face_count * sizeof *faces);
-	BuildRange*    ranges        = malloc((size_t)node_capacity * sizeof *ranges);
-	AeronFaceBvh*  bvh           = calloc(1, sizeof *bvh);
+	BuildFace* faces = malloc((size_t)face_count * sizeof *faces);
+	BuildRange* ranges = malloc((size_t)node_capacity * sizeof *ranges);
+	AeronFaceBvh* bvh = calloc(1, sizeof *bvh);
 	if (!faces || !ranges || !bvh)
 		goto fail;
-	bvh->nodes      = calloc(node_capacity, sizeof *bvh->nodes);
+	bvh->nodes = calloc(node_capacity, sizeof *bvh->nodes);
 	bvh->face_order = malloc((size_t)face_count * sizeof *bvh->face_order);
 	if (!bvh->nodes || !bvh->face_order)
 		goto fail;
@@ -196,13 +196,13 @@ static AeronFaceBvh* build_tree(const AeronFaceBvhGeometry* geometry, bool box_o
 
 	/* Breadth-first: nodes are processed in index order and children are
 	 * appended, so every child index exceeds its parent's. */
-	ranges[0]       = (BuildRange) { 0, face_count };
+	ranges[0] = (BuildRange) { 0, face_count };
 	bvh->node_count = 1;
 	for (uint32_t node_index = 0; node_index < bvh->node_count; ++node_index) {
-		AeronFaceBvhNode* node  = &bvh->nodes[node_index];
-		const BuildRange  range = ranges[node_index];
-		uint32_t*         items = bvh->face_order + range.start;
-		double            centroid_min[3], centroid_max[3];
+		AeronFaceBvhNode* node = &bvh->nodes[node_index];
+		const BuildRange range = ranges[node_index];
+		uint32_t* items = bvh->face_order + range.start;
+		double centroid_min[3], centroid_max[3];
 		node->max_inv_dominant = 0.0f;
 		for (uint32_t item = 0; item < range.count; ++item) {
 			const BuildFace* face = &faces[items[item]];
@@ -223,7 +223,7 @@ static AeronFaceBvh* build_tree(const AeronFaceBvhGeometry* geometry, bool box_o
 			/* Leaves list their faces ascending, so cooked trees are canonical. */
 			qsort(items, range.count, sizeof *items, compare_u32);
 			node->first_or_child = range.start;
-			node->count          = range.count;
+			node->count = range.count;
 			continue;
 		}
 		int axis = 0;
@@ -235,11 +235,11 @@ static AeronFaceBvh* build_tree(const AeronFaceBvhGeometry* geometry, bool box_o
 		const uint32_t left = bvh->node_count;
 		if (left + 2 > node_capacity)
 			goto fail;
-		ranges[left]         = (BuildRange) { range.start, left_count };
-		ranges[left + 1]     = (BuildRange) { range.start + left_count, range.count - left_count };
-		bvh->node_count      = left + 2;
+		ranges[left] = (BuildRange) { range.start, left_count };
+		ranges[left + 1] = (BuildRange) { range.start + left_count, range.count - left_count };
+		bvh->node_count = left + 2;
 		node->first_or_child = left;
-		node->count          = 0;
+		node->count = 0;
 	}
 
 	AeronFaceBvhNode* shrunk = realloc(bvh->nodes, (size_t)bvh->node_count * sizeof *bvh->nodes);
@@ -276,11 +276,11 @@ AeronFaceBvh* AeronFaceBvh_Clone(const AeronFaceBvh* bvh) {
 	AeronFaceBvh* copy = calloc(1, sizeof *copy);
 	if (!copy)
 		return NULL;
-	copy->node_count   = bvh->node_count;
-	copy->face_count   = bvh->face_count;
+	copy->node_count = bvh->node_count;
+	copy->face_count = bvh->face_count;
 	copy->leaf_ordered = bvh->leaf_ordered;
-	copy->nodes        = malloc((size_t)bvh->node_count * sizeof *copy->nodes);
-	copy->face_order   = malloc((size_t)bvh->face_count * sizeof *copy->face_order);
+	copy->nodes = malloc((size_t)bvh->node_count * sizeof *copy->nodes);
+	copy->face_order = malloc((size_t)bvh->face_count * sizeof *copy->face_order);
 	if (!copy->nodes || !copy->face_order) {
 		AeronFaceBvh_Free(copy);
 		return NULL;
@@ -311,7 +311,7 @@ static uint32_t get_u32(const uint8_t* in) {
 
 static float get_f32(const uint8_t* in) {
 	const uint32_t bits = get_u32(in);
-	float          value;
+	float value;
 	memcpy(&value, &bits, sizeof value);
 	return value;
 }
@@ -321,7 +321,7 @@ static float get_f32(const uint8_t* in) {
 static uint64_t geometry_hash(const AeronFaceBvhGeometry* geometry, uint32_t second_count) {
 	enum { CHUNK = 1024 };
 
-	uint8_t       buffer[CHUNK * 12];
+	uint8_t buffer[CHUNK * 12];
 	XXH64_state_t state;
 	XXH64_reset(&state, 0);
 	put_u32(buffer, geometry->position_count);
@@ -397,7 +397,7 @@ bool AeronFaceBvh_WriteCooked(const AeronFaceBvh* bvh, uint32_t unique_vertex_co
 	for (uint32_t index = 0; index < sample_count; ++index, cursor += 4)
 		put_u32(cursor, sample[index]);
 	*bytes = out;
-	*size  = (size_t)total;
+	*size = (size_t)total;
 	return true;
 }
 
@@ -424,10 +424,10 @@ typedef struct VerifyItem {
  * conservativeness. */
 static bool verify_tree(const AeronFaceBvh* bvh, const AeronFaceBvhGeometry* geometry, bool box_only,
 						char* error, size_t error_size) {
-	bool        ok           = false;
-	uint8_t*    node_visited = calloc(bvh->node_count, 1);
-	uint8_t*    face_seen    = calloc(bvh->face_count, 1);
-	VerifyItem* stack        = malloc((size_t)bvh->node_count * sizeof *stack);
+	bool ok = false;
+	uint8_t* node_visited = calloc(bvh->node_count, 1);
+	uint8_t* face_seen = calloc(bvh->face_count, 1);
+	VerifyItem* stack = malloc((size_t)bvh->node_count * sizeof *stack);
 	if (!node_visited || !face_seen || !stack) {
 		load_error(error, error_size, "out of memory verifying cooked BVH");
 		goto done;
@@ -435,7 +435,7 @@ static bool verify_tree(const AeronFaceBvh* bvh, const AeronFaceBvhGeometry* geo
 	uint32_t depth = 0, visited = 0, seen = 0;
 	stack[depth++] = (VerifyItem) { 0, UINT32_MAX };
 	while (depth) {
-		const VerifyItem        item = stack[--depth];
+		const VerifyItem item = stack[--depth];
 		const AeronFaceBvhNode* node = &bvh->nodes[item.node];
 		if (node_visited[item.node]) {
 			load_error(error, error_size, "cooked BVH node referenced twice");
@@ -483,7 +483,7 @@ static bool verify_tree(const AeronFaceBvh* bvh, const AeronFaceBvhGeometry* geo
 		}
 		for (uint32_t entry = 0; entry < node->count; ++entry) {
 			const uint32_t face = bvh->face_order[node->first_or_child + entry];
-			float          face_min[3], face_max[3], inv_dominant;
+			float face_min[3], face_max[3], inv_dominant;
 			if (face >= bvh->face_count || face_seen[face]) {
 				load_error(error, error_size, "cooked BVH face order is not a permutation");
 				goto done;
@@ -527,10 +527,10 @@ static bool load_cooked(const uint8_t* bytes, size_t size, uint64_t expected_has
 		return load_error(error, error_size, "invalid cooked BVH arguments");
 	if (size < COOKED_HEADER_BYTES)
 		return load_error(error, error_size, "cooked BVH is truncated");
-	const uint32_t version      = get_u32(bytes + 0);
-	const uint32_t face_count   = get_u32(bytes + 4);
+	const uint32_t version = get_u32(bytes + 0);
+	const uint32_t face_count = get_u32(bytes + 4);
 	const uint32_t vertex_count = get_u32(bytes + 8);
-	const uint32_t node_count   = get_u32(bytes + 12);
+	const uint32_t node_count = get_u32(bytes + 12);
 	const uint32_t sample_count = get_u32(bytes + 16);
 	if (version != AERON_FACE_BVH_COOKED_VERSION)
 		return load_error(error, error_size, "unsupported cooked BVH version");
@@ -550,13 +550,13 @@ static bool load_cooked(const uint8_t* bytes, size_t size, uint64_t expected_has
 	if (hash != expected_hash)
 		return load_error(error, error_size, "cooked BVH is stale: geometry hash mismatch");
 
-	AeronFaceBvh* bvh    = calloc(1, sizeof *bvh);
-	uint32_t*     sample = NULL;
+	AeronFaceBvh* bvh = calloc(1, sizeof *bvh);
+	uint32_t* sample = NULL;
 	if (!bvh)
 		return load_error(error, error_size, "out of memory loading cooked BVH");
 	bvh->node_count = node_count;
 	bvh->face_count = face_count;
-	bvh->nodes      = malloc((size_t)node_count * sizeof *bvh->nodes);
+	bvh->nodes = malloc((size_t)node_count * sizeof *bvh->nodes);
 	bvh->face_order = malloc((size_t)face_count * sizeof *bvh->face_order);
 	if (sample_count)
 		sample = malloc((size_t)sample_count * sizeof *sample);
@@ -572,8 +572,8 @@ static bool load_cooked(const uint8_t* bytes, size_t size, uint64_t expected_has
 			node->max[axis] = get_f32(cursor + 12 + axis * 4);
 		}
 		node->max_inv_dominant = get_f32(cursor + 24);
-		node->first_or_child   = get_u32(cursor + 28);
-		node->count            = get_u32(cursor + 32);
+		node->first_or_child = get_u32(cursor + 28);
+		node->count = get_u32(cursor + 32);
 	}
 	for (uint32_t index = 0; index < face_count; ++index, cursor += 4)
 		bvh->face_order[index] = get_u32(cursor);
@@ -649,9 +649,9 @@ bool AeronFaceBvh_ReorderToLeafOrder(AeronFaceBvh* bvh, void* items, size_t item
 				old_to_new[index] = index;
 		return true;
 	}
-	uint8_t*  reordered = malloc((size_t)bvh->face_count * item_size);
-	uint32_t* starts    = malloc((size_t)bvh->node_count * sizeof *starts);
-	uint32_t* stack     = malloc((size_t)bvh->node_count * sizeof *stack);
+	uint8_t* reordered = malloc((size_t)bvh->face_count * item_size);
+	uint32_t* starts = malloc((size_t)bvh->node_count * sizeof *starts);
+	uint32_t* stack = malloc((size_t)bvh->node_count * sizeof *stack);
 	if (!reordered || !starts || !stack) {
 		free(reordered);
 		free(starts);
@@ -662,8 +662,8 @@ bool AeronFaceBvh_ReorderToLeafOrder(AeronFaceBvh* bvh, void* items, size_t item
 	uint32_t depth = 0, next = 0;
 	stack[depth++] = 0;
 	while (depth) {
-		const uint32_t          node_index = stack[--depth];
-		const AeronFaceBvhNode* node       = &bvh->nodes[node_index];
+		const uint32_t node_index = stack[--depth];
+		const AeronFaceBvhNode* node = &bvh->nodes[node_index];
 		if (node->count == 0) {
 			stack[depth++] = node->first_or_child + 1;
 			stack[depth++] = node->first_or_child;
@@ -706,7 +706,7 @@ static bool scratch_reserve(uint32_t** items, uint32_t* capacity, uint32_t neede
 	uint32_t* resized = realloc(*items, (size_t)grown * sizeof **items);
 	if (!resized)
 		return false;
-	*items    = resized;
+	*items = resized;
 	*capacity = grown;
 	return true;
 }
@@ -714,11 +714,11 @@ static bool scratch_reserve(uint32_t** items, uint32_t* capacity, uint32_t neede
 /* A segment query, set up once: the reciprocal direction replaces a division
  * per axis and node. */
 typedef struct SegmentQuery {
-	double  start[3];
-	double  inv_delta[3]; /* 1 / (end - start); unused on flat axes */
-	uint8_t flat[3];      /* end == start on this axis */
-	double  tolerance;
-	double  q; /* 2^AERON_FACE_BVH_ROUNDING_SCALE * the largest coordinate; see AeronFaceBvh_Collect */
+	double start[3];
+	double inv_delta[3]; /* 1 / (end - start); unused on flat axes */
+	uint8_t flat[3];     /* end == start on this axis */
+	double tolerance;
+	double q; /* 2^AERON_FACE_BVH_ROUNDING_SCALE * the largest coordinate; see AeronFaceBvh_Collect */
 } SegmentQuery;
 
 /* Slack on the parameter comparisons. Multiplying by the reciprocal rounds
@@ -746,8 +746,8 @@ static bool segment_meets_node(const SegmentQuery* query, const AeronFaceBvhNode
 		double t1 = (hi - query->start[axis]) * query->inv_delta[axis];
 		if (t0 > t1) {
 			const double swap = t0;
-			t0                = t1;
-			t1                = swap;
+			t0 = t1;
+			t1 = swap;
 		}
 		if (t0 > t_min)
 			t_min = t0;
@@ -762,11 +762,11 @@ static bool segment_meets_node(const SegmentQuery* query, const AeronFaceBvhNode
 static bool node_meets_slabs(const AeronFaceBvhNode* node, const AeronFaceBvhSlab* slabs,
 							 uint32_t slab_count) {
 	for (uint32_t index = 0; index < slab_count; ++index) {
-		const AeronFaceBvhSlab* slab       = &slabs[index];
-		double                  center     = 0.0;
-		double                  half_width = 0.0;
+		const AeronFaceBvhSlab* slab = &slabs[index];
+		double center = 0.0;
+		double half_width = 0.0;
 		for (int axis = 0; axis < 3; ++axis) {
-			const double mid  = 0.5 * ((double)node->min[axis] + (double)node->max[axis]);
+			const double mid = 0.5 * ((double)node->min[axis] + (double)node->max[axis]);
 			const double half = 0.5 * ((double)node->max[axis] - (double)node->min[axis]);
 			center += mid * (double)slab->normal[axis];
 			half_width += fabs(half * (double)slab->normal[axis]);
@@ -780,9 +780,9 @@ static bool node_meets_slabs(const AeronFaceBvhNode* node, const AeronFaceBvhSla
 }
 
 typedef struct Query {
-	const SegmentQuery*     segment; /* NULL for a slab query */
+	const SegmentQuery* segment; /* NULL for a slab query */
 	const AeronFaceBvhSlab* slabs;
-	uint32_t                slab_count;
+	uint32_t slab_count;
 } Query;
 
 static bool query_meets_node(const Query* query, const AeronFaceBvhNode* node) {
@@ -809,7 +809,7 @@ static void merge_runs(const uint32_t* a, uint32_t a_count, const uint32_t* b, u
  * 2 * count entries, the upper half being the merge buffer. */
 static void sort_runs(uint32_t* items, uint32_t count) {
 	uint32_t* from = items;
-	uint32_t* to   = items + count;
+	uint32_t* to = items + count;
 	for (;;) {
 		uint32_t start = 0;
 		while (start < count) {
@@ -832,8 +832,8 @@ static void sort_runs(uint32_t* items, uint32_t count) {
 			start = end;
 		}
 		uint32_t* swap = from;
-		from           = to;
-		to             = swap;
+		from = to;
+		to = swap;
 	}
 }
 
@@ -900,7 +900,7 @@ static uint32_t run_query(const AeronFaceBvh* bvh, const Query* query, AeronFace
 uint32_t AeronFaceBvh_Collect(const AeronFaceBvh* bvh, const float start[3], const float end[3],
 							  float plane_tolerance, AeronFaceBvhScratch* scratch) {
 	SegmentQuery segment = { .tolerance = (double)plane_tolerance };
-	double       largest = 0.0;
+	double largest = 0.0;
 	if (bvh && bvh->node_count) {
 		for (int axis = 0; axis < 3; ++axis) {
 			largest = fmax(largest, fabs((double)bvh->nodes[0].min[axis]));
@@ -908,18 +908,18 @@ uint32_t AeronFaceBvh_Collect(const AeronFaceBvh* bvh, const float start[3], con
 		}
 	}
 	for (int axis = 0; axis < 3; ++axis) {
-		const double from       = (double)start[axis];
-		const double to         = (double)end[axis];
-		const double delta      = to - from;
-		segment.start[axis]     = from;
-		segment.flat[axis]      = delta == 0.0;
+		const double from = (double)start[axis];
+		const double to = (double)end[axis];
+		const double delta = to - from;
+		segment.start[axis] = from;
+		segment.flat[axis] = delta == 0.0;
 		segment.inv_delta[axis] = delta == 0.0 ? 0.0 : 1.0 / delta;
 		if (fabs(from) > largest)
 			largest = fabs(from);
 		if (fabs(to) > largest)
 			largest = fabs(to);
 	}
-	segment.q         = ldexp(largest, AERON_FACE_BVH_ROUNDING_SCALE);
+	segment.q = ldexp(largest, AERON_FACE_BVH_ROUNDING_SCALE);
 	const Query query = { .segment = &segment };
 	return run_query(bvh, &query, scratch);
 }

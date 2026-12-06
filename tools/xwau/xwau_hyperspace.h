@@ -43,7 +43,7 @@
 typedef struct XwauHyperspaceModes {
 	bool interdictor;       /* hook_interdictor.dll */
 	bool hyperspace;        /* hook_hyperspace.dll */
-	int  global_mode;       /* ShortHyperspaceEffect, 0 or 1 */
+	int global_mode;        /* ShortHyperspaceEffect, 0 or 1 */
 	bool any_short;         /* at least one mission uses mode 1 */
 	bool interdiction_look; /* ddraw_effects.dll reads [Interdiction] */
 } XwauHyperspaceModes;
@@ -70,8 +70,8 @@ bool XwauHyperspace_DefaultUseSpeedsOff(const XwauHyperspaceModes* modes);
 typedef struct XwauCraftHyperspace {
 	bool has_gravity_well;
 	bool gravity_well;
-	int  arrival_speed;   /* game units; 0 for none */
-	int  departure_speed; /* game units; 0 for none */
+	int arrival_speed;   /* game units; 0 for none */
+	int departure_speed; /* game units; 0 for none */
 } XwauCraftHyperspace;
 
 /* Reads the [Interdictor] and [Hyperspace] sections of model `model`:

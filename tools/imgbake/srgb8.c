@@ -11,7 +11,7 @@ static float srgb8_to_linear_formula(uint8_t v) {
 }
 
 static uint8_t linear_to_srgb8_formula(float c) {
-	c             = c < 0.0f ? 0.0f : (c > 1.0f ? 1.0f : c);
+	c = c < 0.0f ? 0.0f : (c > 1.0f ? 1.0f : c);
 	const float s = c <= 0.0031308f ? c * 12.92f : 1.055f * powf(c, 1.0f / 2.4f) - 0.055f;
 	return (uint8_t)(s * 255.0f + 0.5f);
 }
@@ -20,7 +20,7 @@ static float s_linear[256];
 /* s_threshold[k] is the smallest c in [0, 1] whose sRGB value is k or more. The
    formula never goes down when c goes up, so the sRGB value of c is the largest
    k with s_threshold[k] <= c. */
-static float          s_threshold[256];
+static float s_threshold[256];
 static pthread_once_t s_once = PTHREAD_ONCE_INIT;
 
 static float float_of_bits(uint32_t bits) {
@@ -35,7 +35,7 @@ static void fill_tables(void) {
 	/* Positive floats sort in the same order as their bit patterns, so a binary
 	   search over the bit patterns from 0 to 1.0f finds each threshold. */
 	const uint32_t one = 0x3F800000u;
-	s_threshold[0]     = 0.0f;
+	s_threshold[0] = 0.0f;
 	for (int k = 1; k < 256; ++k) {
 		uint32_t low = 0, high = one;
 		while (low < high) {
@@ -56,7 +56,7 @@ float srgb8_to_linear(uint8_t v) {
 
 uint8_t linear_to_srgb8(float c) {
 	pthread_once(&s_once, fill_tables);
-	c         = c < 0.0f ? 0.0f : (c > 1.0f ? 1.0f : c);
+	c = c < 0.0f ? 0.0f : (c > 1.0f ? 1.0f : c);
 	int value = 0;
 	for (int step = 128; step > 0; step /= 2)
 		if (c >= s_threshold[value + step])

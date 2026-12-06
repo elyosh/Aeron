@@ -33,10 +33,10 @@ static void ratio(double baseline, double candidate) {
 }
 
 static int compare(const AeronConfigFile* a, const AeronConfigFile* b) {
-	const char*            expected = "raw_bloom_before_present_kernel_and_intensity";
-	double                 sizes[2][2], grids[2][2];
+	const char* expected = "raw_bloom_before_present_kernel_and_intensity";
+	double sizes[2][2], grids[2][2];
 	const AeronConfigNode* regions = AeronConfigFile_GetNode(a, "regions");
-	const AeronConfigNode* other   = AeronConfigFile_GetNode(b, "regions");
+	const AeronConfigNode* other = AeronConfigFile_GetNode(b, "regions");
 	if (strcmp(AeronConfigFile_GetString(a, "measurement", ""), expected) ||
 		strcmp(AeronConfigFile_GetString(b, "measurement", ""), expected) ||
 		!vector(a, "scene_size", sizes[0], 2) || !vector(b, "scene_size", sizes[1], 2) ||
@@ -64,7 +64,7 @@ static int compare(const AeronConfigFile* a, const AeronConfigFile* b) {
 		   sizes[0][0], sizes[0][1], sizes[1][0], sizes[1][1]);
 	for (size_t i = 0; i < AeronConfigNode_MapCount(regions); ++i) {
 		const char* key = AeronConfigNode_MapKeyAt(regions, i);
-		double      sigma[2][2], energy[2][3];
+		double sigma[2][2], energy[2][3];
 		region_values(a, key, sigma[0], energy[0]);
 		region_values(b, key, sigma[1], energy[1]);
 		printf("  %s:\n    normalized_spread_ratio: [", key);
@@ -80,7 +80,7 @@ static int compare(const AeronConfigFile* a, const AeronConfigFile* b) {
 }
 
 int Capture_Compare(const char* baseline, const char* candidate) {
-	AeronVfs*        vfs = AeronVfs_Create(&(AeronVfsConfig) { .asset_root = "." });
+	AeronVfs* vfs = AeronVfs_Create(&(AeronVfsConfig) { .asset_root = "." });
 	AeronConfigFile *a = NULL, *b = NULL;
 	AeronConfigError error = { 0 };
 	int ok = vfs && AeronConfigFile_LoadYamlEx(vfs, AERON_VFS_ROOT_ASSET, baseline, &a, &error) &&

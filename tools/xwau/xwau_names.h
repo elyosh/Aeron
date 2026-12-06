@@ -16,8 +16,8 @@
 
 typedef struct XwauNameList {
 	const char* const* names;
-	int                first;
-	int                count;
+	int first;
+	int count;
 } XwauNameList;
 
 /* A key of the game's default keyboard bindings and the input action it
@@ -38,8 +38,8 @@ typedef struct XwauNames {
 	XwauNameList warheads;
 	XwauNameList genus;
 	XwauNameList family;
-	XwauNameList object_type_flags;          /* indexed by bit */
-	uint16_t     settable_object_type_flags; /* the flags that a file can set */
+	XwauNameList object_type_flags;      /* indexed by bit */
+	uint16_t settable_object_type_flags; /* the flags that a file can set */
 	XwauNameList ship_list_categories;
 	XwauNameList ship_list_category_texts; /* the text that the game shows */
 	XwauNameList laser_kinds;
@@ -51,7 +51,7 @@ typedef struct XwauNames {
 	XwauNameList screen_sources;
 	XwauNameList hud_areas; /* indexed by bit */
 	const XwauKeyAction* key_actions;
-	int                  key_action_count;
+	int key_action_count;
 } XwauNames;
 
 /* Returns the name of `value` in `list`, or NULL when it has no name. */

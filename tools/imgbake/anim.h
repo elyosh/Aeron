@@ -19,7 +19,7 @@ extern "C" {
 #include <stdint.h>
 
 typedef struct {
-	int     count;
+	int count;
 	Image8* frames; /* count entries; frames[i].pixels == NULL for empty */
 } AnimImage;
 

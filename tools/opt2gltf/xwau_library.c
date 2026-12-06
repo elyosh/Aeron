@@ -44,23 +44,23 @@ static int find_file(const char* rel, char* out, size_t cap) { return Xwau_FindF
 /* ---- Library requests ------------------------------------------------------ */
 
 typedef struct Request {
-	char       key[96];
-	int        group, image;
+	char key[96];
+	int group, image;
 	XwauFxKind kind;
-	float      tint[3];
-	int        alpha_mode;
-	bool       crop;
+	float tint[3];
+	int alpha_mode;
+	bool crop;
 } Request;
 
 typedef struct Library {
-	char     name[64];
-	char     dat[256]; /* lower-case relative path */
+	char name[64];
+	char dat[256]; /* lower-case relative path */
 	Request* requests;
-	size_t   count;
+	size_t count;
 } Library;
 
 static Library* g_libraries;
-static size_t   g_library_count;
+static size_t g_library_count;
 
 static Library* library_for(const char* dat_written) {
 	char rel[256], name[64];
@@ -97,11 +97,11 @@ static bool request(const char* dat_written, int group, int image, XwauFxKind ki
 	if (!r)
 		return false;
 	snprintf(r->key, sizeof r->key, "%s", key);
-	r->group      = group;
-	r->image      = image;
-	r->kind       = kind;
+	r->group = group;
+	r->image = image;
+	r->kind = kind;
 	r->alpha_mode = alpha_mode == 1 ? 1 : 0;
-	r->crop       = crop;
+	r->crop = crop;
 	memcpy(r->tint, tint, sizeof r->tint);
 	return true;
 }
@@ -111,7 +111,7 @@ static bool request(const char* dat_written, int group, int image, XwauFxKind ki
 static size_t g_models;
 static char** g_skipped; /* libraries without an XWAU DAT */
 static size_t g_skipped_count;
-static bool   g_lava; /* a model uses the generated lava library */
+static bool g_lava; /* a model uses the generated lava library */
 
 /* Requests the image `key` from the library `library`, which is the DAT
  * Effects/<library>.dat. If the game has no such DAT, the library is marked as
@@ -131,7 +131,7 @@ static bool model_key(const char* path, const char* library, const char* key) {
 	for (size_t i = 0; i < g_library_count && !known; ++i)
 		known = strcmp(g_libraries[i].dat, dat) == 0;
 	if (!known && !find_file(dat, found, sizeof found)) {
-		char*  copy = StrDup(library);
+		char* copy = StrDup(library);
 		char** slot = copy ? ARRAY_PUSH(g_skipped, g_skipped_count) : NULL;
 		if (!slot) {
 			free(copy);
@@ -140,9 +140,9 @@ static bool model_key(const char* path, const char* library, const char* key) {
 		*slot = copy;
 		return true;
 	}
-	int        group, image, alpha_mode;
+	int group, image, alpha_mode;
 	XwauFxKind kind;
-	float      tint[3];
+	float tint[3];
 	if (!XwauFx_ParseKey(key, &group, &image, &kind, tint, &alpha_mode)) {
 		Report(path, "library %s: \"%s\" is not an XWAU image key", library, key);
 		return false;
@@ -153,7 +153,7 @@ static bool model_key(const char* path, const char* library, const char* key) {
 /* Requests the library images used by the flipbooks, damage and details of
  * one material. */
 static bool material_keys(const char* path, const cJSON* material) {
-	bool         ok = true;
+	bool ok = true;
 	const cJSON* book;
 	cJSON_ArrayForEach(book, cJSON_GetObjectItemCaseSensitive(material, "flipbooks")) {
 		const cJSON* library = cJSON_GetObjectItemCaseSensitive(book, "library");
@@ -164,7 +164,7 @@ static bool material_keys(const char* path, const cJSON* material) {
 				ok &= model_key(path, library->valuestring, key->valuestring);
 		}
 	}
-	const cJSON* damage  = cJSON_GetObjectItemCaseSensitive(material, "damage");
+	const cJSON* damage = cJSON_GetObjectItemCaseSensitive(material, "damage");
 	const cJSON* library = cJSON_GetObjectItemCaseSensitive(damage, "library");
 	const cJSON* alternative;
 	cJSON_ArrayForEach(alternative, cJSON_GetObjectItemCaseSensitive(damage, "alternatives")) {
@@ -177,7 +177,7 @@ static bool material_keys(const char* path, const cJSON* material) {
 	const cJSON* detail;
 	cJSON_ArrayForEach(detail, cJSON_GetObjectItemCaseSensitive(material, "details")) {
 		const cJSON* detail_library = cJSON_GetObjectItemCaseSensitive(detail, "library");
-		const cJSON* image          = cJSON_GetObjectItemCaseSensitive(detail, "image");
+		const cJSON* image = cJSON_GetObjectItemCaseSensitive(detail, "image");
 		if (cJSON_IsString(detail_library) && cJSON_IsString(image))
 			ok &= model_key(path, detail_library->valuestring, image->valuestring);
 	}
@@ -186,13 +186,13 @@ static bool material_keys(const char* path, const cJSON* material) {
 
 /* Requests the library images used by the materials of a model .gltf. */
 static bool read_model(const char* path) {
-	char   err[512];
+	char err[512];
 	cJSON* root = YamlJson_Load(path, err, sizeof err);
 	if (!root) {
 		Report(NULL, "%s", err);
 		return false;
 	}
-	bool         ok = true;
+	bool ok = true;
 	const cJSON* material;
 	cJSON_ArrayForEach(material, cJSON_GetObjectItemCaseSensitive(root, "materials")) {
 		const cJSON* extensions = cJSON_GetObjectItemCaseSensitive(material, "extensions");
@@ -217,8 +217,8 @@ static bool read_models(const char* path) {
 		return false;
 	if (IsDir(models)) {
 		size_t count = 0;
-		char** keys  = ListDir(models, true, &count);
-		bool   ok    = true;
+		char** keys = ListDir(models, true, &count);
+		bool ok = true;
 		for (size_t i = 0; i < count; ++i) {
 			char model[2048];
 			if (keys[i][0] == '.')
@@ -242,9 +242,9 @@ static bool read_models(const char* path) {
  * ships. */
 typedef struct Energy {
 	const char* name;
-	int         group;
-	float       fps;
-	bool        once;
+	int group;
+	float fps;
+	bool once;
 } Energy;
 
 static const Energy kEnergy[3] = {
@@ -264,7 +264,7 @@ static bool energy_yaml(TextBuffer* y) {
 	/* Without the DAT, XWAU has no energy effects either. */
 	if (!find_file(ENERGY_DAT, rel, sizeof rel))
 		return true;
-	char     err[512];
+	char err[512];
 	XwauDat* dat = XwauDat_Open(rel, err, sizeof err);
 	if (!dat) {
 		Report(NULL, "%s", err);
@@ -276,8 +276,8 @@ static bool energy_yaml(TextBuffer* y) {
 	TextAppend(y, "energy:\n");
 	bool ok = true;
 	for (int e = 0; e < 3; ++e) {
-		const int* ids   = NULL;
-		size_t     count = XwauDat_ListGroup(dat, kEnergy[e].group, &ids);
+		const int* ids = NULL;
+		size_t count = XwauDat_ListGroup(dat, kEnergy[e].group, &ids);
 		TextAppend(y, "  %s: { library: %s, mode: %s, strength: %g, tile: %g, frames: [", kEnergy[e].name,
 				   library, kEnergy[e].once ? "once" : "loop", (double)ENERGY_STRENGTH, (double)ENERGY_TILE);
 		for (size_t i = 0; i < count; ++i) {
@@ -322,7 +322,7 @@ static uint32_t fnv1a(const char* s) {
 }
 
 typedef struct DatImage {
-	int  group, image;
+	int group, image;
 	char mat[1024]; /* resolved material file */
 } DatImage;
 
@@ -348,15 +348,15 @@ static bool image_flipbook(TextBuffer* y, const char* name, const XwauMatFile* m
 	}
 	/* The frames are either listed, or the images of a DAT group at 1/fps each. */
 	XwauSeqFrame* frames = NULL;
-	size_t        count  = 0;
+	size_t count = 0;
 	if (q->group_frames) {
 		const int* ids = NULL;
-		int        single;
-		size_t     n = 0;
+		int single;
+		size_t n = 0;
 		if (q->image >= 0) {
 			single = q->image;
-			ids    = &single;
-			n      = 1;
+			ids = &single;
+			n = 1;
 		} else {
 			n = XwauDat_ListGroup(dat, q->group, &ids);
 		}
@@ -387,16 +387,16 @@ static bool image_flipbook(TextBuffer* y, const char* name, const XwauMatFile* m
 			return false;
 		}
 		uint32_t seed = fnv1a(name);
-		picks[0]      = frames[0];
+		picks[0] = frames[0];
 		for (size_t i = 1; i < RANDOM_FRAMES; ++i)
 			picks[i] = frames[next_random(&seed) % count];
 		free(frames);
 		frames = picks;
-		count  = RANDOM_FRAMES;
+		count = RANDOM_FRAMES;
 	}
-	const bool       mark = group == BLAST_MARK_GROUP;
+	const bool mark = group == BLAST_MARK_GROUP;
 	const XwauFxKind kind = mark ? XWAU_FX_MARK : XWAU_FX_COLOUR;
-	char             rel[256], library[64];
+	char rel[256], library[64];
 	if (!Xwau_DatNames(q->dat, rel, sizeof rel, library, sizeof library))
 		return false;
 	/* The game calls image n of the blast mark group blast_mark.<n>,
@@ -418,14 +418,14 @@ static bool image_flipbook(TextBuffer* y, const char* name, const XwauMatFile* m
 /* Writes the flipbooks of the material files named after DAT images
  * ("dat-<G>-<I>.mat"). */
 static bool images_yaml(TextBuffer* y) {
-	DatImage* found      = NULL;
-	size_t    count      = 0;
-	char      mdir[1024] = "";
+	DatImage* found = NULL;
+	size_t count = 0;
+	char mdir[1024] = "";
 	if (Xwau_FindDir(g_game, "Materials", mdir, sizeof mdir)) {
 		size_t entry_count = 0;
-		char** entries     = ListDir(mdir, false, &entry_count);
+		char** entries = ListDir(mdir, false, &entry_count);
 		for (size_t e = 0; e < entry_count; ++e) {
-			int  g = 0, i = 0;
+			int g = 0, i = 0;
 			char tail[16];
 			if (strncasecmp(entries[e], "dat-", 4) != 0 ||
 				sscanf(entries[e] + 4, "%d-%d.%15s", &g, &i, tail) != 3 || strcasecmp(tail, "mat") != 0)
@@ -445,8 +445,8 @@ static bool images_yaml(TextBuffer* y) {
 	XwauMatParams defaults;
 	XwauMat_CodeDefaults(&defaults);
 	TextAppend(y, "images:\n");
-	bool ok          = true;
-	int  marks       = 0;
+	bool ok = true;
+	int marks = 0;
 	int* mark_images = (int*)malloc((count ? count : 1) * sizeof *mark_images);
 	for (size_t k = 0; k < count; ++k) {
 		/* The game only reads the blast mark group from surface_effects.yaml. The
@@ -469,14 +469,14 @@ static bool images_yaml(TextBuffer* y) {
 	/* A blast-mark image without a sequence gets a static flipbook of its own
 	 * image. */
 	if (marks) {
-		char        path[1024], err[512];
+		char path[1024], err[512];
 		const char* dat_written = "ResData\\BlastMarks.dat";
 		if (find_file(dat_written, path, sizeof path)) {
 			XwauDat* dat = XwauDat_Open(path, err, sizeof err);
 			if (dat) {
 				const int* ids = NULL;
-				size_t     n   = XwauDat_ListGroup(dat, BLAST_MARK_GROUP, &ids);
-				int*       all = (int*)malloc((n ? n : 1) * sizeof *all);
+				size_t n = XwauDat_ListGroup(dat, BLAST_MARK_GROUP, &ids);
+				int* all = (int*)malloc((n ? n : 1) * sizeof *all);
 				if (all) {
 					memcpy(all, ids, n * sizeof *all);
 					qsort(all, n, sizeof *all, cmp_int);
@@ -529,9 +529,9 @@ static bool write_frame(const char* dir, const char* file, int w, int h, const u
 /* Where the input images of a library go: PNG files under `dir`, or `kept`
  * in memory when `dir` is NULL. */
 typedef struct Sink {
-	const char*       dir;
+	const char* dir;
 	XwauLibraryInput* kept;
-	size_t            kept_count;
+	size_t kept_count;
 } Sink;
 
 /* Puts input `file` of `w` × `h` into the sink. Kept in memory, the pixels
@@ -546,10 +546,10 @@ static bool put_input(Sink* sink, const char* file, int w, int h, uint8_t** rgba
 		return false;
 	}
 	snprintf(input->name, sizeof input->name, "%s", file);
-	input->rgba   = *rgba;
-	input->width  = w;
+	input->rgba = *rgba;
+	input->width = w;
 	input->height = h;
-	*rgba         = NULL;
+	*rgba = NULL;
 	return true;
 }
 
@@ -564,7 +564,7 @@ static bool put_input(Sink* sink, const char* file, int w, int h, uint8_t** rgba
  * from the 8-bit rounding of the base colour. */
 static bool make_inputs(const Library* l, const char* path, Sink* sink, cJSON* entries, bool skip_existing,
 						size_t* images, int* diff) {
-	char     err[512];
+	char err[512];
 	XwauDat* dat = XwauDat_Open(path, err, sizeof err);
 	if (!dat) {
 		Report(NULL, "%s", err);
@@ -580,27 +580,27 @@ static bool make_inputs(const Library* l, const char* path, Sink* sink, cJSON* e
 			Report(NULL, "%s", err);
 			continue;
 		}
-		const int    w = (int)im.width, h = (int)im.height;
+		const int w = (int)im.width, h = (int)im.height;
 		const size_t n = (size_t)w * h;
 		/* BC5 holds a normal's X and Y, so Z is rebuilt, as for the
 		 * NormalMap key. */
 		for (size_t t = 0; r->kind == XWAU_FX_DETAIL_NORMAL && im.encoding == XWAU_DAT_ENCODING_BC5 && t < n;
 			 ++t) {
-			uint8_t*     px = &im.rgba[t * 4];
+			uint8_t* px = &im.rgba[t * 4];
 			const double nx = px[0] / 127.5 - 1.0, ny = px[1] / 127.5 - 1.0;
 			const double z2 = 1.0 - nx * nx - ny * ny;
-			px[2]           = (uint8_t)lround((sqrt(z2 > 0.0 ? z2 : 0.0) * 0.5 + 0.5) * 255.0);
+			px[2] = (uint8_t)lround((sqrt(z2 > 0.0 ? z2 : 0.0) * 0.5 + 0.5) * 255.0);
 		}
-		uint8_t* layer    = XwauFx_HasLayer(r->kind) ? (uint8_t*)malloc(n * 4) : NULL;
+		uint8_t* layer = XwauFx_HasLayer(r->kind) ? (uint8_t*)malloc(n * 4) : NULL;
 		uint8_t* emissive = XwauFx_HasEmissive(r->kind) ? (uint8_t*)malloc(n * 4) : NULL;
-		uint8_t* input    = (uint8_t*)malloc(n * 4);
+		uint8_t* input = (uint8_t*)malloc(n * 4);
 		ok = input && (layer || !XwauFx_HasLayer(r->kind)) && (emissive || !XwauFx_HasEmissive(r->kind));
 		if (ok)
 			XwauFx_Bake(r->kind, im.rgba, n, r->tint, r->alpha_mode, layer, emissive);
 		/* A file name is the key with ':' replaced by '_'. */
-		char   base[128] = "", file[160], base_color[160];
-		cJSON* entry     = NULL;
-		ok               = ok && PathFormat(base, sizeof base, "frames/%s", r->key);
+		char base[128] = "", file[160], base_color[160];
+		cJSON* entry = NULL;
+		ok = ok && PathFormat(base, sizeof base, "frames/%s", r->key);
 		for (char* c = base; *c; ++c)
 			if (*c == ':')
 				*c = '_';
@@ -609,9 +609,9 @@ static bool make_inputs(const Library* l, const char* path, Sink* sink, cJSON* e
 			/* Base colour: the coverage is c = 1 - k and the colour is layer_rgb / c. */
 			for (size_t t = 0; t < n; ++t) {
 				const uint8_t* lt = &layer[t * 4];
-				uint8_t*       pt = &input[t * 4];
-				const float    c  = (255 - lt[3]) / 255.0f;
-				pt[3]             = (uint8_t)(255 - lt[3]);
+				uint8_t* pt = &input[t * 4];
+				const float c = (255 - lt[3]) / 255.0f;
+				pt[3] = (uint8_t)(255 - lt[3]);
 				for (int k = 0; k < 3; ++k)
 					pt[k] = c > 0.0f ? linear_to_srgb8(srgb8_to_linear(lt[k]) / c) : 0;
 				any_base_color |= pt[3] != 0;
@@ -619,10 +619,10 @@ static bool make_inputs(const Library* l, const char* path, Sink* sink, cJSON* e
 					*diff = max_diff(*diff, lt[k], pt[3] ? linear_to_srgb8(srgb8_to_linear(pt[k]) * c) : 0);
 				*diff = max_diff(*diff, lt[3], (uint8_t)((1.0f - c) * 255.0f + 0.5f));
 			}
-			ok    = PathFormat(file, sizeof file, "%s_emissive.png", base) &&
-					PathFormat(base_color, sizeof base_color, "%s_base_color.png", base) &&
-					put_input(sink, file, w, h, &emissive) &&
-					(!any_base_color || put_input(sink, base_color, w, h, &input));
+			ok = PathFormat(file, sizeof file, "%s_emissive.png", base) &&
+				 PathFormat(base_color, sizeof base_color, "%s_base_color.png", base) &&
+				 put_input(sink, file, w, h, &emissive) &&
+				 (!any_base_color || put_input(sink, base_color, w, h, &input));
 			entry = cJSON_AddObjectToObject(entries, r->key);
 			cJSON_AddStringToObject(entry, "kind", "emissive");
 			cJSON_AddStringToObject(entry, "emissive", file);
@@ -631,12 +631,12 @@ static bool make_inputs(const Library* l, const char* path, Sink* sink, cJSON* e
 		} else if (ok && (r->kind == XWAU_FX_DETAIL || r->kind == XWAU_FX_DETAIL_NORMAL)) {
 			/* A greeble: the image as it is. */
 			const bool normal = r->kind == XWAU_FX_DETAIL_NORMAL;
-			ok    = PathFormat(file, sizeof file, "%s.png", base) && put_input(sink, file, w, h, &layer);
+			ok = PathFormat(file, sizeof file, "%s.png", base) && put_input(sink, file, w, h, &layer);
 			entry = cJSON_AddObjectToObject(entries, r->key);
 			cJSON_AddStringToObject(entry, "kind", normal ? "detailNormal" : "detailColor");
 			cJSON_AddStringToObject(entry, normal ? "normal" : "baseColor", file);
 		} else if (ok && (r->kind == XWAU_FX_COLOUR || r->kind == XWAU_FX_MULTIPLY)) {
-			ok    = PathFormat(file, sizeof file, "%s.png", base) && put_input(sink, file, w, h, &layer);
+			ok = PathFormat(file, sizeof file, "%s.png", base) && put_input(sink, file, w, h, &layer);
 			entry = cJSON_AddObjectToObject(entries, r->key);
 			cJSON_AddStringToObject(entry, "kind", r->kind == XWAU_FX_MULTIPLY ? "damage" : "baseColor");
 			cJSON_AddStringToObject(entry, r->kind == XWAU_FX_MULTIPLY ? "factor" : "baseColor", file);
@@ -646,7 +646,7 @@ static bool make_inputs(const Library* l, const char* path, Sink* sink, cJSON* e
 			const uint8_t* baked = r->kind == XWAU_FX_MARK ? layer : emissive;
 			for (size_t t = 0; t < n; ++t) {
 				const uint8_t* src = &im.rgba[t * 4];
-				uint8_t*       pt  = &input[t * 4];
+				uint8_t* pt = &input[t * 4];
 				for (int k = 0; k < 3; ++k) {
 					pt[k] = unorm8f(src[k] / 255.0f * r->tint[k]);
 					*diff = max_diff(*diff, baked[t * 4 + k],
@@ -654,7 +654,7 @@ static bool make_inputs(const Library* l, const char* path, Sink* sink, cJSON* e
 				}
 				pt[3] = src[3];
 			}
-			ok    = PathFormat(file, sizeof file, "%s.png", base) && put_input(sink, file, w, h, &input);
+			ok = PathFormat(file, sizeof file, "%s.png", base) && put_input(sink, file, w, h, &input);
 			entry = cJSON_AddObjectToObject(entries, r->key);
 			cJSON_AddStringToObject(entry, "kind", XwauFx_KindName(r->kind));
 			cJSON_AddStringToObject(entry, r->kind == XWAU_FX_MARK ? "baseColor" : "emissive", file);
@@ -700,8 +700,8 @@ static bool write_library_sources(Library* l, const char* effects_dir, bool merg
 	if (!PathFormat(file, sizeof file, "%s/%s.yaml", dir, l->name))
 		return false;
 	const bool existing = merge && (IsFile(file) || IsDir(file));
-	cJSON*     doc      = existing ? YamlJson_Load(file, err, sizeof err) : cJSON_CreateObject();
-	cJSON*     entries  = existing ? cJSON_GetObjectItemCaseSensitive(doc, "images") : NULL;
+	cJSON* doc = existing ? YamlJson_Load(file, err, sizeof err) : cJSON_CreateObject();
+	cJSON* entries = existing ? cJSON_GetObjectItemCaseSensitive(doc, "images") : NULL;
 	if (existing && !doc)
 		Report(NULL, "%s", err);
 	bool ok = doc && (existing ? cJSON_IsObject(entries)
@@ -709,10 +709,10 @@ static bool write_library_sources(Library* l, const char* effects_dir, bool merg
 									 (entries = cJSON_AddObjectToObject(doc, "images")));
 	if (existing && doc && !ok)
 		Report(file, "no images");
-	size_t images      = 0;
-	int    diff        = 0;
-	Sink   sink        = { .dir = dir };
-	ok                 = ok && make_inputs(l, path, &sink, entries, existing, &images, &diff);
+	size_t images = 0;
+	int diff = 0;
+	Sink sink = { .dir = dir };
+	ok = ok && make_inputs(l, path, &sink, entries, existing, &images, &diff);
 	const char* header = "# Made by the OpenXWA mod importer.\n";
 	if (existing && !images) {
 		cJSON_Delete(doc);
@@ -738,13 +738,13 @@ static void reset(const char* game) {
 	for (size_t i = 0; i < g_skipped_count; ++i)
 		free(g_skipped[i]);
 	free(g_skipped);
-	g_libraries     = NULL;
+	g_libraries = NULL;
 	g_library_count = 0;
-	g_skipped       = NULL;
+	g_skipped = NULL;
 	g_skipped_count = 0;
-	g_lava          = false;
-	g_models        = 0;
-	g_game          = game;
+	g_lava = false;
+	g_models = 0;
+	g_game = game;
 }
 
 /* Reports the libraries that aren't XWAU's, and sorts the others by name. A
@@ -830,18 +830,18 @@ bool XwauLibrary_AddModel(const char* game, const char* project, const char* glt
 
 struct XwauLibrarySet {
 	const char* game;
-	Library*    libraries;
-	size_t      library_count;
-	bool        lava; /* the last library is the generated lava library */
-	size_t*     bytes;
+	Library* libraries;
+	size_t library_count;
+	bool lava; /* the last library is the generated lava library */
+	size_t* bytes;
 };
 
 /* The size of DAT `path` and of the inputs that library `l` makes from it. */
 static size_t input_bytes(const Library* l, const char* path) {
 	struct stat st;
-	size_t      bytes = stat(path, &st) == 0 ? (size_t)st.st_size : 0;
-	char        err[512];
-	XwauDat*    dat = XwauDat_Open(path, err, sizeof err);
+	size_t bytes = stat(path, &st) == 0 ? (size_t)st.st_size : 0;
+	char err[512];
+	XwauDat* dat = XwauDat_Open(path, err, sizeof err);
 	for (size_t i = 0; dat && i < l->count; ++i) {
 		XwauDatImageInfo info;
 		if (XwauDat_GetImageInfo(dat, l->requests[i].group, l->requests[i].image, &info))
@@ -862,12 +862,12 @@ XwauLibrarySet* XwauLibrary_Read(const char* game, const char* const* inputs, si
 	sort_libraries(true);
 	XwauLibrarySet* set = ok ? (XwauLibrarySet*)calloc(1, sizeof *set) : NULL;
 	if (set) {
-		set->game          = game;
-		set->libraries     = g_libraries;
+		set->game = game;
+		set->libraries = g_libraries;
 		set->library_count = g_library_count;
-		set->lava          = g_lava;
-		g_libraries        = NULL;
-		g_library_count    = 0;
+		set->lava = g_lava;
+		g_libraries = NULL;
+		g_library_count = 0;
 	}
 	reset(NULL);
 	if (!set)
@@ -880,7 +880,7 @@ XwauLibrarySet* XwauLibrary_Read(const char* game, const char* const* inputs, si
 	}
 	for (size_t i = 0; i < set->library_count; ++i) {
 		Library* l = &set->libraries[i];
-		char     path[1024];
+		char path[1024];
 		qsort(l->requests, l->count, sizeof *l->requests, cmp_request);
 		if (Xwau_FindFile(game, l->dat, path, sizeof path))
 			set->bytes[i] = input_bytes(l, path);
@@ -901,23 +901,23 @@ size_t XwauLibrary_InputBytes(const XwauLibrarySet* set, size_t index) { return 
 bool XwauLibrary_Make(const XwauLibrarySet* set, size_t index, int threads, cJSON** library,
 					  XwauLibraryInput** inputs, size_t* count) {
 	*library = NULL;
-	*inputs  = NULL;
-	*count   = 0;
+	*inputs = NULL;
+	*count = 0;
 	if (index >= set->library_count)
 		return XwauLava_MakeLibrary(threads, library, inputs, count);
 	const Library* l = &set->libraries[index];
-	char           path[1024];
+	char path[1024];
 	if (!Xwau_FindFile(set->game, l->dat, path, sizeof path)) {
 		Report(l->name, "%s not found", l->dat);
 		return false;
 	}
-	cJSON* doc     = cJSON_CreateObject();
+	cJSON* doc = cJSON_CreateObject();
 	cJSON* entries = doc && cJSON_AddStringToObject(doc, "library", l->name)
 						 ? cJSON_AddObjectToObject(doc, "images")
 						 : NULL;
-	Sink   sink    = { 0 };
-	size_t images  = 0;
-	int    diff    = 0;
+	Sink sink = { 0 };
+	size_t images = 0;
+	int diff = 0;
 	if (!entries || !make_inputs(l, path, &sink, entries, false, &images, &diff)) {
 		if (!entries)
 			Report(NULL, "out of memory");
@@ -928,8 +928,8 @@ bool XwauLibrary_Make(const XwauLibrarySet* set, size_t index, int threads, cJSO
 	ReportDetail(NULL, "library %s: %zu image(s) made (largest rounding error: %d/255)", l->name, images,
 				 diff);
 	*library = doc;
-	*inputs  = sink.kept;
-	*count   = sink.kept_count;
+	*inputs = sink.kept;
+	*count = sink.kept_count;
 	return true;
 }
 

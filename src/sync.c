@@ -3,12 +3,12 @@
 #define AERON_MAX_TIMERS 4
 
 struct AeronThread {
-	SDL_Thread*     handle;
+	SDL_Thread* handle;
 	AeronThreadFunc function;
-	void*           user;
+	void* user;
 	/* The log sink of the thread that made this one (aeron/log.h). */
 	AeronLogSink log_sink;
-	void*        log_sink_user;
+	void* log_sink_user;
 };
 
 static int SDLCALL Aeron_ThreadTrampoline(void* userdata) {
@@ -32,10 +32,10 @@ AeronThread* Aeron_ThreadCreate(const char* name, AeronThreadFunc function, void
 		return NULL;
 	}
 	Aeron_LogGetThreadSink(&thread->log_sink, &thread->log_sink_user);
-	thread->handle   = NULL;
+	thread->handle = NULL;
 	thread->function = function;
-	thread->user     = user;
-	thread->handle   = SDL_CreateThread(Aeron_ThreadTrampoline, name, thread);
+	thread->user = user;
+	thread->handle = SDL_CreateThread(Aeron_ThreadTrampoline, name, thread);
 	if (!thread->handle) {
 		Aeron_LogError("aeron.sync", "SDL_CreateThread '%s' failed: %s", name, SDL_GetError());
 		SDL_free(thread);
@@ -65,11 +65,11 @@ int Aeron_CpuThreadCount(void) {
    the trampoline must always find a valid mutex. A callback whose SDL_TimerID no
    longer matches the slot's is stale. */
 typedef struct AeronTimerSlot {
-	SDL_Mutex*  guard;
+	SDL_Mutex* guard;
 	SDL_TimerID id;
 	void (*callback)(void* user);
 	void* user;
-	int   in_use;
+	int in_use;
 } AeronTimerSlot;
 
 static AeronTimerSlot g_timers[AERON_MAX_TIMERS];
@@ -87,7 +87,7 @@ static Uint32 SDLCALL Aeron_TimerTrampoline(void* userdata, SDL_TimerID id, Uint
 		return 0;
 	}
 	callback = slot->callback;
-	user     = slot->user;
+	user = slot->user;
 	if (callback) {
 		callback(user);
 	}
@@ -119,16 +119,16 @@ AeronTimer Aeron_TimerCreate(unsigned int interval_ms, void (*callback)(void* us
 		   thread, so this cannot deadlock. */
 		SDL_LockMutex(slot->guard);
 		slot->callback = callback;
-		slot->user     = user;
-		slot->id       = 0;
-		slot->in_use   = 1;
+		slot->user = user;
+		slot->id = 0;
+		slot->in_use = 1;
 
 		SDL_TimerID id = SDL_AddTimer(interval_ms, Aeron_TimerTrampoline, slot);
 		if (!id) {
 			Aeron_LogError("aeron.sync", "SDL_AddTimer failed: %s", SDL_GetError());
 			slot->callback = NULL;
-			slot->user     = NULL;
-			slot->in_use   = 0;
+			slot->user = NULL;
+			slot->in_use = 0;
 			SDL_UnlockMutex(slot->guard);
 			return 0;
 		}
@@ -156,10 +156,10 @@ void Aeron_TimerDestroy(AeronTimer timer) {
 	   SDL_RemoveTimer returned; clearing the id under it retires any invocation
 	   still queued behind us. Both together make this a quiescing stop. */
 	SDL_LockMutex(slot->guard);
-	slot->id       = 0;
+	slot->id = 0;
 	slot->callback = NULL;
-	slot->user     = NULL;
-	slot->in_use   = 0;
+	slot->user = NULL;
+	slot->in_use = 0;
 	SDL_UnlockMutex(slot->guard);
 }
 

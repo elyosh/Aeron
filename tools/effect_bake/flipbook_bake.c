@@ -34,13 +34,13 @@
 void flipbook_warp(const float* picture, const float* flow, double s, int width, int height, float* out) {
 	for (int y = 0; y < height; ++y)
 		for (int x = 0; x < width; ++x) {
-			const size_t p  = (size_t)y * width + x;
+			const size_t p = (size_t)y * width + x;
 			const double sx = x + s * flow[p * 2], sy = y + s * flow[p * 2 + 1];
-			const int    x0 = (int)floor(sx), y0 = (int)floor(sy);
+			const int x0 = (int)floor(sx), y0 = (int)floor(sy);
 			const double fx = sx - x0, fy = sy - y0;
-			double       sums[2] = { 0, 0 };
+			double sums[2] = { 0, 0 };
 			for (int j = 0; j < 4; ++j) {
-				const int    xx = x0 + (j & 1), yy = y0 + (j >> 1);
+				const int xx = x0 + (j & 1), yy = y0 + (j >> 1);
 				const double weight = ((j & 1) ? fx : 1 - fx) * ((j >> 1) ? fy : 1 - fy);
 				if (xx < 0 || yy < 0 || xx >= width || yy >= height)
 					continue;
@@ -53,16 +53,16 @@ void flipbook_warp(const float* picture, const float* flow, double s, int width,
 
 double flipbook_rebuild_error(const FlipbookFrame* a, const FlipbookFrame* b, const FlipbookFrame* c,
 							  const float* flow, int width, int height, float* scratch) {
-	const size_t count  = (size_t)width * height;
-	float *      from_a = scratch, *from_c = scratch + count * 2;
+	const size_t count = (size_t)width * height;
+	float *from_a = scratch, *from_c = scratch + count * 2;
 	const double span = c->time - a->time, s = (b->time - a->time) / span;
 	flipbook_warp(a->test, flow, -s, width, height, from_a);
 	flipbook_warp(c->test, flow, 1 - s, width, height, from_c);
-	double sum      = 0;
+	double sum = 0;
 	size_t compared = 0;
 	for (size_t p = 0; p < count; ++p) {
-		const double luminance      = from_a[p * 2] * (1 - s) + from_c[p * 2] * s;
-		const double alpha          = from_a[p * 2 + 1] * (1 - s) + from_c[p * 2 + 1] * s;
+		const double luminance = from_a[p * 2] * (1 - s) + from_c[p * 2] * s;
+		const double alpha = from_a[p * 2 + 1] * (1 - s) + from_c[p * 2 + 1] * s;
 		const double real_luminance = b->test[p * 2], real_alpha = b->test[p * 2 + 1];
 		if (alpha < 0.01 && real_alpha < 0.01)
 			continue;
@@ -84,21 +84,21 @@ static double largest_motion(const float* flow, size_t count) {
 /* One frame's row of gaps (flipbook_gap_errors). */
 typedef struct GapRows {
 	const FlipbookFrame* frames;
-	int                  count, width, height;
-	double               range;
-	FlipbookGapFlow      flow;
-	void*                context;
-	double*              errors;
+	int count, width, height;
+	double range;
+	FlipbookGapFlow flow;
+	void* context;
+	double* errors;
 } GapRows;
 
 static void gap_row(void* context, int from, int thread) {
 	(void)thread;
-	const GapRows* job     = context;
-	const size_t   pixels  = (size_t)job->width * job->height;
-	double*        row     = job->errors + (size_t)from * MAX_SPAN;
-	float*         gap     = malloc(sizeof(float) * pixels * 2);
-	float*         scratch = malloc(sizeof(float) * pixels * 4);
-	row[0]                 = 0; /* the next frame: nothing in between */
+	const GapRows* job = context;
+	const size_t pixels = (size_t)job->width * job->height;
+	double* row = job->errors + (size_t)from * MAX_SPAN;
+	float* gap = malloc(sizeof(float) * pixels * 2);
+	float* scratch = malloc(sizeof(float) * pixels * 4);
+	row[0] = 0; /* the next frame: nothing in between */
 	for (int to = from + 2; to < job->count && to - from <= MAX_SPAN; ++to) {
 		job->flow(job->context, from, to, gap);
 		if (largest_motion(gap, pixels) > 0.9 * job->range)
@@ -131,10 +131,10 @@ void flipbook_print_line(void* context, int error, const char* line) {
 int flipbook_pick_frames(const double* errors, const int* numbers, int count, double max_error, uint8_t* keep,
 						 FlipbookReport report, void* context) {
 	memset(keep, 0, (size_t)count);
-	keep[0]  = 1;
+	keep[0] = 1;
 	int kept = 1, from = 0;
 	while (from < count - 1) {
-		int    next       = from + 1;
+		int next = from + 1;
 		double next_error = 0;
 		for (int to = from + 2; to < count && to - from <= MAX_SPAN; ++to) {
 			const double error = errors[(size_t)from * MAX_SPAN + (size_t)(to - from - 1)];
@@ -194,7 +194,7 @@ void flipbook_crop_flow(const float* flow, const Crop* a, const Crop* b, int wid
 			o[2] = 0, o[3] = 255;
 		}
 	const size_t bytes = bc5_codec_image_size(out->width, out->height);
-	out->blocks[0][0]  = malloc(bytes);
+	out->blocks[0][0] = malloc(bytes);
 	bc5_codec_encode_image_from_rgba(out->blocks[0][0], bytes, rgba, out->width, out->height);
 	free(rgba);
 }
@@ -268,12 +268,12 @@ static int pack_kind(const Packing* s, const CropPages* kind, int k, int count, 
  * pages used less memory than the best size in steps of CROP_ALIGN (896) with tiles of up to 16 KB, and 2%
  * more with 64 KB tiles. */
 static int best_page_size(const Packing* s, const CropPages* kinds, int kind_count, int count, int side) {
-	const int top   = side > PAGE_MAX ? side : PAGE_MAX;
-	int       best  = top;
-	double    least = -1;
+	const int top = side > PAGE_MAX ? side : PAGE_MAX;
+	int best = top;
+	double least = -1;
 	for (int size = top; size >= side; size /= 2) {
-		int    too_many = 0;
-		double bytes    = 0;
+		int too_many = 0;
+		double bytes = 0;
 		for (int k = 0; k < kind_count; ++k) {
 			const int pages = pack_kind(s, &kinds[k], k, count, size);
 			too_many |= pages > PAGES_MAX;
@@ -289,13 +289,13 @@ static int best_page_size(const Packing* s, const CropPages* kinds, int kind_cou
 }
 
 int flipbook_place_pages(CropPages* kinds, int kind_count, int count, int side) {
-	int*    sizes = malloc(sizeof(int) * (size_t)count * (2 * (size_t)kind_count + 3));
-	Packing s     = { sizes, sizes + (size_t)kind_count * count, sizes + 2 * (size_t)kind_count * count,
-					  sizes + (2 * (size_t)kind_count + 1) * count,
-					  sizes + (2 * (size_t)kind_count + 2) * count };
+	int* sizes = malloc(sizeof(int) * (size_t)count * (2 * (size_t)kind_count + 3));
+	Packing s = { sizes, sizes + (size_t)kind_count * count, sizes + 2 * (size_t)kind_count * count,
+				  sizes + (2 * (size_t)kind_count + 1) * count,
+				  sizes + (2 * (size_t)kind_count + 2) * count };
 	for (int k = 0; k < kind_count; ++k)
 		for (int i = 0; i < count; ++i)
-			s.widths[(size_t)k * count + i]                               = kinds[k].crops[i].width,
+			s.widths[(size_t)k * count + i] = kinds[k].crops[i].width,
 										 s.heights[(size_t)k * count + i] = kinds[k].crops[i].height;
 	const int size = best_page_size(&s, kinds, kind_count, count, side);
 	for (int k = 0; k < kind_count; ++k) {
@@ -311,17 +311,17 @@ int flipbook_place_pages(CropPages* kinds, int kind_count, int count, int side) 
 
 uint8_t* flipbook_page_level(const Crop* crops, int count, int map, int pages, int side, int level,
 							 const uint8_t empty[16], size_t* bytes) {
-	const int    blocks_wide = side / 4;
-	const size_t page_size   = (size_t)blocks_wide * blocks_wide * 16;
-	uint8_t*     data        = malloc(page_size * (size_t)pages);
+	const int blocks_wide = side / 4;
+	const size_t page_size = (size_t)blocks_wide * blocks_wide * 16;
+	uint8_t* data = malloc(page_size * (size_t)pages);
 	for (size_t b = 0; b < (size_t)blocks_wide * blocks_wide * (size_t)pages; ++b)
 		memcpy(data + b * 16, empty, 16);
 	for (int i = 0; i < count; ++i) {
 		const Crop* crop = &crops[i];
 		if (!crop->width || crop->page < 0)
 			continue;
-		const int      crop_wide = (crop->width >> level) / 4, crop_tall = (crop->height >> level) / 4;
-		const int      x = (crop->page_x >> level) / 4, y = (crop->page_y >> level) / 4;
+		const int crop_wide = (crop->width >> level) / 4, crop_tall = (crop->height >> level) / 4;
+		const int x = (crop->page_x >> level) / 4, y = (crop->page_y >> level) / 4;
 		const uint8_t* source = crop->blocks[map][level];
 		for (int row = 0; row < crop_tall; ++row)
 			memcpy(data + page_size * (size_t)crop->page + ((size_t)(y + row) * blocks_wide + x) * 16,

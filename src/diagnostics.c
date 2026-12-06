@@ -10,9 +10,9 @@ static int SDLCALL Aeron_DiagnosticsCompareNames(const void* left, const void* r
 }
 
 void Aeron_DiagnosticsPrune(const char* directory, const char* pattern, int keep) {
-	char   path[AERON_MAX_PATH];
+	char path[AERON_MAX_PATH];
 	char** names;
-	int    count;
+	int count;
 
 	names = SDL_GlobDirectory(directory, pattern, 0, &count);
 	if (!names) {
@@ -35,7 +35,7 @@ static volatile int s_crash_test_depth_limit = -1;
 
 static int Aeron_CrashTestRecurse(volatile char* caller_frame, int depth) {
 	volatile char frame[4096];
-	int           result;
+	int result;
 
 	frame[0] = caller_frame ? (char)(caller_frame[0] + 1) : 0;
 	if (depth == s_crash_test_depth_limit) {
@@ -61,22 +61,22 @@ static void Aeron_CrashSelfTest(void) {
 		Aeron_CrashTestRecurse(NULL, 0);
 	} else {
 		int* volatile target = (int*)(uintptr_t)0x10;
-		*target              = 0;
+		*target = 0;
 	}
 }
 #endif
 
 void Aeron_DiagnosticsInit(const AeronConfig* config) {
-	static int  initialized;
+	static int initialized;
 	const char* org_name;
 	const char* app_name;
 	const char* app_version;
 	const char* name;
-	char*       pref_path;
-	char        directory[AERON_MAX_PATH];
-	char        pattern[128];
-	char        os[256];
-	int         sdl_version;
+	char* pref_path;
+	char directory[AERON_MAX_PATH];
+	char pattern[128];
+	char os[256];
+	int sdl_version;
 
 	if (initialized) {
 		return;
@@ -96,11 +96,11 @@ void Aeron_DiagnosticsInit(const AeronConfig* config) {
 	}
 	/* Matches the VFS user root. Logs and crash dumps share one directory so a
 	 * player can send everything by zipping a single folder. */
-	org_name    = config && config->org_name ? config->org_name : "aeron";
-	app_name    = config && config->app_name ? config->app_name : "aeron";
+	org_name = config && config->org_name ? config->org_name : "aeron";
+	app_name = config && config->app_name ? config->app_name : "aeron";
 	app_version = config && config->app_version ? config->app_version : "unknown";
-	name        = config && config->diagnostics_name ? config->diagnostics_name : app_name;
-	pref_path   = SDL_GetPrefPath(org_name, app_name);
+	name = config && config->diagnostics_name ? config->diagnostics_name : app_name;
+	pref_path = SDL_GetPrefPath(org_name, app_name);
 	if (!pref_path) {
 		Aeron_LogWarn("aeron", "no user directory for logs and crash reports: %s", SDL_GetError());
 		return;

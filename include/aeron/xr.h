@@ -78,9 +78,9 @@ int Aeron_XrPointerHand(void);
  * AeronVrHandButton. A pressed trigger or squeeze button also sets its axis
  * to the full value. */
 typedef struct AeronXrFakeHand {
-	int           active;
+	int active;
 	AeronViewPose pose; /* both the grip pose and the aim pose */
-	uint32_t      buttons;
+	uint32_t buttons;
 } AeronXrFakeHand;
 
 /* Sets the two hands that the input snapshot and Aeron_XrHands report while
@@ -100,12 +100,12 @@ int Aeron_XrScreenQuad(AeronViewPose* pose, float* width_m, float* height_m);
  * changes when the mesh changes. */
 typedef struct AeronXrAreaMesh {
 	const float* xy;
-	int          vertex_count;
-	uint32_t     generation;
+	int vertex_count;
+	uint32_t generation;
 } AeronXrAreaMesh;
 
 typedef struct AeronXrFrame {
-	AeronViewRig       rig;
+	AeronViewRig rig;
 	AeronRenderTarget* color[AERON_MAX_VIEWS]; /* borrowed until Aeron_Present */
 	/* The part of each eye image that the headset's lens never shows, and
 	 * the part that it shows. Borrowed until the next Aeron_XrBeginViews. */
@@ -138,9 +138,9 @@ typedef struct AeronXrControllerModel {
 	uint32_t generation;
 	/* Borrowed until the next Aeron_BeginFrame. */
 	const uint8_t* glb;
-	size_t         glb_size;
-	int            node_count;
-	const char*    node_names[AERON_XR_MODEL_NODE_MAX];
+	size_t glb_size;
+	int node_count;
+	const char* node_names[AERON_XR_MODEL_NODE_MAX];
 } AeronXrControllerModel;
 
 /* Gives the model of a hand's controller. `hand` is 0 for the left hand and
@@ -156,9 +156,9 @@ typedef struct AeronXrControllerModelState {
 	 * runtime's own value, which isn't always 1. A node that isn't shown
 	 * hides its descendants. node_count is 0 when the runtime gave no states: the
 	 * model is then at rest. */
-	int           node_count;
+	int node_count;
 	AeronViewPose nodes[AERON_XR_MODEL_NODE_MAX];
-	uint8_t       node_visible[AERON_XR_MODEL_NODE_MAX];
+	uint8_t node_visible[AERON_XR_MODEL_NODE_MAX];
 } AeronXrControllerModelState;
 
 /* Gives where a hand's controller model is, and how its moving nodes are,
@@ -169,9 +169,9 @@ int Aeron_XrControllerModelState(int hand, AeronXrControllerModelState* out);
 /* The panel: a second flat surface in the headset, beside the virtual
  * screen, that the application draws itself, such as a keyboard. */
 typedef struct AeronXrPanelDesc {
-	int           width_px, height_px; /* the size of its image */
-	float         width_m;             /* its width in the headset; the height follows the image's shape */
-	AeronViewPose pose;                /* its centre in the rig's space, with X to the right and Y up on it */
+	int width_px, height_px; /* the size of its image */
+	float width_m;           /* its width in the headset; the height follows the image's shape */
+	AeronViewPose pose;      /* its centre in the rig's space, with X to the right and Y up on it */
 } AeronXrPanelDesc;
 
 /* Returns the image to draw the panel into for this frame, or NULL when no

@@ -29,8 +29,8 @@
  * grid's origin along the picture's right and up axes. */
 typedef struct ColumnPicture {
 	const float* columns;
-	int          n;
-	double       voxel, origin_right, origin_up;
+	int n;
+	double voxel, origin_right, origin_up;
 } ColumnPicture;
 
 /* Framing of a camera's picture: width in metres, and centre along the picture's right and up axes. */
@@ -49,15 +49,15 @@ static void sample_columns(const ColumnPicture* picture, const Framing* framing,
 			((size / 2.0 - (py + 0.5)) * framing->width / size + framing->centre_up - picture->origin_up) /
 			picture->voxel;
 		const int up0 = (int)floor(up);
-		double    up_weights[4];
+		double up_weights[4];
 		if (cubic)
 			catmull_rom_weights(up - up0, up_weights);
 		for (int px = 0; px < size; ++px) {
-			const double right  = (((px + 0.5) - size / 2.0) * framing->width / size + framing->centre_right -
-								   picture->origin_right) /
-								  picture->voxel;
-			const int    right0 = (int)floor(right);
-			double       value  = 0;
+			const double right = (((px + 0.5) - size / 2.0) * framing->width / size + framing->centre_right -
+								  picture->origin_right) /
+								 picture->voxel;
+			const int right0 = (int)floor(right);
+			double value = 0;
 			if (cubic) {
 				double right_weights[4];
 				catmull_rom_weights(right - right0, right_weights);
@@ -86,7 +86,7 @@ static void sample_columns(const ColumnPicture* picture, const Framing* framing,
  * skipped. Most of a picture has no smoke. */
 double sixway_fit_extinction(const float* column, const float* alpha, size_t count, double* k) {
 	float* pairs = malloc(sizeof(float) * 2 * (count ? count : 1));
-	size_t kept  = 0;
+	size_t kept = 0;
 	for (size_t q = 0; q < count; ++q)
 		if (column[q] != 0.0f || alpha[q] != 0.0f)
 			pairs[2 * kept] = column[q], pairs[2 * kept + 1] = alpha[q], ++kept;
@@ -96,7 +96,7 @@ double sixway_fit_extinction(const float* column, const float* alpha, size_t cou
 		const double k1 = low + (high - low) * 0.382, k2 = low + (high - low) * 0.618;
 		error1 = error2 = 0;
 		for (size_t i = 0; i < kept; ++i) {
-			const float  c = pairs[2 * i], a = pairs[2 * i + 1];
+			const float c = pairs[2 * i], a = pairs[2 * i + 1];
 			const double through1 = c != 0.0f ? exp(-k1 * c) : 1.0, through2 = c != 0.0f ? exp(-k2 * c) : 1.0;
 			const double miss1 = 1 - through1 - a, miss2 = 1 - through2 - a;
 			error1 += miss1 * miss1, error2 += miss2 * miss2;
@@ -114,7 +114,7 @@ double sixway_fit_extinction(const float* column, const float* alpha, size_t cou
 /* Blurs a picture in place with a Gaussian of `sigma` pixels, treating the outside as 0. */
 static void blur_picture(float* picture, int width, int height, double sigma) {
 	const int radius = (int)ceil(3 * sigma);
-	double    kernel[64], sum = 0;
+	double kernel[64], sum = 0;
 	for (int j = -radius; j <= radius; ++j)
 		sum += kernel[j + radius] = exp(-0.5 * j * j / (sigma * sigma));
 	for (int j = 0; j <= 2 * radius; ++j)
@@ -145,7 +145,7 @@ static double fine_detail(const float* picture, const float* alpha) {
 	float* blurred = malloc(sizeof(float) * CALIBRATION_SIZE * CALIBRATION_SIZE);
 	memcpy(blurred, picture, sizeof(float) * CALIBRATION_SIZE * CALIBRATION_SIZE);
 	blur_picture(blurred, CALIBRATION_SIZE, CALIBRATION_SIZE, 1.5);
-	double sum   = 0;
+	double sum = 0;
 	size_t count = 0;
 	for (size_t q = 0; q < (size_t)CALIBRATION_SIZE * CALIBRATION_SIZE; ++q)
 		if (alpha[q] > 0.3f)
@@ -159,9 +159,9 @@ static double fine_detail(const float* picture, const float* alpha) {
 /* Framing search state for one camera: its columns and its alpha. */
 typedef struct FramingSearch {
 	const ColumnPicture* picture;
-	const float*         alpha;
-	Framing              framing;
-	float*               sampled; /* CALIBRATION_SIZE^2 */
+	const float* alpha;
+	Framing framing;
+	float* sampled; /* CALIBRATION_SIZE^2 */
 } FramingSearch;
 
 /* Returns the error between the alpha and the opacity of the columns with this framing, fitting k. */
@@ -176,9 +176,9 @@ static double framing_error(FramingSearch* search) {
 static void golden_search(double* value, double low, double high, FramingSearch* search) {
 	for (int step = 0; step < 18; ++step) {
 		const double try1 = low + (high - low) * 0.382, try2 = low + (high - low) * 0.618;
-		*value              = try1;
+		*value = try1;
 		const double error1 = framing_error(search);
-		*value              = try2;
+		*value = try2;
 		const double error2 = framing_error(search);
 		if (error1 < error2)
 			high = try2;
@@ -205,9 +205,9 @@ static int first_framing(const ColumnPicture* picture, const float* alpha, Frami
 	if (px1 < 0 || x1 < 0)
 		return 0;
 	const double voxel = picture->voxel;
-	framing->width     = 0.5 *
-						 ((x1 - x0 + 1) * voxel / (px1 - px0 + 1) + (z1 - z0 + 1) * voxel / (py1 - py0 + 1)) *
-						 CALIBRATION_SIZE;
+	framing->width = 0.5 *
+					 ((x1 - x0 + 1) * voxel / (px1 - px0 + 1) + (z1 - z0 + 1) * voxel / (py1 - py0 + 1)) *
+					 CALIBRATION_SIZE;
 	framing->centre_right =
 		picture->origin_right + 0.5 * (x0 + x1) * voxel -
 		((px0 + px1 + 1) / 2.0 - CALIBRATION_SIZE / 2.0) * framing->width / CALIBRATION_SIZE;
@@ -263,16 +263,16 @@ static double alpha_correlation(const ColumnPicture* picture, const Framing* fra
  * fine detail as the alpha. Returns 0 if the view is already as sharp as EmberGen's. */
 static double find_sharpening(const ColumnPicture* picture, const Framing* framing, const float* alpha,
 							  float* sampled) {
-	const int    n         = picture->n;
-	const size_t count     = (size_t)n * n;
-	float*       blurred   = malloc(sizeof(float) * count);
-	float*       sharpened = malloc(sizeof(float) * count);
+	const int n = picture->n;
+	const size_t count = (size_t)n * n;
+	float* blurred = malloc(sizeof(float) * count);
+	float* sharpened = malloc(sizeof(float) * count);
 	memcpy(blurred, picture->columns, sizeof(float) * count);
 	blur_picture(blurred, n, n, 0.5);
 	ColumnPicture sharp = *picture;
-	sharp.columns       = sharpened;
+	sharp.columns = sharpened;
 	const double wanted = fine_detail(alpha, alpha);
-	double       low = 0, high = 4, amount = 0, k;
+	double low = 0, high = 4, amount = 0, k;
 	for (int step = 0; step < 14; ++step) {
 		const double a = step == 0 ? 0 : 0.5 * (low + high);
 		for (size_t q = 0; q < count; ++q)
@@ -302,10 +302,10 @@ static double find_sharpening(const ColumnPicture* picture, const Framing* frami
 /* Reads a camera's alpha at CALIBRATION_SIZE, averaging 2 x 2 EmberGen pixels. */
 static int read_alpha(const SixwayExport* export, int camera, int frame, float* alpha, char* err,
 					  size_t err_size) {
-	char        path[1200];
+	char path[1200];
 	const char* channel[1] = { "Render All.A" };
-	float*      full       = NULL;
-	int         width = 0, height = 0;
+	float* full = NULL;
+	int width = 0, height = 0;
 	snprintf(path, sizeof path, "%s/%s/%s%d.exr", export->dir, CAMERA_FOLDERS[camera], export->prefix, frame);
 	if (!exr_read_channels(path, 1, channel, &width, &height, &full, err, err_size))
 		return 0;
@@ -327,15 +327,15 @@ static int read_alpha(const SixwayExport* export, int camera, int frame, float* 
 /* Measurements of one frame. */
 typedef struct CalibrationFrame {
 	const SixwayExport* export;
-	int                 frame, ok;
-	double              width, centre[3], sharpening, alpha_rms, correlation;
-	char                err[1024];
+	int frame, ok;
+	double width, centre[3], sharpening, alpha_rms, correlation;
+	char err[1024];
 } CalibrationFrame;
 
 /* Sums the density along the front camera's view (along y: front[x][z]) and the right camera's (along x:
  * right[y][z]), in density times metres. */
 static void sum_columns(const VdbDense* density, float* front, float* right) {
-	const int    n     = density->size[0];
+	const int n = density->size[0];
 	const double voxel = density->voxel[0];
 	for (int x = 0; x < n; ++x)
 		for (int y = 0; y < n; ++y)
@@ -348,23 +348,23 @@ static void sum_columns(const VdbDense* density, float* front, float* right) {
 /* Measures one frame from its VDB density and the front and right cameras' alpha. */
 static void measure_frame(CalibrationFrame* result, const VdbDense* density, const float* front_alpha,
 						  const float* right_alpha, float* sampled) {
-	const int n          = density->size[0];
-	float*    front_sums = calloc((size_t)n * n, sizeof(float));
-	float*    right_sums = calloc((size_t)n * n, sizeof(float));
+	const int n = density->size[0];
+	float* front_sums = calloc((size_t)n * n, sizeof(float));
+	float* right_sums = calloc((size_t)n * n, sizeof(float));
 	sum_columns(density, front_sums, right_sums);
-	const ColumnPicture front        = { front_sums, n, density->voxel[0], density->translation[0],
-										 density->translation[2] };
-	const ColumnPicture right        = { right_sums, n, density->voxel[0], density->translation[1],
-										 density->translation[2] };
-	FramingSearch       front_search = { &front, front_alpha, { 0, 0, 0 }, sampled };
+	const ColumnPicture front = { front_sums, n, density->voxel[0], density->translation[0],
+								  density->translation[2] };
+	const ColumnPicture right = { right_sums, n, density->voxel[0], density->translation[1],
+								  density->translation[2] };
+	FramingSearch front_search = { &front, front_alpha, { 0, 0, 0 }, sampled };
 	if (!first_framing(&front, front_alpha, &front_search.framing)) {
 		snprintf(result->err, sizeof result->err, "frame %d: no smoke to measure the framing", result->frame);
 		free(front_sums), free(right_sums);
 		return;
 	}
 	search_front(&front_search);
-	const Framing* framing      = &front_search.framing;
-	FramingSearch  right_search = { &right, right_alpha, { framing->width, 0, framing->centre_up }, sampled };
+	const Framing* framing = &front_search.framing;
+	FramingSearch right_search = { &right, right_alpha, { framing->width, 0, framing->centre_up }, sampled };
 	search_right(&right_search);
 	const double front_error = framing_error(&front_search);
 	/* how well the VDB's opacity matches the alpha; the bake stops below 0.98 */
@@ -380,30 +380,30 @@ static void measure_frame(CalibrationFrame* result, const VdbDense* density, con
 		return;
 	}
 	result->sharpening = find_sharpening(&front, framing, front_alpha, sampled);
-	result->width      = framing->width;
+	result->width = framing->width;
 	result->centre[0] = framing->centre_right, result->centre[1] = right_search.framing.centre_right;
-	result->centre[2]   = framing->centre_up;
-	result->alpha_rms   = sqrt(front_error / ((double)CALIBRATION_SIZE * CALIBRATION_SIZE));
+	result->centre[2] = framing->centre_up;
+	result->alpha_rms = sqrt(front_error / ((double)CALIBRATION_SIZE * CALIBRATION_SIZE));
 	result->correlation = correlation;
-	result->ok          = 1;
+	result->ok = 1;
 	free(front_sums), free(right_sums);
 }
 
 static void calibrate_frame(void* context, int item, int thread) {
 	(void)thread;
 	CalibrationFrame* result = (CalibrationFrame*)context + item;
-	char              path[1200];
+	char path[1200];
 	snprintf(path, sizeof path, "%s/vdb/%s%d.vdb", result->export->dir, result->export->prefix,
 			 result->frame);
-	VdbDense    density;
-	const char* names[1]  = { "density" };
-	const int   origin[3] = { 0, 0, 0 }, size[3] = { 0, 0, 0 };
+	VdbDense density;
+	const char* names[1] = { "density" };
+	const int origin[3] = { 0, 0, 0 }, size[3] = { 0, 0, 0 };
 	if (!vdb_read_dense(path, names, 1, origin, size, &density, result->err, sizeof result->err))
 		return;
-	const size_t pixels      = (size_t)CALIBRATION_SIZE * CALIBRATION_SIZE;
-	float*       front_alpha = malloc(sizeof(float) * pixels);
-	float*       right_alpha = malloc(sizeof(float) * pixels);
-	float*       sampled     = malloc(sizeof(float) * pixels);
+	const size_t pixels = (size_t)CALIBRATION_SIZE * CALIBRATION_SIZE;
+	float* front_alpha = malloc(sizeof(float) * pixels);
+	float* right_alpha = malloc(sizeof(float) * pixels);
+	float* sampled = malloc(sizeof(float) * pixels);
 	if (read_alpha(result->export, CAMERA_FRONT, result->frame, front_alpha, result->err,
 				   sizeof result->err) &&
 		read_alpha(result->export, CAMERA_RIGHT, result->frame, right_alpha, result->err, sizeof result->err))

@@ -11,24 +11,24 @@ typedef struct NormalVec3 {
 } NormalVec3;
 
 typedef struct NormalFace {
-	uint32_t   vertices[3];
+	uint32_t vertices[3];
 	NormalVec3 normal;
-	float      corner_angles[3];
+	float corner_angles[3];
 } NormalFace;
 
 typedef struct NormalIncident {
 	uint32_t face;
-	uint8_t  corner;
+	uint8_t corner;
 } NormalIncident;
 
 typedef struct NormalContext {
 	const AeronMeshNormalsInput* input;
-	NormalFace*                  faces;
-	uint32_t*                    incident_offsets;
-	NormalIncident*              incidents;
-	uint32_t*                    visit_marks;
-	uint32_t*                    stack;
-	uint32_t                     visit_token;
+	NormalFace* faces;
+	uint32_t* incident_offsets;
+	NormalIncident* incidents;
+	uint32_t* visit_marks;
+	uint32_t* stack;
+	uint32_t visit_token;
 } NormalContext;
 
 static bool normals_error(AeronMeshNormalsError* error, int code, const char* format, ...) {
@@ -68,9 +68,9 @@ static const float* normal_position(const NormalContext* context, uint32_t index
 }
 
 static NormalVec3 normal_face_normal(const NormalContext* context, const uint32_t vertices[3]) {
-	const float* a  = normal_position(context, vertices[0]);
-	const float* b  = normal_position(context, vertices[1]);
-	const float* c  = normal_position(context, vertices[2]);
+	const float* a = normal_position(context, vertices[0]);
+	const float* b = normal_position(context, vertices[1]);
+	const float* c = normal_position(context, vertices[2]);
 	const double ux = (double)b[0] - a[0];
 	const double uy = (double)b[1] - a[1];
 	const double uz = (double)b[2] - a[2];
@@ -85,18 +85,18 @@ static NormalVec3 normal_face_normal(const NormalContext* context, const uint32_
 }
 
 static float normal_corner_angle(const NormalContext* context, const uint32_t vertices[3], uint32_t corner) {
-	const float* center          = normal_position(context, vertices[corner]);
-	const float* previous        = normal_position(context, vertices[(corner + 2) % 3]);
-	const float* next            = normal_position(context, vertices[(corner + 1) % 3]);
-	const double px              = (double)previous[0] - center[0];
-	const double py              = (double)previous[1] - center[1];
-	const double pz              = (double)previous[2] - center[2];
-	const double nx              = (double)next[0] - center[0];
-	const double ny              = (double)next[1] - center[1];
-	const double nz              = (double)next[2] - center[2];
+	const float* center = normal_position(context, vertices[corner]);
+	const float* previous = normal_position(context, vertices[(corner + 2) % 3]);
+	const float* next = normal_position(context, vertices[(corner + 1) % 3]);
+	const double px = (double)previous[0] - center[0];
+	const double py = (double)previous[1] - center[1];
+	const double pz = (double)previous[2] - center[2];
+	const double nx = (double)next[0] - center[0];
+	const double ny = (double)next[1] - center[1];
+	const double nz = (double)next[2] - center[2];
 	const double previous_length = sqrt(px * px + py * py + pz * pz);
-	const double next_length     = sqrt(nx * nx + ny * ny + nz * nz);
-	double       cosine;
+	const double next_length = sqrt(nx * nx + ny * ny + nz * nz);
+	double cosine;
 	if (previous_length <= 1e-12 || next_length <= 1e-12)
 		return 0.0f;
 	cosine = (px * nx + py * ny + pz * nz) / (previous_length * next_length);
@@ -118,14 +118,14 @@ static void normal_context_release(NormalContext* context) {
 
 static bool normal_context_init(NormalContext* context, const AeronMeshNormalsInput* input,
 								AeronMeshNormalsError* error) {
-	uint32_t* cursor         = NULL;
-	size_t    incident_count = 0;
+	uint32_t* cursor = NULL;
+	size_t incident_count = 0;
 	memset(context, 0, sizeof *context);
-	context->input            = input;
-	context->faces            = calloc(input->triangle_count, sizeof *context->faces);
+	context->input = input;
+	context->faces = calloc(input->triangle_count, sizeof *context->faces);
 	context->incident_offsets = calloc((size_t)input->position_count + 1, sizeof *context->incident_offsets);
-	context->visit_marks      = calloc(input->triangle_count, sizeof *context->visit_marks);
-	context->stack            = malloc((size_t)input->triangle_count * sizeof *context->stack);
+	context->visit_marks = calloc(input->triangle_count, sizeof *context->visit_marks);
+	context->stack = malloc((size_t)input->triangle_count * sizeof *context->stack);
 	if (!context->faces || !context->incident_offsets || !context->visit_marks || !context->stack)
 		goto allocation_failed;
 
@@ -139,7 +139,7 @@ static bool normal_context_init(NormalContext* context, const AeronMeshNormalsIn
 									 face_index, corner, vertex, input->position_count);
 			}
 			face->vertices[corner] = vertex;
-			bool duplicate         = false;
+			bool duplicate = false;
 			for (uint32_t earlier = 0; earlier < corner; ++earlier)
 				duplicate |= face->vertices[earlier] == vertex;
 			if (!duplicate)
@@ -152,22 +152,22 @@ static bool normal_context_init(NormalContext* context, const AeronMeshNormalsIn
 	for (uint32_t vertex = 0; vertex < input->position_count; ++vertex) {
 		context->incident_offsets[vertex + 1] += context->incident_offsets[vertex];
 	}
-	incident_count     = context->incident_offsets[input->position_count];
+	incident_count = context->incident_offsets[input->position_count];
 	context->incidents = calloc(incident_count ? incident_count : 1, sizeof *context->incidents);
-	cursor             = malloc((size_t)input->position_count * sizeof *cursor);
+	cursor = malloc((size_t)input->position_count * sizeof *cursor);
 	if (!context->incidents || !cursor)
 		goto allocation_failed;
 	memcpy(cursor, context->incident_offsets, (size_t)input->position_count * sizeof *cursor);
 	for (uint32_t face_index = 0; face_index < input->triangle_count; ++face_index) {
 		const NormalFace* face = &context->faces[face_index];
 		for (uint32_t corner = 0; corner < 3; ++corner) {
-			const uint32_t vertex    = face->vertices[corner];
-			bool           duplicate = false;
+			const uint32_t vertex = face->vertices[corner];
+			bool duplicate = false;
 			for (uint32_t earlier = 0; earlier < corner; ++earlier)
 				duplicate |= face->vertices[earlier] == vertex;
 			if (duplicate)
 				continue;
-			const uint32_t index      = cursor[vertex]++;
+			const uint32_t index = cursor[vertex]++;
 			context->incidents[index] = (NormalIncident) { face_index, (uint8_t)corner };
 		}
 	}
@@ -183,9 +183,9 @@ allocation_failed:
 static bool normal_faces_share_edge(const NormalFace* lhs, uint32_t lhs_corner, const NormalFace* rhs,
 									uint32_t rhs_corner) {
 	const uint32_t lhs_previous = lhs->vertices[(lhs_corner + 2) % 3];
-	const uint32_t lhs_next     = lhs->vertices[(lhs_corner + 1) % 3];
+	const uint32_t lhs_next = lhs->vertices[(lhs_corner + 1) % 3];
 	const uint32_t rhs_previous = rhs->vertices[(rhs_corner + 2) % 3];
-	const uint32_t rhs_next     = rhs->vertices[(rhs_corner + 1) % 3];
+	const uint32_t rhs_next = rhs->vertices[(rhs_corner + 1) % 3];
 	return lhs_previous == rhs_previous || lhs_previous == rhs_next || lhs_next == rhs_previous ||
 		   lhs_next == rhs_next;
 }
@@ -199,11 +199,11 @@ static uint32_t normal_face_corner(const NormalFace* face, uint32_t vertex) {
 
 static NormalVec3 normal_sum_fan(const NormalContext* context, uint32_t begin, uint32_t end,
 								 const NormalFace* reference, bool restrict_hemisphere, float smooth_cosine) {
-	double      x = 0.0, y = 0.0, z = 0.0;
+	double x = 0.0, y = 0.0, z = 0.0;
 	const float local_cosine = smooth_cosine > 0.0f ? smooth_cosine : 0.0f;
 	for (uint32_t index = begin; index < end; ++index) {
 		const NormalIncident* incident = &context->incidents[index];
-		const NormalFace*     face     = &context->faces[incident->face];
+		const NormalFace* face = &context->faces[incident->face];
 		if (context->visit_marks[incident->face] != context->visit_token)
 			continue;
 		if (restrict_hemisphere && normal_dot(face->normal, reference->normal) + 1e-6f < local_cosine)
@@ -218,33 +218,33 @@ static NormalVec3 normal_sum_fan(const NormalContext* context, uint32_t begin, u
 
 static NormalVec3 normal_build_corner(NormalContext* context, uint32_t reference_face, uint32_t vertex,
 									  float smooth_cosine) {
-	const NormalFace* reference   = &context->faces[reference_face];
-	const uint32_t    begin       = context->incident_offsets[vertex];
-	const uint32_t    end         = context->incident_offsets[vertex + 1];
-	uint32_t          stack_count = 0;
+	const NormalFace* reference = &context->faces[reference_face];
+	const uint32_t begin = context->incident_offsets[vertex];
+	const uint32_t end = context->incident_offsets[vertex + 1];
+	uint32_t stack_count = 0;
 	if (++context->visit_token == 0) {
 		memset(context->visit_marks, 0,
 			   (size_t)context->input->triangle_count * sizeof *context->visit_marks);
 		context->visit_token = 1;
 	}
 	context->visit_marks[reference_face] = context->visit_token;
-	context->stack[stack_count++]        = reference_face;
+	context->stack[stack_count++] = reference_face;
 	while (stack_count) {
-		const uint32_t    current_index  = context->stack[--stack_count];
-		const NormalFace* current        = &context->faces[current_index];
-		const uint32_t    current_corner = normal_face_corner(current, vertex);
+		const uint32_t current_index = context->stack[--stack_count];
+		const NormalFace* current = &context->faces[current_index];
+		const uint32_t current_corner = normal_face_corner(current, vertex);
 		if (current_corner == UINT32_MAX || normal_dot(current->normal, current->normal) == 0.0f)
 			continue;
 		for (uint32_t index = begin; index < end; ++index) {
-			const NormalIncident* incident  = &context->incidents[index];
-			const NormalFace*     candidate = &context->faces[incident->face];
+			const NormalIncident* incident = &context->incidents[index];
+			const NormalFace* candidate = &context->faces[incident->face];
 			if (context->visit_marks[incident->face] == context->visit_token ||
 				normal_dot(candidate->normal, candidate->normal) == 0.0f ||
 				!normal_faces_share_edge(current, current_corner, candidate, incident->corner) ||
 				normal_dot(current->normal, candidate->normal) + 1e-6f < smooth_cosine)
 				continue;
 			context->visit_marks[incident->face] = context->visit_token;
-			context->stack[stack_count++]        = incident->face;
+			context->stack[stack_count++] = incident->face;
 		}
 	}
 	NormalVec3 result = normal_sum_fan(context, begin, end, reference, false, smooth_cosine);
@@ -281,9 +281,9 @@ bool Aeron_MeshNormalsBuildCorners(const AeronMeshNormalsInput* input, float* co
 			const NormalVec3 normal =
 				normal_build_corner(&context, face, context.faces[face].vertices[corner], smooth_cosine);
 			float* destination = &corner_normals[((size_t)face * 3 + corner) * 3];
-			destination[0]     = normal.x;
-			destination[1]     = normal.y;
-			destination[2]     = normal.z;
+			destination[0] = normal.x;
+			destination[1] = normal.y;
+			destination[2] = normal.z;
 		}
 	}
 	normal_context_release(&context);

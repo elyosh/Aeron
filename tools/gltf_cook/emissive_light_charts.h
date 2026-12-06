@@ -36,7 +36,7 @@ typedef struct EmissivePacking {
  * or when xatlas refuses the mesh, with a message in the tool log. `seconds`
  * receives xatlas's time. */
 EmissiveCharts* emissive_charts_compute(const AeronGltfModel* model, const uint8_t* scales, double* seconds);
-void            emissive_charts_free(EmissiveCharts* charts);
+void emissive_charts_free(EmissiveCharts* charts);
 
 /* Packs the charts into one lightmap, with `texel` metres per texel at
  * scale 0. It can run again with another texel size. Returns false when out

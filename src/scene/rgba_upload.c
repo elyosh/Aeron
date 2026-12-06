@@ -24,9 +24,9 @@ AeronTexture* aeron_scene_upload_rgba8(AeronCommandBuffer* cmd, const uint8_t* p
 	if (!cmd || !pixels || width <= 0 || height <= 0 || pitch < (size_t)width * 4 ||
 		(size_t)height > SIZE_MAX / pitch)
 		return NULL;
-	const int               mip_count = rgba_mip_count(width, height, generate_mips);
-	uint8_t**               levels    = calloc((size_t)mip_count, sizeof *levels);
-	AeronTextureUploadDesc* uploads   = calloc((size_t)mip_count, sizeof *uploads);
+	const int mip_count = rgba_mip_count(width, height, generate_mips);
+	uint8_t** levels = calloc((size_t)mip_count, sizeof *levels);
+	AeronTextureUploadDesc* uploads = calloc((size_t)mip_count, sizeof *uploads);
 	if (!levels || !uploads) {
 		free(levels);
 		free(uploads);
@@ -47,18 +47,18 @@ AeronTexture* aeron_scene_upload_rgba8(AeronCommandBuffer* cmd, const uint8_t* p
 	if (alpha_mode == AERON_IMAGE_ALPHA_STRAIGHT)
 		Aeron_ImagePremultiplyRgba8(levels[0], (size_t)width * height);
 
-	int level_width  = width;
+	int level_width = width;
 	int level_height = height;
 	for (int mip = 0; mip < mip_count; ++mip) {
 		uploads[mip] = (AeronTextureUploadDesc) {
-			.texture      = NULL,
-			.mip_level    = mip,
-			.width        = level_width,
-			.height       = level_height,
-			.pixels       = mip ? levels[mip] : base_pixels,
-			.pitch        = level_width * 4,
+			.texture = NULL,
+			.mip_level = mip,
+			.width = level_width,
+			.height = level_height,
+			.pixels = mip ? levels[mip] : base_pixels,
+			.pitch = level_width * 4,
 			.pixel_format = AERON_PIXEL_FORMAT_RGBA8888,
-			.color_space  = color_space,
+			.color_space = color_space,
 		};
 		if (mip + 1 < mip_count) {
 			/* The GPU filters an _SRGB format in linear light, so its mips are
@@ -74,11 +74,11 @@ AeronTexture* aeron_scene_upload_rgba8(AeronCommandBuffer* cmd, const uint8_t* p
 		}
 	}
 	AeronTexture* texture = Aeron_CreateTexture(&(AeronTextureDesc) {
-		.width      = width,
-		.height     = height,
-		.mip_count  = mip_count,
-		.format     = format,
-		.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+		.width = width,
+		.height = height,
+		.mip_count = mip_count,
+		.format = format,
+		.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
 		.debug_name = debug_name,
 	});
 	if (!texture)

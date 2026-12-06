@@ -40,10 +40,10 @@ typedef enum opt_write_profile {
 } opt_write_profile_t;
 
 typedef struct opt_writer opt_writer_t;
-typedef uint32_t          opt_wnode_t; /* handle local to the writer; 0 = NULL child slot */
+typedef uint32_t opt_wnode_t; /* handle local to the writer; 0 = NULL child slot */
 
 opt_writer_t* opt_writer_create(opt_write_profile_t profile);
-void          opt_writer_free(opt_writer_t* writer);
+void opt_writer_free(opt_writer_t* writer);
 
 /* The node constructors return 0 on failure, and opt_writer_finish then fails too. */
 opt_wnode_t opt_w_group(opt_writer_t* writer, const opt_wnode_t* children, int count);

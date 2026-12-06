@@ -13,17 +13,17 @@ enum { MAX_PARTS = 3, MAX_BYTES = 12 };
 /* The stock and patched bytes at one address. */
 typedef struct Part {
 	uint32_t address;
-	size_t   size;
-	uint8_t  stock[MAX_BYTES];
-	uint8_t  patched[MAX_BYTES];
+	size_t size;
+	uint8_t stock[MAX_BYTES];
+	uint8_t patched[MAX_BYTES];
 } Part;
 
 typedef struct Patch {
-	const char*       name; /* the patch's name in XWAU's patcher */
+	const char* name; /* the patch's name in XWAU's patcher */
 	XwauExePatchGroup group;
-	size_t            field;
-	const char*       rule; /* the rule that the flight settings get, or NULL */
-	Part              parts[MAX_PARTS];
+	size_t field;
+	const char* rule; /* the rule that the flight settings get, or NULL */
+	Part parts[MAX_PARTS];
 } Patch;
 
 /* From XWAU's "Classic EXE patches" list, except the two-launcher patch,
@@ -184,7 +184,7 @@ static const Patch g_patches[] = {
 static bool applied(const XwauGameExe* exe, const Patch* patch) {
 	size_t parts = 0, patched = 0;
 	for (; parts < MAX_PARTS && patch->parts[parts].size; ++parts) {
-		const Part*    part  = &patch->parts[parts];
+		const Part* part = &patch->parts[parts];
 		const uint8_t* bytes = XwauGameExe_At(exe, part->address, part->size);
 		if (bytes && memcmp(bytes, part->patched, part->size) == 0)
 			++patched;

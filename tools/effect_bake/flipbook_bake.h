@@ -36,7 +36,7 @@ static inline uint8_t byte_of_unit(double value) { return (uint8_t)lrint(fmin(fm
 /* A frame as the shared code sees it: its time in seconds, and `test`, its luminance and opacity (width ×
  * height × 2), which the rebuild error compares. */
 typedef struct FlipbookFrame {
-	double       time;
+	double time;
 	const float* test;
 } FlipbookFrame;
 
@@ -85,8 +85,8 @@ int flipbook_pick_frames(const double* errors, const int* numbers, int count, do
 
 /* A crop of a frame's picture, its compressed levels, and its place in the pages. */
 typedef struct Crop {
-	int      x, y, width, height;       /* in picture pixels */
-	int      page, page_x, page_y;      /* position in the pages; page -1 if not placed */
+	int x, y, width, height;            /* in picture pixels */
+	int page, page_x, page_y;           /* position in the pages; page -1 if not placed */
 	uint8_t* blocks[CROP_MAPS][LEVELS]; /* compressed levels of each map */
 } Crop;
 
@@ -105,11 +105,11 @@ void flipbook_free_crop(Crop* crop);
 
 /* A kind of crop with pages of its own, such as a flipbook's maps, its fire or its flows. */
 typedef struct CropPages {
-	Crop*  crops;   /* one crop per frame; an empty one has no width */
-	int    divisor; /* its pages are the flipbook's page size divided by this: 1, or FLOW_DIVISOR */
-	int    levels;  /* mip levels */
-	double arrays;  /* how many texture arrays its pages fill, to weigh their memory */
-	int    pages;   /* the number of pages, set by flipbook_place_pages */
+	Crop* crops;   /* one crop per frame; an empty one has no width */
+	int divisor;   /* its pages are the flipbook's page size divided by this: 1, or FLOW_DIVISOR */
+	int levels;    /* mip levels */
+	double arrays; /* how many texture arrays its pages fill, to weigh their memory */
+	int pages;     /* the number of pages, set by flipbook_place_pages */
 } CropPages;
 
 /* Picks the page size that uses the least GPU memory, among 1024 and the powers of two below it down to
@@ -130,9 +130,9 @@ uint8_t* flipbook_page_level(const Crop* crops, int count, int map, int pages, i
 
 /* Time taken by each step, for the DONE line. */
 typedef struct StepTimes {
-	int         count;
+	int count;
 	const char* name[12];
-	double      seconds[12], mark;
+	double seconds[12], mark;
 } StepTimes;
 
 /* Ends the step `name`, which started at the last mark. */

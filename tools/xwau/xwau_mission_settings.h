@@ -110,13 +110,13 @@ typedef struct XwauSettingsConfig {
 	bool damage_through_shields;
 	/* hook_mission_tie's IsMissionRanksModifierEnabled: the difficulty
 	 * changes the AI ranks at mission load, as in the original game. */
-	bool      ranks_modifier;
+	bool ranks_modifier;
 	long long target_method;
-	bool      target_only_not_inspected;
+	bool target_only_not_inspected;
 	/* The regions of FlightModels/Interdiction.txt, else of the
 	 * [Interdiction] section of FlightModels/default.ini, for the abort
 	 * sound of hook_engine_sound. */
-	int*   interdiction;
+	int* interdiction;
 	size_t interdiction_count;
 	/* hook_interdictor, hook_hyperspace and ddraw's interdiction. */
 	XwauHyperspaceModes hyperspace;
@@ -156,7 +156,7 @@ typedef struct XwauMissionNumbers {
 	struct XwauMissionNumber {
 		char dir[16];
 		char name[64]; /* lower case, without ".tie" */
-		int  number;
+		int number;
 	}* items;
 
 	size_t count;
@@ -171,33 +171,33 @@ int XwauMissionNumbers_Find(const XwauMissionNumbers* numbers, const char* dir, 
  * written" for the numbers, and the lists are written when they have
  * anything. */
 typedef struct XwauMissionSettings {
-	int    red_alert, skip_hyperspaced_messages;
-	int    skip_arrival_iff; /* an IFF from 0 to 254, 255 for all, 256 for none */
-	int    force_turret;     /* 0: false; 1: at turret_time */
-	char   turret_time[16];
-	bool   disable_lasers, disable_warheads, no_warhead_collision_damage, skip_projectiles;
-	int    damage_through_shields;
-	bool   target_key, target_cycle, target_only_not_inspected;
-	int*   target_fgs;
+	int red_alert, skip_hyperspaced_messages;
+	int skip_arrival_iff; /* an IFF from 0 to 254, 255 for all, 256 for none */
+	int force_turret;     /* 0: false; 1: at turret_time */
+	char turret_time[16];
+	bool disable_lasers, disable_warheads, no_warhead_collision_damage, skip_projectiles;
+	int damage_through_shields;
+	bool target_key, target_cycle, target_only_not_inspected;
+	int* target_fgs;
 	size_t target_fg_count;
-	bool   order_list; /* the mission lists flight groups */
-	int*   order_fgs;  /* order_of_battle: flight_groups */
+	bool order_list; /* the mission lists flight groups */
+	int* order_fgs;  /* order_of_battle: flight_groups */
 	size_t order_fg_count;
 
 	struct XwauOrderName {
-		int   fg;
+		int fg;
 		char* text;
 	}* order_names;
 
-	size_t    order_name_count;
+	size_t order_name_count;
 	XwauLines order_lines;
-	int       order_top;
+	int order_top;
 	/* hyperspace_regions: written when the mission has its own [Interdiction]
 	 * regions, for the sound or for ddraw. Bit r is region r. */
-	bool     own_regions;
+	bool own_regions;
 	unsigned abort_regions;
 	unsigned look_regions;
-	int      use_speeds; /* use_hyperspace_speeds: -1, 0 or 1 */
+	int use_speeds; /* use_hyperspace_speeds: -1, 0 or 1 */
 } XwauMissionSettings;
 
 /* Reads the settings of mission `base` (such as "Missions/1b7m2w") of the

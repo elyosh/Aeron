@@ -32,7 +32,7 @@ bool lod_channel_open(LodChannel* c, const AeronGltfChannelKtx2* source) {
 	while (c->level + 1 < levels && ktx2_level(c->ktx2, c->level).width > 256)
 		c->level++;
 	c->pages = ktx2_layer_count(c->ktx2) > 0 ? ktx2_layer_count(c->ktx2) : 1;
-	c->page  = calloc((size_t)c->pages, sizeof *c->page);
+	c->page = calloc((size_t)c->pages, sizeof *c->page);
 	if (!c->page) {
 		ktx2_close(c->ktx2);
 		c->ktx2 = NULL;
@@ -57,17 +57,17 @@ static const LodPage* channel_page(LodChannel* c, uint32_t page) {
 	if (p->rgb)
 		return p;
 	const Ktx2Level level = ktx2_level_face(c->ktx2, c->level, (int)page);
-	const int       w = level.width, h = level.height;
-	uint8_t*        rgba = malloc((size_t)((w + 3) & ~3) * (size_t)((h + 3) & ~3) * 4);
-	p->rgb               = malloc(sizeof(float) * 3 * (size_t)w * (size_t)h);
+	const int w = level.width, h = level.height;
+	uint8_t* rgba = malloc((size_t)((w + 3) & ~3) * (size_t)((h + 3) & ~3) * 4);
+	p->rgb = malloc(sizeof(float) * 3 * (size_t)w * (size_t)h);
 	if (!rgba || !p->rgb || !level.data) {
 		free(rgba);
 		free(p->rgb);
 		p->rgb = NULL;
 		return NULL;
 	}
-	const AeronTextureFormat f     = ktx2_format(c->ktx2);
-	const int                pitch = ((w + 3) & ~3) * 4;
+	const AeronTextureFormat f = ktx2_format(c->ktx2);
+	const int pitch = ((w + 3) & ~3) * 4;
 	if (f == AERON_TEXTURE_FORMAT_BC7_RGBA_SRGB || f == AERON_TEXTURE_FORMAT_BC7_RGBA_UNORM) {
 		const int bw = (w + 3) / 4, bh = (h + 3) / 4;
 		for (int by = 0; by < bh; by++)
@@ -86,7 +86,7 @@ static const LodPage* channel_page(LodChannel* c, uint32_t page) {
 					c->srgb ? srgb8_to_linear(code) : (float)code / 255.0f;
 			}
 	free(rgba);
-	p->width  = w;
+	p->width = w;
 	p->height = h;
 	return p;
 }
@@ -99,9 +99,9 @@ bool lod_material_texel(LodChannel* c, const AeronGltfMaterial* m, int channel, 
 	const LodPage* p = channel_page(c, m->atlas_page[channel]);
 	if (!p)
 		return false;
-	const float u  = x[0] + (uv[0] - floorf(uv[0])) * x[2];
-	const float v  = x[1] + (uv[1] - floorf(uv[1])) * x[3];
-	int         tx = (int)(u * (float)p->width), ty = (int)(v * (float)p->height);
+	const float u = x[0] + (uv[0] - floorf(uv[0])) * x[2];
+	const float v = x[1] + (uv[1] - floorf(uv[1])) * x[3];
+	int tx = (int)(u * (float)p->width), ty = (int)(v * (float)p->height);
 	tx = tx < 0 ? 0 : tx >= p->width ? p->width - 1 : tx;
 	ty = ty < 0 ? 0 : ty >= p->height ? p->height - 1 : ty;
 	memcpy(out, &p->rgb[3 * ((size_t)ty * (size_t)p->width + (size_t)tx)], sizeof(float) * 3);

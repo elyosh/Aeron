@@ -42,7 +42,7 @@
 bool XwauCubeFaces_Find(const char* dir, char paths[6][XWAU_CUBE_FACE_PATH_MAX]);
 
 typedef struct XwauCubeFaces {
-	int      size;    /* face size in pixels */
+	int size;         /* face size in pixels */
 	uint8_t* rgba[6]; /* sRGB RGBA8 faces, +X to -Z, in OpenXWA's frame */
 } XwauCubeFaces;
 

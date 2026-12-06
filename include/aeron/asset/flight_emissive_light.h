@@ -92,9 +92,9 @@ extern "C" {
 #define AERON_FLIGHT_EMISSIVE_LIGHT_ROW_COLOUR_FRAME 0x1u
 
 typedef enum AeronFlightEmissiveKind {
-	AERON_FLIGHT_EMISSIVE_STATIC     = 0,
+	AERON_FLIGHT_EMISSIVE_STATIC = 0,
 	AERON_FLIGHT_EMISSIVE_LAMP_GROUP = 1,
-	AERON_FLIGHT_EMISSIVE_SCREEN     = 2,
+	AERON_FLIGHT_EMISSIVE_SCREEN = 2,
 } AeronFlightEmissiveKind;
 
 /* A light source. Its pattern P is its light at full strength over its
@@ -114,15 +114,15 @@ typedef enum AeronFlightEmissiveKind {
  *   material `anim_material`. Other emitters have
  *   AERON_FLIGHT_EMISSIVE_LIGHT_NONE in both. */
 typedef struct AeronFlightEmissiveEmitter {
-	uint8_t  kind; /* AeronFlightEmissiveKind */
-	uint8_t  channels;
-	uint8_t  part;
-	uint8_t  reserved;
+	uint8_t kind; /* AeronFlightEmissiveKind */
+	uint8_t channels;
+	uint8_t part;
+	uint8_t reserved;
 	uint32_t material;
 	uint32_t tag_groups;
 	uint32_t point_first;
 	uint32_t point_count;
-	float    point_power;
+	float point_power;
 	uint32_t group;
 	uint32_t anim_material;
 } AeronFlightEmissiveEmitter;
@@ -130,9 +130,9 @@ typedef struct AeronFlightEmissiveEmitter {
 /* A point where a screen emitter samples what the screen shows: its UV in
  * the material's TEXCOORD_0 space, and its P. */
 typedef struct AeronFlightEmissivePoint {
-	float    u;
-	float    v;
-	float    power;
+	float u;
+	float v;
+	float power;
 	uint32_t reserved;
 } AeronFlightEmissivePoint;
 
@@ -177,7 +177,7 @@ typedef struct AeronFlightEmissiveEntry {
 typedef struct AeronFlightEmissiveLight {
 	uint32_t width;
 	uint32_t height;
-	float    texel_size;
+	float texel_size;
 	uint32_t flags; /* AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY */
 	/* The bake read each texture at its largest mip level that is at most
 	 * this many texels wide (1024). The loader doesn't use it. */
@@ -188,18 +188,18 @@ typedef struct AeronFlightEmissiveLight {
 	uint32_t frame_count;
 	uint32_t frame_keys_hash;
 	/* The optional parts: parts that a profile can hide, by component row. */
-	uint32_t                         part_count;
-	uint32_t                         parts[AERON_FLIGHT_EMISSIVE_LIGHT_MAX_PARTS];
-	uint32_t                         emitter_count;
-	AeronFlightEmissiveEmitter*      emitters;
-	uint32_t                         point_count;
-	AeronFlightEmissivePoint*        points;
-	uint32_t                         anim_material_count;
+	uint32_t part_count;
+	uint32_t parts[AERON_FLIGHT_EMISSIVE_LIGHT_MAX_PARTS];
+	uint32_t emitter_count;
+	AeronFlightEmissiveEmitter* emitters;
+	uint32_t point_count;
+	AeronFlightEmissivePoint* points;
+	uint32_t anim_material_count;
 	AeronFlightEmissiveAnimMaterial* anim_materials;
 	/* The rows of all frame tables: table_row_count rows in
 	 * table_word_count u32 words. */
-	uint32_t  table_row_count;
-	uint32_t  table_word_count;
+	uint32_t table_row_count;
+	uint32_t table_word_count;
 	uint32_t* table;
 	/* For each of the model's flipbook frames, in order: its row in its
 	 * material's frame table, or AERON_FLIGHT_EMISSIVE_LIGHT_NONE for a
@@ -210,14 +210,14 @@ typedef struct AeronFlightEmissiveLight {
 	 * high 16 bits, as unorm16 fractions of the lightmap's size, at most
 	 * AERON_FLIGHT_EMISSIVE_LIGHT_MAX_UV. A triangle without texels has
 	 * AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV at its three corners. */
-	uint32_t                  corner_count;
-	uint32_t*                 corner_uvs;
-	uint32_t                  tile_count;
-	AeronFlightEmissiveTile*  tiles;
-	uint32_t                  entry_count;
+	uint32_t corner_count;
+	uint32_t* corner_uvs;
+	uint32_t tile_count;
+	AeronFlightEmissiveTile* tiles;
+	uint32_t entry_count;
 	AeronFlightEmissiveEntry* entries;
-	uint32_t                  data_words;
-	uint32_t*                 data;
+	uint32_t data_words;
+	uint32_t* data;
 	/* With the SKY_VISIBILITY flag: for each tile, its 64 texels in row
 	 * order, the share of the sky that each one sees (unorm8). NULL
 	 * otherwise. */
@@ -248,8 +248,8 @@ typedef enum AeronFlightEmissiveLightResult {
  * hash. On anything but AERON_FLIGHT_EMISSIVE_LIGHT_OK, `out` is left empty
  * and `detail` says why. Free `out` with Aeron_FlightEmissiveLightFree. */
 AeronFlightEmissiveLightResult Aeron_FlightEmissiveLightRead(const void* bytes, size_t size,
-															 const AeronGltfModel*     render,
-															 uint32_t                  component_count,
+															 const AeronGltfModel* render,
+															 uint32_t component_count,
 															 AeronFlightEmissiveLight* out, char* detail,
 															 size_t detail_size);
 

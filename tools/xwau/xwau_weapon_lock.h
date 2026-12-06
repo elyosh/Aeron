@@ -63,16 +63,16 @@ typedef enum XwauAiAttackValue {
  * `model`. */
 typedef struct XwauAiAttackOffset {
 	char model[128];
-	int  offset;
+	int offset;
 } XwauAiAttackOffset;
 
 /* An [AttackBreakDistance] section. */
 typedef struct XwauAiAttack {
-	bool                has;
-	bool                set[XWAU_AI_ATTACK_VALUES];
-	int                 value[XWAU_AI_ATTACK_VALUES];
+	bool has;
+	bool set[XWAU_AI_ATTACK_VALUES];
+	int value[XWAU_AI_ATTACK_VALUES];
 	XwauAiAttackOffset* offsets;
-	size_t              offset_count;
+	size_t offset_count;
 } XwauAiAttack;
 
 /* Reads an [AttackBreakDistance] section: `txt` when it has lines, else the
@@ -93,10 +93,10 @@ void XwauAiAttack_Write(FILE* f, const XwauNames* names, const XwauAiAttack* att
 /* A [WeaponLockBehaviors] section. */
 typedef struct XwauMagPulse {
 	bool has;
-	int  drain_only;       /* -1: not set, else 0 or 1 */
-	int  disable_ticks[2]; /* -1: not set. A model only has [0]. The global
-							  section has small craft in [0] and large craft
-							  in [1]. */
+	int drain_only;       /* -1: not set, else 0 or 1 */
+	int disable_ticks[2]; /* -1: not set. A model only has [0]. The global
+							 section has small craft in [0] and large craft
+							 in [1]. */
 } XwauMagPulse;
 
 /* Reads a model's [WeaponLockBehaviors] section: `txt` when it has lines,

@@ -13,7 +13,7 @@ extern "C" {
 /* Lists the names of the folders in `dir`, sorted, without the ones whose
  * names start with '.'. Returns their count, or -1 when `dir` can't be read.
  * ProjectFiles_FreeNames frees the list. */
-int  ProjectFiles_ListFolders(const char* dir, char*** names);
+int ProjectFiles_ListFolders(const char* dir, char*** names);
 void ProjectFiles_FreeNames(char** names, int count);
 
 bool ProjectFiles_IsFile(const char* path);

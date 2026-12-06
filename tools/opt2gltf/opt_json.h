@@ -50,7 +50,7 @@ static inline cJSON* OptJson_AddObject(cJSON* parent, const char* key) {
 /* An array of `count` floats; NULL when out of memory. */
 static inline cJSON* OptJson_Floats(const float* values, size_t count) {
 	cJSON* array = cJSON_CreateArray();
-	bool   ok    = array != NULL;
+	bool ok = array != NULL;
 	for (size_t i = 0; i < count; ++i)
 		ok &= OptJson_Add(array, NULL, OptJson_Float(values[i]));
 	if (!ok) {

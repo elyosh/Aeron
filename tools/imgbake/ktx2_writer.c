@@ -37,8 +37,8 @@ static uint8_t* encode_level(const uint8_t* src, size_t src_size, bool enabled, 
 		*out_size = src_size;
 		return raw;
 	}
-	size_t   bound = ZSTD_compressBound(src_size);
-	uint8_t* buf   = (uint8_t*)malloc(bound);
+	size_t bound = ZSTD_compressBound(src_size);
+	uint8_t* buf = (uint8_t*)malloc(bound);
 	if (!buf)
 		return NULL;
 	size_t got = ZSTD_compress(buf, bound, src, src_size, g_zstd_level);
@@ -105,28 +105,28 @@ static int format_block_bytes(uint32_t vk) {
  * premultiplied by alpha. */
 
 enum {
-	KHR_DF_MODEL_RGBSDA       = 1,
-	KHR_DF_MODEL_BC5          = 132,
-	KHR_DF_MODEL_BC6H         = 133,
-	KHR_DF_MODEL_BC7          = 134,
-	KHR_DF_PRIMARIES_BT709    = 1,
-	KHR_DF_TRANSFER_LINEAR    = 1,
-	KHR_DF_TRANSFER_SRGB      = 2,
+	KHR_DF_MODEL_RGBSDA = 1,
+	KHR_DF_MODEL_BC5 = 132,
+	KHR_DF_MODEL_BC6H = 133,
+	KHR_DF_MODEL_BC7 = 134,
+	KHR_DF_PRIMARIES_BT709 = 1,
+	KHR_DF_TRANSFER_LINEAR = 1,
+	KHR_DF_TRANSFER_SRGB = 2,
 	KHR_DF_FLAG_PREMULTIPLIED = 1,
-	KHR_DF_CHANNEL_ALPHA      = 15,
-	KHR_DF_SAMPLE_LINEAR      = 0x10,
-	KHR_DF_SAMPLE_SIGNED      = 0x40,
-	KHR_DF_SAMPLE_FLOAT       = 0x80,
-	KHR_DF_VERSION_1_3        = 2,
+	KHR_DF_CHANNEL_ALPHA = 15,
+	KHR_DF_SAMPLE_LINEAR = 0x10,
+	KHR_DF_SAMPLE_SIGNED = 0x40,
+	KHR_DF_SAMPLE_FLOAT = 0x80,
+	KHR_DF_VERSION_1_3 = 2,
 	KHR_DF_BASIC_HEADER_BYTES = 24,
-	KHR_DF_SAMPLE_BYTES       = 16,
-	KHR_DF_MAX_SAMPLES        = 4,
+	KHR_DF_SAMPLE_BYTES = 16,
+	KHR_DF_MAX_SAMPLES = 4,
 };
 
 typedef struct DfdSample {
 	uint16_t bit_offset;
-	uint8_t  bit_length; /* bits - 1 */
-	uint8_t  channel;    /* channel type and qualifiers */
+	uint8_t bit_length; /* bits - 1 */
+	uint8_t channel;    /* channel type and qualifiers */
 	uint32_t lower, upper;
 } DfdSample;
 
@@ -134,11 +134,11 @@ typedef struct DfdSample {
  * its size in bytes, with the total size that starts it. Returns 0 for a
  * format that the writer doesn't know. */
 static size_t write_data_format_descriptor(uint8_t* out, uint32_t vk, bool premultiplied) {
-	const bool srgb       = vk == VK_FORMAT_R8G8B8A8_SRGB || vk == VK_FORMAT_BC7_SRGB_BLOCK;
+	const bool srgb = vk == VK_FORMAT_R8G8B8A8_SRGB || vk == VK_FORMAT_BC7_SRGB_BLOCK;
 	const bool compressed = format_is_bc_4x4_16b(vk);
-	DfdSample  samples[KHR_DF_MAX_SAMPLES];
-	int        count = 0;
-	uint8_t    model = KHR_DF_MODEL_RGBSDA;
+	DfdSample samples[KHR_DF_MAX_SAMPLES];
+	int count = 0;
+	uint8_t model = KHR_DF_MODEL_RGBSDA;
 	switch (vk) {
 		case VK_FORMAT_R8G8B8A8_UNORM:
 		case VK_FORMAT_R8G8B8A8_SRGB:
@@ -159,12 +159,12 @@ static size_t write_data_format_descriptor(uint8_t* out, uint32_t vk, bool premu
 			}
 			break;
 		case VK_FORMAT_BC5_UNORM_BLOCK:
-			model            = KHR_DF_MODEL_BC5;
+			model = KHR_DF_MODEL_BC5;
 			samples[count++] = (DfdSample) { 0, 63, 0, 0, 0xFFFFFFFFu };
 			samples[count++] = (DfdSample) { 64, 63, 1, 0, 0xFFFFFFFFu };
 			break;
 		case VK_FORMAT_BC6H_UFLOAT_BLOCK:
-			model            = KHR_DF_MODEL_BC6H;
+			model = KHR_DF_MODEL_BC6H;
 			samples[count++] = (DfdSample) { 0, 127, KHR_DF_SAMPLE_FLOAT, 0, 0x3F800000u };
 			break;
 		case VK_FORMAT_BC6H_SFLOAT_BLOCK:
@@ -174,7 +174,7 @@ static size_t write_data_format_descriptor(uint8_t* out, uint32_t vk, bool premu
 			break;
 		case VK_FORMAT_BC7_UNORM_BLOCK:
 		case VK_FORMAT_BC7_SRGB_BLOCK:
-			model            = KHR_DF_MODEL_BC7;
+			model = KHR_DF_MODEL_BC7;
 			samples[count++] = (DfdSample) { 0, 127, 0, 0, 0xFFFFFFFFu };
 			break;
 		default:
@@ -188,8 +188,8 @@ static size_t write_data_format_descriptor(uint8_t* out, uint32_t vk, bool premu
 	uint8_t* b = out + 4;
 	wr_u32(b + 0, 0); /* vendor Khronos, basic descriptor type */
 	wr_u32(b + 4, KHR_DF_VERSION_1_3 | (uint32_t)block << 16);
-	b[8]  = model;
-	b[9]  = KHR_DF_PRIMARIES_BT709;
+	b[8] = model;
+	b[9] = KHR_DF_PRIMARIES_BT709;
 	b[10] = srgb ? KHR_DF_TRANSFER_SRGB : KHR_DF_TRANSFER_LINEAR;
 	b[11] = premultiplied ? KHR_DF_FLAG_PREMULTIPLIED : 0;
 	b[12] = compressed ? 3 : 0; /* texel block size - 1 */
@@ -208,9 +208,9 @@ static size_t write_data_format_descriptor(uint8_t* out, uint32_t vk, bool premu
 /* Compute the bytes for a level at (w, h) for a given format. Block
  * formats round up to block dim. */
 static size_t level_bytes(uint32_t vk, int w, int h) {
-	int bw       = format_block_w(vk);
-	int bh       = format_block_h(vk);
-	int bb       = format_block_bytes(vk);
+	int bw = format_block_w(vk);
+	int bh = format_block_h(vk);
+	int bb = format_block_bytes(vk);
 	int blocks_x = (w + bw - 1) / bw;
 	int blocks_y = (h + bh - 1) / bh;
 	return (size_t)blocks_x * (size_t)blocks_y * (size_t)bb;
@@ -220,7 +220,7 @@ static size_t level_bytes(uint32_t vk, int w, int h) {
  * premultiplied-alpha blending; glTF base color selects straight storage via
  * the explicit encoding parameter below. */
 static uint8_t* make_premultiplied_copy(const uint8_t* rgba, int w, int h) {
-	size_t   n   = (size_t)w * (size_t)h;
+	size_t n = (size_t)w * (size_t)h;
 	uint8_t* out = (uint8_t*)malloc(n * 4u);
 	if (!out)
 		return NULL;
@@ -235,7 +235,7 @@ static uint8_t* make_alpha_encoded_copy(const uint8_t* rgba, int w, int h, Ktx2A
 	if (encoding != KTX2_ALPHA_STRAIGHT && encoding != KTX2_ALPHA_INDEPENDENT)
 		return NULL;
 	const size_t bytes = (size_t)w * (size_t)h * 4u;
-	uint8_t*     copy  = (uint8_t*)malloc(bytes);
+	uint8_t* copy = (uint8_t*)malloc(bytes);
 	if (copy)
 		memcpy(copy, rgba, bytes);
 	return copy;
@@ -290,8 +290,8 @@ static uint8_t* build_ktx2_buf(uint32_t vkFormat, int face_count, int layer_coun
 
 	/* Encode (zstd-compress or copy) each level into its own owned
 	 * buffer; we'll memcpy them into the final file blob below. */
-	uint8_t** encoded    = (uint8_t**)calloc(level_count, sizeof *encoded);
-	size_t*   encoded_sz = (size_t*)calloc(level_count, sizeof *encoded_sz);
+	uint8_t** encoded = (uint8_t**)calloc(level_count, sizeof *encoded);
+	size_t* encoded_sz = (size_t*)calloc(level_count, sizeof *encoded_sz);
 	if (!encoded || !encoded_sz) {
 		free(encoded);
 		free(encoded_sz);
@@ -328,9 +328,9 @@ static uint8_t* build_ktx2_buf(uint32_t vkFormat, int face_count, int layer_coun
 		free(encoded_sz);
 		return NULL;
 	}
-	size_t  dfd_offset   = align_up(80 + (size_t)level_count * 24u, 4);
-	size_t  cursor       = dfd_offset + dfd_size;
-	size_t  align        = zstd ? 1u : (size_t)format_block_bytes(vkFormat);
+	size_t dfd_offset = align_up(80 + (size_t)level_count * 24u, 4);
+	size_t cursor = dfd_offset + dfd_size;
+	size_t align = zstd ? 1u : (size_t)format_block_bytes(vkFormat);
 	size_t* level_offset = (size_t*)calloc(level_count, sizeof *level_offset);
 	if (!level_offset) {
 		for (int i = 0; i < level_count; i++)
@@ -341,7 +341,7 @@ static uint8_t* build_ktx2_buf(uint32_t vkFormat, int face_count, int layer_coun
 	}
 
 	for (int i = level_count - 1; i >= 0; --i) {
-		cursor          = align_up(cursor, align);
+		cursor = align_up(cursor, align);
 		level_offset[i] = cursor;
 		cursor += encoded_sz[i];
 	}
@@ -406,7 +406,7 @@ static bool write_ktx2_levels(const char* path, uint32_t vkFormat, int face_coun
 							  const Ktx2WriteLevel* levels, int level_count, bool zstd, bool premultiplied) {
 	if (!path)
 		return false;
-	size_t   total_size = 0;
+	size_t total_size = 0;
 	uint8_t* buf = build_ktx2_buf(vkFormat, face_count, layer_count, levels, level_count, zstd, premultiplied,
 								  &total_size);
 	if (!buf)
@@ -457,7 +457,8 @@ bool write_ktx2_bc7_levels(const char* path, int face_count, int layer_count, co
 
 bool write_ktx2_bc5_levels(const char* path, int face_count, int layer_count, const Ktx2WriteLevel* levels,
 						   int level_count, bool zstd) {
-	return write_ktx2_levels(path, VK_FORMAT_BC5_UNORM_BLOCK, face_count, layer_count, levels, level_count, zstd, false);
+	return write_ktx2_levels(path, VK_FORMAT_BC5_UNORM_BLOCK, face_count, layer_count, levels, level_count,
+							 zstd, false);
 }
 
 bool write_ktx2_bc7_mips(const char* path, const Ktx2WriteLevel* levels, int level_count, Ktx2TransferFn tf,
@@ -508,8 +509,8 @@ static bool bc7_with_generated_mips_core(int base_w, int base_h, const uint8_t* 
 	Bc7Quality bcq = bc7_quality_map(quality);
 
 	/* Copy into the requested representation before mip generation. */
-	uint8_t* alpha_base =
-		make_alpha_encoded_copy(base_rgba, base_w, base_h, as_given ? KTX2_ALPHA_INDEPENDENT : alpha_encoding);
+	uint8_t* alpha_base = make_alpha_encoded_copy(base_rgba, base_w, base_h,
+												  as_given ? KTX2_ALPHA_INDEPENDENT : alpha_encoding);
 	if (!alpha_base)
 		return false;
 
@@ -517,41 +518,41 @@ static bool bc7_with_generated_mips_core(int base_w, int base_h, const uint8_t* 
 	 * up front. Holding both representations briefly keeps the code
 	 * straightforward — the BC7 buffers are small (~25 % of RGBA at
 	 * 4× compression with mips) and freed before the file write. */
-	int      widths[KTX2_MAX_LEVELS]     = { 0 };
-	int      heights[KTX2_MAX_LEVELS]    = { 0 };
+	int widths[KTX2_MAX_LEVELS] = { 0 };
+	int heights[KTX2_MAX_LEVELS] = { 0 };
 	uint8_t* rgba_owned[KTX2_MAX_LEVELS] = { 0 };
-	uint8_t* bc7_owned[KTX2_MAX_LEVELS]  = { 0 };
-	int      n                           = 0;
+	uint8_t* bc7_owned[KTX2_MAX_LEVELS] = { 0 };
+	int n = 0;
 
-	widths[n]  = base_w;
+	widths[n] = base_w;
 	heights[n] = base_h;
 	/* Level 0 RGBA — owned copy in the requested representation. */
 	rgba_owned[n] = alpha_base;
 	n++;
-	int            w = base_w, h = base_h;
+	int w = base_w, h = base_h;
 	const uint8_t* src = alpha_base;
 	while (ktx2_block_chain_continues(w, h) && n < KTX2_MAX_LEVELS && (max_levels == 0 || n < max_levels)) {
-		int      dw = 0, dh = 0;
+		int dw = 0, dh = 0;
 		uint8_t* down =
 			downsample_alpha_encoded_rgba8(src, w, h, &dw, &dh, alpha_encoding, tf == KTX2_TF_SRGB);
 		if (!down)
 			break;
 		rgba_owned[n] = down;
-		widths[n]     = dw;
-		heights[n]    = dh;
-		src           = down;
-		w             = dw;
-		h             = dh;
+		widths[n] = dw;
+		heights[n] = dh;
+		src = down;
+		w = dw;
+		h = dh;
 		n++;
 	}
 
 	/* Encode each level from its alpha-encoded buffer. */
 	Ktx2WriteLevel levels[KTX2_MAX_LEVELS] = { 0 };
-	bool           ok                      = true;
+	bool ok = true;
 	for (int i = 0; i < n; ++i) {
 		const uint8_t* level_rgba = rgba_owned[i];
-		size_t         bc_bytes   = bc7_codec_image_size(widths[i], heights[i]);
-		bc7_owned[i]              = (uint8_t*)malloc(bc_bytes);
+		size_t bc_bytes = bc7_codec_image_size(widths[i], heights[i]);
+		bc7_owned[i] = (uint8_t*)malloc(bc_bytes);
 		if (!bc7_owned[i]) {
 			ok = false;
 			break;
@@ -561,10 +562,10 @@ static bool bc7_with_generated_mips_core(int base_w, int base_h, const uint8_t* 
 			ok = false;
 			break;
 		}
-		levels[i].width  = widths[i];
+		levels[i].width = widths[i];
 		levels[i].height = heights[i];
-		levels[i].data   = bc7_owned[i];
-		levels[i].size   = bc_bytes;
+		levels[i].data = bc7_owned[i];
+		levels[i].size = bc_bytes;
 	}
 
 	if (ok)
@@ -615,7 +616,7 @@ static bool buffer_with_generated_mips(Ktx2Payload payload, uint32_t vk, int bas
 									   bool encode_base_alpha, uint8_t** out_buf, size_t* out_size) {
 	if (!out_buf || !out_size)
 		return false;
-	*out_buf  = NULL;
+	*out_buf = NULL;
 	*out_size = 0;
 	if (!base_rgba || base_w < 1 || base_h < 1 || layer_count < 0 || max_levels < 0)
 		return false;
@@ -623,27 +624,27 @@ static bool buffer_with_generated_mips(Ktx2Payload payload, uint32_t vk, int bas
 	if (payload == KTX2_PAYLOAD_BC7)
 		bc7_codec_init();
 
-	int widths[KTX2_MAX_LEVELS]  = { base_w };
+	int widths[KTX2_MAX_LEVELS] = { base_w };
 	int heights[KTX2_MAX_LEVELS] = { base_h };
-	int n                        = 1;
+	int n = 1;
 	while ((format_is_bc_4x4_16b(vk) ? ktx2_block_chain_continues(widths[n - 1], heights[n - 1])
 									 : widths[n - 1] > 1 || heights[n - 1] > 1) &&
 		   n < KTX2_MAX_LEVELS && (max_levels == 0 || n < max_levels)) {
-		widths[n]  = widths[n - 1] > 1 ? widths[n - 1] / 2 : 1;
+		widths[n] = widths[n - 1] > 1 ? widths[n - 1] / 2 : 1;
 		heights[n] = heights[n - 1] > 1 ? heights[n - 1] / 2 : 1;
 		n++;
 	}
 
 	Ktx2WriteLevel levels[KTX2_MAX_LEVELS] = { 0 };
-	uint8_t*       blobs[KTX2_MAX_LEVELS]  = { 0 };
-	bool           ok                      = true;
+	uint8_t* blobs[KTX2_MAX_LEVELS] = { 0 };
+	bool ok = true;
 	for (int i = 0; i < n && ok; ++i) {
-		levels[i].width  = widths[i];
+		levels[i].width = widths[i];
 		levels[i].height = heights[i];
-		levels[i].size   = level_bytes(vk, widths[i], heights[i]) * (size_t)layers;
-		blobs[i]         = (uint8_t*)malloc(levels[i].size);
-		levels[i].data   = blobs[i];
-		ok               = blobs[i] != NULL;
+		levels[i].size = level_bytes(vk, widths[i], heights[i]) * (size_t)layers;
+		blobs[i] = (uint8_t*)malloc(levels[i].size);
+		levels[i].data = blobs[i];
+		ok = blobs[i] != NULL;
 	}
 
 	const size_t base_bytes = (size_t)base_w * (size_t)base_h * 4u;
@@ -653,7 +654,7 @@ static bool buffer_with_generated_mips(Ktx2Payload payload, uint32_t vk, int bas
 												encode_base_alpha ? alpha_encoding : KTX2_ALPHA_STRAIGHT);
 		for (int i = 0; i < n && rgba && ok; ++i) {
 			if (i > 0) {
-				int      dw = 0, dh = 0;
+				int dw = 0, dh = 0;
 				uint8_t* down = downsample_alpha_encoded_rgba8(
 					rgba, widths[i - 1], heights[i - 1], &dw, &dh, alpha_encoding,
 					vk == VK_FORMAT_R8G8B8A8_SRGB || vk == VK_FORMAT_BC7_SRGB_BLOCK);
@@ -665,7 +666,7 @@ static bool buffer_with_generated_mips(Ktx2Payload payload, uint32_t vk, int bas
 				}
 			}
 			const size_t slice = levels[i].size / (size_t)layers;
-			uint8_t*     dst   = blobs[i] + (size_t)layer * slice;
+			uint8_t* dst = blobs[i] + (size_t)layer * slice;
 			switch (payload) {
 				case KTX2_PAYLOAD_RGBA8:
 					memcpy(dst, rgba, slice);
@@ -687,7 +688,7 @@ static bool buffer_with_generated_mips(Ktx2Payload payload, uint32_t vk, int bas
 	if (ok) {
 		*out_buf = build_ktx2_buf(vk, 1, layer_count, levels, n, zstd,
 								  encode_base_alpha && alpha_encoding == KTX2_ALPHA_PREMULTIPLIED, out_size);
-		ok       = *out_buf != NULL;
+		ok = *out_buf != NULL;
 	}
 	for (int i = 0; i < n; ++i)
 		free(blobs[i]);
@@ -768,14 +769,14 @@ bool write_ktx2_bc7_cubemap_with_generated_mips(const char* path, int face_size,
 
 	/* Per-face mip chain of RGBA buffers. Level 0's pointer aliases
 	 * the caller's `faces[f]` (no copy); levels 1..n are owned. */
-	int            widths[KTX2_MAX_LEVELS]        = { 0 };
-	int            heights[KTX2_MAX_LEVELS]       = { 0 };
-	uint8_t*       rgba_owned[KTX2_MAX_LEVELS][6] = { { 0 } };
-	const uint8_t* rgba_view[KTX2_MAX_LEVELS][6]  = { { 0 } };
-	uint8_t*       level_blob[KTX2_MAX_LEVELS]    = { 0 };
-	int            n                              = 1;
+	int widths[KTX2_MAX_LEVELS] = { 0 };
+	int heights[KTX2_MAX_LEVELS] = { 0 };
+	uint8_t* rgba_owned[KTX2_MAX_LEVELS][6] = { { 0 } };
+	const uint8_t* rgba_view[KTX2_MAX_LEVELS][6] = { { 0 } };
+	uint8_t* level_blob[KTX2_MAX_LEVELS] = { 0 };
+	int n = 1;
 
-	widths[0]  = face_size;
+	widths[0] = face_size;
 	heights[0] = face_size;
 	for (int f = 0; f < 6; ++f)
 		rgba_view[0][f] = faces[f];
@@ -785,7 +786,7 @@ bool write_ktx2_bc7_cubemap_with_generated_mips(const char* path, int face_size,
 	 * share one size per level. */
 	int w = face_size, h = face_size;
 	while (ktx2_block_chain_continues(w, h) && n < KTX2_MAX_LEVELS) {
-		int  dw = 0, dh = 0;
+		int dw = 0, dh = 0;
 		bool ok = true;
 		for (int f = 0; f < 6; ++f) {
 			uint8_t* down = tf == KTX2_TF_SRGB
@@ -796,25 +797,25 @@ bool write_ktx2_bc7_cubemap_with_generated_mips(const char* path, int face_size,
 				break;
 			}
 			rgba_owned[n][f] = down;
-			rgba_view[n][f]  = down;
+			rgba_view[n][f] = down;
 		}
 		if (!ok)
 			break;
-		widths[n]  = dw;
+		widths[n] = dw;
 		heights[n] = dh;
-		w          = dw;
-		h          = dh;
+		w = dw;
+		h = dh;
 		++n;
 	}
 
 	/* Encode every (level, face) to BC7, concatenate the 6 face slabs
 	 * for each level into one level blob in face order. */
 	Ktx2WriteLevel levels[KTX2_MAX_LEVELS] = { 0 };
-	bool           ok                      = true;
+	bool ok = true;
 	for (int i = 0; i < n && ok; ++i) {
-		size_t face_bytes  = bc7_codec_image_size(widths[i], heights[i]);
+		size_t face_bytes = bc7_codec_image_size(widths[i], heights[i]);
 		size_t level_bytes = face_bytes * 6u;
-		level_blob[i]      = (uint8_t*)malloc(level_bytes);
+		level_blob[i] = (uint8_t*)malloc(level_bytes);
 		if (!level_blob[i]) {
 			ok = false;
 			break;
@@ -825,15 +826,15 @@ bool write_ktx2_bc7_cubemap_with_generated_mips(const char* path, int face_size,
 			if (got != face_bytes)
 				ok = false;
 		}
-		levels[i].width  = widths[i];
+		levels[i].width = widths[i];
 		levels[i].height = heights[i];
-		levels[i].data   = level_blob[i];
-		levels[i].size   = level_bytes;
+		levels[i].data = level_blob[i];
+		levels[i].size = level_bytes;
 	}
 
 	if (ok) {
 		uint32_t vk = (tf == KTX2_TF_SRGB) ? VK_FORMAT_BC7_SRGB_BLOCK : VK_FORMAT_BC7_UNORM_BLOCK;
-		ok          = write_ktx2_levels(path, vk, 6, 0, levels, n, zstd, false);
+		ok = write_ktx2_levels(path, vk, 6, 0, levels, n, zstd, false);
 	}
 
 	/* rgba_owned[0][*] is NULL (level 0 aliases the caller's buffers),
@@ -858,34 +859,34 @@ static bool rgba_with_generated_mips_core(const char* path, int base_w, int base
 		return false;
 
 	Ktx2WriteLevel levels[KTX2_MAX_LEVELS] = { 0 };
-	uint8_t*       owned[KTX2_MAX_LEVELS]  = { 0 };
-	int            n                       = 0;
+	uint8_t* owned[KTX2_MAX_LEVELS] = { 0 };
+	int n = 0;
 
 	/* Level 0 — owned copy of the base image. */
-	owned[n]         = alpha_base;
-	levels[n].width  = base_w;
+	owned[n] = alpha_base;
+	levels[n].width = base_w;
 	levels[n].height = base_h;
-	levels[n].data   = alpha_base;
-	levels[n].size   = (size_t)base_w * (size_t)base_h * 4u;
+	levels[n].data = alpha_base;
+	levels[n].size = (size_t)base_w * (size_t)base_h * 4u;
 	n++;
 
 	/* Generate levels 1..N until 1×1. */
-	int            w = base_w, h = base_h;
+	int w = base_w, h = base_h;
 	const uint8_t* src = alpha_base;
 	while (w > 1 && h > 1 && n < KTX2_MAX_LEVELS && (max_levels == 0 || n < max_levels)) {
-		int      dw = 0, dh = 0;
+		int dw = 0, dh = 0;
 		uint8_t* down =
 			downsample_alpha_encoded_rgba8(src, w, h, &dw, &dh, alpha_encoding, tf == KTX2_TF_SRGB);
 		if (!down)
 			break;
-		owned[n]         = down; /* freed at end */
-		levels[n].width  = dw;
+		owned[n] = down; /* freed at end */
+		levels[n].width = dw;
 		levels[n].height = dh;
-		levels[n].data   = down;
-		levels[n].size   = (size_t)dw * (size_t)dh * 4u;
-		src              = down;
-		w                = dw;
-		h                = dh;
+		levels[n].data = down;
+		levels[n].size = (size_t)dw * (size_t)dh * 4u;
+		src = down;
+		w = dw;
+		h = dh;
 		n++;
 	}
 

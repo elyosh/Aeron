@@ -10,40 +10,40 @@
 
 typedef struct BenchmarkSample {
 	uint64_t frames;
-	double   elapsed_ms, cpu_ms;
+	double elapsed_ms, cpu_ms;
 } BenchmarkSample;
 
 typedef struct BenchmarkSummary {
-	double   mean_ms, median_ms, min_ms, max_ms, variation_percent;
-	double   elapsed_ms, cpu_ms;
+	double mean_ms, median_ms, min_ms, max_ms, variation_percent;
+	double elapsed_ms, cpu_ms;
 	uint64_t frames;
 } BenchmarkSummary;
 
 static int run_sample(Fixture* fixture, CaptureBloom* post, double seconds, int min_frames,
 					  BenchmarkSample* sample) {
-	const CaptureConfig* c                                = &fixture->config;
-	AeronGpuFence*       pending[BENCHMARK_MAX_IN_FLIGHT] = { 0 };
-	const double         frequency                        = (double)SDL_GetPerformanceFrequency();
-	uint64_t             frames = 0, cpu_ticks = 0;
-	int                  ok    = 1;
-	const uint64_t       start = SDL_GetPerformanceCounter();
+	const CaptureConfig* c = &fixture->config;
+	AeronGpuFence* pending[BENCHMARK_MAX_IN_FLIGHT] = { 0 };
+	const double frequency = (double)SDL_GetPerformanceFrequency();
+	uint64_t frames = 0, cpu_ticks = 0;
+	int ok = 1;
+	const uint64_t start = SDL_GetPerformanceCounter();
 	while (ok) {
 		Aeron_PumpEvents();
 		if (Aeron_QuitRequested() || Aeron_FatalErrorRequested()) {
 			ok = 0;
 			break;
 		}
-		AeronGpuFence** slot    = &pending[frames % (uint64_t)c->benchmark.frames_in_flight];
-		AeronGpuFence*  retired = *slot;
+		AeronGpuFence** slot = &pending[frames % (uint64_t)c->benchmark.frames_in_flight];
+		AeronGpuFence* retired = *slot;
 		if (retired && !Aeron_WaitForGpuFence(retired)) {
 			ok = 0;
 			break;
 		}
 		/* Repeat the exact captured poses, including each pose's previous
 		 * camera matrix. Longer timing runs cannot pan into an empty scene. */
-		double              time      = (double)(frames % (uint64_t)c->frames) / c->fps;
-		uint64_t            cpu_start = SDL_GetPerformanceCounter();
-		AeronCommandBuffer* cmd       = Aeron_AcquireCommandBuffer();
+		double time = (double)(frames % (uint64_t)c->frames) / c->fps;
+		uint64_t cpu_start = SDL_GetPerformanceCounter();
+		AeronCommandBuffer* cmd = Aeron_AcquireCommandBuffer();
 		if (!cmd) {
 			ok = 0;
 			break;
@@ -88,15 +88,15 @@ static int run_sample(Fixture* fixture, CaptureBloom* post, double seconds, int 
 	for (int i = 0; i < c->benchmark.frames_in_flight; ++i)
 		Aeron_ReleaseGpuFence(pending[i]);
 	const uint64_t end = SDL_GetPerformanceCounter();
-	*sample            = (BenchmarkSample) { .frames     = frames,
-											 .elapsed_ms = (end - start) * 1000.0 / frequency,
-											 .cpu_ms     = cpu_ticks * 1000.0 / frequency };
+	*sample = (BenchmarkSample) { .frames = frames,
+								  .elapsed_ms = (end - start) * 1000.0 / frequency,
+								  .cpu_ms = cpu_ticks * 1000.0 / frequency };
 	return ok && frames > 0 && sample->elapsed_ms > 0;
 }
 
 static BenchmarkSummary summarize(const BenchmarkSample* samples, int count) {
 	BenchmarkSummary s = { 0 };
-	double           sorted[BENCHMARK_MAX_SAMPLES], mean = 0, variance = 0;
+	double sorted[BENCHMARK_MAX_SAMPLES], mean = 0, variance = 0;
 	for (int i = 0; i < count; ++i) {
 		s.elapsed_ms += samples[i].elapsed_ms;
 		s.cpu_ms += samples[i].cpu_ms;
@@ -112,17 +112,17 @@ static BenchmarkSummary summarize(const BenchmarkSample* samples, int count) {
 	}
 	for (int i = 0; i < count; ++i)
 		variance += (sorted[i] - mean) * (sorted[i] - mean);
-	s.mean_ms           = s.elapsed_ms / (double)s.frames;
-	s.median_ms         = (sorted[(count - 1) / 2] + sorted[count / 2]) * .5;
-	s.min_ms            = sorted[0];
-	s.max_ms            = sorted[count - 1];
+	s.mean_ms = s.elapsed_ms / (double)s.frames;
+	s.median_ms = (sorted[(count - 1) / 2] + sorted[count / 2]) * .5;
+	s.min_ms = sorted[0];
+	s.max_ms = sorted[count - 1];
 	s.variation_percent = mean > 0 ? 100 * sqrt(variance / (count - 1)) / mean : 0;
 	return s;
 }
 
 static int write_string(SDL_IOStream* out, const char* key, const char* value) {
 	char prefix[128];
-	int  n = snprintf(prefix, sizeof prefix, "%s: \"", key);
+	int n = snprintf(prefix, sizeof prefix, "%s: \"", key);
 	if (n < 0 || (size_t)n >= sizeof prefix || SDL_WriteIO(out, prefix, (size_t)n) != (size_t)n)
 		return 0;
 	for (const unsigned char* p = (const unsigned char*)value; *p; ++p) {
@@ -133,7 +133,7 @@ static int write_string(SDL_IOStream* out, const char* key, const char* value) {
 			n = snprintf(escaped, sizeof escaped, "\\%c", *p);
 		else {
 			escaped[0] = (char)*p;
-			n          = 1;
+			n = 1;
 		}
 		if (SDL_WriteIO(out, escaped, (size_t)n) != (size_t)n)
 			return 0;
@@ -144,14 +144,14 @@ static int write_string(SDL_IOStream* out, const char* key, const char* value) {
 static int write_report(const CaptureConfig* c, const BenchmarkSample* priming, const BenchmarkSample* warmup,
 						const BenchmarkSample* samples, BenchmarkSummary summary) {
 	char path[1200], text[4096];
-	int  n = snprintf(path, sizeof path, "%s/benchmark.yaml", c->output_dir);
+	int n = snprintf(path, sizeof path, "%s/benchmark.yaml", c->output_dir);
 	if (n < 0 || (size_t)n >= sizeof path)
 		return 0;
 	SDL_IOStream* out = SDL_IOFromFile(path, "wb");
 	if (!out)
 		return 0;
 	AeronGpuDeviceInfo gpu = Aeron_RenderGpuDeviceInfo();
-	int                ok =
+	int ok =
 		write_string(out, "backend", Aeron_RenderDriverName()) && write_string(out, "device", gpu.name) &&
 		write_string(out, "driver_version", gpu.driver_version) &&
 		write_string(out, "platform", SDL_GetPlatform()) && write_string(out, "build", CAPTURE_BUILD_TYPE) &&
@@ -187,11 +187,11 @@ static int write_report(const CaptureConfig* c, const BenchmarkSample* priming, 
 	ok = ok && n > 0 && (size_t)n < sizeof text && SDL_WriteIO(out, text, (size_t)n) == (size_t)n;
 	for (int i = 0; ok && i < c->benchmark.samples; ++i) {
 		const BenchmarkSample* s = &samples[i];
-		n  = snprintf(text, sizeof text,
-					  "  - index: %d\n    frames: %llu\n    elapsed_ms: %.9g\n    mean_frame_ms: %.9g\n    "
-					  "mean_cpu_record_submit_ms: %.9g\n",
-					  i, (unsigned long long)s->frames, s->elapsed_ms, s->elapsed_ms / (double)s->frames,
-					  s->cpu_ms / (double)s->frames);
+		n = snprintf(text, sizeof text,
+					 "  - index: %d\n    frames: %llu\n    elapsed_ms: %.9g\n    mean_frame_ms: %.9g\n    "
+					 "mean_cpu_record_submit_ms: %.9g\n",
+					 i, (unsigned long long)s->frames, s->elapsed_ms, s->elapsed_ms / (double)s->frames,
+					 s->cpu_ms / (double)s->frames);
 		ok = n > 0 && (size_t)n < sizeof text && SDL_WriteIO(out, text, (size_t)n) == (size_t)n;
 	}
 	if (!SDL_CloseIO(out))
@@ -200,9 +200,9 @@ static int write_report(const CaptureConfig* c, const BenchmarkSample* priming, 
 }
 
 int Capture_Benchmark(Fixture* fixture) {
-	const CaptureConfig* c       = &fixture->config;
-	CaptureBloom         post    = { 0 };
-	BenchmarkSample      priming = { 0 }, warmup = { 0 }, samples[BENCHMARK_MAX_SAMPLES] = { 0 };
+	const CaptureConfig* c = &fixture->config;
+	CaptureBloom post = { 0 };
+	BenchmarkSample priming = { 0 }, warmup = { 0 }, samples[BENCHMARK_MAX_SAMPLES] = { 0 };
 	if (!CaptureBloom_Create(&post, c, 0))
 		return 0;
 	AeronGpuDeviceInfo gpu = Aeron_RenderGpuDeviceInfo();
@@ -225,7 +225,7 @@ int Capture_Benchmark(Fixture* fixture) {
 	}
 	if (ok) {
 		BenchmarkSummary summary = summarize(samples, c->benchmark.samples);
-		ok                       = write_report(c, &priming, &warmup, samples, summary);
+		ok = write_report(c, &priming, &warmup, samples, summary);
 		if (ok) {
 			Aeron_LogInfo("scene_capture",
 						  "Completed-frame mean %.4f ms, sample median %.4f ms, variation %.2f%%",

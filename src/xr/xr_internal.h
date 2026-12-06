@@ -42,7 +42,7 @@ typedef struct AeronXrRuntimeInfo {
  * On success the loader stays loaded, and the caller balances this call
  * with AeronXr_UnloadRuntime. Returns 0, with the reason in `error`, when
  * the loader or the runtime is missing. */
-int  AeronXr_LoadRuntime(AeronXrRuntimeInfo* out, char* error, size_t error_size);
+int AeronXr_LoadRuntime(AeronXrRuntimeInfo* out, char* error, size_t error_size);
 void AeronXr_UnloadRuntime(void);
 
 /* The OpenXR functions that aeron calls. SDL creates the instance, so aeron
@@ -100,7 +100,7 @@ int AeronXr_LoadFunctions(XrInstance instance, AeronXrFunctions* out, char* erro
 /* The life of a session, as the runtime's events drive it (xr_state.c).
  * It uses no global state, so a test can run it with fake functions. */
 typedef struct AeronXrSessionMachine {
-	XrSession      session;
+	XrSession session;
 	XrSessionState state;
 	/* xrBeginSession succeeded and xrEndSession was not called since. Frames
 	 * are waited for and submitted only while this is set. */
@@ -132,7 +132,7 @@ void AeronXr_LevelOrigin(const XrPosef* head, XrPosef* origin);
 typedef struct AeronXrBlendModes {
 	/* In the runtime's order of preference. */
 	XrEnvironmentBlendMode modes[AERON_XR_MAX_BLEND_MODES];
-	uint32_t               count;
+	uint32_t count;
 	XrEnvironmentBlendMode chosen;
 } AeronXrBlendModes;
 
@@ -151,7 +151,7 @@ typedef struct AeronXrImageTracker {
 	XrSwapchain swapchain;
 	/* An image is acquired and waited for; `index` is its place in the
 	 * swapchain's image array. */
-	int      held;
+	int held;
 	uint32_t index;
 	/* An image was released at least once, so a layer can show the
 	 * swapchain. */
@@ -174,17 +174,17 @@ int AeronXrImage_Release(AeronXrImageTracker* tracker, const AeronXrFunctions* f
  * the virtual screen. SDL creates the images as textures, and each one is
  * wrapped as an external render target (xr_swapchain.c). */
 typedef struct AeronXrSwapchain {
-	AeronXrImageTracker       tracker;
-	SDL_GPUTexture**          textures;
+	AeronXrImageTracker tracker;
+	SDL_GPUTexture** textures;
 	struct AeronRenderTarget* targets;
-	uint32_t                  image_count;
-	int                       width, height;
+	uint32_t image_count;
+	int width, height;
 } AeronXrSwapchain;
 
 /* One mesh of an eye, as triangles (xr_mask.c). */
 typedef struct AeronXrAreaMeshState {
-	float*   xy;
-	int      vertex_count;
+	float* xy;
+	int vertex_count;
 	uint32_t generation;
 } AeronXrAreaMeshState;
 
@@ -193,7 +193,7 @@ typedef struct AeronXrAreaMeshState {
 typedef struct AeronXrAreaState {
 	AeronXrAreaMeshState hidden;
 	AeronXrAreaMeshState visible;
-	int                  stale;
+	int stale;
 } AeronXrAreaState;
 
 /* The actions of the two hand controllers (xr_input.c). Each action exists
@@ -218,9 +218,9 @@ typedef enum AeronXrAction {
 
 typedef struct AeronXrInputState {
 	/* The actions exist and are attached to the session. */
-	int         ready;
+	int ready;
 	XrActionSet action_set;
-	XrAction    actions[AERON_XR_ACTION_COUNT];
+	XrAction actions[AERON_XR_ACTION_COUNT];
 	/* /user/hand/left and /user/hand/right. */
 	XrPath hand_paths[2];
 	/* The spaces of the grip pose and of the aim pose, for each hand. */
@@ -232,7 +232,7 @@ typedef struct AeronXrInputState {
 	int sync_failed;
 	/* The kind of controller that each hand was last logged with. */
 	XrPath logged_profiles[2];
-	int    profile_logged[2];
+	int profile_logged[2];
 } AeronXrInputState;
 
 /* The functions of XR_EXT_render_model and XR_EXT_interaction_render_model
@@ -240,33 +240,33 @@ typedef struct AeronXrInputState {
 typedef struct AeronXrModelFunctions {
 	PFN_xrEnumerateInteractionRenderModelIdsEXT xrEnumerateInteractionRenderModelIdsEXT;
 	PFN_xrGetRenderModelPoseTopLevelUserPathEXT xrGetRenderModelPoseTopLevelUserPathEXT;
-	PFN_xrCreateRenderModelEXT                  xrCreateRenderModelEXT;
-	PFN_xrDestroyRenderModelEXT                 xrDestroyRenderModelEXT;
-	PFN_xrGetRenderModelPropertiesEXT           xrGetRenderModelPropertiesEXT;
-	PFN_xrCreateRenderModelAssetEXT             xrCreateRenderModelAssetEXT;
-	PFN_xrDestroyRenderModelAssetEXT            xrDestroyRenderModelAssetEXT;
-	PFN_xrGetRenderModelAssetDataEXT            xrGetRenderModelAssetDataEXT;
-	PFN_xrGetRenderModelAssetPropertiesEXT      xrGetRenderModelAssetPropertiesEXT;
-	PFN_xrCreateRenderModelSpaceEXT             xrCreateRenderModelSpaceEXT;
-	PFN_xrGetRenderModelStateEXT                xrGetRenderModelStateEXT;
+	PFN_xrCreateRenderModelEXT xrCreateRenderModelEXT;
+	PFN_xrDestroyRenderModelEXT xrDestroyRenderModelEXT;
+	PFN_xrGetRenderModelPropertiesEXT xrGetRenderModelPropertiesEXT;
+	PFN_xrCreateRenderModelAssetEXT xrCreateRenderModelAssetEXT;
+	PFN_xrDestroyRenderModelAssetEXT xrDestroyRenderModelAssetEXT;
+	PFN_xrGetRenderModelAssetDataEXT xrGetRenderModelAssetDataEXT;
+	PFN_xrGetRenderModelAssetPropertiesEXT xrGetRenderModelAssetPropertiesEXT;
+	PFN_xrCreateRenderModelSpaceEXT xrCreateRenderModelSpaceEXT;
+	PFN_xrGetRenderModelStateEXT xrGetRenderModelStateEXT;
 } AeronXrModelFunctions;
 
 /* The OpenXR state of the GPU device, shared by the files in src/xr. */
 typedef struct AeronXrState {
 	/* The loader is loaded and `runtime` is valid. */
-	int                runtime_loaded;
+	int runtime_loaded;
 	AeronXrRuntimeInfo runtime;
 	/* The extensions requested from the runtime: their names, which SDL reads
 	 * while it creates the device, and one flag for each extension. */
 	const char* extensions[AERON_XR_EXT_COUNT];
-	uint32_t    extension_count;
-	uint8_t     extension_enabled[AERON_XR_EXT_COUNT];
+	uint32_t extension_count;
+	uint8_t extension_enabled[AERON_XR_EXT_COUNT];
 
 	/* SDL writes these two while it creates the device. */
 	XrInstance instance;
 	XrSystemId system_id;
 
-	AeronXrFunctions      fn;
+	AeronXrFunctions fn;
 	AeronXrSessionMachine machine;
 	/* The runtime's fixed space, the head, and the space that the views are
 	 * located in. The last one is the fixed space moved to the rig's origin;
@@ -274,7 +274,7 @@ typedef struct AeronXrState {
 	XrSpace local_space;
 	XrSpace view_space;
 	XrSpace rig_space;
-	int     recenter_pending;
+	int recenter_pending;
 	/* The session failed. No OpenXR call is made after that, and the
 	 * application was asked to stop with an error. */
 	int failed;
@@ -285,10 +285,10 @@ typedef struct AeronXrState {
 	 * known. It is open from xrBeginFrame to xrEndFrame: it can be drawn
 	 * for. Each waited frame must begin before it ends, or the next
 	 * xrWaitFrame can block. */
-	int    frame_waited;
-	int    frame_open;
+	int frame_waited;
+	int frame_open;
 	XrTime frame_display_time;
-	int    frame_should_render;
+	int frame_should_render;
 	/* The time between two frames of the headset, or 0 when the runtime
 	 * gave none. */
 	XrDuration frame_period;
@@ -309,7 +309,7 @@ typedef struct AeronXrState {
 	 * the frames where the application asked for its image. */
 	AeronXrSwapchain panel;
 	AeronXrPanelDesc panel_desc;
-	int              panel_begun;
+	int panel_begun;
 	/* The application draws the panel into an image that Aeron owns. At the
 	 * end of the frame it is copied into the panel's swapchain image, or
 	 * drawn into the eye images (below). */
@@ -324,15 +324,15 @@ typedef struct AeronXrState {
 	int composited;
 	/* This frame: Aeron_XrBeginViews located the views and acquired the
 	 * eye images, and Aeron_XrSubmitViews said that they are complete. */
-	int    views_begun;
-	int    views_submitted;
+	int views_begun;
+	int views_submitted;
 	/* The submitted eye images go over the virtual screen (Aeron_XrSubmitViewsOver). */
-	int    views_over;
+	int views_over;
 	XrView located_views[2];
 	/* The eyes' area meshes (xr_mask.c). The function is NULL when the
 	 * runtime doesn't have XR_KHR_visibility_mask. */
 	PFN_xrGetVisibilityMaskKHR get_visibility_mask;
-	AeronXrAreaState           areas[2];
+	AeronXrAreaState areas[2];
 	/* This frame's virtual screen layer: whether the headset shows it, and
 	 * whether the eye images show through where the screen is empty. */
 	int screen_visible;
@@ -345,8 +345,8 @@ typedef struct AeronXrState {
 	 * are there, and `models_stale` that the runtime's list changed and
 	 * must be read again. */
 	AeronXrModelFunctions model_fn;
-	int                   models_available;
-	int                   models_stale;
+	int models_available;
+	int models_stale;
 } AeronXrState;
 
 extern AeronXrState g_xr;
@@ -358,7 +358,7 @@ void AeronXr_Fail(const char* message);
 
 /* Creates the eye swapchains and the virtual screen's swapchain, and
  * destroys them (xr_swapchain.c). */
-int  AeronXr_CreateSwapchains(SDL_GPUDevice* device, char* error, size_t error_size);
+int AeronXr_CreateSwapchains(SDL_GPUDevice* device, char* error, size_t error_size);
 void AeronXr_DestroySwapchains(SDL_GPUDevice* device);
 /* The eyes' hidden-area and visible-area meshes (xr_mask.c). Init finds the
  * runtime's function, after the instance's other functions are loaded.

@@ -24,8 +24,8 @@ extern "C" {
 
 typedef struct {
 	uint8_t rgba[256][4]; /* slot 0 has alpha 0 (transparent) */
-	int     start;
-	int     len;
+	int start;
+	int len;
 } Palette;
 
 void palette_black(Palette* pal);

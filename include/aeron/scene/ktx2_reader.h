@@ -59,9 +59,9 @@ typedef enum Ktx2OpenStatus {
 
 typedef struct {
 	const uint8_t* data;
-	size_t         size;
-	int            width;
-	int            height;
+	size_t size;
+	int width;
+	int height;
 } Ktx2Level;
 
 /* Open a .ktx2 file and parse the header + level index. Returns

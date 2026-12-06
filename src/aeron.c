@@ -39,7 +39,7 @@ static int Aeron_ResolveShaderRoot(const AeronConfig* config) {
 
 int Aeron_Init(const AeronConfig* config) {
 	AeronConfig resolved_config;
-	char        application_resource_root[AERON_MAX_PATH];
+	char application_resource_root[AERON_MAX_PATH];
 	if (g_aeron.initialized) {
 		return 1;
 	}
@@ -99,7 +99,7 @@ int Aeron_Init(const AeronConfig* config) {
 	if (config && config->startup_options) {
 		AeronStartupOptions startup = { .xr_mode = AERON_XR_OFF };
 		config->startup_options(&g_aeron.vfs, config->startup_userdata, &startup);
-		g_aeron.xr_mode    = startup.xr_mode;
+		g_aeron.xr_mode = startup.xr_mode;
 		g_aeron.xr_options = startup;
 	}
 
@@ -132,8 +132,8 @@ int Aeron_Init(const AeronConfig* config) {
 	SDL_StartTextInput(g_aeron.window);
 	Aeron_DebugUiInitInternal();
 	g_aeron.input.has_focus = 1;
-	g_aeron.last_frame_us   = Aeron_NowUs();
-	g_aeron.initialized     = 1;
+	g_aeron.last_frame_us = Aeron_NowUs();
+	g_aeron.initialized = 1;
 	Aeron_SetPresentationVsyncDivisor(1);
 	Aeron_SetLatencyPacing(1);
 

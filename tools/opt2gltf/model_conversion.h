@@ -103,13 +103,13 @@
  * initialized it. */
 typedef struct ModelConversion {
 	float smooth_angle; /* stock mode, in degrees (0..180); negative means 90 */
-	bool  xwau;
+	bool xwau;
 	/* XWAU mode (ModelConversion_InitXwau). */
-	const char*     game;   /* the XWAU installation */
-	XwauMatParams   global; /* Materials/DefaultGlobalMaterial.mat, or the built-in defaults */
-	XwauMissions*   missions;
-	XwauGameTables* tables; /* the game's object types and model lists, or NULL when they can't be read */
-	XwauLines       weapon_models; /* the keys of the models that craft use for their shots ([OptReplace]) */
+	const char* game;     /* the XWAU installation */
+	XwauMatParams global; /* Materials/DefaultGlobalMaterial.mat, or the built-in defaults */
+	XwauMissions* missions;
+	XwauGameTables* tables;  /* the game's object types and model lists, or NULL when they can't be read */
+	XwauLines weapon_models; /* the keys of the models that craft use for their shots ([OptReplace]) */
 	/* The game's names. Without them, the cockpit screens are left out. Set
 	   them after ModelConversion_InitXwau. */
 	const XwauNames* names;
@@ -130,7 +130,7 @@ typedef struct ModelConversionModel ModelConversionModel;
 bool ModelConversion_Build(const ModelConversion* mc, const char* opt_path, const char* basename,
 						   ModelConversionModel** model);
 const OptGltfDocument* ModelConversion_Document(const ModelConversionModel* model);
-void                   ModelConversion_FreeModel(ModelConversionModel* model);
+void ModelConversion_FreeModel(ModelConversionModel* model);
 
 /* Converts the OPT at `opt_path`, named `basename`, into <out_dir> with
  * OptGltf_WriteFiles. Problems are reported with `opt_path` as the label. */

@@ -51,11 +51,11 @@ static const char* const USAGE =
 
 /* Options of the grids and pack commands. */
 typedef struct VolumeOptions {
-	int         threads;
+	int threads;
 	const char* export_dir;
-	double      playback_fps, cutoff;
+	double playback_fps, cutoff;
 	const char* positional[8];
-	int         count;
+	int count;
 } VolumeOptions;
 
 static int parse_volume_options(int argc, char** argv, VolumeOptions* options) {
@@ -80,7 +80,7 @@ static int parse_volume_options(int argc, char** argv, VolumeOptions* options) {
 
 static int grids_main(const VolumeOptions* options) {
 	static int frames[MAX_FRAMES];
-	const int  count = parse_frames(options->positional[2], frames, MAX_FRAMES);
+	const int count = parse_frames(options->positional[2], frames, MAX_FRAMES);
 	if (count <= 0) {
 		fprintf(stderr, "no frames in \"%s\"\n", options->positional[2]);
 		return 2;
@@ -120,7 +120,7 @@ static int playback_rate(const VolumeOptions* options, double* playback_fps) {
 
 static int pack_main(const VolumeOptions* options) {
 	static int frames[MAX_FRAMES];
-	const int  count = parse_frames(options->positional[4], frames, MAX_FRAMES);
+	const int count = parse_frames(options->positional[4], frames, MAX_FRAMES);
 	if (count <= 0 || count > 65535) {
 		fprintf(stderr, "no frames in \"%s\"\n", options->positional[4]);
 		return 2;
@@ -131,20 +131,20 @@ static int pack_main(const VolumeOptions* options) {
 		return 2;
 	}
 	SixwayLook look;
-	PackJob    job = { options->positional[0],
-					   options->positional[1],
-					   options->positional[2],
-					   options->positional[3],
-					   frames,
-					   count,
-					   &look,
-					   0,
-					   options->cutoff };
-	const int  bad = playback_rate(options, &job.playback_fps);
+	PackJob job = { options->positional[0],
+					options->positional[1],
+					options->positional[2],
+					options->positional[3],
+					frames,
+					count,
+					&look,
+					0,
+					options->cutoff };
+	const int bad = playback_rate(options, &job.playback_fps);
 	if (bad)
 		return bad;
 	const double start = now_s();
-	char         err[1024];
+	char err[1024];
 	if (!sixway_look_from_export(options->export_dir, &look, err, sizeof err)) {
 		fprintf(
 			stderr,

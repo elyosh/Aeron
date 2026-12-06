@@ -32,8 +32,8 @@ typedef struct AeronEmissiveLightSet {
 	 * edge. */
 	AeronTexture* lightmap;
 	AeronSampler* sampler;
-	uint32_t      width;
-	uint32_t      height;
+	uint32_t width;
+	uint32_t height;
 	/* One u32 per GPU vertex: its lightmap UV, u in the low 16 bits and v in
 	 * the high 16 bits, as in the block's corner UVs, or
 	 * AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV. */
@@ -49,7 +49,7 @@ typedef struct AeronEmissiveLightGeometry {
 	/* The model's vertices, the levels' added vertices included, then the
 	 * copies. */
 	AeronGltfVertex* vertices;
-	uint32_t         vertex_count;
+	uint32_t vertex_count;
 	/* The model's indices (level 0), pointing at a copy where a corner needs
 	 * one. */
 	uint32_t* indices;
@@ -63,8 +63,8 @@ typedef struct AeronEmissiveLightGeometry {
  * then draws without the light. */
 AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, const AeronFlightModel* model,
 													const char* name, AeronEmissiveLightGeometry* geometry);
-void                   AeronEmissiveLightSet_Destroy(AeronEmissiveLightSet* set);
-void                   AeronEmissiveLightGeometry_Free(AeronEmissiveLightGeometry* geometry);
+void AeronEmissiveLightSet_Destroy(AeronEmissiveLightSet* set);
+void AeronEmissiveLightGeometry_Free(AeronEmissiveLightGeometry* geometry);
 
 #ifdef __cplusplus
 }

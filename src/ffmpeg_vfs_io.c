@@ -10,9 +10,9 @@
 enum { AERON_FFMPEG_AVIO_BUFFER_SIZE = 32768 };
 
 static int AeronFfmpegVfs_Read(void* opaque, uint8_t* buffer, int buffer_size) {
-	AeronFile* file      = (AeronFile*)opaque;
-	size_t     read_size = 0;
-	int        read_ok;
+	AeronFile* file = (AeronFile*)opaque;
+	size_t read_size = 0;
+	int read_ok;
 
 	if (buffer_size <= 0)
 		return 0;
@@ -26,7 +26,7 @@ static int AeronFfmpegVfs_Read(void* opaque, uint8_t* buffer, int buffer_size) {
 
 static int64_t AeronFfmpegVfs_Seek(void* opaque, int64_t offset, int whence) {
 	AeronFile* file = (AeronFile*)opaque;
-	int        origin;
+	int origin;
 
 	if (whence == AVSEEK_SIZE)
 		return AeronVfs_GetSize(file);
@@ -49,7 +49,7 @@ static int64_t AeronFfmpegVfs_Seek(void* opaque, int64_t offset, int whence) {
 }
 
 AVIOContext* AeronFfmpegVfs_CreateIo(AeronFile* file) {
-	uint8_t*     buffer;
+	uint8_t* buffer;
 	AVIOContext* context;
 
 	if (!file)

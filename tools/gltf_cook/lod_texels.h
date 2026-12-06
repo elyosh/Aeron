@@ -14,14 +14,14 @@ typedef struct Ktx2 Ktx2;
 /* One atlas page of a channel, decoded to linear RGB. */
 typedef struct LodPage {
 	float* rgb;
-	int    width, height;
+	int width, height;
 } LodPage;
 
 typedef struct LodChannel {
-	Ktx2*    ktx2;
-	int      level;
-	bool     srgb;
-	int      pages;
+	Ktx2* ktx2;
+	int level;
+	bool srgb;
+	int pages;
 	LodPage* page; /* decoded on first use */
 } LodChannel;
 

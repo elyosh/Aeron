@@ -43,14 +43,14 @@ extern const char* const CAMERA_FOLDERS[CAMERAS];
 /* Channels of a frame's maps, per pixel. Six-way axes: +X is the picture's right (world +X), +Y its top
  * (world +Z), +Z toward the viewer (world -Y). */
 enum {
-	MAP_FIRE   = 0,  /* RGB */
-	MAP_LIGHT  = 3,  /* response to light from +X, -X, +Y, -Y, +Z and -Z, RGB each */
+	MAP_FIRE = 0,    /* RGB */
+	MAP_LIGHT = 3,   /* response to light from +X, -X, +Y, -Y, +Z and -Z, RGB each */
 	MAP_ALBEDO = 21, /* smoke brightness: EmberGen's Albedo pass */
-	MAP_ALPHA  = 22,
+	MAP_ALPHA = 22,
 	/* depth where the smoke starts and ends along the view, in metres toward the viewer */
 	MAP_DEPTH_START = 23,
-	MAP_DEPTH_END   = 24,
-	MAP_CHANNELS    = 25
+	MAP_DEPTH_END = 24,
+	MAP_CHANNELS = 25
 };
 
 /* Weights of the light model for each lighting angle: 6 shadow strengths, 2 ambient terms, and EmberGen's Six
@@ -76,8 +76,8 @@ static inline float finite_or_zero(float value) { return isfinite(value) ? value
 
 typedef struct SixwayExport {
 	const char* dir;
-	const char* prefix;          /* file name prefix before the frame number */
-	double      light_intensity; /* light_intensity from export.json, 100 by default */
+	const char* prefix;     /* file name prefix before the frame number */
+	double light_intensity; /* light_intensity from export.json, 100 by default */
 } SixwayExport;
 
 /* ---- Calibration (sixway_calibration.c) ---- */
@@ -106,12 +106,12 @@ struct VdbDense;
 /* Light weights for each angle (side-lit, front-lit, backlit), from the last frame with enough smoke in that
  * angle's camera. Zero it before use; sixway_light_free frees its buffers. */
 typedef struct SixwayLight {
-	int    solved[3];
+	int solved[3];
 	double brightness[3][LIGHT_TERMS], colour[3][3][LIGHT_TERMS], tint[3][3];
 	/* Each camera's albedo scale (sixway_albedo_scales), which its solves divide its albedo by in every
 	 * frame; 1 for a side camera without an Albedo pass, whose solves take the albedo as 1. */
-	double              albedo_scale[CAMERAS];
-	int                 has_albedo[CAMERAS];
+	double albedo_scale[CAMERAS];
+	int has_albedo[CAMERAS];
 	SixwayLightBuffers* buffers; /* buffers reused from one frame to the next */
 } SixwayLight;
 
@@ -132,20 +132,20 @@ typedef struct SixwayFrameReport {
 	/* per angle: mean red and blue error relative to the luminance, where the fire is weak */
 	double colour_error[3];
 	double alpha_match; /* correlation of the VDB's opacity with the front camera's alpha */
-	int    edge;        /* 1 if smoke touches the edge of a picture */
+	int edge;           /* 1 if smoke touches the edge of a picture */
 } SixwayFrameReport;
 
 /* Grid of one frame, and the size and coverage of the flipbook pictures. */
 typedef struct SixwayGrid {
 	/* n^3, index 0 at origin. sixway_light_frame sharpens it, then turns it into the extinction. */
 	float* density;
-	int    n;
+	int n;
 	double voxel, origin[3];
 } SixwayGrid;
 
 typedef struct SixwayPictures {
-	int    pixels; /* picture width and height */
-	double half;   /* half the width covered, in metres, centred on the grid's origin */
+	int pixels;  /* picture width and height */
+	double half; /* half the width covered, in metres, centred on the grid's origin */
 } SixwayPictures;
 
 /* Solves the light weights for each angle whose camera has enough smoke (other angles keep their previous
@@ -164,7 +164,7 @@ int sixway_light_frame(const SixwayExport* export, const SixwayCalibration* cali
 
 /* Per-frame data the bake keeps after making the maps. */
 typedef struct SixwayFrame {
-	int    number;
+	int number;
 	double cast[3]; /* light cast by the explosion */
 	double time;    /* simulation time, in seconds */
 	/* pixels^2 x 2: luminance under test lights, and alpha, for fitting the velocity scale */

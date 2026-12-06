@@ -15,22 +15,25 @@
 #define SAT_POINTS 64
 
 typedef struct AeronColourTreatment {
-	int   on; /* 0: no treatment, only the brightness */
-	int   grade_count, band_count, band_points;
-	float grade_x[GRADE_POINTS], grade_y[GRADE_POINTS], sat_lum[SAT_BANDS], sat_x[SAT_POINTS], sat_k[SAT_POINTS];
+	int on; /* 0: no treatment, only the brightness */
+	int grade_count, band_count, band_points;
+	float grade_x[GRADE_POINTS], grade_y[GRADE_POINTS], sat_lum[SAT_BANDS], sat_x[SAT_POINTS],
+		sat_k[SAT_POINTS];
 	float weights[3], exposure;
 } AeronColourTreatment;
 
 /* The shaders' Treatment block. Arrays of scalars are packed four to a
  * float4. */
 typedef struct AeronColourTreatmentGPU {
-	float grade_x[GRADE_POINTS], grade_y[GRADE_POINTS], sat_lum[SAT_BANDS], sat_x[SAT_POINTS], sat_k[SAT_POINTS];
+	float grade_x[GRADE_POINTS], grade_y[GRADE_POINTS], sat_lum[SAT_BANDS], sat_x[SAT_POINTS],
+		sat_k[SAT_POINTS];
 	float weights[4], counts[4];
 } AeronColourTreatmentGPU;
 
 /* Reads `node` (NULL: no treatment) into `t`. Returns t->on; when the
  * treatment is there but doesn't fit, logs a warning that names `path`. */
-int AeronColourTreatment_Read(AeronColourTreatment* t, const AeronConfigNode* node, const char* path, const char* log);
+int AeronColourTreatment_Read(AeronColourTreatment* t, const AeronConfigNode* node, const char* path,
+							  const char* log);
 
 /* The block for `t`, with the scene's brightness for explosions. */
 void AeronColourTreatment_GPU(const AeronColourTreatment* t, float brightness, AeronColourTreatmentGPU* out);
@@ -51,12 +54,12 @@ float AeronColourTreatment_Exposure(const AeronColourTreatment* t);
 
 typedef struct AeronColourTreatmentTables {
 	AeronTexture *grade, *saturation;
-	float         range[4];
+	float range[4];
 } AeronColourTreatmentTables;
 
 /* Makes `t`'s tables (nothing without a treatment). Needs the render
  * device. Returns 0 when the textures can't be made. */
-int  AeronColourTreatment_MakeTables(const AeronColourTreatment* t, AeronColourTreatmentTables* out);
+int AeronColourTreatment_MakeTables(const AeronColourTreatment* t, AeronColourTreatmentTables* out);
 void AeronColourTreatment_FreeTables(AeronColourTreatmentTables* tables);
 
 #endif

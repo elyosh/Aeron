@@ -44,20 +44,20 @@ static size_t text_cp_prev(const char* text, size_t offset) {
 static int text_utf8_valid(const char* text, size_t length) {
 	for (size_t i = 0; i < length;) {
 		const unsigned char first = (unsigned char)text[i++];
-		int                 extra;
-		uint32_t            cp;
+		int extra;
+		uint32_t cp;
 		if (first < 0x80u) {
 			continue;
 		}
 		if ((first & 0xe0u) == 0xc0u) {
 			extra = 1;
-			cp    = first & 0x1fu;
+			cp = first & 0x1fu;
 		} else if ((first & 0xf0u) == 0xe0u) {
 			extra = 2;
-			cp    = first & 0x0fu;
+			cp = first & 0x0fu;
 		} else if ((first & 0xf8u) == 0xf0u) {
 			extra = 3;
-			cp    = first & 0x07u;
+			cp = first & 0x07u;
 		} else {
 			return 0;
 		}
@@ -82,10 +82,10 @@ static int text_utf8_valid(const char* text, size_t length) {
 static void text_selection(const AeronUiContext* ctx, size_t* begin, size_t* end) {
 	if (ctx->text_cursor < ctx->text_anchor) {
 		*begin = ctx->text_cursor;
-		*end   = ctx->text_anchor;
+		*end = ctx->text_anchor;
 	} else {
 		*begin = ctx->text_anchor;
-		*end   = ctx->text_cursor;
+		*end = ctx->text_cursor;
 	}
 }
 
@@ -125,16 +125,16 @@ static float text_prefix_width(AeronUiContext* ctx, const char* text, size_t byt
 
 static size_t text_hit_offset(AeronUiContext* ctx, const char* value, size_t length, float text_px,
 							  float local_x) {
-	size_t offset   = 0;
-	float  previous = 0.0f;
+	size_t offset = 0;
+	float previous = 0.0f;
 	while (offset < length) {
-		const size_t next  = text_cp_next(value, length, offset);
-		const float  width = text_prefix_width(ctx, value, next, text_px);
+		const size_t next = text_cp_next(value, length, offset);
+		const float width = text_prefix_width(ctx, value, next, text_px);
 		if (local_x < (previous + width) * 0.5f) {
 			return offset;
 		}
 		previous = width;
-		offset   = next;
+		offset = next;
 	}
 	return length;
 }
@@ -148,7 +148,7 @@ static AeronRectI text_clip_rect(const UiRect* rect, const AeronRectI* parent) {
 			clip.x + clip.width < parent->x + parent->width ? clip.x + clip.width : parent->x + parent->width;
 		const int y1 = clip.y + clip.height < parent->y + parent->height ? clip.y + clip.height
 																		 : parent->y + parent->height;
-		clip         = (AeronRectI) { x0, y0, x1 > x0 ? x1 - x0 : 0, y1 > y0 ? y1 - y0 : 0 };
+		clip = (AeronRectI) { x0, y0, x1 > x0 ? x1 - x0 : 0, y1 > y0 ? y1 - y0 : 0 };
 	}
 	return clip;
 }
@@ -172,28 +172,28 @@ static uint32_t input_text(AeronUiContext* ctx, const char* label, char* value, 
 	if (length_checked == capacity || !text_utf8_valid(value, length_checked)) {
 		return 0;
 	}
-	size_t            length      = length_checked;
-	const AeronUiId   id          = ui_make_id(ctx, label);
+	size_t length = length_checked;
+	const AeronUiId id = ui_make_id(ctx, label);
 	const AeronRectI* parent_clip = text_current_clip(ctx);
-	UiRect            control     = ui_form_row_split(ctx, label, &row, parent_clip);
-	UiRect            input_row   = row;
-	UiRect            action      = { 0 };
-	const float       text_px     = ui_ref(ctx, ctx->theme.text_px);
-	const int         has_action  = action_label && ui_label_text_len(action_label) > 0;
+	UiRect control = ui_form_row_split(ctx, label, &row, parent_clip);
+	UiRect input_row = row;
+	UiRect action = { 0 };
+	const float text_px = ui_ref(ctx, ctx->theme.text_px);
+	const int has_action = action_label && ui_label_text_len(action_label) > 0;
 	if (has_action) {
-		const float gap         = ui_ref(ctx, ctx->theme.item_spacing);
+		const float gap = ui_ref(ctx, ctx->theme.item_spacing);
 		const float label_width = ui_text_width(ctx, ui_font_regular(ctx), text_px,
 												ui_label_text(action_label), ui_label_text_len(action_label));
-		const float desired_width   = fmaxf(control.h, ui_snap(label_width + 2.0f * ui_ref(ctx, 12.0f)));
+		const float desired_width = fmaxf(control.h, ui_snap(label_width + 2.0f * ui_ref(ctx, 12.0f)));
 		const float available_width = fmaxf(0.0f, control.w - gap);
-		action.w                    = fminf(desired_width, available_width);
-		action.h                    = control.h;
-		action.x                    = control.x + control.w - action.w;
-		action.y                    = control.y;
-		control.w                   = fmaxf(0.0f, action.x - gap - control.x);
-		input_row.w                 = fmaxf(0.0f, control.x + control.w - row.x);
+		action.w = fminf(desired_width, available_width);
+		action.h = control.h;
+		action.x = control.x + control.w - action.w;
+		action.y = control.y;
+		control.w = fmaxf(0.0f, action.x - gap - control.x);
+		input_row.w = fmaxf(0.0f, control.x + control.w - row.x);
 	}
-	const int read_only   = (flags & AERON_UI_INPUT_TEXT_READ_ONLY) != 0;
+	const int read_only = (flags & AERON_UI_INPUT_TEXT_READ_ONLY) != 0;
 	const int was_editing = ctx->text_edit_id == id;
 	if (was_editing) {
 		if (ctx->text_cursor > length)
@@ -214,19 +214,19 @@ static uint32_t input_text(AeronUiContext* ctx, const char* label, char* value, 
 		ctx->nav_accept > 0) {
 		ctx->nav_accept--;
 	}
-	const int    activated = ui_widget_behavior(ctx, id, &input_row, 1);
-	const float  inset     = ui_ref(ctx, 8.0f);
+	const int activated = ui_widget_behavior(ctx, id, &input_row, 1);
+	const float inset = ui_ref(ctx, 8.0f);
 	const UiRect text_rect = { control.x + inset, control.y, fmaxf(0.0f, control.w - inset * 2.0f),
 							   control.h };
-	int          started   = 0;
-	int          changed   = 0;
+	int started = 0;
+	int changed = 0;
 
 	if (!read_only && !was_editing && activated) {
 		ctx->text_edit_id = id;
-		ctx->text_cursor  = length;
-		ctx->text_anchor  = length;
-		ctx->text_scroll  = 0.0f;
-		started           = 1;
+		ctx->text_cursor = length;
+		ctx->text_anchor = length;
+		ctx->text_scroll = 0.0f;
+		started = 1;
 	} else if (was_editing && activated && submit_before) {
 		ctx->text_edit_id = 0;
 	}
@@ -235,7 +235,7 @@ static uint32_t input_text(AeronUiContext* ctx, const char* label, char* value, 
 		ui_mouse_in(ctx, &control, parent_clip)) {
 		ctx->text_edit_id = id;
 		const float local = ctx->mouse_x - text_rect.x + ctx->text_scroll;
-		ctx->text_cursor  = text_hit_offset(ctx, value, length, text_px, local);
+		ctx->text_cursor = text_hit_offset(ctx, value, length, text_px, local);
 		if (!(ctx->input->key_down[AERON_KEY_LSHIFT] || ctx->input->key_down[AERON_KEY_RSHIFT])) {
 			ctx->text_anchor = ctx->text_cursor;
 		}
@@ -244,19 +244,19 @@ static uint32_t input_text(AeronUiContext* ctx, const char* label, char* value, 
 	if (!read_only && ctx->text_edit_id == id && ctx->active_id == id &&
 		(ctx->input->mouse.buttons & AERON_MOUSE_BUTTON_LEFT) && ctx->mouse_present) {
 		const float local = ctx->mouse_x - text_rect.x + ctx->text_scroll;
-		ctx->text_cursor  = text_hit_offset(ctx, value, length, text_px, local);
+		ctx->text_cursor = text_hit_offset(ctx, value, length, text_px, local);
 	}
 
 	if (ctx->text_edit_id == id && !started && !ui_capture_active(ctx)) {
-		const int shift    = ctx->input->key_down[AERON_KEY_LSHIFT] || ctx->input->key_down[AERON_KEY_RSHIFT];
+		const int shift = ctx->input->key_down[AERON_KEY_LSHIFT] || ctx->input->key_down[AERON_KEY_RSHIFT];
 		const int shortcut = text_platform_shortcut(ctx->input);
-		size_t    begin, end;
+		size_t begin, end;
 		text_selection(ctx, &begin, &end);
 
 		if (ctx->nav_cancel > 0) {
 			ctx->nav_cancel--;
 			ctx->cancel_consumed = 1;
-			ctx->text_edit_id    = 0;
+			ctx->text_edit_id = 0;
 			ui_play_sound(ctx, AERON_UI_SOUND_CANCEL);
 		}
 		if (ctx->input->key_pressed[AERON_KEY_HOME]) {
@@ -279,10 +279,10 @@ static uint32_t input_text(AeronUiContext* ctx, const char* label, char* value, 
 			if (!shift)
 				ctx->text_anchor = ctx->text_cursor;
 		}
-		ctx->nav[UI_DIR_LEFT]  = 0;
+		ctx->nav[UI_DIR_LEFT] = 0;
 		ctx->nav[UI_DIR_RIGHT] = 0;
-		ctx->nav[UI_DIR_UP]    = 0;
-		ctx->nav[UI_DIR_DOWN]  = 0;
+		ctx->nav[UI_DIR_UP] = 0;
+		ctx->nav[UI_DIR_DOWN] = 0;
 
 		const int key_a = AERON_KEY_A;
 		const int key_c = AERON_KEY_A + ('c' - 'a');
@@ -303,7 +303,7 @@ static uint32_t input_text(AeronUiContext* ctx, const char* label, char* value, 
 			}
 			if (ctx->input->key_pressed[key_x] && text_delete_range(value, &length, begin, end)) {
 				ctx->text_cursor = ctx->text_anchor = begin;
-				changed                             = 1;
+				changed = 1;
 			}
 		}
 		if (shortcut && ctx->input->key_pressed[key_v]) {
@@ -313,7 +313,7 @@ static uint32_t input_text(AeronUiContext* ctx, const char* label, char* value, 
 				if (text_insert(value, capacity, &length, begin, end, pasted, strlen(pasted),
 								&ctx->text_cursor)) {
 					ctx->text_anchor = ctx->text_cursor;
-					changed          = 1;
+					changed = 1;
 				}
 				SDL_free(pasted);
 			}
@@ -326,7 +326,7 @@ static uint32_t input_text(AeronUiContext* ctx, const char* label, char* value, 
 			if (!text_delete_range(value, &length, begin, end))
 				break;
 			ctx->text_cursor = ctx->text_anchor = begin;
-			changed                             = 1;
+			changed = 1;
 		}
 		for (int repeat = 0; repeat < ctx->input->key_typed[AERON_KEY_DELETE]; repeat++) {
 			text_selection(ctx, &begin, &end);
@@ -335,14 +335,14 @@ static uint32_t input_text(AeronUiContext* ctx, const char* label, char* value, 
 			if (!text_delete_range(value, &length, begin, end))
 				break;
 			ctx->text_cursor = ctx->text_anchor = begin;
-			changed                             = 1;
+			changed = 1;
 		}
 		if (!shortcut && ctx->input->text_length > 0) {
 			text_selection(ctx, &begin, &end);
 			if (text_insert(value, capacity, &length, begin, end, ctx->input->text, ctx->input->text_length,
 							&ctx->text_cursor)) {
 				ctx->text_anchor = ctx->text_cursor;
-				changed          = 1;
+				changed = 1;
 			}
 		}
 	}
@@ -365,8 +365,8 @@ static uint32_t input_text(AeronUiContext* ctx, const char* label, char* value, 
 		size_t begin, end;
 		text_selection(ctx, &begin, &end);
 		if (field_visible && begin < end) {
-			const float  x0        = text_prefix_width(ctx, value, begin, text_px) - ctx->text_scroll;
-			const float  x1        = text_prefix_width(ctx, value, end, text_px) - ctx->text_scroll;
+			const float x0 = text_prefix_width(ctx, value, begin, text_px) - ctx->text_scroll;
+			const float x1 = text_prefix_width(ctx, value, end, text_px) - ctx->text_scroll;
 			const UiRect selection = { text_rect.x + x0, text_rect.y + 2.0f, x1 - x0,
 									   fmaxf(0.0f, text_rect.h - 4.0f) };
 			ui_draw_fill(ctx, &selection, ctx->theme.row_highlight, &field_clip);
@@ -377,9 +377,9 @@ static uint32_t input_text(AeronUiContext* ctx, const char* label, char* value, 
 					 text_rect.y + (text_rect.h - text_px) * 0.5f, AERON_TEXT_LEFT, text_px,
 					 read_only ? ctx->theme.text_dim : ctx->theme.text, value, (int)length, &field_clip);
 	if (field_visible && ctx->text_edit_id == id) {
-		const float  cursor_x = text_prefix_width(ctx, value, ctx->text_cursor, text_px);
-		const UiRect caret    = { text_rect.x + cursor_x - ctx->text_scroll,
-								  text_rect.y + (text_rect.h - text_px) * 0.5f, 1.0f, text_px };
+		const float cursor_x = text_prefix_width(ctx, value, ctx->text_cursor, text_px);
+		const UiRect caret = { text_rect.x + cursor_x - ctx->text_scroll,
+							   text_rect.y + (text_rect.h - text_px) * 0.5f, 1.0f, text_px };
 		ui_draw_fill(ctx, &caret, ctx->theme.focus_outline, &field_clip);
 	}
 	if (ui_is_focused(ctx, id))

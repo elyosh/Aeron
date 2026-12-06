@@ -66,13 +66,13 @@ static const EventState kEventStates[] = {
 
 static const char* const kDamageEvents[3] = { "IEVT_DAMAGE_75", "IEVT_DAMAGE_50", "IEVT_DAMAGE_25" };
 static const char* const kEnergyEvents[3] = { "IEVT_SHIELDS_DOWN", "IEVT_TRACTOR_BEAM", "IEVT_JAMMING_BEAM" };
-static const char* const kEnergyNames[3]  = { "shields", "tractor", "jamming" };
+static const char* const kEnergyNames[3] = { "shields", "tractor", "jamming" };
 
 /* ---- Context ---------------------------------------------------------- */
 
 typedef struct OpenDat {
-	char     rel[256]; /* lower case, with slashes */
-	char     path[1024];
+	char rel[256]; /* lower case, with slashes */
+	char path[1024];
 	XwauDat* dat; /* NULL when unreadable */
 } OpenDat;
 
@@ -82,14 +82,14 @@ typedef struct Owned {
 } Owned;
 
 struct XwauAnim {
-	char             model[128];
-	char             label[256];
+	char model[128];
+	char label[256];
 	XwauAnimFindFile find;
-	void*            find_context;
-	OpenDat**        dats; /* allocated one by one, because flipbooks keep pointers to them */
-	size_t           dat_count;
-	Owned            owned;
-	bool             any;
+	void* find_context;
+	OpenDat** dats; /* allocated one by one, because flipbooks keep pointers to them */
+	size_t dat_count;
+	Owned owned;
+	bool any;
 	/* Report counters. */
 	size_t flipbooks, damage_materials, energy_materials, anim_bases, always_illuminations;
 	size_t damage_placements, damage_random_stages;
@@ -115,7 +115,7 @@ XwauAnim* XwauAnim_Begin(const char* model, XwauAnimFindFile find, void* find_co
 		return NULL;
 	snprintf(a->model, sizeof a->model, "%s", model);
 	snprintf(a->label, sizeof a->label, "%s", label);
-	a->find         = find;
+	a->find = find;
 	a->find_context = find_context;
 	return a;
 }
@@ -143,7 +143,7 @@ static const OpenDat* open_dat(XwauAnim* a, const char* written) {
 	for (size_t i = 0; i < a->dat_count; ++i)
 		if (strcmp(a->dats[i]->rel, rel) == 0)
 			return a->dats[i]->dat ? a->dats[i] : NULL;
-	OpenDat*  d    = (OpenDat*)calloc(1, sizeof *d);
+	OpenDat* d = (OpenDat*)calloc(1, sizeof *d);
 	OpenDat** slot = d ? ARRAY_PUSH(a->dats, a->dat_count) : NULL;
 	if (!slot) {
 		free(d);
@@ -192,12 +192,12 @@ static uint32_t next_random(uint32_t* state) {
 
 typedef struct Frames {
 	XwauSeqFrame* items;
-	size_t        count;
+	size_t count;
 } Frames;
 
 /* Whether image (group, image) is in the DAT. */
 static bool dat_has_image(const OpenDat* d, int group, int image) {
-	const int*   ids   = NULL;
+	const int* ids = NULL;
 	const size_t count = XwauDat_ListGroup(d->dat, group, &ids);
 	for (size_t i = 0; i < count; ++i)
 		if (ids[i] == image)
@@ -221,15 +221,15 @@ static bool sequence_frames(XwauAnim* a, const XwauSequence* q, const OpenDat* d
 		}
 		return own(a, out->items);
 	}
-	const int* ids   = NULL;
-	size_t     count = 0;
-	int        single;
+	const int* ids = NULL;
+	size_t count = 0;
+	int single;
 	if (q->image >= 0) {
 		if (!dat_has_image(d, q->group, q->image))
 			return true;
 		single = q->image;
-		ids    = &single;
-		count  = 1;
+		ids = &single;
+		count = 1;
 	} else {
 		count = XwauDat_ListGroup(d->dat, q->group, &ids);
 	}
@@ -271,11 +271,11 @@ static bool randomize(XwauAnim* a, const char* texture, const XwauSequence* q, F
  * DAT. A missing image is a content error and is left out of the library. */
 static bool image_is_white(const OpenDat* d, int group, int image) {
 	XwauDatImage im;
-	char         err[256];
+	char err[256];
 	if (!XwauDat_LoadImageFrom(d->dat, group, image, &im, err, sizeof err))
 		return true;
-	bool         white = true;
-	const size_t n     = (size_t)im.width * im.height;
+	bool white = true;
+	const size_t n = (size_t)im.width * im.height;
 	for (size_t i = 0; i < n && white; ++i)
 		white = im.rgba[i * 4] == 255 && im.rgba[i * 4 + 1] == 255 && im.rgba[i * 4 + 2] == 255;
 	XwauDat_FreeImage(&im);
@@ -292,8 +292,8 @@ static int state_slot(const char* event) {
 /* A flipbook entry ready to print. */
 typedef struct Flipbook {
 	const XwauSequence* seq;
-	const OpenDat*      dat;
-	Frames              frames;
+	const OpenDat* dat;
+	Frames frames;
 } Flipbook;
 
 /* Converts the XWAU intensity of an illumination frame to an emission
@@ -306,25 +306,25 @@ static float frame_strength(float intensity) { return intensity > 0.0f ? intensi
 /* Adds the entry of a flipbook to `list`. Returns false when out of memory. */
 static bool flipbook_json(cJSON* list, const char* state, int layer, const Flipbook* fb, float unlit) {
 	const XwauSequence* q = fb->seq;
-	char                library[64], rel[256];
+	char library[64], rel[256];
 	if (!Xwau_DatNames(fb->dat->rel, rel, sizeof rel, library, sizeof library))
 		return false;
 	cJSON* object = OptJson_AddObject(list, NULL);
-	bool   ok = OptJson_Add(object, "state", cJSON_CreateString(state)) &&
-				OptJson_Add(object, "layer", cJSON_CreateString(layer ? "emissive" : "baseColor")) &&
-				OptJson_Add(object, "mode", cJSON_CreateString(q->mode == XWAU_SEQ_ONCE ? "once" : "loop")) &&
-				OptJson_Add(object, "library", cJSON_CreateString(library));
-	cJSON* frames         = ok ? OptJson_AddArray(object, "frames") : NULL;
+	bool ok = OptJson_Add(object, "state", cJSON_CreateString(state)) &&
+			  OptJson_Add(object, "layer", cJSON_CreateString(layer ? "emissive" : "baseColor")) &&
+			  OptJson_Add(object, "mode", cJSON_CreateString(q->mode == XWAU_SEQ_ONCE ? "once" : "loop")) &&
+			  OptJson_Add(object, "library", cJSON_CreateString(library));
+	cJSON* frames = ok ? OptJson_AddArray(object, "frames") : NULL;
 	const XwauFxKind kind = layer ? XWAU_FX_ILLUMINATION : XWAU_FX_COLOUR;
-	ok                    = frames != NULL;
+	ok = frames != NULL;
 	for (size_t i = 0; ok && i < fb->frames.count; ++i) {
 		const XwauSeqFrame* f = &fb->frames.items[i];
-		char                key[96];
+		char key[96];
 		XwauFx_Key(key, sizeof key, f->group, f->image, kind, q->tint, q->alpha_mode);
-		cJSON*      frame    = OptJson_AddArray(frames, NULL);
+		cJSON* frame = OptJson_AddArray(frames, NULL);
 		const float strength = frame_strength(f->intensity);
-		ok                   = OptJson_Add(frame, NULL, cJSON_CreateString(key)) &&
-							   OptJson_Add(frame, NULL, OptJson_Float(f->seconds));
+		ok = OptJson_Add(frame, NULL, cJSON_CreateString(key)) &&
+			 OptJson_Add(frame, NULL, OptJson_Float(f->seconds));
 		if (ok && layer && strength != 1.0f)
 			ok = OptJson_Add(frame, NULL, OptJson_Float(strength));
 	}
@@ -369,10 +369,10 @@ static const XwauMatSequences* instance_source(const XwauMatSequences* own_list,
 static bool damage_json(XwauAnim* a, const XwauMatFile* mat, cJSON* object, const XwauMatSequences* own_list,
 						const XwauMatSequences* inherited) {
 	const XwauMatSequences* src[3];
-	size_t                  sizes[3];
-	bool                    any_line = false;
+	size_t sizes[3];
+	bool any_line = false;
 	for (int k = 0; k < 3; ++k) {
-		src[k]   = instance_source(own_list, inherited, kDamageEvents[k]);
+		src[k] = instance_source(own_list, inherited, kDamageEvents[k]);
 		sizes[k] = src[k] ? count_instance(src[k], kDamageEvents[k]) : 0;
 		any_line |= sizes[k] != 0;
 	}
@@ -384,20 +384,20 @@ static bool damage_json(XwauAnim* a, const XwauMatFile* mat, cJSON* object, cons
 	 * texture's own lines and the lines it gets from [Default] each get their
 	 * own index. So there is one alternative for each index, or for each pair
 	 * of indexes when the stages come from both lists. */
-	const XwauMatSequences* lists[2]  = { NULL, NULL };
-	size_t                  counts[2] = { 1, 1 };
+	const XwauMatSequences* lists[2] = { NULL, NULL };
+	size_t counts[2] = { 1, 1 };
 	for (int k = 0; k < 3; ++k) {
 		if (!src[k] || src[k] == lists[0] || src[k] == lists[1])
 			continue;
-		const int    slot = lists[0] ? 1 : 0;
-		const size_t n75  = count_instance(src[k], kDamageEvents[0]);
-		lists[slot]       = src[k];
-		counts[slot]      = n75 ? n75 : 1;
+		const int slot = lists[0] ? 1 : 0;
+		const size_t n75 = count_instance(src[k], kDamageEvents[0]);
+		lists[slot] = src[k];
+		counts[slot] = n75 ? n75 : 1;
 	}
 	/* A line past the number of indexes is never shown in XWAU, so it is left
 	 * out. */
-	const size_t        alternatives = counts[0] * counts[1];
-	const XwauSequence* first        = NULL;
+	const size_t alternatives = counts[0] * counts[1];
+	const XwauSequence* first = NULL;
 	for (int k = 0; k < 3 && !first; ++k)
 		if (src[k])
 			first = find_instance(src[k], kDamageEvents[k], 0);
@@ -418,20 +418,20 @@ static bool damage_json(XwauAnim* a, const XwauMatFile* mat, cJSON* object, cons
 	const char* choice =
 		XwauMat_SectionName(mat, src[0] ? src[0]->section : (src[1] ? src[1]->section : src[2]->section));
 	const char* placement = XwauMat_SectionName(mat, has_own_instance ? own_list->section : 0);
-	cJSON*      damage    = OptJson_AddObject(object, "damage");
-	bool        ok =
+	cJSON* damage = OptJson_AddObject(object, "damage");
+	bool ok =
 		OptJson_Add(damage, "library", cJSON_CreateString(library)) &&
 		OptJson_Add(damage, "choice", cJSON_CreateString(choice)) &&
 		(strcmp(placement, choice) == 0 || OptJson_Add(damage, "placement", cJSON_CreateString(placement)));
 	cJSON* list = ok ? OptJson_AddArray(damage, "alternatives") : NULL;
-	ok          = list != NULL;
+	ok = list != NULL;
 	for (size_t n = 0; ok && n < alternatives; ++n) {
 		const XwauSequence* line[3];
-		bool                any = false;
+		bool any = false;
 		for (int k = 0; k < 3; ++k) {
-			const bool   in_first = src[k] == lists[0];
-			const size_t index    = in_first ? n % counts[0] : n / counts[0];
-			line[k]               = NULL;
+			const bool in_first = src[k] == lists[0];
+			const size_t index = in_first ? n % counts[0] : n / counts[0];
+			line[k] = NULL;
 			if (!sizes[k])
 				continue;
 			/* When the stage's list is shorter than the index, XWAU picks a
@@ -458,15 +458,15 @@ static bool damage_json(XwauAnim* a, const XwauMatFile* mat, cJSON* object, cons
 				line[k] = NULL;
 		}
 		cJSON* alternative = OptJson_AddObject(list, NULL);
-		cJSON* stages      = OptJson_AddArray(alternative, "stages");
-		ok                 = stages != NULL;
+		cJSON* stages = OptJson_AddArray(alternative, "stages");
+		ok = stages != NULL;
 		for (int k = 0; ok && k < 3; ++k) {
 			const XwauSequence* q = line[k];
 			if (q && !image_is_white(d, q->frames[0].group, q->frames[0].image)) {
 				char key[96];
 				XwauFx_Key(key, sizeof key, q->frames[0].group, q->frames[0].image, XWAU_FX_MULTIPLY, q->tint,
 						   q->alpha_mode);
-				ok  = OptJson_Add(stages, NULL, cJSON_CreateString(key));
+				ok = OptJson_Add(stages, NULL, cJSON_CreateString(key));
 				any = true;
 			} else {
 				ok = OptJson_Add(stages, NULL, cJSON_CreateNull());
@@ -494,8 +494,8 @@ static bool damage_json(XwauAnim* a, const XwauMatFile* mat, cJSON* object, cons
 				/* XWAU moves the square by (x1 - x0)·r - x0 on each axis, so
 				 * the range is min = -x0, max = x1 - 2·x0. */
 				cJSON* offset = OptJson_AddObject(alternative, "offset");
-				cJSON* min    = OptJson_AddArray(offset, "min");
-				cJSON* max    = OptJson_AddArray(offset, "max");
+				cJSON* min = OptJson_AddArray(offset, "min");
+				cJSON* max = OptJson_AddArray(offset, "max");
 				ok = OptJson_Add(min, NULL, shortest_float(-m->loc_range[0])) &&
 					 OptJson_Add(min, NULL, shortest_float(-m->loc_range[1])) &&
 					 OptJson_Add(max, NULL, shortest_float(m->loc_range[2] - 2.0f * m->loc_range[0])) &&
@@ -551,8 +551,8 @@ static bool greebles_json(XwauAnim* a, cJSON* object, const XwauMatParams* m, bo
 		return true;
 	if (has_illum)
 		return true;
-	const OpenDat* dats[2]  = { NULL, NULL };
-	int            group[2] = { 0, 0 }, image[2] = { 0, 0 };
+	const OpenDat* dats[2] = { NULL, NULL };
+	int group[2] = { 0, 0 }, image[2] = { 0, 0 };
 	for (int n = 0; n < 2; ++n) {
 		char dat[XWAU_MAT_PATH_MAX];
 		if (!m->greebles[n].tex[0])
@@ -566,8 +566,8 @@ static bool greebles_json(XwauAnim* a, cJSON* object, const XwauMatParams* m, bo
 		return true;
 	cJSON* list = NULL;
 	for (int n = 0; n < 2; ++n) {
-		const XwauGreeble* g     = &m->greebles[n];
-		const char*        blend = dats[n] && g->blend > 0 && g->blend < 8 ? kBlends[g->blend] : NULL;
+		const XwauGreeble* g = &m->greebles[n];
+		const char* blend = dats[n] && g->blend > 0 && g->blend < 8 ? kBlends[g->blend] : NULL;
 		if (dats[n] && (g->blend == XWAU_GREEBLE_UV_DISP || g->blend == XWAU_GREEBLE_UV_DISP_AND_NORMAL_MAP))
 			ReportUnsupported("greeble UV displacement");
 		else if (dats[n] && (g->blend < 0 || g->blend >= 8))
@@ -608,20 +608,20 @@ static bool lava_json(XwauAnim* a, const XwauMatParams* m, XwauGltfAnim* out) {
 		a->lava_not_default++;
 	/* XWAU's lava time is seconds × LavaSpeed, so it stands still without a
 	   speed. */
-	const int   count   = m->lava_speed > 0.0f ? XWAU_LAVA_FRAMES : 1;
+	const int count = m->lava_speed > 0.0f ? XWAU_LAVA_FRAMES : 1;
 	const float seconds = m->lava_speed > 0.0f ? XWAU_LAVA_SECONDS / XWAU_LAVA_FRAMES / m->lava_speed : 1.0f;
-	cJSON*      object  = cJSON_CreateObject();
-	cJSON*      book    = OptJson_AddObject(OptJson_AddArray(object, "flipbooks"), NULL);
-	bool        ok      = OptJson_Add(book, "state", cJSON_CreateString("always")) &&
-						  OptJson_Add(book, "layer", cJSON_CreateString("emissive")) &&
-						  OptJson_Add(book, "mode", cJSON_CreateString("loop")) &&
-						  OptJson_Add(book, "library", cJSON_CreateString(XWAU_LAVA_LIBRARY)) &&
-						  OptJson_Add(book, "emissiveStrength", shortest_float(XwauLava_Strength())) &&
-						  (count < 2 || OptJson_Add(book, "blendFrames", cJSON_CreateTrue()));
-	cJSON*      frames  = ok ? OptJson_AddArray(book, "frames") : NULL;
-	ok                  = frames != NULL;
+	cJSON* object = cJSON_CreateObject();
+	cJSON* book = OptJson_AddObject(OptJson_AddArray(object, "flipbooks"), NULL);
+	bool ok = OptJson_Add(book, "state", cJSON_CreateString("always")) &&
+			  OptJson_Add(book, "layer", cJSON_CreateString("emissive")) &&
+			  OptJson_Add(book, "mode", cJSON_CreateString("loop")) &&
+			  OptJson_Add(book, "library", cJSON_CreateString(XWAU_LAVA_LIBRARY)) &&
+			  OptJson_Add(book, "emissiveStrength", shortest_float(XwauLava_Strength())) &&
+			  (count < 2 || OptJson_Add(book, "blendFrames", cJSON_CreateTrue()));
+	cJSON* frames = ok ? OptJson_AddArray(book, "frames") : NULL;
+	ok = frames != NULL;
 	for (int i = 0; ok && i < count; ++i) {
-		char   key[16];
+		char key[16];
 		cJSON* frame = OptJson_AddArray(frames, NULL);
 		XwauLava_Key(key, sizeof key, m->lava_tiling, i);
 		ok = OptJson_Add(frame, NULL, cJSON_CreateString(key)) &&
@@ -712,11 +712,11 @@ bool XwauAnim_Texture(XwauAnim* a, const XwauMatFile* mat, const opt_texture_t* 
 			unlit = 1.0f;
 	}
 
-	cJSON*          object       = cJSON_CreateObject();
-	bool            ok           = object != NULL;
-	bool            any_illum    = false;
+	cJSON* object = cJSON_CreateObject();
+	bool ok = object != NULL;
+	bool any_illum = false;
 	const Flipbook* always_illum = NULL;
-	Flipbook        books[2][EVENT_STATE_COUNT];
+	Flipbook books[2][EVENT_STATE_COUNT];
 	memset(books, 0, sizeof books);
 	for (int layer = 0; layer < 2; ++layer) {
 		for (size_t s = 0; s < EVENT_STATE_COUNT; ++s) {
@@ -726,8 +726,8 @@ bool XwauAnim_Texture(XwauAnim* a, const XwauMatFile* mat, const opt_texture_t* 
 			if (layer == XWAU_SEQ_ILLUMINATION && !has_illum)
 				continue;
 			Flipbook* fb = &books[layer][s];
-			fb->seq      = q;
-			fb->dat      = open_dat(a, q->dat);
+			fb->seq = q;
+			fb->dat = open_dat(a, q->dat);
 			if (!fb->dat) {
 				fb->seq = NULL;
 				continue;
@@ -782,7 +782,7 @@ bool XwauAnim_Texture(XwauAnim* a, const XwauMatFile* mat, const opt_texture_t* 
 		ok = greebles_json(a, object, params, has_illum, &out->normal_detail);
 	if (ok && (energy[0] || energy[1] || energy[2])) {
 		cJSON* list = OptJson_AddArray(object, "energy");
-		ok          = list != NULL;
+		ok = list != NULL;
 		for (int k = 0; ok && k < 3; ++k)
 			if (energy[k])
 				ok = OptJson_Add(list, NULL, cJSON_CreateString(kEnergyNames[k]));
@@ -795,7 +795,7 @@ bool XwauAnim_Texture(XwauAnim* a, const XwauMatFile* mat, const opt_texture_t* 
 	char* json = OptJson_Print(object);
 	if (!own(a, json))
 		return false;
-	out->json      = json;
+	out->json = json;
 	out->anim_base = any_illum;
 	a->anim_bases += any_illum;
 	a->any = true;

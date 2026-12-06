@@ -76,19 +76,19 @@ static double temperature_share(const TableAxes* axes, double temperature) {
 static void bc4_block(const uint8_t values[16], uint8_t out[8]) {
 	int low = 255, high = 0, inner_low = 255, inner_high = 0;
 	for (int i = 0; i < 16; ++i) {
-		low  = values[i] < low ? values[i] : low;
+		low = values[i] < low ? values[i] : low;
 		high = values[i] > high ? values[i] : high;
 		if (values[i] > 0 && values[i] < 255) {
-			inner_low  = values[i] < inner_low ? values[i] : inner_low;
+			inner_low = values[i] < inner_low ? values[i] : inner_low;
 			inner_high = values[i] > inner_high ? values[i] : inner_high;
 		}
 	}
-	uint8_t best[16]   = { 0 }, indices[16];
-	long    best_error = -1;
-	int     best_first = 0, best_second = 0;
+	uint8_t best[16] = { 0 }, indices[16];
+	long best_error = -1;
+	int best_first = 0, best_second = 0;
 	for (int mode = 0; mode < 2; ++mode) {
 		float palette[8];
-		int   first, second;
+		int first, second;
 		if (mode == 0) {
 			if (high <= low)
 				continue;
@@ -97,8 +97,8 @@ static void bc4_block(const uint8_t values[16], uint8_t out[8]) {
 			for (int i = 2; i < 8; ++i)
 				palette[i] = ((8 - i) * first + (i - 1) * second) / 7.0f;
 		} else {
-			first      = inner_low <= inner_high ? inner_low : 0;
-			second     = inner_low <= inner_high ? inner_high : 0;
+			first = inner_low <= inner_high ? inner_low : 0;
+			second = inner_low <= inner_high ? inner_high : 0;
 			palette[0] = (float)first, palette[1] = (float)second;
 			for (int i = 2; i < 6; ++i)
 				palette[i] = ((6 - i) * first + (i - 1) * second) / 5.0f;
@@ -129,12 +129,12 @@ static void bc4_block(const uint8_t values[16], uint8_t out[8]) {
  * 0 only when its weighted sum of the endpoints is 0. */
 static void bc4_nonzero(const uint8_t block[8], uint8_t nonzero[16]) {
 	const int first = block[0], second = block[1];
-	uint64_t  bits = 0;
+	uint64_t bits = 0;
 	for (int k = 0; k < 6; ++k)
 		bits |= (uint64_t)block[2 + k] << (8 * k);
 	for (int i = 0; i < 16; ++i) {
 		const int k = (int)(bits >> (3 * i) & 7);
-		int       value;
+		int value;
 		if (k < 2)
 			value = k == 0 ? first : second;
 		else if (first > second)
@@ -159,13 +159,13 @@ static void bc4_nonzero(const uint8_t block[8], uint8_t nonzero[16]) {
  * and for thin flames the product of voxel values is larger than the product of their trilinear samples. */
 
 typedef struct CastLight {
-	int              n, pixels;
+	int n, pixels;
 	const TableAxes* axes;
-	const float *    density, *temperature, *flames, *glow[GLOW_BLURS];
-	const float*     fire;
-	double           k, voxel, reach, origin[3], centre[3];
-	int              low[3], high[3]; /* voxels that trilinear density samples can reach, inclusive */
-	double           direction[OCTAHEDRAL_VIEWS][3], right[OCTAHEDRAL_VIEWS][3], up[OCTAHEDRAL_VIEWS][3];
+	const float *density, *temperature, *flames, *glow[GLOW_BLURS];
+	const float* fire;
+	double k, voxel, reach, origin[3], centre[3];
+	int low[3], high[3]; /* voxels that trilinear density samples can reach, inclusive */
+	double direction[OCTAHEDRAL_VIEWS][3], right[OCTAHEDRAL_VIEWS][3], up[OCTAHEDRAL_VIEWS][3];
 	double (*rows)[3]; /* fire summed over each row of pixels of each view, RGB */
 } CastLight;
 
@@ -194,12 +194,12 @@ static int ray_span(const CastLight* light, const double start[3], const double 
 /* Adds one sample's fire to its ray, RGB. */
 static void sample_fire(const CastLight* light, const Trilinear* sample, double per_metre,
 						double per_extinction, double sum[3]) {
-	const int    n           = light->n;
+	const int n = light->n;
 	const double temperature = temperature_share(light->axes, trilinear_read(sample, light->temperature, n)) *
 							   (TABLE_TEMPERATURES - 1);
-	const double flames      = flames_coordinate(light->axes, trilinear_read(sample, light->flames, n));
-	int          cell[4];
-	double       weight[4], glow[GLOW_BLURS];
+	const double flames = flames_coordinate(light->axes, trilinear_read(sample, light->flames, n));
+	int cell[4];
+	double weight[4], glow[GLOW_BLURS];
 	bilinear_cells(temperature, flames, TABLE_TEMPERATURES, TABLE_FLAMES, cell, weight);
 	for (int b = 0; b < GLOW_BLURS; ++b)
 		glow[b] = per_extinction * trilinear_read(sample, light->glow[b], n);
@@ -219,15 +219,15 @@ static void sample_fire(const CastLight* light, const Trilinear* sample, double 
  * grid. */
 static void cast_light_row(void* context, int item, int thread) {
 	(void)thread;
-	CastLight*    light = context;
-	const int     view = item / light->pixels, r = item % light->pixels, n = light->n;
+	CastLight* light = context;
+	const int view = item / light->pixels, r = item % light->pixels, n = light->n;
 	const double* direction = light->direction[view];
-	const double  step = light->voxel, per_voxel = 1.0 / light->voxel, k = light->k;
-	const double  v      = -((r + 0.5) / light->pixels - 0.5) * 2 * light->reach;
-	double        sum[3] = { 0, 0, 0 };
+	const double step = light->voxel, per_voxel = 1.0 / light->voxel, k = light->k;
+	const double v = -((r + 0.5) / light->pixels - 0.5) * 2 * light->reach;
+	double sum[3] = { 0, 0, 0 };
 	for (int c = 0; c < light->pixels; ++c) {
 		const double u = ((c + 0.5) / light->pixels - 0.5) * 2 * light->reach;
-		double       start[3], along[3];
+		double start[3], along[3];
 		for (int a = 0; a < 3; ++a)
 			start[a] =
 				(light->centre[a] + u * light->right[view][a] + v * light->up[view][a] - light->origin[a]) *
@@ -239,8 +239,8 @@ static void cast_light_row(void* context, int item, int thread) {
 		/* random step offset, as in the fit's march */
 		double jitter[3];
 		hash3((uint32_t)view + 7919u, (uint32_t)c, (uint32_t)r, jitter);
-		int s        = (int)ceil((light->reach - t_last) / step - jitter[0]);
-		s            = s < 0 ? 0 : s;
+		int s = (int)ceil((light->reach - t_last) / step - jitter[0]);
+		s = s < 0 ? 0 : s;
 		double depth = 0;
 		for (;; ++s) {
 			const double t = light->reach - (s + jitter[0]) * step;
@@ -271,7 +271,7 @@ static int frame_cast_light(float* const grids[3], float* const blurs[GLOW_BLURS
 							const float origin[3], double voxel, double k, const float* fire,
 							const TableAxes* axes, double out[3]) {
 	CastLight* light = calloc(1, sizeof *light);
-	double     weight[OCTAHEDRAL_VIEWS];
+	double weight[OCTAHEDRAL_VIEWS];
 	out[0] = out[1] = out[2] = 0;
 	if (!octahedral_views(light->direction, light->right, light->up)) {
 		free(light);
@@ -299,9 +299,9 @@ static int frame_cast_light(float* const grids[3], float* const blurs[GLOW_BLURS
 		light->low[a] = low[a] > 1 ? low[a] - 2 : 0, light->high[a] = high[a] < n - 2 ? high[a] + 2 : n - 1;
 		light->origin[a] = origin[a], light->centre[a] = origin[a] + 0.5 * (n - 1) * voxel;
 	}
-	light->reach  = 0.5 * (n - 1) * voxel * sqrt(3.0) + voxel;
+	light->reach = 0.5 * (n - 1) * voxel * sqrt(3.0) + voxel;
 	light->pixels = (int)ceil(2 * light->reach / voxel);
-	light->rows   = calloc((size_t)OCTAHEDRAL_VIEWS * light->pixels, sizeof *light->rows);
+	light->rows = calloc((size_t)OCTAHEDRAL_VIEWS * light->pixels, sizeof *light->rows);
 	parallel_for(OCTAHEDRAL_VIEWS * light->pixels, cast_light_row, light);
 	const double area = (2 * light->reach / light->pixels) * (2 * light->reach / light->pixels);
 	for (int v = 0; v < OCTAHEDRAL_VIEWS; ++v)
@@ -318,13 +318,13 @@ static int frame_cast_light(float* const grids[3], float* const blurs[GLOW_BLURS
 /* Growable byte buffer. */
 typedef struct Buffer {
 	uint8_t* bytes;
-	size_t   size, capacity;
+	size_t size, capacity;
 } Buffer;
 
 static void buffer_add(Buffer* buffer, const void* data, size_t size) {
 	if (buffer->size + size > buffer->capacity) {
 		buffer->capacity = (buffer->size + size) * 2 + 4096;
-		buffer->bytes    = realloc(buffer->bytes, buffer->capacity);
+		buffer->bytes = realloc(buffer->bytes, buffer->capacity);
 	}
 	memcpy(buffer->bytes + buffer->size, data, size);
 	buffer->size += size;
@@ -344,7 +344,7 @@ static int compare_keys(const void* a, const void* b) {
 
 /* One level of a frame quantised to 8 bits: density, temperature (on the tables' log scale) and flames. */
 typedef struct Level {
-	int      n;
+	int n;
 	uint8_t *density, *temperature, *flames;
 } Level;
 
@@ -369,7 +369,7 @@ static void brick_distances(const uint8_t* occupied, int bricks, uint8_t* distan
 								if (X >= 0 && Y >= 0 && Z >= 0 && X < bricks && Y < bricks && Z < bricks &&
 									distance[((size_t)X * bricks + Y) * bricks + Z] == ring - 1) {
 									distance[i] = (uint8_t)ring;
-									changed     = 1;
+									changed = 1;
 								}
 							}
 				}
@@ -381,7 +381,7 @@ static void brick_distances(const uint8_t* occupied, int bricks, uint8_t* distan
 /* Computes the bounding box of each brick's voxels with smoke (min x, y, z then max x, y, z; -1 if empty). */
 static int (*smoke_boxes(const uint8_t* density, int n, int bricks))[6] {
 	const size_t count = (size_t)bricks * bricks * bricks;
-	int (*box)[6]      = malloc(sizeof *box * count);
+	int (*box)[6] = malloc(sizeof *box * count);
 	for (size_t i = 0; i < count; ++i)
 		box[i][0] = box[i][1] = box[i][2] = n, box[i][3] = box[i][4] = box[i][5] = -1;
 	for (int x = 0; x < n; ++x)
@@ -389,7 +389,7 @@ static int (*smoke_boxes(const uint8_t* density, int n, int bricks))[6] {
 			for (int z = 0; z < n; ++z) {
 				if (!density[((size_t)x * n + y) * n + z])
 					continue;
-				int*      b     = box[((size_t)(x / BRICK) * bricks + y / BRICK) * bricks + z / BRICK];
+				int* b = box[((size_t)(x / BRICK) * bricks + y / BRICK) * bricks + z / BRICK];
 				const int at[3] = { x, y, z };
 				for (int a = 0; a < 3; ++a)
 					b[a] = at[a] < b[a] ? at[a] : b[a], b[3 + a] = at[a] > b[3 + a] ? at[a] : b[3 + a];
@@ -402,8 +402,8 @@ static int (*smoke_boxes(const uint8_t* density, int n, int bricks))[6] {
  * nearer. */
 static double nearest_smoke(int (*box)[6], int bricks, int bx, int by, int bz) {
 	const int at[3] = { bx, by, bz };
-	double    best  = INFINITY;
-	int       found = -1;
+	double best = INFINITY;
+	int found = -1;
 	for (int ring = 1; ring < bricks && (found < 0 || ring <= found + 1); ++ring)
 		for (int X = bx - ring; X <= bx + ring; ++X)
 			for (int Y = by - ring; Y <= by + ring; ++Y)
@@ -420,7 +420,7 @@ static double nearest_smoke(int (*box)[6], int bricks, int bx, int by, int bz) {
 						const double low = at[a] * BRICK, high = low + BRICK;
 						gap = fmax(gap, fmax(low - (s[3 + a] + 0.5), (s[a] + 0.5) - high));
 					}
-					best  = fmin(best, gap);
+					best = fmin(best, gap);
 					found = found < 0 ? ring : found;
 				}
 	return best;
@@ -443,12 +443,12 @@ static void empty_jumps(const uint8_t* density, int n, int bricks, const uint8_t
 					out[i] = 0;
 					continue;
 				}
-				const double best   = nearest_smoke(box, bricks, bx, by, bz);
+				const double best = nearest_smoke(box, bricks, bx, by, bz);
 				const double voxels = isinf(best) ? 254 : floor(best - 1.1);
-				const int    before = distance[i] >= 255 ? 254 : BRICK * (distance[i] - 1);
-				int          jump   = voxels > before ? (int)voxels : before;
-				jump                = jump > 254 ? 254 : jump < 0 ? 0 : jump;
-				out[i]              = (uint8_t)(jump + 1);
+				const int before = distance[i] >= 255 ? 254 : BRICK * (distance[i] - 1);
+				int jump = voxels > before ? (int)voxels : before;
+				jump = jump > 254 ? 254 : jump < 0 ? 0 : jump;
+				out[i] = (uint8_t)(jump + 1);
 			}
 	free(box);
 }
@@ -461,9 +461,9 @@ static void brick_texels(const uint8_t* grid, int n, int bx, int by, int bz,
 		for (int v = 0; v < SLOT; ++v)
 			for (int u = 0; u < SLOT; ++u) {
 				int X = bx * BRICK - 1 + w, Y = by * BRICK - 1 + v, Z = bz * BRICK - 1 + u;
-				X                              = X < 0 ? 0 : X >= n ? n - 1 : X;
-				Y                              = Y < 0 ? 0 : Y >= n ? n - 1 : Y;
-				Z                              = Z < 0 ? 0 : Z >= n ? n - 1 : Z;
+				X = X < 0 ? 0 : X >= n ? n - 1 : X;
+				Y = Y < 0 ? 0 : Y >= n ? n - 1 : Y;
+				Z = Z < 0 ? 0 : Z >= n ? n - 1 : Z;
 				out[(w * SLOT + v) * SLOT + u] = grid[((size_t)X * n + Y) * n + Z];
 			}
 }
@@ -499,7 +499,7 @@ static void slot_smoke_box(const uint8_t* blocks, int stride, uint8_t box[3]) {
 							continue;
 						const int at[3] = { bx * 4 + x, by * 4 + y, w };
 						for (int a = 0; a < 3; ++a)
-							low[a]  = at[a] < low[a] ? at[a] : low[a],
+							low[a] = at[a] < low[a] ? at[a] : low[a],
 							high[a] = at[a] > high[a] ? at[a] : high[a];
 					}
 			}
@@ -507,8 +507,8 @@ static void slot_smoke_box(const uint8_t* blocks, int stride, uint8_t box[3]) {
 		/* texel s is the brick's voxel s - 1, centred s - 0.5 voxels from the first face. Points less than a
 		 * voxel away lie between s - 1.5 and s + 0.5, so whole voxels s - 2 to s + 1 */
 		int start = high[a] < 0 ? BRICK : low[a] - 2, end = high[a] < 0 ? 0 : high[a] + 1;
-		start  = start < 0 ? 0 : start > BRICK ? BRICK : start;
-		end    = end < 0 ? 0 : end > BRICK ? BRICK : end;
+		start = start < 0 ? 0 : start > BRICK ? BRICK : start;
+		end = end < 0 ? 0 : end > BRICK ? BRICK : end;
 		box[a] = (uint8_t)(start | end << 4);
 	}
 }
@@ -521,9 +521,9 @@ static void put16(uint8_t* at, unsigned value) {
 /* Occupied bricks of one level, compressed on the worker threads. */
 typedef struct LevelBricks {
 	const Level* level;
-	int          index, bricks, count, flame_count;
-	const int*   order;    /* occupied bricks in Morton order (brick index x bricks^2 + y bricks + z) */
-	const int*   flame_of; /* per occupied brick: index among the bricks with flames, or -1 */
+	int index, bricks, count, flame_count;
+	const int* order;    /* occupied bricks in Morton order (brick index x bricks^2 + y bricks + z) */
+	const int* flame_of; /* per occupied brick: index among the bricks with flames, or -1 */
 	/* 8 bytes per occupied brick: x, y, z, densest point, flames, smoke box (u, v, w) */
 	uint8_t* records;
 	uint8_t* blocks; /* density blocks (and temperature blocks above level 0) */
@@ -532,10 +532,10 @@ typedef struct LevelBricks {
 
 static void compress_brick(void* context, int i, int thread) {
 	(void)thread;
-	const LevelBricks* job   = context;
-	const Level*       level = job->level;
-	const int          b = job->order[i], bricks = job->bricks;
-	const int          bx = b / (bricks * bricks), by = b / bricks % bricks, bz = b % bricks;
+	const LevelBricks* job = context;
+	const Level* level = job->level;
+	const int b = job->order[i], bricks = job->bricks;
+	const int bx = b / (bricks * bricks), by = b / bricks % bricks, bz = b % bricks;
 	uint8_t density[SLOT * SLOT * SLOT], temperature[SLOT * SLOT * SLOT], flames[SLOT * SLOT * SLOT];
 	brick_texels(level->density, level->n, bx, by, bz, density);
 	uint8_t densest = 0;
@@ -572,7 +572,7 @@ static void lay_out_slots(const uint8_t* blocks, uint32_t count, uint32_t rows, 
 						  uint8_t* out) {
 	const size_t blocks_per_row = PACK_ATLAS_SLOTS * 3, rows_per_slice = (size_t)rows * 3;
 	for (uint32_t i = 0; i < count; ++i) {
-		const size_t   column = i % PACK_ATLAS_SLOTS, row = i / PACK_ATLAS_SLOTS;
+		const size_t column = i % PACK_ATLAS_SLOTS, row = i / PACK_ATLAS_SLOTS;
 		const uint8_t* brick = blocks + (size_t)i * BLOCKS_PER_SLOT * block_bytes;
 		for (int w = 0; w < SLOT; ++w)
 			for (int r = 0; r < 3; ++r)
@@ -615,13 +615,13 @@ static void occupied_bricks(const Level* level, int bricks, uint8_t* occupied, u
 /* Builds the level chunk from the compressed bricks: head, laid-out blocks, and the two indexes. */
 static void level_chunk(const LevelBricks* job, const uint8_t* jumps, PackLevelHead* head, size_t block_bytes,
 						Buffer* out) {
-	const int bricks     = job->bricks;
-	head->density_at     = pack_align(sizeof *head);
-	head->flames_at      = pack_align(head->density_at + pack_slots_bytes(head->rows, (uint32_t)block_bytes));
-	head->index_at       = pack_align(head->flames_at + pack_slots_bytes(head->flame_rows, 8));
+	const int bricks = job->bricks;
+	head->density_at = pack_align(sizeof *head);
+	head->flames_at = pack_align(head->density_at + pack_slots_bytes(head->rows, (uint32_t)block_bytes));
+	head->index_at = pack_align(head->flames_at + pack_slots_bytes(head->flame_rows, 8));
 	head->flame_index_at = pack_align(head->index_at + pack_index_bytes(head->nb, head->index_rows));
-	const size_t total   = head->flame_index_at + pack_flame_index_bytes(head->nb, head->index_rows);
-	uint8_t*     chunk   = calloc(total, 1);
+	const size_t total = head->flame_index_at + pack_flame_index_bytes(head->nb, head->index_rows);
+	uint8_t* chunk = calloc(total, 1);
 	memcpy(chunk, head, sizeof *head);
 	lay_out_slots(job->blocks, head->bricks, head->rows, (int)block_bytes, chunk + head->density_at);
 	lay_out_slots(job->flame_blocks, head->flame_bricks, head->flame_rows, 8, chunk + head->flames_at);
@@ -636,7 +636,7 @@ static void level_chunk(const LevelBricks* job, const uint8_t* jumps, PackLevelH
 	for (int i = 0; i < job->count; ++i) {
 		const uint8_t* record = job->records + (size_t)i * 8;
 		const size_t texel = ((size_t)record[0] * head->index_rows + record[1]) * PACK_INDEX_ROW + record[2];
-		uint8_t*     entry = index + texel * 8;
+		uint8_t* entry = index + texel * 8;
 		entry[0] = (uint8_t)(i % PACK_ATLAS_SLOTS), entry[1] = record[5];
 		entry[2] = (uint8_t)(i / PACK_ATLAS_SLOTS), entry[3] = record[6];
 		entry[4] = 0, entry[5] = record[7];
@@ -658,14 +658,14 @@ static void level_chunk(const LevelBricks* job, const uint8_t* jumps, PackLevelH
  * flame index. Stores the slot row counts in *rows and *flame_rows. Returns 0 if the level has more bricks
  * than an atlas layer holds. */
 static int write_level(const Level* level, int index, Buffer* out, uint16_t* rows, uint16_t* flame_rows) {
-	const int    n = level->n, bricks = (n + BRICK - 1) / BRICK;
+	const int n = level->n, bricks = (n + BRICK - 1) / BRICK;
 	const size_t brick_count = (size_t)bricks * bricks * bricks;
-	uint8_t*     occupied    = calloc(brick_count, 1);
-	uint8_t*     with_flames = calloc(brick_count, 1);
+	uint8_t* occupied = calloc(brick_count, 1);
+	uint8_t* with_flames = calloc(brick_count, 1);
 	occupied_bricks(level, bricks, occupied, with_flames);
 	/* occupied bricks in Morton order */
-	uint64_t* keys  = malloc(sizeof(uint64_t) * brick_count);
-	int       count = 0;
+	uint64_t* keys = malloc(sizeof(uint64_t) * brick_count);
+	int count = 0;
 	for (int b = 0; b < (int)brick_count; ++b)
 		if (occupied[b])
 			keys[count++] = (uint64_t)morton3((uint32_t)(b % bricks), (uint32_t)(b / bricks % bricks),
@@ -673,33 +673,33 @@ static int write_level(const Level* level, int index, Buffer* out, uint16_t* row
 								<< 32 |
 							(uint32_t)b;
 	qsort(keys, count, sizeof *keys, compare_keys);
-	int* order    = malloc(sizeof(int) * (count ? count : 1));
+	int* order = malloc(sizeof(int) * (count ? count : 1));
 	int* flame_of = malloc(sizeof(int) * (count ? count : 1));
-	int  flames   = 0;
+	int flames = 0;
 	for (int i = 0; i < count; ++i) {
-		order[i]    = (int)(keys[i] & 0xffffffffu);
+		order[i] = (int)(keys[i] & 0xffffffffu);
 		flame_of[i] = with_flames[order[i]] ? flames++ : -1;
 	}
 	const size_t block_bytes = index == 0 ? 8 : 16;
-	LevelBricks  job         = { level,
-								 index,
-								 bricks,
-								 count,
-								 flames,
-								 order,
-								 flame_of,
-								 malloc((size_t)count * 8 + 1),
-								 malloc((size_t)count * BLOCKS_PER_SLOT * block_bytes + 1),
-								 malloc((size_t)flames * BLOCKS_PER_SLOT * 8 + 1) };
+	LevelBricks job = { level,
+						index,
+						bricks,
+						count,
+						flames,
+						order,
+						flame_of,
+						malloc((size_t)count * 8 + 1),
+						malloc((size_t)count * BLOCKS_PER_SLOT * block_bytes + 1),
+						malloc((size_t)flames * BLOCKS_PER_SLOT * 8 + 1) };
 	parallel_for(count, compress_brick, &job);
 	uint8_t *distance = malloc(brick_count), *jumps = malloc(brick_count);
 	brick_distances(occupied, bricks, distance);
 	empty_jumps(level->density, level->n, bricks, occupied, distance, jumps);
 	PackLevelHead head = { (uint32_t)count, (uint32_t)flames, (uint32_t)bricks };
-	head.rows          = ((uint32_t)count + PACK_ATLAS_SLOTS - 1) / PACK_ATLAS_SLOTS;
-	head.flame_rows    = ((uint32_t)flames + PACK_ATLAS_SLOTS - 1) / PACK_ATLAS_SLOTS;
-	head.index_rows    = ((uint32_t)bricks + 1) & ~1u;
-	const int fits     = head.rows <= PACK_ATLAS_SLOTS && bricks <= PACK_INDEX_ROW;
+	head.rows = ((uint32_t)count + PACK_ATLAS_SLOTS - 1) / PACK_ATLAS_SLOTS;
+	head.flame_rows = ((uint32_t)flames + PACK_ATLAS_SLOTS - 1) / PACK_ATLAS_SLOTS;
+	head.index_rows = ((uint32_t)bricks + 1) & ~1u;
+	const int fits = head.rows <= PACK_ATLAS_SLOTS && bricks <= PACK_INDEX_ROW;
 	if (!fits)
 		fprintf(stderr, "level %d: %d bricks, more than the %d an atlas layer holds\n", index, count,
 				PACK_ATLAS_SLOTS * PACK_ATLAS_SLOTS);
@@ -718,24 +718,24 @@ static int write_level(const Level* level, int index, Buffer* out, uint16_t* row
 /* Level stored as floats: density relative to the frame's densest voxel, the temperature's log coordinate,
  * and flames relative to the axis top. */
 typedef struct FloatLevel {
-	int    n;
+	int n;
 	float *density, *temperature, *flames;
 } FloatLevel;
 
 /* Sharpens the temperature: adds half its difference from a one-voxel blur. The blur leaves out voxels that
  * no smoke reaches (`reach`). */
 static void sharpen_temperature(FloatLevel* level, const float* reach) {
-	const int    m      = level->n;
-	const size_t count  = (size_t)m * m * m;
-	float*       masked = malloc(sizeof(float) * count);
+	const int m = level->n;
+	const size_t count = (size_t)m * m * m;
+	float* masked = malloc(sizeof(float) * count);
 	for (size_t o = 0; o < count; ++o)
 		masked[o] = level->temperature[o] * reach[o];
 	float* blurred_masked = gaussian_cube(masked, m, 1.0);
-	float* blurred_reach  = gaussian_cube(reach, m, 1.0);
+	float* blurred_reach = gaussian_cube(reach, m, 1.0);
 	for (size_t o = 0; o < count; ++o)
 		if (reach[o] > 0) {
-			const double blurred  = blurred_masked[o] / fmax(blurred_reach[o], 1e-6);
-			const double value    = level->temperature[o] + 0.5 * (level->temperature[o] - blurred);
+			const double blurred = blurred_masked[o] / fmax(blurred_reach[o], 1e-6);
+			const double value = level->temperature[o] + 0.5 * (level->temperature[o] - blurred);
 			level->temperature[o] = (float)(value < 0 ? 0 : value > 1 ? 1 : value);
 		}
 	free(masked), free(blurred_masked), free(blurred_reach);
@@ -744,11 +744,11 @@ static void sharpen_temperature(FloatLevel* level, const float* reach) {
 /* Builds the next coarser level: 2 x 2 x 2 means for density and flames, and for the temperature the mean
  * over the voxels with smoke, each counted equally. With `sharpen`, then sharpens the temperature. */
 static FloatLevel coarser(const FloatLevel* level, int sharpen) {
-	const int    n = level->n, m = n / 2;
-	const size_t count  = (size_t)m * m * m;
-	FloatLevel   coarse = { m, malloc(sizeof(float) * count), malloc(sizeof(float) * count),
-							malloc(sizeof(float) * count) };
-	float*       reach  = malloc(sizeof(float) * count);
+	const int n = level->n, m = n / 2;
+	const size_t count = (size_t)m * m * m;
+	FloatLevel coarse = { m, malloc(sizeof(float) * count), malloc(sizeof(float) * count),
+						  malloc(sizeof(float) * count) };
+	float* reach = malloc(sizeof(float) * count);
 	for (int x = 0; x < m; ++x)
 		for (int y = 0; y < m; ++y)
 			for (int z = 0; z < m; ++z) {
@@ -762,10 +762,10 @@ static FloatLevel coarser(const FloatLevel* level, int sharpen) {
 					if (level->density[i] >= 0.5 / 255.0)
 						smoke_temperature += level->temperature[i], smoke += 1;
 				}
-				const size_t o    = ((size_t)x * m + y) * m + z;
+				const size_t o = ((size_t)x * m + y) * m + z;
 				coarse.density[o] = (float)(density / 8), coarse.flames[o] = (float)(flames / 8);
 				coarse.temperature[o] = (float)(smoke > 0 ? smoke_temperature / smoke : temperature / 8);
-				reach[o]              = smoke > 0;
+				reach[o] = smoke > 0;
 			}
 	if (sharpen)
 		sharpen_temperature(&coarse, reach);
@@ -775,7 +775,7 @@ static FloatLevel coarser(const FloatLevel* level, int sharpen) {
 
 static Level quantize(const FloatLevel* level) {
 	const size_t count = (size_t)level->n * level->n * level->n;
-	Level        out   = { level->n, malloc(count), malloc(count), malloc(count) };
+	Level out = { level->n, malloc(count), malloc(count), malloc(count) };
 	for (size_t i = 0; i < count; ++i)
 		out.density[i] = to_byte(level->density[i]), out.temperature[i] = to_byte(level->temperature[i]),
 		out.flames[i] = to_byte(level->flames[i]);
@@ -796,10 +796,10 @@ static float opaque_share(const float* density, int n, const int low[3], const i
 	if (high[0] < low[0])
 		return 0.0f;
 	const double opaque_depth = -log(PACK_OPAQUE_TRANSMITTANCE);
-	double       share        = 0.0;
+	double share = 0.0;
 	for (int axis = 0; axis < 3; ++axis) {
 		const int a = (axis + 1) % 3, b = (axis + 2) % 3;
-		long      opaque = 0, columns = 0;
+		long opaque = 0, columns = 0;
 		for (int i = low[a]; i <= high[a]; ++i)
 			for (int j = low[b]; j <= high[b]; ++j) {
 				double depth = 0.0;
@@ -841,8 +841,8 @@ static void frame_tables(const FrameInfo* info, uint16_t* tables, uint16_t* ligh
 	for (int j = 0; j < PACK_LUT_COS; ++j)
 		for (int i = 0; i < PACK_LUT_TAU; ++i) {
 			const float cosine = -1.0f + 2.0f * j / (PACK_LUT_COS - 1);
-			const float s      = (float)i / (PACK_LUT_TAU - 1);
-			const float depth  = PACK_LUT_TAU_MAX * s * s;
+			const float s = (float)i / (PACK_LUT_TAU - 1);
+			const float depth = PACK_LUT_TAU_MAX * s * s;
 			for (int c = 0; c < 3; ++c) {
 				double value = 0.0;
 				for (int q = 0; q < PHASE_FUNCTIONS; ++q)
@@ -863,10 +863,10 @@ static void frame_tables(const FrameInfo* info, uint16_t* tables, uint16_t* ligh
  * zstd decoder can read it. */
 static int write_chunk(FILE* file, const Buffer* buffer, PackChunk* chunk, int frame, int level,
 					   size_t* packed_total) {
-	const size_t bound      = ZSTD_compressBound(buffer->size);
-	void*        compressed = malloc(bound);
-	ZSTD_CCtx*   context    = ZSTD_createCCtx();
-	size_t       result = context ? ZSTD_CCtx_setParameter(context, ZSTD_c_compressionLevel, 19) : (size_t)-1;
+	const size_t bound = ZSTD_compressBound(buffer->size);
+	void* compressed = malloc(bound);
+	ZSTD_CCtx* context = ZSTD_createCCtx();
+	size_t result = context ? ZSTD_CCtx_setParameter(context, ZSTD_c_compressionLevel, 19) : (size_t)-1;
 	if (context && !ZSTD_isError(result))
 		result = ZSTD_CCtx_setParameter(context, ZSTD_c_literalCompressionMode, ZSTD_ps_disable);
 	if (context && !ZSTD_isError(result))
@@ -890,14 +890,14 @@ static int write_chunk(FILE* file, const Buffer* buffer, PackChunk* chunk, int f
 
 /* Inputs shared by all frames: the grids' position and the tables' axes. */
 typedef struct PackInputs {
-	float     origin[3], voxel;
+	float origin[3], voxel;
 	TableAxes axes;
 } PackInputs;
 
 static int read_pack_inputs(const PackJob* job, PackInputs* inputs) {
 	char path[1024];
 	snprintf(path, sizeof path, "%s/meta.json", job->grids_dir);
-	char* meta   = read_file(path, NULL);
+	char* meta = read_file(path, NULL);
 	inputs->axes = (TableAxes)TABLE_AXES_DEFAULT;
 	if (!meta || !read_table_axes(job->tables_dir, &inputs->axes)) {
 		fprintf(stderr, "%s/meta.json or %s/axes.json: missing\n", job->grids_dir, job->tables_dir);
@@ -924,7 +924,7 @@ static int read_pack_inputs(const PackJob* job, PackInputs* inputs) {
 /* Reads a frame's tables from volume_fit into its FrameInfo, and k into *k. Returns 0 after printing an
  * error. */
 static int read_frame_tables(const char* tables_dir, int frame, FrameInfo* info, double* k) {
-	char   path[1024];
+	char path[1024];
 	double values[FIRE_ENTRIES * 3];
 	snprintf(path, sizeof path, "%s/tables_f%03d.npz", tables_dir, frame);
 	if (read_npz_array(path, "A", values, ALBEDO_ENTRIES) != ALBEDO_ENTRIES ||
@@ -958,14 +958,14 @@ static int read_frame_tables(const char* tables_dir, int frame, FrameInfo* info,
 
 /* Builds level 0 as floats, and stores the bounding box of the voxels with smoke in info. */
 static FloatLevel finest_level(float* const grids[3], int n, const TableAxes* axes, FrameInfo* info) {
-	const size_t count  = (size_t)n * n * n;
-	FloatLevel   level  = { n, malloc(sizeof(float) * count), malloc(sizeof(float) * count),
-							malloc(sizeof(float) * count) };
-	int          low[3] = { n, n, n }, high[3] = { -1, -1, -1 };
+	const size_t count = (size_t)n * n * n;
+	FloatLevel level = { n, malloc(sizeof(float) * count), malloc(sizeof(float) * count),
+						 malloc(sizeof(float) * count) };
+	int low[3] = { n, n, n }, high[3] = { -1, -1, -1 };
 	for (size_t e = 0; e < count; ++e) {
-		level.density[e]     = (float)(grids[0][e] / info->density_max);
+		level.density[e] = (float)(grids[0][e] / info->density_max);
 		level.temperature[e] = (float)temperature_share(axes, grids[1][e]);
-		level.flames[e]      = (float)fmin(fmax(grids[2][e] / axes->flames_top, 0.0), 1.0);
+		level.flames[e] = (float)fmin(fmax(grids[2][e] / axes->flames_top, 0.0), 1.0);
 		if (level.density[e] >= 0.5 / 255.0) {
 			const int at[3] = { (int)(e / ((size_t)n * n)), (int)(e / n % n), (int)(e % n) };
 			for (int a = 0; a < 3; ++a)
@@ -980,9 +980,9 @@ static FloatLevel finest_level(float* const grids[3], int n, const TableAxes* ax
 /* Computes the glow: the flame blurs weighted by the fit's colours, averaged over GLOW_FACTOR^3 voxels.
  * Returns RGB per texel, and stores the brightest channel in info->glow_scale. */
 static float* make_glow(float* const blurs[GLOW_BLURS], int n, FrameInfo* info) {
-	const int size      = n / GLOW_FACTOR;
-	float*    glow      = calloc((size_t)size * size * size * 3, sizeof(float));
-	float     brightest = 0;
+	const int size = n / GLOW_FACTOR;
+	float* glow = calloc((size_t)size * size * size * 3, sizeof(float));
+	float brightest = 0;
 	for (int x = 0; x < size; ++x)
 		for (int y = 0; y < size; ++y)
 			for (int z = 0; z < size; ++z) {
@@ -998,7 +998,7 @@ static float* make_glow(float* const blurs[GLOW_BLURS], int n, FrameInfo* info) 
 						}
 				float* out = glow + (((size_t)x * size + y) * size + z) * 3;
 				for (int ch = 0; ch < 3; ++ch)
-					out[ch]   = rgb[ch] / (GLOW_FACTOR * GLOW_FACTOR * GLOW_FACTOR),
+					out[ch] = rgb[ch] / (GLOW_FACTOR * GLOW_FACTOR * GLOW_FACTOR),
 					brightest = fmaxf(brightest, out[ch]);
 			}
 	info->glow_scale = brightest > 0 ? brightest : 1.0f;
@@ -1016,9 +1016,9 @@ static int glow_chunk(const float* glow, int size, float scale, Buffer* out) {
 		return 0;
 	}
 	const size_t texels = (size_t)size * size * size;
-	uint8_t*     bytes  = malloc(texels * 4);
-	const size_t bc7    = bc7_codec_image_size(size, size * size);
-	uint8_t*     blocks = malloc(bc7);
+	uint8_t* bytes = malloc(texels * 4);
+	const size_t bc7 = bc7_codec_image_size(size, size * size);
+	uint8_t* blocks = malloc(bc7);
 	for (size_t e = 0; e < texels; ++e) {
 		for (int ch = 0; ch < 3; ++ch)
 			bytes[e * 4 + ch] = to_byte(glow[e * 3 + ch] / scale);
@@ -1028,8 +1028,8 @@ static int glow_chunk(const float* glow, int size, float scale, Buffer* out) {
 	if (!ok)
 		fprintf(stderr, "the glow's BC7 encoding failed\n");
 	else {
-		uint8_t*     padded = calloc(pack_glow_bytes((uint32_t)size), 1);
-		const size_t row    = (size_t)size / 4 * 16; /* one row of blocks, unpadded */
+		uint8_t* padded = calloc(pack_glow_bytes((uint32_t)size), 1);
+		const size_t row = (size_t)size / 4 * 16; /* one row of blocks, unpadded */
 		for (int x = 0; x < size; ++x)
 			for (int by = 0; by < size / 4; ++by)
 				memcpy(padded + ((size_t)x * (PACK_GLOW_TALL / 4) + by) * (PACK_GLOW_ROW / 4) * 16,
@@ -1051,8 +1051,8 @@ static int write_levels(FILE* file, FloatLevel finest, int frame, PackChunk* tab
 						PackSizes* sizes) {
 	FloatLevel current = finest;
 	for (int index = 0; index < LEVELS; ++index) {
-		Level    level  = quantize(&current);
-		Buffer   buffer = { 0 };
+		Level level = quantize(&current);
+		Buffer buffer = { 0 };
 		uint16_t rows = 0, flame_rows = 0;
 		if (current.n % 2 && index + 1 < LEVELS) {
 			fprintf(stderr, "level %d is %d voxels wide, an odd number; the grids should be 208^3\n", index,
@@ -1081,17 +1081,17 @@ static int write_levels(FILE* file, FloatLevel finest, int frame, PackChunk* tab
 static int pack_frame(const PackJob* job, const PackInputs* inputs, int i, FILE* file, PackChunk* table,
 					  int* chunk, FrameInfo* info, double light[3], int* grid, PackSizes* sizes) {
 	static const char* const names[3] = { "density", "temperature", "flames" };
-	char                     path[1024];
-	float*                   grids[3];
-	int                      n = 0;
+	char path[1024];
+	float* grids[3];
+	int n = 0;
 	for (int k = 0; k < 3; ++k) {
 		snprintf(path, sizeof path, "%s/f%03d_%s.npy", job->grids_dir, job->frames[i], names[k]);
 		if (!(grids[k] = load_npy_cube(path, &n)))
 			return 0;
 	}
-	*grid              = n;
+	*grid = n;
 	const size_t count = (size_t)n * n * n;
-	double       k     = 0;
+	double k = 0;
 	if (!read_frame_tables(job->tables_dir, job->frames[i], info, &k))
 		return 0;
 	/* apply the cutoff first: the box, bricks, levels and cast light are all computed from the cut density */
@@ -1104,7 +1104,7 @@ static int pack_frame(const PackJob* job, const PackInputs* inputs, int i, FILE*
 		densest = fmax(densest, grids[0][e]);
 	info->density_max = (float)(densest > 0 ? densest : 1.0);
 	FloatLevel finest = finest_level(grids, n, &inputs->axes, info);
-	info->opaque      = opaque_share(grids[0], n, info->box_lo, info->box_hi, k, inputs->voxel);
+	info->opaque = opaque_share(grids[0], n, info->box_lo, info->box_hi, k, inputs->voxel);
 	float* blurs[GLOW_BLURS];
 	for (int b = 0; b < GLOW_BLURS; ++b)
 		blurs[b] = gaussian_cube(grids[2], n, inputs->axes.glow_m[b] / inputs->voxel);
@@ -1115,7 +1115,7 @@ static int pack_frame(const PackJob* job, const PackInputs* inputs, int i, FILE*
 		return 0;
 	}
 	/* tables chunk: FrameInfo, the tables and the lighting table */
-	Buffer   buffer = { 0 };
+	Buffer buffer = { 0 };
 	uint8_t* tables = calloc(pack_tables_chunk_bytes(), 1);
 	memcpy(tables, info, sizeof *info);
 	frame_tables(info, (uint16_t*)(tables + pack_tables_at()), (uint16_t*)(tables + pack_lut_at()));
@@ -1198,26 +1198,26 @@ int volume_pack(const PackJob* job) {
 		fprintf(stderr, "%s: can't be written\n", path);
 		return 0;
 	}
-	const int  chunks  = job->count * (2 + LEVELS);
-	PackHeader header  = { "XWAVOL1",
-						   PACK_VERSION,
-						   (uint32_t)job->count,
-						   LEVELS,
-						   0,
-						   BRICK,
-						   SLOT,
-						   0,
-						   (uint32_t)chunks,
-						   inputs.voxel,
-						   { inputs.origin[0], inputs.origin[1], inputs.origin[2] } };
-	PackChunk* table   = calloc(chunks, sizeof(PackChunk));
-	FrameInfo* infos   = calloc(job->count, sizeof(FrameInfo));
+	const int chunks = job->count * (2 + LEVELS);
+	PackHeader header = { "XWAVOL1",
+						  PACK_VERSION,
+						  (uint32_t)job->count,
+						  LEVELS,
+						  0,
+						  BRICK,
+						  SLOT,
+						  0,
+						  (uint32_t)chunks,
+						  inputs.voxel,
+						  { inputs.origin[0], inputs.origin[1], inputs.origin[2] } };
+	PackChunk* table = calloc(chunks, sizeof(PackChunk));
+	FrameInfo* infos = calloc(job->count, sizeof(FrameInfo));
 	double (*light)[3] = calloc(job->count, sizeof *light);
 	/* placeholder header and table, rewritten at the end once they're known */
 	fwrite(&header, sizeof header, 1, file);
 	fwrite(table, sizeof(PackChunk), chunks, file);
 	PackSizes sizes = { { 0 }, { 0 }, 0, 0 };
-	int       chunk = 0, grid = 0;
+	int chunk = 0, grid = 0;
 	for (int i = 0; i < job->count; ++i) {
 		const double start = now_s();
 		if (!pack_frame(job, &inputs, i, file, table, &chunk, &infos[i], light[i], &grid, &sizes))
@@ -1229,8 +1229,8 @@ int volume_pack(const PackJob* job) {
 	fseek(file, 0, SEEK_SET);
 	fwrite(&header, sizeof header, 1, file);
 	fwrite(table, sizeof(PackChunk), chunks, file);
-	const int ok     = !fclose(file);
-	size_t    packed = sizes.packed_frame;
+	const int ok = !fclose(file);
+	size_t packed = sizes.packed_frame;
 	printf("PACK %s/%s.volume: tables and glow %.1f MB (%.1f uncompressed)", job->out_dir, job->name,
 		   sizes.packed_frame / 1e6, sizes.raw_frame / 1e6);
 	for (int level = 0; level < LEVELS; ++level) {

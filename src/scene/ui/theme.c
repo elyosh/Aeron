@@ -13,54 +13,54 @@
 
 /* Linear-space values (authored as sRGB, converted offline). */
 static const AeronUiTheme k_default_theme = {
-	.window_shadow   = { 0.0f, 0.0f, 0.0f, 0.55f },
-	.surface         = { 0.008f, 0.009f, 0.013f, 0.97f },
-	.surface_border  = { 0.046f, 0.054f, 0.075f, 1.0f },
-	.title_bar       = { 0.022f, 0.028f, 0.046f, 1.0f },
-	.title_bar_low   = { 0.011f, 0.014f, 0.023f, 1.0f },
-	.title_text      = { 0.88f, 0.90f, 0.94f, 1.0f },
-	.text            = { 0.72f, 0.75f, 0.80f, 1.0f },
-	.text_dim        = { 0.24f, 0.26f, 0.30f, 1.0f },
-	.accent          = { 0.075f, 0.34f, 0.95f, 1.0f },
-	.focus_outline   = { 0.11f, 0.44f, 1.0f, 1.0f },
-	.widget_bg       = { 0.020f, 0.025f, 0.039f, 1.0f },
-	.widget_bg_hot   = { 0.036f, 0.046f, 0.070f, 1.0f },
-	.widget_bg_low   = { 0.012f, 0.015f, 0.023f, 1.0f },
-	.widget_border   = { 0.062f, 0.072f, 0.095f, 1.0f },
-	.slider_track    = { 0.030f, 0.036f, 0.052f, 1.0f },
-	.scrollbar       = { 0.018f, 0.022f, 0.032f, 0.85f },
+	.window_shadow = { 0.0f, 0.0f, 0.0f, 0.55f },
+	.surface = { 0.008f, 0.009f, 0.013f, 0.97f },
+	.surface_border = { 0.046f, 0.054f, 0.075f, 1.0f },
+	.title_bar = { 0.022f, 0.028f, 0.046f, 1.0f },
+	.title_bar_low = { 0.011f, 0.014f, 0.023f, 1.0f },
+	.title_text = { 0.88f, 0.90f, 0.94f, 1.0f },
+	.text = { 0.72f, 0.75f, 0.80f, 1.0f },
+	.text_dim = { 0.24f, 0.26f, 0.30f, 1.0f },
+	.accent = { 0.075f, 0.34f, 0.95f, 1.0f },
+	.focus_outline = { 0.11f, 0.44f, 1.0f, 1.0f },
+	.widget_bg = { 0.020f, 0.025f, 0.039f, 1.0f },
+	.widget_bg_hot = { 0.036f, 0.046f, 0.070f, 1.0f },
+	.widget_bg_low = { 0.012f, 0.015f, 0.023f, 1.0f },
+	.widget_border = { 0.062f, 0.072f, 0.095f, 1.0f },
+	.slider_track = { 0.030f, 0.036f, 0.052f, 1.0f },
+	.scrollbar = { 0.018f, 0.022f, 0.032f, 0.85f },
 	.scrollbar_thumb = { 0.10f, 0.12f, 0.16f, 1.0f },
-	.separator       = { 0.050f, 0.057f, 0.074f, 1.0f },
-	.row_highlight   = { 0.11f, 0.44f, 1.0f, 0.10f },
-	.scrim           = { 0.0f, 0.0f, 0.0f, 0.55f },
-	.bevel_hi        = { 1.0f, 1.0f, 1.0f, 0.055f },
-	.bevel_lo        = { 0.0f, 0.0f, 0.0f, 0.22f },
+	.separator = { 0.050f, 0.057f, 0.074f, 1.0f },
+	.row_highlight = { 0.11f, 0.44f, 1.0f, 0.10f },
+	.scrim = { 0.0f, 0.0f, 0.0f, 0.55f },
+	.bevel_hi = { 1.0f, 1.0f, 1.0f, 0.055f },
+	.bevel_lo = { 0.0f, 0.0f, 0.0f, 0.22f },
 
-	.window_pad       = 18.0f,
+	.window_pad = 18.0f,
 	.window_border_px = 1.0f,
-	.title_height     = 46.0f,
-	.item_spacing     = 10.0f,
-	.column_spacing   = 26.0f,
-	.row_height       = 40.0f,
+	.title_height = 46.0f,
+	.item_spacing = 10.0f,
+	.column_spacing = 26.0f,
+	.row_height = 40.0f,
 	.widget_border_px = 1.0f,
-	.corner_radius    = 4.0f,
-	.focus_px         = 2.0f,
-	.slider_track_px  = 4.0f,
-	.scrollbar_px     = 8.0f,
-	.label_fraction   = 0.45f,
-	.text_px          = 20.0f,
-	.title_px         = 22.0f,
-	.help_px          = 20.0f,
-	.bevel_px         = 2.0f,
-	.text_mip_bias    = 0.0f,
+	.corner_radius = 4.0f,
+	.focus_px = 2.0f,
+	.slider_track_px = 4.0f,
+	.scrollbar_px = 8.0f,
+	.label_fraction = 0.45f,
+	.text_px = 20.0f,
+	.title_px = 22.0f,
+	.help_px = 20.0f,
+	.bevel_px = 2.0f,
+	.text_mip_bias = 0.0f,
 
 	.widget_gradient = 1,
-	.title_gradient  = 1,
-	.shadow_soft_px  = 26.0f,
+	.title_gradient = 1,
+	.shadow_soft_px = 26.0f,
 
-	.repeat_delay_s    = 0.40f,
+	.repeat_delay_s = 0.40f,
 	.repeat_interval_s = 0.09f,
-	.open_fade_s       = 0.12f,
+	.open_fade_s = 0.12f,
 };
 
 const AeronUiTheme* AeronUi_DefaultTheme(void) { return &k_default_theme; }
@@ -69,7 +69,7 @@ const AeronUiTheme* AeronUi_DefaultTheme(void) { return &k_default_theme; }
 
 typedef struct UiThemeKey {
 	const char* name;
-	size_t      offset;
+	size_t offset;
 } UiThemeKey;
 
 #define UI_THEME_FIELD(field) { #field, offsetof(AeronUiTheme, field) }
@@ -125,8 +125,8 @@ static void ui_theme_load_color(AeronUiTheme* out, const AeronConfigNode* node, 
 			break; /* alpha defaults to the existing value (3-item form keeps it) */
 		}
 		float value = (float)AeronConfigNode_Float(item, i == 3 ? 1.0 : 0.0);
-		value       = fminf(fmaxf(value, 0.0f), 1.0f);
-		color[i]    = i < 3 ? ui_srgb_to_linear(value) : value;
+		value = fminf(fmaxf(value, 0.0f), 1.0f);
+		color[i] = i < 3 ? ui_srgb_to_linear(value) : value;
 	}
 	if (AeronConfigNode_SequenceCount(node) == 3) {
 		color[3] = 1.0f;
@@ -144,9 +144,9 @@ static void ui_theme_load_section(AeronUiTheme* out, const AeronConfigFile* cfg,
 	}
 	const size_t entries = AeronConfigNode_MapCount(map);
 	for (size_t i = 0; i < entries; i++) {
-		const char*            name = AeronConfigNode_MapKeyAt(map, i);
+		const char* name = AeronConfigNode_MapKeyAt(map, i);
 		const AeronConfigNode* node = AeronConfigNode_MapValueAt(map, i);
-		const UiThemeKey*      key  = NULL;
+		const UiThemeKey* key = NULL;
 		for (size_t k = 0; k < key_count; k++) {
 			if (name && strcmp(name, keys[k].name) == 0) {
 				key = &keys[k];

@@ -29,30 +29,30 @@ typedef struct AeronHandState {
 	/* The controller is on. */
 	int connected;
 	/* The headset knows where the controller is: the two poses are valid. */
-	int           tracked;
+	int tracked;
 	AeronViewPose grip;
 	AeronViewPose aim;
 	/* From 0 to 1 for the trigger and the squeeze, from -1 to 1 for the
 	 * others. */
-	float    axes[AERON_VR_HAND_AXIS_COUNT];
+	float axes[AERON_VR_HAND_AXIS_COUNT];
 	uint32_t buttons;
 } AeronHandState;
 
 typedef struct AeronHandHaptic {
-	float    amplitude; /* 0 when the hand doesn't vibrate */
+	float amplitude; /* 0 when the hand doesn't vibrate */
 	uint64_t end_us;
 	uint64_t renew_us; /* when to send the effect again */
 } AeronHandHaptic;
 
 static struct {
-	AeronHandState  hands[2];
+	AeronHandState hands[2];
 	AeronXrFakeHand fake[2];
-	int             has_fake;
+	int has_fake;
 	AeronHandHaptic haptics[2];
 	/* AERON_XR_INPUT_LOG is set: every change of an input is logged. */
-	int      log_inputs;
-	int      log_inputs_read;
-	int16_t  logged_axes[2][AERON_VR_HAND_AXIS_COUNT];
+	int log_inputs;
+	int log_inputs_read;
+	int16_t logged_axes[2][AERON_VR_HAND_AXIS_COUNT];
 	uint64_t pose_logged_us;
 } g_hands;
 
@@ -113,11 +113,11 @@ int Aeron_XrHands(AeronXrHand out[2]) {
 		out[hand].active = state->connected && state->tracked;
 		if (!out[hand].active)
 			continue;
-		out[hand].grip    = state->grip;
-		out[hand].aim     = state->aim;
+		out[hand].grip = state->grip;
+		out[hand].aim = state->aim;
 		out[hand].trigger = state->axes[AERON_VR_HAND_AXIS_TRIGGER];
 		out[hand].squeeze = state->axes[AERON_VR_HAND_AXIS_SQUEEZE];
-		any               = 1;
+		any = 1;
 	}
 	return any;
 }
@@ -127,10 +127,10 @@ static void hand_from_fake(const AeronXrFakeHand* fake, AeronHandState* state) {
 	if (!fake->active)
 		return;
 	state->connected = 1;
-	state->tracked   = 1;
-	state->grip      = fake->pose;
-	state->aim       = fake->pose;
-	state->buttons   = fake->buttons & ((1u << AERON_VR_HAND_BUTTON_COUNT) - 1u);
+	state->tracked = 1;
+	state->grip = fake->pose;
+	state->aim = fake->pose;
+	state->buttons = fake->buttons & ((1u << AERON_VR_HAND_BUTTON_COUNT) - 1u);
 	if (state->buttons & (1u << AERON_VR_HAND_BUTTON_TRIGGER))
 		state->axes[AERON_VR_HAND_AXIS_TRIGGER] = 1.0f;
 	if (state->buttons & (1u << AERON_VR_HAND_BUTTON_SQUEEZE))
@@ -151,14 +151,14 @@ static int16_t hand_axis_to_raw(float value) {
  * comes back to rest. */
 static void hand_log_inputs(int hand, const AeronControllerSnapshot* snapshot) {
 	for (int button = 0; button < AERON_VR_HAND_BUTTON_COUNT; button++) {
-		const int pressed  = Aeron_ControllerButtonBit(snapshot->raw_pressed_buttons, button);
+		const int pressed = Aeron_ControllerButtonBit(snapshot->raw_pressed_buttons, button);
 		const int released = Aeron_ControllerButtonBit(snapshot->raw_released_buttons, button);
 		if (pressed || released)
 			Aeron_LogInfo("aeron.xr", "%s hand: %s %s", g_handNames[hand],
 						  Aeron_VrHandButtonName(hand, button), pressed ? "pressed" : "released");
 	}
 	for (int axis = 0; axis < AERON_VR_HAND_AXIS_COUNT; axis++) {
-		const int value  = snapshot->raw_axes[axis];
+		const int value = snapshot->raw_axes[axis];
 		const int logged = g_hands.logged_axes[hand][axis];
 		if (value == logged || (abs(value - logged) < 8192 && value != 0))
 			continue;
@@ -201,7 +201,7 @@ static void hand_log_poses(void) {
 	g_hands.pose_logged_us = now;
 	for (int hand = 0; hand < 2; hand++) {
 		const AeronHandState* state = &g_hands.hands[hand];
-		float                 grip[3], aim[3];
+		float grip[3], aim[3];
 		if (!state->connected)
 			continue;
 		if (!state->tracked) {
@@ -232,11 +232,11 @@ static void hand_fill_snapshot(int hand, const AeronHandState* state, AeronContr
 	}
 	if (!snapshot->connected) {
 		memset(snapshot, 0, sizeof *snapshot);
-		snapshot->connected    = 1;
-		snapshot->kind         = AERON_CONTROLLER_KIND_VR_HAND;
-		snapshot->has_rumble   = 1;
-		snapshot->instance_id  = hand == 0 ? AERON_VR_HAND_INSTANCE_LEFT : AERON_VR_HAND_INSTANCE_RIGHT;
-		snapshot->axis_count   = AERON_VR_HAND_AXIS_COUNT;
+		snapshot->connected = 1;
+		snapshot->kind = AERON_CONTROLLER_KIND_VR_HAND;
+		snapshot->has_rumble = 1;
+		snapshot->instance_id = hand == 0 ? AERON_VR_HAND_INSTANCE_LEFT : AERON_VR_HAND_INSTANCE_RIGHT;
+		snapshot->axis_count = AERON_VR_HAND_AXIS_COUNT;
 		snapshot->button_count = AERON_VR_HAND_BUTTON_COUNT;
 		Aeron_CopyString(snapshot->name, sizeof snapshot->name,
 						 hand == 0 ? "Left VR Controller" : "Right VR Controller");
@@ -245,10 +245,10 @@ static void hand_fill_snapshot(int hand, const AeronHandState* state, AeronContr
 	}
 	for (int axis = 0; axis < AERON_VR_HAND_AXIS_COUNT; axis++)
 		snapshot->raw_axes[axis] = hand_axis_to_raw(state->axes[axis]);
-	buttons                           = state->buttons;
-	snapshot->raw_pressed_buttons[0]  = buttons & ~snapshot->raw_buttons[0];
+	buttons = state->buttons;
+	snapshot->raw_pressed_buttons[0] = buttons & ~snapshot->raw_buttons[0];
 	snapshot->raw_released_buttons[0] = snapshot->raw_buttons[0] & ~buttons;
-	snapshot->raw_buttons[0]          = buttons;
+	snapshot->raw_buttons[0] = buttons;
 	if (g_hands.log_inputs)
 		hand_log_inputs(hand, snapshot);
 }
@@ -264,7 +264,7 @@ static void hand_update_haptic(int hand, uint64_t now) {
 	}
 	if (now < haptic->renew_us)
 		return;
-	const uint64_t left     = haptic->end_us - now;
+	const uint64_t left = haptic->end_us - now;
 	const uint64_t duration = left < AERON_VR_HAND_HAPTIC_US ? left : AERON_VR_HAND_HAPTIC_US;
 	/* The last call of an effect isn't renewed. */
 	haptic->renew_us = left > AERON_VR_HAND_HAPTIC_US ? now + AERON_VR_HAND_HAPTIC_RENEW_US : UINT64_MAX;
@@ -277,8 +277,8 @@ static void hand_update_haptic(int hand, uint64_t now) {
 
 void AeronXr_UpdateHands(AeronInputSnapshot* input) {
 	if (!g_hands.log_inputs_read) {
-		const char* value       = SDL_getenv("AERON_XR_INPUT_LOG");
-		g_hands.log_inputs      = value && value[0] && strcmp(value, "0") != 0;
+		const char* value = SDL_getenv("AERON_XR_INPUT_LOG");
+		g_hands.log_inputs = value && value[0] && strcmp(value, "0") != 0;
 		g_hands.log_inputs_read = 1;
 	}
 
@@ -340,16 +340,16 @@ static struct {
 	 * point at the screen. They don't click until they are released. */
 	uint32_t held_before[2];
 	/* The filtered position on the screen, from 0 to 1, and its speed. */
-	int      filtered;
-	float    u, v;
-	float    du, dv;
+	int filtered;
+	float u, v;
+	float du, dv;
 	uint64_t updated_us;
 	/* The pointer stays at `hold_x`, `hold_y` until this time. */
 	uint64_t hold_until_us;
-	int      hold_x, hold_y;
+	int hold_x, hold_y;
 	/* The last press of each button, for the double click. */
 	uint64_t pressed_us[2];
-	int      pressed_x[2], pressed_y[2];
+	int pressed_x[2], pressed_y[2];
 	uint64_t wheel_us;
 	/* The pointing hand that was last logged. */
 	int logged_hand;
@@ -359,7 +359,7 @@ int Aeron_XrPointerHand(void) { return g_pointer.hand; }
 
 /* The panel of the last Aeron_XrPanelBegin. */
 static struct {
-	int              valid;
+	int valid;
 	AeronXrPanelDesc desc;
 } g_panel;
 
@@ -397,7 +397,7 @@ int Aeron_XrPanelPoint(float x, float y, float point_m[3]) {
 		return 0;
 	hand_pose_rotation(&g_panel.desc.pose, rotation);
 	const float across = (x / (float)g_panel.desc.width_px - 0.5f) * g_panel.desc.width_m;
-	const float up     = (0.5f - y / (float)g_panel.desc.height_px) * panel_height_m();
+	const float up = (0.5f - y / (float)g_panel.desc.height_px) * panel_height_m();
 	for (int axis = 0; axis < 3; axis++)
 		point_m[axis] = g_panel.desc.pose.position_m[axis] + rotation[axis * 3 + 0] * across +
 						rotation[axis * 3 + 1] * up;
@@ -442,8 +442,8 @@ static float pointer_low_pass(float cutoff, float dt, float value, float previou
 static void pointer_filter(float u, float v, uint64_t now) {
 	const float dt = (float)(now - g_pointer.updated_us) * 1e-6f;
 	if (!g_pointer.filtered || dt <= 0.0f || dt > 0.25f) {
-		g_pointer.u  = u;
-		g_pointer.v  = v;
+		g_pointer.u = u;
+		g_pointer.v = v;
 		g_pointer.du = 0.0f;
 		g_pointer.dv = 0.0f;
 	} else {
@@ -451,12 +451,12 @@ static void pointer_filter(float u, float v, uint64_t now) {
 			pointer_low_pass(AERON_XR_POINTER_DERIVATIVE_CUTOFF, dt, (u - g_pointer.u) / dt, g_pointer.du);
 		g_pointer.dv =
 			pointer_low_pass(AERON_XR_POINTER_DERIVATIVE_CUTOFF, dt, (v - g_pointer.v) / dt, g_pointer.dv);
-		const float speed  = sqrtf(g_pointer.du * g_pointer.du + g_pointer.dv * g_pointer.dv);
+		const float speed = sqrtf(g_pointer.du * g_pointer.du + g_pointer.dv * g_pointer.dv);
 		const float cutoff = AERON_XR_POINTER_MIN_CUTOFF + AERON_XR_POINTER_SPEED_CUTOFF * speed;
-		g_pointer.u        = pointer_low_pass(cutoff, dt, u, g_pointer.u);
-		g_pointer.v        = pointer_low_pass(cutoff, dt, v, g_pointer.v);
+		g_pointer.u = pointer_low_pass(cutoff, dt, u, g_pointer.u);
+		g_pointer.v = pointer_low_pass(cutoff, dt, v, g_pointer.v);
 	}
-	g_pointer.filtered   = 1;
+	g_pointer.filtered = 1;
 	g_pointer.updated_us = now;
 }
 
@@ -468,25 +468,25 @@ static uint32_t pointer_hand_buttons(const AeronHandState* hand) {
 }
 
 void AeronXr_UpdatePointer(AeronInputSnapshot* input) {
-	AeronViewPose  screen;
-	float          width = 0.0f, height = 0.0f;
-	float          u[2] = { 0.0f, 0.0f }, v[2] = { 0.0f, 0.0f };
-	int            hit[2]  = { 0, 0 };
-	uint32_t       held[2] = { 0, 0 };
-	const uint64_t now     = Aeron_NowUs();
-	const uint32_t was     = g_pointer.buttons;
-	const int      usable  = !g_aeron.relative_mouse_enabled && g_aeron.logical_width > 0 &&
-							 g_aeron.logical_height > 0 && Aeron_XrScreenQuad(&screen, &width, &height);
+	AeronViewPose screen;
+	float width = 0.0f, height = 0.0f;
+	float u[2] = { 0.0f, 0.0f }, v[2] = { 0.0f, 0.0f };
+	int hit[2] = { 0, 0 };
+	uint32_t held[2] = { 0, 0 };
+	const uint64_t now = Aeron_NowUs();
+	const uint32_t was = g_pointer.buttons;
+	const int usable = !g_aeron.relative_mouse_enabled && g_aeron.logical_width > 0 &&
+					   g_aeron.logical_height > 0 && Aeron_XrScreenQuad(&screen, &width, &height);
 
 	/* Take back the buttons that this code set last frame: the snapshot keeps
 	 * its buttons from one frame to the next. */
 	input->mouse.buttons &= ~was;
 	g_pointer.buttons = 0;
-	g_pointer.hand    = -1;
+	g_pointer.hand = -1;
 
 	for (int hand = 0; hand < 2; hand++) {
 		const AeronHandState* state = &g_hands.hands[hand];
-		held[hand]                  = pointer_hand_buttons(state);
+		held[hand] = pointer_hand_buttons(state);
 		hit[hand] = usable && pointer_hit(state, &screen, width, height, &u[hand], &v[hand]);
 		/* A button that is already down when the hand reaches the screen
 		 * doesn't click. */
@@ -495,7 +495,7 @@ void AeronXr_UpdatePointer(AeronInputSnapshot* input) {
 		else
 			g_pointer.held_before[hand] &= held[hand];
 		if (hit[hand] && (held[hand] & ~g_pointer.held_before[hand] & AERON_MOUSE_BUTTON_LEFT)) {
-			g_pointer.preferred         = hand;
+			g_pointer.preferred = hand;
 			g_pointer.mouse_has_pointer = 0;
 		}
 	}
@@ -529,24 +529,24 @@ void AeronXr_UpdatePointer(AeronInputSnapshot* input) {
 	pointer_filter(u[hand], v[hand], now);
 	int x = (int)(g_pointer.u * (float)g_aeron.logical_width);
 	int y = (int)(g_pointer.v * (float)g_aeron.logical_height);
-	x     = SDL_clamp(x, 0, g_aeron.logical_width - 1);
-	y     = SDL_clamp(y, 0, g_aeron.logical_height - 1);
+	x = SDL_clamp(x, 0, g_aeron.logical_width - 1);
+	y = SDL_clamp(y, 0, g_aeron.logical_height - 1);
 
-	const uint32_t buttons  = held[hand] & ~g_pointer.held_before[hand];
-	const uint32_t pressed  = buttons & ~was;
+	const uint32_t buttons = held[hand] & ~g_pointer.held_before[hand];
+	const uint32_t pressed = buttons & ~was;
 	const uint32_t released = was & ~buttons;
 	if (pressed) {
 		g_pointer.hold_until_us = now + AERON_XR_POINTER_PRESS_HOLD_US;
-		g_pointer.hold_x        = x;
-		g_pointer.hold_y        = y;
+		g_pointer.hold_x = x;
+		g_pointer.hold_y = y;
 	}
 	if (now < g_pointer.hold_until_us) {
 		x = g_pointer.hold_x;
 		y = g_pointer.hold_y;
 	}
 
-	input->mouse.x              = x;
-	input->mouse.y              = y;
+	input->mouse.x = x;
+	input->mouse.y = y;
 	input->mouse.inside_content = 1;
 	input->mouse.buttons |= buttons;
 	input->mouse.pressed_buttons |= pressed;
@@ -567,8 +567,8 @@ void AeronXr_UpdatePointer(AeronInputSnapshot* input) {
 			g_pointer.pressed_us[button] = 0;
 		} else {
 			g_pointer.pressed_us[button] = now;
-			g_pointer.pressed_x[button]  = x;
-			g_pointer.pressed_y[button]  = y;
+			g_pointer.pressed_x[button] = x;
+			g_pointer.pressed_y[button] = y;
 		}
 	}
 
@@ -588,7 +588,7 @@ int AeronXr_RumbleHand(int hand, uint16_t low_frequency_rumble, uint16_t high_fr
 	if (hand < 0 || hand >= 2)
 		return 0;
 	AeronHandHaptic* haptic = &g_hands.haptics[hand];
-	const uint16_t   strength =
+	const uint16_t strength =
 		low_frequency_rumble > high_frequency_rumble ? low_frequency_rumble : high_frequency_rumble;
 	const uint64_t now = Aeron_NowUs();
 	if (strength == 0 || duration_ms == 0) {
@@ -605,7 +605,7 @@ int AeronXr_RumbleHand(int hand, uint16_t low_frequency_rumble, uint16_t high_fr
 	haptic->amplitude = (float)strength / 65535.0f;
 	/* The game's force feedback uses the largest duration for an endless
 	 * effect. */
-	haptic->end_us   = duration_ms == UINT32_MAX ? UINT64_MAX : now + (uint64_t)duration_ms * 1000u;
+	haptic->end_us = duration_ms == UINT32_MAX ? UINT64_MAX : now + (uint64_t)duration_ms * 1000u;
 	haptic->renew_us = 0;
 	hand_update_haptic(hand, now);
 	return 1;
@@ -614,27 +614,27 @@ int AeronXr_RumbleHand(int hand, uint16_t low_frequency_rumble, uint16_t high_fr
 #if AERON_XR
 
 typedef struct AeronXrActionDesc {
-	const char*  name;
-	const char*  label;
+	const char* name;
+	const char* label;
 	XrActionType type;
 } AeronXrActionDesc;
 
 static const AeronXrActionDesc g_xrActions[AERON_XR_ACTION_COUNT] = {
-	[AERON_XR_ACTION_TRIGGER]          = { "trigger", "Trigger", XR_ACTION_TYPE_FLOAT_INPUT },
-	[AERON_XR_ACTION_SQUEEZE]          = { "squeeze", "Grip", XR_ACTION_TYPE_FLOAT_INPUT },
-	[AERON_XR_ACTION_THUMBSTICK]       = { "thumbstick", "Thumbstick", XR_ACTION_TYPE_VECTOR2F_INPUT },
-	[AERON_XR_ACTION_TRACKPAD]         = { "trackpad", "Trackpad", XR_ACTION_TYPE_VECTOR2F_INPUT },
-	[AERON_XR_ACTION_TRIGGER_CLICK]    = { "trigger_click", "Trigger Click", XR_ACTION_TYPE_BOOLEAN_INPUT },
-	[AERON_XR_ACTION_SQUEEZE_CLICK]    = { "squeeze_click", "Grip Click", XR_ACTION_TYPE_BOOLEAN_INPUT },
-	[AERON_XR_ACTION_PRIMARY]          = { "primary", "Primary Button", XR_ACTION_TYPE_BOOLEAN_INPUT },
-	[AERON_XR_ACTION_SECONDARY]        = { "secondary", "Secondary Button", XR_ACTION_TYPE_BOOLEAN_INPUT },
+	[AERON_XR_ACTION_TRIGGER] = { "trigger", "Trigger", XR_ACTION_TYPE_FLOAT_INPUT },
+	[AERON_XR_ACTION_SQUEEZE] = { "squeeze", "Grip", XR_ACTION_TYPE_FLOAT_INPUT },
+	[AERON_XR_ACTION_THUMBSTICK] = { "thumbstick", "Thumbstick", XR_ACTION_TYPE_VECTOR2F_INPUT },
+	[AERON_XR_ACTION_TRACKPAD] = { "trackpad", "Trackpad", XR_ACTION_TYPE_VECTOR2F_INPUT },
+	[AERON_XR_ACTION_TRIGGER_CLICK] = { "trigger_click", "Trigger Click", XR_ACTION_TYPE_BOOLEAN_INPUT },
+	[AERON_XR_ACTION_SQUEEZE_CLICK] = { "squeeze_click", "Grip Click", XR_ACTION_TYPE_BOOLEAN_INPUT },
+	[AERON_XR_ACTION_PRIMARY] = { "primary", "Primary Button", XR_ACTION_TYPE_BOOLEAN_INPUT },
+	[AERON_XR_ACTION_SECONDARY] = { "secondary", "Secondary Button", XR_ACTION_TYPE_BOOLEAN_INPUT },
 	[AERON_XR_ACTION_THUMBSTICK_CLICK] = { "thumbstick_click", "Thumbstick Click",
 										   XR_ACTION_TYPE_BOOLEAN_INPUT },
-	[AERON_XR_ACTION_TRACKPAD_CLICK]   = { "trackpad_click", "Trackpad Click", XR_ACTION_TYPE_BOOLEAN_INPUT },
-	[AERON_XR_ACTION_MENU]             = { "menu", "Menu", XR_ACTION_TYPE_BOOLEAN_INPUT },
-	[AERON_XR_ACTION_GRIP_POSE]        = { "grip_pose", "Grip Pose", XR_ACTION_TYPE_POSE_INPUT },
-	[AERON_XR_ACTION_AIM_POSE]         = { "aim_pose", "Aim Pose", XR_ACTION_TYPE_POSE_INPUT },
-	[AERON_XR_ACTION_HAPTIC]           = { "haptic", "Vibration", XR_ACTION_TYPE_VIBRATION_OUTPUT },
+	[AERON_XR_ACTION_TRACKPAD_CLICK] = { "trackpad_click", "Trackpad Click", XR_ACTION_TYPE_BOOLEAN_INPUT },
+	[AERON_XR_ACTION_MENU] = { "menu", "Menu", XR_ACTION_TYPE_BOOLEAN_INPUT },
+	[AERON_XR_ACTION_GRIP_POSE] = { "grip_pose", "Grip Pose", XR_ACTION_TYPE_POSE_INPUT },
+	[AERON_XR_ACTION_AIM_POSE] = { "aim_pose", "Aim Pose", XR_ACTION_TYPE_POSE_INPUT },
+	[AERON_XR_ACTION_HAPTIC] = { "haptic", "Vibration", XR_ACTION_TYPE_VIBRATION_OUTPUT },
 };
 
 /* One suggested binding: the action, the hands it is for, and the input's
@@ -644,8 +644,8 @@ static const AeronXrActionDesc g_xrActions[AERON_XR_ACTION_COUNT] = {
 #define XR_BOTH 3
 
 typedef struct AeronXrBinding {
-	uint8_t     action;
-	uint8_t     hands;
+	uint8_t action;
+	uint8_t hands;
 	const char* path;
 } AeronXrBinding;
 
@@ -730,10 +730,10 @@ static const AeronXrBinding g_xrWmrBindings[] = {
  * extension that the profile needs, or AERON_XR_EXT_COUNT when it is in the
  * core of OpenXR. */
 typedef struct AeronXrProfile {
-	const char*           path;
-	AeronXrExtension      extension;
+	const char* path;
+	AeronXrExtension extension;
 	const AeronXrBinding* bindings;
-	size_t                binding_count;
+	size_t binding_count;
 } AeronXrProfile;
 
 #define XR_PROFILE(path, extension, bindings) { path, extension, bindings, SDL_arraysize(bindings) }
@@ -772,8 +772,8 @@ static int xr_input_fail(const char* what, XrResult result) {
 static void xr_suggest_profile(const AeronXrProfile* profile) {
 	static const char* const hand_paths[2] = { "/user/hand/left", "/user/hand/right" };
 	XrActionSuggestedBinding bindings[XR_MAX_SUGGESTED_BINDINGS];
-	uint32_t                 count = 0;
-	XrResult                 result;
+	uint32_t count = 0;
+	XrResult result;
 
 	if (profile->extension != AERON_XR_EXT_COUNT && !g_xr.extension_enabled[profile->extension])
 		return;
@@ -785,7 +785,7 @@ static void xr_suggest_profile(const AeronXrProfile* profile) {
 				continue;
 			SDL_snprintf(path, sizeof path, "%s%s", hand_paths[hand], binding->path);
 			bindings[count].action = g_xr.input.actions[binding->action];
-			result                 = g_xr.fn.xrStringToPath(g_xr.instance, path, &bindings[count].binding);
+			result = g_xr.fn.xrStringToPath(g_xr.instance, path, &bindings[count].binding);
 			if (XR_FAILED(result)) {
 				Aeron_LogWarn("aeron.xr", "the OpenXR runtime refused the path %s", path);
 				continue;
@@ -794,9 +794,9 @@ static void xr_suggest_profile(const AeronXrProfile* profile) {
 		}
 	}
 	XrInteractionProfileSuggestedBinding suggested = {
-		.type                   = XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING,
+		.type = XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING,
 		.countSuggestedBindings = count,
-		.suggestedBindings      = bindings,
+		.suggestedBindings = bindings,
 	};
 	result = g_xr.fn.xrStringToPath(g_xr.instance, profile->path, &suggested.interactionProfile);
 	if (XR_SUCCEEDED(result))
@@ -810,7 +810,7 @@ static void xr_suggest_profile(const AeronXrProfile* profile) {
 
 static int xr_create_actions(void) {
 	AeronXrInputState* input = &g_xr.input;
-	XrResult           result;
+	XrResult result;
 
 	if (XR_FAILED(result = g_xr.fn.xrStringToPath(g_xr.instance, "/user/hand/left", &input->hand_paths[0])) ||
 		XR_FAILED(result = g_xr.fn.xrStringToPath(g_xr.instance, "/user/hand/right", &input->hand_paths[1])))
@@ -826,10 +826,10 @@ static int xr_create_actions(void) {
 	}
 	for (int i = 0; i < AERON_XR_ACTION_COUNT; i++) {
 		XrActionCreateInfo info = {
-			.type                = XR_TYPE_ACTION_CREATE_INFO,
-			.actionType          = g_xrActions[i].type,
+			.type = XR_TYPE_ACTION_CREATE_INFO,
+			.actionType = g_xrActions[i].type,
 			.countSubactionPaths = 2,
-			.subactionPaths      = input->hand_paths,
+			.subactionPaths = input->hand_paths,
 		};
 		SDL_strlcpy(info.actionName, g_xrActions[i].name, sizeof info.actionName);
 		SDL_strlcpy(info.localizedActionName, g_xrActions[i].label, sizeof info.localizedActionName);
@@ -841,9 +841,9 @@ static int xr_create_actions(void) {
 		xr_suggest_profile(&g_xrProfiles[i]);
 
 	const XrSessionActionSetsAttachInfo attach = {
-		.type            = XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO,
+		.type = XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO,
 		.countActionSets = 1,
-		.actionSets      = &input->action_set,
+		.actionSets = &input->action_set,
 	};
 	result = g_xr.fn.xrAttachSessionActionSets(g_xr.machine.session, &attach);
 	if (XR_FAILED(result))
@@ -851,15 +851,15 @@ static int xr_create_actions(void) {
 
 	for (int hand = 0; hand < 2; hand++) {
 		XrActionSpaceCreateInfo info = {
-			.type              = XR_TYPE_ACTION_SPACE_CREATE_INFO,
-			.action            = input->actions[AERON_XR_ACTION_GRIP_POSE],
-			.subactionPath     = input->hand_paths[hand],
+			.type = XR_TYPE_ACTION_SPACE_CREATE_INFO,
+			.action = input->actions[AERON_XR_ACTION_GRIP_POSE],
+			.subactionPath = input->hand_paths[hand],
 			.poseInActionSpace = { .orientation = { 0.0f, 0.0f, 0.0f, 1.0f } },
 		};
 		result = g_xr.fn.xrCreateActionSpace(g_xr.machine.session, &info, &input->grip_spaces[hand]);
 		if (XR_SUCCEEDED(result)) {
 			info.action = input->actions[AERON_XR_ACTION_AIM_POSE];
-			result      = g_xr.fn.xrCreateActionSpace(g_xr.machine.session, &info, &input->aim_spaces[hand]);
+			result = g_xr.fn.xrCreateActionSpace(g_xr.machine.session, &info, &input->aim_spaces[hand]);
 		}
 		if (XR_FAILED(result))
 			return xr_input_fail("could not create the space of a hand", result);
@@ -893,10 +893,10 @@ void AeronXrInput_Destroy(void) {
 /* Logs which kind of controller a hand holds, when it changed since the
  * last log line. */
 static void xr_log_profile(int hand) {
-	XrInteractionProfileState state                    = { .type = XR_TYPE_INTERACTION_PROFILE_STATE };
-	char                      name[XR_MAX_PATH_LENGTH] = "none";
-	uint32_t                  length                   = 0;
-	const XrResult            result =
+	XrInteractionProfileState state = { .type = XR_TYPE_INTERACTION_PROFILE_STATE };
+	char name[XR_MAX_PATH_LENGTH] = "none";
+	uint32_t length = 0;
+	const XrResult result =
 		g_xr.fn.xrGetCurrentInteractionProfile(g_xr.machine.session, g_xr.input.hand_paths[hand], &state);
 	if (XR_FAILED(result)) {
 		xr_input_warn("could not read the interaction profile of a hand", result);
@@ -904,7 +904,7 @@ static void xr_log_profile(int hand) {
 	}
 	if (g_xr.input.profile_logged[hand] && state.interactionProfile == g_xr.input.logged_profiles[hand])
 		return;
-	g_xr.input.profile_logged[hand]  = 1;
+	g_xr.input.profile_logged[hand] = 1;
 	g_xr.input.logged_profiles[hand] = state.interactionProfile;
 	if (state.interactionProfile != XR_NULL_PATH &&
 		XR_FAILED(
@@ -924,8 +924,8 @@ void AeronXrInput_ProfileChanged(void) {
 
 static XrActionStateGetInfo xr_state_info(AeronXrAction action, int hand) {
 	const XrActionStateGetInfo info = {
-		.type          = XR_TYPE_ACTION_STATE_GET_INFO,
-		.action        = g_xr.input.actions[action],
+		.type = XR_TYPE_ACTION_STATE_GET_INFO,
+		.action = g_xr.input.actions[action],
 		.subactionPath = g_xr.input.hand_paths[hand],
 	};
 	return info;
@@ -934,9 +934,9 @@ static XrActionStateGetInfo xr_state_info(AeronXrAction action, int hand) {
 /* Each of these reads one action for one hand. They return 0 and set the
  * value to zero when the controller doesn't have the input. */
 static int xr_get_boolean(AeronXrAction action, int hand, int* value) {
-	const XrActionStateGetInfo info  = xr_state_info(action, hand);
-	XrActionStateBoolean       state = { .type = XR_TYPE_ACTION_STATE_BOOLEAN };
-	*value                           = 0;
+	const XrActionStateGetInfo info = xr_state_info(action, hand);
+	XrActionStateBoolean state = { .type = XR_TYPE_ACTION_STATE_BOOLEAN };
+	*value = 0;
 	if (XR_FAILED(g_xr.fn.xrGetActionStateBoolean(g_xr.machine.session, &info, &state)) || !state.isActive)
 		return 0;
 	*value = state.currentState == XR_TRUE;
@@ -944,9 +944,9 @@ static int xr_get_boolean(AeronXrAction action, int hand, int* value) {
 }
 
 static int xr_get_float(AeronXrAction action, int hand, float* value) {
-	const XrActionStateGetInfo info  = xr_state_info(action, hand);
-	XrActionStateFloat         state = { .type = XR_TYPE_ACTION_STATE_FLOAT };
-	*value                           = 0.0f;
+	const XrActionStateGetInfo info = xr_state_info(action, hand);
+	XrActionStateFloat state = { .type = XR_TYPE_ACTION_STATE_FLOAT };
+	*value = 0.0f;
 	if (XR_FAILED(g_xr.fn.xrGetActionStateFloat(g_xr.machine.session, &info, &state)) || !state.isActive)
 		return 0;
 	*value = state.currentState;
@@ -954,10 +954,10 @@ static int xr_get_float(AeronXrAction action, int hand, float* value) {
 }
 
 static int xr_get_vector(AeronXrAction action, int hand, float* x, float* y) {
-	const XrActionStateGetInfo info  = xr_state_info(action, hand);
-	XrActionStateVector2f      state = { .type = XR_TYPE_ACTION_STATE_VECTOR2F };
-	*x                               = 0.0f;
-	*y                               = 0.0f;
+	const XrActionStateGetInfo info = xr_state_info(action, hand);
+	XrActionStateVector2f state = { .type = XR_TYPE_ACTION_STATE_VECTOR2F };
+	*x = 0.0f;
+	*y = 0.0f;
 	if (XR_FAILED(g_xr.fn.xrGetActionStateVector2f(g_xr.machine.session, &info, &state)) || !state.isActive)
 		return 0;
 	*x = state.currentState.x;
@@ -968,15 +968,15 @@ static int xr_get_vector(AeronXrAction action, int hand, float* x, float* y) {
 /* Locates a hand's space in the rig's space, at the time the frame is
  * shown. Returns 0 when the runtime doesn't know the whole pose. */
 static int xr_locate_hand(XrSpace space, AeronViewPose* out) {
-	XrSpaceLocation            location = { .type = XR_TYPE_SPACE_LOCATION };
+	XrSpaceLocation location = { .type = XR_TYPE_SPACE_LOCATION };
 	const XrSpaceLocationFlags needed =
 		XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
 	if (XR_FAILED(g_xr.fn.xrLocateSpace(space, g_xr.rig_space, g_xr.frame_display_time, &location)) ||
 		(location.locationFlags & needed) != needed)
 		return 0;
-	out->position_m[0]  = location.pose.position.x;
-	out->position_m[1]  = location.pose.position.y;
-	out->position_m[2]  = location.pose.position.z;
+	out->position_m[0] = location.pose.position.x;
+	out->position_m[1] = location.pose.position.y;
+	out->position_m[2] = location.pose.position.z;
 	out->orientation[0] = location.pose.orientation.x;
 	out->orientation[1] = location.pose.orientation.y;
 	out->orientation[2] = location.pose.orientation.z;
@@ -994,17 +994,17 @@ static int xr_read_click(AeronXrAction click, int hand, float value, int was_dow
 }
 
 static void xr_read_hand(int hand, AeronHandState* out) {
-	const uint32_t             was_buttons = g_hands.hands[hand].buttons;
-	const XrActionStateGetInfo pose_info   = xr_state_info(AERON_XR_ACTION_GRIP_POSE, hand);
-	XrActionStatePose          pose        = { .type = XR_TYPE_ACTION_STATE_POSE };
-	int                        down;
+	const uint32_t was_buttons = g_hands.hands[hand].buttons;
+	const XrActionStateGetInfo pose_info = xr_state_info(AERON_XR_ACTION_GRIP_POSE, hand);
+	XrActionStatePose pose = { .type = XR_TYPE_ACTION_STATE_POSE };
+	int down;
 
 	/* The grip pose is active while the controller is on. */
 	if (XR_FAILED(g_xr.fn.xrGetActionStatePose(g_xr.machine.session, &pose_info, &pose)) || !pose.isActive)
 		return;
 	out->connected = 1;
-	out->tracked   = g_xr.frame_waited && xr_locate_hand(g_xr.input.grip_spaces[hand], &out->grip) &&
-					 xr_locate_hand(g_xr.input.aim_spaces[hand], &out->aim);
+	out->tracked = g_xr.frame_waited && xr_locate_hand(g_xr.input.grip_spaces[hand], &out->grip) &&
+				   xr_locate_hand(g_xr.input.aim_spaces[hand], &out->aim);
 
 	xr_get_float(AERON_XR_ACTION_TRIGGER, hand, &out->axes[AERON_VR_HAND_AXIS_TRIGGER]);
 	xr_get_float(AERON_XR_ACTION_SQUEEZE, hand, &out->axes[AERON_VR_HAND_AXIS_SQUEEZE]);
@@ -1021,7 +1021,7 @@ static void xr_read_hand(int hand, AeronHandState* out) {
 		out->buttons |= 1u << AERON_VR_HAND_BUTTON_SQUEEZE;
 
 	static const struct {
-		AeronXrAction     action;
+		AeronXrAction action;
 		AeronVrHandButton button;
 	} buttons[] = {
 		{ AERON_XR_ACTION_PRIMARY, AERON_VR_HAND_BUTTON_PRIMARY },
@@ -1047,10 +1047,10 @@ static void xr_read_hands(AeronHandState hands[2]) {
 	if (!input->ready || g_xr.failed || !g_xr.machine.running || !g_xr.machine.focused)
 		return;
 	const XrActiveActionSet active = { .actionSet = input->action_set, .subactionPath = XR_NULL_PATH };
-	const XrActionsSyncInfo info   = {
-		.type                  = XR_TYPE_ACTIONS_SYNC_INFO,
+	const XrActionsSyncInfo info = {
+		.type = XR_TYPE_ACTIONS_SYNC_INFO,
 		.countActiveActionSets = 1,
-		.activeActionSets      = &active,
+		.activeActionSets = &active,
 	};
 	const XrResult result = g_xr.fn.xrSyncActions(g_xr.machine.session, &info);
 	if (XR_FAILED(result)) {
@@ -1078,8 +1078,8 @@ static void xr_apply_haptic(int hand, float amplitude, uint64_t duration_us) {
 	if (!input->ready || g_xr.failed || !g_xr.machine.running)
 		return;
 	const XrHapticActionInfo info = {
-		.type          = XR_TYPE_HAPTIC_ACTION_INFO,
-		.action        = input->actions[AERON_XR_ACTION_HAPTIC],
+		.type = XR_TYPE_HAPTIC_ACTION_INFO,
+		.action = input->actions[AERON_XR_ACTION_HAPTIC],
 		.subactionPath = input->hand_paths[hand],
 	};
 	if (amplitude <= 0.0f) {
@@ -1087,8 +1087,8 @@ static void xr_apply_haptic(int hand, float amplitude, uint64_t duration_us) {
 		return;
 	}
 	const XrHapticVibration vibration = {
-		.type      = XR_TYPE_HAPTIC_VIBRATION,
-		.duration  = (XrDuration)duration_us * 1000,
+		.type = XR_TYPE_HAPTIC_VIBRATION,
+		.duration = (XrDuration)duration_us * 1000,
 		.frequency = XR_FREQUENCY_UNSPECIFIED,
 		.amplitude = amplitude > 1.0f ? 1.0f : amplitude,
 	};

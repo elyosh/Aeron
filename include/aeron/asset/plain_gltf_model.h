@@ -41,7 +41,7 @@ extern "C" {
 
 typedef struct AeronPlainGltfNode {
 	char name[AERON_PLAIN_GLTF_NAME_MAX];
-	int  parent; /* an index in the nodes, or -1 */
+	int parent; /* an index in the nodes, or -1 */
 	/* The node's transform at rest, from its space to its parent's: a 3x4
 	 * matrix, row-major, in the file's axes and metres, and the uniform
 	 * scale that it holds. */
@@ -52,8 +52,8 @@ typedef struct AeronPlainGltfNode {
 } AeronPlainGltfNode;
 
 typedef struct AeronPlainGltfNodes {
-	int                count;
-	int                component_count;
+	int count;
+	int component_count;
 	AeronPlainGltfNode nodes[AERON_PLAIN_GLTF_MAX_NODES];
 	/* Each node's transform at rest from its space to the model's, inverted. */
 	float rest_inverse[AERON_PLAIN_GLTF_MAX_NODES][12];

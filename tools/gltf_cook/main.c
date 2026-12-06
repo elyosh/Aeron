@@ -171,8 +171,8 @@ static void usage(void) {
 
 /* Prints effect library file `file` as JSON on stdout, once checked. */
 static bool print_library(const char* file) {
-	cJSON*     library = EffectLibrary_ReadLibrary(LIBRARY_TAG, file);
-	char*      printed = library ? cJSON_PrintUnformatted(library) : NULL;
+	cJSON* library = EffectLibrary_ReadLibrary(LIBRARY_TAG, file);
+	char* printed = library ? cJSON_PrintUnformatted(library) : NULL;
 	const bool ok =
 		printed && fputs(printed, stdout) >= 0 && fputc('\n', stdout) != EOF && fflush(stdout) == 0;
 	free(printed);
@@ -182,13 +182,13 @@ static bool print_library(const char* file) {
 
 /* The JSON in file `path` (- for stdin), or NULL with a message. */
 static cJSON* read_json(const char* path) {
-	FILE*  f    = strcmp(path, "-") == 0 ? stdin : fopen(path, "rb");
-	char*  text = NULL;
+	FILE* f = strcmp(path, "-") == 0 ? stdin : fopen(path, "rb");
+	char* text = NULL;
 	size_t len = 0, cap = 0, n;
-	char   chunk[65536];
+	char chunk[65536];
 	while (f && (n = fread(chunk, 1, sizeof chunk, f)) > 0) {
 		if (len + n + 1 > cap) {
-			cap        = (len + n + 1) * 2;
+			cap = (len + n + 1) * 2;
 			char* grow = (char*)realloc(text, cap);
 			if (!grow)
 				break;
@@ -209,9 +209,9 @@ static cJSON* read_json(const char* path) {
 
 /* Writes effect library file `out` from the JSON in `in`, once checked. */
 static bool write_library(const char* in, const char* out) {
-	cJSON*     library = read_json(in);
-	const bool ok      = library && EffectLibrary_CheckLibrary(LIBRARY_TAG, in, library) &&
-						 EffectFiles_Write(LIBRARY_TAG, library, NULL, out);
+	cJSON* library = read_json(in);
+	const bool ok = library && EffectLibrary_CheckLibrary(LIBRARY_TAG, in, library) &&
+					EffectFiles_Write(LIBRARY_TAG, library, NULL, out);
 	cJSON_Delete(library);
 	return ok;
 }
@@ -221,9 +221,9 @@ static bool write_library(const char* in, const char* out) {
  * one, and -1 when its value is invalid. */
 static int read_separate_pages_option(int argc, char** argv, int* i, AeronGltfCookOptions* cook) {
 	const char* a = argv[*i];
-	char*       end;
+	char* end;
 	if (strcmp(a, "--separate-pages-budget") == 0 && *i + 1 < argc) {
-		const char* value           = argv[++*i];
+		const char* value = argv[++*i];
 		cook->separate_pages_budget = strtoll(value, &end, 10);
 		if (!value[0] || *end) {
 			fprintf(stderr, "[aeron_gltf_cook] --separate-pages-budget must be a number of texels\n");
@@ -232,8 +232,8 @@ static int read_separate_pages_option(int argc, char** argv, int* i, AeronGltfCo
 		return 1;
 	}
 	if (strcmp(a, "--separate-pages-max-layers") == 0 && *i + 1 < argc) {
-		const char* value               = argv[++*i];
-		const long  layers              = strtol(value, &end, 10);
+		const char* value = argv[++*i];
+		const long layers = strtol(value, &end, 10);
 		cook->separate_pages_max_layers = (int)layers;
 		if (!value[0] || *end || layers < 1 || layers > 4096) {
 			fprintf(stderr, "[aeron_gltf_cook] --separate-pages-max-layers must be 1 to 4096\n");
@@ -249,8 +249,8 @@ static int build_project(int argc, char** argv) {
 	ProjectBuildOptions options = { .project = argc > 2 ? argv[2] : NULL, .jobs = 1 };
 	aeron_gltf_cook_default_options(&options.cook);
 	for (int i = 3; i < argc; i++) {
-		const char* a    = argv[i];
-		const int   read = read_separate_pages_option(argc, argv, &i, &options.cook);
+		const char* a = argv[i];
+		const int read = read_separate_pages_option(argc, argv, &i, &options.cook);
 		if (read < 0)
 			return 2;
 		if (read > 0) {
@@ -291,9 +291,9 @@ static int build_project(int argc, char** argv) {
 
 /* Reads the whole file. The caller frees *bytes. */
 static bool read_whole_file(const char* path, uint8_t** bytes, size_t* size) {
-	FILE* file   = fopen(path, "rb");
-	long  length = -1;
-	*bytes       = NULL;
+	FILE* file = fopen(path, "rb");
+	long length = -1;
+	*bytes = NULL;
 	if (file && fseek(file, 0, SEEK_END) == 0)
 		length = ftell(file);
 	if (file && length > 0 && fseek(file, 0, SEEK_SET) == 0 && (*bytes = malloc((size_t)length)) != NULL &&
@@ -319,11 +319,11 @@ static bool read_eye(const char* text, float eye[3]) {
 }
 
 static int bake_emissive_light(int argc, char** argv) {
-	const char*             model       = argc > 2 ? argv[2] : NULL;
-	const char*             effects_dir = NULL;
-	const char*             craft       = NULL;
-	bool                    force       = false;
-	int                     threads     = Aeron_CpuThreadCount();
+	const char* model = argc > 2 ? argv[2] : NULL;
+	const char* effects_dir = NULL;
+	const char* craft = NULL;
+	bool force = false;
+	int threads = Aeron_CpuThreadCount();
 	AeronEmissiveLightHints hints;
 	memset(&hints, 0, sizeof hints);
 	if (!model || model[0] == '-')
@@ -362,7 +362,7 @@ static int bake_emissive_light(int argc, char** argv) {
 		return 2;
 	}
 	uint8_t* bytes = NULL;
-	size_t   size  = 0;
+	size_t size = 0;
 	if (craft) {
 		const bool read = read_whole_file(craft, &bytes, &size);
 		if (!read || !aeron_emissive_light_craft_hints(bytes, size, &hints)) {
@@ -377,9 +377,9 @@ static int bake_emissive_light(int argc, char** argv) {
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] can't read %s", model);
 		return 1;
 	}
-	uint8_t*                       out      = NULL;
-	size_t                         out_size = 0;
-	AeronEmissiveLightReport       report;
+	uint8_t* out = NULL;
+	size_t out_size = 0;
+	AeronEmissiveLightReport report;
 	const AeronEmissiveLightResult result = aeron_gltf_cook_emissive_light(
 		bytes, size, effects_dir, &hints, threads, force, &out, &out_size, &report);
 	free(bytes);
@@ -441,18 +441,18 @@ int main(int argc, char** argv) {
 		return write_library(argv[2], argv[3]) ? 0 : 1;
 	}
 
-	const char* in_path     = argv[1];
-	const char* out_path    = NULL;
+	const char* in_path = argv[1];
+	const char* out_path = NULL;
 	const char* effects_dir = NULL;
-	const char* project     = NULL;
-	const char* probes_dir  = NULL;
+	const char* project = NULL;
+	const char* probes_dir = NULL;
 
 	AeronGltfCookOptions opts;
 	aeron_gltf_cook_default_options(&opts);
 
 	for (int i = 2; i < argc; i++) {
-		const char* a    = argv[i];
-		const int   read = read_separate_pages_option(argc, argv, &i, &opts);
+		const char* a = argv[i];
+		const int read = read_separate_pages_option(argc, argv, &i, &opts);
 		if (read < 0)
 			return 2;
 		if (read > 0) {

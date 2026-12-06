@@ -54,8 +54,8 @@ static void usage(void) {
 }
 
 static bool parse_int(const char* text, int* out) {
-	char* end   = NULL;
-	long  value = strtol(text, &end, 10);
+	char* end = NULL;
+	long value = strtol(text, &end, 10);
 	if (!text[0] || *end || value < 0 || value > 1 << 20)
 		return false;
 	*out = (int)value;
@@ -63,7 +63,7 @@ static bool parse_int(const char* text, int* out) {
 }
 
 static bool parse_positive_number(const char* text, float* out) {
-	char*        end   = NULL;
+	char* end = NULL;
 	const double value = strtod(text, &end);
 	if (!text[0] || *end || !(value > 0.0) || value > 1e6)
 		return false;
@@ -74,11 +74,11 @@ static bool parse_positive_number(const char* text, float* out) {
 static bool parse_args(int argc, char** argv, EnvBakeOptions* o) {
 	EnvBake_DefaultOptions(o);
 	for (int i = 1; i < argc; i += 2) {
-		const char*  arg    = argv[i];
-		const char*  value  = i + 1 < argc ? argv[i + 1] : NULL;
-		const char** text   = NULL;
-		int*         number = NULL;
-		float*       real   = NULL;
+		const char* arg = argv[i];
+		const char* value = i + 1 < argc ? argv[i + 1] : NULL;
+		const char** text = NULL;
+		int* number = NULL;
+		float* real = NULL;
 		if (strcmp(arg, "--input") == 0)
 			text = &o->input;
 		else if (strcmp(arg, "--faces") == 0)

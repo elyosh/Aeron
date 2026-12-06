@@ -25,16 +25,16 @@
 #define UI_DEMO_LOGICAL_H 1080
 
 typedef struct DemoState {
-	int                modal_open;
-	int                vsync;
-	int                volume; /* percent */
-	float              gamma;
-	int                quality;    /* selector index */
-	int                tab;        /* active tab page */
-	int                last_click; /* last activated list row, -1 = none */
+	int modal_open;
+	int vsync;
+	int volume; /* percent */
+	float gamma;
+	int quality;    /* selector index */
+	int tab;        /* active tab page */
+	int last_click; /* last activated list row, -1 = none */
 	AeronUiFilePicker* picker;
-	char               selected_path[4096];
-	char               picker_error[512];
+	char selected_path[4096];
+	char picker_error[512];
 } DemoState;
 
 static void demo_page_settings(AeronUiContext* ui, DemoState* state) {
@@ -67,18 +67,18 @@ static void demo_page_list(AeronUiContext* ui, DemoState* state) {
 }
 
 static void demo_open_picker(DemoState* state, AeronUiFilePickerMode mode) {
-	static const char*             image_extensions[] = { "png", "jpg", "jpeg" };
-	static const AeronUiFileFilter filters[]          = {
+	static const char* image_extensions[] = { "png", "jpg", "jpeg" };
+	static const AeronUiFileFilter filters[] = {
 		{ "Images", image_extensions, 3 },
 	};
 	const AeronUiFilePickerDesc desc = {
-		.mode         = mode,
-		.title        = mode == AERON_UI_FILE_PICKER_OPEN_FILE ? "OPEN IMAGE" : "SELECT DIRECTORY",
+		.mode = mode,
+		.title = mode == AERON_UI_FILE_PICKER_OPEN_FILE ? "OPEN IMAGE" : "SELECT DIRECTORY",
 		.instructions = mode == AERON_UI_FILE_PICKER_OPEN_FILE
 							? "Choose an image file to exercise file filtering and selection."
 							: "Choose a directory. The current directory can be accepted directly.",
 		.accept_label = mode == AERON_UI_FILE_PICKER_OPEN_FILE ? "Open File" : "Select Folder",
-		.filters      = mode == AERON_UI_FILE_PICKER_OPEN_FILE ? filters : NULL,
+		.filters = mode == AERON_UI_FILE_PICKER_OPEN_FILE ? filters : NULL,
 		.filter_count = mode == AERON_UI_FILE_PICKER_OPEN_FILE ? 1 : 0,
 	};
 	state->picker_error[0] = '\0';
@@ -119,8 +119,8 @@ static void demo_window(AeronUiContext* ui, DemoState* state) {
 	static const char* tab_titles[] = { "SETTINGS", "LIST", "PICKER" };
 
 	AeronUiWindowDesc desc = { 0 };
-	desc.width_ref         = 860.0f;
-	desc.centered          = 1;
+	desc.width_ref = 860.0f;
+	desc.centered = 1;
 	if (!AeronUi_BeginWindow(ui, "AERON UI DEMO", &desc))
 		return;
 
@@ -192,12 +192,12 @@ int main(int argc, char* argv[]) {
 
 	AeronConfig config;
 	memset(&config, 0, sizeof config);
-	config.org_name          = "Aeron";
-	config.app_name          = "AeronUiDemo";
-	config.shader_path       = UI_DEMO_SHADER_RELATIVE_DIR;
-	config.window_title      = "Aeron UI Demo";
-	config.logical_width     = UI_DEMO_LOGICAL_W;
-	config.logical_height    = UI_DEMO_LOGICAL_H;
+	config.org_name = "Aeron";
+	config.app_name = "AeronUiDemo";
+	config.shader_path = UI_DEMO_SHADER_RELATIVE_DIR;
+	config.window_title = "Aeron UI Demo";
+	config.logical_width = UI_DEMO_LOGICAL_W;
+	config.logical_height = UI_DEMO_LOGICAL_H;
 	config.presentation_mode = AERON_PRESENTATION_ASPECT_FIT;
 
 	if (!Aeron_Init(&config)) {
@@ -221,8 +221,8 @@ int main(int argc, char* argv[]) {
 	AeronUi_SetFonts(ui, &(AeronUiFontSet) { .regular = &atlas });
 
 	DemoState state = {
-		.volume     = 80,
-		.gamma      = 2.2f,
+		.volume = 80,
+		.gamma = 2.2f,
 		.last_click = -1,
 	};
 	state.picker = AeronUiFilePicker_Create();
@@ -240,7 +240,7 @@ int main(int argc, char* argv[]) {
 			break;
 
 		AeronUi_BeginFrame(ui, &(AeronUiFrameDesc) {
-								   .input      = Aeron_InputSnapshot(),
+								   .input = Aeron_InputSnapshot(),
 								   .dt_seconds = (float)delta_us * 1e-6f,
 							   });
 		demo_window(ui, &state);

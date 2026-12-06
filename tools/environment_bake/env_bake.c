@@ -36,21 +36,21 @@ static uint16_t float_to_half(float value) {
 		value = 65504.0f;
 	memcpy(&bits, &value, sizeof bits);
 	const uint32_t exponent = (bits >> 23) & 0xFFu;
-	uint32_t       mantissa = bits & 0x7FFFFFu;
+	uint32_t mantissa = bits & 0x7FFFFFu;
 	if (exponent < 103)
 		return 0;
 	if (exponent < 113) {
 		/* Subnormal half: shift the implicit-one mantissa, round to nearest even. */
 		mantissa |= 0x800000u;
-		const uint32_t shift   = 126u - exponent;
-		uint32_t       half    = mantissa >> shift;
-		const uint32_t rest    = mantissa & ((1u << shift) - 1u);
+		const uint32_t shift = 126u - exponent;
+		uint32_t half = mantissa >> shift;
+		const uint32_t rest = mantissa & ((1u << shift) - 1u);
 		const uint32_t halfway = 1u << (shift - 1u);
 		if (rest > halfway || (rest == halfway && (half & 1u)))
 			++half;
 		return (uint16_t)half;
 	}
-	uint32_t       half = ((exponent - 112u) << 10) | (mantissa >> 13);
+	uint32_t half = ((exponent - 112u) << 10) | (mantissa >> 13);
 	const uint32_t rest = mantissa & 0x1FFFu;
 	if (rest > 0x1000u || (rest == 0x1000u && (half & 1u)))
 		++half;
@@ -59,26 +59,26 @@ static uint16_t float_to_half(float value) {
 
 typedef struct EncodeTask {
 	const float* const* images; /* [level * face_count + face], RGB; faces of every layer */
-	const int*          sizes;  /* per level, square */
-	int                 face_count;
-	int                 level_count;
-	uint8_t**           blobs; /* per level, faces back to back */
-	size_t*             face_bytes;
-	int*                task_level; /* task -> level */
-	int*                task_face;
-	int*                task_row; /* block row */
+	const int* sizes;           /* per level, square */
+	int face_count;
+	int level_count;
+	uint8_t** blobs; /* per level, faces back to back */
+	size_t* face_bytes;
+	int* task_level; /* task -> level */
+	int* task_face;
+	int* task_row; /* block row */
 } EncodeTask;
 
 static void encode_bc6h_task(void* context, int index) {
-	const EncodeTask* t      = (const EncodeTask*)context;
-	const int         level  = t->task_level[index];
-	const int         face   = t->task_face[index];
-	const int         by     = t->task_row[index];
-	const int         n      = t->sizes[level];
-	const float*      src    = t->images[level * t->face_count + face];
-	const int         blocks = (n + 3) / 4;
-	const int         rows   = n - by * 4 < 4 ? n - by * 4 : 4;
-	uint8_t*          out = t->blobs[level] + (size_t)face * t->face_bytes[level] + (size_t)by * blocks * 16u;
+	const EncodeTask* t = (const EncodeTask*)context;
+	const int level = t->task_level[index];
+	const int face = t->task_face[index];
+	const int by = t->task_row[index];
+	const int n = t->sizes[level];
+	const float* src = t->images[level * t->face_count + face];
+	const int blocks = (n + 3) / 4;
+	const int rows = n - by * 4 < 4 ? n - by * 4 : 4;
+	uint8_t* out = t->blobs[level] + (size_t)face * t->face_bytes[level] + (size_t)by * blocks * 16u;
 	/* One block row per task: the encoder batches neighbouring blocks. */
 	bc6h_codec_encode_image_serial(out, (size_t)blocks * 16u, src + (size_t)by * 4u * n * 3u, n, rows,
 								   BC6H_QUALITY_UBER);
@@ -89,16 +89,16 @@ static void encode_bc6h_task(void* context, int index) {
  * of `layer_count` cubes (0 for one image). */
 static bool write_levels(const char* path, const char* format, const float* const* images, const int* sizes,
 						 int face_count, int layer_count, int level_count, int jobs) {
-	const bool     bc6h                          = strcmp(format, "bc6h") == 0;
-	uint8_t*       blobs[ENVMAP_MAX_LEVELS]      = { 0 };
-	size_t         face_bytes[ENVMAP_MAX_LEVELS] = { 0 };
+	const bool bc6h = strcmp(format, "bc6h") == 0;
+	uint8_t* blobs[ENVMAP_MAX_LEVELS] = { 0 };
+	size_t face_bytes[ENVMAP_MAX_LEVELS] = { 0 };
 	Ktx2WriteLevel levels[ENVMAP_MAX_LEVELS];
-	bool           ok         = true;
-	int            task_count = 0;
+	bool ok = true;
+	int task_count = 0;
 	for (int level = 0; level < level_count; ++level) {
-		const size_t n    = (size_t)sizes[level];
+		const size_t n = (size_t)sizes[level];
 		face_bytes[level] = bc6h ? bc6h_codec_image_size((int)n, (int)n) : n * n * 8u;
-		blobs[level]      = (uint8_t*)malloc(face_bytes[level] * (size_t)face_count);
+		blobs[level] = (uint8_t*)malloc(face_bytes[level] * (size_t)face_count);
 		if (!blobs[level])
 			ok = false;
 		task_count += face_count * (int)((n + 3) / 4);
@@ -107,16 +107,16 @@ static bool write_levels(const char* path, const char* format, const float* cons
 		bc6h_codec_init();
 		EncodeTask t = { images, sizes, face_count, level_count, blobs, face_bytes, NULL, NULL, NULL };
 		t.task_level = (int*)malloc((size_t)task_count * sizeof(int));
-		t.task_face  = (int*)malloc((size_t)task_count * sizeof(int));
-		t.task_row   = (int*)malloc((size_t)task_count * sizeof(int));
+		t.task_face = (int*)malloc((size_t)task_count * sizeof(int));
+		t.task_row = (int*)malloc((size_t)task_count * sizeof(int));
 		if (t.task_level && t.task_face && t.task_row) {
 			int k = 0;
 			for (int level = 0; level < level_count; ++level)
 				for (int face = 0; face < face_count; ++face)
 					for (int by = 0; by < (sizes[level] + 3) / 4; ++by, ++k) {
 						t.task_level[k] = level;
-						t.task_face[k]  = face;
-						t.task_row[k]   = by;
+						t.task_face[k] = face;
+						t.task_row[k] = by;
 					}
 			envmap_parallel_for(task_count, jobs, encode_bc6h_task, &t);
 		} else {
@@ -130,7 +130,7 @@ static bool write_levels(const char* path, const char* format, const float* cons
 			const size_t n = (size_t)sizes[level];
 			for (int face = 0; face < face_count; ++face) {
 				const float* src = images[level * face_count + face];
-				uint16_t*    dst = (uint16_t*)(blobs[level] + (size_t)face * face_bytes[level]);
+				uint16_t* dst = (uint16_t*)(blobs[level] + (size_t)face * face_bytes[level]);
 				for (size_t i = 0; i < n * n; ++i) {
 					dst[i * 4 + 0] = float_to_half(src[i * 3 + 0]);
 					dst[i * 4 + 1] = float_to_half(src[i * 3 + 1]);
@@ -141,10 +141,10 @@ static bool write_levels(const char* path, const char* format, const float* cons
 		}
 	}
 	for (int level = 0; ok && level < level_count; ++level) {
-		levels[level].width  = sizes[level];
+		levels[level].width = sizes[level];
 		levels[level].height = sizes[level];
-		levels[level].data   = blobs[level];
-		levels[level].size   = face_bytes[level] * (size_t)face_count;
+		levels[level].data = blobs[level];
+		levels[level].size = face_bytes[level] * (size_t)face_count;
 	}
 	if (ok) {
 		const int faces = layer_count > 0 ? face_count / layer_count : face_count;
@@ -160,7 +160,7 @@ static bool write_levels(const char* path, const char* format, const float* cons
 
 static bool write_cube(const char* path, const EnvCube* cube, int jobs) {
 	const float* images[ENVMAP_MAX_LEVELS * 6];
-	int          sizes[ENVMAP_MAX_LEVELS];
+	int sizes[ENVMAP_MAX_LEVELS];
 	for (int level = 0; level < cube->level_count; ++level) {
 		sizes[level] = envmap_level_size(cube, level);
 		for (int face = 0; face < 6; ++face)
@@ -183,7 +183,7 @@ static double file_size_mib(const char* path) {
 
 /* Loads a YAML file from the host filesystem through a private VFS. */
 static AeronConfigFile* load_yaml(const char* path, AeronVfs** out_vfs) {
-	char        dir[1024];
+	char dir[1024];
 	const char* slash = strrchr(path, '/');
 #ifdef _WIN32
 	const char* bslash = strrchr(path, '\\');
@@ -218,12 +218,12 @@ static AeronConfigFile* load_yaml(const char* path, AeronVfs** out_vfs) {
 
 static bool load_lights(const char* path, AeronEnvironmentLightDefinition lights[AERON_ENV_MAX_LIGHTS],
 						uint32_t* count, int32_t* primary) {
-	AeronVfs*        vfs    = NULL;
+	AeronVfs* vfs = NULL;
 	AeronConfigFile* config = load_yaml(path, &vfs);
 	if (!config)
 		return false;
 	const AeronConfigNode* root = AeronConfigFile_Root(config);
-	bool                   ok   = true;
+	bool ok = true;
 	for (size_t i = 0; i < AeronConfigNode_MapCount(root); ++i) {
 		if (strcmp(AeronConfigNode_MapKeyAt(root, i), "directional_lights") != 0) {
 			ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: %s: unknown field '%s'", path,
@@ -295,16 +295,16 @@ static bool write_environment_entry(FILE* f, const char* name, const char* radia
 		snprintf(d->radiance_path, sizeof d->radiance_path, "%s", radiance);
 	snprintf(d->diffuse_path, sizeof d->diffuse_path, "%s", diffuse);
 	snprintf(d->specular_path, sizeof d->specular_path, "%s", specular);
-	d->intensity              = 1.0f;
-	d->diffuse_strength       = 1.0f;
-	d->specular_strength      = 1.0f;
+	d->intensity = 1.0f;
+	d->diffuse_strength = 1.0f;
+	d->specular_strength = 1.0f;
 	d->has_directional_lights = radiance != NULL || has_lights;
 	memcpy(d->lights, lights, sizeof d->lights);
-	d->light_count         = light_count;
+	d->light_count = light_count;
 	d->primary_light_index = primary;
-	const size_t length    = AeronEnvironment_FormatDefinitionYaml(d, NULL, 0);
-	char*        text      = (char*)malloc(length + 1);
-	bool         ok        = text != NULL;
+	const size_t length = AeronEnvironment_FormatDefinitionYaml(d, NULL, 0);
+	char* text = (char*)malloc(length + 1);
+	bool ok = text != NULL;
 	if (ok) {
 		AeronEnvironment_FormatDefinitionYaml(d, text, length + 1);
 		ok = fwrite(text, 1, length, f) == length;
@@ -316,12 +316,12 @@ static bool write_environment_entry(FILE* f, const char* name, const char* radia
 
 /* Re-parses a written environment file with the runtime parser. */
 static bool validate_environment_file(const char* path) {
-	AeronVfs*        vfs    = NULL;
+	AeronVfs* vfs = NULL;
 	AeronConfigFile* config = load_yaml(path, &vfs);
 	if (!config)
 		return false;
 	AeronEnvironmentDefinitionSet* set = NULL;
-	AeronConfigError               error;
+	AeronConfigError error;
 	memset(&error, 0, sizeof error);
 	const bool ok = AeronEnvironment_ParseDefinitions(
 		AeronConfigNode_MapGet(AeronConfigFile_Root(config), "environments"), &set, &error);
@@ -350,17 +350,17 @@ static int stats_level(const EnvCube* cube, int max_size) {
 
 typedef struct StatsTask {
 	const EnvCube* cube;
-	double*        row_peak; /* [face * size + y] */
-	double*        row_sum;  /* luminance times solid angle */
+	double* row_peak; /* [face * size + y] */
+	double* row_sum;  /* luminance times solid angle */
 } StatsTask;
 
 /* Computes the stats of row y on all six faces. A texel has the same solid
  * angle on every face, so it is computed once for all six. */
 static void stats_row(void* context, int y) {
-	const StatsTask* t       = (const StatsTask*)context;
-	const int        n       = t->cube->size;
-	double           peak[6] = { 0.0 };
-	double           sum[6]  = { 0.0 };
+	const StatsTask* t = (const StatsTask*)context;
+	const int n = t->cube->size;
+	double peak[6] = { 0.0 };
+	double sum[6] = { 0.0 };
 	for (int x = 0; x < n; ++x) {
 		const double omega = envmap_texel_solid_angle(x, y, n);
 		for (int face = 0; face < 6; ++face) {
@@ -372,7 +372,7 @@ static void stats_row(void* context, int y) {
 	}
 	for (int face = 0; face < 6; ++face) {
 		t->row_peak[(size_t)face * n + y] = peak[face];
-		t->row_sum[(size_t)face * n + y]  = sum[face];
+		t->row_sum[(size_t)face * n + y] = sum[face];
 	}
 }
 
@@ -380,14 +380,14 @@ static void stats_row(void* context, int y) {
  * row sums are added in the same order for any thread count, so the result is
  * always the same. Returns false if it runs out of memory. */
 static bool cube_stats(const EnvCube* cube, int jobs, CubeStats* stats) {
-	const int  n    = cube->size;
-	StatsTask  task = { cube, (double*)malloc((size_t)6 * n * sizeof(double)),
-						(double*)malloc((size_t)6 * n * sizeof(double)) };
-	const bool ok   = task.row_peak && task.row_sum;
+	const int n = cube->size;
+	StatsTask task = { cube, (double*)malloc((size_t)6 * n * sizeof(double)),
+					   (double*)malloc((size_t)6 * n * sizeof(double)) };
+	const bool ok = task.row_peak && task.row_sum;
 	if (ok) {
 		envmap_parallel_for(n, jobs, stats_row, &task);
 		double total = 0.0;
-		stats->peak  = 0.0;
+		stats->peak = 0.0;
 		for (size_t row = 0; row < (size_t)6 * n; ++row) {
 			if (task.row_peak[row] > stats->peak)
 				stats->peak = task.row_peak[row];
@@ -405,10 +405,10 @@ static bool cube_stats(const EnvCube* cube, int jobs, CubeStats* stats) {
  * as a large fraction. */
 static double light_energy_fraction(const EnvCube* cube, const AeronEnvironmentLightDefinition* light,
 									double radius_degrees) {
-	const int    level = stats_level(cube, 1024);
-	const int    n     = envmap_level_size(cube, level);
+	const int level = stats_level(cube, 1024);
+	const int n = envmap_level_size(cube, level);
 	const double cos_r = cos(radius_degrees * BAKE_PI / 180.0);
-	double       flux  = 0.0;
+	double flux = 0.0;
 	for (int face = 0; face < 6; ++face) {
 		for (int y = 0; y < n; ++y) {
 			for (int x = 0; x < n; ++x) {
@@ -465,7 +465,7 @@ static bool bake_cubes(const EnvBakeOptions* o, EnvCube* radiance, int specular_
 	if (ToolLog_Details() && cube_stats(radiance, o->jobs, &stats))
 		ToolLog_Write(TOOL_LOG_DETAIL, "sky luminance: peak %.6g, mean %.6g", stats.peak, stats.mean);
 	for (uint32_t i = 0; i < light_count; ++i) {
-		const double radius   = fmax(2.0 * lights[i].angular_radius_degrees, 1.0);
+		const double radius = fmax(2.0 * lights[i].angular_radius_degrees, 1.0);
 		const double fraction = light_energy_fraction(radiance, &lights[i], radius);
 		ToolLog_Write(TOOL_LOG_DETAIL, "light %s: sky within %.2g deg holds %.3g%% of its irradiance",
 					  lights[i].name, radius, fraction * 100.0);
@@ -511,8 +511,8 @@ static bool check_pixels(const char* path, const float* rgb, size_t pixel_count)
 /* Fills level 0 of a new `size` radiance cube from the --input panorama. */
 static bool load_panorama(const EnvBakeOptions* o, int size, EnvCube* radiance) {
 	float* pano = NULL;
-	int    w = 0, h = 0;
-	char   err[512];
+	int w = 0, h = 0;
+	char err[512];
 	if (!read_hdr_rgb(o->input, &pano, &w, &h, err, sizeof err)) {
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: %s", err);
 		return false;
@@ -547,7 +547,7 @@ static bool load_panorama(const EnvBakeOptions* o, int size, EnvCube* radiance) 
  * pixels. */
 static bool read_cube_faces(const EnvBakeOptions* o, const char* faces, int size, bool alpha,
 							CubeFaces* out) {
-	char       err[512];
+	char err[512];
 	const bool ok =
 		o->face_pixels
 			? cube_faces_from_pixels(o->face_pixels, size, alpha, o->ldr_intensity, out, err, sizeof err)
@@ -611,8 +611,8 @@ static int run_bake(const EnvBakeOptions* o) {
 		return 2;
 
 	AeronEnvironmentLightDefinition lights[AERON_ENV_MAX_LIGHTS];
-	uint32_t                        light_count = 0;
-	int32_t                         primary     = -1;
+	uint32_t light_count = 0;
+	int32_t primary = -1;
 	memset(lights, 0, sizeof lights);
 	if (o->lights_input && !load_lights(o->lights_input, lights, &light_count, &primary))
 		return 1;
@@ -691,18 +691,18 @@ static int run_overlay(const EnvBakeOptions* o) {
 	if (!read_cube_faces(o, o->overlay_faces, o->radiance_size, true, &faces))
 		return 1;
 
-	const int      size        = faces.size;
-	const int      level_count = envmap_mip_count(size);
-	const size_t   face_floats = (size_t)size * size * 4u;
-	float*         level[6]    = { NULL };
-	float*         next        = (float*)malloc(face_floats / 4u * sizeof(float));
-	uint8_t*       rgba        = (uint8_t*)malloc(face_floats);
-	uint8_t*       blobs[16]   = { NULL };
-	Ktx2WriteLevel levels[16]  = { { 0 } };
-	bool           ok          = next && rgba && level_count <= 16;
+	const int size = faces.size;
+	const int level_count = envmap_mip_count(size);
+	const size_t face_floats = (size_t)size * size * 4u;
+	float* level[6] = { NULL };
+	float* next = (float*)malloc(face_floats / 4u * sizeof(float));
+	uint8_t* rgba = (uint8_t*)malloc(face_floats);
+	uint8_t* blobs[16] = { NULL };
+	Ktx2WriteLevel levels[16] = { { 0 } };
+	bool ok = next && rgba && level_count <= 16;
 	for (int face = 0; face < 6 && ok; ++face) {
 		level[face] = (float*)malloc(face_floats * sizeof(float));
-		ok          = level[face] != NULL;
+		ok = level[face] != NULL;
 		if (ok)
 			memcpy(level[face], faces.faces[face], face_floats * sizeof(float));
 	}
@@ -711,8 +711,8 @@ static int run_overlay(const EnvBakeOptions* o) {
 	bc7_codec_init();
 	for (int l = 0, n = size; l < level_count && ok; ++l, n /= 2) {
 		const size_t face_bytes = bc7_codec_image_size(n, n);
-		blobs[l]                = (uint8_t*)malloc(face_bytes * 6u);
-		ok                      = blobs[l] != NULL;
+		blobs[l] = (uint8_t*)malloc(face_bytes * 6u);
+		ok = blobs[l] != NULL;
 		for (int face = 0; face < 6 && ok; ++face) {
 			const float* src = level[face];
 			for (size_t i = 0; i < (size_t)n * n; ++i) {
@@ -773,9 +773,9 @@ static bool job_path(const char* job, const cJSON* node, char out[PROBE_PATH_MAX
 	if (!name[0])
 		return false;
 	const char* slash = strrchr(job, '/');
-	const int   n     = name[0] == '/' || !slash
-							? snprintf(out, PROBE_PATH_MAX, "%s", name)
-							: snprintf(out, PROBE_PATH_MAX, "%.*s/%s", (int)(slash - job), job, name);
+	const int n = name[0] == '/' || !slash
+					  ? snprintf(out, PROBE_PATH_MAX, "%s", name)
+					  : snprintf(out, PROBE_PATH_MAX, "%.*s/%s", (int)(slash - job), job, name);
 	return n > 0 && n < PROBE_PATH_MAX;
 }
 
@@ -796,7 +796,7 @@ static char* read_text(const char* path, size_t* size) {
 	fclose(f);
 	if (text) {
 		text[length] = '\0';
-		*size        = (size_t)length;
+		*size = (size_t)length;
 	}
 	return text;
 }
@@ -808,13 +808,13 @@ static char* read_text(const char* path, size_t* size) {
 static bool load_probe_job(const char* path, ProbeJob* job) {
 	memset(job, 0, sizeof *job);
 	size_t size = 0;
-	char*  text = read_text(path, &size);
+	char* text = read_text(path, &size);
 	if (!text) {
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: cannot read %s", path);
 		return false;
 	}
 	char error[256] = "";
-	bool ok         = Aeron_FlightProbeLayoutParse(text, size, &job->layout, error, sizeof error);
+	bool ok = Aeron_FlightProbeLayoutParse(text, size, &job->layout, error, sizeof error);
 	if (!ok)
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: %s: %s", path, error);
 	cJSON* root = ok ? cJSON_ParseWithLength(text, size) : NULL;
@@ -829,7 +829,7 @@ static bool load_probe_job(const char* path, ProbeJob* job) {
 	}
 	if (ok) {
 		job->probe_panoramas = calloc(job->layout.probe_count, sizeof *job->probe_panoramas);
-		ok                   = job->probe_panoramas != NULL;
+		ok = job->probe_panoramas != NULL;
 	}
 	for (uint32_t i = 0; ok && i < job->layout.probe_count; ++i) {
 		if (!job_path(path, cJSON_GetArrayItem(probes, (int)i), job->probe_panoramas[i])) {
@@ -839,8 +839,8 @@ static bool load_probe_job(const char* path, ProbeJob* job) {
 		}
 	}
 
-	const uint32_t* r   = job->layout.grid_resolution;
-	job->point_count    = r[0] * r[1] * r[2];
+	const uint32_t* r = job->layout.grid_resolution;
+	job->point_count = r[0] * r[1] * r[2];
 	const cJSON* points = cJSON_GetObjectItemCaseSensitive(root, "gridPanoramas");
 	if (ok && (!cJSON_IsArray(points) || (uint32_t)cJSON_GetArraySize(points) != job->point_count)) {
 		ToolLog_Write(TOOL_LOG_ERROR,
@@ -850,8 +850,8 @@ static bool load_probe_job(const char* path, ProbeJob* job) {
 	}
 	if (ok) {
 		job->grid_panoramas = calloc(job->point_count, sizeof *job->grid_panoramas);
-		job->invalid        = calloc(job->point_count, 1);
-		ok                  = job->grid_panoramas && job->invalid;
+		job->invalid = calloc(job->point_count, 1);
+		ok = job->grid_panoramas && job->invalid;
 	}
 	for (uint32_t i = 0; ok && i < job->point_count; ++i) {
 		if (!job_path(path, cJSON_GetArrayItem(points, (int)i), job->grid_panoramas[i])) {
@@ -867,7 +867,7 @@ static bool load_probe_job(const char* path, ProbeJob* job) {
 		ok = false;
 	}
 	const cJSON* indices = ok ? invalid : NULL;
-	const cJSON* item    = NULL;
+	const cJSON* item = NULL;
 	cJSON_ArrayForEach(item, indices) {
 		if (!cJSON_IsNumber(item) || item->valuedouble < 0 || item->valuedouble >= job->point_count ||
 			(double)(uint32_t)item->valuedouble != item->valuedouble) {
@@ -905,15 +905,15 @@ static bool read_panorama(const char* path, float** rgb, int* w, int* h) {
 /* Bakes each probe's panorama into GGX-prefiltered cubes and writes them
  * as one cube array, probe k in layer k. */
 static bool bake_probe_cubes(const EnvBakeOptions* o, const ProbeJob* job, int size) {
-	const uint32_t count  = job->layout.probe_count;
-	const int      levels = envmap_mip_count(size);
-	EnvCube*       cubes  = (EnvCube*)calloc(count, sizeof *cubes);
-	const float**  images = (const float**)malloc((size_t)levels * 6u * count * sizeof *images);
-	int            sizes[ENVMAP_MAX_LEVELS];
-	bool           ok = cubes && images;
+	const uint32_t count = job->layout.probe_count;
+	const int levels = envmap_mip_count(size);
+	EnvCube* cubes = (EnvCube*)calloc(count, sizeof *cubes);
+	const float** images = (const float**)malloc((size_t)levels * 6u * count * sizeof *images);
+	int sizes[ENVMAP_MAX_LEVELS];
+	bool ok = cubes && images;
 	for (uint32_t p = 0; ok && p < count; ++p) {
-		float*  pano = NULL;
-		int     w = 0, h = 0;
+		float* pano = NULL;
+		int w = 0, h = 0;
 		EnvCube radiance;
 		memset(&radiance, 0, sizeof radiance);
 		ok = read_panorama(job->probe_panoramas[p], &pano, &w, &h) &&
@@ -966,8 +966,8 @@ static void grid_point_task(void* context, int index) {
 	GridTask* t = (GridTask*)context;
 	if (t->job->invalid[index])
 		return;
-	float*  pano = NULL;
-	int     w = 0, h = 0;
+	float* pano = NULL;
+	int w = 0, h = 0;
 	EnvCube cube;
 	memset(&cube, 0, sizeof cube);
 	if (!read_panorama(t->job->grid_panoramas[index], &pano, &w, &h) ||
@@ -977,7 +977,7 @@ static void grid_point_task(void* context, int index) {
 		envmap_from_equirect(&cube, pano, w, h, 1);
 		/* The cube's y is the model's z (up), its z the model's y. */
 		static const int model_term[GRID_TERMS] = { 0, 1, 4, 5, 2, 3, 6 };
-		float            cube_light[GRID_TERMS][3];
+		float cube_light[GRID_TERMS][3];
 		envmap_axis_irradiance(&cube, cube_light);
 		for (int f = 0; f < GRID_TERMS; ++f)
 			memcpy(t->light[index][model_term[f]], cube_light[f], sizeof cube_light[f]);
@@ -993,12 +993,12 @@ static void grid_point_task(void* context, int index) {
  * the irradiance / pi toward +x, -x, +y, -y, +z, -z (model frame) in RGB,
  * and the luminance of the mean radiance in A. */
 static bool bake_probe_grid(const EnvBakeOptions* o, const ProbeJob* job) {
-	const uint32_t* r      = job->layout.grid_resolution;
-	const uint32_t  points = job->point_count;
-	GridTask        t      = { job, calloc(points, sizeof *t.light), calloc(points, 1) };
-	const int       width = GRID_FACES * (int)r[0], height = (int)(r[1] * r[2]);
-	uint16_t*       texels = (uint16_t*)calloc((size_t)width * height * 4u, sizeof *texels);
-	bool            ok     = t.light && t.failed && texels;
+	const uint32_t* r = job->layout.grid_resolution;
+	const uint32_t points = job->point_count;
+	GridTask t = { job, calloc(points, sizeof *t.light), calloc(points, 1) };
+	const int width = GRID_FACES * (int)r[0], height = (int)(r[1] * r[2]);
+	uint16_t* texels = (uint16_t*)calloc((size_t)width * height * 4u, sizeof *texels);
+	bool ok = t.light && t.failed && texels;
 	if (ok)
 		envmap_parallel_for((int)points, o->jobs, grid_point_task, &t);
 	for (uint32_t i = 0; ok && i < points; ++i)
@@ -1013,7 +1013,7 @@ static bool bake_probe_grid(const EnvBakeOptions* o, const ProbeJob* job) {
 			continue;
 		++invalid;
 		const int x = (int)(i % r[0]), y = (int)(i / r[0] % r[1]), z = (int)(i / (r[0] * r[1]));
-		int       used = 0;
+		int used = 0;
 		for (int radius = 1; radius <= 2 && used == 0; ++radius) {
 			for (int dz = -radius; dz <= radius; ++dz)
 				for (int dy = -radius; dy <= radius; ++dy)
@@ -1049,7 +1049,7 @@ static bool bake_probe_grid(const EnvBakeOptions* o, const ProbeJob* job) {
 	if (ok) {
 		const Ktx2WriteLevel level = { width, height, (const uint8_t*)texels,
 									   (size_t)width * height * 4u * sizeof *texels };
-		ok                         = write_ktx2_rgba16f_levels(o->grid_out, 1, 0, &level, 1, true);
+		ok = write_ktx2_rgba16f_levels(o->grid_out, 1, 0, &level, 1, true);
 		if (!ok)
 			ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: cannot write %s", o->grid_out);
 	}
@@ -1107,9 +1107,9 @@ static int run_probes(const EnvBakeOptions* o) {
 	 * the images. The written text is parsed again with the parser that the
 	 * cooker and the game use. */
 	const size_t length = Aeron_FlightProbeLayoutFormat(&job.layout, NULL, 0);
-	char*        text   = (char*)malloc(length + 1);
-	FILE*        f      = fopen(o->bake_out, "wb");
-	bool         ok     = text && f;
+	char* text = (char*)malloc(length + 1);
+	FILE* f = fopen(o->bake_out, "wb");
+	bool ok = text && f;
 	if (ok) {
 		Aeron_FlightProbeLayoutFormat(&job.layout, text, length + 1);
 		ok = fwrite(text, 1, length, f) == length;
@@ -1117,7 +1117,7 @@ static int run_probes(const EnvBakeOptions* o) {
 	if (f && fclose(f) != 0)
 		ok = false;
 	AeronFlightProbeLayout check;
-	char                   error[256] = "";
+	char error[256] = "";
 	if (ok && !Aeron_FlightProbeLayoutParse(text, length, &check, error, sizeof error)) {
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: written %s is invalid: %s", o->bake_out, error);
 		ok = false;
@@ -1136,11 +1136,11 @@ static int run_probes(const EnvBakeOptions* o) {
 
 /* 5x7 glyphs, rows top to bottom, bit 4 = leftmost column. */
 static const uint8_t* glyph(char c) {
-	static const uint8_t plus[7]  = { 0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00 };
+	static const uint8_t plus[7] = { 0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00 };
 	static const uint8_t minus[7] = { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 };
-	static const uint8_t x[7]     = { 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 };
-	static const uint8_t y[7]     = { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 };
-	static const uint8_t z[7]     = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F };
+	static const uint8_t x[7] = { 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 };
+	static const uint8_t y[7] = { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 };
+	static const uint8_t z[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F };
 	switch (c) {
 		case '+':
 			return plus;
@@ -1160,53 +1160,53 @@ static int run_diagnostic(const EnvBakeOptions* o) {
 		return 2;
 	/* Viewer frame per face, so labels read correctly from inside the cube:
 	 * outward normal, up; right = normal x up. */
-	static const float       normals[6][3] = { { 1, 0, 0 },  { -1, 0, 0 }, { 0, 1, 0 },
-											   { 0, -1, 0 }, { 0, 0, 1 },  { 0, 0, -1 } };
-	static const float       ups[6][3]     = { { 0, 1, 0 },  { 0, 1, 0 }, { 0, 0, 1 },
-											   { 0, 0, -1 }, { 0, 1, 0 }, { 0, 1, 0 } };
-	static const float       colors[6][3]  = { { 1.0f, 0.15f, 0.15f }, { 0.15f, 0.8f, 0.8f },
-											   { 0.15f, 1.0f, 0.15f }, { 0.8f, 0.15f, 0.8f },
-											   { 0.15f, 0.15f, 1.0f }, { 0.9f, 0.9f, 0.15f } };
-	static const char* const labels[6]     = { "+X", "-X", "+Y", "-Y", "+Z", "-Z" };
+	static const float normals[6][3] = { { 1, 0, 0 },  { -1, 0, 0 }, { 0, 1, 0 },
+										 { 0, -1, 0 }, { 0, 0, 1 },  { 0, 0, -1 } };
+	static const float ups[6][3] = { { 0, 1, 0 },  { 0, 1, 0 }, { 0, 0, 1 },
+									 { 0, 0, -1 }, { 0, 1, 0 }, { 0, 1, 0 } };
+	static const float colors[6][3] = { { 1.0f, 0.15f, 0.15f }, { 0.15f, 0.8f, 0.8f },
+										{ 0.15f, 1.0f, 0.15f }, { 0.8f, 0.15f, 0.8f },
+										{ 0.15f, 0.15f, 1.0f }, { 0.9f, 0.9f, 0.15f } };
+	static const char* const labels[6] = { "+X", "-X", "+Y", "-Y", "+Z", "-Z" };
 
 	EnvCube cube;
 	if (!envmap_cube_alloc(&cube, o->radiance_size, envmap_mip_count(o->radiance_size))) {
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: out of memory");
 		return 1;
 	}
-	const int   n    = cube.size;
+	const int n = cube.size;
 	const float cell = 0.08f; /* glyph pixel, in face tangent units */
 	for (int face = 0; face < 6; ++face) {
-		const float* nrm      = normals[face];
-		const float* up       = ups[face];
-		const float  right[3] = { nrm[1] * up[2] - nrm[2] * up[1], nrm[2] * up[0] - nrm[0] * up[2],
-								  nrm[0] * up[1] - nrm[1] * up[0] };
+		const float* nrm = normals[face];
+		const float* up = ups[face];
+		const float right[3] = { nrm[1] * up[2] - nrm[2] * up[1], nrm[2] * up[0] - nrm[0] * up[2],
+								 nrm[0] * up[1] - nrm[1] * up[0] };
 		for (int y = 0; y < n; ++y) {
 			for (int x = 0; x < n; ++x) {
 				float d[3];
 				envmap_texel_direction(face, x, y, n, d);
-				const float dn       = d[0] * nrm[0] + d[1] * nrm[1] + d[2] * nrm[2];
-				const float a        = (d[0] * right[0] + d[1] * right[1] + d[2] * right[2]) / dn;
-				const float b        = (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / dn;
-				float       value[3] = { colors[face][0], colors[face][1], colors[face][2] };
+				const float dn = d[0] * nrm[0] + d[1] * nrm[1] + d[2] * nrm[2];
+				const float a = (d[0] * right[0] + d[1] * right[1] + d[2] * right[2]) / dn;
+				const float b = (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / dn;
+				float value[3] = { colors[face][0], colors[face][1], colors[face][2] };
 				/* Grid every eighth of the face, for checking seams. */
 				const float ga = (a + 1.0f) * 4.0f, gb = (b + 1.0f) * 4.0f;
 				if (fabsf(ga - roundf(ga)) < 0.02f || fabsf(gb - roundf(gb)) < 0.02f)
 					value[0] = value[1] = value[2] = 0.05f;
 				/* Label: two glyphs of 5x7 cells with one cell of spacing. */
 				const float left = -5.5f * cell, top = 3.5f * cell;
-				const int   col = (int)floorf((a - left) / cell);
-				const int   row = (int)floorf((top - b) / cell);
+				const int col = (int)floorf((a - left) / cell);
+				const int row = (int)floorf((top - b) / cell);
 				if (a >= left && b <= top && col >= 0 && col < 11 && row >= 0 && row < 7 && col != 5) {
-					const int      index = col / 6;
-					const uint8_t* g     = glyph(labels[face][index]);
+					const int index = col / 6;
+					const uint8_t* g = glyph(labels[face][index]);
 					if (g[row] & (0x10 >> (col % 6)))
 						value[0] = value[1] = value[2] = 4.0f;
 				}
 				float* px = cube.faces[0][face] + ((size_t)y * n + x) * 3u;
-				px[0]     = value[0];
-				px[1]     = value[1];
-				px[2]     = value[2];
+				px[0] = value[0];
+				px[1] = value[1];
+				px[2] = value[2];
 			}
 		}
 	}
@@ -1233,8 +1233,8 @@ static void zero_border(float* rgb, int n, int margin) {
 /* Converts a square HDR image to a KTX2 sprite of `size` pixels. */
 static bool bake_sprite(const char* input, const char* output, int size, const char* format, int jobs) {
 	float* src = NULL;
-	int    w = 0, h = 0;
-	char   err[512];
+	int w = 0, h = 0;
+	char err[512];
 	if (!read_hdr_rgb(input, &src, &w, &h, err, sizeof err)) {
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: %s", err);
 		return false;
@@ -1250,19 +1250,19 @@ static bool bake_sprite(const char* input, const char* output, int size, const c
 		return false;
 	}
 
-	const int levels                    = envmap_mip_count(size);
-	float*    images[ENVMAP_MAX_LEVELS] = { 0 };
-	int       sizes[ENVMAP_MAX_LEVELS];
-	bool      ok = true;
+	const int levels = envmap_mip_count(size);
+	float* images[ENVMAP_MAX_LEVELS] = { 0 };
+	int sizes[ENVMAP_MAX_LEVELS];
+	bool ok = true;
 	for (int level = 0; level < levels; ++level) {
-		sizes[level]  = size >> level > 0 ? size >> level : 1;
+		sizes[level] = size >> level > 0 ? size >> level : 1;
 		images[level] = (float*)calloc((size_t)sizes[level] * sizes[level] * 3u, sizeof(float));
 		if (!images[level])
 			ok = false;
 	}
 	if (ok) {
 		/* Area resample: average k x k bilinear taps per output texel. */
-		const int n   = sizes[0];
+		const int n = sizes[0];
 		const int sub = (w + n - 1) / n < 1 ? 1 : (w + n - 1) / n;
 		for (int y = 0; y < n; ++y) {
 			for (int x = 0; x < n; ++x) {
@@ -1271,14 +1271,14 @@ static bool bake_sprite(const char* input, const char* output, int size, const c
 					for (int sx = 0; sx < sub; ++sx) {
 						float fx = ((float)x + ((float)sx + 0.5f) / (float)sub) * (float)w / (float)n - 0.5f;
 						float fy = ((float)y + ((float)sy + 0.5f) / (float)sub) * (float)h / (float)n - 0.5f;
-						fx       = fx < 0.0f ? 0.0f : (fx > (float)(w - 1) ? (float)(w - 1) : fx);
-						fy       = fy < 0.0f ? 0.0f : (fy > (float)(h - 1) ? (float)(h - 1) : fy);
-						const int   x0 = (int)fx, y0 = (int)fy;
-						const int   x1 = x0 + 1 < w ? x0 + 1 : x0, y1 = y0 + 1 < h ? y0 + 1 : y0;
+						fx = fx < 0.0f ? 0.0f : (fx > (float)(w - 1) ? (float)(w - 1) : fx);
+						fy = fy < 0.0f ? 0.0f : (fy > (float)(h - 1) ? (float)(h - 1) : fy);
+						const int x0 = (int)fx, y0 = (int)fy;
+						const int x1 = x0 + 1 < w ? x0 + 1 : x0, y1 = y0 + 1 < h ? y0 + 1 : y0;
 						const float ax = fx - (float)x0, ay = fy - (float)y0;
 						for (int c = 0; c < 3; ++c) {
-							const float top    = src[((size_t)y0 * w + x0) * 3u + c] * (1.0f - ax) +
-												 src[((size_t)y0 * w + x1) * 3u + c] * ax;
+							const float top = src[((size_t)y0 * w + x0) * 3u + c] * (1.0f - ax) +
+											  src[((size_t)y0 * w + x1) * 3u + c] * ax;
 							const float bottom = src[((size_t)y1 * w + x0) * 3u + c] * (1.0f - ax) +
 												 src[((size_t)y1 * w + x1) * 3u + c] * ax;
 							sum[c] += top * (1.0f - ay) + bottom * ay;
@@ -1295,14 +1295,14 @@ static bool bake_sprite(const char* input, const char* output, int size, const c
 		/* Sprites add to the sky, so any background level shows as a
 		 * square: warn when the band inside the margin is not black. */
 		const int band = n / 16 > 2 ? n / 16 : 2;
-		double    peak = 0.0, edge = 0.0;
-		int       edges = 0;
+		double peak = 0.0, edge = 0.0;
+		int edges = 0;
 		for (int y = 0; y < n; ++y) {
 			for (int x = 0; x < n; ++x) {
 				const double l = luminance(images[0] + ((size_t)y * n + x) * 3u);
-				peak           = l > peak ? l : peak;
-				const int d    = x < y ? x : y;
-				const int e    = (n - 1 - x) < (n - 1 - y) ? (n - 1 - x) : (n - 1 - y);
+				peak = l > peak ? l : peak;
+				const int d = x < y ? x : y;
+				const int e = (n - 1 - x) < (n - 1 - y) ? (n - 1 - x) : (n - 1 - y);
 				const int dist = d < e ? d : e;
 				if (dist >= margin && dist < margin + band) {
 					edge += l;
@@ -1396,8 +1396,8 @@ static bool is_mission_key(const char* key) {
 
 static bool join_path(char* out, size_t size, const char* dir, const char* name) {
 	const size_t length = strlen(dir);
-	const bool   slash  = length > 0 && (dir[length - 1] == '/' || dir[length - 1] == '\\');
-	const int    n      = snprintf(out, size, "%s%s%s", dir, slash ? "" : "/", name);
+	const bool slash = length > 0 && (dir[length - 1] == '/' || dir[length - 1] == '\\');
+	const int n = snprintf(out, size, "%s%s%s", dir, slash ? "" : "/", name);
 	if (n < 0 || (size_t)n >= size) {
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: path %s/%s is too long", dir, name);
 		return false;
@@ -1406,14 +1406,14 @@ static bool join_path(char* out, size_t size, const char* dir, const char* name)
 }
 
 typedef struct CaptureDescription {
-	char                            environment[AERON_ENV_NAME_MAX];
-	char                            mission[128];
-	int                             region;
-	int                             face_size;
-	char                            sky_faces[64];
+	char environment[AERON_ENV_NAME_MAX];
+	char mission[128];
+	int region;
+	int face_size;
+	char sky_faces[64];
 	AeronEnvironmentLightDefinition lights[AERON_ENV_MAX_LIGHTS];
-	uint32_t                        light_count;
-	int32_t                         primary;
+	uint32_t light_count;
+	int32_t primary;
 } CaptureDescription;
 
 static bool capture_error(const char* path, const AeronConfigNode* node, const char* message) {
@@ -1425,7 +1425,7 @@ static bool capture_error(const char* path, const AeronConfigNode* node, const c
 static bool capture_string(const char* path, const AeronConfigNode* root, const char* key, char* out,
 						   size_t size) {
 	const AeronConfigNode* node = AeronConfigNode_MapGet(root, key);
-	char                   message[160];
+	char message[160];
 	if (!node || AeronConfigNode_Type(node) != AERON_CONFIG_STRING) {
 		snprintf(message, sizeof message, "'%s' must be a string", key);
 		return capture_error(path, node ? node : root, message);
@@ -1442,7 +1442,7 @@ static bool capture_string(const char* path, const AeronConfigNode* root, const 
 static bool capture_int(const char* path, const AeronConfigNode* root, const char* key, int64_t min,
 						int64_t max, int* out) {
 	const AeronConfigNode* node = AeronConfigNode_MapGet(root, key);
-	const int64_t          value =
+	const int64_t value =
 		node && AeronConfigNode_Type(node) == AERON_CONFIG_INT ? AeronConfigNode_Int(node, min - 1) : min - 1;
 	if (value < min || value > max) {
 		char message[160];
@@ -1455,7 +1455,7 @@ static bool capture_int(const char* path, const AeronConfigNode* root, const cha
 }
 
 static bool load_capture(const char* path, CaptureDescription* c) {
-	AeronVfs*        vfs    = NULL;
+	AeronVfs* vfs = NULL;
 	AeronConfigFile* config = load_yaml(path, &vfs);
 	if (!config)
 		return false;
@@ -1464,12 +1464,12 @@ static bool load_capture(const char* path, CaptureDescription* c) {
 		"sky_faces", "directional_lights", "capture_settings"
 	};
 	const AeronConfigNode* root = AeronConfigFile_Root(config);
-	bool                   ok   = AeronConfigNode_Type(root) == AERON_CONFIG_MAP;
+	bool ok = AeronConfigNode_Type(root) == AERON_CONFIG_MAP;
 	if (!ok)
 		capture_error(path, root, "the capture description must be a map");
 	for (size_t i = 0; ok && i < AeronConfigNode_MapCount(root); ++i) {
-		const char* key   = AeronConfigNode_MapKeyAt(root, i);
-		bool        known = false;
+		const char* key = AeronConfigNode_MapKeyAt(root, i);
+		bool known = false;
 		for (size_t k = 0; k < sizeof fields / sizeof fields[0]; ++k)
 			known = known || strcmp(key, fields[k]) == 0;
 		if (!known) {
@@ -1479,12 +1479,12 @@ static bool load_capture(const char* path, CaptureDescription* c) {
 		}
 	}
 	int version = 0;
-	ok          = ok && capture_int(path, root, "version", 1, 1, &version) &&
-				  capture_string(path, root, "environment", c->environment, sizeof c->environment) &&
-				  capture_string(path, root, "mission", c->mission, sizeof c->mission) &&
-				  capture_int(path, root, "region", 0, 3, &c->region) &&
-				  capture_int(path, root, "face_size", 16, 8192, &c->face_size) &&
-				  capture_string(path, root, "sky_faces", c->sky_faces, sizeof c->sky_faces);
+	ok = ok && capture_int(path, root, "version", 1, 1, &version) &&
+		 capture_string(path, root, "environment", c->environment, sizeof c->environment) &&
+		 capture_string(path, root, "mission", c->mission, sizeof c->mission) &&
+		 capture_int(path, root, "region", 0, 3, &c->region) &&
+		 capture_int(path, root, "face_size", 16, 8192, &c->face_size) &&
+		 capture_string(path, root, "sky_faces", c->sky_faces, sizeof c->sky_faces);
 	if (ok && !AeronEnvironment_IsValidName(c->environment))
 		ok = capture_error(path, AeronConfigNode_MapGet(root, "environment"),
 						   "'environment' must be 1 to 63 lower-case letters, digits, '.' and '_'");
@@ -1524,8 +1524,8 @@ static bool load_capture(const char* path, CaptureDescription* c) {
  * `size` pixels. */
 static bool read_capture_face(const char* path, int face_size, float* out, int size) {
 	float* rgb = NULL;
-	int    w = 0, h = 0;
-	char   err[512];
+	int w = 0, h = 0;
+	char err[512];
 	if (!read_hdr_rgb(path, &rgb, &w, &h, err, sizeof err)) {
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: %s", err);
 		return false;
@@ -1540,7 +1540,7 @@ static bool read_capture_face(const char* path, int face_size, float* out, int s
 		free(rgb);
 		return false;
 	}
-	const int    k     = face_size / size;
+	const int k = face_size / size;
 	const double scale = 1.0 / ((double)k * k);
 	for (int y = 0; y < size; ++y) {
 		for (int x = 0; x < size; ++x) {
@@ -1578,7 +1578,7 @@ static bool write_mapping(const char* path, const CaptureDescription* c) {
 		return false;
 	}
 	/* Syntax check only: the xwa: schema belongs to the game. */
-	AeronVfs*        vfs    = NULL;
+	AeronVfs* vfs = NULL;
 	AeronConfigFile* config = load_yaml(path, &vfs);
 	if (!config)
 		return false;
@@ -1658,7 +1658,7 @@ static int run_capture(const EnvBakeOptions* o) {
 	AeronVfsConfig vfs_config;
 	memset(&vfs_config, 0, sizeof vfs_config);
 	vfs_config.user_root = o->bake_root;
-	AeronVfs* vfs        = AeronVfs_Create(&vfs_config);
+	AeronVfs* vfs = AeronVfs_Create(&vfs_config);
 	if (!vfs || !AeronVfs_CreateDirectory(vfs, AERON_VFS_ROOT_USER, relative_dir)) {
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: cannot create %s under %s", relative_dir,
 					  o->bake_root);
@@ -1746,14 +1746,14 @@ static int run_capture(const EnvBakeOptions* o) {
 
 void EnvBake_DefaultOptions(EnvBakeOptions* o) {
 	memset(o, 0, sizeof *o);
-	o->radiance_size    = 2048;
-	o->diffuse_size     = 32;
-	o->specular_size    = 512;
+	o->radiance_size = 2048;
+	o->diffuse_size = 32;
+	o->specular_size = 512;
 	o->specular_samples = 1024;
-	o->sprite_size      = 256;
-	o->sprite_format    = "bc6h";
-	o->ldr_intensity    = 1.0f;
-	o->jobs             = 8;
+	o->sprite_size = 256;
+	o->sprite_format = "bc6h";
+	o->ldr_intensity = 1.0f;
+	o->jobs = 8;
 }
 
 EnvBakeResult EnvBake_Sky(const EnvBakeOptions* o) { return (EnvBakeResult)run_bake(o); }

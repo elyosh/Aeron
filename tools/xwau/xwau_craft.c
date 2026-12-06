@@ -34,13 +34,13 @@ void XwauCraft_ReadReticle(const char* reticle_txt, const char* ini, XwauCraftHu
 	XwauSection_ReadPaths(reticle_txt, ini, "Reticle", XWAU_RULES_CPP, &section);
 	for (size_t i = 0; i < sizeof g_reticleSlots / sizeof g_reticleSlots[0]; ++i) {
 		const int slot = g_reticleSlots[i];
-		char      key[32];
+		char key[32];
 		long long number;
 		snprintf(key, sizeof key, "Reticle_%d", slot);
 		if (XwauSection_Int(&section, key, &number) != XWAU_VALUE_SET || number == -1)
 			continue;
 		hud->has_reticle[slot] = true;
-		hud->reticle[slot]     = (int)number;
+		hud->reticle[slot] = (int)number;
 	}
 	/* The hook only looks up the keys of its slots, so other lines have no
 	   effect. */
@@ -51,7 +51,7 @@ void XwauCraft_ReadReticle(const char* reticle_txt, const char* ini, XwauCraftHu
  * the '='. Like the wrapper, skips a line with fewer numbers. */
 static bool read_hud_color(const char* ini, const char* line, const char* key, uint32_t* out) {
 	const char* equals = strchr(line, '=');
-	float       rgb[3];
+	float rgb[3];
 	if (!equals || sscanf(equals + 1, "%f, %f, %f", &rgb[0], &rgb[1], &rgb[2]) < 3)
 		return false;
 	/* uint32_t(x * 255) has no meaning for a negative value. */
@@ -83,10 +83,10 @@ void XwauCraft_ReadHudColors(const char* ini, XwauCraftHud* hud) {
 		uint32_t color;
 		if (strcasecmp(param, "HUDBorderColor") == 0 && read_hud_color(ini, line, param, &color)) {
 			hud->has_border = true;
-			hud->border     = color;
+			hud->border = color;
 		} else if (strcasecmp(param, "HUDInnerColor") == 0 && read_hud_color(ini, line, param, &color)) {
 			hud->has_inner = true;
-			hud->inner     = color;
+			hud->inner = color;
 		}
 	}
 	fclose(f);
@@ -102,7 +102,7 @@ void XwauCraft_ReadHudColors(const char* ini, XwauCraftHud* hud) {
 static bool read_engine_glow(const char* source, const char* line, XwauCraftEngineGlows* glows) {
 	XwauLines tokens = { 0 };
 	long long values[3];
-	bool      ok = true;
+	bool ok = true;
 	if (!Xwau_Tokenize(line, XWAU_RULES_CPP, &tokens)) {
 		Report(source, "out of memory");
 		return false;
@@ -125,7 +125,7 @@ static bool read_engine_glow(const char* source, const char* line, XwauCraftEngi
 	/* The hook uses the first line of a glow. */
 	if (glows->has[glow])
 		return true;
-	glows->has[glow]         = true;
+	glows->has[glow] = true;
 	glows->min_percent[glow] = values[1] > 0 ? (int)values[1] : 0;
 	glows->min_mglt[glow] =
 		values[2] > 0 ? (int)(values[2] < XWAU_CRAFT_MAX_MGLT ? values[2] : XWAU_CRAFT_MAX_MGLT) : 0;
@@ -142,14 +142,14 @@ void XwauCraft_ReadEngineGlows(const char* glows_txt, const char* ini, XwauCraft
 
 /* The impact colour group of each weapon type 280 to 307 (hook_weapon_color,
  * GetWeaponImpactColor): 0 is 3100 (blue) to 4, 3500 (yellow). */
-static const uint8_t     g_impactGroups[XWAU_CRAFT_WEAPONS] = { 1, 1, 2, 2, 0, 0, 4, 4, 1, 2, 0, 4, 4, 4,
-																4, 3, 0, 1, 3, 4, 4, 1, 1, 2, 2, 2, 2, 4 };
+static const uint8_t g_impactGroups[XWAU_CRAFT_WEAPONS] = { 1, 1, 2, 2, 0, 0, 4, 4, 1, 2, 0, 4, 4, 4,
+															4, 3, 0, 1, 3, 4, 4, 1, 1, 2, 2, 2, 2, 4 };
 static const char* const g_impactGroupKeys[5] = { "WeaponImpactColor_3100", "WeaponImpactColor_3200",
 												  "WeaponImpactColor_3300", "WeaponImpactColor_3400",
 												  "WeaponImpactColor_3500" };
 /* The hook's colours when its settings don't set a group. */
-static const uint32_t    g_impactGroupDefaults[5]   = { 0xff0000ffu, 0xffff0000u, 0xff00ff00u, 0xffff00ffu,
-														0xffffff00u };
+static const uint32_t g_impactGroupDefaults[5] = { 0xff0000ffu, 0xffff0000u, 0xff00ff00u, 0xffff00ffu,
+												   0xffffff00u };
 static const char* const g_barKeys[XWAU_CRAFT_BARS] = { "EnergyBarColorLaserHigh", "EnergyBarColorLaserLow",
 														"EnergyBarColorIonHigh", "EnergyBarColorIonLow" };
 
@@ -193,7 +193,7 @@ static void set_impact_group(XwauCraftWeaponColors* colors, int group, uint32_t 
 	for (int weapon = 0; weapon < XWAU_CRAFT_WEAPONS; ++weapon) {
 		if (g_impactGroups[weapon] == group) {
 			colors->has_impact[weapon] = true;
-			colors->impact[weapon]     = XwauCraft_ImpactColor(argb);
+			colors->impact[weapon] = XwauCraft_ImpactColor(argb);
 		}
 	}
 }
@@ -201,23 +201,23 @@ static void set_impact_group(XwauCraftWeaponColors* colors, int group, uint32_t 
 /* Reads the keys of markings `markings`, or the keys without _fg when it is
  * -1. Returns whether a key sets something. */
 static bool read_weapon_colors(const XwauSection* section, int markings, XwauCraftWeaponColors* colors) {
-	char     prefix[64], key[96];
-	bool     any = false;
+	char prefix[64], key[96];
+	bool any = false;
 	uint32_t color;
 	markings_key(prefix, sizeof prefix, "WeaponColor", markings);
 	int variant = int_key(section, prefix, -1);
 	if (variant != -1) {
-		colors->has_default     = true;
+		colors->has_default = true;
 		colors->default_variant = (uint8_t)variant;
-		any                     = true;
+		any = true;
 	}
 	for (int weapon = 0; weapon < XWAU_CRAFT_WEAPONS; ++weapon) {
 		snprintf(key, sizeof key, "%s%d", prefix, XWAU_CRAFT_FIRST_WEAPON + weapon);
 		variant = int_key(section, key, -1);
 		if (variant != -1) {
 			colors->has_variant[weapon] = true;
-			colors->variant[weapon]     = (uint8_t)variant;
-			any                         = true;
+			colors->variant[weapon] = (uint8_t)variant;
+			any = true;
 		}
 	}
 	for (int group = 0; group < 5; ++group) {
@@ -233,16 +233,16 @@ static bool read_weapon_colors(const XwauSection* section, int markings, XwauCra
 		snprintf(key, sizeof key, "%s%d", prefix, XWAU_CRAFT_FIRST_WEAPON + weapon);
 		if (color_value(section, key, &color) && color != 0) {
 			colors->has_impact[weapon] = true;
-			colors->impact[weapon]     = XwauCraft_ImpactColor(color);
-			any                        = true;
+			colors->impact[weapon] = XwauCraft_ImpactColor(color);
+			any = true;
 		}
 	}
 	for (int bar = 0; bar < XWAU_CRAFT_BARS; ++bar) {
 		markings_key(key, sizeof key, g_barKeys[bar], markings);
 		if (color_value(section, key, &color) && color != 0) {
 			colors->has_bar[bar] = true;
-			colors->bar[bar]     = color;
-			any                  = true;
+			colors->bar[bar] = color;
+			any = true;
 		}
 	}
 	return any;
@@ -254,7 +254,7 @@ static int line_markings(const char* line) {
 	const char* equals = strchr(line, '=');
 	for (const char* fg = line; (fg = strstr(fg, "_fg")) != NULL && (!equals || fg < equals); ++fg) {
 		const char* digit = fg + 3;
-		int         value = 0, count = 0;
+		int value = 0, count = 0;
 		for (; *digit >= '0' && *digit <= '9' && count < 4; ++digit, ++count)
 			value = value * 10 + (*digit - '0');
 		if (count && *digit == '_' && (count == 1 || fg[3] != '0') && value <= 255)
@@ -268,7 +268,7 @@ void XwauCraft_ReadWeapons(const char* weapons_txt, const char* ini, XwauCraftWe
 	XwauSection_ReadPaths(weapons_txt, ini, "WeaponColor", XWAU_RULES_CPP, &section);
 	read_weapon_colors(&section, -1, &weapons->colors);
 	const int switch_by_iff = int_key(&section, "WeaponSwitchBasedOnIff", -1);
-	weapons->switch_by_iff  = switch_by_iff == -1 ? -1 : switch_by_iff != 0;
+	weapons->switch_by_iff = switch_by_iff == -1 ? -1 : switch_by_iff != 0;
 	/* The hook doesn't read lines with other keys. */
 	for (size_t i = 0; i < section.lines.count; ++i) {
 		const int markings = line_markings(section.lines.items[i]);
@@ -284,11 +284,11 @@ void XwauCraft_ReadShield(const char* shield_txt, const char* ini, XwauCraftShie
 	memset(shield, 0, sizeof *shield);
 	XwauSection_ReadPaths(shield_txt, ini, "Shield", XWAU_RULES_CPP, &section);
 	if (section.lines.count) {
-		shield->has           = true;
+		shield->has = true;
 		shield->per_generator = int_key(&section, "UseGenerator", 0) == 1;
 		shield->rate =
 			int_key(&section, shield->per_generator ? "PerGeneratorRechargeRate" : "RechargeRate", 0);
-		shield->player_rate   = int_key(&section, "PlayerRechargeRate", 0);
+		shield->player_rate = int_key(&section, "PlayerRechargeRate", 0);
 		shield->delay_seconds = int_key(&section, "RechargeRateDelay", 0);
 	}
 	XwauSection_Free(&section);
@@ -350,7 +350,7 @@ static void write_components(FILE* f, const XwauCraftComponents* components) {
  * metres. */
 static const struct {
 	const char* key;
-	long long   min, max;
+	long long min, max;
 	const char* group; /* NULL for a key outside a map */
 	const char* name;
 } g_warheadLockKeys[XWAU_CRAFT_WARHEAD_LOCK_KEYS] = {
@@ -378,7 +378,7 @@ void XwauCraft_ReadWarheadLock(const char* lock_txt, const char* ini, XwauCraftW
 	memset(lock->value, 0xff, sizeof lock->value);
 	XwauSection_ReadPaths(lock_txt, ini, "WarheadLock", XWAU_RULES_CPP, &section);
 	const char* source = section.source;
-	lock->has          = section.lines.count != 0;
+	lock->has = section.lines.count != 0;
 	for (int i = 0; i < XWAU_CRAFT_WARHEAD_LOCK_KEYS; ++i) {
 		long long number;
 		/* -1 keeps the game's value. */
@@ -402,12 +402,12 @@ void XwauCraft_ReadWarheadLock(const char* lock_txt, const char* ini, XwauCraftW
 	/* The hook doesn't read lines without '=' or with other keys. */
 	for (size_t i = 0; i < section.lines.count; ++i) {
 		char key[256];
-		int  known = 0, profile = 0;
+		int known = 0, profile = 0;
 		if (!XwauSection_KeyAt(&section, i, key, sizeof key))
 			continue;
 		for (int k = 0; k < XWAU_CRAFT_WARHEAD_LOCK_KEYS && !known; ++k) {
 			const size_t length = strlen(g_warheadLockKeys[k].key);
-			known               = Xwau_SameName(key, g_warheadLockKeys[k].key);
+			known = Xwau_SameName(key, g_warheadLockKeys[k].key);
 			/* A key for an object profile is <key>_<profile>. */
 			profile = profile || (strncasecmp(key, g_warheadLockKeys[k].key, length) == 0 &&
 								  key[length] == '_' && key[length + 1]);
@@ -449,12 +449,12 @@ void XwauCraft_WriteWarheadLock(FILE* f, const XwauCraftWarheadLock* lock) {
 
 /* The values of JammingDirection and JammingBehavior, and their names in
  * the model file. */
-static const char* const g_jammingDirections[]     = { "All", "Up", "Down" };
+static const char* const g_jammingDirections[] = { "All", "Up", "Down" };
 static const char* const g_jammingDirectionNames[] = { "all", "up", "down" };
-static const char* const g_jammingRules[]          = { "None", "HangarMeshCenter", "InsideHangarHardpoint",
-													   "InsideHangarHardpointAndJammingPoints" };
-static const char* const g_jammingRuleNames[]      = { "none", "hangar_mesh_center", "hangar_point",
-													   "hangar_and_jamming_points" };
+static const char* const g_jammingRules[] = { "None", "HangarMeshCenter", "InsideHangarHardpoint",
+											  "InsideHangarHardpointAndJammingPoints" };
+static const char* const g_jammingRuleNames[] = { "none", "hangar_mesh_center", "hangar_point",
+												  "hangar_and_jamming_points" };
 
 /* The index of `value` in `values`, compared as the hook compares it, with
  * its case. Without a match, `fallback`, as in the hook. */
@@ -468,17 +468,17 @@ static int jamming_name(const char* value, const char* const* values, int count,
 
 void XwauCraft_ReadJamming(const char* jamming_txt, const char* ini, XwauCraftJamming* jamming) {
 	XwauSection section;
-	char        value[256];
-	long long   number;
+	char value[256];
+	long long number;
 	memset(jamming, 0, sizeof *jamming);
 	XwauSection_ReadPaths(jamming_txt, ini, "Jamming", XWAU_RULES_CPP, &section);
 	if (section.lines.count == 0) {
 		XwauSection_Free(&section);
 		return;
 	}
-	jamming->has     = true;
+	jamming->has = true;
 	jamming->enabled = true;
-	jamming->range   = -1;
+	jamming->range = -1;
 	/* A HasJamming or JammingDistance that isn't a number would crash XWAU,
 	   so the section is then left out. */
 	XwauValue result = XwauSection_Int(&section, "HasJamming", &number);
@@ -488,7 +488,7 @@ void XwauCraft_ReadJamming(const char* jamming_txt, const char* ini, XwauCraftJa
 		jamming->enabled = number != 0;
 	XwauSection_Text(&section, "JammingDirection", value, sizeof value);
 	jamming->direction = jamming_name(value, g_jammingDirections, 3, 0);
-	result             = XwauSection_Int(&section, "JammingDistance", &number);
+	result = XwauSection_Int(&section, "JammingDistance", &number);
 	if (result == XWAU_VALUE_BAD)
 		jamming->has = false;
 	else if (result == XWAU_VALUE_SET)
@@ -517,14 +517,14 @@ void XwauCraft_WriteJamming(FILE* f, const XwauCraftJamming* jamming) {
 
 void XwauCraft_ReadDock(const char* dock_txt, const char* ini, XwauCraftDock* dock) {
 	XwauSection section;
-	long long   number;
+	long long number;
 	memset(dock, 0, sizeof *dock);
 	XwauSection_ReadPaths(dock_txt, ini, "Dock", XWAU_RULES_CPP, &section);
 	if (section.lines.count == 0) {
 		XwauSection_Free(&section);
 		return;
 	}
-	dock->has             = true;
+	dock->has = true;
 	dock->approach_height = 932;
 	/* A DockElevation that isn't a number would crash XWAU, so the section
 	   is then left out. */
@@ -544,9 +544,9 @@ void XwauCraft_WriteDock(FILE* f, const XwauCraftDock* dock) {
 
 static const char* const g_engineSoundNames[] = { "xwing",   "ywing",     "awing",  "tie",
 												  "gunboat", "corellian", "falcon", "slave" };
-static const char* const g_washNames[]        = { "normal", "starship" };
-static const char* const g_takeOffNames[]     = { "gear", "falcon" };
-static const char* const g_hyperNames[]       = { "rebel", "imperial", "imperial_zoom" };
+static const char* const g_washNames[] = { "normal", "starship" };
+static const char* const g_takeOffNames[] = { "gear", "falcon" };
+static const char* const g_hyperNames[] = { "rebel", "imperial", "imperial_zoom" };
 /* The weapon behaviours of hook_engine_sound, and their names in the model
  * file. The first one, `plain`, is for any value that isn't in the list. */
 static const char* const g_behaviorKeys[] = {
@@ -561,7 +561,7 @@ static const char* const g_behaviorNames[] = {
 void XwauCraft_ReadSound(const char* sound_txt, const char* ini, int range_bank, XwauCraftSound* sound) {
 	XwauSection section;
 	memset(sound, 0, sizeof *sound);
-	sound->hyper   = -1;
+	sound->hyper = -1;
 	sound->weapons = -1;
 	XwauSection_ReadPaths(sound_txt, ini, "Sound", XWAU_RULES_CPP, &section);
 	if (section.lines.count == 0) {
@@ -569,7 +569,7 @@ void XwauCraft_ReadSound(const char* sound_txt, const char* ini, int range_bank,
 		return;
 	}
 	const char* source = section.source;
-	int         value  = int_key(&section, "EngineSoundInterior", 0);
+	int value = int_key(&section, "EngineSoundInterior", 0);
 	if (value >= 1 && value <= 7)
 		sound->interior = value;
 	else if (value)
@@ -577,7 +577,7 @@ void XwauCraft_ReadSound(const char* sound_txt, const char* ini, int range_bank,
 					value);
 	value = int_key(&section, "EngineSoundFlyBy", 0);
 	if (value % 10 >= 1 && value % 10 <= 8 && value / 10 <= 2 && value > 0) {
-		sound->fly_by      = value % 10;
+		sound->fly_by = value % 10;
 		sound->fly_by_mode = value / 10;
 	} else if (value) {
 		ReportFatal(source, "EngineSoundFlyBy = %d plays nothing in XWAU, and the game can't do that", value);
@@ -623,23 +623,23 @@ void XwauCraft_ReadSound(const char* sound_txt, const char* ini, int range_bank,
 		sound->range_count[weapon] = count > WEAPON_RANGE_SOUND_MAX ? WEAPON_RANGE_SOUND_MAX : count;
 	}
 	XwauSection_Text(&section, "EngineSlowing", text, sizeof text);
-	sound->engine_slowing                     = text[0] != 0;
-	static const char* const offset_keys[3]   = { "AmbientSoundOffsetX", "AmbientSoundOffsetY",
-												  "AmbientSoundOffsetZ" };
+	sound->engine_slowing = text[0] != 0;
+	static const char* const offset_keys[3] = { "AmbientSoundOffsetX", "AmbientSoundOffsetY",
+												"AmbientSoundOffsetZ" };
 	static const char* const distance_keys[3] = { "AmbientSoundDistanceX", "AmbientSoundDistanceZ",
 												  "AmbientSoundDistanceY" };
 	for (int axis = 0; axis < 3; ++axis)
 		sound->ambient_offset[axis] = int_key(&section, offset_keys[axis], 0);
-	const int  distance     = int_key(&section, "AmbientSoundDistance", INT_MIN);
+	const int distance = int_key(&section, "AmbientSoundDistance", INT_MIN);
 	const bool has_distance = distance != INT_MIN;
 	for (int axis = 0; axis < 3; ++axis) {
 		const int value = int_key(&section, distance_keys[axis], 0);
 		if (value != 0) {
 			sound->has_ambient_distance[axis] = true;
-			sound->ambient_distance[axis]     = value;
+			sound->ambient_distance[axis] = value;
 		} else if (has_distance) {
 			sound->has_ambient_distance[axis] = true;
-			sound->ambient_distance[axis]     = distance != 0 ? distance : 1;
+			sound->ambient_distance[axis] = distance != 0 ? distance : 1;
 		}
 	}
 	XwauSection_Free(&section);
@@ -689,10 +689,10 @@ static void write_sound(FILE* f, const XwauNames* names, const XwauCraftSound* s
 		fputs("}\n", f);
 	if (sound->hyper >= 0)
 		fprintf(f, "  hyper: %s\n", g_hyperNames[sound->hyper]);
-	const int*  offset     = sound->ambient_offset;
-	const int*  distance   = sound->ambient_distance;
-	const bool* has        = sound->has_ambient_distance;
-	const bool  has_offset = offset[0] || offset[1] || offset[2];
+	const int* offset = sound->ambient_offset;
+	const int* distance = sound->ambient_distance;
+	const bool* has = sound->has_ambient_distance;
+	const bool has_offset = offset[0] || offset[1] || offset[2];
 	if (!has_offset && !has[0] && !has[1] && !has[2])
 		return;
 	fputs("  ambient: {", f);
@@ -729,7 +729,7 @@ static const struct {
 	const char* key;
 	const char* group;
 	const char* name;
-	bool        ship_first;
+	bool ship_first;
 	/* For the system damage keys of weapons, the weapon type whose name is
 	   the key. */
 	int weapon_type;
@@ -819,7 +819,7 @@ void XwauCraft_WriteWeaponRates(FILE* f, const XwauNames* names, const char* ind
 			fputs(", ", f);
 		else
 			fprintf(f, "%s%s: {", indent, g_rateKeys[key].group);
-		open             = true;
+		open = true;
 		const char* name = g_rateKeys[key].name ? g_rateKeys[key].name
 												: XwauNames_WeaponType(names, g_rateKeys[key].weapon_type);
 		if (key == XWAU_CRAFT_IMPACT_SPIN)
@@ -860,7 +860,7 @@ static int target_block_weapon(const char* key) {
 	if (strncasecmp(key, "Weapon", 6) != 0)
 		return -1;
 	const char* digits = key + 6;
-	const char* end    = digits;
+	const char* end = digits;
 	while (*end >= '0' && *end <= '9')
 		++end;
 	if (end == digits || end - digits > 5 || (digits[0] == '0' && end - digits > 1) ||
@@ -904,11 +904,11 @@ static void report_target_block_words(const char* source, const char* key, const
 	if (!Xwau_Tokenize(text, XWAU_RULES_CPP, &tokens))
 		return;
 	for (size_t i = 0; i < tokens.count; ++i) {
-		const char* word      = tokens.items[i];
-		bool        known     = !word[0] || strcmp(word, "Warhead") == 0;
-		bool        case_only = strcasecmp(word, "Warhead") == 0;
+		const char* word = tokens.items[i];
+		bool known = !word[0] || strcmp(word, "Warhead") == 0;
+		bool case_only = strcasecmp(word, "Warhead") == 0;
 		for (int genus = 0; genus < 22 && !known; ++genus) {
-			known     = strcmp(word, g_targetBlockGenus[genus]) == 0;
+			known = strcmp(word, g_targetBlockGenus[genus]) == 0;
 			case_only = case_only || strcasecmp(word, g_targetBlockGenus[genus]) == 0;
 		}
 		if (!known)
@@ -1001,8 +1001,8 @@ void XwauCraft_WriteTurretIgnore(FILE* f, const XwauNames* names, const char* in
 	for (int weapon = 0; weapon < XWAU_CRAFT_WEAPONS; ++weapon) {
 		if (!(turret_ignore->has_list & (1u << weapon)))
 			continue;
-		const uint32_t mask  = turret_ignore->mask[weapon];
-		bool           first = true;
+		const uint32_t mask = turret_ignore->mask[weapon];
+		bool first = true;
 		fprintf(f, "%s  %s: [", indent, XwauNames_WeaponType(names, XWAU_CRAFT_FIRST_WEAPON + weapon));
 		for (int genus = 0; genus < 22; ++genus) {
 			const char* name = XwauNames_Name(&names->genus, genus);
@@ -1022,7 +1022,7 @@ bool XwauCraft_ReadGlobalImpactColors(const char* game, uint32_t colors[XWAU_CRA
 	if (!Xwau_FindFile(game, "hook_weapon_color.dll", path, sizeof path))
 		return false;
 	XwauSection section;
-	uint32_t    groups[5];
+	uint32_t groups[5];
 	XwauSection_ReadHook(game, "hook_weapon_color", &section);
 	for (int group = 0; group < 5; ++group) {
 		if (!color_value(&section, g_impactGroupKeys[group], &groups[group]))
@@ -1046,14 +1046,14 @@ bool XwauCraft_ReadGlobalSwitchByIff(const char* game, bool* on) {
 
 bool XwauCraft_ReadIconList(const char* path, uint16_t** values, size_t* count) {
 	XwauLines lines = { 0 };
-	*values         = NULL;
-	*count          = 0;
+	*values = NULL;
+	*count = 0;
 	if (!XwauLines_Read(path, "", XWAU_RULES_CPP, &lines)) {
 		Report(path, "out of memory");
 		return false;
 	}
 	uint16_t* list = (uint16_t*)calloc(lines.count ? lines.count : 1, sizeof *list);
-	bool      ok   = list != NULL;
+	bool ok = list != NULL;
 	for (size_t i = 0; ok && i < lines.count; ++i) {
 		long long number;
 		/* The hook reads each line with std::stoi, base 10. */
@@ -1065,7 +1065,7 @@ bool XwauCraft_ReadIconList(const char* path, uint16_t** values, size_t* count) 
 	}
 	if (ok) {
 		*values = list;
-		*count  = lines.count;
+		*count = lines.count;
 	} else {
 		free(list);
 	}
@@ -1099,7 +1099,7 @@ static bool has_engine_glows(const XwauCraftEngineGlows* glows) {
    for each weapon mode. */
 static void write_reticle(FILE* f, const XwauNames* names, const XwauCraftHud* hud) {
 	static const char* const kThreatModes[] = { "laser_mode", "warhead_mode" };
-	bool                     threats        = false;
+	bool threats = false;
 	fputs("  reticle:\n", f);
 	for (int slot = 0; slot < XWAU_CRAFT_RETICLE_SLOTS; ++slot) {
 		const char* name = XwauNames_Name(&names->reticle_slots, slot);
@@ -1282,15 +1282,15 @@ static bool glb_material_has_tag(const char* path, const char* tag) {
 	if (!f)
 		return false;
 	unsigned char header[20];
-	char*         json  = NULL;
-	bool          found = false;
+	char* json = NULL;
+	bool found = false;
 	if (fread(header, 1, sizeof header, f) == sizeof header && memcmp(header, "glTF", 4) == 0 &&
 		memcmp(header + 16, "JSON", 4) == 0) {
 		const uint32_t length = (uint32_t)header[12] | (uint32_t)header[13] << 8 |
 								(uint32_t)header[14] << 16 | (uint32_t)header[15] << 24;
-		json                  = length ? (char*)malloc(length) : NULL;
+		json = length ? (char*)malloc(length) : NULL;
 		if (json && fread(json, 1, length, f) == length) {
-			cJSON*       document  = cJSON_ParseWithLength(json, length);
+			cJSON* document = cJSON_ParseWithLength(json, length);
 			const cJSON* materials = cJSON_GetObjectItemCaseSensitive(document, "materials");
 			const cJSON* material;
 			cJSON_ArrayForEach(material, materials) {
@@ -1410,7 +1410,7 @@ static size_t write_icons(FILE* f, const XwauNames* names, const char* key, cons
 	size_t written = 0;
 	for (size_t t = 0; t < count; ++t) {
 		const uint16_t stock_icon = t < stock_count ? stock[t] : 0;
-		const char*    name       = XwauNames_ObjectType(names, (int)t);
+		const char* name = XwauNames_ObjectType(names, (int)t);
 		if (values[t] == stock_icon)
 			continue;
 		/* No craft can use the icon of an object type that the game has no
@@ -1434,19 +1434,19 @@ static size_t write_icons(FILE* f, const XwauNames* names, const char* key, cons
 
 /* XWAU's edge filter on the target display (enable_wireframe_CMD). */
 typedef struct TargetDisplay {
-	bool  edges;
+	bool edges;
 	float iff[6][3];
 	float friend_color[3];
 	float foe_color[3];
 	float luminance[3];
 	float contrast;
-	bool  friend_foe;
+	bool friend_foe;
 } TargetDisplay;
 
 /* Reads "x, y, z" after the '=' of `line`, as LoadGeneric3DCoords does. */
 static void read_display_color(const char* line, float out[3]) {
 	const char* value = strchr(line, '=');
-	float       x, y, z;
+	float x, y, z;
 	if (value && sscanf(value + 1, "%f, %f, %f", &x, &y, &z) == 3) {
 		out[0] = x;
 		out[1] = y;
@@ -1458,7 +1458,7 @@ static void read_display_color(const char* line, float out[3]) {
  * [hook_tourmultiplayer] section of Hooks.ini when that file exists, else
  * from hook_tourmultiplayer.cfg. The first line with the key wins. */
 static bool read_friend_foe(const char* xwau_root) {
-	char       path[1024], line[256], param[128], value[128];
+	char path[1024], line[256], param[128], value[128];
 	const bool ini = Xwau_FindFile(xwau_root, "Hooks.ini", path, sizeof path);
 	if (!ini && !Xwau_FindFile(xwau_root, "hook_tourmultiplayer.cfg", path, sizeof path))
 		return false;
@@ -1473,7 +1473,7 @@ static bool read_friend_foe(const char* xwau_root) {
 			char lower[256];
 			LowerCopy(lower, sizeof lower, line);
 			const bool was = section;
-			section        = strstr(lower, "[hook_tourmultiplayer]") != NULL;
+			section = strstr(lower, "[hook_tourmultiplayer]") != NULL;
 			if (was && !section)
 				break;
 			continue;
@@ -1494,17 +1494,17 @@ static bool read_friend_foe(const char* xwau_root) {
 static bool read_target_display(const char* xwau_root, TargetDisplay* out) {
 	static const float iff[6][3] = { { 0.1f, 0.7f, 0.1f }, { 0.5f, 0.1f, 0.1f }, { 0.1f, 0.1f, 0.5f },
 									 { 0.3f, 0.2f, 0.1f }, { 0.1f, 0.1f, 0.1f }, { 0.5f, 0.1f, 0.5f } };
-	char               path[1024], line[256], param[128], value[128];
+	char path[1024], line[256], param[128], value[128];
 	if (!Xwau_FindFile(xwau_root, "Dynamic_Cockpit.cfg", path, sizeof path))
 		return false;
 	FILE* f = fopen(path, "rt");
 	if (!f)
 		return false;
-	*out = (TargetDisplay) { .edges        = true,
+	*out = (TargetDisplay) { .edges = true,
 							 .friend_color = { 0.1f, 0.6f, 0.1f },
-							 .foe_color    = { 0.6f, 0.1f, 0.1f },
-							 .luminance    = { 0.33f, 0.5f, 0.16f },
-							 .contrast     = 3.0f };
+							 .foe_color = { 0.6f, 0.1f, 0.1f },
+							 .luminance = { 0.33f, 0.5f, 0.16f },
+							 .contrast = 3.0f };
 	memcpy(out->iff, iff, sizeof out->iff);
 	while (fgets(line, sizeof line, f)) {
 		if (line[0] == ';' || line[0] == '#')
@@ -1570,8 +1570,8 @@ static void write_target_display(FILE* f, const TargetDisplay* display) {
 
 /* The enhanced HUD settings of ddraw's SSAO.cfg, with ddraw's defaults. */
 typedef struct EnhancedHud {
-	bool   enabled, enhance_name_color, display_bars, vertical_bars, bg_text_box, depth_occlusion;
-	int    font_size; /* 0 small, 1 medium, 2 large */
+	bool enabled, enhance_name_color, display_bars, vertical_bars, bg_text_box, depth_occlusion;
+	int font_size; /* 0 small, 1 medium, 2 large */
 	double min_bracket, max_bracket, min_bar, max_bar, bar_frame;
 	double shields[3], overshields[3], hull_full[3], hull_mid[3], hull_low[3], systems[3];
 } EnhancedHud;
@@ -1580,11 +1580,11 @@ typedef struct EnhancedHud {
  * is read with atof, and a switch is on when it isn't 0. */
 static void read_enhanced_hud_setting(const char* key, const char* value, void* data) {
 	EnhancedHud* h = (EnhancedHud*)data;
-	double       v = 0.0;
+	double v = 0.0;
 	Xwau_ReadSettingNumbers(value, 1, &v);
 	const bool on = (float)v != 0.0f;
 	if (strcasecmp(key, "enable_enhanced_hud") == 0) {
-		h->enabled   = on;
+		h->enabled = on;
 		h->font_size = 1;
 	} else if (strcasecmp(key, "enhanced_hud_enhance_name_col") == 0)
 		h->enhance_name_color = on;
@@ -1608,7 +1608,7 @@ static void read_enhanced_hud_setting(const char* key, const char* value, void* 
 		h->bar_frame = (float)v;
 	else if (strcasecmp(key, "enhanced_hud_font_size") == 0) {
 		const int size = (int)(float)v;
-		h->font_size   = size == 0 || size == 1 ? 0 : (size == 3 ? 2 : 1);
+		h->font_size = size == 0 || size == 1 ? 0 : (size == 3 ? 2 : 1);
 	} else if (strcasecmp(key, "enhanced_hud_shields_col") == 0)
 		Xwau_ReadSettingNumbers(value, 3, h->shields);
 	else if (strcasecmp(key, "enhanced_hud_overshds_col") == 0)
@@ -1628,18 +1628,18 @@ static void read_enhanced_hud_setting(const char* key, const char* value, void* 
 static bool read_enhanced_hud(const char* xwau_root, EnhancedHud* out) {
 	*out = (EnhancedHud) {
 		.enhance_name_color = true,
-		.display_bars       = true,
-		.depth_occlusion    = true,
-		.font_size          = 1,
-		.min_bar            = 16.0,
-		.max_bar            = 140.0,
-		.bar_frame          = 3.0,
-		.shields            = { 0.125, 0.5, 1.0 },
-		.overshields        = { 0.49, 0.976, 1.0 },
-		.hull_full          = { 0.0, 1.0, 0.0 },
-		.hull_mid           = { 1.0, 1.0, 0.0 },
-		.hull_low           = { 1.0, 0.0, 0.0 },
-		.systems            = { 0.8, 0.753, 1.0 },
+		.display_bars = true,
+		.depth_occlusion = true,
+		.font_size = 1,
+		.min_bar = 16.0,
+		.max_bar = 140.0,
+		.bar_frame = 3.0,
+		.shields = { 0.125, 0.5, 1.0 },
+		.overshields = { 0.49, 0.976, 1.0 },
+		.hull_full = { 0.0, 1.0, 0.0 },
+		.hull_mid = { 1.0, 1.0, 0.0 },
+		.hull_low = { 1.0, 0.0, 0.0 },
+		.systems = { 0.8, 0.753, 1.0 },
 	};
 	Xwau_ReadSettings(xwau_root, "SSAO.cfg", read_enhanced_hud_setting, out);
 	return out->enabled;
@@ -1710,7 +1710,7 @@ static bool read_radar_2d_renderer(const char* xwau_root) {
 		char* equals = strchr(line, '=');
 		if (!equals)
 			continue;
-		char   name[128];
+		char name[128];
 		size_t n = 0;
 		for (const char* c = line; c < equals && n + 1 < sizeof name; ++c)
 			if (!isspace((unsigned char)*c))
@@ -1741,21 +1741,21 @@ static void write_ammo_icons(FILE* f) {
 
 static bool write_hud_file(const char* xwau_root, const char* output_dir, const XwauNames* names,
 						   const XwauStockValues* stock_values) {
-	char          hull_path[1024], map_path[1024], path[1024];
+	char hull_path[1024], map_path[1024], path[1024];
 	TargetDisplay display;
-	const bool    has_hull    = Xwau_FindFile(xwau_root, "HullIconList.txt", hull_path, sizeof hull_path);
-	const bool    has_map     = Xwau_FindFile(xwau_root, "MapIconList.txt", map_path, sizeof map_path);
-	const bool    has_display = read_target_display(xwau_root, &display);
-	EnhancedHud   readout;
-	const bool    has_readout = read_enhanced_hud(xwau_root, &readout);
-	const bool    has_boxes   = read_radar_2d_renderer(xwau_root);
-	uint16_t*     hull        = NULL;
-	uint16_t*     map         = NULL;
-	size_t        hull_count = 0, map_count = 0;
-	bool          ok = (!has_hull || XwauCraft_ReadIconList(hull_path, &hull, &hull_count)) &&
-					   (!has_map || XwauCraft_ReadIconList(map_path, &map, &map_count)) &&
-					   PathFormat(path, sizeof path, "%s/hud.yaml", output_dir) && MakeDirs(output_dir);
-	FILE*         f  = ok ? fopen(path, "wb") : NULL;
+	const bool has_hull = Xwau_FindFile(xwau_root, "HullIconList.txt", hull_path, sizeof hull_path);
+	const bool has_map = Xwau_FindFile(xwau_root, "MapIconList.txt", map_path, sizeof map_path);
+	const bool has_display = read_target_display(xwau_root, &display);
+	EnhancedHud readout;
+	const bool has_readout = read_enhanced_hud(xwau_root, &readout);
+	const bool has_boxes = read_radar_2d_renderer(xwau_root);
+	uint16_t* hull = NULL;
+	uint16_t* map = NULL;
+	size_t hull_count = 0, map_count = 0;
+	bool ok = (!has_hull || XwauCraft_ReadIconList(hull_path, &hull, &hull_count)) &&
+			  (!has_map || XwauCraft_ReadIconList(map_path, &map, &map_count)) &&
+			  PathFormat(path, sizeof path, "%s/hud.yaml", output_dir) && MakeDirs(output_dir);
+	FILE* f = ok ? fopen(path, "wb") : NULL;
 	if (ok && !f) {
 		Report(path, "can't be written");
 		ok = false;
@@ -1811,7 +1811,7 @@ static bool write_hud_file(const char* xwau_root, const char* output_dir, const 
  * which case `model` gets the model's name. */
 static bool side_file_without_ini(char* const* names, size_t count, const char* name, const char* suffix,
 								  char* model, size_t cap) {
-	const size_t length        = strlen(name);
+	const size_t length = strlen(name);
 	const size_t suffix_length = strlen(suffix);
 	if (length <= suffix_length || !EndsWithNoCase(name, suffix) || length - suffix_length >= cap)
 		return false;
@@ -1937,16 +1937,16 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 	}
 	if (!PathFormat(craft_dir, sizeof craft_dir, "%s/models", output_dir))
 		return false;
-	size_t count   = 0;
-	char** names   = ListDir(models_dir, true, &count);
-	bool   ok      = true;
-	int    written = 0, reticles = 0, colors = 0, engine_glows = 0, weapon_colors = 0;
-	int    stats_profiles = 0, shields = 0, sounds = 0, components = 0;
-	int    weapon_profiles = 0, warhead_locks = 0, jammings = 0, docks = 0, surfaces = 0, cockpit_views = 0;
-	int    ai_attacks = 0, mag_pulses = 0, hyperspaces = 0, turret_ignores = 0, weapon_model_files = 0;
+	size_t count = 0;
+	char** names = ListDir(models_dir, true, &count);
+	bool ok = true;
+	int written = 0, reticles = 0, colors = 0, engine_glows = 0, weapon_colors = 0;
+	int stats_profiles = 0, shields = 0, sounds = 0, components = 0;
+	int weapon_profiles = 0, warhead_locks = 0, jammings = 0, docks = 0, surfaces = 0, cockpit_views = 0;
+	int ai_attacks = 0, mag_pulses = 0, hyperspaces = 0, turret_ignores = 0, weapon_model_files = 0;
 	/* The materials that the .mat files start from (as opt2gltf reads them). */
 	XwauMatParams global;
-	char          global_path[1024];
+	char global_path[1024];
 	XwauMat_CodeDefaults(&global);
 	if (Xwau_FindFile(xwau_root, "Materials/DefaultGlobalMaterial.mat", global_path, sizeof global_path))
 		XwauMat_ReadGlobalDefault(global_path, &global);
@@ -1959,13 +1959,13 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 		return false;
 	}
 	/* hook_dock reads the [Dock] sections. */
-	char       dock_dll[1024];
+	char dock_dll[1024];
 	const bool dock_hook = Xwau_FindFile(xwau_root, "hook_dock.dll", dock_dll, sizeof dock_dll);
 	/* hook_jamming reads the [Jamming] sections. */
-	char       jamming_dll[1024];
+	char jamming_dll[1024];
 	const bool jamming_hook = Xwau_FindFile(xwau_root, "hook_jamming.dll", jamming_dll, sizeof jamming_dll);
 	/* hook_weapon_lock reads the [WarheadLock] sections. */
-	char       weapon_lock_dll[1024];
+	char weapon_lock_dll[1024];
 	const bool weapon_lock =
 		Xwau_FindFile(xwau_root, "hook_weapon_lock.dll", weapon_lock_dll, sizeof weapon_lock_dll);
 	/* Newer builds of it also read [AttackBreakDistance] and
@@ -1975,14 +1975,14 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 	/* hook_opt_limit reads the [SubcomponentsStrength] sections. */
 	const bool strength = Xwau_DllHasText(xwau_root, "hook_opt_limit.dll", "SubcomponentsStrength");
 	/* hook_engine_sound reads the [Sound] sections. */
-	char       engine_sound_dll[1024];
+	char engine_sound_dll[1024];
 	const bool engine_sound =
 		Xwau_FindFile(xwau_root, "hook_engine_sound.dll", engine_sound_dll, sizeof engine_sound_dll);
 	const int range_bank = XwauSoundBanks_LineCount(xwau_root, "WeaponRange");
 	/* If the global rates have lines, hook_weapon_rate ignores the models'
 	   rates. */
 	XwauCraftWeaponRates global_rates;
-	const bool           global_rate_lines = XwauCraft_ReadGlobalWeaponRates(xwau_root, &global_rates);
+	const bool global_rate_lines = XwauCraft_ReadGlobalWeaponRates(xwau_root, &global_rates);
 	/* Newer builds of hook_weapon_rate also read Weapon<N>_TargetBlock. */
 	const bool turret_ignore = XwauCraft_HookReadsTurretIgnore(xwau_root);
 	/* Newer builds of hook_mission_tie read [OptReplace]. */
@@ -1990,11 +1990,11 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 	/* The genus of the object types that load each model in the import. The
 	   units of the stats profiles depend on it. */
 	XwauGameTables* tables = XwauGameTables_Load(xwau_root);
-	const char*     models[XWAU_GAME_OBJECT_TYPES];
+	const char* models[XWAU_GAME_OBJECT_TYPES];
 	/* The weapon stats fall back on the mod's projectile tables, as
 	   hook_weapon_rate does. */
 	XwauProjectileTables mod_projectiles;
-	XwauStockValues      craft_stock = *stock_values;
+	XwauStockValues craft_stock = *stock_values;
 	if (tables && tables->exe && XwauGameExe_ReadProjectiles(tables->exe, &mod_projectiles))
 		craft_stock.projectiles = &mod_projectiles;
 	XwauStatsGenus genus = { 0 };
@@ -2002,9 +2002,9 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 	ok = (!tables || XwauObjects_ImportedModels(stock_tables, tables, models)) &&
 		 XwauStatsGenus_Read(xwau_root, tables, models, &genus);
 	/* hook_mission_objects reads the [Turrets] sections. */
-	const bool        turrets      = Xwau_DllHasText(xwau_root, "hook_mission_objects.dll", "Turrets.txt");
-	int               gunner_seats = 0;
-	XwauCraftWeapons* weapons      = (XwauCraftWeapons*)malloc(sizeof *weapons);
+	const bool turrets = Xwau_DllHasText(xwau_root, "hook_mission_objects.dll", "Turrets.txt");
+	int gunner_seats = 0;
+	XwauCraftWeapons* weapons = (XwauCraftWeapons*)malloc(sizeof *weapons);
 	if (!weapons) {
 		XwauStatsGenus_Free(&genus);
 		XwauGameTables_Free(tables);
@@ -2015,13 +2015,13 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 	for (size_t i = 0; i < count; ++i) {
 		char model[256], ini[1100], side_names[SIDE_FILES][300], side_paths[SIDE_FILES][1100], key[256],
 			path[1100];
-		bool         has_side[SIDE_FILES];
-		const size_t length  = strlen(names[i]);
-		bool         has_ini = false;
+		bool has_side[SIDE_FILES];
+		const size_t length = strlen(names[i]);
+		bool has_ini = false;
 		if (EndsWithNoCase(names[i], ".ini") && length > 4 && length - 4 < sizeof model) {
 			memcpy(model, names[i], length - 4);
 			model[length - 4] = '\0';
-			has_ini           = true;
+			has_ini = true;
 		} else if (!first_side_file_without_ini(names, count, names[i], model, sizeof model) &&
 				   !opt_without_ini(names, count, names[i], model, sizeof model)) {
 			continue;
@@ -2046,7 +2046,7 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 				ReportUnsupported("the [Dock] section of default.ini");
 		}
 
-		XwauCraftHud         hud;
+		XwauCraftHud hud;
 		XwauCraftEngineGlows glows;
 		memset(&hud, 0, sizeof hud);
 		memset(&glows, 0, sizeof glows);
@@ -2097,15 +2097,15 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 								 strength && has_ini ? ini : NULL, &strengths);
 		/* The [WarheadLock] section of default.ini holds global settings. */
 		XwauCraftWarheadLock lock;
-		const bool           model_lock = weapon_lock && strcasecmp(model, "default") != 0;
+		const bool model_lock = weapon_lock && strcasecmp(model, "default") != 0;
 		XwauCraft_ReadWarheadLock(model_lock ? side_path[SIDE_WARHEAD_LOCK] : NULL,
 								  model_lock && has_ini ? ini : NULL, &lock);
 		XwauCraftJamming jamming;
-		const bool       model_jamming = jamming_hook && strcasecmp(model, "default") != 0;
+		const bool model_jamming = jamming_hook && strcasecmp(model, "default") != 0;
 		XwauCraft_ReadJamming(model_jamming ? side_path[SIDE_JAMMING] : NULL,
 							  model_jamming && has_ini ? ini : NULL, &jamming);
 		XwauCraftDock dock;
-		const bool    model_dock = dock_hook && strcasecmp(model, "default") != 0;
+		const bool model_dock = dock_hook && strcasecmp(model, "default") != 0;
 		XwauCraft_ReadDock(model_dock ? side_path[SIDE_DOCK] : NULL, model_dock && has_ini ? ini : NULL,
 						   &dock);
 		XwauCraftHyperspace hyperspace;
@@ -2141,7 +2141,7 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 			ok = false;
 			break;
 		}
-		char         mat_name[300], mat_path[1100];
+		char mat_name[300], mat_path[1100];
 		XwauMatFile* mat = NULL;
 		snprintf(mat_name, sizeof mat_name, "Materials/%s.mat", model);
 		if (Xwau_FindFile(xwau_root, mat_name, mat_path, sizeof mat_path))
@@ -2220,7 +2220,7 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 	if (engine_sound) {
 		/* The default ambient distance of hook_engine_sound. */
 		XwauSection global;
-		char        value[256];
+		char value[256];
 		XwauSection_ReadGlobal(xwau_root, "Sound", XWAU_RULES_CPP, &global);
 		XwauSection_Text(&global, "AmbientSoundDistance", value, sizeof value);
 		if (value[0])

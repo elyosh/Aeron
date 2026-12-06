@@ -28,9 +28,9 @@ AeronRenderTarget* ui_submit_ensure_fallback_rt(AeronUiContext* ctx) {
 		ctx->fallback_rt = NULL;
 	}
 	ctx->fallback_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
-		.width      = ctx->out_w,
-		.height     = ctx->out_h,
-		.format     = AERON_TEXTURE_FORMAT_RGBA8_SRGB,
+		.width = ctx->out_w,
+		.height = ctx->out_h,
+		.format = AERON_TEXTURE_FORMAT_RGBA8_SRGB,
 		.debug_name = "aeron.ui.fallback",
 	});
 	if (!ctx->fallback_rt) {
@@ -48,8 +48,8 @@ void ui_submit_release_fallback_rt(AeronUiContext* ctx) {
 	if (ctx->fallback_rt) {
 		Aeron_DestroyRenderTarget(ctx->fallback_rt);
 		ctx->fallback_rt = NULL;
-		ctx->fallback_w  = 0;
-		ctx->fallback_h  = 0;
+		ctx->fallback_w = 0;
+		ctx->fallback_h = 0;
 	}
 }
 
@@ -78,11 +78,11 @@ int AeronUi_Submit(AeronUiContext* ctx) {
 			return 0;
 		}
 		return Aeron_SubmitSwapchainRenderLayer(&(AeronSwapchainRenderLayerDesc) {
-			.callback        = ui_swapchain_render,
-			.userdata        = ctx,
-			.required_width  = ctx->out_w,
+			.callback = ui_swapchain_render,
+			.userdata = ctx,
+			.required_width = ctx->out_w,
 			.required_height = ctx->out_h,
-			.debug_label     = "aeron.ui",
+			.debug_label = "aeron.ui",
 		});
 	}
 
@@ -107,9 +107,9 @@ int AeronUi_Submit(AeronUiContext* ctx) {
 		logical_h = ctx->out_h;
 	}
 	return Aeron_SubmitTextureLayer(&(AeronTextureLayerDesc) {
-			   .texture      = Aeron_RenderTargetGetTexture(rt),
+			   .texture = Aeron_RenderTargetGetTexture(rt),
 			   .logical_rect = { 0, 0, logical_w, logical_h },
-			   .blend_mode   = AERON_LAYER_BLEND_PREMULTIPLIED,
-			   .color_space  = AERON_COLOR_SPACE_LINEAR_DISPLAY,
+			   .blend_mode = AERON_LAYER_BLEND_PREMULTIPLIED,
+			   .color_space = AERON_COLOR_SPACE_LINEAR_DISPLAY,
 		   }) != 0;
 }

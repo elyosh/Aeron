@@ -54,7 +54,7 @@ typedef struct AeronSceneRibbonDesc {
 	int flipbook, picture;
 	/* the points, in order along the ribbon: 2 to AERON_SCENE_RIBBON_MAX_POINTS */
 	const AeronSceneRibbonPoint* points;
-	int                          point_count;
+	int point_count;
 	/* The views that draw the ribbon, one bit for each view of
 	 * AeronScene_SetViews; 0 for every view. */
 	uint32_t view_mask;

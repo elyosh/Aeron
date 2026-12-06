@@ -83,20 +83,20 @@ void XwauSkyboxes_Rotation(const float xyz_degrees[3], bool overlay, float out_d
 	}
 	/* Q = M Rot^T M, M = diag(1, 1, -1). */
 	static const double m[3] = { 1.0, 1.0, -1.0 };
-	double              q[9];
+	double q[9];
 	for (int r = 0; r < 3; ++r)
 		for (int c = 0; c < 3; ++c)
 			q[r * 3 + c] = m[r] * m[c] * rot[c * 3 + r];
 	/* Q = Ry(yaw) Rx(pitch) Rz(roll): row 1 is (cos p sin r, cos p cos r,
 	 * -sin p) and column 2 is (sin y cos p, -sin p, cos y cos p). */
 	const double pitch = asin(fmax(-1.0, fmin(1.0, -q[5])));
-	double       yaw, roll;
+	double yaw, roll;
 	if (fabs(cos(pitch)) > 1e-6) {
-		yaw  = atan2(q[2], q[8]);
+		yaw = atan2(q[2], q[8]);
 		roll = atan2(q[3], q[4]);
 	} else {
 		/* Pitch +-90: the roll folds into the yaw. */
-		yaw  = atan2(-q[6], q[0]);
+		yaw = atan2(-q[6], q[0]);
 		roll = 0.0;
 	}
 	const double angles[3] = { yaw, pitch, roll };
@@ -116,46 +116,46 @@ typedef struct SkyFolder {
 
 typedef struct SkyDefinition {
 	size_t folder;
-	float  ambient_min;
-	long   overlay;             /* overlay folder, or -1 */
-	float  overlay_rotation[3]; /* XWAU angles */
-	char   name[64];
+	float ambient_min;
+	long overlay;              /* overlay folder, or -1 */
+	float overlay_rotation[3]; /* XWAU angles */
+	char name[64];
 } SkyDefinition;
 
 typedef struct SkyRegion {
-	long  definition; /* -1: no cube */
+	long definition; /* -1: no cube */
 	float rotation[3];
-	bool  overlay_without_sky;
+	bool overlay_without_sky;
 } SkyRegion;
 
 typedef struct SkyList {
-	bool     all;
+	bool all;
 	uint32_t images[SKY_LIST_MAX]; /* group << 16 | image */
-	size_t   count;
+	size_t count;
 } SkyList;
 
 typedef struct SkyMission {
-	char      key[256];   /* "missions/1b0m1fw.tie" */
-	bool      death_star; /* a Death Star mission without [SkyBoxes] */
+	char key[256];   /* "missions/1b0m1fw.tie" */
+	bool death_star; /* a Death Star mission without [SkyBoxes] */
 	SkyRegion regions[SKY_REGIONS];
-	SkyList   disabled, enabled;
+	SkyList disabled, enabled;
 } SkyMission;
 
 typedef struct SkyState {
-	const char*    game;
-	const char*    stock_game;
-	SkyFolder*     folders;
-	size_t         folder_count;
+	const char* game;
+	const char* stock_game;
+	SkyFolder* folders;
+	size_t folder_count;
 	SkyDefinition* definitions;
-	size_t         definition_count;
-	SkyMission*    missions;
-	size_t         mission_count;
-	size_t         death_star_count;
+	size_t definition_count;
+	SkyMission* missions;
+	size_t mission_count;
+	size_t death_star_count;
 } SkyState;
 
 /* The value of `key` read as std::stof reads it, or `fallback`. */
 static float sky_float(const XwauLines* lines, const char* key, float fallback) {
-	char  value[128];
+	char value[128];
 	float f;
 	XwauLines_Value(lines, key, XWAU_RULES_CPP, value, sizeof value);
 	return value[0] && Xwau_Stof(value, &f) ? f : fallback;
@@ -197,7 +197,7 @@ static void read_list(const XwauLines* lines, const char* key, const char* base,
 			*next++ = '\0';
 		char* dash = strchr(token, '-');
 		if (dash) {
-			*dash           = '\0';
+			*dash = '\0';
 			const int group = atoi(token);
 			const int image = atoi(dash + 1);
 			/* A number outside 0 to 65535 names no DAT image. */
@@ -216,7 +216,7 @@ static void read_list(const XwauLines* lines, const char* key, const char* base,
  * doesn't import. Keys that the wrapper doesn't read are ignored. */
 static void report_unknown_keys(const XwauLines* lines) {
 	static const char* const kPrefixes[] = { "AllRegions", "Region0", "Region1", "Region2", "Region3" };
-	static const char* const kOthers[]   = {
+	static const char* const kOthers[] = {
 		"DisabledBackdrops",      "EnabledBackdrops",       "RenderMode",
 		"HangarRotationX",        "HangarRotationY",        "HangarRotationZ",
 		"HangarOverlayRotationX", "HangarOverlayRotationY", "HangarOverlayRotationZ"
@@ -232,7 +232,7 @@ static void report_unknown_keys(const XwauLines* lines) {
 		/* The importer bakes its own reflection maps, at a fixed size. */
 		for (size_t p = 0; !other && p < sizeof kPrefixes / sizeof kPrefixes[0]; ++p) {
 			const size_t length = strlen(kPrefixes[p]);
-			char         prefix[16];
+			char prefix[16];
 			if (strlen(name) < length)
 				continue;
 			snprintf(prefix, sizeof prefix, "%.*s", (int)length, name);
@@ -272,8 +272,8 @@ static long folder_index(SkyState* st, const char* found, bool overlay, const ch
 		}
 	}
 	const char* slash = strrchr(found, '/');
-	const char* name  = slash ? slash + 1 : found;
-	char        encoded[120], key[128];
+	const char* name = slash ? slash + 1 : found;
+	char encoded[120], key[128];
 	if (!Xwau_EncodeName(name, encoded, sizeof encoded)) {
 		ReportFatal(base, "[SkyBoxes]: the cube folder name %s is too long", name);
 		return SKY_LEFT_OUT;
@@ -287,7 +287,7 @@ static long folder_index(SkyState* st, const char* found, bool overlay, const ch
 	memset(f, 0, sizeof *f);
 	snprintf(f->path, sizeof f->path, "%s", found);
 	snprintf(f->key, sizeof f->key, "%s", key);
-	f->sky     = !overlay;
+	f->sky = !overlay;
 	f->overlay = overlay;
 	return (long)st->folder_count++;
 }
@@ -320,9 +320,9 @@ static long definition_index(SkyState* st, size_t folder, float ambient_min, lon
 	if (!ArrayGrow((void**)&st->definitions, st->definition_count, sizeof *st->definitions))
 		return SKY_NO_MEMORY;
 	SkyDefinition* d = &st->definitions[st->definition_count];
-	d->folder        = folder;
-	d->ambient_min   = ambient_min;
-	d->overlay       = overlay;
+	d->folder = folder;
+	d->ambient_min = ambient_min;
+	d->overlay = overlay;
 	memcpy(d->overlay_rotation, overlay_rotation, sizeof d->overlay_rotation);
 	snprintf(d->name, sizeof d->name, "%s", name);
 	return (long)st->definition_count++;
@@ -330,10 +330,10 @@ static long definition_index(SkyState* st, size_t folder, float ambient_min, lon
 
 /* The AllRegions values that a region without its own cube uses. */
 typedef struct SkyAllRegions {
-	const char* found;             /* the cube folder, or NULL when it does not load */
-	const char* overlay_found;     /* the overlay folder, or NULL */
-	float       angles[3];         /* RotationX, Y and Z */
-	float       overlay_angles[3]; /* OverlayRotationX, Y and Z */
+	const char* found;         /* the cube folder, or NULL when it does not load */
+	const char* overlay_found; /* the overlay folder, or NULL */
+	float angles[3];           /* RotationX, Y and Z */
+	float overlay_angles[3];   /* OverlayRotationX, Y and Z */
 } SkyAllRegions;
 
 /* Reads region `r`. The region uses its own cube folder when it loads,
@@ -359,8 +359,8 @@ static bool read_region(SkyState* st, const XwauLines* lines, int r, const SkyAl
 	XwauLines_Value(lines, name, XWAU_RULES_CPP, overlay, sizeof overlay);
 	if (!overlay[0] && written[0])
 		snprintf(overlay, sizeof overlay, "%s_overlay", written);
-	const bool  own_overlay   = (written[0] || illum[0]) &&
-								folder_loads(st->game, overlay, own_overlay_found, sizeof own_overlay_found);
+	const bool own_overlay = (written[0] || illum[0]) &&
+							 folder_loads(st->game, overlay, own_overlay_found, sizeof own_overlay_found);
 	const char* overlay_found = own_overlay ? own_overlay_found : all->overlay_found;
 
 	if (!own && !all->found) {
@@ -475,7 +475,7 @@ static bool has_mission(const SkyState* st, const char* key) {
  * Returns false when out of memory. */
 static bool add_death_star_missions(SkyState* st, const char* dir) {
 	const char* const installs[] = { st->game, st->stock_game };
-	bool              ok         = true;
+	bool ok = true;
 	for (size_t i = 0; ok && i < sizeof installs / sizeof installs[0]; ++i) {
 		char folder[1024];
 		if (!installs[i] || !Xwau_FindDir(installs[i], dir, folder, sizeof folder))
@@ -485,7 +485,7 @@ static bool add_death_star_missions(SkyState* st, const char* dir) {
 		for (size_t n = 0; ok && n < count; ++n) {
 			if (!EndsWithNoCase(names[n], ".tie"))
 				continue;
-			char       rel[300], tie[1024];
+			char rel[300], tie[1024];
 			SkyMission mission;
 			memset(&mission, 0, sizeof mission);
 			mission.death_star = true;
@@ -554,8 +554,8 @@ static void write_environments(const SkyState* st, TextBuffer* f) {
 				   "    directional_lights: []\n",
 				   SKY_DEATH_STAR_AMBIENT, SKY_DEATH_STAR_AMBIENT, SKY_DEATH_STAR_AMBIENT);
 	for (size_t i = 0; i < st->definition_count; ++i) {
-		const SkyDefinition* d   = &st->definitions[i];
-		const char*          key = st->folders[d->folder].key;
+		const SkyDefinition* d = &st->definitions[i];
+		const char* key = st->folders[d->folder].key;
 		const float fill = clamp_value(d->ambient_min, 4.0f, "AmbientMin", d->name) * SKY_FILL_RADIANCE;
 		TextAppend(f,
 				   "  %s:\n"
@@ -673,14 +673,14 @@ static bool write_folders(const SkyState* st, const char* path) {
 
 bool XwauSkyboxes_Write(const char* game, const char* stock_game, const char* manifest, const char* folders) {
 	SkyState st = { .game = game, .stock_game = stock_game };
-	bool     ok = true;
+	bool ok = true;
 	for (size_t d = 0; ok && d < sizeof kMissionDirs / sizeof kMissionDirs[0]; ++d) {
 		XwauLines names;
 		ok = XwauMissions_Names(game, kMissionDirs[d], &names);
 		for (size_t n = 0; ok && n < names.count; ++n) {
 			SkyMission mission;
-			bool       found = false;
-			ok               = read_mission(&st, kMissionDirs[d], names.items[n], &mission, &found);
+			bool found = false;
+			ok = read_mission(&st, kMissionDirs[d], names.items[n], &mission, &found);
 			if (!ok || !found)
 				continue;
 			ok = ArrayGrow((void**)&st.missions, st.mission_count, sizeof *st.missions);

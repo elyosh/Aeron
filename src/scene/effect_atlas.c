@@ -19,38 +19,38 @@
 #define EFFECT_KTX2_MAX_SIZE (512u * 1024u * 1024u)
 
 typedef struct EffectEntry {
-	char*            key;
+	char* key;
 	AeronEffectImage image; /* layer[] holds the library page */
 } EffectEntry;
 
 typedef struct EffectLibrary {
-	char         name[EFFECT_NAME_MAX];
-	uint32_t     refs; /* 0: free slot */
-	uint32_t     page_count[2];
-	uint32_t*    pages[2]; /* atlas layer of each page */
-	EffectEntry* entries;  /* sorted by key */
-	uint32_t     entry_count;
+	char name[EFFECT_NAME_MAX];
+	uint32_t refs; /* 0: free slot */
+	uint32_t page_count[2];
+	uint32_t* pages[2];   /* atlas layer of each page */
+	EffectEntry* entries; /* sorted by key */
+	uint32_t entry_count;
 } EffectLibrary;
 
 /* One of the two array textures. */
 typedef struct EffectTexture {
-	AeronTexture*      texture;
+	AeronTexture* texture;
 	AeronTextureFormat format;
-	int                levels;
-	uint32_t           capacity; /* layers */
-	uint8_t*           used;     /* per layer */
+	int levels;
+	uint32_t capacity; /* layers */
+	uint8_t* used;     /* per layer */
 } EffectTexture;
 
 struct AeronEffectAtlas {
-	AeronVfs*      vfs;
-	AeronVfsRoot   root;
-	char           dir[256];
-	uint32_t       page_size;
-	EffectTexture  tex[2];
+	AeronVfs* vfs;
+	AeronVfsRoot root;
+	char dir[256];
+	uint32_t page_size;
+	EffectTexture tex[2];
 	EffectLibrary* libraries;
-	uint32_t       library_count;
+	uint32_t library_count;
 	AeronTexture** retired;
-	uint32_t       retired_count, retired_capacity;
+	uint32_t retired_count, retired_capacity;
 };
 
 static const char* kSuffix[2] = { "layer", "emissive" };
@@ -60,7 +60,7 @@ AeronEffectAtlas* AeronEffectAtlas_Create(AeronVfs* vfs, AeronVfsRoot root, cons
 		return NULL;
 	AeronEffectAtlas* atlas = (AeronEffectAtlas*)calloc(1, sizeof *atlas);
 	if (atlas) {
-		atlas->vfs  = vfs;
+		atlas->vfs = vfs;
 		atlas->root = root;
 		snprintf(atlas->dir, sizeof atlas->dir, "%s", dir);
 	}
@@ -110,8 +110,8 @@ static int read_place(const AeronConfigNode* node, uint32_t page_count, uint32_t
 	if (!node)
 		return 1;
 	const AeronConfigNode* rect = AeronConfigNode_MapGet(node, "rect");
-	const int64_t          page = AeronConfigNode_Int(AeronConfigNode_MapGet(node, "page"), -1);
-	const int64_t          lod  = AeronConfigNode_Int(AeronConfigNode_MapGet(node, "lod"), -1);
+	const int64_t page = AeronConfigNode_Int(AeronConfigNode_MapGet(node, "page"), -1);
+	const int64_t lod = AeronConfigNode_Int(AeronConfigNode_MapGet(node, "lod"), -1);
 	if (page < 0 || (uint64_t)page >= page_count || lod < 0 || lod > 15 ||
 		AeronConfigNode_SequenceCount(rect) != 4)
 		return 0;
@@ -121,8 +121,8 @@ static int read_place(const AeronConfigNode* node, uint32_t page_count, uint32_t
 	if (r[0] < 0 || r[1] < 0 || r[2] <= 0 || r[3] <= 0 || r[0] + r[2] > page_size || r[1] + r[3] > page_size)
 		return 0;
 	img->present[t] = true;
-	img->layer[t]   = (uint32_t)page;
-	img->lod[t]     = (uint32_t)lod;
+	img->layer[t] = (uint32_t)page;
+	img->lod[t] = (uint32_t)lod;
 	for (int k = 0; k < 4; ++k)
 		img->rect[t][k] = (uint32_t)r[k];
 	return 1;
@@ -130,14 +130,14 @@ static int read_place(const AeronConfigNode* node, uint32_t page_count, uint32_t
 
 static int read_index(const AeronConfigFile* index, EffectLibrary* l, uint32_t page_size, const char* label) {
 	const AeronConfigNode* images = AeronConfigFile_GetNode(index, "images");
-	const size_t           count  = AeronConfigNode_MapCount(images);
-	l->entries                    = (EffectEntry*)calloc(count ? count : 1, sizeof *l->entries);
+	const size_t count = AeronConfigNode_MapCount(images);
+	l->entries = (EffectEntry*)calloc(count ? count : 1, sizeof *l->entries);
 	if (!l->entries)
 		return 0;
 	for (size_t i = 0; i < count; ++i) {
 		const AeronConfigNode* node = AeronConfigNode_MapValueAt(images, i);
 		const AeronConfigNode* crop = AeronConfigNode_MapGet(node, "crop");
-		EffectEntry*           e    = &l->entries[l->entry_count];
+		EffectEntry* e = &l->entries[l->entry_count];
 		e->image.crop[2] = e->image.crop[3] = 1.0f;
 		if (!read_place(AeronConfigNode_MapGet(node, "layer"), l->page_count[0], page_size, &e->image, 0) ||
 			!read_place(AeronConfigNode_MapGet(node, "emissive"), l->page_count[1], page_size, &e->image,
@@ -161,8 +161,8 @@ static int read_index(const AeronConfigFile* index, EffectLibrary* l, uint32_t p
 
 /* Grows texture `t` to `capacity` layers, copying the used ones. */
 static int texture_grow(AeronEffectAtlas* atlas, AeronCommandBuffer* cmd, int t, uint32_t capacity) {
-	EffectTexture* et   = &atlas->tex[t];
-	uint8_t*       used = (uint8_t*)realloc(et->used, capacity);
+	EffectTexture* et = &atlas->tex[t];
+	uint8_t* used = (uint8_t*)realloc(et->used, capacity);
 	if (!used)
 		return 0;
 	memset(used + et->capacity, 0, capacity - et->capacity);
@@ -170,13 +170,13 @@ static int texture_grow(AeronEffectAtlas* atlas, AeronCommandBuffer* cmd, int t,
 	char name[32];
 	snprintf(name, sizeof name, "effect_atlas.%s", kSuffix[t]);
 	AeronTexture* texture = Aeron_CreateTexture(&(AeronTextureDesc) {
-		.width       = (int)atlas->page_size,
-		.height      = (int)atlas->page_size,
-		.mip_count   = et->levels,
-		.format      = et->format,
-		.usage       = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+		.width = (int)atlas->page_size,
+		.height = (int)atlas->page_size,
+		.mip_count = et->levels,
+		.format = et->format,
+		.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
 		.layer_count = (int)capacity,
-		.debug_name  = name,
+		.debug_name = name,
 	});
 	if (!texture)
 		return 0;
@@ -185,14 +185,14 @@ static int texture_grow(AeronEffectAtlas* atlas, AeronCommandBuffer* cmd, int t,
 			continue;
 		for (int level = 0; level < et->levels; ++level) {
 			const uint32_t size = atlas->page_size >> level ? atlas->page_size >> level : 1u;
-			if (!Aeron_CopyTextureCmd(cmd, &(AeronTextureCopyDesc) { .source                = et->texture,
-																	 .source_mip_level      = (uint32_t)level,
-																	 .source_layer          = layer,
-																	 .destination           = texture,
+			if (!Aeron_CopyTextureCmd(cmd, &(AeronTextureCopyDesc) { .source = et->texture,
+																	 .source_mip_level = (uint32_t)level,
+																	 .source_layer = layer,
+																	 .destination = texture,
 																	 .destination_mip_level = (uint32_t)level,
-																	 .destination_layer     = layer,
-																	 .width                 = size,
-																	 .height                = size })) {
+																	 .destination_layer = layer,
+																	 .width = size,
+																	 .height = size })) {
 				Aeron_DestroyTexture(texture);
 				return 0;
 			}
@@ -201,17 +201,17 @@ static int texture_grow(AeronEffectAtlas* atlas, AeronCommandBuffer* cmd, int t,
 	if (et->texture) {
 		if (atlas->retired_count == atlas->retired_capacity) {
 			const uint32_t cap = atlas->retired_capacity ? atlas->retired_capacity * 2u : 4u;
-			AeronTexture** r   = (AeronTexture**)realloc(atlas->retired, cap * sizeof *r);
+			AeronTexture** r = (AeronTexture**)realloc(atlas->retired, cap * sizeof *r);
 			if (!r) {
 				Aeron_DestroyTexture(texture);
 				return 0;
 			}
-			atlas->retired          = r;
+			atlas->retired = r;
 			atlas->retired_capacity = cap;
 		}
 		atlas->retired[atlas->retired_count++] = et->texture;
 	}
-	et->texture  = texture;
+	et->texture = texture;
 	et->capacity = capacity;
 	return 1;
 }
@@ -274,9 +274,9 @@ static void library_release_layers(AeronEffectAtlas* atlas, EffectLibrary* l) {
 }
 
 static int library_load(AeronEffectAtlas* atlas, AeronCommandBuffer* cmd, EffectLibrary* l) {
-	AeronVfs* const    vfs  = atlas->vfs;
+	AeronVfs* const vfs = atlas->vfs;
 	const AeronVfsRoot root = atlas->root;
-	char               path[512], label[512];
+	char path[512], label[512];
 	snprintf(label, sizeof label, "%s/%s", atlas->dir, l->name);
 	snprintf(path, sizeof path, "%s.yaml", label);
 	AeronConfigFile* index = NULL;
@@ -285,12 +285,12 @@ static int library_load(AeronEffectAtlas* atlas, AeronCommandBuffer* cmd, Effect
 		Aeron_LogError("aeron.scene", "effect library %s: %s", path, error.message);
 		return 0;
 	}
-	const int64_t page_size     = AeronConfigFile_GetInt(index, "page_size", 0);
+	const int64_t page_size = AeronConfigFile_GetInt(index, "page_size", 0);
 	const int64_t page_count[2] = { AeronConfigFile_GetInt(index, "layer_pages", 0),
 									AeronConfigFile_GetInt(index, "emissive_pages", 0) };
-	int           ok = page_size > 0 && page_size <= 16384 && page_count[0] >= 0 && page_count[1] >= 0 &&
-					   page_count[0] < 4096 && page_count[1] < 4096 &&
-					   (!atlas->page_size || (uint32_t)page_size == atlas->page_size);
+	int ok = page_size > 0 && page_size <= 16384 && page_count[0] >= 0 && page_count[1] >= 0 &&
+			 page_count[0] < 4096 && page_count[1] < 4096 &&
+			 (!atlas->page_size || (uint32_t)page_size == atlas->page_size);
 	if (!ok)
 		Aeron_LogError("aeron.scene", "%s: unsupported page size or page count", label);
 	if (ok && !atlas->page_size)
@@ -299,9 +299,9 @@ static int library_load(AeronEffectAtlas* atlas, AeronCommandBuffer* cmd, Effect
 		l->page_count[t] = (uint32_t)page_count[t];
 		if (!l->page_count[t])
 			continue;
-		l->pages[t]    = (uint32_t*)calloc(l->page_count[t], sizeof *l->pages[t]);
+		l->pages[t] = (uint32_t*)calloc(l->page_count[t], sizeof *l->pages[t]);
 		uint8_t* bytes = NULL;
-		size_t   size  = 0;
+		size_t size = 0;
 		snprintf(path, sizeof path, "%s.%s.ktx2", label, kSuffix[t]);
 		ok = l->pages[t] && AeronVfs_ReadAll(vfs, root, path, EFFECT_KTX2_MAX_SIZE, &bytes, &size);
 		if (!ok) {
@@ -311,7 +311,7 @@ static int library_load(AeronEffectAtlas* atlas, AeronCommandBuffer* cmd, Effect
 			break;
 		}
 		Ktx2* ktx = ktx2_open_mem(bytes, size, path);
-		ok        = ktx && load_pages(atlas, cmd, t, ktx, l->pages[t], l->page_count[t], label);
+		ok = ktx && load_pages(atlas, cmd, t, ktx, l->pages[t], l->page_count[t], label);
 		ktx2_close(ktx);
 		free(bytes);
 		if (!ok) {
@@ -359,7 +359,7 @@ int AeronEffectAtlas_Acquire(AeronEffectAtlas* atlas, AeronCommandBuffer* cmd, c
 	snprintf(l->name, sizeof l->name, "%s", name);
 	if (!library_load(atlas, cmd, l))
 		return 0;
-	l->refs      = 1;
+	l->refs = 1;
 	*out_library = slot;
 	return 1;
 }
@@ -378,9 +378,9 @@ int AeronEffectAtlas_Find(const AeronEffectAtlas* atlas, uint32_t library, const
 						  AeronEffectImage* out) {
 	if (!atlas || library >= atlas->library_count || !atlas->libraries[library].refs || !key)
 		return 0;
-	const EffectLibrary* l     = &atlas->libraries[library];
-	const EffectEntry    probe = { .key = (char*)key };
-	const EffectEntry*   e =
+	const EffectLibrary* l = &atlas->libraries[library];
+	const EffectEntry probe = { .key = (char*)key };
+	const EffectEntry* e =
 		(const EffectEntry*)bsearch(&probe, l->entries, l->entry_count, sizeof *l->entries, entry_compare);
 	if (!e)
 		return 0;
@@ -403,27 +403,27 @@ uint32_t AeronEffectAtlas_PageSize(const AeronEffectAtlas* atlas) { return atlas
 
 typedef struct EffectDataFrame {
 	AeronEffectImage image;
-	bool             found;
-	double           end; /* seconds from the flipbook start */
+	bool found;
+	double end; /* seconds from the flipbook start */
 } EffectDataFrame;
 
 typedef struct EffectDataImage {
-	char*            key;
-	bool             once;
-	float            strength, tile; /* energy effects */
+	char* key;
+	bool once;
+	float strength, tile; /* energy effects */
 	EffectDataFrame* frames;
-	uint32_t         frame_count;
+	uint32_t frame_count;
 } EffectDataImage;
 
 static const char* const kEnergyNames[AERON_EFFECT_ENERGY_COUNT] = { "shields", "tractor", "jamming" };
 
 struct AeronEffectData {
 	AeronEffectAtlas* atlas;
-	EffectDataImage*  images; /* sorted by key */
-	uint32_t          image_count;
-	EffectDataImage   energy[AERON_EFFECT_ENERGY_COUNT]; /* frame_count 0: absent */
-	uint32_t*         libraries;
-	uint32_t          library_count;
+	EffectDataImage* images; /* sorted by key */
+	uint32_t image_count;
+	EffectDataImage energy[AERON_EFFECT_ENERGY_COUNT]; /* frame_count 0: absent */
+	uint32_t* libraries;
+	uint32_t library_count;
 };
 
 static int data_image_compare(const void* a, const void* b) {
@@ -449,36 +449,36 @@ static uint32_t data_library(AeronEffectData* data, AeronCommandBuffer* cmd, con
 static int data_read_flipbook(AeronEffectData* data, AeronCommandBuffer* cmd, const char* key,
 							  const AeronConfigNode* node, uint32_t library_capacity, int which,
 							  EffectDataImage* out) {
-	const char*            library = AeronConfigNode_String(AeronConfigNode_MapGet(node, "library"), NULL);
-	const char*            kind    = AeronConfigNode_String(AeronConfigNode_MapGet(node, "kind"), NULL);
-	const char*            mode    = AeronConfigNode_String(AeronConfigNode_MapGet(node, "mode"), NULL);
-	const AeronConfigNode* frames  = AeronConfigNode_MapGet(node, "frames");
-	const size_t           count   = AeronConfigNode_SequenceCount(frames);
+	const char* library = AeronConfigNode_String(AeronConfigNode_MapGet(node, "library"), NULL);
+	const char* kind = AeronConfigNode_String(AeronConfigNode_MapGet(node, "kind"), NULL);
+	const char* mode = AeronConfigNode_String(AeronConfigNode_MapGet(node, "mode"), NULL);
+	const AeronConfigNode* frames = AeronConfigNode_MapGet(node, "frames");
+	const size_t count = AeronConfigNode_SequenceCount(frames);
 	if (!library || (which == AERON_EFFECT_LAYER && (!kind || strcmp(kind, "mark") != 0)) || !mode ||
 		(strcmp(mode, "loop") != 0 && strcmp(mode, "once") != 0) || count == 0 || count > 0xFFFF)
 		return 0;
 	if (which == AERON_EFFECT_EMISSIVE) {
 		out->strength = (float)AeronConfigNode_Float(AeronConfigNode_MapGet(node, "strength"), -1.0);
-		out->tile     = (float)AeronConfigNode_Float(AeronConfigNode_MapGet(node, "tile"), -1.0);
+		out->tile = (float)AeronConfigNode_Float(AeronConfigNode_MapGet(node, "tile"), -1.0);
 		if (!(out->strength >= 0.0f) || !(out->tile > 0.0f))
 			return 0;
 	}
-	out->key    = strdup(key);
-	out->once   = strcmp(mode, "once") == 0;
+	out->key = strdup(key);
+	out->once = strcmp(mode, "once") == 0;
 	out->frames = (EffectDataFrame*)calloc(count, sizeof *out->frames);
 	if (!out->key || !out->frames)
 		return 0;
 	const uint32_t lib = data_library(data, cmd, library, library_capacity);
-	double         end = 0.0;
+	double end = 0.0;
 	for (size_t f = 0; f < count; ++f) {
-		const AeronConfigNode* frame   = AeronConfigNode_SequenceGet(frames, f);
-		const char*            image   = AeronConfigNode_String(AeronConfigNode_SequenceGet(frame, 0), NULL);
-		const double           seconds = AeronConfigNode_Float(AeronConfigNode_SequenceGet(frame, 1), -1.0);
+		const AeronConfigNode* frame = AeronConfigNode_SequenceGet(frames, f);
+		const char* image = AeronConfigNode_String(AeronConfigNode_SequenceGet(frame, 0), NULL);
+		const double seconds = AeronConfigNode_Float(AeronConfigNode_SequenceGet(frame, 1), -1.0);
 		if (AeronConfigNode_SequenceCount(frame) != 2 || !image || !(seconds >= 0.0))
 			return 0;
 		EffectDataFrame* d = &out->frames[f];
 		end += seconds;
-		d->end   = end;
+		d->end = end;
 		d->found = lib != UINT32_MAX && AeronEffectAtlas_Find(data->atlas, lib, image, &d->image) &&
 				   d->image.present[which];
 	}
@@ -491,24 +491,24 @@ AeronEffectData* AeronEffectData_Load(AeronEffectAtlas* atlas, AeronCommandBuffe
 		return NULL;
 	char path[512];
 	snprintf(path, sizeof path, "%s/surface_effects.yaml", atlas->dir);
-	AeronConfigFile* yaml  = NULL;
+	AeronConfigFile* yaml = NULL;
 	AeronConfigError error = { 0 };
 	if (!AeronConfigFile_LoadYamlEx(atlas->vfs, atlas->root, path, &yaml, &error)) {
 		if (error.code != AERON_CONFIG_ERROR_NOT_FOUND)
 			Aeron_LogError("aeron.scene", "%s: %s", path, error.message);
 		return NULL;
 	}
-	const AeronConfigNode* images    = AeronConfigFile_GetNode(yaml, "images");
-	const AeronConfigNode* energy    = AeronConfigFile_GetNode(yaml, "energy");
-	const uint32_t         count     = (uint32_t)AeronConfigNode_MapCount(images);
-	const uint32_t         libraries = count + AERON_EFFECT_ENERGY_COUNT;
-	AeronEffectData*       data      = (AeronEffectData*)calloc(1, sizeof *data);
-	int                    ok        = data != NULL;
+	const AeronConfigNode* images = AeronConfigFile_GetNode(yaml, "images");
+	const AeronConfigNode* energy = AeronConfigFile_GetNode(yaml, "energy");
+	const uint32_t count = (uint32_t)AeronConfigNode_MapCount(images);
+	const uint32_t libraries = count + AERON_EFFECT_ENERGY_COUNT;
+	AeronEffectData* data = (AeronEffectData*)calloc(1, sizeof *data);
+	int ok = data != NULL;
 	if (ok) {
-		data->atlas     = atlas;
-		data->images    = (EffectDataImage*)calloc(count ? count : 1, sizeof *data->images);
+		data->atlas = atlas;
+		data->images = (EffectDataImage*)calloc(count ? count : 1, sizeof *data->images);
 		data->libraries = (uint32_t*)calloc(libraries, sizeof *data->libraries);
-		ok              = data->images && data->libraries;
+		ok = data->images && data->libraries;
 	}
 	for (uint32_t i = 0; ok && i < count; ++i) {
 		ok = data_read_flipbook(data, cmd, AeronConfigNode_MapKeyAt(images, i),
@@ -560,7 +560,7 @@ void AeronEffectData_Destroy(AeronEffectData* data) {
 int AeronEffectData_FindImage(const AeronEffectData* data, const char* key) {
 	if (!data || !key)
 		return -1;
-	const EffectDataImage  probe = { .key = (char*)key };
+	const EffectDataImage probe = { .key = (char*)key };
 	const EffectDataImage* found = (const EffectDataImage*)bsearch(&probe, data->images, data->image_count,
 																   sizeof *data->images, data_image_compare);
 	return found ? (int)(found - data->images) : -1;
@@ -577,8 +577,8 @@ int AeronEffectData_ImageFrame(const AeronEffectData* data, int index, double t,
 	if (!data || index < 0 || (uint32_t)index >= data->image_count || !out)
 		return 0;
 	const EffectDataImage* image = &data->images[index];
-	const double           total = image->frames[image->frame_count - 1].end;
-	double                 local = 0.0;
+	const double total = image->frames[image->frame_count - 1].end;
+	double local = 0.0;
 	if (total > 0.0)
 		local = image->once ? (t < 0.0 ? 0.0 : (t < total ? t : total)) : t - total * floor(t / total);
 	uint32_t f = 0;
@@ -595,10 +595,10 @@ int AeronEffectData_Energy(const AeronEffectData* data, int effect, AeronEffectE
 		!data->energy[effect].frame_count)
 		return 0;
 	const EffectDataImage* e = &data->energy[effect];
-	out->once                = e->once;
-	out->strength            = e->strength;
-	out->tile                = e->tile;
-	out->frame_count         = e->frame_count;
+	out->once = e->once;
+	out->strength = e->strength;
+	out->tile = e->tile;
+	out->frame_count = e->frame_count;
 	return 1;
 }
 

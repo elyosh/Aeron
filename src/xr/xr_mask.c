@@ -11,7 +11,7 @@
 
 void AeronXr_InitAreaMeshes(void) {
 	PFN_xrGetInstanceProcAddr get_proc = (PFN_xrGetInstanceProcAddr)SDL_OpenXR_GetXrGetInstanceProcAddr();
-	g_xr.get_visibility_mask           = NULL;
+	g_xr.get_visibility_mask = NULL;
 	/* The function only exists when the extension was asked for. */
 	if (!g_xr.extension_enabled[AERON_XR_EXT_VISIBILITY_MASK] || !get_proc ||
 		XR_FAILED(get_proc(g_xr.instance, "xrGetVisibilityMaskKHR",
@@ -41,23 +41,23 @@ void AeronXr_AreaMeshChanged(uint32_t view_index) {
  * plane one unit in front of the eye. */
 static double xr_read_area_mesh(int eye, XrVisibilityMaskTypeKHR type, AeronXrAreaMeshState* state) {
 	XrVector2f* vertices = NULL;
-	uint32_t*   indices  = NULL;
-	float*      xy       = NULL;
-	uint32_t    count    = 0;
+	uint32_t* indices = NULL;
+	float* xy = NULL;
+	uint32_t count = 0;
 
-	XrVisibilityMaskKHR mask   = { .type = XR_TYPE_VISIBILITY_MASK_KHR };
-	XrResult            result = g_xr.get_visibility_mask(
+	XrVisibilityMaskKHR mask = { .type = XR_TYPE_VISIBILITY_MASK_KHR };
+	XrResult result = g_xr.get_visibility_mask(
 		g_xr.machine.session, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, (uint32_t)eye, type, &mask);
 	if (XR_SUCCEEDED(result) && mask.vertexCountOutput > 0 && mask.indexCountOutput >= 3) {
 		vertices = (XrVector2f*)SDL_calloc(mask.vertexCountOutput, sizeof *vertices);
-		indices  = (uint32_t*)SDL_calloc(mask.indexCountOutput, sizeof *indices);
-		xy       = (float*)SDL_calloc(mask.indexCountOutput, 2 * sizeof *xy);
+		indices = (uint32_t*)SDL_calloc(mask.indexCountOutput, sizeof *indices);
+		xy = (float*)SDL_calloc(mask.indexCountOutput, 2 * sizeof *xy);
 	}
 	if (vertices && indices && xy) {
 		mask.vertexCapacityInput = mask.vertexCountOutput;
-		mask.vertices            = vertices;
-		mask.indexCapacityInput  = mask.indexCountOutput;
-		mask.indices             = indices;
+		mask.vertices = vertices;
+		mask.indexCapacityInput = mask.indexCountOutput;
+		mask.indices = indices;
 		result = g_xr.get_visibility_mask(g_xr.machine.session, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
 										  (uint32_t)eye, type, &mask);
 		if (XR_SUCCEEDED(result)) {
@@ -83,7 +83,7 @@ static double xr_read_area_mesh(int eye, XrVisibilityMaskTypeKHR type, AeronXrAr
 		xy = NULL;
 	}
 	SDL_free(state->xy);
-	state->xy           = xy;
+	state->xy = xy;
 	state->vertex_count = (int)count;
 	state->generation++;
 
@@ -99,7 +99,7 @@ static double xr_read_area_mesh(int eye, XrVisibilityMaskTypeKHR type, AeronXrAr
  * log: the share of the eye image that each mesh covers. */
 static void xr_read_area_meshes(int eye, const XrFovf* fov) {
 	AeronXrAreaState* state = &g_xr.areas[eye];
-	const double      hidden =
+	const double hidden =
 		xr_read_area_mesh(eye, XR_VISIBILITY_MASK_TYPE_HIDDEN_TRIANGLE_MESH_KHR, &state->hidden);
 	const double visible =
 		xr_read_area_mesh(eye, XR_VISIBILITY_MASK_TYPE_VISIBLE_TRIANGLE_MESH_KHR, &state->visible);
@@ -107,8 +107,8 @@ static void xr_read_area_meshes(int eye, const XrFovf* fov) {
 
 	const double image = ((double)tanf(fov->angleRight) - tanf(fov->angleLeft)) *
 						 ((double)tanf(fov->angleUp) - tanf(fov->angleDown));
-	const char*  name          = eye == 0 ? "left" : "right";
-	const double hidden_share  = image > 0.0 ? 100.0 * hidden / image : 0.0;
+	const char* name = eye == 0 ? "left" : "right";
+	const double hidden_share = image > 0.0 ? 100.0 * hidden / image : 0.0;
 	const double visible_share = image > 0.0 ? 100.0 * visible / image : 0.0;
 	Aeron_LogInfo("aeron.xr", "hidden area of the %s eye: %d triangles, %.0f%% of the image", name,
 				  state->hidden.vertex_count / 3, hidden_share);
@@ -124,7 +124,7 @@ static void xr_read_area_meshes(int eye, const XrFovf* fov) {
 					  "visible area is not used",
 					  name, hidden_share + visible_share);
 		SDL_free(state->visible.xy);
-		state->visible.xy           = NULL;
+		state->visible.xy = NULL;
 		state->visible.vertex_count = 0;
 	}
 }
@@ -134,11 +134,11 @@ void AeronXr_GetAreaMeshes(AeronXrFrame* frame) {
 		AeronXrAreaState* state = &g_xr.areas[eye];
 		if (state->stale && g_xr.get_visibility_mask)
 			xr_read_area_meshes(eye, &g_xr.located_views[eye].fov);
-		frame->hidden_area[eye].xy            = state->hidden.xy;
-		frame->hidden_area[eye].vertex_count  = state->hidden.vertex_count;
-		frame->hidden_area[eye].generation    = state->hidden.generation;
-		frame->visible_area[eye].xy           = state->visible.xy;
+		frame->hidden_area[eye].xy = state->hidden.xy;
+		frame->hidden_area[eye].vertex_count = state->hidden.vertex_count;
+		frame->hidden_area[eye].generation = state->hidden.generation;
+		frame->visible_area[eye].xy = state->visible.xy;
 		frame->visible_area[eye].vertex_count = state->visible.vertex_count;
-		frame->visible_area[eye].generation   = state->visible.generation;
+		frame->visible_area[eye].generation = state->visible.generation;
 	}
 }

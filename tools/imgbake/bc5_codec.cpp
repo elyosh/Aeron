@@ -62,7 +62,7 @@ size_t bc5_codec_encode_image_from_rgba(uint8_t* out_blocks, size_t out_cap, con
 	 * each block from the source image, replicating the last in-bounds
 	 * row/col into out-of-bounds slots — same padding strategy as
 	 * bc7_codec_encode_image. */
-	uint8_t  block[64];
+	uint8_t block[64];
 	uint8_t* dst = out_blocks;
 	for (int by_i = 0; by_i < by; by_i++) {
 		for (int bx_i = 0; bx_i < bx; bx_i++) {
@@ -75,11 +75,11 @@ size_t bc5_codec_encode_image_from_rgba(uint8_t* out_blocks, size_t out_cap, con
 					if (sx >= w)
 						sx = w - 1;
 					const uint8_t* src = rgba + ((size_t)sy * (size_t)w + (size_t)sx) * 4u;
-					uint8_t*       bp  = block + (yy * 4 + xx) * 4;
-					bp[0]              = src[0];
-					bp[1]              = src[1];
-					bp[2]              = src[2];
-					bp[3]              = src[3];
+					uint8_t* bp = block + (yy * 4 + xx) * 4;
+					bp[0] = src[0];
+					bp[1] = src[1];
+					bp[2] = src[2];
+					bp[3] = src[3];
 				}
 			}
 			rgbcx::encode_bc5(dst, block, 0, 1, 4);

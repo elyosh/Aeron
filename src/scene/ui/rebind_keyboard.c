@@ -24,7 +24,7 @@ static int keyboard_all_released(const AeronInputSnapshot* input) {
 }
 
 static AeronUiKeyboardCaptureResult keyboard_capture_update(AeronUiContext* ctx, AeronKeyChord* out) {
-	UiKeyboardCaptureState*   state = &ctx->keyboard_capture;
+	UiKeyboardCaptureState* state = &ctx->keyboard_capture;
 	const AeronInputSnapshot* input = ctx->input;
 	state->elapsed += ctx->dt;
 	if (!input->has_focus || input->key_events_overflow || input->key_pressed[AERON_KEY_ESCAPE] ||
@@ -57,7 +57,7 @@ static AeronUiKeyboardCaptureResult keyboard_capture_update(AeronUiContext* ctx,
 		}
 	}
 	if (keyboard_all_released(input)) {
-		state->candidate          = 0;
+		state->candidate = 0;
 		state->multiple_modifiers = 0;
 	}
 	return AERON_UI_KEYBOARD_CAPTURE_NONE;
@@ -68,13 +68,13 @@ AeronUiKeyboardCaptureResult AeronUi_KeyboardCapture(AeronUiContext* ctx, const 
 	UiRect row;
 	if (!ctx || !ctx->frame_active || !out || !ui_layout_row(ctx, ui_ref(ctx, ctx->theme.row_height), &row))
 		return AERON_UI_KEYBOARD_CAPTURE_NONE;
-	const AeronUiId              id     = ui_make_id(ctx, label);
-	const UiLayout*              top    = ui_layout_top(ctx);
-	const AeronRectI*            clip   = top && top->clip.width > 0 ? &top->clip : NULL;
+	const AeronUiId id = ui_make_id(ctx, label);
+	const UiLayout* top = ui_layout_top(ctx);
+	const AeronRectI* clip = top && top->clip.width > 0 ? &top->clip : NULL;
 	AeronUiKeyboardCaptureResult result = AERON_UI_KEYBOARD_CAPTURE_NONE;
 	if (ctx->keyboard_capture.id == id) {
 		ctx->keyboard_capture_frame = 1;
-		result                      = keyboard_capture_update(ctx, out);
+		result = keyboard_capture_update(ctx, out);
 		if (result == AERON_UI_KEYBOARD_CAPTURE_CAPTURED || result == AERON_UI_KEYBOARD_CAPTURE_CANCELLED) {
 			AeronUi_CancelKeyboardCapture(ctx);
 			ui_play_sound(ctx, result == AERON_UI_KEYBOARD_CAPTURE_CAPTURED ? AERON_UI_SOUND_ACCEPT
@@ -82,20 +82,20 @@ AeronUiKeyboardCaptureResult AeronUi_KeyboardCapture(AeronUiContext* ctx, const 
 		}
 		memset(ctx->nav, 0, sizeof ctx->nav);
 		ctx->nav_accept = ctx->nav_cancel = ctx->nav_tab_prev = ctx->nav_tab_next = 0;
-		ctx->cancel_consumed                                                      = 1;
+		ctx->cancel_consumed = 1;
 		ui_record_widget(ctx, id, &row, 1);
 	} else if (!ui_capture_active(ctx) && ui_widget_behavior(ctx, id, &row, 1)) {
 		AeronUi_CancelControllerCapture(ctx);
 		ctx->keyboard_capture = (UiKeyboardCaptureState) {
-			.id               = id,
+			.id = id,
 			.activation_frame = ctx->input->frame_id,
-			.armed            = keyboard_all_released(ctx->input),
+			.armed = keyboard_all_released(ctx->input),
 		};
 		ctx->text_edit_id = 0;
 		memset(ctx->nav, 0, sizeof ctx->nav);
 		ctx->keyboard_capture_frame = 1;
 		ctx->nav_accept = ctx->nav_cancel = ctx->nav_tab_prev = ctx->nav_tab_next = 0;
-		ctx->cancel_consumed                                                      = 1;
+		ctx->cancel_consumed = 1;
 		result = AERON_UI_KEYBOARD_CAPTURE_STARTED;
 		ui_play_sound(ctx, AERON_UI_SOUND_ACCEPT);
 	} else {
@@ -105,12 +105,12 @@ AeronUiKeyboardCaptureResult AeronUi_KeyboardCapture(AeronUiContext* ctx, const 
 	if (ui_is_focused(ctx, id) && !active)
 		ui_draw_row_focus_bg(ctx, &row, clip);
 	const UiRect control = ui_form_row_split(ctx, label, &row, clip);
-	const int    hot     = ctx->hot_id == id;
+	const int hot = ctx->hot_id == id;
 	ui_draw_surface(ctx, &control, active || hot ? ctx->theme.widget_bg_hot : ctx->theme.widget_bg,
 					ctx->theme.widget_bg_low, ctx->theme.widget_gradient && !active,
 					active ? ctx->theme.focus_outline : ctx->theme.widget_border, ctx->theme.widget_border_px,
 					1, clip);
-	char        prompt[64];
+	char prompt[64];
 	const char* shown = display ? display : "-";
 	if (active) {
 		const float remaining = fmaxf(0.0f, UI_KEYBOARD_CAPTURE_TIMEOUT_S - ctx->keyboard_capture.elapsed);

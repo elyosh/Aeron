@@ -39,9 +39,9 @@
 
 /* The values of one flight group. */
 typedef struct XwauMissionTieFlightGroup {
-	int  fg; /* its position in the .TIE */
+	int fg; /* its position in the .TIE */
 	bool has_markings, has_iff, has_pilot_voice;
-	int  markings, iff;
+	int markings, iff;
 	char pilot_voice[20];
 	/* The start lines: 1 + the number of the first line that sets them to 1,
 	 * or 0, so that a reader can keep their order. */
@@ -54,12 +54,12 @@ typedef struct XwauMissionTieCraftMarkings {
 } XwauMissionTieCraftMarkings;
 
 typedef struct XwauMissionTie {
-	XwauMissionTieFlightGroup*   fgs; /* sorted by position */
-	size_t                       fg_count;
+	XwauMissionTieFlightGroup* fgs; /* sorted by position */
+	size_t fg_count;
 	XwauMissionTieCraftMarkings* craft_markings; /* in the order of the lines, one per (fg, craft) */
-	size_t                       craft_marking_count;
-	XwauLines                    craft_lines; /* the "craft, …" lines */
-	XwauSection                  settings;    /* the "key = value" lines */
+	size_t craft_marking_count;
+	XwauLines craft_lines; /* the "craft, …" lines */
+	XwauSection settings;  /* the "key = value" lines */
 } XwauMissionTie;
 
 /* Reads the [mission_tie] lines of mission `base` (such as

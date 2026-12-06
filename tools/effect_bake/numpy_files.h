@@ -7,7 +7,7 @@
 
 #include <stdint.h>
 
-float    half_to_float(uint16_t half);
+float half_to_float(uint16_t half);
 uint16_t float_to_half(float value);
 
 /* Reads a float16 .npy cube of shape (n, n, n) into a malloc'd float array. Prints an error and returns NULL
@@ -19,9 +19,9 @@ int write_npy_cube_f16(const char* path, const float* values, int n);
 
 /* Array stored in an .npz archive, with up to 2 dimensions (0 for a scalar). */
 typedef struct NpyArray {
-	const char*   name; /* without ".npy" */
+	const char* name; /* without ".npy" */
 	const double* values;
-	int           dimensions, shape[2];
+	int dimensions, shape[2];
 } NpyArray;
 
 /* Writes the arrays as an .npz archive of float64 arrays. Returns 0 on failure. */

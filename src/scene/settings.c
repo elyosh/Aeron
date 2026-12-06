@@ -12,9 +12,9 @@ static int settings_error(AeronConfigError* error, const AeronConfigNode* node, 
 		error->code = AERON_CONFIG_ERROR_INVALID_ARGUMENT;
 		if (node) {
 			const char* source_path = AeronConfigNode_SourcePath(node);
-			error->root             = AeronConfigNode_SourceRoot(node);
-			error->line             = AeronConfigNode_Line(node);
-			error->column           = AeronConfigNode_Column(node);
+			error->root = AeronConfigNode_SourceRoot(node);
+			error->line = AeronConfigNode_Line(node);
+			error->column = AeronConfigNode_Column(node);
 			snprintf(error->path, sizeof error->path, "%s", source_path ? source_path : "<configuration>");
 		}
 		va_start(args, format);
@@ -168,7 +168,7 @@ static int parse_ssao(const AeronConfigNode* map, int required, AeronSceneSsaoSe
 		!read_number(map, "ssao", "sample_jitter", required, &value->ssao_sample_jitter, error))
 		return 0;
 	value->ssao_quality = quality;
-	const char* method  = NULL;
+	const char* method = NULL;
 	if (!read_string(map, "ssao", "method", required, &method, error))
 		return 0;
 	if (method) {
@@ -264,7 +264,7 @@ static int parse_shadows(const AeronConfigNode* map, int required, AeronSceneSha
 		return 0;
 	if (atlas < 0 || cascades < 0)
 		return settings_error(error, map, "invalid negative shadow integer setting");
-	value->atlas_size    = (uint32_t)atlas;
+	value->atlas_size = (uint32_t)atlas;
 	value->cascade_count = (uint32_t)cascades;
 	return shadows_valid(value) ? 1 : settings_error(error, map, "invalid directional-shadow settings");
 }
@@ -287,7 +287,7 @@ static int parse_tonemap(const AeronConfigNode* map, int required, AeronSceneTon
 		return 1;
 
 	const char* operator_name = NULL;
-	const char* look_name     = NULL;
+	const char* look_name = NULL;
 	if (!read_string(map, "tonemap", "operator", required, &operator_name, error) ||
 		!read_string(map, "tonemap", "agx_look", required, &look_name, error) ||
 		!read_number(map, "tonemap", "agx_eotf_exponent", required, &value->agx_eotf_exponent, error) ||
@@ -329,14 +329,14 @@ static int parse_settings(const AeronConfigNode* root, int required, AeronSceneS
 						  AeronConfigError* error) {
 	if (!root || AeronConfigNode_Type(root) != AERON_CONFIG_MAP || !ssao || !shadows || !tonemap)
 		return settings_error(error, root, "invalid scene settings root or output");
-	AeronSceneSsaoSettings    next_ssao    = *ssao;
-	AeronSceneShadowSettings  next_shadows = *shadows;
+	AeronSceneSsaoSettings next_ssao = *ssao;
+	AeronSceneShadowSettings next_shadows = *shadows;
 	AeronSceneTonemapSettings next_tonemap = *tonemap;
 	if (!parse_ssao(AeronConfigNode_MapGet(root, "ssao"), required, &next_ssao, error) ||
 		!parse_shadows(AeronConfigNode_MapGet(root, "shadows"), required, &next_shadows, error) ||
 		!parse_tonemap(AeronConfigNode_MapGet(root, "tonemap"), required, &next_tonemap, error))
 		return 0;
-	*ssao    = next_ssao;
+	*ssao = next_ssao;
 	*shadows = next_shadows;
 	*tonemap = next_tonemap;
 	return 1;

@@ -76,26 +76,26 @@ typedef struct AeronTemporalDispatchDesc {
 	float camera_vertical_fov_radians;
 	float view_space_to_meters;
 	float sharpness;
-	int   enable_sharpening;
-	int   reset_history;
-	int   debug_view;
+	int enable_sharpening;
+	int reset_history;
+	int debug_view;
 	/* Selects the retained shared-motion target for this dispatch. */
 	int update_retained_motion_vectors;
 } AeronTemporalDispatchDesc;
 
 /* Read-only diagnostics for the automatically selected FSR shader profile. */
 typedef struct AeronTemporalProfileInfo {
-	uint32_t    manifest_schema;
+	uint32_t manifest_schema;
 	const char* manifest_hash;
 	const char* profile_name;
 	const char* backend_driver;
 	const char* fallback_reason;
 	const char* atomic_layout;
-	uint32_t    pipeline_recreation_count;
-	int         fp16;
-	int         wave_spd;
-	int         lanczos_lut;
-	int         direct_history_output;
+	uint32_t pipeline_recreation_count;
+	int fp16;
+	int wave_spd;
+	int lanczos_lut;
+	int direct_history_output;
 } AeronTemporalProfileInfo;
 
 /* Creates the reusable FSR 3.1.4 context and its persistent history resources. */
@@ -116,11 +116,11 @@ AeronTexture* AeronTemporalUpscaler_DilatedMotionVectors(const AeronTemporalUpsc
  * dispatch. Its alpha channel is FSR lock state; downstream consumers must use
  * RGB only and must not modify the target. */
 AeronRenderTarget* AeronTemporalUpscaler_OutputTarget(const AeronTemporalUpscaler* upscaler);
-int                AeronTemporalUpscaler_UsesDirectHistory(const AeronTemporalUpscaler* upscaler);
+int AeronTemporalUpscaler_UsesDirectHistory(const AeronTemporalUpscaler* upscaler);
 /* Last successfully updated game-motion field. It survives successful scratch
  * dispatches and returns NULL until a retained update succeeds. */
 AeronTexture* AeronTemporalUpscaler_RetainedDilatedMotionVectors(const AeronTemporalUpscaler* upscaler);
-void          AeronTemporalUpscaler_InvalidateRetainedMotionVectors(AeronTemporalUpscaler* upscaler);
+void AeronTemporalUpscaler_InvalidateRetainedMotionVectors(AeronTemporalUpscaler* upscaler);
 
 /* Last validation/backend failure for this context. Empty after success. */
 const char* AeronTemporalUpscaler_LastError(const AeronTemporalUpscaler* upscaler);
@@ -128,11 +128,11 @@ const char* AeronTemporalUpscaler_LastError(const AeronTemporalUpscaler* upscale
 /* Returns nonzero and fills profile diagnostics for a valid context. Strings
  * remain owned by Aeron and are valid for the context lifetime. */
 int AeronTemporalUpscaler_GetProfileInfo(const AeronTemporalUpscaler* upscaler,
-										 AeronTemporalProfileInfo*    info);
+										 AeronTemporalProfileInfo* info);
 
 /* Shared YAML spelling and fixed-resolution helpers. */
 const char* AeronTemporal_ModeName(AeronTemporalMode mode);
-int         AeronTemporal_ParseMode(const char* text, AeronTemporalMode* mode);
+int AeronTemporal_ParseMode(const char* text, AeronTemporalMode* mode);
 
 /* Resolution and Halton(2,3) jitter helpers supplied by FSR 3.1.4. */
 int AeronTemporal_GetRenderResolution(AeronTemporalMode mode, uint32_t output_width, uint32_t output_height,
@@ -140,8 +140,8 @@ int AeronTemporal_GetRenderResolution(AeronTemporalMode mode, uint32_t output_wi
 /* AMD's recommended world-texture bias. OFF returns zero because FSR is not
  * consuming the image; active modes use log2(render/output) - 1. */
 float AeronTemporal_GetMipLodBias(AeronTemporalMode mode, uint32_t render_width, uint32_t output_width);
-int   AeronTemporal_GetJitter(uint64_t frame_index, uint32_t render_width, uint32_t output_width,
-							  float* jitter_x, float* jitter_y);
+int AeronTemporal_GetJitter(uint64_t frame_index, uint32_t render_width, uint32_t output_width,
+							float* jitter_x, float* jitter_y);
 
 #ifdef __cplusplus
 }

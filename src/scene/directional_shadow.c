@@ -9,8 +9,8 @@
 #include <string.h>
 
 typedef struct ShadowVsBlock {
-	float    view_proj[16];
-	float    model_to_world[16];
+	float view_proj[16];
+	float model_to_world[16];
 	uint32_t mesh_table_base;
 	uint32_t variant_row_base;
 	uint32_t variant_group_count;
@@ -36,19 +36,19 @@ typedef struct ShadowBounds {
 /* One view's frustum between two depths. */
 typedef struct ShadowSplitFrustum {
 	const AeronSceneCamera* camera;
-	float                   corners[8][3];
-	float                   eye_to_world[9];
-	float                   center[3];
-	float                   radius;
+	float corners[8][3];
+	float eye_to_world[9];
+	float center[3];
+	float radius;
 } ShadowSplitFrustum;
 
 /* The frusta of all the frame's views between two depths, and a sphere
  * around them. With one view, the sphere is that view's. */
 typedef struct ShadowSplit {
 	ShadowSplitFrustum view[AERON_MAX_VIEWS];
-	int                count;
-	float              center[3];
-	float              radius;
+	int count;
+	float center[3];
+	float radius;
 } ShadowSplit;
 
 /* One receiver-local tile: light-space centre and half extent, texel size,
@@ -120,20 +120,20 @@ static const AeronSceneMeshInstance* shadow_caster(const struct AeronScene3D* sc
 
 static void shadow_build_split_frustum(const AeronSceneCamera* camera, float near_z, float far_z,
 									   ShadowSplitFrustum* out) {
-	double       eye_corners[8][3];
-	double       eye_center[3] = { 0.0, 0.0, 0.0 };
-	const double tan_h         = tan((double)camera->h_half_rad);
-	const double tan_v         = tan((double)camera->v_half_rad);
-	out->camera                = camera;
+	double eye_corners[8][3];
+	double eye_center[3] = { 0.0, 0.0, 0.0 };
+	const double tan_h = tan((double)camera->h_half_rad);
+	const double tan_v = tan((double)camera->v_half_rad);
+	out->camera = camera;
 	for (int depth_index = 0; depth_index < 2; depth_index++) {
 		const double depth = depth_index ? (double)far_z : (double)near_z;
 		for (int corner = 0; corner < 4; corner++) {
 			const double ndc_x = (corner & 1) ? 1.0 : -1.0;
 			const double ndc_y = (corner & 2) ? 1.0 : -1.0;
-			double*      eye   = eye_corners[depth_index * 4 + corner];
-			eye[0]             = (ndc_x - (double)camera->proj_x_offset) * depth * tan_h;
-			eye[1]             = -(ndc_y - (double)camera->proj_y_offset) * depth * tan_v;
-			eye[2]             = depth;
+			double* eye = eye_corners[depth_index * 4 + corner];
+			eye[0] = (ndc_x - (double)camera->proj_x_offset) * depth * tan_h;
+			eye[1] = -(ndc_y - (double)camera->proj_y_offset) * depth * tan_v;
+			eye[2] = depth;
 			for (int axis = 0; axis < 3; axis++) {
 				eye_center[axis] += eye[axis] * 0.125;
 			}
@@ -179,7 +179,7 @@ static void shadow_build_split(struct AeronScene3D* scene, float near_z, float f
 	}
 	if (out->count == 1) {
 		memcpy(out->center, out->view[0].center, sizeof out->center);
-		out->radius  = out->view[0].radius;
+		out->radius = out->view[0].radius;
 		*kept_radius = 0.0f;
 		return;
 	}
@@ -209,7 +209,7 @@ static void shadow_build_split(struct AeronScene3D* scene, float near_z, float f
 	if (*kept_radius >= reach && *kept_radius - reach < 1.5f) {
 		out->radius = *kept_radius;
 	} else {
-		out->radius  = radius;
+		out->radius = radius;
 		*kept_radius = radius;
 	}
 }
@@ -232,10 +232,10 @@ static void shadow_project_split_bounds(const ShadowSplit* split, const float x_
 	}
 }
 
-static int shadow_bound_intersects_frustum(const ShadowSplitFrustum*    frustum,
+static int shadow_bound_intersects_frustum(const ShadowSplitFrustum* frustum,
 										   const AeronSceneInstanceBox* bound, float near_z, float far_z) {
-	const AeronSceneCamera* camera   = frustum->camera;
-	float                   delta[3] = {
+	const AeronSceneCamera* camera = frustum->camera;
+	float delta[3] = {
 		bound->center[0] - camera->pos[0],
 		bound->center[1] - camera->pos[1],
 		bound->center[2] - camera->pos[2],
@@ -248,8 +248,8 @@ static int shadow_bound_intersects_frustum(const ShadowSplitFrustum*    frustum,
 	if (eye[2] + bound->radius < near_z || eye[2] - bound->radius > far_z) {
 		return 0;
 	}
-	const float tan_h       = tanf(camera->h_half_rad);
-	const float tan_v       = tanf(camera->v_half_rad);
+	const float tan_h = tanf(camera->h_half_rad);
+	const float tan_v = tanf(camera->v_half_rad);
 	const float plane[4][3] = {
 		{ 1.0f, 0.0f, (1.0f + camera->proj_x_offset) * tan_h },
 		{ -1.0f, 0.0f, (1.0f - camera->proj_x_offset) * tan_h },
@@ -282,7 +282,7 @@ static void shadow_build_matrix(float out[16], const float x_axis[3], const floa
 	memset(out, 0, 16 * sizeof(float));
 	const float inv_extent_x = 1.0f / extent_x;
 	const float inv_extent_y = 1.0f / extent_y;
-	const float inv_depth    = 1.0f / (z_max - z_min);
+	const float inv_depth = 1.0f / (z_max - z_min);
 	for (int axis = 0; axis < 3; axis++) {
 		out[0 * 4 + axis] = x_axis[axis] * inv_extent_x;
 		out[1 * 4 + axis] = y_axis[axis] * inv_extent_y;
@@ -291,7 +291,7 @@ static void shadow_build_matrix(float out[16], const float x_axis[3], const floa
 	out[0 * 4 + 3] = -center_x * inv_extent_x;
 	out[1 * 4 + 3] = -center_y * inv_extent_y;
 	out[2 * 4 + 3] = -z_min * inv_depth;
-	out[15]        = 1.0f;
+	out[15] = 1.0f;
 }
 
 /* `history` is the fit's state from the previous frame, and `tile_size` the
@@ -306,21 +306,21 @@ static void shadow_stabilize_fit(struct AeronScene3D* scene, AeronSceneShadowFit
 	const float axis_alignment =
 		history->x_axis[0] * x_axis[0] + history->x_axis[1] * x_axis[1] + history->x_axis[2] * x_axis[2];
 	const float reference_delta = fabsf(history->reference_extent - reference_extent);
-	const int   history_compatible =
+	const int history_compatible =
 		history->valid && history->fit_mode == desc->fit_mode && history->tile_size == tile_size &&
 		light_alignment > 0.9999f && axis_alignment > 0.9999f &&
 		reference_delta <= fmaxf(reference_extent * 0.001f, 0.01f) && !scene->temporal.reset_history;
 	if (!history_compatible) {
 		memset(history, 0, sizeof *history);
-		history->valid            = 1;
-		history->fit_mode         = desc->fit_mode;
-		history->tile_size        = tile_size;
-		history->light_dir[0]     = light_dir[0];
-		history->light_dir[1]     = light_dir[1];
-		history->light_dir[2]     = light_dir[2];
-		history->x_axis[0]        = x_axis[0];
-		history->x_axis[1]        = x_axis[1];
-		history->x_axis[2]        = x_axis[2];
+		history->valid = 1;
+		history->fit_mode = desc->fit_mode;
+		history->tile_size = tile_size;
+		history->light_dir[0] = light_dir[0];
+		history->light_dir[1] = light_dir[1];
+		history->light_dir[2] = light_dir[2];
+		history->x_axis[0] = x_axis[0];
+		history->x_axis[1] = x_axis[1];
+		history->x_axis[2] = x_axis[2];
 		history->reference_extent = reference_extent;
 	}
 
@@ -334,12 +334,12 @@ static void shadow_stabilize_fit(struct AeronScene3D* scene, AeronSceneShadowFit
 	};
 	for (int axis = 0; axis < 2; axis++) {
 		if (history->extent[axis] <= 0.0f || target[axis] > history->extent[axis]) {
-			history->extent[axis]        = target[axis];
+			history->extent[axis] = target[axis];
 			history->shrink_frames[axis] = 0;
 		} else if (target[axis] < history->extent[axis] - 0.5f * bucket) {
 			history->shrink_frames[axis]++;
 			if (history->shrink_frames[axis] >= SHADOW_FIT_SHRINK_FRAMES) {
-				history->extent[axis]        = target[axis];
+				history->extent[axis] = target[axis];
 				history->shrink_frames[axis] = 0;
 			}
 		} else {
@@ -354,15 +354,15 @@ static void shadow_stabilize_fit(struct AeronScene3D* scene, AeronSceneShadowFit
 	};
 	for (int attempt = 0; attempt < 2; attempt++) {
 		for (int axis = 0; axis < 2; axis++) {
-			world_per_texel[axis]        = (2.0f * extent[axis]) / (float)usable_size;
-			const double raw_center      = 0.5 * ((double)raw->min[axis] + (double)raw->max[axis]);
+			world_per_texel[axis] = (2.0f * extent[axis]) / (float)usable_size;
+			const double raw_center = 0.5 * ((double)raw->min[axis] + (double)raw->max[axis]);
 			const double absolute_center = origin[axis] + raw_center;
-			center[axis]         = (float)(floor(absolute_center / (double)world_per_texel[axis] + 0.5) *
-											   (double)world_per_texel[axis] -
-										   origin[axis]);
+			center[axis] = (float)(floor(absolute_center / (double)world_per_texel[axis] + 0.5) *
+									   (double)world_per_texel[axis] -
+								   origin[axis]);
 			const float required = fmaxf(center[axis] - raw->min[axis], raw->max[axis] - center[axis]);
 			if (required > extent[axis]) {
-				extent[axis]          = ceilf(required / bucket) * bucket;
+				extent[axis] = ceilf(required / bucket) * bucket;
 				history->extent[axis] = extent[axis];
 			}
 		}
@@ -371,63 +371,63 @@ static void shadow_stabilize_fit(struct AeronScene3D* scene, AeronSceneShadowFit
 
 static AeronGraphicsPipeline* shadow_pipeline(struct AeronScene3D* scene, AeronCullMode cull, int masked) {
 	AeronVertexAttributeDesc attributes[4] = {
-		{ .location    = 0,
+		{ .location = 0,
 		  .buffer_slot = 0,
-		  .format      = AERON_VERTEX_FORMAT_FLOAT3,
-		  .offset      = (uint32_t)offsetof(AeronGltfVertex, pos) },
-		{ .location    = 1,
+		  .format = AERON_VERTEX_FORMAT_FLOAT3,
+		  .offset = (uint32_t)offsetof(AeronGltfVertex, pos) },
+		{ .location = 1,
 		  .buffer_slot = 0,
-		  .format      = AERON_VERTEX_FORMAT_FLOAT,
-		  .offset      = (uint32_t)offsetof(AeronGltfVertex, component) },
-		{ .location    = 2,
+		  .format = AERON_VERTEX_FORMAT_FLOAT,
+		  .offset = (uint32_t)offsetof(AeronGltfVertex, component) },
+		{ .location = 2,
 		  .buffer_slot = 0,
-		  .format      = AERON_VERTEX_FORMAT_UINT,
-		  .offset      = (uint32_t)offsetof(AeronGltfVertex, prim_id) },
+		  .format = AERON_VERTEX_FORMAT_UINT,
+		  .offset = (uint32_t)offsetof(AeronGltfVertex, prim_id) },
 	};
 	if (masked) {
-		attributes[1] = (AeronVertexAttributeDesc) { .location    = 1,
+		attributes[1] = (AeronVertexAttributeDesc) { .location = 1,
 													 .buffer_slot = 0,
-													 .format      = AERON_VERTEX_FORMAT_FLOAT2,
-													 .offset      = (uint32_t)offsetof(AeronGltfVertex, uv) };
+													 .format = AERON_VERTEX_FORMAT_FLOAT2,
+													 .offset = (uint32_t)offsetof(AeronGltfVertex, uv) };
 		attributes[2] =
-			(AeronVertexAttributeDesc) { .location    = 2,
+			(AeronVertexAttributeDesc) { .location = 2,
 										 .buffer_slot = 0,
-										 .format      = AERON_VERTEX_FORMAT_FLOAT,
-										 .offset      = (uint32_t)offsetof(AeronGltfVertex, component) };
-		attributes[3] = (AeronVertexAttributeDesc) { .location    = 3,
+										 .format = AERON_VERTEX_FORMAT_FLOAT,
+										 .offset = (uint32_t)offsetof(AeronGltfVertex, component) };
+		attributes[3] = (AeronVertexAttributeDesc) { .location = 3,
 													 .buffer_slot = 0,
-													 .format      = AERON_VERTEX_FORMAT_UINT,
+													 .format = AERON_VERTEX_FORMAT_UINT,
 													 .offset = (uint32_t)offsetof(AeronGltfVertex, prim_id) };
 	}
 	const AeronVertexBufferLayoutDesc vertex_buffer = {
-		.slot   = 0,
+		.slot = 0,
 		.stride = (uint32_t)sizeof(AeronGltfVertex),
 	};
 	return Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
-		.vertex_shader       = masked ? scene->shadow_mask_vs : scene->shadow_vs,
-		.fragment_shader     = masked ? scene->shadow_mask_fs : scene->shadow_fs,
-		.primitive_type      = AERON_PRIMITIVE_TRIANGLES,
-		.cull_mode           = cull,
-		.vertex_buffers      = &vertex_buffer,
+		.vertex_shader = masked ? scene->shadow_mask_vs : scene->shadow_vs,
+		.fragment_shader = masked ? scene->shadow_mask_fs : scene->shadow_fs,
+		.primitive_type = AERON_PRIMITIVE_TRIANGLES,
+		.cull_mode = cull,
+		.vertex_buffers = &vertex_buffer,
 		.vertex_buffer_count = 1,
-		.attributes          = attributes,
-		.attribute_count     = masked ? 4u : 3u,
-		.depth_format        = AERON_TEXTURE_FORMAT_D32_FLOAT,
-		.depth               = { .depth_test = 1, .depth_write = 1, .compare = AERON_COMPARE_GREATER_EQUAL },
+		.attributes = attributes,
+		.attribute_count = masked ? 4u : 3u,
+		.depth_format = AERON_TEXTURE_FORMAT_D32_FLOAT,
+		.depth = { .depth_test = 1, .depth_write = 1, .compare = AERON_COMPARE_GREATER_EQUAL },
 	});
 }
 
 static int shadow_ensure_common(struct AeronScene3D* scene) {
 	if (!scene->shadow_sampler) {
 		scene->shadow_sampler = Aeron_CreateSampler(&(AeronSamplerDesc) {
-			.min_filter     = AERON_FILTER_LINEAR,
-			.mag_filter     = AERON_FILTER_LINEAR,
-			.mip_filter     = AERON_FILTER_NEAREST,
-			.address_u      = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.address_v      = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.address_w      = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.min_filter = AERON_FILTER_LINEAR,
+			.mag_filter = AERON_FILTER_LINEAR,
+			.mip_filter = AERON_FILTER_NEAREST,
+			.address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.address_v = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.address_w = AERON_ADDRESS_CLAMP_TO_EDGE,
 			.enable_compare = 1,
-			.compare        = AERON_COMPARE_GREATER_EQUAL,
+			.compare = AERON_COMPARE_GREATER_EQUAL,
 		});
 	}
 	if (!scene->shadow_depth_sampler) {
@@ -435,17 +435,17 @@ static int shadow_ensure_common(struct AeronScene3D* scene) {
 			.min_filter = AERON_FILTER_NEAREST,
 			.mag_filter = AERON_FILTER_NEAREST,
 			.mip_filter = AERON_FILTER_NEAREST,
-			.address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.address_w  = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.address_v = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.address_w = AERON_ADDRESS_CLAMP_TO_EDGE,
 		});
 	}
 	if (!scene->shadow_fallback) {
 		scene->shadow_fallback = Aeron_CreateDepthTarget(&(AeronDepthTargetDesc) {
-			.width      = 1,
-			.height     = 1,
-			.format     = AERON_TEXTURE_FORMAT_D32_FLOAT,
-			.sampled    = 1,
+			.width = 1,
+			.height = 1,
+			.format = AERON_TEXTURE_FORMAT_D32_FLOAT,
+			.sampled = 1,
 			.debug_name = "scene.shadow_fallback",
 		});
 	}
@@ -461,10 +461,10 @@ static int shadow_ensure_pipelines(struct AeronScene3D* scene) {
 		return 1;
 	}
 
-	AeronGraphicsPipeline* replacement[3]      = { NULL, NULL, NULL };
+	AeronGraphicsPipeline* replacement[3] = { NULL, NULL, NULL };
 	AeronGraphicsPipeline* mask_replacement[3] = { NULL, NULL, NULL };
 	for (int cull = 0; cull < 3; cull++) {
-		replacement[cull]      = shadow_pipeline(scene, (AeronCullMode)cull, 0);
+		replacement[cull] = shadow_pipeline(scene, (AeronCullMode)cull, 0);
 		mask_replacement[cull] = shadow_pipeline(scene, (AeronCullMode)cull, 1);
 		if (!replacement[cull] || !mask_replacement[cull]) {
 			for (int created = 0; created < 3; created++) {
@@ -477,7 +477,7 @@ static int shadow_ensure_pipelines(struct AeronScene3D* scene) {
 	for (int cull = 0; cull < 3; cull++) {
 		Aeron_DestroyGraphicsPipeline(scene->shadow_pipes[cull]);
 		Aeron_DestroyGraphicsPipeline(scene->shadow_mask_pipes[cull]);
-		scene->shadow_pipes[cull]      = replacement[cull];
+		scene->shadow_pipes[cull] = replacement[cull];
 		scene->shadow_mask_pipes[cull] = mask_replacement[cull];
 	}
 	return 1;
@@ -496,9 +496,9 @@ static int shadow_ensure_debug_pipeline(struct AeronScene3D* scene) {
 		return 0;
 	}
 	scene->shadow_debug_pipe = AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
-		.vertex_shader   = scene->shadow_debug_vs,
+		.vertex_shader = scene->shadow_debug_vs,
 		.fragment_shader = scene->shadow_debug_fs,
-		.color_format    = scene->color_format,
+		.color_format = scene->color_format,
 	});
 	return scene->shadow_debug_pipe != NULL;
 }
@@ -506,11 +506,11 @@ static int shadow_ensure_debug_pipeline(struct AeronScene3D* scene) {
 /* The caster shaders and pipelines; 0 when they do not load. */
 static int shadow_ensure_draw(struct AeronScene3D* scene) {
 	if (!scene->shadow_tried) {
-		scene->shadow_tried   = 1;
-		scene->shadow_vs      = AeronSceneInternal_CompileShader("scene_directional_shadow.vert",
-																 AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
-		scene->shadow_fs      = AeronSceneInternal_CompileShader("scene_directional_shadow.frag",
-																 AERON_SHADER_STAGE_FRAGMENT, 0, 0, 0);
+		scene->shadow_tried = 1;
+		scene->shadow_vs = AeronSceneInternal_CompileShader("scene_directional_shadow.vert",
+															AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
+		scene->shadow_fs = AeronSceneInternal_CompileShader("scene_directional_shadow.frag",
+															AERON_SHADER_STAGE_FRAGMENT, 0, 0, 0);
 		scene->shadow_mask_vs = AeronSceneInternal_CompileShader("scene_directional_shadow_mask.vert",
 																 AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
 		scene->shadow_mask_fs = AeronSceneInternal_CompileShader("scene_directional_shadow_mask.frag",
@@ -528,11 +528,11 @@ static int shadow_ensure_resources(struct AeronScene3D* scene, uint32_t atlas_si
 		if (scene->shadow_atlas) {
 			Aeron_DestroyDepthTarget(scene->shadow_atlas);
 		}
-		scene->shadow_atlas               = Aeron_CreateDepthTarget(&(AeronDepthTargetDesc) {
-			.width      = (int)atlas_size,
-			.height     = (int)atlas_size,
-			.format     = AERON_TEXTURE_FORMAT_D32_FLOAT,
-			.sampled    = 1,
+		scene->shadow_atlas = Aeron_CreateDepthTarget(&(AeronDepthTargetDesc) {
+			.width = (int)atlas_size,
+			.height = (int)atlas_size,
+			.format = AERON_TEXTURE_FORMAT_D32_FLOAT,
+			.sampled = 1,
 			.debug_name = "scene.directional_shadow_atlas",
 		});
 		scene->shadow_resource_atlas_size = scene->shadow_atlas ? atlas_size : 0;
@@ -556,13 +556,13 @@ static int shadow_ensure_receiver_local_atlas(struct AeronScene3D* scene, uint32
 	}
 	if (!scene->receiver_local_shadow_atlas) {
 		scene->receiver_local_shadow_atlas = Aeron_CreateDepthTarget(&(AeronDepthTargetDesc) {
-			.width      = (int)(size * tiles),
-			.height     = (int)size,
-			.format     = AERON_TEXTURE_FORMAT_D32_FLOAT,
-			.sampled    = 1,
+			.width = (int)(size * tiles),
+			.height = (int)size,
+			.format = AERON_TEXTURE_FORMAT_D32_FLOAT,
+			.sampled = 1,
 			.debug_name = "scene.receiver_local_shadow",
 		});
-		scene->receiver_local_shadow_size  = scene->receiver_local_shadow_atlas ? size : 0;
+		scene->receiver_local_shadow_size = scene->receiver_local_shadow_atlas ? size : 0;
 		scene->receiver_local_shadow_tiles = scene->receiver_local_shadow_atlas ? tiles : 0;
 	}
 	return scene->receiver_local_shadow_atlas != NULL;
@@ -616,17 +616,17 @@ static int shadow_instance_light_axes(const AeronSceneMeshInstance* instance, co
 	return shadow_normalize3(y_axis);
 }
 
-static void shadow_prepare_receiver_local(struct AeronScene3D*                   scene,
+static void shadow_prepare_receiver_local(struct AeronScene3D* scene,
 										  const AeronSceneDirectionalShadowDesc* desc,
 										  const float light_dir[3], const float world_x_axis[3],
 										  const float world_y_axis[3]) {
 	memset(&scene->receiver_local_shadow_uniform, 0, sizeof scene->receiver_local_shadow_uniform);
-	scene->receiver_local_shadow_caster_count         = 0;
-	scene->receiver_local_owned                       = 0;
-	scene->receiver_local_empty                       = 0;
-	scene->shadow_stats.receiver_local_active         = 0;
-	scene->shadow_stats.receiver_local_size           = 0;
-	scene->shadow_stats.receiver_local_caster_count   = 0;
+	scene->receiver_local_shadow_caster_count = 0;
+	scene->receiver_local_owned = 0;
+	scene->receiver_local_empty = 0;
+	scene->shadow_stats.receiver_local_active = 0;
+	scene->shadow_stats.receiver_local_size = 0;
+	scene->shadow_stats.receiver_local_caster_count = 0;
 	scene->shadow_stats.receiver_local_triangle_count = 0;
 
 	/* The map's texel grid turns and moves with the first receiver, so its
@@ -677,16 +677,16 @@ static void shadow_prepare_receiver_local(struct AeronScene3D*                  
 		return;
 	}
 
-	const uint32_t atlas_size    = shadow_receiver_local_size(desc);
-	const uint32_t usable_size   = atlas_size - 2u * AERON_SCENE_SHADOW_GUARD_TEXELS;
-	const float    filter_radius = shadow_filter_footprint_radius(desc);
+	const uint32_t atlas_size = shadow_receiver_local_size(desc);
+	const uint32_t usable_size = atlas_size - 2u * AERON_SCENE_SHADOW_GUARD_TEXELS;
+	const float filter_radius = shadow_filter_footprint_radius(desc);
 	/* Snap relative to the anchor's origin (else the world origin). */
 	double origin_x = shadow_dot_origin(desc->world_origin, x_axis);
 	double origin_y = shadow_dot_origin(desc->world_origin, y_axis);
 	if (anchor) {
 		const float anchor_origin[3] = { anchor->transform[3], anchor->transform[7], anchor->transform[11] };
-		origin_x                     = -(double)shadow_dot3(anchor_origin, x_axis);
-		origin_y                     = -(double)shadow_dot3(anchor_origin, y_axis);
+		origin_x = -(double)shadow_dot3(anchor_origin, x_axis);
+		origin_y = -(double)shadow_dot3(anchor_origin, y_axis);
 	}
 
 	/* Tiles, nearest first as the shader selects them: an optional near
@@ -695,8 +695,8 @@ static void shadow_prepare_receiver_local(struct AeronScene3D*                  
 	 * size (the near one from the eye-space slice, which head look does not
 	 * change) and snaps to whole texels. */
 	ShadowLocalTile tiles[2];
-	uint32_t        tile_count = 0;
-	float           extent     = fmaxf(
+	uint32_t tile_count = 0;
+	float extent = fmaxf(
 		fmaxf(0.5f * (receiver_x_max - receiver_x_min), 0.5f * (receiver_y_max - receiver_y_min)), 1.0f);
 	const float far_extent =
 		extent + (desc->normal_bias_texels + filter_radius + 2.0f) * ((2.0f * extent) / (float)usable_size);
@@ -710,36 +710,36 @@ static void shadow_prepare_receiver_local(struct AeronScene3D*                  
 		/* Only worth a tile when markedly finer than the whole fit. */
 		if (near_extent < 0.75f * far_extent) {
 			ShadowLocalTile* tile = &tiles[tile_count++];
-			tile->extent          = near_extent;
+			tile->extent = near_extent;
 			tile->world_per_texel = (2.0f * near_extent) / (float)usable_size;
-			tile->center_x  = shadow_snap(shadow_dot3(slice.center, x_axis), origin_x, tile->world_per_texel);
-			tile->center_y  = shadow_snap(shadow_dot3(slice.center, y_axis), origin_y, tile->world_per_texel);
+			tile->center_x = shadow_snap(shadow_dot3(slice.center, x_axis), origin_x, tile->world_per_texel);
+			tile->center_y = shadow_snap(shadow_dot3(slice.center, y_axis), origin_y, tile->world_per_texel);
 			tile->split_far = desc->receiver_local_near_distance;
 		}
 	}
 	ShadowLocalTile* whole = &tiles[tile_count++];
-	whole->extent          = far_extent;
+	whole->extent = far_extent;
 	whole->world_per_texel = (2.0f * far_extent) / (float)usable_size;
 	whole->center_x = shadow_snap(0.5f * (receiver_x_min + receiver_x_max), origin_x, whole->world_per_texel);
 	whole->center_y = shadow_snap(0.5f * (receiver_y_min + receiver_y_max), origin_y, whole->world_per_texel);
 	whole->split_far = desc->max_distance;
 	/* Casters are gathered against the whole fit, which holds the near one. */
-	const float center_x        = whole->center_x;
-	const float center_y        = whole->center_y;
+	const float center_x = whole->center_x;
+	const float center_y = whole->center_y;
 	const float world_per_texel = whole->world_per_texel;
-	extent                      = whole->extent;
+	extent = whole->extent;
 
-	float     caster_z_max    = receiver_z_max;
-	int       excluded_caster = 0;
-	int       local_only_cast = 0;
-	const int combined_count  = scene->instance_count + scene->shadow_only_count;
+	float caster_z_max = receiver_z_max;
+	int excluded_caster = 0;
+	int local_only_cast = 0;
+	const int combined_count = scene->instance_count + scene->shadow_only_count;
 	for (int candidate = 0; candidate < combined_count; candidate++) {
 		const uint16_t encoded =
 			candidate < scene->instance_count
 				? (uint16_t)candidate
 				: (uint16_t)(AERON_SCENE_SHADOW_ONLY_BASE + candidate - scene->instance_count);
 		const AeronSceneMeshInstance* instance = shadow_caster(scene, encoded);
-		AeronSceneInstanceBox         bound;
+		AeronSceneInstanceBox bound;
 		if (!instance || !instance->mesh ||
 			(instance->mesh->opaque_index_count + instance->mesh->mask_index_count) == 0 ||
 			(instance->shadow_flags & AERON_SCENE_INSTANCE_NO_CAST_SHADOW) != 0 ||
@@ -784,20 +784,20 @@ static void shadow_prepare_receiver_local(struct AeronScene3D*                  
 		return;
 	}
 
-	const float  depth_margin       = fmaxf(world_per_texel * 8.0f, 1.0f);
-	const float  depth_quantum      = fmaxf(world_per_texel * 16.0f, 1.0f);
-	const double origin_z           = shadow_dot_origin(desc->world_origin, light_dir);
+	const float depth_margin = fmaxf(world_per_texel * 8.0f, 1.0f);
+	const float depth_quantum = fmaxf(world_per_texel * 16.0f, 1.0f);
+	const double origin_z = shadow_dot_origin(desc->world_origin, light_dir);
 	const double raw_absolute_z_min = origin_z + (double)receiver_z_min - (double)depth_margin;
 	const double snapped_absolute_z_min =
 		floor(raw_absolute_z_min / (double)depth_quantum) * (double)depth_quantum;
-	const float z_min               = (float)(snapped_absolute_z_min - origin_z);
+	const float z_min = (float)(snapped_absolute_z_min - origin_z);
 	const float required_depth_span = fmaxf(caster_z_max + depth_margin - z_min, depth_quantum);
-	const float depth_span          = ceilf(required_depth_span / depth_quantum) * depth_quantum;
-	const float z_max               = z_min + depth_span;
+	const float depth_span = ceilf(required_depth_span / depth_quantum) * depth_quantum;
+	const float z_max = z_min + depth_span;
 
-	AeronSceneDirectionalShadowUniform* uniform     = &scene->receiver_local_shadow_uniform;
-	const float                         atlas_width = (float)(atlas_size * tile_count);
-	const float                         atlas_scale = (float)usable_size / (float)atlas_size;
+	AeronSceneDirectionalShadowUniform* uniform = &scene->receiver_local_shadow_uniform;
+	const float atlas_width = (float)(atlas_size * tile_count);
+	const float atlas_scale = (float)usable_size / (float)atlas_size;
 	for (uint32_t index = 0; index < tile_count; index++) {
 		const ShadowLocalTile* tile = &tiles[index];
 		shadow_build_matrix(uniform->view_proj[index], x_axis, y_axis, light_dir, tile->center_x,
@@ -807,14 +807,14 @@ static void shadow_prepare_receiver_local(struct AeronScene3D*                  
 		uniform->atlas_scale_bias[index][2] =
 			(float)(index * atlas_size + AERON_SCENE_SHADOW_GUARD_TEXELS) / atlas_width;
 		uniform->atlas_scale_bias[index][3] = (float)AERON_SCENE_SHADOW_GUARD_TEXELS / (float)atlas_size;
-		uniform->atlas_clamp[index][0]      = uniform->atlas_scale_bias[index][2] + 0.5f / atlas_width;
-		uniform->atlas_clamp[index][1]      = uniform->atlas_scale_bias[index][3] + 0.5f / (float)atlas_size;
+		uniform->atlas_clamp[index][0] = uniform->atlas_scale_bias[index][2] + 0.5f / atlas_width;
+		uniform->atlas_clamp[index][1] = uniform->atlas_scale_bias[index][3] + 0.5f / (float)atlas_size;
 		uniform->atlas_clamp[index][2] =
 			uniform->atlas_scale_bias[index][2] + uniform->atlas_scale_bias[index][0] - 0.5f / atlas_width;
 		uniform->atlas_clamp[index][3] =
 			uniform->atlas_scale_bias[index][3] + atlas_scale - 0.5f / (float)atlas_size;
 		/* Blend into the next tile over the last transition_fraction. */
-		const float split_near        = index > 0 ? tiles[index - 1].split_far : 0.0f;
+		const float split_near = index > 0 ? tiles[index - 1].split_far : 0.0f;
 		uniform->split_data[index][0] = split_near;
 		uniform->split_data[index][1] = tile->split_far;
 		uniform->split_data[index][2] =
@@ -841,9 +841,9 @@ static void shadow_prepare_receiver_local(struct AeronScene3D*                  
 	memcpy(uniform->pcss_temporal, scene->shadow_uniform.pcss_temporal, sizeof uniform->pcss_temporal);
 	memcpy(uniform->light_dir, scene->shadow_uniform.light_dir, sizeof uniform->light_dir);
 
-	scene->receiver_local_owned                     = 1;
-	scene->shadow_stats.receiver_local_active       = 1;
-	scene->shadow_stats.receiver_local_size         = atlas_size;
+	scene->receiver_local_owned = 1;
+	scene->shadow_stats.receiver_local_active = 1;
+	scene->shadow_stats.receiver_local_size = atlas_size;
 	scene->shadow_stats.receiver_local_caster_count = scene->receiver_local_shadow_caster_count;
 }
 
@@ -899,9 +899,9 @@ static void shadow_prepare_cascade(struct AeronScene3D* scene, const AeronSceneD
 					continue;
 				}
 				const AeronSceneInstanceBox* bound = &object_bounds[candidate];
-				const float                  bx    = shadow_dot3(bound->center, x_axis);
-				const float                  by    = shadow_dot3(bound->center, y_axis);
-				const float                  bz    = shadow_dot3(bound->center, light_dir);
+				const float bx = shadow_dot3(bound->center, x_axis);
+				const float by = shadow_dot3(bound->center, y_axis);
+				const float bz = shadow_dot3(bound->center, light_dir);
 				if (!shadow_bounds_overlap_xy(&split_bounds, bx, by, bound->half[0], bound->half[1]) ||
 					bz + bound->half[2] < receiver_bounds.min[2] ||
 					bz - bound->half[2] > receiver_bounds.max[2] + desc->max_distance) {
@@ -919,7 +919,7 @@ static void shadow_prepare_cascade(struct AeronScene3D* scene, const AeronSceneD
 			}
 		}
 		if (!shadow_bounds_valid(&fit_bounds)) {
-			fit_bounds     = split_bounds;
+			fit_bounds = split_bounds;
 			receiver_count = 0;
 		}
 	}
@@ -928,12 +928,12 @@ static void shadow_prepare_cascade(struct AeronScene3D* scene, const AeronSceneD
 	float extent[2];
 	float world_per_texel[2];
 	if (desc->fit_mode == AERON_SCENE_SHADOW_FIT_STABLE) {
-		extent[0]                      = frustum.radius;
-		extent[1]                      = frustum.radius;
-		world_per_texel[0]             = (2.0f * extent[0]) / (float)usable_size;
-		world_per_texel[1]             = world_per_texel[0];
-		const double origin_x          = shadow_dot_origin(desc->world_origin, x_axis);
-		const double origin_y          = shadow_dot_origin(desc->world_origin, y_axis);
+		extent[0] = frustum.radius;
+		extent[1] = frustum.radius;
+		world_per_texel[0] = (2.0f * extent[0]) / (float)usable_size;
+		world_per_texel[1] = world_per_texel[0];
+		const double origin_x = shadow_dot_origin(desc->world_origin, x_axis);
+		const double origin_y = shadow_dot_origin(desc->world_origin, y_axis);
 		const double absolute_center_x = origin_x + (double)shadow_dot3(frustum.center, x_axis);
 		const double absolute_center_y = origin_y + (double)shadow_dot3(frustum.center, y_axis);
 		center[0] =
@@ -943,7 +943,7 @@ static void shadow_prepare_cascade(struct AeronScene3D* scene, const AeronSceneD
 			(float)(floor(absolute_center_y / (double)world_per_texel[1] + 0.5) * (double)world_per_texel[1] -
 					origin_y);
 	} else {
-		const float extent_bucket              = fmaxf(frustum.radius / SHADOW_FIT_EXTENT_BUCKETS, 1.0e-3f);
+		const float extent_bucket = fmaxf(frustum.radius / SHADOW_FIT_EXTENT_BUCKETS, 1.0e-3f);
 		const float initial_world_per_texel[2] = {
 			2.0f * ceilf(fmaxf(0.5f * (fit_bounds.max[0] - fit_bounds.min[0]), 1.0f) / extent_bucket) *
 				extent_bucket / (float)usable_size,
@@ -969,8 +969,8 @@ static void shadow_prepare_cascade(struct AeronScene3D* scene, const AeronSceneD
 	float receiver_z_max = split_bounds.max[2];
 	if (desc->fit_mode == AERON_SCENE_SHADOW_FIT_STABLE) {
 		const float receiver_z_center = shadow_dot3(frustum.center, light_dir);
-		receiver_z_min                = receiver_z_center - frustum.radius;
-		receiver_z_max                = receiver_z_center + frustum.radius;
+		receiver_z_min = receiver_z_center - frustum.radius;
+		receiver_z_max = receiver_z_center + frustum.radius;
 	} else if (desc->fit_mode == AERON_SCENE_SHADOW_FIT_SCENE_DEPENDENT &&
 			   shadow_bounds_valid(&receiver_bounds)) {
 		receiver_z_min = receiver_bounds.min[2];
@@ -1001,9 +1001,9 @@ static void shadow_prepare_cascade(struct AeronScene3D* scene, const AeronSceneD
 			continue;
 		}
 		const AeronSceneInstanceBox* bound = &object_bounds[candidate];
-		const float                  bx    = shadow_dot3(bound->center, x_axis);
-		const float                  by    = shadow_dot3(bound->center, y_axis);
-		const float                  bz    = shadow_dot3(bound->center, light_dir);
+		const float bx = shadow_dot3(bound->center, x_axis);
+		const float by = shadow_dot3(bound->center, y_axis);
+		const float bz = shadow_dot3(bound->center, light_dir);
 		if (fabsf(bx - center[0]) > extent[0] + bound->half[0] ||
 			fabsf(by - center[1]) > extent[1] + bound->half[1] || bz + bound->half[2] < receiver_z_min ||
 			bz - bound->half[2] > receiver_z_max + desc->max_distance ||
@@ -1013,19 +1013,19 @@ static void shadow_prepare_cascade(struct AeronScene3D* scene, const AeronSceneD
 		uint16_t* count = &scene->shadow_caster_count[cascade];
 		if (*count < combined_count) {
 			scene->shadow_casters[cascade][(*count)++] = object_indices[candidate];
-			caster_z_max                               = fmaxf(caster_z_max, bz + bound->half[2]);
+			caster_z_max = fmaxf(caster_z_max, bz + bound->half[2]);
 		}
 	}
 
-	const float  max_world_per_texel = fmaxf(world_per_texel[0], world_per_texel[1]);
-	const float  depth_margin        = fmaxf(max_world_per_texel * 8.0f, 1.0f);
-	const float  depth_quantum       = fmaxf(max_world_per_texel * 16.0f, 1.0f);
-	const double origin_z            = shadow_dot_origin(desc->world_origin, light_dir);
-	const double raw_absolute_z_min  = origin_z + (double)receiver_z_min - (double)depth_margin;
+	const float max_world_per_texel = fmaxf(world_per_texel[0], world_per_texel[1]);
+	const float depth_margin = fmaxf(max_world_per_texel * 8.0f, 1.0f);
+	const float depth_quantum = fmaxf(max_world_per_texel * 16.0f, 1.0f);
+	const double origin_z = shadow_dot_origin(desc->world_origin, light_dir);
+	const double raw_absolute_z_min = origin_z + (double)receiver_z_min - (double)depth_margin;
 	const double snapped_absolute_z_min =
 		floor(raw_absolute_z_min / (double)depth_quantum) * (double)depth_quantum;
 	const float z_min = (float)(snapped_absolute_z_min - origin_z);
-	float       required_depth_span;
+	float required_depth_span;
 	if (desc->fit_mode == AERON_SCENE_SHADOW_FIT_STABLE) {
 		required_depth_span = 2.0f * frustum.radius + desc->max_distance + 2.0f * depth_margin;
 	} else {
@@ -1034,14 +1034,14 @@ static void shadow_prepare_cascade(struct AeronScene3D* scene, const AeronSceneD
 	const float depth_span = (ceilf(required_depth_span / depth_quantum) +
 							  (desc->fit_mode == AERON_SCENE_SHADOW_FIT_STABLE ? 1.0f : 0.0f)) *
 							 depth_quantum;
-	const float z_max      = z_min + depth_span;
+	const float z_max = z_min + depth_span;
 	shadow_build_matrix(scene->shadow_uniform.view_proj[cascade], x_axis, y_axis, light_dir, center[0],
 						center[1], extent[0], extent[1], z_min, z_max);
 
-	const uint32_t tile_size   = desc->cascade_count == 1 ? desc->atlas_size : desc->atlas_size / 2;
-	const uint32_t tile_x      = cascade & 1u;
-	const uint32_t tile_y      = cascade >> 1u;
-	const float    atlas_scale = (float)usable_size / (float)desc->atlas_size;
+	const uint32_t tile_size = desc->cascade_count == 1 ? desc->atlas_size : desc->atlas_size / 2;
+	const uint32_t tile_x = cascade & 1u;
+	const uint32_t tile_y = cascade >> 1u;
+	const float atlas_scale = (float)usable_size / (float)desc->atlas_size;
 	scene->shadow_uniform.atlas_scale_bias[cascade][0] = atlas_scale;
 	scene->shadow_uniform.atlas_scale_bias[cascade][1] = atlas_scale;
 	scene->shadow_uniform.atlas_scale_bias[cascade][2] =
@@ -1068,16 +1068,16 @@ static void shadow_prepare_cascade(struct AeronScene3D* scene, const AeronSceneD
 	scene->shadow_uniform.texel_data[cascade][2] = world_per_texel[0] / depth_span;
 	scene->shadow_uniform.texel_data[cascade][3] = world_per_texel[1] / depth_span;
 
-	const float stable_world_per_texel                   = (2.0f * frustum.radius) / (float)usable_size;
-	scene->shadow_stats.split_near[cascade]              = split_edges[cascade];
-	scene->shadow_stats.split_far[cascade]               = split_edges[cascade + 1];
-	scene->shadow_stats.world_units_per_texel[cascade]   = max_world_per_texel;
+	const float stable_world_per_texel = (2.0f * frustum.radius) / (float)usable_size;
+	scene->shadow_stats.split_near[cascade] = split_edges[cascade];
+	scene->shadow_stats.split_far[cascade] = split_edges[cascade + 1];
+	scene->shadow_stats.world_units_per_texel[cascade] = max_world_per_texel;
 	scene->shadow_stats.world_units_per_texel_x[cascade] = world_per_texel[0];
 	scene->shadow_stats.world_units_per_texel_y[cascade] = world_per_texel[1];
 	scene->shadow_stats.texel_density_gain[cascade] =
 		stable_world_per_texel / sqrtf(world_per_texel[0] * world_per_texel[1]);
 	scene->shadow_stats.receiver_count[cascade] = receiver_count;
-	scene->shadow_stats.caster_count[cascade]   = scene->shadow_caster_count[cascade];
+	scene->shadow_stats.caster_count[cascade] = scene->shadow_caster_count[cascade];
 }
 
 /* The fog's shadow map (AeronScene_SetFogQuality 3). The cascades can't
@@ -1132,9 +1132,9 @@ static void shadow_prepare_fog(struct AeronScene3D* scene, const AeronSceneDirec
 			continue;
 		}
 		const AeronSceneInstanceBox* bound = &object_bounds[candidate];
-		const float                  bx    = shadow_dot3(bound->center, x_axis);
-		const float                  by    = shadow_dot3(bound->center, y_axis);
-		const float                  bz    = shadow_dot3(bound->center, light_dir);
+		const float bx = shadow_dot3(bound->center, x_axis);
+		const float by = shadow_dot3(bound->center, y_axis);
+		const float bz = shadow_dot3(bound->center, light_dir);
 		if (!shadow_bounds_overlap_xy(&split_bounds, bx, by, bound->half[0], bound->half[1]) ||
 			bz + bound->half[2] < split_bounds.min[2] ||
 			bz - bound->half[2] > split_bounds.max[2] + desc->max_distance) {
@@ -1142,10 +1142,10 @@ static void shadow_prepare_fog(struct AeronScene3D* scene, const AeronSceneDirec
 		}
 		float distance = FLT_MAX;
 		for (int view = 0; view < scene->view_count; view++) {
-			const float* eye      = scene->views[view].camera.pos;
-			const float  delta[3] = { bound->center[0] - eye[0], bound->center[1] - eye[1],
-									  bound->center[2] - eye[2] };
-			distance              = fminf(distance, sqrtf(shadow_dot3(delta, delta)) - bound->radius);
+			const float* eye = scene->views[view].camera.pos;
+			const float delta[3] = { bound->center[0] - eye[0], bound->center[1] - eye[1],
+									 bound->center[2] - eye[2] };
+			distance = fminf(distance, sqrtf(shadow_dot3(delta, delta)) - bound->radius);
 		}
 		const float width = 2.0f * fmaxf(bound->half[0], bound->half[1]);
 		if (width < FOG_SHADOW_MIN_CELLS * cell_per_distance * fmaxf(distance, 0.0f)) {
@@ -1160,8 +1160,8 @@ static void shadow_prepare_fog(struct AeronScene3D* scene, const AeronSceneDirec
 
 	ShadowBounds fit = split_bounds;
 	for (int axis = 0; axis < 2; axis++) {
-		fit.min[axis]   = fmaxf(split_bounds.min[axis], caster_bounds.min[axis]);
-		fit.max[axis]   = fminf(split_bounds.max[axis], caster_bounds.max[axis]);
+		fit.min[axis] = fmaxf(split_bounds.min[axis], caster_bounds.min[axis]);
+		fit.max[axis] = fminf(split_bounds.max[axis], caster_bounds.max[axis]);
 		const float pad = 2.0f * (fit.max[axis] - fit.min[axis]) / (float)FOG_SHADOW_MAP_SIZE;
 		fit.min[axis] -= pad;
 		fit.max[axis] += pad;
@@ -1174,21 +1174,21 @@ static void shadow_prepare_fog(struct AeronScene3D* scene, const AeronSceneDirec
 
 	/* As for the cascades, the depth range is snapped so that it doesn't
 	 * change with every small move. */
-	const float  max_world_per_texel = fmaxf(world_per_texel[0], world_per_texel[1]);
-	const float  depth_margin        = fmaxf(max_world_per_texel * 8.0f, 1.0f);
-	const float  depth_quantum       = fmaxf(max_world_per_texel * 16.0f, 1.0f);
-	const double origin_z            = shadow_dot_origin(desc->world_origin, light_dir);
-	const float  z_min = (float)(floor((origin_z + (double)split_bounds.min[2] - (double)depth_margin) /
-									   (double)depth_quantum) *
-									 (double)depth_quantum -
-								 origin_z);
-	const float  z_top = fmaxf(split_bounds.max[2], caster_bounds.max[2]) + depth_margin;
-	const float  z_max = z_min + ceilf(fmaxf(z_top - z_min, depth_quantum) / depth_quantum) * depth_quantum;
+	const float max_world_per_texel = fmaxf(world_per_texel[0], world_per_texel[1]);
+	const float depth_margin = fmaxf(max_world_per_texel * 8.0f, 1.0f);
+	const float depth_quantum = fmaxf(max_world_per_texel * 16.0f, 1.0f);
+	const double origin_z = shadow_dot_origin(desc->world_origin, light_dir);
+	const float z_min = (float)(floor((origin_z + (double)split_bounds.min[2] - (double)depth_margin) /
+									  (double)depth_quantum) *
+									(double)depth_quantum -
+								origin_z);
+	const float z_top = fmaxf(split_bounds.max[2], caster_bounds.max[2]) + depth_margin;
+	const float z_max = z_min + ceilf(fmaxf(z_top - z_min, depth_quantum) / depth_quantum) * depth_quantum;
 	shadow_build_matrix(scene->fog_shadow_view_proj, x_axis, y_axis, light_dir, center[0], center[1],
 						extent[0], extent[1], z_min, z_max);
-	scene->fog_shadow_bias         = 2.0f * max_world_per_texel / (z_max - z_min);
+	scene->fog_shadow_bias = 2.0f * max_world_per_texel / (z_max - z_min);
 	scene->fog_shadow_caster_count = count;
-	scene->fog_shadow_active       = 1;
+	scene->fog_shadow_active = 1;
 }
 
 AeronTexture* AeronSceneDirectionalShadow_FogMap(struct AeronScene3D* scene, float view_proj[16],
@@ -1213,7 +1213,7 @@ void AeronSceneDirectionalShadow_EnterView(struct AeronScene3D* scene) {
 	float camera_rotation[9];
 	AeronSceneInternal_QuatToMat3(scene->camera.ori, camera_rotation);
 	for (int axis = 0; axis < 3; axis++) {
-		scene->shadow_uniform.camera_pos[axis]     = scene->camera.pos[axis];
+		scene->shadow_uniform.camera_pos[axis] = scene->camera.pos[axis];
 		scene->shadow_uniform.camera_forward[axis] = camera_rotation[2 * 3 + axis];
 	}
 	if (scene->shadow_stats.receiver_local_active) {
@@ -1233,17 +1233,17 @@ int AeronSceneDirectionalShadow_Prepare(struct AeronScene3D* scene) {
 	memset(&scene->shadow_stats, 0, sizeof scene->shadow_stats);
 	memset(scene->shadow_caster_count, 0, sizeof scene->shadow_caster_count);
 	scene->receiver_local_shadow_caster_count = 0;
-	scene->receiver_local_owned               = 0;
-	scene->receiver_local_empty               = 0;
-	scene->shadow_atlas_empty                 = 0;
-	scene->fog_shadow_active                  = 0;
-	scene->fog_shadow_caster_count            = 0;
+	scene->receiver_local_owned = 0;
+	scene->receiver_local_empty = 0;
+	scene->shadow_atlas_empty = 0;
+	scene->fog_shadow_active = 0;
+	scene->fog_shadow_caster_count = 0;
 	if (!shadow_ensure_common(scene)) {
 		return 0;
 	}
 
 	AeronSceneDirectionalShadowDesc desc = scene->directional_shadow;
-	float light_dir[3]                   = { desc.light_dir[0], desc.light_dir[1], desc.light_dir[2] };
+	float light_dir[3] = { desc.light_dir[0], desc.light_dir[1], desc.light_dir[2] };
 	if (!desc.enabled || !shadow_normalize3(light_dir)) {
 		memset(scene->shadow_fit_history, 0, sizeof scene->shadow_fit_history);
 		memset(&scene->fog_shadow_fit_history, 0, sizeof scene->fog_shadow_fit_history);
@@ -1256,27 +1256,27 @@ int AeronSceneDirectionalShadow_Prepare(struct AeronScene3D* scene) {
 	if (desc.fit_mode > AERON_SCENE_SHADOW_FIT_SCENE_DEPENDENT) {
 		desc.fit_mode = AERON_SCENE_SHADOW_FIT_STABLE;
 	}
-	desc.atlas_size         = shadow_sanitize_atlas(desc.atlas_size);
-	desc.max_distance       = fmaxf(desc.max_distance, scene->camera.near_z + 1.0f);
-	desc.split_lambda       = fminf(fmaxf(desc.split_lambda, 0.0f), 1.0f);
-	desc.explicit_splits    = desc.explicit_splits ? 1 : 0;
-	const float split_gap   = 0.001f;
+	desc.atlas_size = shadow_sanitize_atlas(desc.atlas_size);
+	desc.max_distance = fmaxf(desc.max_distance, scene->camera.near_z + 1.0f);
+	desc.split_lambda = fminf(fmaxf(desc.split_lambda, 0.0f), 1.0f);
+	desc.explicit_splits = desc.explicit_splits ? 1 : 0;
+	const float split_gap = 0.001f;
 	desc.split_positions[0] = fminf(fmaxf(desc.split_positions[0], split_gap), 1.0f - 3.0f * split_gap);
 	desc.split_positions[1] =
 		fminf(fmaxf(desc.split_positions[1], desc.split_positions[0] + split_gap), 1.0f - 2.0f * split_gap);
 	desc.split_positions[2] =
 		fminf(fmaxf(desc.split_positions[2], desc.split_positions[1] + split_gap), 1.0f - split_gap);
 	desc.light_angular_radius_degrees = fminf(fmaxf(desc.light_angular_radius_degrees, 0.0f), 5.0f);
-	desc.max_filter_radius            = fminf(fmaxf(desc.max_filter_radius, 1.0f), 16.0f);
+	desc.max_filter_radius = fminf(fmaxf(desc.max_filter_radius, 1.0f), 16.0f);
 	desc.pcss_min_filter_radius = fminf(fmaxf(desc.pcss_min_filter_radius, 0.5f), desc.max_filter_radius);
-	desc.normal_bias_texels     = fminf(fmaxf(desc.normal_bias_texels, 0.0f), 4.0f);
-	desc.depth_bias_texels      = fminf(fmaxf(desc.depth_bias_texels, 0.0f), 4.0f);
+	desc.normal_bias_texels = fminf(fmaxf(desc.normal_bias_texels, 0.0f), 4.0f);
+	desc.depth_bias_texels = fminf(fmaxf(desc.depth_bias_texels, 0.0f), 4.0f);
 	for (int axis = 0; axis < 3; axis++) {
 		if (!isfinite(desc.world_origin[axis])) {
 			desc.world_origin[axis] = 0.0;
 		}
 	}
-	desc.transition_fraction    = fminf(fmaxf(desc.transition_fraction, 0.0f), 0.5f);
+	desc.transition_fraction = fminf(fmaxf(desc.transition_fraction, 0.0f), 0.5f);
 	desc.distance_fade_fraction = fminf(fmaxf(desc.distance_fade_fraction, 0.0f), 0.5f);
 	desc.receiver_local_near_distance =
 		isfinite(desc.receiver_local_near_distance) ? fmaxf(desc.receiver_local_near_distance, 0.0f) : 0.0f;
@@ -1290,7 +1290,7 @@ int AeronSceneDirectionalShadow_Prepare(struct AeronScene3D* scene) {
 		return 0;
 	}
 
-	float       x_axis[3];
+	float x_axis[3];
 	const float reference[3] = {
 		0.0f,
 		fabsf(light_dir[2]) < 0.9f ? 0.0f : 1.0f,
@@ -1305,7 +1305,7 @@ int AeronSceneDirectionalShadow_Prepare(struct AeronScene3D* scene) {
 	shadow_normalize3(y_axis);
 
 	const float camera_near = fmaxf(scene->camera.near_z, 0.001f);
-	float       split_edges[AERON_SCENE_SHADOW_MAX_CASCADES + 1];
+	float split_edges[AERON_SCENE_SHADOW_MAX_CASCADES + 1];
 	split_edges[0] = camera_near;
 	if (desc.explicit_splits) {
 		for (uint32_t i = 1; i < desc.cascade_count; i++) {
@@ -1314,29 +1314,29 @@ int AeronSceneDirectionalShadow_Prepare(struct AeronScene3D* scene) {
 		split_edges[desc.cascade_count] = desc.max_distance;
 	} else {
 		for (uint32_t i = 1; i <= desc.cascade_count; i++) {
-			const float fraction      = (float)i / (float)desc.cascade_count;
+			const float fraction = (float)i / (float)desc.cascade_count;
 			const float uniform_split = camera_near + (desc.max_distance - camera_near) * fraction;
-			const float log_split     = camera_near * powf(desc.max_distance / camera_near, fraction);
-			split_edges[i]            = uniform_split + (log_split - uniform_split) * desc.split_lambda;
+			const float log_split = camera_near * powf(desc.max_distance / camera_near, fraction);
+			split_edges[i] = uniform_split + (log_split - uniform_split) * desc.split_lambda;
 		}
 	}
 
 	float camera_rotation[9];
 	AeronSceneInternal_QuatToMat3(scene->camera.ori, camera_rotation);
 	for (int axis = 0; axis < 3; axis++) {
-		scene->shadow_uniform.camera_pos[axis]     = scene->camera.pos[axis];
+		scene->shadow_uniform.camera_pos[axis] = scene->camera.pos[axis];
 		scene->shadow_uniform.camera_forward[axis] = camera_rotation[2 * 3 + axis];
 	}
 	scene->shadow_uniform.params[0] = 1.0f;
 	scene->shadow_uniform.params[1] = (float)desc.cascade_count;
 	scene->shadow_uniform.params[3] = desc.debug_cascades ? 1.0f : 0.0f;
-	scene->shadow_uniform.bias[0]   = desc.normal_bias_texels;
-	scene->shadow_uniform.bias[1]   = desc.depth_bias_texels;
-	scene->shadow_uniform.bias[3]   = desc.max_distance;
-	scene->shadow_uniform.fade[0]   = desc.max_distance * (1.0f - desc.distance_fade_fraction);
-	scene->shadow_uniform.fade[1]   = desc.max_distance;
-	scene->shadow_uniform.fade[2]   = 1.0f / (float)desc.atlas_size;
-	scene->shadow_uniform.fade[3]   = 1.0f / (float)desc.atlas_size;
+	scene->shadow_uniform.bias[0] = desc.normal_bias_texels;
+	scene->shadow_uniform.bias[1] = desc.depth_bias_texels;
+	scene->shadow_uniform.bias[3] = desc.max_distance;
+	scene->shadow_uniform.fade[0] = desc.max_distance * (1.0f - desc.distance_fade_fraction);
+	scene->shadow_uniform.fade[1] = desc.max_distance;
+	scene->shadow_uniform.fade[2] = 1.0f / (float)desc.atlas_size;
+	scene->shadow_uniform.fade[3] = 1.0f / (float)desc.atlas_size;
 	scene->shadow_uniform.pcss[1] =
 		tanf(desc.light_angular_radius_degrees * (3.14159265358979323846f / 180.0f));
 	scene->shadow_uniform.pcss[2] = desc.max_filter_radius;
@@ -1347,14 +1347,14 @@ int AeronSceneDirectionalShadow_Prepare(struct AeronScene3D* scene) {
 	scene->shadow_uniform.pcss_temporal[1] = (float)(scene->temporal_phase & 4095u);
 	memcpy(scene->shadow_uniform.light_dir, light_dir, sizeof light_dir);
 
-	const uint32_t tile_size      = desc.cascade_count == 1 ? desc.atlas_size : desc.atlas_size / 2;
-	const uint32_t usable_size    = tile_size - 2u * AERON_SCENE_SHADOW_GUARD_TEXELS;
-	const int      combined_count = scene->instance_count + scene->shadow_only_count;
+	const uint32_t tile_size = desc.cascade_count == 1 ? desc.atlas_size : desc.atlas_size / 2;
+	const uint32_t usable_size = tile_size - 2u * AERON_SCENE_SHADOW_GUARD_TEXELS;
+	const int combined_count = scene->instance_count + scene->shadow_only_count;
 	/* One entry per caster, in the scene: they don't fit the stack. */
-	AeronSceneInstanceBox* object_bounds  = scene->shadow_object_bounds;
-	uint16_t*              object_indices = scene->shadow_object_indices;
-	uint8_t*               bound_valid    = scene->shadow_bound_valid;
-	uint8_t*               caster_valid   = scene->shadow_caster_valid;
+	AeronSceneInstanceBox* object_bounds = scene->shadow_object_bounds;
+	uint16_t* object_indices = scene->shadow_object_indices;
+	uint8_t* bound_valid = scene->shadow_bound_valid;
+	uint8_t* caster_valid = scene->shadow_caster_valid;
 	if (combined_count > 0) {
 		memset(bound_valid, 0, (size_t)combined_count);
 		memset(caster_valid, 0, (size_t)combined_count);
@@ -1371,7 +1371,7 @@ int AeronSceneDirectionalShadow_Prepare(struct AeronScene3D* scene) {
 			continue;
 		}
 		object_indices[candidate] = encoded;
-		bound_valid[candidate]    = 1;
+		bound_valid[candidate] = 1;
 		/* An instance small on screen is far away, and so is its shadow
 		 * (AeronScene_SetSmallInstanceCull). An instance outside the frustum
 		 * has no size: it still casts. */
@@ -1398,35 +1398,35 @@ int AeronSceneDirectionalShadow_Prepare(struct AeronScene3D* scene) {
 	shadow_prepare_fog(scene, &desc, light_dir, x_axis, y_axis, object_bounds, object_indices, caster_valid,
 					   combined_count);
 	if (scene->fog_shadow_active && !scene->fog_shadow_map) {
-		scene->fog_shadow_map    = Aeron_CreateDepthTarget(&(AeronDepthTargetDesc) {
-			.width      = (int)FOG_SHADOW_MAP_SIZE,
-			.height     = (int)FOG_SHADOW_MAP_SIZE,
-			.format     = AERON_TEXTURE_FORMAT_D32_FLOAT,
-			.sampled    = 1,
+		scene->fog_shadow_map = Aeron_CreateDepthTarget(&(AeronDepthTargetDesc) {
+			.width = (int)FOG_SHADOW_MAP_SIZE,
+			.height = (int)FOG_SHADOW_MAP_SIZE,
+			.format = AERON_TEXTURE_FORMAT_D32_FLOAT,
+			.sampled = 1,
 			.debug_name = "scene.fog_shadow",
 		});
 		scene->fog_shadow_active = scene->fog_shadow_map != NULL;
 	}
 	/* The debug views read the atlas and the cascade metadata. */
-	scene->shadow_atlas_empty  = cascade_casters == 0 && !desc.debug_cascades && !desc.debug_atlas ? 1u : 0u;
+	scene->shadow_atlas_empty = cascade_casters == 0 && !desc.debug_cascades && !desc.debug_atlas ? 1u : 0u;
 	scene->shadow_stats.active = 1;
-	scene->shadow_stats.atlas_size          = desc.atlas_size;
-	scene->shadow_stats.cascade_count       = desc.cascade_count;
-	scene->shadow_stats.fit_mode            = desc.fit_mode;
+	scene->shadow_stats.atlas_size = desc.atlas_size;
+	scene->shadow_stats.cascade_count = desc.cascade_count;
+	scene->shadow_stats.fit_mode = desc.fit_mode;
 	scene->shadow_stats.dropped_shadow_only = (uint32_t)scene->shadow_only_dropped;
-	scene->directional_shadow               = desc;
+	scene->directional_shadow = desc;
 	return 1;
 }
 
 static void shadow_draw_class(struct AeronScene3D* scene, AeronRenderPass* pass, const float view_proj[16],
 							  const uint16_t* casters, uint16_t caster_count, int masked, int both_faces,
 							  uint32_t* triangle_count) {
-	const AeronSceneMesh*  bound_mesh     = NULL;
+	const AeronSceneMesh* bound_mesh = NULL;
 	AeronGraphicsPipeline* bound_pipeline = NULL;
-	AeronSampler*          atlas_sampler  = scene->mesh_sampler ? scene->mesh_sampler : scene->pbr_sampler;
+	AeronSampler* atlas_sampler = scene->mesh_sampler ? scene->mesh_sampler : scene->pbr_sampler;
 	for (uint16_t item = 0; item < caster_count; item++) {
 		const AeronSceneMeshInstance* instance = shadow_caster(scene, casters[item]);
-		const AeronSceneMesh*         mesh     = instance ? instance->mesh : NULL;
+		const AeronSceneMesh* mesh = instance ? instance->mesh : NULL;
 		if (!mesh || !mesh->vbo || !mesh->ibo) {
 			continue;
 		}
@@ -1474,10 +1474,10 @@ static void shadow_draw_class(struct AeronScene3D* scene, AeronRenderPass* pass,
 		uint32_t variant = instance->variant;
 		if (variant >= mesh->variant_rows)
 			variant = mesh->variant_rows ? mesh->variant_rows - 1u : 0u;
-		block.variant_row_base    = variant * mesh->variant_groups_per_row;
+		block.variant_row_base = variant * mesh->variant_groups_per_row;
 		block.variant_group_count = mesh->variant_groups_per_row;
-		block.material_count      = mesh->material_count;
-		block.hidden_tag_groups   = instance->hidden_tag_groups;
+		block.material_count = mesh->material_count;
+		block.hidden_tag_groups = instance->hidden_tag_groups;
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &block, sizeof block);
 		const uint32_t index_offset = masked ? mesh->mask_index_offset : 0u;
 		Aeron_DrawIndexed(pass, index_count, index_offset, 0);
@@ -1509,11 +1509,11 @@ static int shadow_render_atlas(struct AeronScene3D* scene, AeronCommandBuffer* c
 	AeronRenderPass* pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
 		.depth_target = scene->shadow_atlas,
 		.viewport = { 0, 0, (int)scene->shadow_resource_atlas_size, (int)scene->shadow_resource_atlas_size },
-		.scissor  = { 0, 0, (int)scene->shadow_resource_atlas_size, (int)scene->shadow_resource_atlas_size },
-		.clear_depth       = 1,
+		.scissor = { 0, 0, (int)scene->shadow_resource_atlas_size, (int)scene->shadow_resource_atlas_size },
+		.clear_depth = 1,
 		.clear_depth_value = 0.0f,
-		.command_buffer    = command_buffer,
-		.debug_label       = "Directional shadows",
+		.command_buffer = command_buffer,
+		.debug_label = "Directional shadows",
 	});
 	if (!pass) {
 		return 0;
@@ -1560,13 +1560,13 @@ int AeronSceneDirectionalShadow_Render(struct AeronScene3D* scene, AeronCommandB
 	}
 	if (scene->fog_shadow_active) {
 		AeronRenderPass* fog_pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-			.depth_target      = scene->fog_shadow_map,
-			.viewport          = { 0, 0, (int)FOG_SHADOW_MAP_SIZE, (int)FOG_SHADOW_MAP_SIZE },
-			.scissor           = { 0, 0, (int)FOG_SHADOW_MAP_SIZE, (int)FOG_SHADOW_MAP_SIZE },
-			.clear_depth       = 1,
+			.depth_target = scene->fog_shadow_map,
+			.viewport = { 0, 0, (int)FOG_SHADOW_MAP_SIZE, (int)FOG_SHADOW_MAP_SIZE },
+			.scissor = { 0, 0, (int)FOG_SHADOW_MAP_SIZE, (int)FOG_SHADOW_MAP_SIZE },
+			.clear_depth = 1,
 			.clear_depth_value = 0.0f,
-			.command_buffer    = command_buffer,
-			.debug_label       = "Fog shadow",
+			.command_buffer = command_buffer,
+			.debug_label = "Fog shadow",
 		});
 		if (!fog_pass) {
 			return 0;
@@ -1580,16 +1580,16 @@ int AeronSceneDirectionalShadow_Render(struct AeronScene3D* scene, AeronCommandB
 	if (!scene->shadow_stats.receiver_local_active || !scene->receiver_local_shadow_atlas) {
 		return 1;
 	}
-	const int        receiver_size  = (int)scene->receiver_local_shadow_size;
-	const int        receiver_tiles = (int)scene->receiver_local_shadow_tiles;
-	AeronRenderPass* receiver_pass  = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-		.depth_target      = scene->receiver_local_shadow_atlas,
-		.viewport          = { 0, 0, receiver_size * receiver_tiles, receiver_size },
-		.scissor           = { 0, 0, receiver_size * receiver_tiles, receiver_size },
-		.clear_depth       = 1,
+	const int receiver_size = (int)scene->receiver_local_shadow_size;
+	const int receiver_tiles = (int)scene->receiver_local_shadow_tiles;
+	AeronRenderPass* receiver_pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
+		.depth_target = scene->receiver_local_shadow_atlas,
+		.viewport = { 0, 0, receiver_size * receiver_tiles, receiver_size },
+		.scissor = { 0, 0, receiver_size * receiver_tiles, receiver_size },
+		.clear_depth = 1,
 		.clear_depth_value = 0.0f,
-		.command_buffer    = command_buffer,
-		.debug_label       = "Receiver-local directional shadow",
+		.command_buffer = command_buffer,
+		.debug_label = "Receiver-local directional shadow",
 	});
 	if (!receiver_pass) {
 		return 0;
@@ -1621,7 +1621,7 @@ static void shadow_bind_map(struct AeronScene3D* scene, AeronRenderPass* render_
 							const AeronSceneDirectionalShadowUniform* active_uniform,
 							AeronDepthTarget* active_atlas, int active, uint32_t comparison_slot,
 							uint32_t depth_slot, uint32_t uniform_slot) {
-	AeronSceneDirectionalShadowUniform        disabled;
+	AeronSceneDirectionalShadowUniform disabled;
 	const AeronSceneDirectionalShadowUniform* uniform = active_uniform;
 	if (!active) {
 		memset(&disabled, 0, sizeof disabled);
@@ -1668,7 +1668,7 @@ void AeronSceneDirectionalShadow_BindForInstance(struct AeronScene3D* scene, Aer
 								   scene->receiver_local_shadow_atlas;
 	const int receiver_local_empty = (shadow_flags & AERON_SCENE_INSTANCE_USE_RECEIVER_LOCAL_SHADOW) != 0 &&
 									 scene->receiver_local_owned && scene->receiver_local_empty;
-	const uint32_t depth_slot      = raw_depth ? 6 : SHADOW_NO_DEPTH_SLOT;
+	const uint32_t depth_slot = raw_depth ? 6 : SHADOW_NO_DEPTH_SLOT;
 	if (use_receiver_local || receiver_local_empty) {
 		shadow_bind_map(scene, render_pass, &scene->receiver_local_shadow_uniform,
 						scene->receiver_local_shadow_atlas, !receiver_local_empty, 5, depth_slot, 0);
@@ -1700,7 +1700,7 @@ static int shadow_screen_receivers(const struct AeronScene3D* scene) {
 		AeronSceneDirectionalShadow_ReceiverLocalMode(scene) == AERON_SHADOW_RECEIVER_LOCAL_CASCADES;
 	for (int i = 0; i < scene->instance_count; ++i) {
 		const AeronSceneMeshInstance* instance = &scene->instances[i];
-		const AeronSceneMesh*         mesh     = instance->mesh;
+		const AeronSceneMesh* mesh = instance->mesh;
 		if (mesh && scene->prepared_instances[i].view_mask &&
 			(mesh->opaque_index_count + mesh->mask_index_count) != 0 &&
 			(instance->shadow_flags & AERON_SCENE_INSTANCE_NO_RECEIVE_SHADOW) == 0 &&
@@ -1725,7 +1725,7 @@ void AeronSceneDirectionalShadow_BindScreen(struct AeronScene3D* scene, AeronRen
 }
 
 void AeronSceneDirectionalShadow_BindScreenReceiverLocal(struct AeronScene3D* scene,
-														 AeronRenderPass*     render_pass) {
+														 AeronRenderPass* render_pass) {
 	if (!scene || !render_pass || !shadow_ensure_common(scene)) {
 		return;
 	}
@@ -1749,7 +1749,7 @@ void AeronSceneDirectionalShadow_BindDisabled(struct AeronScene3D* scene, AeronR
 }
 
 int AeronSceneDirectionalShadow_DebugVisualize(struct AeronScene3D* scene,
-											   AeronCommandBuffer*  command_buffer) {
+											   AeronCommandBuffer* command_buffer) {
 	if (!scene || !command_buffer || !scene->directional_shadow.debug_atlas || !scene->shadow_stats.active ||
 		!scene->shadow_atlas || !scene->scene_rt_out || !shadow_ensure_debug_pipeline(scene)) {
 		return 0;
@@ -1758,13 +1758,13 @@ int AeronSceneDirectionalShadow_DebugVisualize(struct AeronScene3D* scene,
 		return 0;
 	}
 	AeronTexture* output = Aeron_RenderTargetGetTexture(scene->scene_rt_out);
-	AeronTexture* atlas  = Aeron_DepthTargetGetTexture(scene->shadow_atlas);
+	AeronTexture* atlas = Aeron_DepthTargetGetTexture(scene->shadow_atlas);
 	if (!output || !atlas) {
 		return 0;
 	}
 	const ShadowDebugUniforms uniforms = {
-		.output_size      = { (float)Aeron_TextureGetWidth(output), (float)Aeron_TextureGetHeight(output) },
-		.cascade_count    = (float)scene->shadow_stats.cascade_count,
+		.output_size = { (float)Aeron_TextureGetWidth(output), (float)Aeron_TextureGetHeight(output) },
+		.cascade_count = (float)scene->shadow_stats.cascade_count,
 		.selected_cascade = (float)scene->directional_shadow.debug_atlas_cascade,
 	};
 	return AeronScenePost_Fullscreen(command_buffer, scene->shadow_debug_pipe, scene->scene_rt_out, &atlas,

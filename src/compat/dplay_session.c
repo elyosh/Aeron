@@ -3,9 +3,9 @@
 #include "dplay_internal.h"
 
 int DpOperationWaiting(void) {
-	const DpOperation*   op      = &g_dp.operation;
+	const DpOperation* op = &g_dp.operation;
 	const DpWireControl* control = (const DpWireControl*)op->bytes;
-	int                  peer;
+	int peer;
 	if (!op->kind)
 		return 0;
 	if (op->result == DPERR_PENDING)
@@ -26,19 +26,19 @@ int DpOperationWaiting(void) {
 
 HRESULT DpBeginOperation(unsigned kind, const void* data, unsigned size, DPID* id) {
 	DpOperation* op = &g_dp.operation;
-	HRESULT      result;
+	HRESULT result;
 	if (g_dp.failed)
 		return DPERR_SESSIONLOST;
 	if (size > sizeof(op->bytes))
 		return DX_E_INVALIDARG;
 	if (!op->kind) {
 		memset(op, 0, sizeof(*op));
-		op->kind    = kind;
+		op->kind = kind;
 		op->request = ++g_dp.next_request;
-		op->size    = size;
+		op->size = size;
 		if (size)
 			memcpy(op->bytes, data, size);
-		op->start  = DpNow();
+		op->start = DpNow();
 		op->result = DPERR_PENDING;
 		return DPERR_PENDING;
 	}
@@ -55,7 +55,7 @@ HRESULT DpBeginOperation(unsigned kind, const void* data, unsigned size, DPID* i
 
 static void DpAccept(DpLink link, uint32_t request, DPID id, HRESULT result) {
 	DpWireAccept data;
-	int          peer = DpFindPeer(id);
+	int peer = DpFindPeer(id);
 	DpWrite32(data.result, (uint32_t)result);
 	DpWrite32(data.player, id);
 	DpWrite32(data.revision, peer >= 0 ? g_dp.peers[peer].open_version : g_dp.version);
@@ -92,10 +92,10 @@ void DpHandleOpen(DpLink link, unsigned kind, uint32_t request, DPID from, DPID 
 			return;
 		DpPeer* peer = &g_dp.peers[slot];
 		memset(peer, 0, sizeof(*peer));
-		peer->id           = g_dp.next_id++;
-		peer->link         = link;
-		peer->last_seen    = DpNow();
-		peer->request      = request;
+		peer->id = g_dp.next_id++;
+		peer->link = link;
+		peer->last_seen = DpNow();
+		peer->request = request;
 		peer->open_request = request;
 		peer->open_version = g_dp.version;
 		DpIce_Claim(link);
@@ -103,24 +103,24 @@ void DpHandleOpen(DpLink link, unsigned kind, uint32_t request, DPID from, DPID 
 	} else if (kind == DP_ACCEPT && size == sizeof(DpWireAccept) && !g_dp.host &&
 			   g_dp.operation.kind == DP_OPEN && g_dp.operation.request == request &&
 			   g_dp.operation.result == DPERR_PENDING && link == g_dp.host_link) {
-		const DpWireAccept* reply  = (const DpWireAccept*)data;
-		HRESULT             result = (HRESULT)DpRead32(reply->result);
-		DPID                id     = DpRead32(reply->player);
+		const DpWireAccept* reply = (const DpWireAccept*)data;
+		HRESULT result = (HRESULT)DpRead32(reply->result);
+		DPID id = DpRead32(reply->player);
 		if (!result) {
 			if (!id || id != to || id == from || !from || !DpRead32(reply->maximum) ||
 				DpRead32(reply->maximum) > DP_PEERS)
 				return;
-			g_dp.local_id           = id;
-			g_dp.host_id            = from;
-			g_dp.maximum            = DpRead32(reply->maximum);
-			g_dp.version            = DpRead32(reply->revision);
-			g_dp.peers[0].id        = from;
-			g_dp.peers[0].link      = link;
+			g_dp.local_id = id;
+			g_dp.host_id = from;
+			g_dp.maximum = DpRead32(reply->maximum);
+			g_dp.version = DpRead32(reply->revision);
+			g_dp.peers[0].id = from;
+			g_dp.peers[0].link = link;
 			g_dp.peers[0].last_seen = DpNow();
-			g_dp.open               = 1;
+			g_dp.open = 1;
 		}
 		g_dp.operation.result = result;
-		g_dp.operation.id     = id;
+		g_dp.operation.id = id;
 	}
 }
 
@@ -141,9 +141,9 @@ HRESULT DpOpen(DPSESSIONDESC2* desc, uint32_t flags) {
 	if (flags == DPOPEN_CREATE) {
 		enum {
 			UUID_VERSION_MASK = 0x0fff,
-			UUID_VERSION_4    = 0x4000,
+			UUID_VERSION_4 = 0x4000,
 			UUID_VARIANT_MASK = 0x3f,
-			UUID_VARIANT_RFC  = 0x80
+			UUID_VARIANT_RFC = 0x80
 		};
 
 		GUID instance;
@@ -154,25 +154,25 @@ HRESULT DpOpen(DPSESSIONDESC2* desc, uint32_t flags) {
 			Aeron_LogError("compat.dplay", "cannot obtain session-ID entropy");
 			return DX_E_FAIL;
 		}
-		instance.Data3    = (uint16_t)((instance.Data3 & UUID_VERSION_MASK) | UUID_VERSION_4);
+		instance.Data3 = (uint16_t)((instance.Data3 & UUID_VERSION_MASK) | UUID_VERSION_4);
 		instance.Data4[0] = (uint8_t)((instance.Data4[0] & UUID_VARIANT_MASK) | UUID_VARIANT_RFC);
 		AeronDplayDirectoryRoom prepared;
 		if (DpDirectory_GetJoinRoom(&prepared))
 			return DPERR_BUSY;
 		DpIce_Reset();
 		DpResetSession();
-		g_dp.app     = desc->guidApplication;
+		g_dp.app = desc->guidApplication;
 		g_dp.session = instance;
 		g_dp.maximum = desc->dwMaxPlayers;
 		snprintf(g_dp.name, sizeof(g_dp.name), "%s", desc->lpszSessionNameA ? desc->lpszSessionNameA : "");
 		g_dp.local_id = g_dp.host_id = g_dp.next_id++;
-		g_dp.peers[0].id             = g_dp.local_id;
-		g_dp.peers[0].last_seen      = now;
+		g_dp.peers[0].id = g_dp.local_id;
+		g_dp.peers[0].last_seen = now;
 		g_dp.host = g_dp.open = 1;
-		desc->guidInstance    = g_dp.session;
+		desc->guidInstance = g_dp.session;
 		return 0;
 	}
-	AeronDplayJoinStatus    join;
+	AeronDplayJoinStatus join;
 	AeronDplayDirectoryRoom selected;
 	AeronDplayDirectory_GetJoinStatus(&join);
 	if (!DpDirectory_GetJoinRoom(&selected) ||
@@ -188,9 +188,9 @@ HRESULT DpOpen(DPSESSIONDESC2* desc, uint32_t flags) {
 		return DPERR_SESSIONLOST;
 	DpResetSession();
 	g_dp.host_link = link;
-	g_dp.app       = desc->guidApplication;
-	g_dp.session   = selected.room_id;
-	g_dp.maximum   = selected.metadata.max_players;
+	g_dp.app = desc->guidApplication;
+	g_dp.session = selected.room_id;
+	g_dp.maximum = selected.metadata.max_players;
 	snprintf(g_dp.name, sizeof(g_dp.name), "%s", selected.metadata.name);
 	DpIce_Claim(link);
 	return DpBeginOperation(DP_OPEN, NULL, 0, NULL);
@@ -208,11 +208,11 @@ HRESULT DpClose(const char* trigger) {
 				  g_dp.host ? "hosted" : "joined", trigger, others);
 	if (g_dp.host)
 		AeronDplayDirectory_StopHosting();
-	g_dp.closing             = 1;
-	g_dp.close_until         = DpNow() + DP_CLOSE_DRAIN_MS;
+	g_dp.closing = 1;
+	g_dp.close_until = DpNow() + DP_CLOSE_DRAIN_MS;
 	g_dp.cancel_open_request = g_dp.operation.kind == DP_OPEN ? g_dp.operation.request : 0;
 	memset(&g_dp.operation, 0, sizeof(g_dp.operation));
 	g_dp.operation.request = ++g_dp.next_request;
-	g_dp.keepalive         = 0;
+	g_dp.keepalive = 0;
 	return DPERR_PENDING;
 }

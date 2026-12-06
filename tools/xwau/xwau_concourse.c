@@ -23,9 +23,9 @@ static int planet_value(const XwauSection* section, const char* key, long long m
 
 bool XwauFrontPlanet_Read(const char* game, const char* base, const int design_scale[2],
 						  XwauFrontPlanet* out) {
-	out->image        = -1;
+	out->image = -1;
 	out->has_position = false;
-	char       path[1024];
+	char path[1024];
 	const bool hook = Xwau_FindFile(game, "hook_concourse.dll", path, sizeof path);
 	/* Without hook_concourse.dll, XWAU never reads these keys. */
 	if (!hook)
@@ -34,7 +34,7 @@ bool XwauFrontPlanet_Read(const char* game, const char* base, const int design_s
 	if (!XwauSection_ReadMission(game, base, "concourse", XWAU_RULES_CPP, &settings))
 		return false;
 	/* The game reads image groups as 16-bit numbers. */
-	out->image  = planet_value(&settings, "FrontPlanetIndex", 1, 32767, base);
+	out->image = planet_value(&settings, "FrontPlanetIndex", 1, 32767, base);
 	const int x = planet_value(&settings, "FrontPlanetPositionX", -32768, 32767, base);
 	const int y = planet_value(&settings, "FrontPlanetPositionY", -32768, 32767, base);
 	if ((x == -1) != (y == -1))
@@ -43,8 +43,8 @@ bool XwauFrontPlanet_Read(const char* game, const char* base, const int design_s
 					"the importer can only write both");
 	else if (x != -1) {
 		out->has_position = true;
-		out->position[0]  = x * design_scale[0];
-		out->position[1]  = y * design_scale[1];
+		out->position[0] = x * design_scale[0];
+		out->position[1] = y * design_scale[1];
 	}
 	XwauSection_Free(&settings);
 	return true;

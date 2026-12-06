@@ -58,8 +58,8 @@ typedef enum XwauGreebleBlend {
 /* One greeble layer: GreebleTexN, GreebleBlendModeN, GreebleMixN,
  * GreebleScaleN and GreebleDistanceN. */
 typedef struct XwauGreeble {
-	char  tex[XWAU_MAT_PATH_MAX]; /* "Effects\<file>.dat-<group>-<image>", "" when unset */
-	int   blend;                  /* XwauGreebleBlend; a digit, or a name in any case */
+	char tex[XWAU_MAT_PATH_MAX]; /* "Effects\<file>.dat-<group>-<image>", "" when unset */
+	int blend;                   /* XwauGreebleBlend; a digit, or a name in any case */
 	float mix;
 	float scale;
 	float distance; /* metres */
@@ -72,15 +72,15 @@ typedef struct XwauMatParams {
 	float nm_intensity; /* NMIntensity */
 	float specular_val; /* SpecularVal */
 	float ambient;      /* Ambient */
-	bool  shadeless;    /* Shadeless */
-	bool  alpha_isnt_glass;
-	bool  alpha_to_bloom;
-	bool  no_color_alpha;
-	char  normal_map[XWAU_MAT_PATH_MAX]; /* NormalMap value, "" when unset */
+	bool shadeless;     /* Shadeless */
+	bool alpha_isnt_glass;
+	bool alpha_to_bloom;
+	bool no_color_alpha;
+	char normal_map[XWAU_MAT_PATH_MAX]; /* NormalMap value, "" when unset */
 	/* Light = r, g, b (LoadLightColor): the colour of the light the renderer
 	 * puts on the texture's faces, scaled by its brightness. A line with
 	 * fewer than three numbers sets no light. */
-	bool  has_light;
+	bool has_light;
 	float light[3];
 	/* Where a face drawn with the texture gets its light: the texture
 	 * coordinates of the point (light_uv_coord_pos, LoadUVCoord; 0.1, 0.5 by
@@ -89,18 +89,18 @@ typedef struct XwauMatParams {
 	 * kept as given; `has_light_angle` false without one). */
 	float light_uv[2];
 	float light_falloff;
-	bool  has_light_angle;
+	bool has_light_angle;
 	float light_angle;
 	/* The conditions on the craft that hide the texture's faces and lights
 	 * (EffectsRenderer::MainSceneHook), 0 when unset: SkipWhenDisabled,
 	 * DisplayIfSpeedGE (MGLT), DisplayIfThrottleGE (percent),
 	 * DisplayIfMissionSetSpeedGE (MGLT) and
 	 * IncreaseBrightnessWithMissionSetSpeed, which no data uses. */
-	bool  skip_when_disabled;
-	int   display_if_speed_ge;
+	bool skip_when_disabled;
+	int display_if_speed_ge;
 	float display_if_throttle_ge;
-	int   display_if_mission_set_speed_ge;
-	int   increase_brightness_with_mission_set_speed;
+	int display_if_mission_set_speed_ge;
+	int increase_brightness_with_mission_set_speed;
 	/* The tag of the texture's faces and lights when it has conditions, ""
 	 * otherwise. XwauMat_Load names it (XwauMat_SurfaceRuleAt). */
 	char surface_tag[64];
@@ -119,8 +119,8 @@ typedef struct XwauMatParams {
 	 *     Hyper keys of the same names), which no data uses.
 	 * Points are in metres in OPT axes. A point with fewer than three
 	 * numbers keeps the values it doesn't read. */
-	int   lever; /* XwauLever */
-	int   lever_axis;
+	int lever; /* XwauLever */
+	int lever_axis;
 	float joystick_root[3];
 	float joystick_max_yaw;
 	float joystick_max_pitch;
@@ -135,17 +135,17 @@ typedef struct XwauMatParams {
 	 * would change the section only, so such a section makes the import
 	 * fail. No .mat file that XWAU or TFTC ships sets greebles outside
 	 * [Default]. */
-	bool        has_greebles;
+	bool has_greebles;
 	XwauGreeble greebles[2];
 	/* Lava, LavaSpeed, LavaSize, LavaColor and LavaTiling: XWAU draws the
 	 * texture as moving lava, unlit. The defaults are speed 1, size 1, colour
 	 * (1, 0.35, 0.05) and tiling on. LavaColor reads three numbers like
 	 * Light, and a line with fewer sets nothing. */
-	bool  lava;
+	bool lava;
 	float lava_speed;
 	float lava_size;
 	float lava_color[3];
-	bool  lava_tiling;
+	bool lava_tiling;
 } XwauMatParams;
 
 typedef enum XwauLever {
@@ -184,49 +184,49 @@ typedef enum XwauSeqOverlay { XWAU_SEQ_REPLACE = 0, XWAU_SEQ_MULT, XWAU_SEQ_SCRE
  * (RAND_LOC), or random within the range RAND_LOC=(x0,y0,x1,y1). The default
  * is the range -0.2..0.2. */
 typedef enum XwauSeqLoc {
-	XWAU_SEQ_LOC_FIXED  = 0,
+	XWAU_SEQ_LOC_FIXED = 0,
 	XWAU_SEQ_LOC_INSIDE = 1,
-	XWAU_SEQ_LOC_RANGE  = 2
+	XWAU_SEQ_LOC_RANGE = 2
 } XwauSeqLoc;
 
 typedef struct XwauSeqFrame {
-	int   group, image;
+	int group, image;
 	float seconds;
 	float intensity; /* XWAU bloom multiplier */
 } XwauSeqFrame;
 
 typedef struct XwauSequence {
-	char           key[16]; /* the .mat key, lower case */
-	XwauSeqLayer   layer;
-	XwauSeqMode    mode;
+	char key[16]; /* the .mat key, lower case */
+	XwauSeqLayer layer;
+	XwauSeqMode mode;
 	XwauSeqOverlay overlay;
-	char           event[XWAU_SEQ_EVENT_MAX]; /* EVT_/IEVT_ name in upper case, "" for EVT_NONE */
-	bool           instance;                  /* IEVT_ */
-	bool           event_unknown;
-	char           dat[XWAU_MAT_PATH_MAX]; /* DAT path as written */
-	int            alpha_mode;             /* 1 black to alpha, 2 alpha is bloom mask, else 0 */
-	float          tint[3];
-	float          aspect, offset[2]; /* frame UV = uv * (aspect, 1) + offset */
-	bool           clamp;
-	bool           rand_scale; /* RAND_SCALE=min, max */
-	float          scale[2];
-	XwauSeqLoc     loc;
-	float          loc_range[4];
+	char event[XWAU_SEQ_EVENT_MAX]; /* EVT_/IEVT_ name in upper case, "" for EVT_NONE */
+	bool instance;                  /* IEVT_ */
+	bool event_unknown;
+	char dat[XWAU_MAT_PATH_MAX]; /* DAT path as written */
+	int alpha_mode;              /* 1 black to alpha, 2 alpha is bloom mask, else 0 */
+	float tint[3];
+	float aspect, offset[2]; /* frame UV = uv * (aspect, 1) + offset */
+	bool clamp;
+	bool rand_scale; /* RAND_SCALE=min, max */
+	float scale[2];
+	XwauSeqLoc loc;
+	float loc_range[4];
 	/* frame_*: a DAT group played at `fps`. Image -1 means every image of the
 	 * group. */
-	bool          group_frames;
-	int           group, image;
-	float         fps;
-	float         intensity; /* used by all the group's frames */
-	XwauSeqFrame* frames;    /* listed frames */
-	size_t        frame_count;
-	int           section; /* 0 for [Default], otherwise the 1-based order of the section */
+	bool group_frames;
+	int group, image;
+	float fps;
+	float intensity;      /* used by all the group's frames */
+	XwauSeqFrame* frames; /* listed frames */
+	size_t frame_count;
+	int section; /* 0 for [Default], otherwise the 1-based order of the section */
 } XwauSequence;
 
 typedef struct XwauMatSequences {
 	const XwauSequence* items;
-	size_t              count;
-	int                 section; /* section of the sequences (0 for [Default]) */
+	size_t count;
+	int section; /* section of the sequences (0 for [Default]) */
 } XwauMatSequences;
 
 typedef struct XwauMatFile XwauMatFile;
@@ -271,7 +271,7 @@ bool XwauMat_HasSurfaceRules(const XwauMatParams* m);
  * `headlights` for "light", otherwise the lower-case texture name. Textures
  * with the same role and conditions share a tag. When the conditions differ,
  * the later texture takes its lower-case name, then a number. */
-size_t               XwauMat_SurfaceRuleCount(const XwauMatFile* file);
+size_t XwauMat_SurfaceRuleCount(const XwauMatFile* file);
 const XwauMatParams* XwauMat_SurfaceRuleAt(const XwauMatFile* file, size_t index);
 
 void XwauMat_Free(XwauMatFile* file);

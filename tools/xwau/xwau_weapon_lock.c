@@ -28,9 +28,9 @@ bool XwauWeaponLock_Features(const char* game, XwauWeaponLockFeatures* out) {
 	if (!Xwau_FindFile(game, "hook_weapon_lock.dll", path, sizeof path))
 		return false;
 	out->attack_break = Xwau_FileHasText(path, "AttackBreakDistance");
-	out->avoid_hits   = out->attack_break && Xwau_FileHasText(path, "AIAvoidHitOrder");
-	out->mag_pulse    = Xwau_FileHasText(path, "WeaponLockBehaviors");
-	out->global_lock  = Xwau_FileHasText(path, "AILockDistance1_Starship");
+	out->avoid_hits = out->attack_break && Xwau_FileHasText(path, "AIAvoidHitOrder");
+	out->mag_pulse = Xwau_FileHasText(path, "WeaponLockBehaviors");
+	out->global_lock = Xwau_FileHasText(path, "AILockDistance1_Starship");
 	return true;
 }
 
@@ -74,7 +74,7 @@ static const char* const g_attackSection = "AttackBreakDistance";
  * files. Returns false when out of memory. */
 static bool read_offsets(const char* game, const XwauSection* section, XwauAiAttack* out) {
 	for (size_t i = 0; i < section->lines.count; ++i) {
-		char      key[256], opt[300], path[1024];
+		char key[256], opt[300], path[1024];
 		long long value;
 		if (!XwauSection_KeyAt(section, i, key, sizeof key) || strncasecmp(key, "Model_", 6) != 0 ||
 			!key[6] || XwauSection_Int(section, key, &value) != XWAU_VALUE_SET)
@@ -133,8 +133,8 @@ static bool read_attack(const char* game, const XwauSection* section, const Xwau
 			value = value != 0;
 		}
 		out->value[i] = (int)value;
-		out->set[i]   = true;
-		out->has      = true;
+		out->set[i] = true;
+		out->has = true;
 	}
 	if (!read_offsets(game, section, out)) {
 		Report(NULL, "out of memory");
@@ -172,7 +172,7 @@ bool XwauAiAttack_ReadGlobal(const char* game, const XwauWeaponLockFeatures* fea
 
 void XwauAiAttack_Free(XwauAiAttack* attack) {
 	free(attack->offsets);
-	attack->offsets      = NULL;
+	attack->offsets = NULL;
 	attack->offset_count = 0;
 }
 
@@ -261,12 +261,12 @@ static int read_drain(const XwauSection* section, bool model) {
 }
 
 static void read_pulse(const XwauSection* section, bool global, XwauMagPulse* out) {
-	static const char* const model_keys[]  = { "MagPulse_DrainWeaponEnergy", "MagPulse_CraftDisableTimer",
-											   NULL };
+	static const char* const model_keys[] = { "MagPulse_DrainWeaponEnergy", "MagPulse_CraftDisableTimer",
+											  NULL };
 	static const char* const global_keys[] = { "MagPulse_DrainWeaponEnergy",
 											   "MagPulse_SmallCraftDisableTimer",
 											   "MagPulse_LargeCraftDisableTimer", NULL };
-	out->drain_only                        = read_drain(section, !global);
+	out->drain_only = read_drain(section, !global);
 	if (global) {
 		out->disable_ticks[0] = read_disable_ticks(section, global_keys[1], false);
 		out->disable_ticks[1] = read_disable_ticks(section, global_keys[2], false);
@@ -304,7 +304,7 @@ void XwauMagPulse_Write(FILE* f, const XwauMagPulse* pulse, bool global) {
 		separator = ", ";
 	} else if (global && (pulse->disable_ticks[0] >= 0 || pulse->disable_ticks[1] >= 0)) {
 		static const char* const sizes[] = { "small", "large" };
-		const char*              inner   = "disable_time_ms: {";
+		const char* inner = "disable_time_ms: {";
 		fputs(separator, f);
 		for (int size = 0; size < 2; ++size) {
 			if (pulse->disable_ticks[size] < 0)
@@ -323,7 +323,7 @@ void XwauMagPulse_Write(FILE* f, const XwauMagPulse* pulse, bool global) {
 /* The craft categories of the global [WarheadLock] keys, and their genus. */
 static const struct {
 	const char* category;
-	int         genus;
+	int genus;
 } g_lockCategories[] = {
 	{ "Starship", 4 },  { "Platform", 5 },   { "Freighter", 3 },
 	{ "Transport", 1 }, { "Container", 17 }, { "Armament", 19 },
@@ -335,20 +335,20 @@ enum { LOCK_CATEGORIES = sizeof g_lockCategories / sizeof g_lockCategories[0] };
  * `game`. Returns whether it was written. */
 static bool write_global_lock(FILE* f, const char* game, const XwauNames* names) {
 	static const char* const tiers[] = { "big", "big_top_tier" };
-	char                     known_keys[2 * LOCK_CATEGORIES][64];
-	const char*              known[2 * LOCK_CATEGORIES + 1];
-	int                      value[LOCK_CATEGORIES][2];
-	bool                     any = false;
-	XwauSection              section;
+	char known_keys[2 * LOCK_CATEGORIES][64];
+	const char* known[2 * LOCK_CATEGORIES + 1];
+	int value[LOCK_CATEGORIES][2];
+	bool any = false;
+	XwauSection section;
 	XwauSection_ReadGlobal(game, "WarheadLock", XWAU_RULES_CPP, &section);
 	for (int c = 0; c < LOCK_CATEGORIES; ++c) {
 		for (int tier = 0; tier < 2; ++tier) {
-			char*     key = known_keys[2 * c + tier];
+			char* key = known_keys[2 * c + tier];
 			long long number;
 			snprintf(key, sizeof known_keys[0], "AILockDistance%d_%s", tier + 1,
 					 g_lockCategories[c].category);
 			known[2 * c + tier] = key;
-			value[c][tier]      = -1;
+			value[c][tier] = -1;
 			if (XwauSection_Int(&section, key, &number) != XWAU_VALUE_SET)
 				continue;
 			if (number < 0) {
@@ -356,7 +356,7 @@ static bool write_global_lock(FILE* f, const char* game, const XwauNames* names)
 				continue;
 			}
 			value[c][tier] = (int)number;
-			any            = true;
+			any = true;
 		}
 	}
 	known[2 * LOCK_CATEGORIES] = NULL;
@@ -367,7 +367,7 @@ static bool write_global_lock(FILE* f, const char* game, const XwauNames* names)
 	fputs("warhead_lock:\n  ai_lock_range_m:\n", f);
 	for (int c = 0; c < LOCK_CATEGORIES; ++c) {
 		const char* separator = "";
-		const char* genus     = XwauNames_Name(&names->genus, g_lockCategories[c].genus);
+		const char* genus = XwauNames_Name(&names->genus, g_lockCategories[c].genus);
 		if (!genus || (value[c][0] < 0 && value[c][1] < 0))
 			continue;
 		fprintf(f, "    %s: {", genus);
@@ -388,7 +388,7 @@ bool XwauWeaponLock_WriteFlightSettings(FILE* f, const char* game, const XwauNam
 										bool* warhead_lock) {
 	XwauWeaponLockFeatures features;
 	*ai_attack = *mag_pulse = *warhead_lock = false;
-	const bool dll                          = XwauWeaponLock_Features(game, &features);
+	const bool dll = XwauWeaponLock_Features(game, &features);
 	/* The weapon lock behaviors hook sets the patched byte from its own
 	   setting on each hit, so the exe's patch only counts without it. */
 	if (exe_drain_only && !features.mag_pulse) {
@@ -401,13 +401,13 @@ bool XwauWeaponLock_WriteFlightSettings(FILE* f, const char* game, const XwauNam
 		/* The hook's laser ranges by rank, which it uses even with no
 		   data. The stock game's ranges differ. */
 		static const int laser_defaults[XWAU_AI_ATTACK_RANKS] = { 24576, 32768, 40960, 40960, 40960, 40960 };
-		XwauAiAttack     global;
+		XwauAiAttack global;
 		if (!XwauAiAttack_ReadGlobal(game, &features, &global))
 			return false;
 		for (int rank = 0; rank < XWAU_AI_ATTACK_RANKS; ++rank) {
 			if (!global.set[XWAU_AI_ATTACK_LASER + rank]) {
 				global.value[XWAU_AI_ATTACK_LASER + rank] = laser_defaults[rank];
-				global.set[XWAU_AI_ATTACK_LASER + rank]   = true;
+				global.set[XWAU_AI_ATTACK_LASER + rank] = true;
 			}
 		}
 		XwauAiAttack_Write(f, names, &global);

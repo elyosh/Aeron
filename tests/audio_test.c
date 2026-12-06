@@ -40,7 +40,7 @@ enum { RATE = 48000, MAX_FRAMES = 4096 };
 /* One S16 step is 1/32768, about 3e-5. */
 #define TOLERANCE 1e-4f
 
-static int   g_failures;
+static int g_failures;
 static float g_out[MAX_FRAMES * 2];
 /* The output limiter delays everything by this many frames: a sound mixed
  * from the start of a render is heard from this frame of it on. */
@@ -74,7 +74,7 @@ static void set_mixer_listener(void) {
 	AeronAudioListener listener;
 	memset(&listener, 0, sizeof listener);
 	listener.front[2] = -1.0f;
-	listener.top[1]   = 1.0f;
+	listener.top[1] = 1.0f;
 	Aeron_AudioSetListener(&listener);
 }
 
@@ -124,7 +124,7 @@ static AeronVoice play_source(AeronClip clip, float gain, const AeronAudioSource
 static void measure_source(AeronClip clip, const AeronAudioSource3D* source, float* left, float* right) {
 	AeronVoice voice = play_source(clip, 1.0f, source);
 	render(256, 256);
-	*left  = left_at(255);
+	*left = left_at(255);
 	*right = right_at(255);
 	Aeron_AudioVoiceStop(voice);
 }
@@ -137,10 +137,10 @@ static void measure_positional(AeronClip clip, const float pos[3], float min_dis
 
 static void test_distance_curve(void) {
 	static const float distances[] = { 50.0f, 100.0f, 200.0f, 400.0f, 1000.0f, 2000.0f };
-	const float        min_dist    = 100.0f;
-	const float        max_dist    = 1000.0f;
-	AeronClip          clip        = make_constant_clip(4800);
-	char               what[128];
+	const float min_dist = 100.0f;
+	const float max_dist = 1000.0f;
+	AeronClip clip = make_constant_clip(4800);
+	char what[128];
 
 	set_mixer_listener();
 	for (size_t i = 0; i < sizeof distances / sizeof distances[0]; ++i) {
@@ -173,10 +173,10 @@ static void test_distance_curve(void) {
 static void test_mixer_directions(void) {
 	const float min_dist = 100.0f;
 	const float max_dist = 1000.0f;
-	const float level    = CLIP_LEVEL * expected_attenuation(500.0f, min_dist, max_dist, 1.0f);
-	AeronClip   clip     = make_constant_clip(4800);
-	float       left, right;
-	char        what[128];
+	const float level = CLIP_LEVEL * expected_attenuation(500.0f, min_dist, max_dist, 1.0f);
+	AeronClip clip = make_constant_clip(4800);
+	float left, right;
+	char what[128];
 
 	set_mixer_listener();
 	{
@@ -194,7 +194,7 @@ static void test_mixer_directions(void) {
 	{
 		/* Right behind: centred, with the rear gain of 0.7. The rear low-pass
 		   doesn't change a constant signal. */
-		const float pos[3]   = { 0.0f, 0.0f, 500.0f };
+		const float pos[3] = { 0.0f, 0.0f, 500.0f };
 		const float expected = level * sqrtf(0.5f) * 0.7f;
 		measure_positional(clip, pos, min_dist, max_dist, &left, &right);
 		snprintf(what, sizeof what, "source behind: both channels at %.4f (got %.4f, %.4f)", expected, left,
@@ -251,25 +251,25 @@ enum { DS3D_IMMEDIATE = 0, DS3D_DEFERRED = 1 };
 
 /* A mono 16-bit secondary buffer filled with the constant test level. */
 static IDirectSoundBuffer* make_ds_buffer(IDirectSound* device, uint32_t flags, uint32_t frames) {
-	DSWaveFormat        format;
-	DSBufferDesc        desc;
+	DSWaveFormat format;
+	DSBufferDesc desc;
 	IDirectSoundBuffer* buffer = NULL;
-	void*               p1;
-	void*               p2;
-	uint32_t            b1, b2;
+	void* p1;
+	void* p2;
+	uint32_t b1, b2;
 
 	memset(&format, 0, sizeof format);
-	format.wFormatTag      = 1;
-	format.nChannels       = 1;
-	format.nSamplesPerSec  = RATE;
+	format.wFormatTag = 1;
+	format.nChannels = 1;
+	format.nSamplesPerSec = RATE;
 	format.nAvgBytesPerSec = RATE * 2;
-	format.nBlockAlign     = 2;
-	format.wBitsPerSample  = 16;
+	format.nBlockAlign = 2;
+	format.wBitsPerSample = 16;
 	memset(&desc, 0, sizeof desc);
-	desc.dwSize        = sizeof desc;
-	desc.dwFlags       = flags;
+	desc.dwSize = sizeof desc;
+	desc.dwFlags = flags;
 	desc.dwBufferBytes = frames * 2;
-	desc.lpwfxFormat   = &format;
+	desc.lpwfxFormat = &format;
 	if (device->lpVtbl->CreateSoundBuffer(device, &desc, &buffer, NULL) < 0 || !buffer) {
 		printf("FAILED could not create a DirectSound buffer\n");
 		exit(1);
@@ -298,13 +298,13 @@ static IDirectSound* create_ds_device(void) {
  * The listener is at the origin with DirectSound's default orientation:
  * looking down +z with +y up. */
 static TestDs3dListener* open_ds_listener(IDirectSound* device, IDirectSoundBuffer** primary) {
-	DSBufferDesc      primary_desc;
+	DSBufferDesc primary_desc;
 	TestDs3dListener* listener = NULL;
 
 	memset(&primary_desc, 0, sizeof primary_desc);
-	primary_desc.dwSize  = sizeof primary_desc;
+	primary_desc.dwSize = sizeof primary_desc;
 	primary_desc.dwFlags = DSBCAPS_PRIMARYBUFFER | DSBCAPS_CTRL3D;
-	*primary             = NULL;
+	*primary = NULL;
 	if (device->lpVtbl->CreateSoundBuffer(device, &primary_desc, primary, NULL) < 0 ||
 		(*primary)->lpVtbl->QueryInterface(*primary, &IID_IDirectSound3DListener, (void**)&listener) < 0) {
 		printf("FAILED could not get the DirectSound3D listener\n");
@@ -335,10 +335,10 @@ static TestDs3dBuffer* get_ds3d_buffer(IDirectSoundBuffer* buffer) {
  * for the mixer, so a source keeps its side. */
 static void test_shim_directions(void) {
 	static const struct {
-		float       pos[3];
+		float pos[3];
 		const char* name;
-		float       left_scale;
-		float       right_scale;
+		float left_scale;
+		float right_scale;
 	} cases[] = {
 		{ { 500.0f, 0.0f, 0.0f }, "DirectSound source at +x: right only", 0.0f, 1.0f },
 		{ { -500.0f, 0.0f, 0.0f }, "DirectSound source at -x: left only", 1.0f, 0.0f },
@@ -349,11 +349,11 @@ static void test_shim_directions(void) {
 		  0.70710678f * 0.7f },
 	};
 
-	IDirectSound*       device = create_ds_device();
+	IDirectSound* device = create_ds_device();
 	IDirectSoundBuffer* primary;
-	TestDs3dListener*   listener = open_ds_listener(device, &primary);
-	const float         level    = CLIP_LEVEL * expected_attenuation(500.0f, 100.0f, 1e9f, 1.0f);
-	char                what[160];
+	TestDs3dListener* listener = open_ds_listener(device, &primary);
+	const float level = CLIP_LEVEL * expected_attenuation(500.0f, 100.0f, 1e9f, 1.0f);
+	char what[160];
 
 	for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
 		IDirectSoundBuffer* buffer = make_ds_buffer(
@@ -380,9 +380,9 @@ static void test_shim_directions(void) {
 
 static void check_cursors(IDirectSoundBuffer* buffer, uint32_t play_expected, uint32_t write_expected,
 						  const char* when) {
-	uint32_t play  = 0xffffffffu;
+	uint32_t play = 0xffffffffu;
 	uint32_t write = 0xffffffffu;
-	char     what[160];
+	char what[160];
 	buffer->lpVtbl->GetCurrentPosition(buffer, &play, &write);
 	snprintf(what, sizeof what, "%s: play %u, write %u (got %u, %u)", when, play_expected, write_expected,
 			 play, write);
@@ -391,7 +391,7 @@ static void check_cursors(IDirectSoundBuffer* buffer, uint32_t play_expected, ui
 
 static void check_status(IDirectSoundBuffer* buffer, uint32_t expected, const char* when) {
 	uint32_t status = 0xffffffffu;
-	char     what[160];
+	char what[160];
 	buffer->lpVtbl->GetStatus(buffer, &status);
 	snprintf(what, sizeof what, "%s: status %u (got %u)", when, expected, status);
 	check(status == expected, what);
@@ -406,11 +406,11 @@ static void check_status(IDirectSoundBuffer* buffer, uint32_t expected, const ch
 static void test_shim_cursors(void) {
 	enum { FRAMES = 48000, BYTES = FRAMES * 2 };
 
-	IDirectSound*       device = create_ds_device();
+	IDirectSound* device = create_ds_device();
 	IDirectSoundBuffer* buffer =
 		make_ds_buffer(device, DSBCAPS_STATIC | DSBCAPS_CTRLPAN | DSBCAPS_CTRLVOLUME, FRAMES);
 	const uint32_t lag = (uint32_t)g_delay * 2;
-	char           what[160];
+	char what[160];
 
 	check_cursors(buffer, 0, 0, "new buffer");
 	buffer->lpVtbl->Play(buffer, 0, 0, DSBPLAY_LOOPING);
@@ -464,7 +464,7 @@ static void test_shim_cursors(void) {
 static void test_range_fade(void) {
 	static const struct {
 		float distance;
-		int   mute;
+		int mute;
 		float fade_start;
 		float fade; /* the expected fade factor */
 	} cases[] = {
@@ -474,17 +474,17 @@ static void test_range_fade(void) {
 	};
 
 	AeronClip clip = make_constant_clip(4800);
-	char      what[160];
+	char what[160];
 
 	set_mixer_listener();
 	for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
-		const float        pos[3] = { 0.0f, 0.0f, -cases[i].distance };
+		const float pos[3] = { 0.0f, 0.0f, -cases[i].distance };
 		AeronAudioSource3D source = make_source(pos, 100.0f, 400.0f);
-		source.mute_beyond_max    = cases[i].mute;
-		source.fade_start         = cases[i].fade_start;
+		source.mute_beyond_max = cases[i].mute;
+		source.fade_start = cases[i].fade_start;
 		const float expected = CLIP_LEVEL * sqrtf(0.5f) *
 							   expected_attenuation(cases[i].distance, 100.0f, 400.0f, 1.0f) * cases[i].fade;
-		float       left, right;
+		float left, right;
 		measure_source(clip, &source, &left, &right);
 		snprintf(what, sizeof what, "%s, fade from %.0f, at %.0f: fade %.2f, level %.5f (got %.5f, %.5f)",
 				 cases[i].mute ? "muted past 400" : "not muted", cases[i].fade_start, cases[i].distance,
@@ -494,12 +494,12 @@ static void test_range_fade(void) {
 
 	/* A muted voice keeps playing, and is heard again when it comes back. */
 	{
-		const float        far_pos[3]  = { 0.0f, 0.0f, -500.0f };
-		const float        near_pos[3] = { 0.0f, 0.0f, -200.0f };
-		AeronAudioSource3D source      = make_source(far_pos, 100.0f, 400.0f);
-		source.mute_beyond_max         = 1;
-		source.fade_start              = 300.0f;
-		AeronVoice voice               = play_source(clip, 1.0f, &source);
+		const float far_pos[3] = { 0.0f, 0.0f, -500.0f };
+		const float near_pos[3] = { 0.0f, 0.0f, -200.0f };
+		AeronAudioSource3D source = make_source(far_pos, 100.0f, 400.0f);
+		source.mute_beyond_max = 1;
+		source.fade_start = 300.0f;
+		AeronVoice voice = play_source(clip, 1.0f, &source);
 		render(256, 256);
 		check(close_to(left_at(255), 0.0f) && Aeron_AudioVoiceIsPlaying(voice),
 			  "a voice past its max distance is silent and still playing");
@@ -520,13 +520,13 @@ static void test_range_fade(void) {
  * the source on its left. Either change alone would centre the source. No
  * chunk mixed inside the batch may use either change. */
 static void test_batch(void) {
-	const float        right_pos[3] = { 500.0f, 0.0f, 0.0f };
-	const float        front_pos[3] = { 0.0f, 0.0f, -500.0f };
-	const float        level        = CLIP_LEVEL * expected_attenuation(500.0f, 100.0f, 1000.0f, 1.0f);
-	AeronClip          clip         = make_constant_clip(4800);
-	AeronAudioSource3D source       = make_source(right_pos, 100.0f, 1000.0f);
+	const float right_pos[3] = { 500.0f, 0.0f, 0.0f };
+	const float front_pos[3] = { 0.0f, 0.0f, -500.0f };
+	const float level = CLIP_LEVEL * expected_attenuation(500.0f, 100.0f, 1000.0f, 1.0f);
+	AeronClip clip = make_constant_clip(4800);
+	AeronAudioSource3D source = make_source(right_pos, 100.0f, 1000.0f);
 	AeronAudioListener turned;
-	char               what[160];
+	char what[160];
 
 	set_mixer_listener();
 	AeronVoice voice = play_source(clip, 1.0f, &source);
@@ -535,7 +535,7 @@ static void test_batch(void) {
 
 	memset(&turned, 0, sizeof turned);
 	turned.front[0] = 1.0f;
-	turned.top[1]   = 1.0f;
+	turned.top[1] = 1.0f;
 	memcpy(source.pos, front_pos, sizeof source.pos);
 
 	Aeron_Audio3DBeginBatch();
@@ -566,17 +566,17 @@ static void test_batch(void) {
  * gives them a fade over the last quarter of their max distance, and the
  * duplicates the game plays keep it. */
 static void test_shim_range_fade(void) {
-	IDirectSound*       device = create_ds_device();
+	IDirectSound* device = create_ds_device();
 	IDirectSoundBuffer* primary;
-	TestDs3dListener*   listener = open_ds_listener(device, &primary);
-	IDirectSoundBuffer* muted    = make_ds_buffer(device, DS_GAME_3D_FLAGS, 4800);
+	TestDs3dListener* listener = open_ds_listener(device, &primary);
+	IDirectSoundBuffer* muted = make_ds_buffer(device, DS_GAME_3D_FLAGS, 4800);
 	IDirectSoundBuffer* plain =
 		make_ds_buffer(device, DS_GAME_3D_FLAGS & ~(uint32_t)DSBCAPS_MUTE3DATMAXDISTANCE, 4800);
 	IDirectSoundBuffer* duplicate = NULL;
-	TestDs3dBuffer*     muted3d   = get_ds3d_buffer(muted);
-	TestDs3dBuffer*     plain3d   = get_ds3d_buffer(plain);
-	const float         at350 = CLIP_LEVEL * sqrtf(0.5f) * expected_attenuation(350.0f, 100.0f, 400.0f, 1.0f);
-	char                what[160];
+	TestDs3dBuffer* muted3d = get_ds3d_buffer(muted);
+	TestDs3dBuffer* plain3d = get_ds3d_buffer(plain);
+	const float at350 = CLIP_LEVEL * sqrtf(0.5f) * expected_attenuation(350.0f, 100.0f, 400.0f, 1.0f);
+	char what[160];
 
 	muted3d->lpVtbl->SetMinDistance(muted3d, 100.0f, DS3D_IMMEDIATE);
 	muted3d->lpVtbl->SetMaxDistance(muted3d, 400.0f, DS3D_IMMEDIATE);
@@ -635,13 +635,13 @@ static void test_shim_range_fade(void) {
  * coordinates: the listener faces +z, and turns to face +x, which puts +z on
  * its left. */
 static void test_shim_deferred(void) {
-	IDirectSound*       device = create_ds_device();
+	IDirectSound* device = create_ds_device();
 	IDirectSoundBuffer* primary;
-	TestDs3dListener*   listener = open_ds_listener(device, &primary);
-	IDirectSoundBuffer* buffer   = make_ds_buffer(device, DS_GAME_3D_FLAGS, 4800);
-	TestDs3dBuffer*     buffer3d = get_ds3d_buffer(buffer);
-	const float         level    = CLIP_LEVEL * expected_attenuation(500.0f, 100.0f, 1000.0f, 1.0f);
-	char                what[160];
+	TestDs3dListener* listener = open_ds_listener(device, &primary);
+	IDirectSoundBuffer* buffer = make_ds_buffer(device, DS_GAME_3D_FLAGS, 4800);
+	TestDs3dBuffer* buffer3d = get_ds3d_buffer(buffer);
+	const float level = CLIP_LEVEL * expected_attenuation(500.0f, 100.0f, 1000.0f, 1.0f);
+	char what[160];
 
 	buffer3d->lpVtbl->SetMinDistance(buffer3d, 100.0f, DS3D_IMMEDIATE);
 	buffer3d->lpVtbl->SetMaxDistance(buffer3d, 1000.0f, DS3D_IMMEDIATE);
@@ -663,8 +663,8 @@ static void test_shim_deferred(void) {
 	check(close_to(left_at(255), 0.0f) && close_to(right_at(255), level), what);
 	/* Buffers released with deferred settings leave the commit's list. */
 	for (int i = 0; i < 3; ++i) {
-		IDirectSoundBuffer* other   = make_ds_buffer(device, DS_GAME_3D_FLAGS, 4800);
-		TestDs3dBuffer*     other3d = get_ds3d_buffer(other);
+		IDirectSoundBuffer* other = make_ds_buffer(device, DS_GAME_3D_FLAGS, 4800);
+		TestDs3dBuffer* other3d = get_ds3d_buffer(other);
 		other3d->lpVtbl->SetPosition(other3d, 1.0f, 2.0f, 3.0f, DS3D_DEFERRED);
 		other3d->lpVtbl->Release(other3d);
 		if (i != 1) {
@@ -689,15 +689,15 @@ static void test_shim_deferred(void) {
 
 /* The getters return the parameters in use, in DirectSound coordinates. */
 static void test_shim_getters(void) {
-	IDirectSound*       device = create_ds_device();
+	IDirectSound* device = create_ds_device();
 	IDirectSoundBuffer* primary;
-	TestDs3dListener*   listener = open_ds_listener(device, &primary);
-	IDirectSoundBuffer* buffer   = make_ds_buffer(device, DS_GAME_3D_FLAGS, 4800);
-	TestDs3dBuffer*     buffer3d = get_ds3d_buffer(buffer);
-	DS3DVector          pos;
-	DSBufferCaps        caps;
-	float               dist = 0.0f;
-	uint32_t            mode = 99;
+	TestDs3dListener* listener = open_ds_listener(device, &primary);
+	IDirectSoundBuffer* buffer = make_ds_buffer(device, DS_GAME_3D_FLAGS, 4800);
+	TestDs3dBuffer* buffer3d = get_ds3d_buffer(buffer);
+	DS3DVector pos;
+	DSBufferCaps caps;
+	float dist = 0.0f;
+	uint32_t mode = 99;
 
 	memset(&caps, 0, sizeof caps);
 	caps.dwSize = sizeof caps;
@@ -768,12 +768,12 @@ static float max_sample_step(const float* out, int channel, int frames) {
 /* A source that jumps from the left to the right moves over 64 frames, in
  * equal steps, instead of at once. */
 static void test_ramp_jump(void) {
-	const float        left_pos[3]  = { -500.0f, 0.0f, 0.0f };
-	const float        right_pos[3] = { 500.0f, 0.0f, 0.0f };
-	const float        level        = CLIP_LEVEL * expected_attenuation(500.0f, 100.0f, 1000.0f, 1.0f);
-	AeronClip          clip         = make_constant_clip(4800);
-	AeronAudioSource3D source       = make_source(left_pos, 100.0f, 1000.0f);
-	char               what[192];
+	const float left_pos[3] = { -500.0f, 0.0f, 0.0f };
+	const float right_pos[3] = { 500.0f, 0.0f, 0.0f };
+	const float level = CLIP_LEVEL * expected_attenuation(500.0f, 100.0f, 1000.0f, 1.0f);
+	AeronClip clip = make_constant_clip(4800);
+	AeronAudioSource3D source = make_source(left_pos, 100.0f, 1000.0f);
+	char what[192];
 
 	/* The ramp starts with the second render's first mixed frame, which is
 	   heard g_delay frames into it. */
@@ -786,7 +786,7 @@ static void test_ramp_jump(void) {
 		  "a new voice starts at its level, without a ramp");
 
 	/* The step into the first new frame counts too. */
-	const float last_left  = left_at(255);
+	const float last_left = left_at(255);
 	const float last_right = right_at(255);
 	memcpy(source.pos, right_pos, sizeof source.pos);
 	Aeron_AudioVoiceSet3DSource(voice, &source);
@@ -822,21 +822,21 @@ static void test_ramp_range_fade(void) {
 	enum { COUNT = sizeof distances / sizeof distances[0] };
 
 	static float out[COUNT * RAMP_FRAMES * 2];
-	AeronClip    clip     = make_constant_clip(4800);
-	float        bound    = 0.0f;
-	float        previous = 0.0f;
-	char         what[192];
-	AeronVoice   voice = 0;
+	AeronClip clip = make_constant_clip(4800);
+	float bound = 0.0f;
+	float previous = 0.0f;
+	char what[192];
+	AeronVoice voice = 0;
 
 	set_mixer_listener();
 	for (int i = 0; i < COUNT; ++i) {
-		const float        pos[3] = { 0.0f, 0.0f, -distances[i] };
+		const float pos[3] = { 0.0f, 0.0f, -distances[i] };
 		AeronAudioSource3D source = make_source(pos, 100.0f, 400.0f);
-		source.mute_beyond_max    = 1;
-		source.fade_start         = 300.0f;
-		const float fade          = distances[i] >= 400.0f  ? 0.0f
-									: distances[i] > 300.0f ? (400.0f - distances[i]) / 100.0f
-															: 1.0f;
+		source.mute_beyond_max = 1;
+		source.fade_start = 300.0f;
+		const float fade = distances[i] >= 400.0f  ? 0.0f
+						   : distances[i] > 300.0f ? (400.0f - distances[i]) / 100.0f
+												   : 1.0f;
 		const float level =
 			CLIP_LEVEL * sqrtf(0.5f) * expected_attenuation(distances[i], 100.0f, 400.0f, 1.0f) * fade;
 		if (i == 0) {
@@ -873,14 +873,14 @@ static void test_chunk_independence(void) {
 	enum { CLIP_RATE = 22050, FIRST = 100, TOTAL = 3000 };
 
 	static const int chunk_sizes[] = { 1024, 1, 7, 64, 480 };
-	static float     reference[TOTAL * 2];
-	static float     out[TOTAL * 2];
-	int16_t*         pcm  = (int16_t*)malloc(CLIP_RATE * sizeof(int16_t));
-	uint32_t         seed = 7;
-	char             what[128];
+	static float reference[TOTAL * 2];
+	static float out[TOTAL * 2];
+	int16_t* pcm = (int16_t*)malloc(CLIP_RATE * sizeof(int16_t));
+	uint32_t seed = 7;
+	char what[128];
 
 	for (int i = 0; i < CLIP_RATE; ++i) {
-		seed   = seed * 1664525u + 1013904223u;
+		seed = seed * 1664525u + 1013904223u;
 		pcm[i] = (int16_t)(((int)(seed >> 16) - 32768) / 2);
 	}
 	AeronClip clip = Aeron_AudioClipCreate(pcm, CLIP_RATE, CLIP_RATE, 1, AERON_PCM_S16);
@@ -888,11 +888,11 @@ static void test_chunk_independence(void) {
 
 	set_mixer_listener();
 	for (size_t i = 0; i < sizeof chunk_sizes / sizeof chunk_sizes[0]; ++i) {
-		const int          chunk     = chunk_sizes[i];
-		const float        front[3]  = { 300.0f, 0.0f, -300.0f };
-		const float        behind[3] = { -200.0f, 50.0f, 400.0f };
-		float*             target    = i == 0 ? reference : out;
-		AeronAudioSource3D source    = make_source(front, 100.0f, 1000.0f);
+		const int chunk = chunk_sizes[i];
+		const float front[3] = { 300.0f, 0.0f, -300.0f };
+		const float behind[3] = { -200.0f, 50.0f, 400.0f };
+		float* target = i == 0 ? reference : out;
+		AeronAudioSource3D source = make_source(front, 100.0f, 1000.0f);
 		/* Every run starts from silence in the limiter's delay. */
 		flush_delay();
 		AeronVoice voice = play_source(clip, 1.0f, &source);
@@ -924,17 +924,17 @@ static void test_chunk_independence(void) {
 static void test_resampler_cubic_exact(void) {
 	enum { FRAMES = 30, CLIP_RATE = 22050, OUT = 64 };
 
-	int16_t     pcm[FRAMES];
-	const float step     = (float)CLIP_RATE / (float)RATE;
-	float       largest  = 0.0f;
-	int         measured = 0;
-	char        what[160];
+	int16_t pcm[FRAMES];
+	const float step = (float)CLIP_RATE / (float)RATE;
+	float largest = 0.0f;
+	int measured = 0;
+	char what[160];
 
 	for (int n = 0; n < FRAMES; ++n) {
 		const float x = (float)(n - 15);
-		pcm[n]        = (int16_t)(100.0f * x * x + 2.0f * x * x * x);
+		pcm[n] = (int16_t)(100.0f * x * x + 2.0f * x * x * x);
 	}
-	AeronClip  clip  = Aeron_AudioClipCreate(pcm, FRAMES, CLIP_RATE, 1, AERON_PCM_S16);
+	AeronClip clip = Aeron_AudioClipCreate(pcm, FRAMES, CLIP_RATE, 1, AERON_PCM_S16);
 	AeronVoice voice = Aeron_AudioVoicePlay(clip, 1.0f, 0.0f, 1.0f, 0);
 	render(OUT + g_delay, OUT + g_delay);
 	for (int k = 0; k < OUT; ++k) {
@@ -942,10 +942,10 @@ static void test_resampler_cubic_exact(void) {
 		if (t < 1.0 || t > (double)(FRAMES - 3)) {
 			continue;
 		}
-		const double x     = t - 15.0;
-		const float  ideal = (float)((100.0 * x * x + 2.0 * x * x * x) / 32768.0);
-		const float  error = fmaxf(fabsf(left_at(g_delay + k) - ideal), fabsf(right_at(g_delay + k) - ideal));
-		largest            = fmaxf(largest, error);
+		const double x = t - 15.0;
+		const float ideal = (float)((100.0 * x * x + 2.0 * x * x * x) / 32768.0);
+		const float error = fmaxf(fabsf(left_at(g_delay + k) - ideal), fabsf(right_at(g_delay + k) - ideal));
+		largest = fmaxf(largest, error);
 		++measured;
 	}
 	snprintf(what, sizeof what, "a cubic plays exactly over %d frames: largest error %.6f (limit %.6f)",
@@ -965,16 +965,16 @@ static void test_resampler_sine(void) {
 
 	const double frequency = 5000.0;
 	const double amplitude = 16000.0;
-	const double step      = (double)CLIP_RATE / (double)RATE;
-	int16_t*     pcm       = (int16_t*)malloc(CLIP_RATE * sizeof(int16_t));
-	double       cubic_sum = 0.0, linear_sum = 0.0;
-	float        largest = 0.0f, largest_at_wrap = 0.0f;
-	char         what[192];
+	const double step = (double)CLIP_RATE / (double)RATE;
+	int16_t* pcm = (int16_t*)malloc(CLIP_RATE * sizeof(int16_t));
+	double cubic_sum = 0.0, linear_sum = 0.0;
+	float largest = 0.0f, largest_at_wrap = 0.0f;
+	char what[192];
 
 	for (int n = 0; n < CLIP_RATE; ++n) {
 		pcm[n] = (int16_t)lrint(amplitude * sin(2.0 * 3.14159265358979323846 * frequency * n / CLIP_RATE));
 	}
-	AeronClip  clip  = Aeron_AudioClipCreate(pcm, CLIP_RATE, CLIP_RATE, 1, AERON_PCM_S16);
+	AeronClip clip = Aeron_AudioClipCreate(pcm, CLIP_RATE, CLIP_RATE, 1, AERON_PCM_S16);
 	AeronVoice voice = Aeron_AudioVoicePlayFrom(clip, 1.0f, 0.0f, 1.0f, 1, START);
 	render(OUT + g_delay, 1024);
 
@@ -983,11 +983,11 @@ static void test_resampler_sine(void) {
 		const double t = START + k * step;
 		const double ideal =
 			amplitude * sin(2.0 * 3.14159265358979323846 * frequency * t / CLIP_RATE) / 32768.0;
-		const size_t n      = (size_t)t % CLIP_RATE;
-		const double mu     = t - floor(t);
+		const size_t n = (size_t)t % CLIP_RATE;
+		const double mu = t - floor(t);
 		const double linear = (pcm[n] + (pcm[(n + 1) % CLIP_RATE] - pcm[n]) * mu) / 32768.0;
-		const double heard  = left_at(g_delay + k);
-		const float  error  = (float)fabs(heard - ideal);
+		const double heard = left_at(g_delay + k);
+		const float error = (float)fabs(heard - ideal);
 		cubic_sum += (heard - ideal) * (heard - ideal);
 		linear_sum += (linear - ideal) * (linear - ideal);
 		if (k >= wrap - 4 && k <= wrap + 4) {
@@ -996,7 +996,7 @@ static void test_resampler_sine(void) {
 			largest = fmaxf(largest, error);
 		}
 	}
-	const double cubic_rms  = sqrt(cubic_sum / OUT);
+	const double cubic_rms = sqrt(cubic_sum / OUT);
 	const double linear_rms = sqrt(linear_sum / OUT);
 	snprintf(what, sizeof what, "5 kHz sine: error %.5f, half or less of linear interpolation's %.5f",
 			 cubic_rms, linear_rms);
@@ -1031,15 +1031,15 @@ static AeronAudioSource3D make_front_source(void) {
 }
 
 typedef struct JobStopTest {
-	int        done;
+	int done;
 	AeronVoice stopped;
 	AeronVoice sought;
 	AeronVoice started;
-	AeronClip  stopped_clip;
-	AeronClip  started_clip;
-	AeronClip  probe;
-	size_t     stopped_at;
-	int        sought_ok;
+	AeronClip stopped_clip;
+	AeronClip started_clip;
+	AeronClip probe;
+	size_t stopped_at;
+	int sought_ok;
 } JobStopTest;
 
 /* Runs once, after the jobs of the first chunk have mixed and before their
@@ -1049,9 +1049,9 @@ static void job_stop_hook(int stage, void* user) {
 	if (stage != AERON_AUDIO_JOB_HOOK_AFTER || t->done) {
 		return;
 	}
-	t->done                         = 1;
-	t->stopped_at                   = Aeron_AudioVoiceStopAndGetPosition(t->stopped);
-	t->sought_ok                    = Aeron_AudioVoiceSetPosition(t->sought, 100);
+	t->done = 1;
+	t->stopped_at = Aeron_AudioVoiceStopAndGetPosition(t->stopped);
+	t->sought_ok = Aeron_AudioVoiceSetPosition(t->sought, 100);
 	const AeronAudioSource3D source = make_front_source();
 	t->started = Aeron_AudioVoicePlay3DSource(t->started_clip, 0.5f, 1.0f, 1, &source, 50);
 	Aeron_AudioClipDestroy(t->stopped_clip);
@@ -1064,21 +1064,21 @@ static void job_stop_hook(int stage, void* user) {
  * its job ends. */
 static void test_job_stop(void) {
 	JobStopTest t;
-	char        what[192];
+	char what[192];
 
 	memset(&t, 0, sizeof t);
 	set_mixer_listener();
 	/* 300 frames at 22,050 Hz: the job's position wraps around, at a step
 	   that isn't a whole number. */
-	t.stopped_clip                  = make_rate_clip(300, 22050);
-	AeronClip twin                  = make_rate_clip(300, 22050);
-	AeronClip sought                = make_constant_clip(4800);
-	t.started_clip                  = make_constant_clip(4800);
+	t.stopped_clip = make_rate_clip(300, 22050);
+	AeronClip twin = make_rate_clip(300, 22050);
+	AeronClip sought = make_constant_clip(4800);
+	t.started_clip = make_constant_clip(4800);
 	const AeronAudioSource3D source = make_front_source();
 	/* Low gains keep the sum below full scale, so the limiter doesn't act
 	   on the next tests. */
-	t.stopped             = play_source(t.stopped_clip, 0.25f, &source);
-	t.sought              = play_source(sought, 0.25f, &source);
+	t.stopped = play_source(t.stopped_clip, 0.25f, &source);
+	t.sought = play_source(sought, 0.25f, &source);
 	AeronVoice twin_voice = play_source(twin, 0.25f, &source);
 
 	Aeron_AudioSetJobHook(job_stop_hook, &t);
@@ -1104,7 +1104,7 @@ static void test_job_stop(void) {
 	   With the stopped voice's ramps, it would start at that one's level. */
 	render(1024, 1024);
 	const size_t started_at = Aeron_AudioVoiceStopAndGetPosition(t.started);
-	const float  expected   = CLIP_LEVEL * 0.5f * 0.70710678f;
+	const float expected = CLIP_LEVEL * 0.5f * 0.70710678f;
 	snprintf(what, sizeof what,
 			 "the new voice in that slot keeps its own state: it starts at its level (%.4f, expected %.4f) "
 			 "from frame 50 (at %zu, expected 1074)",
@@ -1119,21 +1119,21 @@ static void test_job_stop(void) {
 }
 
 typedef struct JobWriteTest {
-	AeronClip     clip;
-	int16_t*      pcm; /* the new PCM */
-	size_t        bytes;
-	SDL_Thread*   writer;
+	AeronClip clip;
+	int16_t* pcm; /* the new PCM */
+	size_t bytes;
+	SDL_Thread* writer;
 	SDL_AtomicInt returned;
-	int           write_ok;
-	int           waited;
-	int           returned_before_end;
-	int           stage_done[2];
+	int write_ok;
+	int waited;
+	int returned_before_end;
+	int stage_done[2];
 } JobWriteTest;
 
 static int SDLCALL job_writer(void* user) {
-	JobWriteTest*       t     = (JobWriteTest*)user;
+	JobWriteTest* t = (JobWriteTest*)user;
 	const AeronPcmWrite write = { 0, t->pcm, t->bytes };
-	t->write_ok               = Aeron_AudioClipWrite(t->clip, &write, 1);
+	t->write_ok = Aeron_AudioClipWrite(t->clip, &write, 1);
 	SDL_SetAtomicInt(&t->returned, 1);
 	return 0;
 }
@@ -1167,22 +1167,22 @@ static void test_job_clip_write(void) {
 	enum { FRAMES = 4800 };
 
 	JobWriteTest t;
-	char         what[192];
+	char what[192];
 
 	memset(&t, 0, sizeof t);
 	set_mixer_listener();
 	int16_t* old_pcm = (int16_t*)malloc(FRAMES * sizeof(int16_t));
-	t.pcm            = (int16_t*)malloc(FRAMES * sizeof(int16_t));
-	t.bytes          = FRAMES * sizeof(int16_t);
+	t.pcm = (int16_t*)malloc(FRAMES * sizeof(int16_t));
+	t.bytes = FRAMES * sizeof(int16_t);
 	for (int i = 0; i < FRAMES; ++i) {
 		old_pcm[i] = (int16_t)(0.25f * 32768.0f);
-		t.pcm[i]   = (int16_t)(0.5f * 32768.0f);
+		t.pcm[i] = (int16_t)(0.5f * 32768.0f);
 	}
-	t.clip                                 = Aeron_AudioClipCreateMutable(FRAMES, RATE, 1, AERON_PCM_S16);
-	const AeronPcmWrite      first_write   = { 0, old_pcm, t.bytes };
-	const int                first_written = Aeron_AudioClipWrite(t.clip, &first_write, 1);
-	const AeronAudioSource3D source        = make_front_source();
-	AeronVoice               voice         = play_source(t.clip, 1.0f, &source);
+	t.clip = Aeron_AudioClipCreateMutable(FRAMES, RATE, 1, AERON_PCM_S16);
+	const AeronPcmWrite first_write = { 0, old_pcm, t.bytes };
+	const int first_written = Aeron_AudioClipWrite(t.clip, &first_write, 1);
+	const AeronAudioSource3D source = make_front_source();
+	AeronVoice voice = play_source(t.clip, 1.0f, &source);
 	/* Straight ahead, equal-power panning gives each channel cos(45°). */
 	const float side = 0.70710678f;
 
@@ -1223,7 +1223,7 @@ static void set_output_mode(AeronAudioOutputMode mode) {
 static AeronClip make_noise_clip(int frames, uint32_t seed, int level_divisor) {
 	int16_t* pcm = (int16_t*)malloc((size_t)frames * sizeof(int16_t));
 	for (int i = 0; i < frames; ++i) {
-		seed   = seed * 1664525u + 1013904223u;
+		seed = seed * 1664525u + 1013904223u;
 		pcm[i] = (int16_t)(((int)(seed >> 16) - 32768) / level_divisor);
 	}
 	AeronClip clip = Aeron_AudioClipCreate(pcm, (size_t)frames, RATE, 1, AERON_PCM_S16);
@@ -1235,10 +1235,10 @@ static AeronClip make_noise_clip(int frames, uint32_t seed, int level_divisor) {
  * other than 48,000 Hz are refused with a message, and the mixer keeps its
  * data set. */
 static void test_hrtf_loader(void) {
-	size_t         size;
+	size_t size;
 	const uint8_t* data = Aeron_HrtfBuiltinData(&size);
-	char           error[192];
-	char           what[256];
+	char error[192];
+	char what[256];
 
 	AeronHrtf* hrtf = Aeron_HrtfLoad(data, size, error, sizeof error);
 	snprintf(what, sizeof what, "the built-in data set loads: %d taps, %d responses (%s)",
@@ -1258,7 +1258,7 @@ static void test_hrtf_loader(void) {
 	memcpy(copy, data, size);
 	copy[8] = 0x44; /* 44,100 Hz */
 	copy[9] = 0xAC;
-	hrtf    = Aeron_HrtfLoad(copy, size, error, sizeof error);
+	hrtf = Aeron_HrtfLoad(copy, size, error, sizeof error);
 	snprintf(what, sizeof what, "a data set at 44,100 Hz is refused, pointing to makemhr (%s)", error);
 	check(!hrtf && strstr(error, "makemhr -r 48000") != NULL, what);
 	Aeron_HrtfFree(hrtf);
@@ -1297,14 +1297,14 @@ static void test_hrtf_directions(void) {
 
 	static float right_out[FRAMES * 2];
 	static float left_out[FRAMES * 2];
-	AeronClip    clip = make_noise_clip(RATE, 11, 8);
-	char         what[192];
+	AeronClip clip = make_noise_clip(RATE, 11, 8);
+	char what[192];
 
 	set_output_mode(AERON_AUDIO_OUTPUT_HEADPHONES);
 	set_mixer_listener();
 	const float side[3] = { 50.0f, 0.0f, 0.0f };
 	render_positional(clip, side, right_out, FRAMES, 1024);
-	const double left_energy  = channel_energy(right_out, 0, 1024, FRAMES);
+	const double left_energy = channel_energy(right_out, 0, 1024, FRAMES);
 	const double right_energy = channel_energy(right_out, 1, 1024, FRAMES);
 	snprintf(what, sizeof what, "a source at +90° is far louder in the right ear (right/left energy %.1f)",
 			 right_energy / left_energy);
@@ -1315,11 +1315,11 @@ static void test_hrtf_directions(void) {
 	   minimum-phase, so each starts at its delay. */
 	int16_t impulse_pcm[4800];
 	memset(impulse_pcm, 0, sizeof impulse_pcm);
-	impulse_pcm[0]          = (int16_t)(CLIP_LEVEL * 32768.0f);
-	AeronClip       impulse = Aeron_AudioClipCreate(impulse_pcm, 4800, RATE, 1, AERON_PCM_S16);
-	size_t          hrtf_size;
-	const uint8_t*  hrtf_data = Aeron_HrtfBuiltinData(&hrtf_size);
-	AeronHrtf*      hrtf      = Aeron_HrtfLoad(hrtf_data, hrtf_size, NULL, 0);
+	impulse_pcm[0] = (int16_t)(CLIP_LEVEL * 32768.0f);
+	AeronClip impulse = Aeron_AudioClipCreate(impulse_pcm, 4800, RATE, 1, AERON_PCM_S16);
+	size_t hrtf_size;
+	const uint8_t* hrtf_data = Aeron_HrtfBuiltinData(&hrtf_size);
+	AeronHrtf* hrtf = Aeron_HrtfLoad(hrtf_data, hrtf_size, NULL, 0);
 	AeronHrtfFilter filter;
 	Aeron_HrtfGetFilter(hrtf, 3.14159265f / 2.0f, 0.0f, &filter);
 	Aeron_HrtfFree(hrtf);
@@ -1346,9 +1346,9 @@ static void test_hrtf_directions(void) {
 	Aeron_AudioClipDestroy(impulse);
 
 	/* 33° to the right and 20° up, then the mirror position. */
-	const float a        = 33.0f * 3.14159265f / 180.0f;
-	const float e        = 20.0f * 3.14159265f / 180.0f;
-	const float plus[3]  = { 50.0f * cosf(e) * sinf(a), 50.0f * sinf(e), -50.0f * cosf(e) * cosf(a) };
+	const float a = 33.0f * 3.14159265f / 180.0f;
+	const float e = 20.0f * 3.14159265f / 180.0f;
+	const float plus[3] = { 50.0f * cosf(e) * sinf(a), 50.0f * sinf(e), -50.0f * cosf(e) * cosf(a) };
 	const float minus[3] = { -plus[0], plus[1], plus[2] };
 	render_positional(clip, plus, right_out, FRAMES, 1024);
 	render_positional(clip, minus, left_out, FRAMES, 1024);
@@ -1371,21 +1371,21 @@ static void test_hrtf_circling(void) {
 	enum { CHUNK = 256, CHUNKS = RATE / CHUNK };
 
 	static float out[CHUNK * CHUNKS * 2];
-	AeronClip    clip           = make_constant_clip(4800);
-	float        largest_change = 0.0f;
-	float        largest_step   = 0.0f;
-	char         what[192];
+	AeronClip clip = make_constant_clip(4800);
+	float largest_change = 0.0f;
+	float largest_step = 0.0f;
+	char what[192];
 
 	set_output_mode(AERON_AUDIO_OUTPUT_HEADPHONES);
 	set_mixer_listener();
 	flush_delay();
-	const float        start[3] = { 0.0f, 0.0f, -50.0f };
-	AeronAudioSource3D source   = make_source(start, 100.0f, 131072.0f);
-	AeronVoice         voice    = play_source(clip, 1.0f, &source);
+	const float start[3] = { 0.0f, 0.0f, -50.0f };
+	AeronAudioSource3D source = make_source(start, 100.0f, 131072.0f);
+	AeronVoice voice = play_source(clip, 1.0f, &source);
 	for (int c = 0; c < CHUNKS; ++c) {
 		const float angle = 2.0f * 3.14159265f * (float)c / (float)CHUNKS;
-		source.pos[0]     = 50.0f * sinf(angle);
-		source.pos[2]     = -50.0f * cosf(angle);
+		source.pos[0] = 50.0f * sinf(angle);
+		source.pos[2] = -50.0f * cosf(angle);
 		Aeron_AudioVoiceSet3DSource(voice, &source);
 		render_into(out + c * CHUNK * 2, CHUNK, CHUNK);
 	}
@@ -1393,9 +1393,9 @@ static void test_hrtf_circling(void) {
 	/* Leave out the first three chunks, where the voice starts from silence. */
 	for (int c = 3; c < CHUNKS; ++c) {
 		for (int ch = 0; ch < 2; ++ch) {
-			const float now    = out[((c + 1) * CHUNK - 1) * 2 + ch];
+			const float now = out[((c + 1) * CHUNK - 1) * 2 + ch];
 			const float before = out[(c * CHUNK - 1) * 2 + ch];
-			largest_change     = fmaxf(largest_change, fabsf(now - before));
+			largest_change = fmaxf(largest_change, fabsf(now - before));
 		}
 	}
 	for (int ch = 0; ch < 2; ++ch) {
@@ -1417,21 +1417,21 @@ static void test_hrtf_chunk_independence(void) {
 	enum { FIRST = 100, TOTAL = 3000 };
 
 	static const int chunk_sizes[] = { 1024, 1, 7, 64, 480 };
-	static float     reference[TOTAL * 2];
-	static float     out[TOTAL * 2];
-	AeronClip        clip = make_noise_clip(RATE, 5, 4);
-	char             what[128];
+	static float reference[TOTAL * 2];
+	static float out[TOTAL * 2];
+	AeronClip clip = make_noise_clip(RATE, 5, 4);
+	char what[128];
 
 	set_output_mode(AERON_AUDIO_OUTPUT_HEADPHONES);
 	set_mixer_listener();
 	for (size_t i = 0; i < sizeof chunk_sizes / sizeof chunk_sizes[0]; ++i) {
-		const int          chunk    = chunk_sizes[i];
-		const float        a_pos[3] = { 300.0f, 0.0f, -300.0f };
-		const float        b_pos[3] = { -40.0f, 30.0f, 10.0f };
-		const float        moved[3] = { -200.0f, -50.0f, 400.0f };
-		float*             target   = i == 0 ? reference : out;
-		AeronAudioSource3D a        = make_source(a_pos, 100.0f, 1000.0f);
-		AeronAudioSource3D b        = make_source(b_pos, 100.0f, 1000.0f);
+		const int chunk = chunk_sizes[i];
+		const float a_pos[3] = { 300.0f, 0.0f, -300.0f };
+		const float b_pos[3] = { -40.0f, 30.0f, 10.0f };
+		const float moved[3] = { -200.0f, -50.0f, 400.0f };
+		float* target = i == 0 ? reference : out;
+		AeronAudioSource3D a = make_source(a_pos, 100.0f, 1000.0f);
+		AeronAudioSource3D b = make_source(b_pos, 100.0f, 1000.0f);
 		flush_delay();
 		AeronVoice va = play_source(clip, 0.5f, &a);
 		AeronVoice vb = Aeron_AudioVoicePlay3DSource(clip, 0.5f, 1.0f, 1, &b, 777);
@@ -1457,21 +1457,21 @@ static void test_hrtf_chunk_independence(void) {
 static void test_hrtf_loudness(void) {
 	enum { SECONDS = 2, PIECE = MAX_FRAMES };
 
-	int16_t* pcm  = (int16_t*)malloc(SECONDS * RATE * sizeof(int16_t));
+	int16_t* pcm = (int16_t*)malloc(SECONDS * RATE * sizeof(int16_t));
 	uint32_t seed = 3;
-	double   b0 = 0.0, b1 = 0.0, b2 = 0.0;
-	double   energy[2] = { 0.0, 0.0 };
-	char     what[192];
+	double b0 = 0.0, b1 = 0.0, b2 = 0.0;
+	double energy[2] = { 0.0, 0.0 };
+	char what[192];
 
 	/* Paul Kellet's pink noise filter, on white noise. */
 	for (int i = 0; i < SECONDS * RATE; ++i) {
-		seed            = seed * 1664525u + 1013904223u;
-		const double w  = ((double)(seed >> 8) / 16777216.0) * 2.0 - 1.0;
-		b0              = 0.99765 * b0 + w * 0.0990460;
-		b1              = 0.96300 * b1 + w * 0.2965164;
-		b2              = 0.57000 * b2 + w * 1.0526913;
+		seed = seed * 1664525u + 1013904223u;
+		const double w = ((double)(seed >> 8) / 16777216.0) * 2.0 - 1.0;
+		b0 = 0.99765 * b0 + w * 0.0990460;
+		b1 = 0.96300 * b1 + w * 0.2965164;
+		b2 = 0.57000 * b2 + w * 1.0526913;
 		const double pk = (b0 + b1 + b2 + w * 0.1848) * 0.05;
-		pcm[i]          = (int16_t)lrint(fmax(-1.0, fmin(1.0, pk)) * 32767.0);
+		pcm[i] = (int16_t)lrint(fmax(-1.0, fmin(1.0, pk)) * 32767.0);
 	}
 	AeronClip clip = Aeron_AudioClipCreate(pcm, SECONDS * RATE, RATE, 1, AERON_PCM_S16);
 	free(pcm);
@@ -1479,8 +1479,8 @@ static void test_hrtf_loudness(void) {
 	set_mixer_listener();
 	for (int mode = 0; mode < 2; ++mode) {
 		set_output_mode(mode ? AERON_AUDIO_OUTPUT_HEADPHONES : AERON_AUDIO_OUTPUT_SPEAKERS);
-		const float              front[3] = { 0.0f, 0.0f, -50.0f };
-		const AeronAudioSource3D source   = make_source(front, 100.0f, 131072.0f);
+		const float front[3] = { 0.0f, 0.0f, -50.0f };
+		const AeronAudioSource3D source = make_source(front, 100.0f, 131072.0f);
 		flush_delay();
 		AeronVoice voice = play_source(clip, 1.0f, &source);
 		for (int done = 0; done < SECONDS * RATE; done += PIECE) {
@@ -1508,14 +1508,14 @@ static void test_hrtf_loudness(void) {
 static void render_silent_scene(AeronClip looping, AeronClip once, float* out, size_t stopped_at[4]) {
 	enum { CHUNK = 64, CHUNKS = 128 };
 
-	const float in_range[3]    = { 300.0f, 0.0f, -300.0f };
-	const float far_front[3]   = { 100.0f, 0.0f, -2000.0f };
-	const float far_back[3]    = { 0.0f, 0.0f, 2000.0f };
-	const float far_left[3]    = { -2000.0f, 300.0f, 0.0f };
+	const float in_range[3] = { 300.0f, 0.0f, -300.0f };
+	const float far_front[3] = { 100.0f, 0.0f, -2000.0f };
+	const float far_back[3] = { 0.0f, 0.0f, 2000.0f };
+	const float far_left[3] = { -2000.0f, 300.0f, 0.0f };
 	const float back_behind[3] = { -200.0f, 50.0f, 300.0f };
-	const float near[3]        = { 100.0f, 0.0f, -100.0f };
-	const float gone[3]        = { 0.0f, -100.0f, -5000.0f };
-	const float behind[3]      = { 100.0f, 0.0f, 200.0f };
+	const float near[3] = { 100.0f, 0.0f, -100.0f };
+	const float gone[3] = { 0.0f, -100.0f, -5000.0f };
+	const float behind[3] = { 100.0f, 0.0f, 200.0f };
 
 	/* a: in range, out in front, behind, to the side, then back in range
 	   behind the listener. d: behind, out behind, and straight back in
@@ -1531,12 +1531,12 @@ static void render_silent_scene(AeronClip looping, AeronClip once, float* out, s
 	AeronVoice vc = Aeron_AudioVoicePlay(looping, 0.0f, 0.0f, 1.0f, 1);
 	AeronVoice vd = Aeron_AudioVoicePlay3DSource(looping, 0.3f, 1.0f, 1, &d, 5000);
 	for (int c = 0; c < CHUNKS; ++c) {
-		const int    phase = c / 4;
-		const float* pos   = phase < 4    ? in_range
-							 : phase < 16 ? far_front
-							 : phase < 20 ? far_back
-							 : phase < 24 ? far_left
-										  : back_behind;
+		const int phase = c / 4;
+		const float* pos = phase < 4    ? in_range
+						   : phase < 16 ? far_front
+						   : phase < 20 ? far_back
+						   : phase < 24 ? far_left
+										: back_behind;
 		memcpy(a.pos, pos, sizeof a.pos);
 		/* A slow drift while muted changes the direction on every chunk. */
 		a.pos[0] += 2.5f * (float)c;
@@ -1568,25 +1568,25 @@ static void test_silent_skip(void) {
 
 	static float with_skip[FRAMES * 6];
 	static float without[FRAMES * 6];
-	int16_t*     pcm  = (int16_t*)malloc(CLIP_RATE * 2 * sizeof(int16_t));
-	uint32_t     seed = 9;
-	char         what[192];
+	int16_t* pcm = (int16_t*)malloc(CLIP_RATE * 2 * sizeof(int16_t));
+	uint32_t seed = 9;
+	char what[192];
 
 	for (int i = 0; i < CLIP_RATE * 2; ++i) {
-		seed   = seed * 1664525u + 1013904223u;
+		seed = seed * 1664525u + 1013904223u;
 		pcm[i] = (int16_t)(((int)(seed >> 16) - 32768) / 4);
 	}
 	AeronClip looping = Aeron_AudioClipCreate(pcm, CLIP_RATE, CLIP_RATE, 2, AERON_PCM_S16);
-	AeronClip once    = Aeron_AudioClipCreate(pcm, 3000, CLIP_RATE, 1, AERON_PCM_S16);
+	AeronClip once = Aeron_AudioClipCreate(pcm, 3000, CLIP_RATE, 1, AERON_PCM_S16);
 	free(pcm);
 
 	set_mixer_listener();
 
 	static const struct {
-		const char*          name;
+		const char* name;
 		AeronAudioOutputMode mode;
-		int                  channels;
-		float                air;
+		int channels;
+		float air;
 	} modes[5] = {
 		{ "speakers", AERON_AUDIO_OUTPUT_SPEAKERS, 2, 0.0f },
 		{ "HRTF", AERON_AUDIO_OUTPUT_HEADPHONES, 2, 0.0f },
@@ -1599,18 +1599,18 @@ static void test_silent_skip(void) {
 	   distances. */
 	Aeron_AudioSetDistanceModel(1.0f, 1.0f, 0.0f);
 	for (int m = 0; m < 5; ++m) {
-		const char*               name = modes[m].name;
-		size_t                    at_with[4], at_without[4];
+		const char* name = modes[m].name;
+		size_t at_with[4], at_without[4];
 		AeronAudioSpatialSettings settings;
 		memset(&settings, 0, sizeof settings);
-		settings.mode           = modes[m].mode;
+		settings.mode = modes[m].mode;
 		settings.air_absorption = modes[m].air;
 		Aeron_AudioSetSpatialSettings(&settings);
 		if (!Aeron_AudioSetOutputChannels(modes[m].channels)) {
 			check(0, "the output channel count can be set");
 			continue;
 		}
-		const size_t   bytes  = (size_t)FRAMES * (size_t)Aeron_AudioOutputChannels() * sizeof(float);
+		const size_t bytes = (size_t)FRAMES * (size_t)Aeron_AudioOutputChannels() * sizeof(float);
 		const uint64_t before = Aeron_AudioSilentSkips();
 		render_silent_scene(looping, once, with_skip, at_with);
 		const uint64_t skipped = Aeron_AudioSilentSkips() - before;
@@ -1638,7 +1638,7 @@ static void test_silent_skip(void) {
 static void set_air_absorption(float air) {
 	AeronAudioSpatialSettings settings;
 	memset(&settings, 0, sizeof settings);
-	settings.mode           = AERON_AUDIO_OUTPUT_SPEAKERS;
+	settings.mode = AERON_AUDIO_OUTPUT_SPEAKERS;
 	settings.air_absorption = air;
 	Aeron_AudioSetSpatialSettings(&settings);
 }
@@ -1669,11 +1669,11 @@ static void test_air_absorption(void) {
 	static const float hz[3] = { 200.0f, 5000.0f, 15000.0f };
 	/* The shelf's response at those frequencies, from the Audio EQ Cookbook
 	   formulas: 1.0000, the gain, and 1.0038 times its square. */
-	const double gain        = pow(0.99426, 100.0);
+	const double gain = pow(0.99426, 100.0);
 	const double expected[3] = { 1.0, gain, 1.0038 * gain * gain };
-	const float  far[3]      = { 0.0f, 0.0f, -300.0f };
-	const float  near[3]     = { 0.0f, 0.0f, -50.0f };
-	char         what[192];
+	const float far[3] = { 0.0f, 0.0f, -300.0f };
+	const float near[3] = { 0.0f, 0.0f, -50.0f };
+	char what[192];
 
 	set_mixer_listener();
 	Aeron_AudioSetDistanceModel(0.5f, 1.0f, 0.0f);
@@ -1682,7 +1682,7 @@ static void test_air_absorption(void) {
 		set_air_absorption(0.0f);
 		const double off = positional_rms(clip, far);
 		set_air_absorption(1.0f);
-		const double on    = positional_rms(clip, far);
+		const double on = positional_rms(clip, far);
 		const double ratio = on / off;
 		snprintf(what, sizeof what, "air absorption 100 m out: %.0f Hz at %.4f of its level (expected %.4f)",
 				 hz[i], ratio, expected[i]);
@@ -1691,7 +1691,7 @@ static void test_air_absorption(void) {
 	}
 
 	static float off_out[MAX_FRAMES * 2];
-	AeronClip    noise = make_noise_clip(RATE, 21, 4);
+	AeronClip noise = make_noise_clip(RATE, 21, 4);
 	set_air_absorption(0.0f);
 	render_positional(noise, near, off_out, MAX_FRAMES, 1024);
 	set_air_absorption(1.0f);
@@ -1702,11 +1702,11 @@ static void test_air_absorption(void) {
 	/* From 150 to 950 units away, in steps of 50 every 200 frames. */
 	enum { STEPS = 16, STEP_FRAMES = 200 };
 
-	static float     reference[STEPS * STEP_FRAMES * 2];
-	static float     chunked[STEPS * STEP_FRAMES * 2];
+	static float reference[STEPS * STEP_FRAMES * 2];
+	static float chunked[STEPS * STEP_FRAMES * 2];
 	static const int sizes[2] = { 1024, 7 };
 	for (int i = 0; i < 2; ++i) {
-		float*             target = i == 0 ? reference : chunked;
+		float* target = i == 0 ? reference : chunked;
 		AeronAudioSource3D source = make_source(far, 100.0f, 131072.0f);
 		flush_delay();
 		AeronVoice voice = play_source(noise, 1.0f, &source);
@@ -1731,22 +1731,22 @@ static void test_air_absorption(void) {
 static void test_doppler(void) {
 	enum { FRAMES = 24000 };
 
-	AeronClip   clip   = make_constant_clip(96000);
+	AeronClip clip = make_constant_clip(96000);
 	const float pos[3] = { 0.0f, 0.0f, -500.0f };
-	char        what[160];
+	char what[160];
 
 	set_mixer_listener();
 	for (int on = 0; on < 2; ++on) {
 		/* One metre per unit: a velocity of 100 units per second is 100 m/s. */
 		Aeron_AudioSetDistanceModel(1.0f, 1.0f, on ? 1.0f : 0.0f);
 		AeronAudioSource3D source = make_source(pos, 100.0f, 131072.0f);
-		source.vel[2]             = 100.0f;
+		source.vel[2] = 100.0f;
 		flush_delay();
 		AeronVoice voice = play_source(clip, 1.0f, &source);
 		for (int done = 0; done < FRAMES; done += 1000) {
 			render(1000, 1000);
 		}
-		const double played   = (double)Aeron_AudioVoiceStopAndGetPosition(voice);
+		const double played = (double)Aeron_AudioVoiceStopAndGetPosition(voice);
 		const double expected = on ? FRAMES * 343.0 / 243.0 : FRAMES;
 		snprintf(what, sizeof what, "doppler %s: %d frames play %.0f frames of the clip (expected %.0f)",
 				 on ? "on, closing at 100 m/s" : "off", FRAMES, played, expected);
@@ -1762,10 +1762,10 @@ static void test_doppler(void) {
 static void test_shim_doppler(void) {
 	enum { FRAMES = 24000 };
 
-	IDirectSound*       device = create_ds_device();
+	IDirectSound* device = create_ds_device();
 	IDirectSoundBuffer* primary;
-	TestDs3dListener*   listener = open_ds_listener(device, &primary);
-	char                what[160];
+	TestDs3dListener* listener = open_ds_listener(device, &primary);
+	char what[160];
 
 	listener->lpVtbl->SetDistanceFactor(listener, 0.0244144f, DS3D_IMMEDIATE);
 	listener->lpVtbl->SetDopplerFactor(listener, 1.0f, DS3D_IMMEDIATE);
@@ -1783,7 +1783,7 @@ static void test_shim_doppler(void) {
 	buffer->lpVtbl->Stop(buffer);
 	uint32_t play_cursor = 0;
 	buffer->lpVtbl->GetCurrentPosition(buffer, &play_cursor, NULL);
-	const double played   = (double)(play_cursor / 2);
+	const double played = (double)(play_cursor / 2);
 	const double expected = FRAMES * 343.0 / 243.0;
 	snprintf(what, sizeof what,
 			 "DirectSound doppler at 100 m/s: %d frames play %.0f frames of the buffer (expected %.0f)",
@@ -1804,11 +1804,11 @@ static void test_shim_doppler(void) {
  * an azimuth and an elevation in degrees, close enough for full gain. */
 static void measure_surround(AeronClip clip, int channels, float azimuth, float elevation, float* levels) {
 	static float out[256 * 8];
-	const float  a      = azimuth * 3.14159265f / 180.0f;
-	const float  e      = elevation * 3.14159265f / 180.0f;
-	const float  pos[3] = { 50.0f * cosf(e) * sinf(a), 50.0f * sinf(e), -50.0f * cosf(e) * cosf(a) };
+	const float a = azimuth * 3.14159265f / 180.0f;
+	const float e = elevation * 3.14159265f / 180.0f;
+	const float pos[3] = { 50.0f * cosf(e) * sinf(a), 50.0f * sinf(e), -50.0f * cosf(e) * cosf(a) };
 	const AeronAudioSource3D source = make_source(pos, 100.0f, 131072.0f);
-	AeronVoice               voice  = play_source(clip, 1.0f, &source);
+	AeronVoice voice = play_source(clip, 1.0f, &source);
 	render_into(out, 256, 256);
 	Aeron_AudioVoiceStop(voice);
 	for (int c = 0; c < channels; ++c) {
@@ -1824,10 +1824,10 @@ static void measure_surround(AeronClip clip, int channels, float azimuth, float 
  * on the chunk size. */
 static void test_surround(void) {
 	static const struct {
-		int         channels;
-		int         speakers;
-		float       angle[7];
-		int         channel[7];
+		int channels;
+		int speakers;
+		float angle[7];
+		int channel[7];
 		const char* name;
 	} layouts[2] = {
 		{ 6, 5, { 0.0f, -30.0f, 30.0f, -110.0f, 110.0f }, { 2, 0, 1, 4, 5 }, "5.1" },
@@ -1835,9 +1835,9 @@ static void test_surround(void) {
 	};
 
 	static const char* const names[8] = { "FL", "FR", "FC", "LFE", "BL", "BR", "SL", "SR" };
-	AeronClip                clip     = make_constant_clip(4800);
-	float                    levels[8];
-	char                     what[192];
+	AeronClip clip = make_constant_clip(4800);
+	float levels[8];
+	char what[192];
 
 	set_mixer_listener();
 	for (int l = 0; l < 2; ++l) {
@@ -1861,7 +1861,7 @@ static void test_surround(void) {
 		}
 
 		float worst_power = 0.0f;
-		float worst_lfe   = 0.0f;
+		float worst_lfe = 0.0f;
 		for (int e = -90; e <= 90; e += 30) {
 			for (int a = -180; a < 180; a += 7) {
 				measure_surround(clip, channels, (float)a, (float)e, levels);
@@ -1870,7 +1870,7 @@ static void test_surround(void) {
 					power += levels[c] * levels[c];
 				}
 				worst_power = fmaxf(worst_power, fabsf(power - 1.0f));
-				worst_lfe   = fmaxf(worst_lfe, fabsf(levels[3]));
+				worst_lfe = fmaxf(worst_lfe, fabsf(levels[3]));
 			}
 		}
 		snprintf(what, sizeof what,
@@ -1894,14 +1894,14 @@ static void test_surround(void) {
 	   1024, 7 and 64 frames. */
 	enum { JUMP_TOTAL = 3000, JUMP_AT = 1000 };
 
-	static float     jump_reference[JUMP_TOTAL * 6];
-	static float     jump_out[JUMP_TOTAL * 6];
+	static float jump_reference[JUMP_TOTAL * 6];
+	static float jump_out[JUMP_TOTAL * 6];
 	static const int jump_chunks[3] = { 1024, 7, 64 };
-	const float      fl[3]          = { -25.0f, 0.0f, -43.3f };
-	const float      br[3]          = { 47.0f, 0.0f, 17.1f };
+	const float fl[3] = { -25.0f, 0.0f, -43.3f };
+	const float br[3] = { 47.0f, 0.0f, 17.1f };
 	Aeron_AudioSetOutputChannels(6);
 	for (int i = 0; i < 3; ++i) {
-		float*             target = i == 0 ? jump_reference : jump_out;
+		float* target = i == 0 ? jump_reference : jump_out;
 		AeronAudioSource3D source = make_source(fl, 100.0f, 131072.0f);
 		flush_delay();
 		AeronVoice voice = play_source(clip, 1.0f, &source);
@@ -1946,8 +1946,8 @@ static void test_recording(void) {
 	enum { FRAMES = 4800 };
 
 	static float out[FRAMES * 2];
-	const char*  tmp = SDL_getenv("TMPDIR");
-	char         what[160];
+	const char* tmp = SDL_getenv("TMPDIR");
+	char what[160];
 
 	if (!tmp)
 		tmp = SDL_getenv("TEMP");
@@ -1955,14 +1955,14 @@ static void test_recording(void) {
 		tmp = ".";
 	AeronVfsConfig config;
 	memset(&config, 0, sizeof config);
-	config.org_name      = "aeron";
-	config.app_name      = "aeron_audio_test";
-	config.asset_root    = tmp;
+	config.org_name = "aeron";
+	config.app_name = "aeron_audio_test";
+	config.asset_root = tmp;
 	config.resource_root = tmp;
-	config.user_root     = tmp;
-	config.temp_root     = tmp;
-	AeronVfs*   vfs      = AeronVfs_Create(&config);
-	const char* path     = "aeron_audio_test_recording.wav";
+	config.user_root = tmp;
+	config.temp_root = tmp;
+	AeronVfs* vfs = AeronVfs_Create(&config);
+	const char* path = "aeron_audio_test_recording.wav";
 
 	AeronClip clip = make_noise_clip(RATE, 17, 4);
 	flush_delay();
@@ -1975,8 +1975,8 @@ static void test_recording(void) {
 	check(Aeron_AudioRecordStop(), "the recording finishes");
 
 	uint8_t* data = NULL;
-	size_t   size = 0;
-	int      read = vfs && AeronVfs_ReadAll(vfs, AERON_VFS_ROOT_TEMP, path, 0, &data, &size);
+	size_t size = 0;
+	int read = vfs && AeronVfs_ReadAll(vfs, AERON_VFS_ROOT_TEMP, path, 0, &data, &size);
 	snprintf(what, sizeof what, "the file is a 2-channel, 48 kHz, 32-bit float WAV of %d frames (%zu bytes)",
 			 FRAMES, size);
 	check(read && size == 80 + FRAMES * 2 * sizeof(float) && memcmp(data, "RIFF", 4) == 0 &&
@@ -2007,8 +2007,8 @@ static void test_recording(void) {
  * left and front right. The count can't change while a voice exists. */
 static void test_output_channels(void) {
 	static float out[256 * 8];
-	AeronClip    clip = make_constant_clip(4800);
-	char         what[192];
+	AeronClip clip = make_constant_clip(4800);
+	char what[192];
 
 	check(Aeron_AudioOutputChannels() == 2, "the output starts with 2 channels");
 	check(!Aeron_AudioSetOutputChannels(4) && Aeron_AudioOutputChannels() == 2, "4 channels are refused");
@@ -2017,8 +2017,8 @@ static void test_output_channels(void) {
 
 	AeronVoice voice = Aeron_AudioVoicePlay(clip, 1.0f, 0.0f, 1.0f, 1);
 	render_into(out, 256, 256);
-	const float* frame  = out + 200 * 6;
-	int          others = 1;
+	const float* frame = out + 200 * 6;
+	int others = 1;
 	for (int c = 2; c < 6; ++c) {
 		others = others && frame[c] == 0.0f;
 	}
@@ -2039,11 +2039,11 @@ static void test_output_channels(void) {
  * below full scale, the limiter only delays. */
 static void test_limiter_delay(void) {
 	int16_t pcm[100];
-	int     first = -1;
-	char    what[160];
+	int first = -1;
+	char what[160];
 
 	memset(pcm, 0, sizeof pcm);
-	pcm[0]         = (int16_t)(CLIP_LEVEL * 32768.0f);
+	pcm[0] = (int16_t)(CLIP_LEVEL * 32768.0f);
 	AeronClip clip = Aeron_AudioClipCreate(pcm, 100, RATE, 1, AERON_PCM_S16);
 	flush_delay();
 	AeronVoice voice = Aeron_AudioVoicePlay(clip, 1.0f, 0.0f, 1.0f, 0);
@@ -2070,20 +2070,20 @@ static void test_limiter_delay(void) {
 static void test_limiter_peak(void) {
 	enum { SECONDS = 2, PIECE = 4000 };
 
-	int16_t* pcm        = (int16_t*)malloc(RATE * sizeof(int16_t));
-	float    largest    = 0.0f;
-	float    late_error = 0.0f;
-	char     what[160];
+	int16_t* pcm = (int16_t*)malloc(RATE * sizeof(int16_t));
+	float largest = 0.0f;
+	float late_error = 0.0f;
+	char what[160];
 
 	for (int n = 0; n < RATE; ++n) {
 		pcm[n] = (int16_t)lrint(32767.0 * sin(2.0 * 3.14159265358979323846 * 1000.0 * n / RATE));
 	}
 	/* Two neighbouring samples at full scale are a flat top: clipping. The
 	   samples next to a peak of a clean 1 kHz sine are at 0.991. */
-	int   flat_tops = 0;
-	float previous  = 0.0f;
+	int flat_tops = 0;
+	float previous = 0.0f;
 
-	AeronClip  clip  = Aeron_AudioClipCreate(pcm, RATE, RATE, 1, AERON_PCM_S16);
+	AeronClip clip = Aeron_AudioClipCreate(pcm, RATE, RATE, 1, AERON_PCM_S16);
 	AeronVoice voice = Aeron_AudioVoicePlay(clip, 2.0f, 0.0f, 1.0f, 1);
 	for (int done = 0; done < SECONDS * RATE; done += PIECE) {
 		render(PIECE, 1024);
@@ -2095,7 +2095,7 @@ static void test_limiter_peak(void) {
 				/* Output frame done + k was mixed g_delay frames earlier, from
 				   the clip frame of the same number, at a step of 1. */
 				const float clean = (float)pcm[(done + k - g_delay) % RATE] / 32768.0f;
-				late_error        = fmaxf(late_error, fabsf(left_at(k) - clean));
+				late_error = fmaxf(late_error, fabsf(left_at(k) - clean));
 			}
 		}
 	}
@@ -2120,11 +2120,11 @@ enum { PROBE_BUCKETS = 1001 };
 
 typedef struct WaitProbe {
 	SDL_AtomicInt stop;
-	AeronVoice    voice;
-	uint64_t      calls;
-	uint64_t      total_ticks;
-	uint64_t      max_ticks;
-	uint64_t      buckets[PROBE_BUCKETS];
+	AeronVoice voice;
+	uint64_t calls;
+	uint64_t total_ticks;
+	uint64_t max_ticks;
+	uint64_t buckets[PROBE_BUCKETS];
 } WaitProbe;
 
 static int SDLCALL wait_probe(void* user) {
@@ -2134,7 +2134,7 @@ static int SDLCALL wait_probe(void* user) {
 		(void)Aeron_AudioVoiceIsPlaying(p->voice);
 		const uint64_t ticks = SDL_GetPerformanceCounter() - start;
 		p->total_ticks += ticks;
-		p->max_ticks      = ticks > p->max_ticks ? ticks : p->max_ticks;
+		p->max_ticks = ticks > p->max_ticks ? ticks : p->max_ticks;
 		const uint64_t us = ticks * 1000000u / SDL_GetPerformanceFrequency();
 		++p->buckets[us < PROBE_BUCKETS - 1 ? us : PROBE_BUCKETS - 1];
 		++p->calls;
@@ -2154,10 +2154,10 @@ static void bench_move_voices(const AeronVoice* voices, const float* radius, flo
 	Aeron_Audio3DBeginBatch();
 	for (int v = 0; v < count; ++v) {
 		angle[v] += 0.02f;
-		const float        pos[3] = { radius[v] * sinf(angle[v]), 0.0f, -radius[v] * cosf(angle[v]) };
+		const float pos[3] = { radius[v] * sinf(angle[v]), 0.0f, -radius[v] * cosf(angle[v]) };
 		AeronAudioSource3D source = make_source(pos, 100.0f, 131072.0f);
 		if (half_muted && v % 2 == 1) {
-			source.max_dist        = 40.0f;
+			source.max_dist = 40.0f;
 			source.mute_beyond_max = 1;
 		}
 		Aeron_AudioVoiceSet3DSource(voices[v], &source);
@@ -2167,35 +2167,35 @@ static void bench_move_voices(const AeronVoice* voices, const float* radius, flo
 
 static int run_bench(void) {
 	enum {
-		VOICES         = 32,
-		CLIP_RATE      = 22050,
-		CHUNK          = 1024,
+		VOICES = 32,
+		CLIP_RATE = 22050,
+		CHUNK = 1024,
 		WARMUP_SECONDS = 1,
-		SECONDS        = 10,
-		PROBE_SECONDS  = 10
+		SECONDS = 10,
+		PROBE_SECONDS = 10
 	};
 
-	int16_t*   pcm  = (int16_t*)malloc(CLIP_RATE * sizeof(int16_t));
-	uint32_t   seed = 1;
-	AeronClip  clip;
+	int16_t* pcm = (int16_t*)malloc(CLIP_RATE * sizeof(int16_t));
+	uint32_t seed = 1;
+	AeronClip clip;
 	AeronVoice voices[VOICES];
-	float      radius[VOICES];
-	float      angle[VOICES];
-	int        chunks;
+	float radius[VOICES];
+	float angle[VOICES];
+	int chunks;
 
 	for (int i = 0; i < CLIP_RATE; ++i) {
-		seed   = seed * 1664525u + 1013904223u;
+		seed = seed * 1664525u + 1013904223u;
 		pcm[i] = (int16_t)(((int)(seed >> 16) - 32768) / 4);
 	}
 	clip = Aeron_AudioClipCreate(pcm, CLIP_RATE, CLIP_RATE, 1, AERON_PCM_S16);
 	free(pcm);
 	set_mixer_listener();
 	for (int v = 0; v < VOICES; ++v) {
-		radius[v]                       = 50.0f + 20.0f * (float)v;
-		angle[v]                        = (float)v * 0.7f;
-		const float              pos[3] = { radius[v] * sinf(angle[v]), 0.0f, -radius[v] * cosf(angle[v]) };
+		radius[v] = 50.0f + 20.0f * (float)v;
+		angle[v] = (float)v * 0.7f;
+		const float pos[3] = { radius[v] * sinf(angle[v]), 0.0f, -radius[v] * cosf(angle[v]) };
 		const AeronAudioSource3D source = make_source(pos, 100.0f, 131072.0f);
-		voices[v]                       = play_source(clip, 0.1f, &source);
+		voices[v] = play_source(clip, 0.1f, &source);
 	}
 
 #ifdef NDEBUG
@@ -2207,9 +2207,9 @@ static int run_bench(void) {
 	   absorption filters most of them. */
 	static const struct {
 		const char* name;
-		int         headphones;
-		int         half_muted;
-		float       air;
+		int headphones;
+		int half_muted;
+		float air;
 	} modes[6] = {
 		{ "stereo panning", 0, 0, 0.0f },
 		{ "HRTF", 1, 0, 0.0f },
@@ -2235,9 +2235,9 @@ static int run_bench(void) {
 				ticks += SDL_GetPerformanceCounter() - start;
 			}
 		}
-		const int    measured_chunks = chunks - WARMUP_SECONDS * RATE / CHUNK;
-		const double mix_seconds     = (double)ticks / (double)SDL_GetPerformanceFrequency();
-		const double audio_seconds   = (double)measured_chunks * CHUNK / RATE;
+		const int measured_chunks = chunks - WARMUP_SECONDS * RATE / CHUNK;
+		const double mix_seconds = (double)ticks / (double)SDL_GetPerformanceFrequency();
+		const double audio_seconds = (double)measured_chunks * CHUNK / RATE;
 		printf("bench: %d positional voices, %s: %.2f%% of one core, %.3f ms per %d-frame chunk (%s build)\n",
 			   VOICES, modes[mode].name, 100.0 * mix_seconds / audio_seconds,
 			   1000.0 * mix_seconds / measured_chunks, CHUNK, build);
@@ -2248,9 +2248,9 @@ static int run_bench(void) {
 	   positional voices mix. */
 	WaitProbe probe;
 	memset(&probe, 0, sizeof probe);
-	probe.voice        = voices[0];
+	probe.voice = voices[0];
 	SDL_Thread* thread = SDL_CreateThread(wait_probe, "wait probe", &probe);
-	const int   probed = PROBE_SECONDS * RATE / CHUNK;
+	const int probed = PROBE_SECONDS * RATE / CHUNK;
 	set_output_mode(AERON_AUDIO_OUTPUT_HEADPHONES);
 	for (int c = 0; thread && c < probed; ++c) {
 		bench_move_voices(voices, radius, angle, VOICES, 0);
@@ -2262,8 +2262,8 @@ static int run_bench(void) {
 		/* The largest wait includes the times the system pauses one of
 		   the threads, so the 99.9th percentile is printed too. */
 		const double us_per_tick = 1e6 / (double)SDL_GetPerformanceFrequency();
-		uint64_t     below       = 0;
-		int          p999        = 0;
+		uint64_t below = 0;
+		int p999 = 0;
 		while (p999 < PROBE_BUCKETS - 1 &&
 			   (below += probe.buckets[p999]) < probe.calls - probe.calls / 1000) {
 			++p999;
@@ -2287,7 +2287,7 @@ static int run_bench(void) {
 		for (int v = 0; v < VOICES; ++v) {
 			const float pos[3] = { radius[v] * sinf(angle[v]), 0.0f, -radius[v] * cosf(angle[v]) };
 			const AeronAudioSource3D source = make_source(pos, 100.0f, 131072.0f);
-			voices[v]                       = play_source(clip, 0.1f, &source);
+			voices[v] = play_source(clip, 0.1f, &source);
 		}
 		uint64_t ticks = 0;
 		for (int c = 0; c < chunks; ++c) {
@@ -2298,8 +2298,8 @@ static int run_bench(void) {
 				ticks += SDL_GetPerformanceCounter() - start;
 			}
 		}
-		const int    measured_chunks = chunks - WARMUP_SECONDS * RATE / CHUNK;
-		const double mix_seconds     = (double)ticks / (double)SDL_GetPerformanceFrequency();
+		const int measured_chunks = chunks - WARMUP_SECONDS * RATE / CHUNK;
+		const double mix_seconds = (double)ticks / (double)SDL_GetPerformanceFrequency();
 		printf("bench: %d positional voices, 5.1 panning: %.2f%% of one core, %.3f ms per %d-frame chunk (%s "
 			   "build)\n",
 			   VOICES, 100.0 * mix_seconds / ((double)measured_chunks * CHUNK / RATE),
@@ -2315,7 +2315,7 @@ static int run_bench(void) {
 
 int main(int argc, char** argv) {
 	const int bench = argc == 2 && strcmp(argv[1], "--bench") == 0;
-	int       result;
+	int result;
 
 	if (argc > 2 || (argc == 2 && !bench)) {
 		fprintf(stderr, "usage: %s [--bench]\n", argv[0]);

@@ -63,7 +63,7 @@ static int crop_box(const float* maps, int pixels, Crop* crop) {
 	int x0 = pixels, y0 = pixels, x1 = -1, y1 = -1;
 	for (int y = 0; y < pixels; ++y)
 		for (int x = 0; x < pixels; ++x) {
-			const float* m    = maps + ((size_t)y * pixels + x) * MAP_CHANNELS;
+			const float* m = maps + ((size_t)y * pixels + x) * MAP_CHANNELS;
 			const double fire = luminance_of(m + MAP_FIRE);
 			if (m[MAP_ALPHA] > 1.0f / 1024.0f || (fire_peak > 0 && fire > 1e-5 * fire_peak))
 				x0 = x < x0 ? x : x0, x1 = x > x1 ? x : x1, y0 = y < y0 ? y : y0, y1 = y > y1 ? y : y1;
@@ -80,22 +80,22 @@ static int crop_box(const float* maps, int pixels, Crop* crop) {
 enum {
 	CROP_RESPONSES = 0, /* luminance of the 6 responses */
 	CROP_LIGHT_SUM = 6, /* sum of the 6 responses, RGB: the pixel's colour */
-	CROP_ALPHA     = 12,
-	CROP_START     = 13,
-	CROP_END       = 14,
-	CROP_CHANNELS  = 15
+	CROP_ALPHA = 12,
+	CROP_START = 13,
+	CROP_END = 14,
+	CROP_CHANNELS = 15
 };
 
 static float* crop_sources(const float* maps, int pixels, const Crop* crop) {
 	const int width = crop->width, height = crop->height;
-	float*    sources = malloc(sizeof(float) * (size_t)width * height * CROP_CHANNELS);
+	float* sources = malloc(sizeof(float) * (size_t)width * height * CROP_CHANNELS);
 	for (int y = 0; y < height; ++y)
 		for (int x = 0; x < width; ++x) {
-			const float* m      = maps + ((size_t)(y + crop->y) * pixels + x + crop->x) * MAP_CHANNELS;
-			float*       out    = sources + ((size_t)y * width + x) * CROP_CHANNELS;
+			const float* m = maps + ((size_t)(y + crop->y) * pixels + x + crop->x) * MAP_CHANNELS;
+			float* out = sources + ((size_t)y * width + x) * CROP_CHANNELS;
 			out[CROP_LIGHT_SUM] = out[CROP_LIGHT_SUM + 1] = out[CROP_LIGHT_SUM + 2] = 0.0f;
 			for (int d = 0; d < 6; ++d) {
-				const float* rgb        = m + MAP_LIGHT + d * 3;
+				const float* rgb = m + MAP_LIGHT + d * 3;
 				out[CROP_RESPONSES + d] = (float)luminance_of(rgb);
 				for (int c = 0; c < 3; ++c)
 					out[CROP_LIGHT_SUM + c] += rgb[c];
@@ -110,9 +110,9 @@ static float* crop_sources(const float* maps, int pixels, const Crop* crop) {
  * neighbours that have a value, until every pixel has one. */
 static void fill_depths(float* sources, int width, int height) {
 	const size_t count = (size_t)width * height;
-	uint8_t*     has   = malloc(count);
-	uint8_t*     next  = malloc(count);
-	int          left  = 0;
+	uint8_t* has = malloc(count);
+	uint8_t* next = malloc(count);
+	int left = 0;
 	for (size_t p = 0; p < count; ++p)
 		left += !(has[p] = sources[p * CROP_CHANNELS + CROP_ALPHA] > 0.01f);
 	for (int pass = 0; left && pass < width + height; ++pass) {
@@ -123,7 +123,7 @@ static void fill_depths(float* sources, int width, int height) {
 				if (has[p])
 					continue;
 				double start = 0, end = 0;
-				int    neighbours = 0;
+				int neighbours = 0;
 				for (int dy = -1; dy <= 1; ++dy)
 					for (int dx = -1; dx <= 1; ++dx) {
 						const int xx = x + dx, yy = y + dy;
@@ -134,8 +134,8 @@ static void fill_depths(float* sources, int width, int height) {
 					}
 				if (neighbours) {
 					sources[p * CROP_CHANNELS + CROP_START] = (float)(start / neighbours);
-					sources[p * CROP_CHANNELS + CROP_END]   = (float)(end / neighbours);
-					next[p]                                 = 1;
+					sources[p * CROP_CHANNELS + CROP_END] = (float)(end / neighbours);
+					next[p] = 1;
 					--left;
 				}
 			}
@@ -147,13 +147,13 @@ static void fill_depths(float* sources, int width, int height) {
 
 /* Compresses one mip level of a crop's maps. `half` is half the picture width, in metres. */
 static void compress_level(const float* sources, int width, int height, double half, Crop* crop, int level) {
-	const size_t count  = (size_t)width * height;
-	float*       light  = malloc(sizeof(float) * count * 3);
-	uint8_t*     shares = malloc(count * 4);
-	uint8_t*     shape  = malloc(count * 4);
+	const size_t count = (size_t)width * height;
+	float* light = malloc(sizeof(float) * count * 3);
+	uint8_t* shares = malloc(count * 4);
+	uint8_t* shape = malloc(count * 4);
 	for (size_t p = 0; p < count; ++p) {
 		const float* s = sources + p * CROP_CHANNELS;
-		double       share[6], sum = 0.0;
+		double share[6], sum = 0.0;
 		for (int d = 0; d < 6; ++d)
 			sum += share[d] = fmax(s[CROP_RESPONSES + d], 0.0);
 		for (int d = 0; d < 6; ++d)
@@ -182,7 +182,7 @@ static void compress_level(const float* sources, int width, int height, double h
 int sixway_crop_frame(const float* maps, int pixels, double half, Crop* crop) {
 	if (!crop_box(maps, pixels, crop))
 		return 0;
-	int    width = crop->width, height = crop->height;
+	int width = crop->width, height = crop->height;
 	float* sources = crop_sources(maps, pixels, crop);
 	fill_depths(sources, width, height);
 	for (int level = 0; level < LEVELS; ++level) {
@@ -202,8 +202,8 @@ float* sixway_crop_fire(const float* maps, int pixels, const Crop* crop, double*
 	float* fire = malloc(sizeof(float) * (size_t)crop->width * crop->height * 3);
 	for (int y = 0; y < crop->height; ++y)
 		for (int x = 0; x < crop->width; ++x) {
-			const float* m   = maps + ((size_t)(crop->y + y) * pixels + crop->x + x) * MAP_CHANNELS;
-			float*       out = fire + ((size_t)y * crop->width + x) * 3;
+			const float* m = maps + ((size_t)(crop->y + y) * pixels + crop->x + x) * MAP_CHANNELS;
+			float* out = fire + ((size_t)y * crop->width + x) * 3;
 			out[0] = m[MAP_FIRE], out[1] = m[MAP_FIRE + 1], out[2] = m[MAP_FIRE + 2];
 			*peak = fmax(*peak, 0.2126 * m[MAP_FIRE] + 0.7152 * m[MAP_FIRE + 1] + 0.0722 * m[MAP_FIRE + 2]);
 		}
@@ -223,7 +223,7 @@ int sixway_crop_fire_pages(const float* fire, const Crop* crop, int pixels, doub
 	if (x1 < 0)
 		return 0;
 	flipbook_align_crop(x0, y0, x1, y1, pixels, pixels, out);
-	int    width = out->width, height = out->height;
+	int width = out->width, height = out->height;
 	float* rgb = calloc((size_t)width * height * 3, sizeof(float));
 	for (int y = 0; y < height; ++y)
 		for (int x = 0; x < width; ++x) {
@@ -233,7 +233,7 @@ int sixway_crop_fire_pages(const float* fire, const Crop* crop, int pixels, doub
 					   sizeof(float) * 3);
 		}
 	for (int level = 0; level < LEVELS; ++level) {
-		const size_t bytes    = bc7_codec_image_size(width, height);
+		const size_t bytes = bc7_codec_image_size(width, height);
 		out->blocks[0][level] = malloc(bytes);
 		bc6h_codec_encode_image(out->blocks[0][level], bytes, rgb, width, height, BC6H_QUALITY_MED);
 		if (level + 1 == LEVELS)
@@ -253,8 +253,8 @@ int sixway_crop_fire_pages(const float* fire, const Crop* crop, int pixels, doub
  * CELL_GROW pixels. */
 static uint8_t* frame_content(const SixwayFrame* frame, const Crop* crop, int pixels, double threshold) {
 	const size_t count = (size_t)pixels * pixels;
-	uint8_t*     has   = calloc(count, 1);
-	uint8_t*     out   = calloc(count, 1);
+	uint8_t* has = calloc(count, 1);
+	uint8_t* out = calloc(count, 1);
 	for (size_t p = 0; p < count; ++p)
 		has[p] = frame->test[p * 2 + 1] > 1.0f / 1024.0f;
 	if (frame->fire)
@@ -282,17 +282,17 @@ static uint8_t* frame_content(const SixwayFrame* frame, const Crop* crop, int pi
  * along `flow` by s, or frame b (content `b`, NULL for none) moved back by 1 - s, has content, as the shader
  * samples them. */
 static uint8_t* step_cell_grid(const uint8_t* a, const uint8_t* b, const float* flow, int pixels) {
-	const int n     = pixels / CELL;
-	uint8_t*  cells = calloc((size_t)n * n, 1);
+	const int n = pixels / CELL;
+	uint8_t* cells = calloc((size_t)n * n, 1);
 	for (int y = 0; y < pixels; ++y)
 		for (int x = 0; x < pixels; ++x) {
-			uint8_t*    cell  = &cells[(size_t)(y / CELL) * n + x / CELL];
-			const int   steps = flow && b ? 8 : 0;
-			const float mx    = flow ? flow[((size_t)y * pixels + x) * 2] : 0.0f,
-						my    = flow ? flow[((size_t)y * pixels + x) * 2 + 1] : 0.0f;
+			uint8_t* cell = &cells[(size_t)(y / CELL) * n + x / CELL];
+			const int steps = flow && b ? 8 : 0;
+			const float mx = flow ? flow[((size_t)y * pixels + x) * 2] : 0.0f,
+						my = flow ? flow[((size_t)y * pixels + x) * 2 + 1] : 0.0f;
 			for (int j = 0; j <= steps && !*cell; ++j) {
-				const float s  = steps ? (float)j / steps : 0.0f;
-				const int   ax = (int)lrintf(x - s * mx), ay = (int)lrintf(y - s * my);
+				const float s = steps ? (float)j / steps : 0.0f;
+				const int ax = (int)lrintf(x - s * mx), ay = (int)lrintf(y - s * my);
 				if (ax >= 0 && ay >= 0 && ax < pixels && ay < pixels && a[(size_t)ay * pixels + ax])
 					*cell = 1;
 				if (b && steps) {
@@ -308,13 +308,13 @@ static uint8_t* step_cell_grid(const uint8_t* a, const uint8_t* b, const float* 
 /* Growable list of rectangles, 4 bytes each. */
 typedef struct Rectangles {
 	uint8_t* bytes;
-	int      count, capacity;
+	int count, capacity;
 } Rectangles;
 
 static uint8_t* add_rectangle(Rectangles* list) {
 	if (list->count == list->capacity) {
 		list->capacity = list->capacity ? list->capacity * 2 : 1024;
-		list->bytes    = realloc(list->bytes, (size_t)list->capacity * 4);
+		list->bytes = realloc(list->bytes, (size_t)list->capacity * 4);
 	}
 	return list->bytes + (size_t)list->count++ * 4;
 }
@@ -360,19 +360,19 @@ static int merge_cells(const uint8_t* cells, int n, Rectangles* list) {
 
 uint8_t* sixway_step_cells(const SixwayFrame* frames, const Crop* crops, int count, int pixels,
 						   double fire_threshold, int* first, int* rectangles, int* total) {
-	Rectangles list    = { NULL, 0, 0 };
-	uint8_t*   content = crops[0].width ? frame_content(&frames[0], &crops[0], pixels, fire_threshold) : NULL;
+	Rectangles list = { NULL, 0, 0 };
+	uint8_t* content = crops[0].width ? frame_content(&frames[0], &crops[0], pixels, fire_threshold) : NULL;
 	for (int i = 0; i < count; ++i) {
 		uint8_t* next = i + 1 < count && crops[i + 1].width
 							? frame_content(&frames[i + 1], &crops[i + 1], pixels, fire_threshold)
 							: NULL;
-		first[i]      = list.count;
+		first[i] = list.count;
 		rectangles[i] = 0;
 		if (content || next) {
 			uint8_t* empty = content ? NULL : calloc((size_t)pixels * pixels, 1);
 			uint8_t* cells = step_cell_grid(content ? content : empty, next,
 											i + 1 < count ? frames[i].flow : NULL, pixels);
-			rectangles[i]  = merge_cells(cells, pixels / CELL, &list);
+			rectangles[i] = merge_cells(cells, pixels / CELL, &list);
 			free(cells), free(empty);
 		}
 		free(content);
@@ -391,9 +391,9 @@ Pages sixway_place_pages(Crop* crops, Crop* fires, Crop* flows, int count, int p
 	CropPages kinds[3] = { { crops, 1, LEVELS, 4.0, 0 },
 						   { fires, 1, LEVELS, 1.0, 0 },
 						   { flows, FLOW_DIVISOR, 1, 1.0, 0 } };
-	Pages     pages;
-	pages.size  = flipbook_place_pages(kinds, 3, count, pixels);
-	pages.maps  = kinds[0].pages;
+	Pages pages;
+	pages.size = flipbook_place_pages(kinds, 3, count, pixels);
+	pages.maps = kinds[0].pages;
 	pages.flows = kinds[2].pages;
 	/* a texture array has at least one page */
 	pages.fire = kinds[1].pages > 0 ? kinds[1].pages : 1;
@@ -408,7 +408,7 @@ double sixway_pages_padded_bytes(const Pages* pages) {
 /* Empty block of each map and of the flows: no light and no fire, even shares, no opacity, depth start and
  * end at the centre, and no motion. */
 static void empty_blocks(uint8_t empty[MAPS + 1][16]) {
-	float   zero[48] = { 0 };
+	float zero[48] = { 0 };
 	uint8_t shares[64], shape[64], middle[64];
 	for (int p = 0; p < 16; ++p) {
 		shares[p * 4 + 0] = shares[p * 4 + 1] = shares[p * 4 + 2] = shares[p * 4 + 3] =
@@ -428,21 +428,21 @@ int sixway_write_pages(const char* out_dir, const char* name, const Pages* pages
 					   const Crop* fires, const Crop* flows, int count, size_t* gpu_bytes,
 					   size_t* file_bytes) {
 	static const char* const names[MAPS + 1] = { "light", "shares", "fire", "shape", "flow" };
-	uint8_t                  empty[MAPS + 1][16];
+	uint8_t empty[MAPS + 1][16];
 	empty_blocks(empty);
 	for (int map = 0; map <= MAPS; ++map) {
-		const int   is_flow = map == MAPS, is_fire = map == MAP_FIRE_PAGES;
-		const int   side = is_flow ? pages->size / FLOW_DIVISOR : pages->size, levels = is_flow ? 1 : LEVELS;
-		const int   layers = is_flow ? pages->flows : is_fire ? pages->fire : pages->maps;
-		const Crop* list   = is_flow ? flows : is_fire ? fires : crops;
+		const int is_flow = map == MAPS, is_fire = map == MAP_FIRE_PAGES;
+		const int side = is_flow ? pages->size / FLOW_DIVISOR : pages->size, levels = is_flow ? 1 : LEVELS;
+		const int layers = is_flow ? pages->flows : is_fire ? pages->fire : pages->maps;
+		const Crop* list = is_flow ? flows : is_fire ? fires : crops;
 		if (layers == 0)
 			continue;
 		Ktx2WriteLevel written[LEVELS];
-		uint8_t*       data[LEVELS];
+		uint8_t* data[LEVELS];
 		for (int level = 0; level < levels; ++level) {
-			size_t bytes   = 0;
-			data[level]    = flipbook_page_level(list, count, is_flow || is_fire ? 0 : map, layers,
-												 side >> level, level, empty[map], &bytes);
+			size_t bytes = 0;
+			data[level] = flipbook_page_level(list, count, is_flow || is_fire ? 0 : map, layers,
+											  side >> level, level, empty[map], &bytes);
 			written[level] = (Ktx2WriteLevel) { side >> level, side >> level, data[level], bytes };
 			*gpu_bytes += bytes;
 		}

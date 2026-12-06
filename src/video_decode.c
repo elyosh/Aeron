@@ -22,45 +22,45 @@
 
 typedef struct AeronVideoDecodeContext {
 	AeronVideoPlayer* player;
-	AVFormatContext*  format;
-	AVIOContext*      avio;
-	AVCodecContext*   video_codec;
-	AVCodecContext*   audio_codec;
-	AVStream*         video_stream;
-	AVStream*         audio_stream;
-	int               video_stream_index;
-	int               audio_stream_index;
-	AVPacket*         packet;
-	AVFrame*          frame;
+	AVFormatContext* format;
+	AVIOContext* avio;
+	AVCodecContext* video_codec;
+	AVCodecContext* audio_codec;
+	AVStream* video_stream;
+	AVStream* audio_stream;
+	int video_stream_index;
+	int audio_stream_index;
+	AVPacket* packet;
+	AVFrame* frame;
 	/* WebM alpha: a second decoder for the alpha stream in each packet's
 	 * BlockAdditional, a ring of its decoded frames in decode order, and the
 	 * frame that matches the colour frame being converted. */
-	AVCodecContext*    alpha_codec;
-	AVPacket*          alpha_packet;
-	AVFrame*           alpha_pending[AERON_VIDEO_ALPHA_PENDING];
-	uint32_t           alpha_pending_head;
-	uint32_t           alpha_pending_count;
-	AVFrame*           alpha_current;
-	int                alpha_missing_logged;
+	AVCodecContext* alpha_codec;
+	AVPacket* alpha_packet;
+	AVFrame* alpha_pending[AERON_VIDEO_ALPHA_PENDING];
+	uint32_t alpha_pending_head;
+	uint32_t alpha_pending_count;
+	AVFrame* alpha_current;
+	int alpha_missing_logged;
 	struct SwsContext* scaler;
-	SwrContext*        resampler;
-	uint8_t*           rgba_temp;
-	size_t             rgba_temp_size;
-	uint8_t*           audio_temp;
-	unsigned int       audio_temp_size;
-	int64_t            timeline_origin_us;
-	int64_t            discard_audio_before_us;
-	int64_t            next_video_pts_us;
-	int64_t            fallback_frame_duration_us;
-	uint64_t           next_video_index;
-	uint64_t           reported_audio_frames_trimmed;
-	uint64_t           packets_skipped;
-	int                rotation_degrees;
-	int                source_width;
-	int                source_height;
-	int                source_pitch; /* bytes per row of rgba_temp */
-	int                output_width;
-	int                output_height;
+	SwrContext* resampler;
+	uint8_t* rgba_temp;
+	size_t rgba_temp_size;
+	uint8_t* audio_temp;
+	unsigned int audio_temp_size;
+	int64_t timeline_origin_us;
+	int64_t discard_audio_before_us;
+	int64_t next_video_pts_us;
+	int64_t fallback_frame_duration_us;
+	uint64_t next_video_index;
+	uint64_t reported_audio_frames_trimmed;
+	uint64_t packets_skipped;
+	int rotation_degrees;
+	int source_width;
+	int source_height;
+	int source_pitch; /* bytes per row of rgba_temp */
+	int output_width;
+	int output_height;
 } AeronVideoDecodeContext;
 
 /* Bytes per row of an RGBA frame buffer; see AERON_VIDEO_ROW_ALIGN. */
@@ -72,7 +72,7 @@ static void AeronVideo_FfmpegError(char* dst, size_t dst_size, int error) {
 
 static int AeronVideo_ShouldInterrupt(void* opaque) {
 	AeronVideoPlayer* player = (AeronVideoPlayer*)opaque;
-	int               interrupted;
+	int interrupted;
 	SDL_LockMutex(player->lock);
 	interrupted = player->stop_requested;
 	SDL_UnlockMutex(player->lock);
@@ -80,8 +80,8 @@ static int AeronVideo_ShouldInterrupt(void* opaque) {
 }
 
 static AVCodecContext* AeronVideo_OpenCodec(AVFormatContext* format, int stream_index, int max_threads) {
-	AVStream*       stream = format->streams[stream_index];
-	const AVCodec*  codec  = avcodec_find_decoder(stream->codecpar->codec_id);
+	AVStream* stream = format->streams[stream_index];
+	const AVCodec* codec = avcodec_find_decoder(stream->codecpar->codec_id);
 	AVCodecContext* context;
 	if (!codec) {
 		return NULL;
@@ -98,7 +98,7 @@ static AVCodecContext* AeronVideo_OpenCodec(AVFormatContext* format, int stream_
 	context->thread_count = SDL_min(SDL_GetNumLogicalCPUCores(),
 									max_threads > 0 ? SDL_min(max_threads, AERON_VIDEO_MAX_DECODE_THREADS)
 													: AERON_VIDEO_MAX_DECODE_THREADS);
-	context->thread_type  = FF_THREAD_FRAME | FF_THREAD_SLICE;
+	context->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
 	if (avcodec_parameters_to_context(context, stream->codecpar) < 0 ||
 		avcodec_open2(context, codec, NULL) < 0) {
 		avcodec_free_context(&context);
@@ -109,8 +109,8 @@ static AVCodecContext* AeronVideo_OpenCodec(AVFormatContext* format, int stream_
 
 static int AeronVideo_NormalizeRotation(const AVStream* stream) {
 	const AVPacketSideData* side_data;
-	double                  rotation;
-	int                     degrees;
+	double rotation;
+	int degrees;
 
 	side_data = av_packet_side_data_get(stream->codecpar->coded_side_data,
 										stream->codecpar->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
@@ -142,8 +142,8 @@ static void AeronVideo_RotateRgba(uint8_t* dst, int dst_pitch, const uint8_t* sr
 								  int height, int rotation) {
 	for (int y = 0; y < height; ++y) {
 		for (int x = 0; x < width; ++x) {
-			int            dx;
-			int            dy;
+			int dx;
+			int dy;
 			const uint8_t* source = src + (size_t)y * (size_t)src_pitch + (size_t)x * 4u;
 			if (rotation == 90) {
 				dx = height - 1 - y;
@@ -173,7 +173,7 @@ static int64_t AeronVideo_FrameTimestampUs(const AeronVideoDecodeContext* decode
 }
 
 static int AeronVideo_ConfigureColorConversion(AeronVideoDecodeContext* decode, const AVFrame* frame) {
-	int        color_space = frame->colorspace;
+	int color_space = frame->colorspace;
 	const int* coefficients;
 	if (frame->color_trc == AVCOL_TRC_SMPTE2084 || frame->color_trc == AVCOL_TRC_ARIB_STD_B67) {
 		return AVERROR(ENOTSUP);
@@ -230,14 +230,14 @@ static void AeronVideo_ClearAlphaFrames(AeronVideoDecodeContext* decode) {
 static int AeronVideo_ReceiveAlphaFrame(AeronVideoDecodeContext* decode) {
 	for (;;) {
 		AVFrame* slot;
-		int      result;
+		int result;
 		if (decode->alpha_pending_count == AERON_VIDEO_ALPHA_PENDING) {
 			av_frame_unref(decode->alpha_pending[decode->alpha_pending_head]);
 			decode->alpha_pending_head = (decode->alpha_pending_head + 1u) % AERON_VIDEO_ALPHA_PENDING;
 			--decode->alpha_pending_count;
 		}
-		slot   = decode->alpha_pending[(decode->alpha_pending_head + decode->alpha_pending_count) %
-									   AERON_VIDEO_ALPHA_PENDING];
+		slot = decode->alpha_pending[(decode->alpha_pending_head + decode->alpha_pending_count) %
+									 AERON_VIDEO_ALPHA_PENDING];
 		result = avcodec_receive_frame(decode->alpha_codec, slot);
 		if (result == AVERROR_INVALIDDATA) {
 			continue;
@@ -255,22 +255,22 @@ static int AeronVideo_ReceiveAlphaFrame(AeronVideoDecodeContext* decode) {
  * This runs before the colour packet is sent, so the alpha frame is ready
  * when its colour frame comes out. */
 static void AeronVideo_SendAlphaPacket(AeronVideoDecodeContext* decode, const AVPacket* packet) {
-	size_t         size;
+	size_t size;
 	const uint8_t* side;
-	int            result;
+	int result;
 
 	side = av_packet_get_side_data(packet, AV_PKT_DATA_MATROSKA_BLOCKADDITIONAL, &size);
 	if (!side || size <= 8 || AV_RB64(side) != 1) {
 		return;
 	}
 	av_packet_unref(decode->alpha_packet);
-	decode->alpha_packet->data     = (uint8_t*)side + 8;
-	decode->alpha_packet->size     = (int)(size - 8);
-	decode->alpha_packet->pts      = packet->pts;
-	decode->alpha_packet->dts      = packet->dts;
+	decode->alpha_packet->data = (uint8_t*)side + 8;
+	decode->alpha_packet->size = (int)(size - 8);
+	decode->alpha_packet->pts = packet->pts;
+	decode->alpha_packet->dts = packet->dts;
 	decode->alpha_packet->duration = packet->duration;
-	decode->alpha_packet->flags    = packet->flags;
-	result                         = avcodec_send_packet(decode->alpha_codec, decode->alpha_packet);
+	decode->alpha_packet->flags = packet->flags;
+	result = avcodec_send_packet(decode->alpha_codec, decode->alpha_packet);
 	while (result == AVERROR(EAGAIN) && AeronVideo_ReceiveAlphaFrame(decode)) {
 		result = avcodec_send_packet(decode->alpha_codec, decode->alpha_packet);
 	}
@@ -291,7 +291,7 @@ static const AVFrame* AeronVideo_TakeAlphaFrame(AeronVideoDecodeContext* decode,
 	av_frame_unref(decode->alpha_current);
 	for (;;) {
 		while (decode->alpha_pending_count > 0) {
-			AVFrame*      front     = decode->alpha_pending[decode->alpha_pending_head];
+			AVFrame* front = decode->alpha_pending[decode->alpha_pending_head];
 			const int64_t alpha_pts = AeronVideo_RawFrameTimestamp(front);
 			if (pts != AV_NOPTS_VALUE && alpha_pts != AV_NOPTS_VALUE && alpha_pts > pts) {
 				return NULL;
@@ -346,27 +346,27 @@ static int AeronVideo_ReserveFrame(AeronVideoDecodeContext* decode, uint32_t* ou
 		SDL_UnlockMutex(player->lock);
 		return 0;
 	}
-	*out_index  = (player->frame_head + player->frame_count) % player->queue_capacity;
+	*out_index = (player->frame_head + player->frame_count) % player->queue_capacity;
 	*out_serial = player->serial;
 	SDL_UnlockMutex(player->lock);
 	return 1;
 }
 
 static int AeronVideo_QueueVideoFrame(AeronVideoDecodeContext* decode, AVFrame* source) {
-	AeronVideoPlayer*       player = decode->player;
+	AeronVideoPlayer* player = decode->player;
 	AeronDecodedVideoFrame* queued;
-	uint32_t                index;
-	uint32_t                serial;
-	uint8_t*                conversion_target;
-	uint8_t*                planes[4]  = { NULL, NULL, NULL, NULL };
-	int                     strides[4] = { 0, 0, 0, 0 };
-	const uint8_t*          source_planes[4];
-	int                     source_strides[4];
-	enum AVPixelFormat      source_format = (enum AVPixelFormat)source->format;
-	const AVFrame*          alpha         = NULL;
-	int                     result;
-	int64_t                 pts_us;
-	int64_t                 duration_us;
+	uint32_t index;
+	uint32_t serial;
+	uint8_t* conversion_target;
+	uint8_t* planes[4] = { NULL, NULL, NULL, NULL };
+	int strides[4] = { 0, 0, 0, 0 };
+	const uint8_t* source_planes[4];
+	int source_strides[4];
+	enum AVPixelFormat source_format = (enum AVPixelFormat)source->format;
+	const AVFrame* alpha = NULL;
+	int result;
+	int64_t pts_us;
+	int64_t duration_us;
 
 	/* Take the alpha frame even when the colour frame is dropped below, so
 	 * the two streams stay in step. */
@@ -382,12 +382,12 @@ static int AeronVideo_QueueVideoFrame(AeronVideoDecodeContext* decode, AVFrame* 
 		}
 	}
 	for (int plane = 0; plane < 4; ++plane) {
-		source_planes[plane]  = source->data[plane];
+		source_planes[plane] = source->data[plane];
 		source_strides[plane] = source->linesize[plane];
 	}
 	if (alpha) {
-		source_format     = AeronVideo_AlphaFormat(source_format);
-		source_planes[3]  = alpha->data[0];
+		source_format = AeronVideo_AlphaFormat(source_format);
+		source_planes[3] = alpha->data[0];
 		source_strides[3] = alpha->linesize[0];
 	}
 
@@ -400,7 +400,7 @@ static int AeronVideo_QueueVideoFrame(AeronVideoDecodeContext* decode, AVFrame* 
 			return AVERROR_EXIT;
 		}
 	}
-	queued            = &player->frames[index];
+	queued = &player->frames[index];
 	conversion_target = decode->rotation_degrees ? decode->rgba_temp : queued->pixels;
 
 	decode->scaler = sws_getCachedContext(decode->scaler, source->width, source->height, source_format,
@@ -413,7 +413,7 @@ static int AeronVideo_QueueVideoFrame(AeronVideoDecodeContext* decode, AVFrame* 
 	if (result < 0) {
 		return result;
 	}
-	planes[0]  = conversion_target;
+	planes[0] = conversion_target;
 	strides[0] = decode->rotation_degrees ? decode->source_pitch : player->frame_pitch;
 	if (sws_scale(decode->scaler, source_planes, source_strides, 0, source->height, planes, strides) !=
 		decode->source_height) {
@@ -450,10 +450,10 @@ static int AeronVideo_QueueVideoFrame(AeronVideoDecodeContext* decode, AVFrame* 
 		SDL_UnlockMutex(player->lock);
 		return AVERROR_EXIT;
 	}
-	queued->pts_us      = pts_us;
+	queued->pts_us = pts_us;
 	queued->duration_us = duration_us;
-	queued->index       = ++decode->next_video_index;
-	queued->serial      = serial;
+	queued->index = ++decode->next_video_index;
+	queued->serial = serial;
 	++player->frame_count;
 	++player->video_frames_decoded;
 	SDL_BroadcastCondition(player->condition);
@@ -463,7 +463,7 @@ static int AeronVideo_QueueVideoFrame(AeronVideoDecodeContext* decode, AVFrame* 
 
 static int AeronVideo_WriteAudio(AeronVideoDecodeContext* decode, const uint8_t* pcm, size_t frame_count) {
 	AeronVideoPlayer* player = decode->player;
-	size_t            offset = 0;
+	size_t offset = 0;
 	while (offset < frame_count) {
 		const size_t written = Aeron_AudioStreamWrite(
 			player->audio_stream, pcm + offset * AERON_VIDEO_AUDIO_CHANNELS * sizeof(int16_t),
@@ -489,8 +489,8 @@ static int AeronVideo_WriteAudio(AeronVideoDecodeContext* decode, const uint8_t*
 
 static size_t AeronVideo_LimitAudioFrames(AeronVideoDecodeContext* decode, int64_t pts_us,
 										  size_t frame_count) {
-	AeronVideoPlayer* player   = decode->player;
-	size_t            retained = frame_count;
+	AeronVideoPlayer* player = decode->player;
+	size_t retained = frame_count;
 
 	SDL_LockMutex(player->lock);
 	if (player->total_audio_frames == 0) {
@@ -531,12 +531,12 @@ static size_t AeronVideo_LimitAudioFrames(AeronVideoDecodeContext* decode, int64
 static int AeronVideo_QueueConvertedAudio(AeronVideoDecodeContext* decode, const uint8_t* pcm,
 										  size_t frame_count, int64_t pts_us) {
 	AeronVideoPlayer* player = decode->player;
-	int               startup_buffering;
-	int               video_prebuffer_missing;
-	size_t            queued_frames;
-	size_t            required_frames;
-	size_t            capacity_frames;
-	int               result;
+	int startup_buffering;
+	int video_prebuffer_missing;
+	size_t queued_frames;
+	size_t required_frames;
+	size_t capacity_frames;
+	int result;
 	const size_t maximum_frames = (size_t)AERON_VIDEO_AUDIO_RATE * AERON_VIDEO_MAX_AUDIO_BUFFER_MS / 1000u;
 
 	frame_count = AeronVideo_LimitAudioFrames(decode, pts_us, frame_count);
@@ -597,10 +597,10 @@ static int AeronVideo_QueueAudioFrame(AeronVideoDecodeContext* decode, AVFrame* 
 		swr_get_delay(decode->resampler, decode->audio_codec->sample_rate) + source->nb_samples,
 		AERON_VIDEO_AUDIO_RATE, decode->audio_codec->sample_rate, AV_ROUND_UP);
 	const size_t bytes = (size_t)out_samples * AERON_VIDEO_AUDIO_CHANNELS * sizeof(int16_t);
-	uint8_t*     output;
-	int          converted;
-	int          skipped;
-	int64_t      pts_us;
+	uint8_t* output;
+	int converted;
+	int skipped;
+	int64_t pts_us;
 
 	if (bytes > UINT_MAX) {
 		return AVERROR(EOVERFLOW);
@@ -609,18 +609,18 @@ static int AeronVideo_QueueAudioFrame(AeronVideoDecodeContext* decode, AVFrame* 
 	if (!decode->audio_temp) {
 		return AVERROR(ENOMEM);
 	}
-	output    = decode->audio_temp;
+	output = decode->audio_temp;
 	converted = swr_convert(decode->resampler, &output, out_samples, (const uint8_t**)source->extended_data,
 							source->nb_samples);
 	if (converted < 0) {
 		return converted;
 	}
 
-	pts_us  = AeronVideo_FrameTimestampUs(decode, source, decode->audio_stream);
+	pts_us = AeronVideo_FrameTimestampUs(decode, source, decode->audio_stream);
 	skipped = 0;
 	if (decode->discard_audio_before_us >= 0) {
 		if (pts_us == AV_NOPTS_VALUE) {
-			pts_us                          = decode->discard_audio_before_us;
+			pts_us = decode->discard_audio_before_us;
 			decode->discard_audio_before_us = -1;
 		} else if (pts_us < decode->discard_audio_before_us) {
 			const int64_t delta_us = decode->discard_audio_before_us - pts_us;
@@ -703,8 +703,8 @@ static int AeronVideo_SendPacket(AeronVideoDecodeContext* decode, AVCodecContext
 }
 
 static int AeronVideo_AllocateFrames(AeronVideoDecodeContext* decode) {
-	AeronVideoPlayer* player      = decode->player;
-	const size_t      frame_bytes = (size_t)player->frame_pitch * (size_t)decode->output_height;
+	AeronVideoPlayer* player = decode->player;
+	const size_t frame_bytes = (size_t)player->frame_pitch * (size_t)decode->output_height;
 
 	player->frames = (AeronDecodedVideoFrame*)av_calloc(player->queue_capacity, sizeof(*player->frames));
 	if (!player->frames) {
@@ -722,7 +722,7 @@ static int AeronVideo_AllocateFrames(AeronVideoDecodeContext* decode) {
 	}
 	if (decode->rotation_degrees) {
 		decode->rgba_temp_size = (size_t)decode->source_pitch * (size_t)decode->source_height;
-		decode->rgba_temp      = (uint8_t*)av_malloc(decode->rgba_temp_size);
+		decode->rgba_temp = (uint8_t*)av_malloc(decode->rgba_temp_size);
 		if (!decode->rgba_temp) {
 			return 0;
 		}
@@ -732,8 +732,8 @@ static int AeronVideo_AllocateFrames(AeronVideoDecodeContext* decode) {
 
 static int AeronVideo_InitStreams(AeronVideoDecodeContext* decode) {
 	AeronVideoPlayer* player = decode->player;
-	AVRational        sar;
-	int64_t           frame_bytes;
+	AVRational sar;
+	int64_t frame_bytes;
 
 	decode->video_stream_index = av_find_best_stream(decode->format, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
 	decode->audio_stream_index =
@@ -751,18 +751,18 @@ static int AeronVideo_InitStreams(AeronVideoDecodeContext* decode) {
 			decode->video_codec->height > player->max_height) {
 			return 0;
 		}
-		decode->source_width     = decode->video_codec->width;
-		decode->source_height    = decode->video_codec->height;
+		decode->source_width = decode->video_codec->width;
+		decode->source_height = decode->video_codec->height;
 		decode->rotation_degrees = AeronVideo_NormalizeRotation(decode->video_stream);
-		decode->output_width     = decode->rotation_degrees == 90 || decode->rotation_degrees == 270
-									   ? decode->source_height
-									   : decode->source_width;
-		decode->output_height    = decode->rotation_degrees == 90 || decode->rotation_degrees == 270
-									   ? decode->source_width
-									   : decode->source_height;
-		decode->source_pitch     = AeronVideo_RowPitch(decode->source_width);
-		player->frame_pitch      = AeronVideo_RowPitch(decode->output_width);
-		frame_bytes              = (int64_t)player->frame_pitch * decode->output_height;
+		decode->output_width = decode->rotation_degrees == 90 || decode->rotation_degrees == 270
+								   ? decode->source_height
+								   : decode->source_width;
+		decode->output_height = decode->rotation_degrees == 90 || decode->rotation_degrees == 270
+									? decode->source_width
+									: decode->source_height;
+		decode->source_pitch = AeronVideo_RowPitch(decode->source_width);
+		player->frame_pitch = AeronVideo_RowPitch(decode->output_width);
+		frame_bytes = (int64_t)player->frame_pitch * decode->output_height;
 		if (frame_bytes <= 0 || (uint64_t)frame_bytes > player->max_frame_bytes ||
 			(uint64_t)frame_bytes * (player->queue_capacity + 1u) > player->max_frame_bytes * 2u) {
 			return 0;
@@ -774,13 +774,13 @@ static int AeronVideo_InitStreams(AeronVideoDecodeContext* decode) {
 		if (sar.num <= 0 || sar.den <= 0) {
 			sar = (AVRational) { 1, 1 };
 		}
-		player->info.width  = decode->output_width;
+		player->info.width = decode->output_width;
 		player->info.height = decode->output_height;
 		if (decode->rotation_degrees == 90 || decode->rotation_degrees == 270) {
-			player->info.display_width  = decode->source_height;
+			player->info.display_width = decode->source_height;
 			player->info.display_height = (int)av_rescale(decode->source_width, sar.den, sar.num);
 		} else {
-			player->info.display_width  = (int)av_rescale(decode->source_width, sar.num, sar.den);
+			player->info.display_width = (int)av_rescale(decode->source_width, sar.num, sar.den);
 			player->info.display_height = decode->source_height;
 		}
 		player->info.rotation_degrees = decode->rotation_degrees;
@@ -791,7 +791,7 @@ static int AeronVideo_InitStreams(AeronVideoDecodeContext* decode) {
 			 * output frames after the same number of packets. */
 			decode->alpha_codec =
 				AeronVideo_OpenCodec(decode->format, decode->video_stream_index, player->max_decode_threads);
-			decode->alpha_packet  = av_packet_alloc();
+			decode->alpha_packet = av_packet_alloc();
 			decode->alpha_current = av_frame_alloc();
 			for (int i = 0; i < AERON_VIDEO_ALPHA_PENDING; ++i) {
 				decode->alpha_pending[i] = av_frame_alloc();
@@ -803,7 +803,7 @@ static int AeronVideo_InitStreams(AeronVideoDecodeContext* decode) {
 				return 0;
 			}
 		}
-		player->info.has_video      = 1;
+		player->info.has_video = 1;
 		player->info.frame_rate_num = decode->video_stream->avg_frame_rate.num;
 		player->info.frame_rate_den = decode->video_stream->avg_frame_rate.den;
 		SDL_snprintf(player->info.video_codec, sizeof(player->info.video_codec), "%s",
@@ -818,7 +818,7 @@ static int AeronVideo_InitStreams(AeronVideoDecodeContext* decode) {
 
 	if (decode->audio_stream_index >= 0) {
 		AVChannelLayout output_layout = AV_CHANNEL_LAYOUT_STEREO;
-		size_t          capacity_frames;
+		size_t capacity_frames;
 		decode->audio_stream = decode->format->streams[decode->audio_stream_index];
 		decode->audio_codec =
 			AeronVideo_OpenCodec(decode->format, decode->audio_stream_index, player->max_decode_threads);
@@ -826,8 +826,8 @@ static int AeronVideo_InitStreams(AeronVideoDecodeContext* decode) {
 			decode->audio_codec->ch_layout.nb_channels <= 0) {
 			return 0;
 		}
-		player->info.has_audio         = 1;
-		player->info.audio_channels    = decode->audio_codec->ch_layout.nb_channels;
+		player->info.has_audio = 1;
+		player->info.audio_channels = decode->audio_codec->ch_layout.nb_channels;
 		player->info.audio_sample_rate = decode->audio_codec->sample_rate;
 		SDL_snprintf(player->info.audio_codec, sizeof(player->info.audio_codec), "%s",
 					 decode->audio_codec->codec->name);
@@ -858,7 +858,7 @@ static int AeronVideo_InitStreams(AeronVideoDecodeContext* decode) {
 
 static int AeronVideo_InitDecoder(AeronVideoDecodeContext* decode) {
 	AeronVideoPlayer* player = decode->player;
-	int               result;
+	int result;
 
 	decode->avio = AeronFfmpegVfs_CreateIo(player->file);
 	if (!decode->avio)
@@ -870,8 +870,8 @@ static int AeronVideo_InitDecoder(AeronVideoDecodeContext* decode) {
 	decode->format->pb = decode->avio;
 	decode->format->flags |= AVFMT_FLAG_CUSTOM_IO;
 	decode->format->interrupt_callback.callback = AeronVideo_ShouldInterrupt;
-	decode->format->interrupt_callback.opaque   = player;
-	result                                      = avformat_open_input(&decode->format, NULL, NULL, NULL);
+	decode->format->interrupt_callback.opaque = player;
+	result = avformat_open_input(&decode->format, NULL, NULL, NULL);
 	if (result < 0) {
 		return result;
 	}
@@ -882,7 +882,7 @@ static int AeronVideo_InitDecoder(AeronVideoDecodeContext* decode) {
 	decode->timeline_origin_us =
 		decode->format->start_time == AV_NOPTS_VALUE ? 0 : decode->format->start_time;
 	decode->packet = av_packet_alloc();
-	decode->frame  = av_frame_alloc();
+	decode->frame = av_frame_alloc();
 	if (!decode->packet || !decode->frame || !AeronVideo_InitStreams(decode)) {
 		return AVERROR(EINVAL);
 	}
@@ -898,7 +898,7 @@ static int AeronVideo_InitDecoder(AeronVideoDecodeContext* decode) {
 			player->frame_rate * (double)player->info.frame_rate_den / (double)player->info.frame_rate_num;
 	}
 	player->worker_ready = 1;
-	player->state        = player->desired_playing ? AERON_VIDEO_BUFFERING : AERON_VIDEO_PAUSED;
+	player->state = player->desired_playing ? AERON_VIDEO_BUFFERING : AERON_VIDEO_PAUSED;
 	SDL_BroadcastCondition(player->condition);
 	SDL_UnlockMutex(player->lock);
 
@@ -911,9 +911,9 @@ static int AeronVideo_InitDecoder(AeronVideoDecodeContext* decode) {
 }
 
 static int AeronVideo_HandleControl(AeronVideoDecodeContext* decode) {
-	AeronVideoPlayer* player    = decode->player;
-	int               seek      = 0;
-	int64_t           target_us = 0;
+	AeronVideoPlayer* player = decode->player;
+	int seek = 0;
+	int64_t target_us = 0;
 
 	SDL_LockMutex(player->lock);
 	while (player->stopped && !player->stop_requested && !player->seek_pending) {
@@ -924,12 +924,12 @@ static int AeronVideo_HandleControl(AeronVideoDecodeContext* decode) {
 		return -1;
 	}
 	if (player->seek_pending) {
-		seek                          = 1;
-		target_us                     = player->seek_target_us;
-		player->seek_pending          = 0;
-		player->worker_eof            = 0;
-		player->total_audio_frames    = 0;
-		player->audio_start_pts_us    = target_us;
+		seek = 1;
+		target_us = player->seek_target_us;
+		player->seek_pending = 0;
+		player->worker_eof = 0;
+		player->total_audio_frames = 0;
+		player->audio_start_pts_us = target_us;
 		player->audio_prebuffer_ready = 0;
 		player->audio_clock_exhausted = 0;
 		SDL_BroadcastCondition(player->condition);
@@ -958,11 +958,11 @@ static int AeronVideo_HandleControl(AeronVideoDecodeContext* decode) {
 				return AVERROR(EINVAL);
 			}
 		}
-		decode->next_video_pts_us       = target_us;
+		decode->next_video_pts_us = target_us;
 		decode->discard_audio_before_us = target_us;
-		decode->next_video_index        = decode->fallback_frame_duration_us > 0
-											  ? (uint64_t)(target_us / decode->fallback_frame_duration_us)
-											  : 0;
+		decode->next_video_index = decode->fallback_frame_duration_us > 0
+									   ? (uint64_t)(target_us / decode->fallback_frame_duration_us)
+									   : 0;
 	}
 	return seek;
 }
@@ -973,10 +973,10 @@ static int AeronVideo_DrainResampler(AeronVideoDecodeContext* decode) {
 	}
 	for (;;) {
 		const int64_t delay = swr_get_delay(decode->resampler, AERON_VIDEO_AUDIO_RATE);
-		size_t        bytes;
-		uint8_t*      output;
-		int           converted;
-		int           result;
+		size_t bytes;
+		uint8_t* output;
+		int converted;
+		int result;
 
 		if (delay <= 0 || delay > INT_MAX) {
 			return delay > INT_MAX ? AVERROR(EOVERFLOW) : 0;
@@ -989,7 +989,7 @@ static int AeronVideo_DrainResampler(AeronVideoDecodeContext* decode) {
 		if (!decode->audio_temp) {
 			return AVERROR(ENOMEM);
 		}
-		output    = decode->audio_temp;
+		output = decode->audio_temp;
 		converted = swr_convert(decode->resampler, &output, (int)delay, NULL, 0);
 		if (converted < 0) {
 			return converted;
@@ -1053,17 +1053,17 @@ static void AeronVideo_CleanupDecoder(AeronVideoDecodeContext* decode) {
 }
 
 int AeronVideo_WorkerMain(void* userdata) {
-	AeronVideoPlayer*       player = (AeronVideoPlayer*)userdata;
+	AeronVideoPlayer* player = (AeronVideoPlayer*)userdata;
 	AeronVideoDecodeContext decode;
-	char                    error_text[AV_ERROR_MAX_STRING_SIZE];
-	int                     result;
+	char error_text[AV_ERROR_MAX_STRING_SIZE];
+	int result;
 
 	memset(&decode, 0, sizeof(decode));
-	decode.player                  = player;
-	decode.video_stream_index      = -1;
-	decode.audio_stream_index      = -1;
+	decode.player = player;
+	decode.video_stream_index = -1;
+	decode.audio_stream_index = -1;
 	decode.discard_audio_before_us = -1;
-	result                         = AeronVideo_InitDecoder(&decode);
+	result = AeronVideo_InitDecoder(&decode);
 	if (result < 0) {
 		int stopping;
 		SDL_LockMutex(player->lock);

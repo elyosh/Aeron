@@ -21,7 +21,7 @@ int Capture_Compare(const char* baseline, const char* candidate);
 
 typedef struct CaptureBenchmarkConfig {
 	double warmup_seconds, sample_seconds;
-	int    samples, min_frames, frames_in_flight;
+	int samples, min_frames, frames_in_flight;
 	/* real_time: each frame starts no sooner than 1 / fps after the one
 	 * before, as in the game (for work spread over real time, such as the
 	 * explosions' streaming); the timings then measure the pacing */
@@ -37,8 +37,8 @@ enum { CAPTURE_ROLE_SHIP, CAPTURE_ROLE_COCKPIT, CAPTURE_ROLE_EXTERIOR, CAPTURE_R
 #define CAPTURE_MAX_MARKINGS 255
 
 typedef struct CaptureInstance {
-	int   model, role;
-	int   markings;                 /* XWAU markings value (variant index), -1 when not given */
+	int model, role;
+	int markings;                   /* XWAU markings value (variant index), -1 when not given */
 	float position[3], rotation[3]; /* metres, camera axes; yaw/pitch/roll degrees */
 	float velocity[3];              /* metres per second, the same axes */
 	/* A probes bake folder (bake.json, probes.ktx2, grid.ktx2). The instance
@@ -68,13 +68,13 @@ typedef struct CaptureInstance {
 #define CAPTURE_MAX_BOLT_MODELS 8
 
 typedef struct CaptureBolts {
-	int      models[CAPTURE_MAX_BOLT_MODELS];
-	int      model_count;
-	int      count;
-	float    center[3], extent[3];
+	int models[CAPTURE_MAX_BOLT_MODELS];
+	int model_count;
+	int count;
+	float center[3], extent[3];
 	uint32_t seed;
-	float    min_width_px;
-	float    fade_width_px, fade_power;
+	float min_width_px;
+	float fade_width_px, fade_power;
 } CaptureBolts;
 
 typedef struct CaptureLight {
@@ -92,7 +92,7 @@ typedef struct CaptureLight {
 typedef struct CaptureSun {
 	float direction[3], color[3];
 	float size_degrees, radiance, core_brightness;
-	int   flare;
+	int flare;
 } CaptureSun;
 
 /* volume_effects: explosions (aeron/scene/volume_effect.h). Each is a pack,
@@ -107,7 +107,7 @@ typedef struct CaptureSun {
 #define CAPTURE_MAX_EXPLOSIONS 2048
 
 typedef struct CaptureExplosion {
-	char  dir[1024], name[256];
+	char dir[1024], name[256];
 	float time, position[3], rotation[4], scale, smoke_lighting;
 	/* play: the explosion plays from `time` at its pack's rate as the
 	 * capture's time goes on, looping */
@@ -115,7 +115,7 @@ typedef struct CaptureExplosion {
 	/* sixway: a six-way flipbook (aeron/scene/sixway_flipbook.h), `name`.yaml in `dir`, instead of a pack:
 	 * `time` is in seconds, `scale` scene units per metre of the simulation, and the sprite faces the camera,
 	 * turned by `roll` degrees; `rotation` doesn't apply */
-	int   sixway;
+	int sixway;
 	float roll;
 	/* six-way only: the sprite's look, read from smoke_tint, fire_tint, fire_brightness, opacity, mirror and
 	 * fire_ramp */
@@ -125,9 +125,10 @@ typedef struct CaptureExplosion {
 	AeronSixwayFlipbookLoop loop;
 	/* six-way only: drawn as a particle (aeron/scene/particles.h) instead of a six-way sprite */
 	int small;
-	/* flat: a flat flipbook, the atlas `name`.yaml in `dir` with its pages `name`.ktx2, `name`_p1.ktx2 and so on,
-	 * drawn as a particle: `time` is its picture (from 0), played on at 15.625 pictures a second with `play`, over
-	 * and over; `scale` scene units per pixel of its pictures; its colour is smoke_tint, its opacity `opacity` */
+	/* flat: a flat flipbook, the atlas `name`.yaml in `dir` with its pages `name`.ktx2, `name`_p1.ktx2 and so
+	 * on, drawn as a particle: `time` is its picture (from 0), played on at 15.625 pictures a second with
+	 * `play`, over and over; `scale` scene units per pixel of its pictures; its colour is smoke_tint, its
+	 * opacity `opacity` */
 	int flat;
 } CaptureExplosion;
 
@@ -152,11 +153,12 @@ typedef struct CaptureVolumeSprite {
 
 typedef struct CaptureVolumeEffects {
 	CaptureExplosion explosions[CAPTURE_MAX_EXPLOSIONS];
-	int              count;
-	float            resolution, sun_direction[3], sun_color[3];
-	/* alone: only the explosions, without the fixture's shapes, over `background`, a linear grey (0 by default). Two
-	 * captures over different greys give the explosions' colour and alpha: a flipbook's frames. */
-	int   alone;
+	int count;
+	float resolution, sun_direction[3], sun_color[3];
+	/* alone: only the explosions, without the fixture's shapes, over `background`, a linear grey (0 by
+	 * default). Two captures over different greys give the explosions' colour and alpha: a flipbook's frames.
+	 */
+	int alone;
 	float background;
 	/* streaming: the streamed levels are unpacked ahead on a worker thread,
 	 * as in the game, instead of before each frame is drawn (the default,
@@ -164,32 +166,32 @@ typedef struct CaptureVolumeEffects {
 	 * (0: aeron's default) */
 	int stream_async, pool_mb;
 	CaptureVolumeLight lights[CAPTURE_MAX_VOLUME_LIGHTS];
-	int                light_count;
+	int light_count;
 	CaptureVolumeSprite sprites[CAPTURE_MAX_VOLUME_SPRITES];
-	int                 sprite_count;
+	int sprite_count;
 	/* ambient: the radiance of a uniform environment around the scene (0: none) */
-	float                          ambient;
+	float ambient;
 	/* fog: a plain fog for the explosions' tests (visibility 0: none), drawn at
 	 * fog_quality (0 the formula, 1 to 3 the volume) */
 	float fog_visibility, fog_color[3];
-	int   fog_quality;
+	int fog_quality;
 	AeronSceneVolumeEffectLighting lighting;
 } CaptureVolumeEffects;
 
 /* lens_flare: the procedural flare's elements and intensity. */
 typedef struct CaptureLensFlare {
 	AeronSceneLensFlareElement elements[AERON_SCENE_LENS_FLARE_MAX_ELEMENTS];
-	uint32_t                   element_count;
-	float                      intensity;
+	uint32_t element_count;
+	float intensity;
 } CaptureLensFlare;
 
 /* game_scene: the game's Scene3D features (Scene3D defaults file), lighting
  * and instance roles, in game world units (OPT units). */
 typedef struct CaptureGameScene {
-	int                      enabled;
-	AeronSceneSsaoSettings   ssao;
+	int enabled;
+	AeronSceneSsaoSettings ssao;
 	AeronSceneShadowSettings shadows;
-	float                    sun_direction[3], sun_color[3], ambient;
+	float sun_direction[3], sun_color[3], ambient;
 	/* The cockpit and exterior turn with the panning camera (the craft
 	 * turns) instead of staying put (the pilot looks around). */
 	int cockpit_follows_camera;
@@ -224,76 +226,76 @@ typedef struct CaptureGameScene {
 	/* FSR temporal upscaling, as the game's temporal_upscaling settings;
 	 * benchmarks only (output depends on frame history), without MSAA. */
 	AeronTemporalMode temporal_mode;
-	float             temporal_sharpness;
-	CaptureInstance   instances[CAPTURE_MAX_INSTANCES];
-	int               instance_count;
-	CaptureBolts      bolts;
+	float temporal_sharpness;
+	CaptureInstance instances[CAPTURE_MAX_INSTANCES];
+	int instance_count;
+	CaptureBolts bolts;
 	/* The game's small_objects settings, in pixels of a 1080-line view; 0 is
 	 * off (AeronScene_SetSmallInstanceCull, AeronScene_SetShadowCasterMinSize). */
 	float small_prepass_min_size, small_draw_min_size, small_shadow_min_size;
 	/* The game's model_lod.max_error, in pixels of a 1080-line view (0 is
 	 * off), and a level to force for comparisons (-1 for none). */
 	float lod_max_error;
-	int   lod_force;
-	int   lod_tint; /* the debug tint by level, in builds with the debug UI */
+	int lod_force;
+	int lod_tint; /* the debug tint by level, in builds with the debug UI */
 	/* game_scene.emissive_light.strength (AeronSceneEmissiveLightSettings). */
 	float emissive_light_strength;
 	/* game_scene.isolate: the PBR term shown alone, as the game's debug
 	 * view, in builds with the debug UI; 0 for none. */
-	int          isolate;
+	int isolate;
 	CaptureLight lights[CAPTURE_MAX_LIGHTS];
-	int          light_count;
+	int light_count;
 } CaptureGameScene;
 
 typedef struct CaptureConfig {
 	int width, height, frames, reference_samples, quality;
 	/* How many views each frame is rendered into: 1, 2 for a stereo pair or
 	 * 3 for a surround setup. Each view is `width` by `height`. */
-	int    views;
+	int views;
 	double fps, pan_speed, pan_direction, shutter;
-	char   output_dir[1024];
-	char   asset_root[1024];
-	char   models[CAPTURE_MAX_MODELS][1024];
-	int    model_count;
+	char output_dir[1024];
+	char asset_root[1024];
+	char models[CAPTURE_MAX_MODELS][1024];
+	int model_count;
 	/* Material animation: the effect libraries' directory under asset_root
 	 * ("" for none: static materials) and the animation time of frame 0,
 	 * which advances with the capture time. */
-	char   effect_dir[1024];
+	char effect_dir[1024];
 	double animation_time;
 	/* The fixture's blast_mark. `blast_image` is a surface_effects.yaml image, such
 	 * as "blast_mark.1", or "" for none. It is drawn as a PMA overlay square
 	 * on the first model's first instance, centred at `center` (model
 	 * metres) in the model's XY plane, `size` metres wide. */
-	char  blast_image[32];
+	char blast_image[32];
 	float blast_center[3], blast_size;
 	/* anim: the material animation state of every instance, each with
 	 * seed = its index + anim.seed. */
-	int                    anim_enabled;
+	int anim_enabled;
 	AeronSceneMaterialAnim anim;
-	int                    bloom_chart, bloom_enabled, bloom_kernel, msaa_samples, tonemap;
-	int                    cull_mode, backface_fill;
-	float                  bloom_intensity, emissive_scale, exposure_ev100;
+	int bloom_chart, bloom_enabled, bloom_kernel, msaa_samples, tonemap;
+	int cull_mode, backface_fill;
+	float bloom_intensity, emissive_scale, exposure_ev100;
 	/* agx_highlight: the AgX highlight saturation and its EV ramp, when set. */
-	int   agx_highlight;
+	int agx_highlight;
 	float agx_highlight_saturation, agx_highlight_ev_start, agx_highlight_ev_end, agx_highlight_hue;
 	/* screen_test: the first model alone, seen from `screen_eye` (model
 	 * metres) at yaw/pitch degrees, with test screen inputs. */
-	int                    screen_test;
-	float                  screen_eye[3], screen_yaw, screen_pitch;
+	int screen_test;
+	float screen_eye[3], screen_yaw, screen_pitch;
 	CaptureBenchmarkConfig benchmark;
-	int                    benchmark_mode;
-	CaptureSun             suns[CAPTURE_MAX_SUNS];
-	int                    sun_count;
-	CaptureLensFlare       lens_flare;
-	CaptureGameScene       game;
-	CaptureVolumeEffects   volume_effects;
+	int benchmark_mode;
+	CaptureSun suns[CAPTURE_MAX_SUNS];
+	int sun_count;
+	CaptureLensFlare lens_flare;
+	CaptureGameScene game;
+	CaptureVolumeEffects volume_effects;
 	/* The camera's vertical field of view (60 by default). */
 	float vertical_fov_degrees;
 } CaptureConfig;
 
 typedef struct CaptureMesh {
 	AeronSceneMesh* mesh;
-	float           center[3], extent;
+	float center[3], extent;
 } CaptureMesh;
 
 struct AeronConfigFile;
@@ -303,30 +305,30 @@ struct AeronProbeSet;
 
 typedef struct Fixture {
 	AeronScene3D *scene, *reference_scene;
-	AeronVfs*     vfs;
+	AeronVfs* vfs;
 	/* game_scene.environment: the manifest's prepared environments and the
 	 * scene environment's reference (-1 for none). `probes` holds each instance's
 	 * probes loaded from a bake folder, or NULL when the instance uses its
 	 * model's own probes. */
-	struct AeronConfigFile*               environment_file;
+	struct AeronConfigFile* environment_file;
 	struct AeronEnvironmentDefinitionSet* environment_definitions;
-	struct AeronEnvironmentLibrary*       environment_library;
-	int                                   environment_reference;
-	struct AeronProbeSet*                 probes[CAPTURE_MAX_INSTANCES];
-	AeronEffectAtlas*                     effect_atlas;
-	AeronEffectData*                      effect_data;
-	CaptureMesh                           meshes[CAPTURE_MAX_MODELS];
-	CaptureConfig                         config;
-	AeronRenderTarget*                    chart_rt;
-	AeronDrawList2D*                      chart_draws;
-	AeronTexture *                        screen_graphics, *screen_text;
-	struct AeronVolumeEffectAsset*        explosions[CAPTURE_MAX_EXPLOSIONS];
+	struct AeronEnvironmentLibrary* environment_library;
+	int environment_reference;
+	struct AeronProbeSet* probes[CAPTURE_MAX_INSTANCES];
+	AeronEffectAtlas* effect_atlas;
+	AeronEffectData* effect_data;
+	CaptureMesh meshes[CAPTURE_MAX_MODELS];
+	CaptureConfig config;
+	AeronRenderTarget* chart_rt;
+	AeronDrawList2D* chart_draws;
+	AeronTexture *screen_graphics, *screen_text;
+	struct AeronVolumeEffectAsset* explosions[CAPTURE_MAX_EXPLOSIONS];
 	/* the six-way flipbooks, for the explosions with sixway */
 	const struct AeronSixwayFlipbook* sixways[CAPTURE_MAX_EXPLOSIONS];
-	/* the pool of the six-way explosions' flipbooks, each explosion's flipbook there (-1: none), and the small
-	 * explosions' particles */
+	/* the pool of the six-way explosions' flipbooks, each explosion's flipbook there (-1: none), and the
+	 * small explosions' particles */
 	struct AeronFlipbookPool* pool;
-	int                       flipbooks[CAPTURE_MAX_EXPLOSIONS];
+	int flipbooks[CAPTURE_MAX_EXPLOSIONS];
 	struct AeronParticleRing* particle_ring;
 	/* volume_effects.ambient's environment: a white cube, scaled by the ambient */
 	AeronTexture* volume_ambient_cube;
@@ -336,19 +338,19 @@ typedef struct Fixture {
 } Fixture;
 
 typedef struct CaptureBloom {
-	AeronSceneBloom*        bloom;
+	AeronSceneBloom* bloom;
 	AeronScenePresentChain* present;
-	AeronSampler*           sampler;
-	AeronDrawList2D*        draws;
-	AeronRenderTarget *     readback_rt, *present_rt;
-	int                     width, height;
+	AeronSampler* sampler;
+	AeronDrawList2D* draws;
+	AeronRenderTarget *readback_rt, *present_rt;
+	int width, height;
 } CaptureBloom;
 
-int                CaptureConfig_Load(const char* path, CaptureConfig* config);
+int CaptureConfig_Load(const char* path, CaptureConfig* config);
 /* Frees what the PNGs' tonemap uses (Capture_WriteImage). Call it before Aeron_Shutdown. */
-void               Capture_ReleasePresent(void);
-int                Fixture_Create(Fixture* fixture, const CaptureConfig* config);
-void               Fixture_Destroy(Fixture* fixture);
+void Capture_ReleasePresent(void);
+int Fixture_Create(Fixture* fixture, const CaptureConfig* config);
+void Fixture_Destroy(Fixture* fixture);
 AeronRenderTarget* Fixture_Render(Fixture* fixture, double time, int blur);
 /* Renders one frame into the `views` views of the config. It calls `on_view`
  * with each view's scene target, which is only valid during the call: the
@@ -360,25 +362,25 @@ int Fixture_RenderViews(Fixture* fixture, double time, FixtureViewFn on_view, vo
 AeronRenderTarget* Fixture_RenderViewAlone(Fixture* fixture, double time, int view);
 /* Compares a view rendered with the others (`shared`) with the same view
  * rendered alone, logs the result and writes it to frame_NNN_viewK_metrics. */
-int  Capture_CompareView(const CaptureConfig* config, int frame, int view, const float* shared,
-						 const float* alone);
-int  Capture_Read(AeronRenderTarget* target, int width, int height, uint16_t* staging, float* rgb);
+int Capture_CompareView(const CaptureConfig* config, int frame, int view, const float* shared,
+						const float* alone);
+int Capture_Read(AeronRenderTarget* target, int width, int height, uint16_t* staging, float* rgb);
 /* Writes linear scene values `rgb` as frame_NNN_`name`: as they are in the PFM, and in the PNG as the game
  * shows them, through the exposure and the tonemap, without bloom. */
-int  Capture_Write(const CaptureConfig* config, int frame, const char* name, const float* rgb);
-int  Capture_WriteImage(const CaptureConfig* config, int frame, const char* name, int width, int height,
-						const float* rgb);
+int Capture_Write(const CaptureConfig* config, int frame, const char* name, const float* rgb);
+int Capture_WriteImage(const CaptureConfig* config, int frame, const char* name, int width, int height,
+					   const float* rgb);
 /* Writes an image that has been through the present chain already: linear values from 0 to 1. */
-int  Capture_WritePresented(const CaptureConfig* config, int frame, const char* name, const float* rgb);
-int  Capture_Report(const CaptureConfig* config, int frame, const float* actual, const float* reference);
-int  Capture_SaveConfig(const CaptureConfig* config);
-int  Capture_Run(Fixture* fixture);
-int  CaptureBloom_Create(CaptureBloom* bloom, const CaptureConfig* config, int readback);
+int Capture_WritePresented(const CaptureConfig* config, int frame, const char* name, const float* rgb);
+int Capture_Report(const CaptureConfig* config, int frame, const float* actual, const float* reference);
+int Capture_SaveConfig(const CaptureConfig* config);
+int Capture_Run(Fixture* fixture);
+int CaptureBloom_Create(CaptureBloom* bloom, const CaptureConfig* config, int readback);
 void CaptureBloom_Destroy(CaptureBloom* bloom);
-int  CaptureBloom_Render(CaptureBloom* bloom, const CaptureConfig* config, AeronRenderTarget* source);
-int  CaptureBloom_Report(const CaptureConfig* config, int frame, const float* source, const float* bloom,
-						 int bloom_width, int bloom_height);
-int  BloomChart_Create(Fixture* fixture);
+int CaptureBloom_Render(CaptureBloom* bloom, const CaptureConfig* config, AeronRenderTarget* source);
+int CaptureBloom_Report(const CaptureConfig* config, int frame, const float* source, const float* bloom,
+						int bloom_width, int bloom_height);
+int BloomChart_Create(Fixture* fixture);
 const char* BloomChart_Label(int index);
 
 /* Record variants borrow cmd; the caller submits or cancels it. */

@@ -8,7 +8,7 @@ static void DpEncodeRoster(DpWireSnapshot* data) {
 		DpWrite32(data->groups[i], g_dp.groups[i]);
 	for (int i = 0; i < DP_PEERS; ++i) {
 		const DpPeer* peer = &g_dp.peers[i];
-		DpWirePeer*   row  = &data->peers[i];
+		DpWirePeer* row = &data->peers[i];
 		DpWrite32(row->player, peer->id);
 		row->active = (uint8_t)peer->active;
 		row->groups = (uint8_t)peer->groups;
@@ -23,8 +23,8 @@ int DpPublish(uint32_t event, DPID id) {
 		return 0;
 	tx = &g_dp.transactions[(g_dp.transaction_read + g_dp.transaction_count++) % DP_CONTROL_QUEUE];
 	memset(tx, 0, sizeof(*tx));
-	tx->version  = ++g_dp.version;
-	tx->event    = event;
+	tx->version = ++g_dp.version;
+	tx->event = event;
 	tx->event_id = id;
 	if (event == DPSYS_SETPLAYERORGROUPNAME) {
 		int peer = DpFindPeer(id);
@@ -41,12 +41,12 @@ int DpPublish(uint32_t event, DPID id) {
 }
 
 static int DpInstallRoster(const DpWireSnapshot* data) {
-	DpPeer   peers[DP_PEERS] = { 0 };
-	DPID     groups[DP_GROUPS];
+	DpPeer peers[DP_PEERS] = { 0 };
+	DPID groups[DP_GROUPS];
 	unsigned group_mask = 0, occupied = 0;
-	int      has_host = 0, has_local = 0;
+	int has_host = 0, has_local = 0;
 	unsigned events = 0;
-	uint64_t now    = DpNow();
+	uint64_t now = DpNow();
 	if (DpRead32(data->maximum) != g_dp.maximum || DpRead32(data->host) != g_dp.host_id)
 		return 0;
 	for (int i = 0; i < DP_GROUPS; ++i) {
@@ -59,10 +59,10 @@ static int DpInstallRoster(const DpWireSnapshot* data) {
 		group_mask |= 1u << i;
 	}
 	for (int i = 0; i < DP_PEERS; ++i) {
-		const DpWirePeer* row  = &data->peers[i];
-		DpPeer*           peer = &peers[i];
-		int               old;
-		peer->id     = DpRead32(row->player);
+		const DpWirePeer* row = &data->peers[i];
+		DpPeer* peer = &peers[i];
+		int old;
+		peer->id = DpRead32(row->player);
 		peer->active = row->active;
 		peer->groups = row->groups;
 		if (DpRead32(row->reserved) || peer->active > 1 || (peer->groups & ~group_mask) ||
@@ -84,7 +84,7 @@ static int DpInstallRoster(const DpWireSnapshot* data) {
 			return 0;
 		memcpy(peer->short_name, row->short_name, sizeof(peer->short_name));
 		memcpy(peer->long_name, row->long_name, sizeof(peer->long_name));
-		old             = DpFindPeer(peer->id);
+		old = DpFindPeer(peer->id);
 		peer->last_seen = old >= 0 ? g_dp.peers[old].last_seen : now;
 		if (peer->id == g_dp.host_id)
 			peer->link = g_dp.host_link;
@@ -145,12 +145,12 @@ static int DpInstallRoster(const DpWireSnapshot* data) {
 }
 
 static void DpReceiveSnapshot(DpLink link, uint32_t version, const uint8_t* data, unsigned size) {
-	unsigned              index, offset, expected;
-	DpWireAck             ack;
+	unsigned index, offset, expected;
+	DpWireAck ack;
 	const DpWireFragment* fragment = (const DpWireFragment*)data;
 	if (size < DP_FRAGMENT_HEADER || link != g_dp.host_link || g_dp.host)
 		return;
-	index  = DpRead32(fragment->index);
+	index = DpRead32(fragment->index);
 	offset = index * DP_FRAGMENT;
 	if (index >= DP_FRAGMENT_COUNT)
 		return;
@@ -167,7 +167,7 @@ static void DpReceiveSnapshot(DpLink link, uint32_t version, const uint8_t* data
 	if (version != g_dp.version + 1)
 		return;
 	if (g_dp.assembly_version != version) {
-		g_dp.assembly_mask    = 0;
+		g_dp.assembly_mask = 0;
 		g_dp.assembly_version = version;
 	}
 	memcpy((uint8_t*)&g_dp.assembly + offset, fragment->data, expected);
@@ -180,7 +180,7 @@ static void DpReceiveSnapshot(DpLink link, uint32_t version, const uint8_t* data
 }
 
 HRESULT DpLocalControl(unsigned kind, DPID id, DPID group, const DPNAME* name, DPID* created) {
-	int      peer = DpFindPeer(id), group_slot = -1;
+	int peer = DpFindPeer(id), group_slot = -1;
 	uint32_t event = 0;
 	if (g_dp.failed)
 		return DPERR_SESSIONLOST;
@@ -213,7 +213,7 @@ HRESULT DpLocalControl(unsigned kind, DPID id, DPID group, const DPNAME* name, D
 			return DPERR_INVALIDPLAYER;
 		if (kind == DP_CREATE_PLAYER || kind == DP_RENAME_PLAYER) {
 			const char* short_name = name && name->lpszShortNameA ? name->lpszShortNameA : "";
-			const char* long_name  = name && name->lpszLongNameA ? name->lpszLongNameA : "";
+			const char* long_name = name && name->lpszLongNameA ? name->lpszLongNameA : "";
 			if (strlen(short_name) >= DP_SHORT_NAME_CAPACITY || strlen(long_name) >= DP_LONG_NAME_CAPACITY)
 				return DX_E_INVALIDARG;
 			if (kind == DP_CREATE_PLAYER && g_dp.peers[peer].active)
@@ -255,11 +255,11 @@ static void DpReply(DpPeer* peer, uint32_t request) {
 }
 
 static void DpRemoteControl(DpLink link, uint32_t request, DPID from, const uint8_t* data, unsigned size) {
-	int                  peer = DpFindPeer(from);
-	HRESULT              result;
-	DPID                 created = 0;
-	unsigned             kind;
-	DPNAME               name    = { 0 };
+	int peer = DpFindPeer(from);
+	HRESULT result;
+	DPID created = 0;
+	unsigned kind;
+	DPNAME name = { 0 };
 	const DpWireControl* control = (const DpWireControl*)data;
 	if (!g_dp.host || g_dp.closing || peer < 0 || size != sizeof(*control) || link != g_dp.peers[peer].link ||
 		DpRead32(control->reserved))
@@ -276,14 +276,14 @@ static void DpRemoteControl(DpLink link, uint32_t request, DPID from, const uint
 		!memchr(control->short_name, 0, sizeof(control->short_name)) ||
 		!memchr(control->long_name, 0, sizeof(control->long_name)))
 		return;
-	name.dwSize         = sizeof(name);
+	name.dwSize = sizeof(name);
 	name.lpszShortNameA = (char*)control->short_name;
-	name.lpszLongNameA  = (char*)control->long_name;
-	result              = DpLocalControl(kind, from, 0, &name, &created);
+	name.lpszLongNameA = (char*)control->long_name;
+	result = DpLocalControl(kind, from, 0, &name, &created);
 	if (result == DPERR_BUSY)
 		return;
-	g_dp.peers[peer].request   = request;
-	g_dp.peers[peer].result    = result;
+	g_dp.peers[peer].request = request;
+	g_dp.peers[peer].result = result;
 	g_dp.peers[peer].result_id = created;
 	DpReply(&g_dp.peers[peer], request);
 }
@@ -310,8 +310,8 @@ void DpHandleControl(DpLink link, unsigned kind, uint32_t request, DPID from, DP
 	} else if (kind == DP_RESULT && !g_dp.host && from == g_dp.host_id && size == sizeof(DpWireResult) &&
 			   request == g_dp.operation.request && g_dp.operation.kind) {
 		const DpWireResult* reply = (const DpWireResult*)data;
-		g_dp.operation.result     = (HRESULT)DpRead32(reply->result);
-		g_dp.operation.id         = DpRead32(reply->player);
+		g_dp.operation.result = (HRESULT)DpRead32(reply->result);
+		g_dp.operation.id = DpRead32(reply->player);
 	} else if (kind == DP_LEAVE && !size) {
 		if (g_dp.host) {
 			DpWireResult reply = { 0 };
@@ -327,9 +327,9 @@ void DpHandleControl(DpLink link, unsigned kind, uint32_t request, DPID from, DP
 }
 
 void DpServiceControl(void) {
-	uint64_t now     = DpNow();
+	uint64_t now = DpNow();
 	uint32_t visited = 0;
-	unsigned budget  = DP_FRAGMENT_SEND_BUDGET;
+	unsigned budget = DP_FRAGMENT_SEND_BUDGET;
 	for (unsigned i = 0; i < g_dp.transaction_count; ++i) {
 		DpTransaction* tx = &g_dp.transactions[(g_dp.transaction_read + i) % DP_CONTROL_QUEUE];
 		for (unsigned peer = 0; peer < DP_PEERS && budget; ++peer) {
@@ -351,7 +351,7 @@ void DpServiceControl(void) {
 				continue;
 			while (budget && tx->cursor[peer] * DP_FRAGMENT < DP_SNAPSHOT_SIZE) {
 				DpWireFragment fragment;
-				unsigned       offset = tx->cursor[peer] * DP_FRAGMENT, size = DP_SNAPSHOT_SIZE - offset;
+				unsigned offset = tx->cursor[peer] * DP_FRAGMENT, size = DP_SNAPSHOT_SIZE - offset;
 				if (size > DP_FRAGMENT)
 					size = DP_FRAGMENT;
 				DpWrite32(fragment.index, tx->cursor[peer]);
@@ -363,7 +363,7 @@ void DpServiceControl(void) {
 				++tx->cursor[peer];
 			}
 			if (tx->cursor[peer] * DP_FRAGMENT >= DP_SNAPSHOT_SIZE) {
-				tx->cursor[peer]    = 0;
+				tx->cursor[peer] = 0;
 				tx->next_send[peer] = now + DP_CONTROL_RETRY_MS;
 			}
 		}

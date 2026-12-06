@@ -42,8 +42,8 @@ static const char* const USAGE =
 	"[--playback-fps N] [--max-error E] EXPORT_DIR OUT_DIR NAME\n";
 
 typedef struct BakeOptions {
-	int         pixels, first, last, threads;
-	double      width, playback_fps, max_error;
+	int pixels, first, last, threads;
+	double width, playback_fps, max_error;
 	const char *export_dir, *out_dir, *name;
 } BakeOptions;
 
@@ -52,7 +52,7 @@ static int parse_options(int argc, char** argv, BakeOptions* options) {
 	*options =
 		(BakeOptions) { 512, -1, -1, SDL_GetNumLogicalCPUCores(), 0, 0, DEFAULT_MAX_ERROR, NULL, NULL, NULL };
 	const char* positional[3];
-	int         count = 0;
+	int count = 0;
 	for (int i = 2; i < argc; ++i) {
 		const char* arg = argv[i];
 		if (!strcmp(arg, "--pixels") && i + 1 < argc)
@@ -93,11 +93,11 @@ static int compare_ints(const void* a, const void* b) { return *(const int*)a - 
 /* Lists the export's VDB frames. Returns their numbers sorted in a malloc'd array, and writes the file name
  * prefix. */
 static int list_vdb_frames(const char* dir, char* prefix, size_t prefix_size, int** numbers) {
-	int    count = 0;
+	int count = 0;
 	char** names = SDL_GlobDirectory(dir, "*.vdb", 0, &count);
-	int    found = 0;
-	*numbers     = malloc(sizeof(int) * (size_t)(count > 0 ? count : 1));
-	prefix[0]    = 0;
+	int found = 0;
+	*numbers = malloc(sizeof(int) * (size_t)(count > 0 ? count : 1));
+	prefix[0] = 0;
 	for (int i = 0; i < count; ++i) {
 		const char* last = strrchr(names[i], '_');
 		if (!last)
@@ -131,16 +131,16 @@ static void read_export_facts(const char* export_dir, double* playback_fps, doub
 
 /* Bounding box of a frame's smoke: the voxels denser than 0.5/255 of the frame's densest voxel. */
 typedef struct SmokeBox {
-	int    ok, size[3], low[3], high[3]; /* high[0] is -1 without smoke */
+	int ok, size[3], low[3], high[3]; /* high[0] is -1 without smoke */
 	double origin[3], voxel;
-	char   err[512];
+	char err[512];
 } SmokeBox;
 
 typedef struct SmokeBoxes {
 	const char *vdb_dir, *prefix;
-	const int*  numbers;
-	int         size[3]; /* grid size to read, or 0, 0, 0 for the size in its metadata */
-	SmokeBox*   boxes;
+	const int* numbers;
+	int size[3]; /* grid size to read, or 0, 0, 0 for the size in its metadata */
+	SmokeBox* boxes;
 } SmokeBoxes;
 
 /* Returns value e of a density grid, kept in halves or not. */
@@ -153,10 +153,10 @@ static float density_at(const VdbDense* density, size_t e) {
 static void read_smoke_box(void* context, int i, int thread) {
 	(void)thread;
 	static const char* density_name[1] = { "density" };
-	static const int   origin[3] = { 0, 0, 0 }, halves[1] = { 1 };
-	const SmokeBoxes*  job = context;
-	SmokeBox*          box = &job->boxes[i];
-	char               path[1200];
+	static const int origin[3] = { 0, 0, 0 }, halves[1] = { 1 };
+	const SmokeBoxes* job = context;
+	SmokeBox* box = &job->boxes[i];
+	char path[1200];
 	snprintf(path, sizeof path, "%s/%s%d.vdb", job->vdb_dir, job->prefix, job->numbers[i]);
 	VdbDense density;
 	memset(&density, 0, sizeof density);
@@ -165,10 +165,10 @@ static void read_smoke_box(void* context, int i, int thread) {
 		return;
 	memcpy(box->size, density.size, sizeof box->size);
 	memcpy(box->origin, density.translation, sizeof box->origin);
-	box->voxel         = density.voxel[0];
+	box->voxel = density.voxel[0];
 	const size_t count = (size_t)density.size[0] * density.size[1] * density.size[2];
-	const int    ny = density.size[1], nz = density.size[2];
-	float        densest = 0;
+	const int ny = density.size[1], nz = density.size[2];
+	float densest = 0;
 	for (size_t e = 0; e < count; ++e)
 		densest = fmaxf(densest, density_at(&density, e));
 	for (int a = 0; a < 3; ++a)
@@ -177,7 +177,7 @@ static void read_smoke_box(void* context, int i, int thread) {
 		if (density_at(&density, e) >= densest * (0.5f / 255.0f)) {
 			const int at[3] = { (int)(e / ((size_t)ny * nz)), (int)(e / nz % ny), (int)(e % nz) };
 			for (int a = 0; a < 3; ++a)
-				box->low[a]  = at[a] < box->low[a] ? at[a] : box->low[a],
+				box->low[a] = at[a] < box->low[a] ? at[a] : box->low[a],
 				box->high[a] = at[a] > box->high[a] ? at[a] : box->high[a];
 		}
 	vdb_dense_free(&density);
@@ -188,7 +188,7 @@ static void read_later_smoke_box(void* context, int i, int thread) { read_smoke_
 
 /* Framing results. */
 typedef struct Framing {
-	int    n;
+	int n;
 	double origin[3], voxel; /* from the last frame */
 	double half, largest_box;
 	/* per frame: largest side of the smoke box, in metres, used as the size of the cast light */
@@ -199,8 +199,8 @@ typedef struct Framing {
  * smoke along either axis. Returns 0 after printing an error. */
 static int frame_the_smoke(const char* vdb_dir, const char* prefix, const int* numbers, int count,
 						   Framing* framing) {
-	SmokeBox*  boxes = calloc((size_t)count, sizeof(SmokeBox));
-	SmokeBoxes job   = { vdb_dir, prefix, numbers, { 0, 0, 0 }, boxes };
+	SmokeBox* boxes = calloc((size_t)count, sizeof(SmokeBox));
+	SmokeBoxes job = { vdb_dir, prefix, numbers, { 0, 0, 0 }, boxes };
 	/* read the first frame alone, to get the grid size from its metadata (original_texture_resolution) */
 	read_smoke_box(&job, 0, 0);
 	if (boxes[0].ok) {
@@ -211,7 +211,7 @@ static int frame_the_smoke(const char* vdb_dir, const char* prefix, const int* n
 			free(boxes);
 			return 0;
 		}
-		framing->n  = size[0];
+		framing->n = size[0];
 		job.size[0] = job.size[1] = job.size[2] = framing->n;
 		parallel_for_threads(count - 1, READ_THREADS, read_later_smoke_box, &job);
 	}
@@ -228,9 +228,9 @@ static int frame_the_smoke(const char* vdb_dir, const char* prefix, const int* n
 		if (box->high[0] < 0)
 			continue;
 		for (int a = 0; a < 3; ++a) {
-			const double side      = (box->high[a] - box->low[a] + 1) * framing->voxel;
+			const double side = (box->high[a] - box->low[a] + 1) * framing->voxel;
 			framing->smoke_side[i] = fmax(framing->smoke_side[i], side);
-			framing->largest_box   = fmax(framing->largest_box, side);
+			framing->largest_box = fmax(framing->largest_box, side);
 			if (a != 1)
 				framing->half =
 					fmax(framing->half, fmax(fabs(framing->origin[a] + (box->low[a] - 1) * framing->voxel),
@@ -245,14 +245,14 @@ static int frame_the_smoke(const char* vdb_dir, const char* prefix, const int* n
 
 /* State shared by all frames. */
 typedef struct Bake {
-	SixwayExport      export;
+	SixwayExport export;
 	SixwayCalibration calibration;
-	SixwayLight       light;
-	SixwayPictures    pictures;
-	const char*       vdb_dir;
-	const int*        numbers;
-	int               n;
-	double            origin[3], voxel;
+	SixwayLight light;
+	SixwayPictures pictures;
+	const char* vdb_dir;
+	const int* numbers;
+	int n;
+	double origin[3], voxel;
 } Bake;
 
 /* Solves the light weights of the first frame with enough smoke in all three cameras, which the frames before
@@ -260,18 +260,18 @@ typedef struct Bake {
 static int solve_first_weights(Bake* bake, int count) {
 	for (int i = 0; i < count; ++i) {
 		static const char* density_name[1] = { "density" };
-		static const int   origin[3]       = { 0, 0, 0 };
-		const int          size[3]         = { bake->n, bake->n, bake->n };
-		char               path[1200], err[512];
-		VdbDense           density;
+		static const int origin[3] = { 0, 0, 0 };
+		const int size[3] = { bake->n, bake->n, bake->n };
+		char path[1200], err[512];
+		VdbDense density;
 		snprintf(path, sizeof path, "%s/%s%d.vdb", bake->vdb_dir, bake->export.prefix, bake->numbers[i]);
 		if (!vdb_read_dense(path, density_name, 1, origin, size, &density, err, sizeof err)) {
 			fprintf(stderr, "%s\n", err);
 			return 0;
 		}
-		double            unused[3];
+		double unused[3];
 		SixwayFrameReport report;
-		const SixwayGrid  grid = {
+		const SixwayGrid grid = {
 			density.values, bake->n, bake->voxel, { bake->origin[0], bake->origin[1], bake->origin[2] }
 		};
 		const int solved =
@@ -294,20 +294,20 @@ static int solve_first_weights(Bake* bake, int count) {
 /* Slot for reading a frame's VDB on its own thread while the previous frame is computed. Two slots are used
  * in turn, and each keeps its grid memory for its next frame. */
 typedef struct FrameRead {
-	char        path[1200];
-	const int*  size;
-	VdbDense    grids[2]; /* density and velocity */
-	int         ok;
-	char        err[512];
+	char path[1200];
+	const int* size;
+	VdbDense grids[2]; /* density and velocity */
+	int ok;
+	char err[512];
 	SDL_Thread* thread;
 } FrameRead;
 
 /* Reads the frame's density, and its velocity as halves when the file stores it so: only the front view's
  * motion uses the velocity, and halves take half the memory. */
 static int SDLCALL read_frame_grids(void* context) {
-	static const char* names[2]  = { "density", "velocity" };
-	static const int   origin[3] = { 0, 0, 0 }, halves[2] = { 0, 1 };
-	FrameRead*         read      = context;
+	static const char* names[2] = { "density", "velocity" };
+	static const int origin[3] = { 0, 0, 0 }, halves[2] = { 0, 1 };
+	FrameRead* read = context;
 	read->ok = vdb_read_dense_reuse_halves(read->path, names, halves, 2, origin, read->size, read->grids,
 										   read->err, sizeof read->err);
 	return 0;
@@ -315,13 +315,13 @@ static int SDLCALL read_frame_grids(void* context) {
 
 static void start_reading(FrameRead* read, const Bake* bake, int frame, const int* size) {
 	snprintf(read->path, sizeof read->path, "%s/%s%d.vdb", bake->vdb_dir, bake->export.prefix, frame);
-	read->size   = size;
+	read->size = size;
 	read->thread = SDL_CreateThread(read_frame_grids, "vdb", read);
 }
 
 /* Buffers of the frame loop. */
 typedef struct FrameBuffers {
-	float*    maps;
+	float* maps;
 	FrameRead reads[2];
 } FrameBuffers;
 
@@ -346,9 +346,9 @@ static void print_frame(const SixwayFrame* frame, const Crop* crop, const Sixway
  * error. */
 static int bake_frame(Bake* bake, const VdbDense* grids, const char* path, FrameBuffers* buffers,
 					  SixwayFrame* frame, Crop* crop, SixwayFrameReport* report) {
-	const int        n      = bake->n;
-	const int        pixels = bake->pictures.pixels;
-	const SixwayGrid grid   = {
+	const int n = bake->n;
+	const int pixels = bake->pictures.pixels;
+	const SixwayGrid grid = {
 		grids[0].values, n, bake->voxel, { bake->origin[0], bake->origin[1], bake->origin[2] }
 	};
 	frame->velocity = malloc(sizeof(float) * (size_t)pixels * pixels * 2);
@@ -374,9 +374,9 @@ static int bake_frame(Bake* bake, const VdbDense* grids, const char* path, Frame
 /* Bakes every frame, reading each VDB while the previous frame is computed. Returns 0 after printing an
  * error. */
 static int bake_frames(Bake* bake, SixwayFrame* frames, Crop* crops, int count) {
-	const int    n       = bake->n;
-	const int    pixels  = bake->pictures.pixels;
-	const int    size[3] = { n, n, n };
+	const int n = bake->n;
+	const int pixels = bake->pictures.pixels;
+	const int size[3] = { n, n, n };
 	FrameBuffers buffers;
 	memset(&buffers, 0, sizeof buffers);
 	buffers.maps = malloc(sizeof(float) * (size_t)pixels * pixels * MAP_CHANNELS);
@@ -384,7 +384,7 @@ static int bake_frames(Bake* bake, SixwayFrame* frames, Crop* crops, int count) 
 	start_reading(&buffers.reads[0], bake, bake->numbers[0], size);
 	for (int i = 0; i < count && ok; ++i) {
 		const double start = now_s();
-		FrameRead*   read  = &buffers.reads[i % 2];
+		FrameRead* read = &buffers.reads[i % 2];
 		SDL_WaitThread(read->thread, NULL);
 		if (!read->thread || !read->ok) {
 			fprintf(stderr, "%s\n", read->thread ? read->err : "can't start the thread that reads the VDB");
@@ -417,8 +417,8 @@ static int bake_frames(Bake* bake, SixwayFrame* frames, Crop* crops, int count) 
 static int choose_frames(SixwayFrame* frames, Crop* crops, double* smoke_side, int count, double scale,
 						 double max_error, int pixels) {
 	static const double tries[] = { 0.01, 0.02, 0.03, 0.05, 0.08, 0.12 };
-	uint8_t*            keep    = malloc((size_t)count);
-	int*                numbers = malloc(sizeof(int) * (size_t)count);
+	uint8_t* keep = malloc((size_t)count);
+	int* numbers = malloc(sizeof(int) * (size_t)count);
 	for (int i = 0; i < count; ++i)
 		numbers[i] = frames[i].number;
 	double* errors = sixway_gap_errors(frames, count, scale, pixels);
@@ -446,10 +446,10 @@ static int choose_frames(SixwayFrame* frames, Crop* crops, double* smoke_side, i
 
 /* Values the YAML file needs besides the frames. */
 typedef struct FlipbookFacts {
-	const char*       name;
-	int               pixels;
-	double            half, largest_box, playback_fps, spacing, fire_peak, scale;
-	Pages             pages;
+	const char* name;
+	int pixels;
+	double half, largest_box, playback_fps, spacing, fire_peak, scale;
+	Pages pages;
 	const SixwayLook* fitted;
 } FlipbookFacts;
 
@@ -496,9 +496,9 @@ static int write_yaml(const char* out_dir, const FlipbookFacts* facts, const Six
 	static const char* const map_names[MAPS + 1] = { "light", "shares", "fire", "shape", "flow" };
 	const double playback = facts->spacing > 0 ? 1.0 / (facts->playback_fps * facts->spacing) : 1.0;
 	const double duration = (frames[count - 1].time - frames[0].time) * playback + 1.0 / facts->playback_fps;
-	const char*  name     = facts->name;
-	const Pages* pages    = &facts->pages;
-	char         path[1200];
+	const char* name = facts->name;
+	const Pages* pages = &facts->pages;
+	char path[1200];
 	snprintf(path, sizeof path, "%s/%s.yaml", out_dir, name);
 	FILE* yaml = fopen(path, "w");
 	if (!yaml) {
@@ -580,7 +580,7 @@ static double crop_fires(const SixwayFrame* frames, const Crop* crops, Crop* fir
 	for (int i = 0; i < count; ++i)
 		*peak = fmax(*peak, frames[i].fire_peak);
 	const double threshold = FIRE_VISIBLE * *peak;
-	int          with_fire = 0;
+	int with_fire = 0;
 	for (int i = 0; i < count; ++i)
 		if (frames[i].fire)
 			with_fire += sixway_crop_fire_pages(frames[i].fire, &crops[i], pixels, threshold, &fires[i]);
@@ -593,7 +593,7 @@ static double crop_fires(const SixwayFrame* frames, const Crop* crops, Crop* fir
 static int bake(const BakeOptions* options, Bake* bake_state, const SixwayLook* fitted, StepTimes* steps,
 				double start, int count) {
 	const int pixels = options->pixels;
-	Framing   framing;
+	Framing framing;
 	memset(&framing, 0, sizeof framing);
 	if (!frame_the_smoke(bake_state->vdb_dir, bake_state->export.prefix, bake_state->numbers, count,
 						 &framing))
@@ -604,8 +604,8 @@ static int bake(const BakeOptions* options, Bake* bake_state, const SixwayLook* 
 		   count, 2 * framing.half, framing.largest_box, pixels, pixels, now_s() - start);
 	fflush(stdout);
 	flipbook_step_end(steps, "framing");
-	bake_state->n        = framing.n;
-	bake_state->voxel    = framing.voxel;
+	bake_state->n = framing.n;
+	bake_state->voxel = framing.voxel;
 	bake_state->pictures = (SixwayPictures) { pixels, framing.half };
 	memcpy(bake_state->origin, framing.origin, sizeof framing.origin);
 
@@ -616,7 +616,7 @@ static int bake(const BakeOptions* options, Bake* bake_state, const SixwayLook* 
 		return 1;
 	flipbook_step_end(steps, "calibration");
 	SixwayFrame* frames = calloc((size_t)count, sizeof(SixwayFrame));
-	Crop*        crops  = calloc((size_t)count, sizeof(Crop));
+	Crop* crops = calloc((size_t)count, sizeof(Crop));
 	bc6h_codec_init();
 	bc7_codec_init();
 	if (!solve_first_weights(bake_state, count))
@@ -635,13 +635,13 @@ static int bake(const BakeOptions* options, Bake* bake_state, const SixwayLook* 
 		flipbook_step_end(steps, "frame choice");
 	}
 	sixway_make_flows(frames, count, scale, pixels);
-	double       fire_peak;
-	Crop*        fires          = calloc((size_t)count, sizeof(Crop));
+	double fire_peak;
+	Crop* fires = calloc((size_t)count, sizeof(Crop));
 	const double fire_threshold = crop_fires(frames, crops, fires, count, pixels, &fire_peak);
-	int*         first          = calloc((size_t)count, sizeof(int));
-	int*         rectangles     = calloc((size_t)count, sizeof(int));
-	int          total          = 0;
-	uint8_t*     cells =
+	int* first = calloc((size_t)count, sizeof(int));
+	int* rectangles = calloc((size_t)count, sizeof(int));
+	int total = 0;
+	uint8_t* cells =
 		sixway_step_cells(frames, crops, count, pixels, fire_threshold, first, rectangles, &total);
 	double share = 0;
 	for (int r = 0; r < total; ++r) {
@@ -656,8 +656,8 @@ static int bake(const BakeOptions* options, Bake* bake_state, const SixwayLook* 
 	for (int i = 0; i + 1 < count; ++i)
 		flipbook_crop_flow(frames[i].flow, &crops[i], &crops[i + 1], pixels, FLOW_RANGE * pixels, &flows[i]);
 	flipbook_step_end(steps, "flows and crops");
-	const Pages pages     = sixway_place_pages(crops, fires, flows, count, pixels);
-	size_t      gpu_bytes = 0, file_bytes = 0;
+	const Pages pages = sixway_place_pages(crops, fires, flows, count, pixels);
+	size_t gpu_bytes = 0, file_bytes = 0;
 	if (!sixway_write_pages(options->out_dir, options->name, &pages, crops, fires, flows, count, &gpu_bytes,
 							&file_bytes))
 		return 1;
@@ -685,15 +685,15 @@ static int bake(const BakeOptions* options, Bake* bake_state, const SixwayLook* 
 
 int sixway_bake_main(int argc, char** argv) {
 	BakeOptions options;
-	const int   bad = parse_options(argc, argv, &options);
+	const int bad = parse_options(argc, argv, &options);
 	if (bad)
 		return bad;
 	g_threads = options.threads < 1 ? 1 : options.threads > MAX_THREADS ? MAX_THREADS : options.threads;
 	char vdb_dir[1024], prefix[256];
 	snprintf(vdb_dir, sizeof vdb_dir, "%s/vdb", options.export_dir);
-	int*      numbers = NULL;
-	const int all     = list_vdb_frames(vdb_dir, prefix, sizeof prefix, &numbers);
-	int       count   = 0;
+	int* numbers = NULL;
+	const int all = list_vdb_frames(vdb_dir, prefix, sizeof prefix, &numbers);
+	int count = 0;
 	for (int i = 0; i < all; ++i)
 		if (options.first < 0 || (numbers[i] >= options.first && numbers[i] <= options.last))
 			numbers[count++] = numbers[i];
@@ -711,10 +711,10 @@ int sixway_bake_main(int argc, char** argv) {
 		return 1;
 	}
 	const double start = now_s();
-	StepTimes    steps = { 0 };
-	steps.mark         = start;
+	StepTimes steps = { 0 };
+	steps.mark = start;
 	SixwayLook fitted;
-	char       err[1024];
+	char err[1024];
 	if (!sixway_look_from_export(options.export_dir, &fitted, err, sizeof err)) {
 		fprintf(stderr, "%s\nTo fit the look, export cam_front's Render All in SDR too\n", err);
 		return 1;
@@ -728,9 +728,9 @@ int sixway_bake_main(int argc, char** argv) {
 	SDL_CreateDirectory(options.out_dir);
 	Bake state;
 	memset(&state, 0, sizeof state);
-	state.export   = (SixwayExport) { options.export_dir, prefix, light_intensity };
-	state.vdb_dir  = vdb_dir;
-	state.numbers  = numbers;
+	state.export = (SixwayExport) { options.export_dir, prefix, light_intensity };
+	state.vdb_dir = vdb_dir;
+	state.numbers = numbers;
 	const int code = bake(&options, &state, &fitted, &steps, start, count);
 	free(numbers);
 	if (code)

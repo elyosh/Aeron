@@ -26,7 +26,7 @@ static const struct {
  * number out of the int range. */
 static bool read_index(const char* line, int* out) {
 	char* end;
-	errno            = 0;
+	errno = 0;
 	const long value = strtol(line, &end, 10);
 	if (end == line || errno == ERANGE || value < INT_MIN || value > INT_MAX)
 		return false;
@@ -42,7 +42,7 @@ static void write_list(FILE* f, const char* label, const char* path, const char*
 		*ok = false;
 		return;
 	}
-	int    types[HANGAR_CRAFTS_MAX];
+	int types[HANGAR_CRAFTS_MAX];
 	size_t count = 0;
 	for (size_t i = 0; i < lines.count; ++i) {
 		int type;

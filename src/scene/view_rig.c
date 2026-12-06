@@ -5,15 +5,15 @@
 
 void AeronViewFov_ToCamera(const AeronViewFov* fov, float* h_half_rad, float* v_half_rad,
 						   float* proj_x_offset, float* proj_y_offset) {
-	const float tan_left  = tanf(fov->angle_left);
+	const float tan_left = tanf(fov->angle_left);
 	const float tan_right = tanf(fov->angle_right);
-	const float tan_up    = tanf(fov->angle_up);
-	const float tan_down  = tanf(fov->angle_down);
+	const float tan_up = tanf(fov->angle_up);
+	const float tan_down = tanf(fov->angle_down);
 	/* The scene computes NDC x as x / (z * tan(h_half)) + offset. The half
 	 * angle and the offset are chosen so that the left edge gives -1 and the
 	 * right edge +1. Y works the same way, with the upper edge at +1. */
-	*h_half_rad    = atanf((tan_right - tan_left) * 0.5f);
-	*v_half_rad    = atanf((tan_up - tan_down) * 0.5f);
+	*h_half_rad = atanf((tan_right - tan_left) * 0.5f);
+	*v_half_rad = atanf((tan_up - tan_down) * 0.5f);
 	*proj_x_offset = -(tan_right + tan_left) / (tan_right - tan_left);
 	*proj_y_offset = -(tan_up + tan_down) / (tan_up - tan_down);
 }
@@ -32,7 +32,7 @@ void AeronView_PlaneToClip(const float* xy, int count, float h_half_rad, float v
 
 void AeronViewPose_Rotation(const AeronViewPose* pose, float out[9]) {
 	const float x = pose->orientation[0], y = pose->orientation[1], z = pose->orientation[2];
-	const float w  = pose->orientation[3];
+	const float w = pose->orientation[3];
 	const float xx = x * x, yy = y * y, zz = z * z;
 	const float xy = x * y, xz = x * z, yz = y * z;
 	const float wx = w * x, wy = w * y, wz = w * z;
@@ -62,7 +62,7 @@ void AeronViewPose_FromAngles(float yaw_rad, float pitch_rad, float roll_rad, fl
 	const float qy[4] = { 0.0f, sinf(-0.5f * yaw_rad), 0.0f, cosf(-0.5f * yaw_rad) };
 	const float qx[4] = { sinf(0.5f * pitch_rad), 0.0f, 0.0f, cosf(0.5f * pitch_rad) };
 	const float qz[4] = { 0.0f, 0.0f, sinf(-0.5f * roll_rad), cosf(-0.5f * roll_rad) };
-	float       qyx[4];
+	float qyx[4];
 	rig_quat_multiply(qy, qx, qyx);
 	rig_quat_multiply(qyx, qz, out_orientation);
 }
@@ -71,7 +71,7 @@ void AeronViewPose_ComposeCamera(const AeronViewPose* pose, const float seat_row
 								 float units_per_meter, float out_rows[9], float out_pos[3]) {
 	/* Eye space is rig space with Y and Z negated. */
 	static const float flip[3] = { 1.0f, -1.0f, -1.0f };
-	float              rotation[9];
+	float rotation[9];
 	AeronViewPose_Rotation(pose, rotation);
 	/* To go from the seat's eye space to the view's eye space: negate Y and
 	 * Z to get rig space, rotate into the view's axes with the transpose of
@@ -122,15 +122,15 @@ static void rig_yaw_orientation(float angle_rad, float out[4]) {
  * passes through the picture's edges. Returns zero when the eye isn't in
  * front of the screen. */
 static int rig_screen_view(const float left[3], const float right[3], float half_height, AeronRigView* view) {
-	const float dx    = right[0] - left[0];
-	const float dz    = right[2] - left[2];
+	const float dx = right[0] - left[0];
+	const float dz = right[2] - left[2];
 	const float width = sqrtf(dx * dx + dz * dz);
 	if (!(width > 0.0f))
 		return 0;
 	/* The screen's right axis and its normal. The normal is right cross up,
 	 * so it points toward the viewer. */
-	const float right_x  = dx / width;
-	const float right_z  = dz / width;
+	const float right_x = dx / width;
+	const float right_z = dz / width;
 	const float normal_x = -right_z;
 	const float normal_z = right_x;
 	const float distance = -(normal_x * left[0] + normal_z * left[2]);
@@ -140,10 +140,10 @@ static int rig_screen_view(const float left[3], const float right[3], float half
 	/* The view is the rig turned around Y until its right axis matches the
 	 * screen's. */
 	rig_yaw_orientation(atan2f(-right_z, right_x), view->pose.orientation);
-	view->fov.angle_left  = atanf((right_x * left[0] + right_z * left[2]) / distance);
+	view->fov.angle_left = atanf((right_x * left[0] + right_z * left[2]) / distance);
 	view->fov.angle_right = atanf((right_x * right[0] + right_z * right[2]) / distance);
-	view->fov.angle_up    = atanf(half_height / distance);
-	view->fov.angle_down  = -view->fov.angle_up;
+	view->fov.angle_up = atanf(half_height / distance);
+	view->fov.angle_down = -view->fov.angle_up;
 	return 1;
 }
 
@@ -156,13 +156,13 @@ int AeronViewRig_FromSurround(const AeronSurroundDesc* desc, const AeronRectI re
 		if (rects[i].width != rects[0].width || rects[i].height != rects[0].height)
 			return 0;
 	}
-	const float half_width  = desc->screen_width_m * 0.5f;
+	const float half_width = desc->screen_width_m * 0.5f;
 	const float half_height = desc->screen_height_m * 0.5f;
-	const float hinge_x     = half_width + desc->bezel_m;
-	const float along_x     = cosf(desc->side_angle_rad);
-	const float along_z     = sinf(desc->side_angle_rad);
-	const float near_edge   = desc->bezel_m;
-	const float far_edge    = desc->bezel_m + desc->screen_width_m;
+	const float hinge_x = half_width + desc->bezel_m;
+	const float along_x = cosf(desc->side_angle_rad);
+	const float along_z = sinf(desc->side_angle_rad);
+	const float near_edge = desc->bezel_m;
+	const float far_edge = desc->bezel_m + desc->screen_width_m;
 	/* The left and right ends of each picture. A side screen goes outward
 	 * from its hinge and toward the viewer (+Z). */
 	const float ends[3][2][3] = {
@@ -181,10 +181,10 @@ int AeronViewRig_FromSurround(const AeronSurroundDesc* desc, const AeronRectI re
 	}
 	rig.count = 3;
 	rig_identity_pose(&rig.center);
-	rig.width   = rects[0].width;
-	rig.height  = rects[0].height;
+	rig.width = rects[0].width;
+	rig.height = rects[0].height;
 	rig.primary = 1;
-	*out        = rig;
+	*out = rig;
 	return 1;
 }
 
@@ -199,21 +199,21 @@ int AeronViewRig_DebugStereo(float ipd_m, const AeronViewFov* fov, const AeronVi
 	for (int eye = 0; eye < 2; ++eye) {
 		/* Each eye is half of `ipd_m` from the head, along the head's right
 		 * axis. */
-		const float   side = (eye == 0 ? -0.5f : 0.5f) * ipd_m;
+		const float side = (eye == 0 ? -0.5f : 0.5f) * ipd_m;
 		AeronRigView* view = &rig.views[eye];
-		view->pose         = *head;
+		view->pose = *head;
 		for (int axis = 0; axis < 3; ++axis)
 			view->pose.position_m[axis] += rotation[axis * 3 + 0] * side;
-		view->fov  = *fov;
+		view->fov = *fov;
 		view->rect = (AeronRectI) { eye * view_width, 0, view_width, view_height };
 	}
-	rig.count          = 2;
-	rig.center         = *head;
-	rig.width          = view_width;
-	rig.height         = view_height;
-	rig.primary        = 0;
-	rig.tracked        = 1;
+	rig.count = 2;
+	rig.center = *head;
+	rig.width = view_width;
+	rig.height = view_height;
+	rig.primary = 0;
+	rig.tracked = 1;
 	rig.shared_sprites = 1;
-	*out               = rig;
+	*out = rig;
 	return 1;
 }

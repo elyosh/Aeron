@@ -26,8 +26,8 @@ static int render_error(const char* message, const char* detail) {
 }
 
 static float half_to_float(uint16_t half) {
-	const uint32_t sign     = (uint32_t)(half & 0x8000u) << 16;
-	uint32_t       exponent = (half >> 10) & 31u, mantissa = half & 1023u, bits;
+	const uint32_t sign = (uint32_t)(half & 0x8000u) << 16;
+	uint32_t exponent = (half >> 10) & 31u, mantissa = half & 1023u, bits;
 	if (exponent == 0) {
 		if (mantissa == 0) {
 			bits = sign;
@@ -49,9 +49,9 @@ static float half_to_float(uint16_t half) {
 
 /* Reads the scene's colour target into `rgb`, the top row first. */
 static int read_picture(AeronScene3D* scene, int pixels, uint16_t* staging, float* rgb) {
-	AeronRenderTarget* target  = AeronScene_SceneRt(scene);
-	AeronTexture*      texture = target ? Aeron_RenderTargetGetTexture(target) : NULL;
-	const size_t       count   = (size_t)pixels * pixels;
+	AeronRenderTarget* target = AeronScene_SceneRt(scene);
+	AeronTexture* texture = target ? Aeron_RenderTargetGetTexture(target) : NULL;
+	const size_t count = (size_t)pixels * pixels;
 	if (!texture || Aeron_TextureGetWidth(texture) != pixels || Aeron_TextureGetHeight(texture) != pixels ||
 		Aeron_TextureGetFormat(texture) != AERON_TEXTURE_FORMAT_RGBA16_FLOAT ||
 		!Aeron_ReadRenderTargetRawPixels(target, staging, count * 8, (size_t)pixels * 8))
@@ -69,27 +69,27 @@ static int read_picture(AeronScene3D* scene, int pixels, uint16_t* staging, floa
 /* A uniform light from all around, as the scene's diffuse environment: a white cube. */
 static int make_ambient(AeronTexture** cube, AeronSampler** sampler) {
 	*cube = Aeron_CreateTexture(
-		&(AeronTextureDesc) { .width      = 1,
-							  .height     = 1,
-							  .format     = AERON_TEXTURE_FORMAT_RGBA8_UNORM,
-							  .usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
-							  .cube       = 1,
+		&(AeronTextureDesc) { .width = 1,
+							  .height = 1,
+							  .format = AERON_TEXTURE_FORMAT_RGBA8_UNORM,
+							  .usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+							  .cube = 1,
 							  .debug_name = "volume-flipbook ambient" });
 	*sampler = Aeron_CreateSampler(&(AeronSamplerDesc) { .min_filter = AERON_FILTER_LINEAR,
 														 .mag_filter = AERON_FILTER_LINEAR,
 														 .mip_filter = AERON_FILTER_NEAREST,
-														 .address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
-														 .address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
-														 .address_w  = AERON_ADDRESS_CLAMP_TO_EDGE });
+														 .address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
+														 .address_v = AERON_ADDRESS_CLAMP_TO_EDGE,
+														 .address_w = AERON_ADDRESS_CLAMP_TO_EDGE });
 	static const uint8_t white[4] = { 0xFF, 0xFF, 0xFF, 0xFF };
-	int                  ok       = *cube && *sampler;
+	int ok = *cube && *sampler;
 	for (int face = 0; ok && face < 6; ++face)
-		ok = Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture  = *cube,
-																 .width    = 1,
-																 .height   = 1,
+		ok = Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture = *cube,
+																 .width = 1,
+																 .height = 1,
 																 .raw_data = white,
 																 .raw_size = sizeof white,
-																 .layer    = face });
+																 .layer = face });
 	return ok ? 1 : render_error("the ambient light's cube can't be made", NULL);
 }
 
@@ -108,7 +108,7 @@ static int draw_picture(const VolumeRender* r, AeronScene3D* scene, const AeronV
 		return render_error("a picture can't be started", NULL);
 	}
 	AeronScene_SetAnimationTime(scene, time);
-	const float to_sun[3]    = { (float)r->sun[0], (float)r->sun[1], (float)r->sun[2] },
+	const float to_sun[3] = { (float)r->sun[0], (float)r->sun[1], (float)r->sun[2] },
 				sun_color[3] = { 1, 1, 1 };
 	AeronScene_SetVolumeEffectSun(scene, to_sun, sun_color);
 	AeronScene_SetVolumeEffectResolution(scene, 1.0f);
@@ -120,21 +120,21 @@ static int draw_picture(const VolumeRender* r, AeronScene3D* scene, const AeronV
 	AeronScene_SetVolumeEffectLighting(scene, &lighting);
 	if (ambient)
 		AeronScene_SetPbrEnvironment(
-			scene, &(AeronScenePbrEnvironment) { .diffuse          = ambient,
-												 .sampler          = ambient_sampler,
+			scene, &(AeronScenePbrEnvironment) { .diffuse = ambient,
+												 .sampler = ambient_sampler,
 												 .diffuse_strength = (float)r->ambient,
-												 .world_to_local   = { 1, 0, 0, 0, 1, 0, 0, 0, 1 } });
+												 .world_to_local = { 1, 0, 0, 0, 1, 0, 0, 0, 1 } });
 	/* the volume plays from its start at the pack's rate */
-	const int                  frames        = AeronVolumeEffect_FrameCount(asset);
-	const float                frame_seconds = AeronVolumeEffect_FrameSeconds(asset);
-	AeronSceneVolumeEffectDesc volume        = {
+	const int frames = AeronVolumeEffect_FrameCount(asset);
+	const float frame_seconds = AeronVolumeEffect_FrameSeconds(asset);
+	AeronSceneVolumeEffectDesc volume = {
 		.asset = asset,
-		.time  = fmodf((float)(time / (frame_seconds > 0.0f ? frame_seconds : 1.0f / 24.0f)), (float)frames),
-		.position       = { 0, 0, (float)r->distance },
-		.rotation       = { 1, 0, 0, 0 },
-		.scale          = 1,
+		.time = fmodf((float)(time / (frame_seconds > 0.0f ? frame_seconds : 1.0f / 24.0f)), (float)frames),
+		.position = { 0, 0, (float)r->distance },
+		.rotation = { 1, 0, 0, 0 },
+		.scale = 1,
 		.smoke_lighting = 1,
-		.id             = 1,
+		.id = 1,
 	};
 	AeronScene_AddVolumeEffect(scene, &volume);
 	AeronScene_SetPost(scene, &(AeronScenePostDesc) { .mb_camera_blur = 1 });
@@ -150,36 +150,36 @@ static int draw_picture(const VolumeRender* r, AeronScene3D* scene, const AeronV
 }
 
 int volume_render(const VolumeRender* r, float** black, float** white) {
-	const AeronConfig startup = { .org_name          = "Aeron",
-								  .app_name          = "EffectBake",
-								  .window_title      = "effect_bake volume-flipbook",
-								  .window_width      = 800,
-								  .window_height     = 450,
-								  .window_hidden     = 1,
-								  .logical_width     = r->pixels,
-								  .logical_height    = r->pixels,
-								  .shader_path       = EFFECT_BAKE_SHADER_DIR,
+	const AeronConfig startup = { .org_name = "Aeron",
+								  .app_name = "EffectBake",
+								  .window_title = "effect_bake volume-flipbook",
+								  .window_width = 800,
+								  .window_height = 450,
+								  .window_hidden = 1,
+								  .logical_width = r->pixels,
+								  .logical_height = r->pixels,
+								  .shader_path = EFFECT_BAKE_SHADER_DIR,
 								  .presentation_mode = AERON_PRESENTATION_ASPECT_FIT };
 	/* no Dock icon or focus change on macOS */
 	SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
 	if (!Aeron_Init(&startup))
 		return render_error("the renderer can't start", SDL_GetError());
-	const AeronScene3DDesc  desc            = { .rt_width             = r->pixels,
-												.rt_height            = r->pixels,
-												.color_format         = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
-												.with_normal_rt       = 1,
-												.sample_count         = AERON_SAMPLE_COUNT_1,
-												.view_space_to_meters = 1 };
-	AeronScene3D*           over[2]         = { AeronScene_Create(&desc), AeronScene_Create(&desc) };
-	AeronVolumeEffectAsset* asset           = NULL;
-	AeronTexture*           ambient         = NULL;
-	AeronSampler*           ambient_sampler = NULL;
-	uint16_t*               staging         = malloc((size_t)r->pixels * r->pixels * 8);
-	int                     ok              = over[0] && over[1] && staging;
+	const AeronScene3DDesc desc = { .rt_width = r->pixels,
+									.rt_height = r->pixels,
+									.color_format = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
+									.with_normal_rt = 1,
+									.sample_count = AERON_SAMPLE_COUNT_1,
+									.view_space_to_meters = 1 };
+	AeronScene3D* over[2] = { AeronScene_Create(&desc), AeronScene_Create(&desc) };
+	AeronVolumeEffectAsset* asset = NULL;
+	AeronTexture* ambient = NULL;
+	AeronSampler* ambient_sampler = NULL;
+	uint16_t* staging = malloc((size_t)r->pixels * r->pixels * 8);
+	int ok = over[0] && over[1] && staging;
 	if (ok) {
 		AeronVfs* vfs = AeronVfs_Create(&(AeronVfsConfig) {
 			.asset_root = r->folder, .resource_root = r->folder, .user_root = ".", .temp_root = "." });
-		char      yaml[300], volume[300];
+		char yaml[300], volume[300];
 		snprintf(yaml, sizeof yaml, "%s.yaml", r->name);
 		snprintf(volume, sizeof volume, "%s.volume", r->name);
 		asset = vfs ? AeronVolumeEffect_Load(vfs, AERON_VFS_ROOT_ASSET, yaml, volume) : NULL;
@@ -188,12 +188,12 @@ int volume_render(const VolumeRender* r, float** black, float** white) {
 	}
 	if (ok && r->ambient > 0)
 		ok = make_ambient(&ambient, &ambient_sampler);
-	const double     rad    = 3.14159265358979323846 / 180;
-	AeronSceneCamera camera = { .ori        = { 1, 0, 0, 0 },
+	const double rad = 3.14159265358979323846 / 180;
+	AeronSceneCamera camera = { .ori = { 1, 0, 0, 0 },
 								.v_half_rad = (float)(r->fov_degrees * 0.5 * rad),
-								.near_z     = 0.1f,
-								.viewport   = { 0, 0, r->pixels, r->pixels } };
-	camera.h_half_rad       = camera.v_half_rad;
+								.near_z = 0.1f,
+								.viewport = { 0, 0, r->pixels, r->pixels } };
+	camera.h_half_rad = camera.v_half_rad;
 	float view_proj[16];
 	AeronScene_ComputeViewProj(&camera, view_proj);
 	for (int b = 0; ok && b < 2; ++b) {
@@ -202,8 +202,8 @@ int volume_render(const VolumeRender* r, float** black, float** white) {
 	}
 	for (int i = 0; ok && i < r->frames; ++i) {
 		const double time = i / r->rate;
-		black[i]          = malloc(sizeof(float) * 3 * (size_t)r->pixels * r->pixels);
-		white[i]          = malloc(sizeof(float) * 3 * (size_t)r->pixels * r->pixels);
+		black[i] = malloc(sizeof(float) * 3 * (size_t)r->pixels * r->pixels);
+		white[i] = malloc(sizeof(float) * 3 * (size_t)r->pixels * r->pixels);
 		ok = black[i] && white[i] &&
 			 draw_picture(r, over[0], asset, &camera, view_proj, ambient, ambient_sampler, time, staging,
 						  black[i]) &&

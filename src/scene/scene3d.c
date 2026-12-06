@@ -50,8 +50,8 @@ static void scene_mat4_perspective_reverse_z_xy(float m[16], float h_half, float
 	m[0] = 1.0f / tanf(h_half);
 	m[2] = proj_x_offset;
 	/* Negated for the engine eye-y-down convention. */
-	m[5]  = -1.0f / tanf(v_half);
-	m[6]  = proj_y_offset;
+	m[5] = -1.0f / tanf(v_half);
+	m[6] = proj_y_offset;
 	m[11] = near_z;
 	m[14] = 1.0f;
 }
@@ -104,7 +104,7 @@ static int scene_calculate_render_dims(AeronScene3D* s, AeronTemporalMode mode, 
 		render_height > (uint32_t)s->output_h) {
 		return 0;
 	}
-	*width  = (int)render_width;
+	*width = (int)render_width;
 	*height = (int)render_height;
 	return 1;
 }
@@ -120,14 +120,14 @@ static float scene_mode_mip_lod_bias(AeronScene3D* s, AeronTemporalMode mode) {
 
 static AeronSamplerDesc scene_world_sampler_desc(float mip_lod_bias) {
 	return (AeronSamplerDesc) {
-		.min_filter   = AERON_FILTER_LINEAR,
-		.mag_filter   = AERON_FILTER_LINEAR,
-		.mip_filter   = AERON_FILTER_LINEAR,
-		.address_u    = AERON_ADDRESS_CLAMP_TO_EDGE,
-		.address_v    = AERON_ADDRESS_CLAMP_TO_EDGE,
-		.address_w    = AERON_ADDRESS_CLAMP_TO_EDGE,
+		.min_filter = AERON_FILTER_LINEAR,
+		.mag_filter = AERON_FILTER_LINEAR,
+		.mip_filter = AERON_FILTER_LINEAR,
+		.address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
+		.address_v = AERON_ADDRESS_CLAMP_TO_EDGE,
+		.address_w = AERON_ADDRESS_CLAMP_TO_EDGE,
 		.mip_lod_bias = mip_lod_bias,
-		.max_lod      = 1000.0f,
+		.max_lod = 1000.0f,
 	};
 }
 
@@ -148,7 +148,7 @@ static int scene_create_atlas_samplers(AeronScene3D* s, const AeronSamplerDesc* 
 		AeronSamplerDesc desc = *base;
 		desc.mip_lod_bias += scene_mode_mip_lod_bias(s, (AeronTemporalMode)mode);
 		desc.address_u = desc.address_v = desc.address_w = AERON_ADDRESS_REPEAT;
-		out[mode]                                        = Aeron_CreateSampler(&desc);
+		out[mode] = Aeron_CreateSampler(&desc);
 		if (!out[mode]) {
 			scene_release_sampler_set(out);
 			return 0;
@@ -160,7 +160,7 @@ static int scene_create_atlas_samplers(AeronScene3D* s, const AeronSamplerDesc* 
 static int scene_create_world_samplers(AeronScene3D* s) {
 	for (int mode = AERON_TEMPORAL_OFF; mode <= AERON_TEMPORAL_PERFORMANCE; ++mode) {
 		const AeronSamplerDesc desc = scene_world_sampler_desc(scene_mode_mip_lod_bias(s, mode));
-		s->pbr_samplers[mode]       = Aeron_CreateSampler(&desc);
+		s->pbr_samplers[mode] = Aeron_CreateSampler(&desc);
 		if (!s->pbr_samplers[mode]) {
 			scene_release_sampler_set(s->pbr_samplers);
 			return 0;
@@ -177,7 +177,7 @@ static int scene_create_world_samplers(AeronScene3D* s) {
 static void scene_select_world_samplers(AeronScene3D* s) {
 	const int mode =
 		scene_temporal_mode_valid(s->temporal_active_mode) ? s->temporal_active_mode : AERON_TEMPORAL_OFF;
-	s->pbr_sampler  = s->pbr_samplers[mode];
+	s->pbr_sampler = s->pbr_samplers[mode];
 	s->mesh_sampler = s->mesh_samplers[mode];
 }
 
@@ -185,8 +185,8 @@ static void scene_release_targets(AeronScene3D* s) {
 	Aeron_DestroyRenderTarget(s->screen_layer_msaa_rt);
 	Aeron_DestroyRenderTarget(s->screen_layer_rt);
 	s->screen_layer_msaa_rt = NULL;
-	s->screen_layer_rt      = NULL;
-	s->screen_layer_active  = 0;
+	s->screen_layer_rt = NULL;
+	s->screen_layer_active = 0;
 	Aeron_DestroyDepthTarget(s->msaa_depth_rt);
 	Aeron_DestroyRenderTarget(s->msaa_color_rt);
 	Aeron_DestroyRenderTarget(s->normal_rt);
@@ -194,48 +194,48 @@ static void scene_release_targets(AeronScene3D* s) {
 	Aeron_DestroyRenderTarget(s->color_rt);
 	s->msaa_depth_rt = NULL;
 	s->msaa_color_rt = NULL;
-	s->normal_rt     = NULL;
-	s->depth_rt      = NULL;
-	s->color_rt      = NULL;
+	s->normal_rt = NULL;
+	s->depth_rt = NULL;
+	s->color_rt = NULL;
 }
 
 static int scene_create_targets(AeronScene3D* s) {
 	s->color_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
-		.width      = s->render_w,
-		.height     = s->render_h,
-		.format     = s->color_format,
-		.usage      = AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
+		.width = s->render_w,
+		.height = s->render_h,
+		.format = s->color_format,
+		.usage = AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ,
 		.debug_name = "scene.color",
 	});
 	s->depth_rt = Aeron_CreateDepthTarget(&(AeronDepthTargetDesc) {
-		.width      = s->render_w,
-		.height     = s->render_h,
-		.format     = AERON_TEXTURE_FORMAT_D32_FLOAT,
-		.sampled    = 1,
+		.width = s->render_w,
+		.height = s->render_h,
+		.format = AERON_TEXTURE_FORMAT_D32_FLOAT,
+		.sampled = 1,
 		.debug_name = "scene.depth",
 	});
 	if (s->with_normal_rt) {
 		s->normal_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
-			.width      = s->render_w,
-			.height     = s->render_h,
-			.format     = AERON_TEXTURE_FORMAT_R16G16_SNORM,
+			.width = s->render_w,
+			.height = s->render_h,
+			.format = AERON_TEXTURE_FORMAT_R16G16_SNORM,
 			.debug_name = "scene.normal",
 		});
 	}
 	if (s->sample_count != AERON_SAMPLE_COUNT_1) {
 		s->msaa_color_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
-			.width        = s->render_w,
-			.height       = s->render_h,
-			.format       = s->color_format,
+			.width = s->render_w,
+			.height = s->render_h,
+			.format = s->color_format,
 			.sample_count = s->sample_count,
-			.debug_name   = "scene.msaa_color",
+			.debug_name = "scene.msaa_color",
 		});
 		s->msaa_depth_rt = Aeron_CreateDepthTarget(&(AeronDepthTargetDesc) {
-			.width        = s->render_w,
-			.height       = s->render_h,
-			.format       = AERON_TEXTURE_FORMAT_D32_FLOAT,
+			.width = s->render_w,
+			.height = s->render_h,
+			.format = AERON_TEXTURE_FORMAT_D32_FLOAT,
 			.sample_count = s->sample_count,
-			.debug_name   = "scene.msaa_depth",
+			.debug_name = "scene.msaa_depth",
 		});
 	}
 	if (!s->color_rt || !s->depth_rt || (s->with_normal_rt && !s->normal_rt) ||
@@ -247,7 +247,7 @@ static int scene_create_targets(AeronScene3D* s) {
 }
 
 static AeronSampleCount scene_supported_sample_count(AeronTextureFormat color_format,
-													 AeronSampleCount   requested) {
+													 AeronSampleCount requested) {
 	static const AeronSampleCount counts[] = {
 		AERON_SAMPLE_COUNT_8,
 		AERON_SAMPLE_COUNT_4,
@@ -277,26 +277,26 @@ static int scene_screen_layer_wanted(AeronScene3D* s) {
 	int wanted = 0;
 	for (int i = 0; i < s->instance_count && !wanted; ++i) {
 		const AeronSceneMesh* m = s->instances[i].mesh;
-		wanted                  = s->instances[i].screens_to_layer && m && m->blend_screen_index_count != 0;
+		wanted = s->instances[i].screens_to_layer && m && m->blend_screen_index_count != 0;
 	}
 	if (!wanted) {
 		return 0;
 	}
 	if (!s->screen_layer_rt) {
 		s->screen_layer_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
-			.width      = s->render_w,
-			.height     = s->render_h,
-			.format     = s->color_format,
+			.width = s->render_w,
+			.height = s->render_h,
+			.format = s->color_format,
 			.debug_name = "scene.screen_layer",
 		});
 	}
 	if (s->sample_count != AERON_SAMPLE_COUNT_1 && !s->screen_layer_msaa_rt) {
 		s->screen_layer_msaa_rt = Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) {
-			.width        = s->render_w,
-			.height       = s->render_h,
-			.format       = s->color_format,
+			.width = s->render_w,
+			.height = s->render_h,
+			.format = s->color_format,
 			.sample_count = s->sample_count,
-			.debug_name   = "scene.screen_layer_msaa",
+			.debug_name = "scene.screen_layer_msaa",
 		});
 	}
 	if (!s->screen_layer_rt || (s->sample_count != AERON_SAMPLE_COUNT_1 && !s->screen_layer_msaa_rt)) {
@@ -313,17 +313,17 @@ static int scene_screen_layer_wanted(AeronScene3D* s) {
  * layer, against the depth of the colour pass. `pipe_kind` is the kind the
  * colour pass drew its transparent ranges with. */
 static int scene_draw_screen_layer(AeronScene3D* s, AeronCommandBuffer* cmd, int pipe_kind) {
-	const int        msaa = s->sample_count != AERON_SAMPLE_COUNT_1;
+	const int msaa = s->sample_count != AERON_SAMPLE_COUNT_1;
 	AeronRenderPass* pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-		.color_target         = msaa ? s->screen_layer_msaa_rt : s->screen_layer_rt,
+		.color_target = msaa ? s->screen_layer_msaa_rt : s->screen_layer_rt,
 		.color_resolve_target = msaa ? s->screen_layer_rt : NULL,
-		.depth_target         = msaa ? s->msaa_depth_rt : s->depth_rt,
-		.viewport             = s->camera.viewport,
-		.clear_color          = 1,
-		.clear_color_rgba     = { 0.0f, 0.0f, 0.0f, 0.0f },
+		.depth_target = msaa ? s->msaa_depth_rt : s->depth_rt,
+		.viewport = s->camera.viewport,
+		.clear_color = 1,
+		.clear_color_rgba = { 0.0f, 0.0f, 0.0f, 0.0f },
 		/* The depth is loaded, so it is stored too. */
 		.command_buffer = cmd,
-		.debug_label    = "Scene screen layer",
+		.debug_label = "Scene screen layer",
 	});
 	if (!pass) {
 		return 0;
@@ -343,11 +343,11 @@ static int scene_reconfigure(AeronScene3D* s, AeronTemporalMode mode) {
 	AeronSceneTemporal_Release(s);
 	AeronScenePost_Release(s);
 	scene_release_targets(s);
-	s->render_w             = render_w;
-	s->render_h             = render_h;
+	s->render_w = render_w;
+	s->render_h = render_h;
 	s->temporal_active_mode = mode;
 	scene_select_world_samplers(s);
-	s->temporal_phase         = 0;
+	s->temporal_phase = 0;
 	s->temporal.reset_history = 1;
 	return scene_create_targets(s);
 }
@@ -379,9 +379,9 @@ static int scene_scale_edge(int edge, int render_extent, int output_extent, int 
 }
 
 static AeronRectI scene_render_viewport(const AeronScene3D* s, AeronRectI output) {
-	const int left   = scene_scale_edge(output.x, s->render_w, s->output_w, 0);
-	const int top    = scene_scale_edge(output.y, s->render_h, s->output_h, 0);
-	const int right  = scene_scale_edge(output.x + output.width, s->render_w, s->output_w, 1);
+	const int left = scene_scale_edge(output.x, s->render_w, s->output_w, 0);
+	const int top = scene_scale_edge(output.y, s->render_h, s->output_h, 0);
+	const int right = scene_scale_edge(output.x + output.width, s->render_w, s->output_w, 1);
 	const int bottom = scene_scale_edge(output.y + output.height, s->render_h, s->output_h, 1);
 	return (AeronRectI) { left, top, right - left, bottom - top };
 }
@@ -391,12 +391,12 @@ AeronScene3D* AeronScene_Create(const AeronScene3DDesc* desc) {
 	if (!s) {
 		return NULL;
 	}
-	s->output_w     = desc && desc->rt_width > 0 ? desc->rt_width : 3840;
-	s->output_h     = desc && desc->rt_height > 0 ? desc->rt_height : 2160;
+	s->output_w = desc && desc->rt_width > 0 ? desc->rt_width : 3840;
+	s->output_h = desc && desc->rt_height > 0 ? desc->rt_height : 2160;
 	s->color_format = desc && desc->color_format ? desc->color_format : AERON_TEXTURE_FORMAT_R11G11B10_UFLOAT;
 	s->emission.scale = 1.0f;
 	s->emission.bloom = 1.0f;
-	s->lod_force      = -1;
+	s->lod_force = -1;
 	AeronSampleCount requested_samples =
 		desc && desc->sample_count ? desc->sample_count : AERON_SAMPLE_COUNT_1;
 	s->sample_count = scene_supported_sample_count(s->color_format, requested_samples);
@@ -406,9 +406,9 @@ AeronScene3D* AeronScene_Create(const AeronScene3DDesc* desc) {
 					  (int)requested_samples, (int)s->sample_count);
 	}
 	/* MSAA keeps a single-sample prepass for post effects and lens occlusion. */
-	s->with_normal_rt       = (desc && desc->with_normal_rt) || s->sample_count != AERON_SAMPLE_COUNT_1;
+	s->with_normal_rt = (desc && desc->with_normal_rt) || s->sample_count != AERON_SAMPLE_COUNT_1;
 	s->view_space_to_meters = desc && desc->view_space_to_meters > 0.0f ? desc->view_space_to_meters : 1.0f;
-	s->backface_fill        = 1;
+	s->backface_fill = 1;
 	s->temporal.mode =
 		desc && scene_temporal_mode_valid(desc->temporal_mode) ? desc->temporal_mode : AERON_TEMPORAL_OFF;
 	if (s->sample_count != AERON_SAMPLE_COUNT_1 && s->temporal.mode != AERON_TEMPORAL_OFF) {
@@ -420,19 +420,19 @@ AeronScene3D* AeronScene_Create(const AeronScene3DDesc* desc) {
 		s->temporal.sharpness = 0.0f;
 	if (s->temporal.sharpness > 1.0f)
 		s->temporal.sharpness = 1.0f;
-	s->temporal.reset_history  = 1;
-	s->temporal_active_mode    = s->temporal.mode;
-	s->exposure                = 1.0f;
-	s->image_radiance          = 1.0f;
+	s->temporal.reset_history = 1;
+	s->temporal_active_mode = s->temporal.mode;
+	s->exposure = 1.0f;
+	s->image_radiance = 1.0f;
 	s->emissive_light.strength = 1.0f;
 	if (!scene_calculate_render_dims(s, s->temporal_active_mode, &s->render_w, &s->render_h)) {
 		free(s);
 		return NULL;
 	}
-	s->clear_rgba[0]             = 0.01f; /* deep-space baseline */
-	s->clear_rgba[1]             = 0.015f;
-	s->clear_rgba[2]             = 0.03f;
-	s->clear_rgba[3]             = 1.0f;
+	s->clear_rgba[0] = 0.01f; /* deep-space baseline */
+	s->clear_rgba[1] = 0.015f;
+	s->clear_rgba[2] = 0.03f;
+	s->clear_rgba[3] = 1.0f;
 	s->cluster_desc.depth_slices = AERON_SCENE_CLUSTER_DEFAULT_DEPTH_SLICES;
 
 	if (!scene_create_targets(s)) {
@@ -520,8 +520,9 @@ int AeronScene_PrepareMesh(AeronScene3D* s, const AeronSceneMesh* mesh, AeronCul
 
 int AeronScene_PrepareResources(AeronScene3D* s, AeronCullMode mesh_cull) {
 	if (!s || (unsigned)mesh_cull > AERON_CULL_BACK || !AeronScenePbr_Ensure(s) ||
-		!AeronSceneBb3d_Ensure(s) || !AeronSceneClusteredLights_Ensure(s) || !AeronScene_PrepareMeshOverlays(s) ||
-		!AeronScene_PrepareSprites(s) || !AeronScene_PrepareParticles(s) || !AeronScene_PrepareRibbons(s))
+		!AeronSceneBb3d_Ensure(s) || !AeronSceneClusteredLights_Ensure(s) ||
+		!AeronScene_PrepareMeshOverlays(s) || !AeronScene_PrepareSprites(s) ||
+		!AeronScene_PrepareParticles(s) || !AeronScene_PrepareRibbons(s))
 		return 0;
 	for (int kind = 0; kind < AERON_PBR_PIPE_KIND_COUNT; ++kind)
 		if (!AeronScenePbr_Pipeline(s, kind, mesh_cull))
@@ -547,7 +548,7 @@ static void scene_camera_matrices(const AeronScene3D* s, const AeronSceneCamera*
 	if (output_camera->viewport.width <= 0 || output_camera->viewport.height <= 0) {
 		output_camera->viewport = (AeronRectI) { 0, 0, s->output_w, s->output_h };
 	}
-	*render_camera          = *output_camera;
+	*render_camera = *output_camera;
 	render_camera->viewport = scene_render_viewport(s, output_camera->viewport);
 	scene_mat4_perspective_reverse_z_xy(proj, render_camera->h_half_rad, render_camera->v_half_rad,
 										render_camera->near_z > 0.0f ? render_camera->near_z : 0.001f,
@@ -560,7 +561,7 @@ static void scene_camera_matrices(const AeronScene3D* s, const AeronSceneCamera*
  * matrices. */
 static void scene_view_enter(AeronScene3D* s, int index) {
 	const AeronSceneViewState* state = &s->views[index];
-	s->current_view                  = index;
+	s->current_view = index;
 	float proj[16];
 	float view[16];
 	scene_camera_matrices(s, &state->camera, &s->output_camera, &s->camera, proj, view);
@@ -581,8 +582,8 @@ static void scene_view_enter(AeronScene3D* s, int index) {
 	memcpy(s->mb_prev_view_proj,
 		   state->mb_prev_view_proj_set ? state->mb_prev_view_proj : s->unjittered_view_proj,
 		   sizeof s->mb_prev_view_proj);
-	s->cluster_far_z             = state->cluster_far_z;
-	s->cluster_near_z            = state->cluster_near_z;
+	s->cluster_far_z = state->cluster_far_z;
+	s->cluster_near_z = state->cluster_near_z;
 	s->cluster_far_shrink_frames = state->cluster_far_shrink_frames;
 }
 
@@ -596,59 +597,59 @@ int AeronScene_Begin(AeronScene3D* s, const AeronSceneCamera* camera) {
 	 * skips itself when the camera barely turned, because the result would be
 	 * smaller than a pixel. */
 	memcpy(state->mb_prev_ori, state->camera.ori, sizeof state->mb_prev_ori);
-	state->camera                = *camera;
+	state->camera = *camera;
 	state->mb_prev_view_proj_set = 0;
-	s->view_count                = 1;
+	s->view_count = 1;
 	AeronSceneViewArea_Reset(s);
-	s->primary_view              = 0;
-	s->frame_prepared            = 0;
+	s->primary_view = 0;
+	s->frame_prepared = 0;
 	scene_view_enter(s, 0);
-	s->instance_count       = 0;
+	s->instance_count = 0;
 	s->emission_frame_valid = 0;
-	s->instances_dropped    = 0;
-	s->light_count          = 0;
+	s->instances_dropped = 0;
+	s->light_count = 0;
 	AeronSceneVolumeFx_Begin(s);
 	AeronSceneSpritesFx_Begin(s);
 	AeronSceneParticlesFx_Begin(s);
 	AeronSceneRibbonsFx_Begin(s);
-	s->lights_dropped       = 0;
-	s->cluster_active       = 0;
-	s->cluster_ready        = 0;
-	s->frame_uniform_count  = 0;
+	s->lights_dropped = 0;
+	s->cluster_active = 0;
+	s->cluster_ready = 0;
+	s->frame_uniform_count = 0;
 	memset(&s->pbr_environment, 0, sizeof s->pbr_environment);
-	s->pbr_environment_set       = 0;
-	s->probe_set_count           = 0;
-	s->probe_key_shadow          = 0;
-	s->probe_occlusion_enabled   = 0;
+	s->pbr_environment_set = 0;
+	s->probe_set_count = 0;
+	s->probe_key_shadow = 0;
+	s->probe_occlusion_enabled = 0;
 	s->planar_reflection_enabled = 0;
-	s->pbr_debug_views           = 0;
+	s->pbr_debug_views = 0;
 	memset(s->pbr_debug_material, 0, sizeof s->pbr_debug_material);
 	AeronScene_SetScreenSources(s, NULL, NULL, NULL);
 	memset(&s->directional_shadow, 0, sizeof s->directional_shadow);
 	memset(&s->shadow_uniform, 0, sizeof s->shadow_uniform);
 	memset(&s->shadow_stats, 0, sizeof s->shadow_stats);
-	s->shadow_only_count     = 0;
-	s->shadow_only_dropped   = 0;
-	s->sky_cube              = NULL;
-	s->sky_overlay           = NULL;
-	s->fog_set               = 0;
-	s->sky_sun_count         = 0;
-	s->bb_count              = 0;
-	s->bb_dropped            = 0;
-	s->bb_frame_verts        = 0;
-	s->bb_frame_has_vel      = 0;
-	s->flare_set             = 0;
-	s->flare_frame           = 0;
-	s->overlay_count         = 0;
-	s->overlays_dropped      = 0;
-	s->overlay_vertex_count  = 0;
+	s->shadow_only_count = 0;
+	s->shadow_only_dropped = 0;
+	s->sky_cube = NULL;
+	s->sky_overlay = NULL;
+	s->fog_set = 0;
+	s->sky_sun_count = 0;
+	s->bb_count = 0;
+	s->bb_dropped = 0;
+	s->bb_frame_verts = 0;
+	s->bb_frame_has_vel = 0;
+	s->flare_set = 0;
+	s->flare_frame = 0;
+	s->overlay_count = 0;
+	s->overlays_dropped = 0;
+	s->overlay_vertex_count = 0;
 	s->overlay_projection_count = 0;
-	s->overlay_frame_ready   = 0;
-	s->storage_ready         = 0;
-	s->after_meshes_fn       = NULL;
-	s->after_meshes_user     = NULL;
-	s->mb_velocity_regen     = 0;
-	s->scene_rt_out          = s->color_rt;
+	s->overlay_frame_ready = 0;
+	s->storage_ready = 0;
+	s->after_meshes_fn = NULL;
+	s->after_meshes_user = NULL;
+	s->mb_velocity_regen = 0;
+	s->scene_rt_out = s->color_rt;
 	s->scene_rt_out_borrowed = 0;
 	return 1;
 }
@@ -688,9 +689,9 @@ void AeronScene_AddMeshInstance(AeronScene3D* s, const AeronSceneMeshInstance* i
 		return;
 	}
 	AeronSceneMeshInstance* added = &s->instances[s->instance_count++];
-	*added                        = *instance;
-	added->hidden_tag_groups      = scene_hidden_tag_groups(instance);
-	added->dark_tag_groups        = scene_mesh_tag_groups(instance, instance->dark_tag_groups);
+	*added = *instance;
+	added->hidden_tag_groups = scene_hidden_tag_groups(instance);
+	added->dark_tag_groups = scene_mesh_tag_groups(instance, instance->dark_tag_groups);
 }
 
 /* A light with a finite, non-zero half axis. */
@@ -708,7 +709,7 @@ enum { SCENE_LIGHT_SPHERE, SCENE_LIGHT_SPOT, SCENE_LIGHT_TUBE };
 
 typedef struct SceneLightOrder {
 	uint32_t kind;
-	float    depth;
+	float depth;
 	uint32_t light;
 } SceneLightOrder;
 
@@ -761,8 +762,8 @@ static int scene_light_spot_cosines(const AeronSceneLight* light, float* cos_inn
 		return 0;
 	}
 	const float inner = light->spot_inner_angle > 0.0f ? fminf(light->spot_inner_angle, outer) : 0.0f;
-	*cos_inner        = cosf(inner);
-	*cos_outer        = cosf(outer);
+	*cos_inner = cosf(inner);
+	*cos_outer = cosf(outer);
 	return 1;
 }
 
@@ -783,10 +784,10 @@ void AeronScene_LightBounds(const AeronSceneLight* light, float center[3], float
 	}
 	/* A narrow cone fits in the sphere through its apex and its rim; a wide
 	 * one in the sphere around its rim. */
-	const float range     = light->radius;
+	const float range = light->radius;
 	const float sin_outer = sqrtf(fmaxf(1.0f - cos_outer * cos_outer, 0.0f));
-	const float offset    = cos_outer >= sin_outer ? range / (2.0f * cos_outer) : range * cos_outer;
-	*radius               = cos_outer >= sin_outer ? offset : range * sin_outer;
+	const float offset = cos_outer >= sin_outer ? range / (2.0f * cos_outer) : range * cos_outer;
+	*radius = cos_outer >= sin_outer ? offset : range * sin_outer;
 	for (int k = 0; k < 3; ++k) {
 		center[k] += direction[k] * offset;
 	}
@@ -861,8 +862,8 @@ static int scene_flight_light(const AeronFlightLight* light, const float (*rows)
 		scene_mesh_light_vector(rows, transform, &light->half_y, half_y);
 		const float length_x = scene_vec3_length(half_x);
 		const float length_y = scene_vec3_length(half_y);
-		const float longer   = length_x > length_y ? length_x : length_y;
-		const float shorter  = length_x > length_y ? length_y : length_x;
+		const float longer = length_x > length_y ? length_x : length_y;
+		const float shorter = length_x > length_y ? length_y : length_x;
 		if (longer >= SCENE_MESH_LIGHT_PANEL_TUBE_ASPECT * shorter) {
 			memcpy(out->half_axis, length_x > length_y ? half_x : half_y, sizeof out->half_axis);
 			source_radius = shorter;
@@ -877,7 +878,7 @@ static int scene_flight_light(const AeronFlightLight* light, const float (*rows)
 	out->spot_outer_angle = light->spot_outer_angle;
 	/* I / d_m^2 = I * k^2 / d_world^2 with k world units per metre. */
 	const float intensity = light->intensity * intensity_scale;
-	float       peak      = 0.0f;
+	float peak = 0.0f;
 	for (int c = 0; c < 3; ++c) {
 		out->color[c] = light->color[c] * intensity * units_per_meter * units_per_meter;
 		if (light->color[c] * intensity > peak) {
@@ -889,7 +890,7 @@ static int scene_flight_light(const AeronFlightLight* light, const float (*rows)
 	}
 	const float range_m =
 		light->range > 0.0f ? light->range : sqrtf(peak * exposure / AERON_SCENE_LIGHT_CUTOFF);
-	out->radius        = range_m * units_per_meter;
+	out->radius = range_m * units_per_meter;
 	out->source_radius = source_radius;
 	return 1;
 }
@@ -911,17 +912,17 @@ int AeronScene_MeshLight(const AeronSceneMesh* mesh, uint32_t index, const float
 		return 0;
 	}
 	if (mesh->light_variant_masks) {
-		const uint32_t  last = mesh->light_variant_index_count - 1u;
-		const uint32_t  i    = variant < last ? variant : last;
+		const uint32_t last = mesh->light_variant_index_count - 1u;
+		const uint32_t i = variant < last ? variant : last;
 		const uint32_t* mask =
 			&mesh->light_variant_masks[(size_t)index * AERON_SCENE_MESH_LIGHT_VARIANT_WORDS];
 		if (!(mask[i / 32] & (1u << (i % 32)))) {
 			return 0;
 		}
 	}
-	const AeronFlightLight* light      = &mesh->lights[index];
-	const uint32_t          components = mesh->component_count ? mesh->component_count : 1u;
-	const float (*rows)[4]             = NULL;
+	const AeronFlightLight* light = &mesh->lights[index];
+	const uint32_t components = mesh->component_count ? mesh->component_count : 1u;
+	const float (*rows)[4] = NULL;
 	if (table && light->component_index < components) {
 		const uint32_t c = light->component_index;
 		/* A hidden component (destroyed, or hidden by a profile) is dark. */
@@ -937,10 +938,10 @@ int AeronScene_SetClusteredLights(AeronScene3D* s, const AeronSceneClusteredLigh
 	if (!s || !desc || desc->depth_slices < 4u || desc->depth_slices > 64u) {
 		return 0;
 	}
-	s->cluster_desc                   = *desc;
-	s->cluster_desc.debug_view        = desc->debug_view != 0;
+	s->cluster_desc = *desc;
+	s->cluster_desc.debug_view = desc->debug_view != 0;
 	s->cluster_desc.merge_spot_lights = desc->merge_spot_lights != 0;
-	s->cluster_desc.light_lists       = desc->light_lists != 0;
+	s->cluster_desc.light_lists = desc->light_lists != 0;
 	return 1;
 }
 
@@ -952,17 +953,17 @@ void AeronScene_GetClusteredLightStats(const AeronScene3D* s, AeronSceneClustere
 	if (!s) {
 		return;
 	}
-	out->submitted_light_count    = s->light_count > 0 ? (uint32_t)s->light_count : 0u;
-	out->dropped_light_count      = s->lights_dropped > 0 ? (uint32_t)s->lights_dropped : 0u;
-	out->grid_x                   = s->cluster_uniform.grid_x;
-	out->grid_y                   = s->cluster_uniform.grid_y;
-	out->grid_z                   = s->cluster_uniform.grid_z;
-	out->effective_tile_size      = s->cluster_uniform.tile_size;
-	out->cluster_count            = s->cluster_count;
-	out->clustered_active         = (uint32_t)(s->cluster_active != 0);
-	out->allocated_buffer_bytes   = (uint64_t)s->cluster_light_buffer_cap + s->cluster_data_buffer_cap;
+	out->submitted_light_count = s->light_count > 0 ? (uint32_t)s->light_count : 0u;
+	out->dropped_light_count = s->lights_dropped > 0 ? (uint32_t)s->lights_dropped : 0u;
+	out->grid_x = s->cluster_uniform.grid_x;
+	out->grid_y = s->cluster_uniform.grid_y;
+	out->grid_z = s->cluster_uniform.grid_z;
+	out->effective_tile_size = s->cluster_uniform.tile_size;
+	out->cluster_count = s->cluster_count;
+	out->clustered_active = (uint32_t)(s->cluster_active != 0);
+	out->allocated_buffer_bytes = (uint64_t)s->cluster_light_buffer_cap + s->cluster_data_buffer_cap;
 	out->grouped_spot_light_count = s->grouped_spot_light_count;
-	out->merged_spot_light_count  = s->merged_spot_light_count;
+	out->merged_spot_light_count = s->merged_spot_light_count;
 }
 
 void AeronScene_SetDirectionalShadow(AeronScene3D* s, const AeronSceneDirectionalShadowDesc* shadow) {
@@ -996,7 +997,7 @@ void AeronScene_AddShadowCaster(AeronScene3D* s, const AeronSceneMeshInstance* i
 		s->shadow_only_dropped++;
 		return;
 	}
-	s->shadow_only[s->shadow_only_count]                     = *instance;
+	s->shadow_only[s->shadow_only_count] = *instance;
 	s->shadow_only[s->shadow_only_count++].hidden_tag_groups = scene_hidden_tag_groups(instance);
 }
 
@@ -1023,7 +1024,7 @@ void AeronScene_SetTemporal(AeronScene3D* s, const AeronSceneTemporalDesc* tempo
 	}
 	if (temporal) {
 		const AeronTemporalMode previous_mode = s->temporal.mode;
-		s->temporal                           = *temporal;
+		s->temporal = *temporal;
 		if (!scene_temporal_mode_valid(s->temporal.mode)) {
 			s->temporal.mode = AERON_TEMPORAL_OFF;
 		}
@@ -1037,19 +1038,19 @@ void AeronScene_SetTemporal(AeronScene3D* s, const AeronSceneTemporalDesc* tempo
 		}
 		if (s->temporal.mode != previous_mode) {
 			s->temporal.reset_history = 1;
-			s->temporal_phase         = 0;
+			s->temporal_phase = 0;
 		}
 		if (s->temporal.reset_history) {
 			s->mb_temporal_motion_valid = 0;
-			s->mb_tile_valid            = 0;
-			s->mb_neighbor_valid        = 0;
+			s->mb_tile_valid = 0;
+			s->mb_neighbor_valid = 0;
 		}
 	} else {
 		memset(&s->temporal, 0, sizeof s->temporal);
-		s->temporal_phase           = 0;
+		s->temporal_phase = 0;
 		s->mb_temporal_motion_valid = 0;
-		s->mb_tile_valid            = 0;
-		s->mb_neighbor_valid        = 0;
+		s->mb_tile_valid = 0;
+		s->mb_neighbor_valid = 0;
 	}
 }
 
@@ -1088,7 +1089,7 @@ int AeronScene_SetViews(AeronScene3D* s, const AeronSceneViewDesc* views, int co
 		}
 		AeronSceneViewArea_SetView(s, i, &views[i]);
 	}
-	s->view_count   = count;
+	s->view_count = count;
 	s->primary_view = primary;
 	return 1;
 }
@@ -1120,10 +1121,10 @@ void AeronScene_SetMotionContext(AeronScene3D* s, const float prev_view_proj[16]
 		memcpy(s->mb_prev_view_proj, prev_view_proj, sizeof s->mb_prev_view_proj);
 	} else {
 		memcpy(s->mb_prev_view_proj, s->unjittered_view_proj, sizeof s->mb_prev_view_proj);
-		s->mb_velocity_valid        = 0;
+		s->mb_velocity_valid = 0;
 		s->mb_temporal_motion_valid = 0;
-		s->mb_tile_valid            = 0;
-		s->mb_neighbor_valid        = 0;
+		s->mb_tile_valid = 0;
+		s->mb_neighbor_valid = 0;
 		AeronTemporalUpscaler_InvalidateRetainedMotionVectors(s->temporal_upscaler);
 		/* A regenerated velocity is valid even without a previous camera. */
 		if (s->mb_velocity_regen) {
@@ -1150,7 +1151,7 @@ void AeronScene_SetSkyEnvironment(AeronScene3D* s, const AeronPreparedEnvironmen
 	if (!s) {
 		return;
 	}
-	s->sky_cube    = environment ? environment->radiance : NULL;
+	s->sky_cube = environment ? environment->radiance : NULL;
 	s->sky_overlay = s->sky_cube ? environment->overlay : NULL;
 	if (s->sky_cube) {
 		s->sky_exposure = environment->settings.intensity;
@@ -1172,18 +1173,18 @@ void AeronScene_SetSkyEnvironment(AeronScene3D* s, const AeronPreparedEnvironmen
 static AeronGraphicsPipeline* scene_sky_pipeline(AeronScene3D* s, AeronShader* fs,
 												 AeronBlendStateDesc blend) {
 	AeronColorTargetStateDesc cts[1] = { 0 };
-	cts[0].format                    = s->color_format;
-	cts[0].blend                     = blend;
+	cts[0].format = s->color_format;
+	cts[0].blend = blend;
 	return Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
-		.vertex_shader      = s->sky_vs,
-		.fragment_shader    = fs,
-		.primitive_type     = AERON_PRIMITIVE_TRIANGLES,
-		.cull_mode          = AERON_CULL_NONE,
-		.depth_format       = AERON_TEXTURE_FORMAT_D32_FLOAT,
-		.depth              = { .depth_test = 1, .depth_write = 0, .compare = AERON_COMPARE_GREATER_EQUAL },
+		.vertex_shader = s->sky_vs,
+		.fragment_shader = fs,
+		.primitive_type = AERON_PRIMITIVE_TRIANGLES,
+		.cull_mode = AERON_CULL_NONE,
+		.depth_format = AERON_TEXTURE_FORMAT_D32_FLOAT,
+		.depth = { .depth_test = 1, .depth_write = 0, .compare = AERON_COMPARE_GREATER_EQUAL },
 		.color_target_count = 1,
-		.color_targets      = cts,
-		.sample_count       = s->sample_count,
+		.color_targets = cts,
+		.sample_count = s->sample_count,
 	});
 }
 
@@ -1240,9 +1241,9 @@ static void sky_sun_basis(const float camera_ori[4], const float dir[3], float t
 	const float* ref = &m[3];
 	if (fabsf(ref[0] * dir[0] + ref[1] * dir[1] + ref[2] * dir[2]) > 0.99f)
 		ref = &m[0];
-	t0[0]             = ref[1] * dir[2] - ref[2] * dir[1];
-	t0[1]             = ref[2] * dir[0] - ref[0] * dir[2];
-	t0[2]             = ref[0] * dir[1] - ref[1] * dir[0];
+	t0[0] = ref[1] * dir[2] - ref[2] * dir[1];
+	t0[1] = ref[2] * dir[0] - ref[0] * dir[2];
+	t0[2] = ref[0] * dir[1] - ref[1] * dir[0];
 	const float t0len = sqrtf(t0[0] * t0[0] + t0[1] * t0[1] + t0[2] * t0[2]);
 	for (int i = 0; i < 3; ++i)
 		t0[i] /= t0len;
@@ -1256,7 +1257,7 @@ static float sky_sun_max3(const float v[3]) { return fmaxf(v[0], fmaxf(v[1], v[2
 void AeronScene_AddSkySun(AeronScene3D* s, const AeronEnvironmentLight* light) {
 	if (!s || !light || light->visual == AERON_ENV_SUN_NONE)
 		return;
-	float       dir[3] = { light->direction_world[0], light->direction_world[1], light->direction_world[2] };
+	float dir[3] = { light->direction_world[0], light->direction_world[1], light->direction_world[2] };
 	const float length = sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
 	if (!(length > 1e-6f))
 		return;
@@ -1267,13 +1268,13 @@ void AeronScene_AddSkySun(AeronScene3D* s, const AeronEnvironmentLight* light) {
 	if (light->visual == AERON_ENV_SUN_SPRITE) {
 		if (!light->sprite || !(light->angular_size_degrees > 0.0f))
 			return;
-		const float             half  = tanf(0.5f * light->angular_size_degrees * deg);
-		const float             scale = light->sprite_strength;
+		const float half = tanf(0.5f * light->angular_size_degrees * deg);
+		const float scale = light->sprite_strength;
 		AeronSceneBillboardDesc desc;
 		memset(&desc, 0, sizeof desc);
-		desc.texture                   = light->sprite;
-		desc.blend                     = AERON_SCENE_BILLBOARD_BLEND_ADDITIVE;
-		desc.stage                     = AERON_SCENE_BILLBOARD_STAGE_SKY;
+		desc.texture = light->sprite;
+		desc.blend = AERON_SCENE_BILLBOARD_BLEND_ADDITIVE;
+		desc.stage = AERON_SCENE_BILLBOARD_STAGE_SKY;
 		static const float signs[4][2] = {
 			{ -1.0f, 1.0f }, { 1.0f, 1.0f }, { 1.0f, -1.0f }, { -1.0f, -1.0f }
 		};
@@ -1282,16 +1283,16 @@ void AeronScene_AddSkySun(AeronScene3D* s, const AeronEnvironmentLight* light) {
 		 * so each view needs its own sprite. */
 		for (int view = 0; view < s->view_count; ++view) {
 			const AeronSceneCamera* camera = &s->views[view].camera;
-			float                   t0[3], t1[3];
+			float t0[3], t1[3];
 			sky_sun_basis(camera->ori, dir, t0, t1);
 			for (int c = 0; c < 4; ++c) {
 				for (int i = 0; i < 3; ++i)
 					desc.corners[c][i] =
 						camera->pos[i] + dir[i] + (t0[i] * signs[c][0] + t1[i] * signs[c][1]) * half;
-				desc.uv[c][0]     = uvs[c][0];
-				desc.uv[c][1]     = uvs[c][1];
+				desc.uv[c][0] = uvs[c][0];
+				desc.uv[c][1] = uvs[c][1];
 				desc.colors[c][0] = desc.colors[c][1] = desc.colors[c][2] = scale;
-				desc.colors[c][3]                                         = 1.0f;
+				desc.colors[c][3] = 1.0f;
 			}
 			desc.view_mask = s->view_count > 1 ? 1u << view : 0u;
 			AeronScene_AddBillboard(s, &desc);
@@ -1303,13 +1304,13 @@ void AeronScene_AddSkySun(AeronScene3D* s, const AeronEnvironmentLight* light) {
 		return;
 	/* Mean disc radiance = irradiance / solid angle, so the visible disc
 	 * carries the light it casts; the centre is brighter by the limb law. */
-	const float angle  = light->angular_radius_degrees * deg;
-	const float omega  = (float)(2.0 * SKY_SUN_PI) * (1.0f - cosf(angle));
+	const float angle = light->angular_radius_degrees * deg;
+	const float omega = (float)(2.0 * SKY_SUN_PI) * (1.0f - cosf(angle));
 	const float factor = light->radiance_scale;
-	float       irradiance[3], center[3];
+	float irradiance[3], center[3];
 	for (int i = 0; i < 3; ++i) {
 		irradiance[i] = light->color_linear[i] * factor;
-		center[i]     = irradiance[i] / omega / (1.0f - SKY_SUN_LIMB_DARKENING / 3.0f);
+		center[i] = irradiance[i] / omega / (1.0f - SKY_SUN_LIMB_DARKENING / 3.0f);
 	}
 	if (!(sky_sun_max3(irradiance) > 0.0f) || !isfinite(sky_sun_max3(center)))
 		return;
@@ -1321,8 +1322,8 @@ void AeronScene_AddSkySun(AeronScene3D* s, const AeronEnvironmentLight* light) {
 	memcpy(sun->irradiance, irradiance, sizeof sun->irradiance);
 	memcpy(sun->center, center, sizeof sun->center);
 	sun->display_max_radiance = light->display_max_radiance;
-	sun->glow_strength        = light->glow_strength;
-	sun->glow_radius          = tanf(light->glow_radius_degrees * deg);
+	sun->glow_strength = light->glow_strength;
+	sun->glow_radius = tanf(light->glow_radius_degrees * deg);
 }
 
 /* The values needed to draw a sun disc in the current view. */
@@ -1340,10 +1341,10 @@ static void sky_sun_resolve(const AeronScene3D* s, const AeronSceneSkySun* sun, 
 	memset(out, 0, sizeof *out);
 	sky_sun_basis(s->camera.ori, sun->direction, out->tangent0, out->tangent1);
 	/* The size of one output pixel as a tangent, at the centre of the view. */
-	const float pixel     = s->camera.viewport.height > 0
-								? 2.0f * tanf(s->camera.v_half_rad) / (float)s->camera.viewport.height
-								: 1e-3f;
-	float       center[3] = { sun->center[0], sun->center[1], sun->center[2] };
+	const float pixel = s->camera.viewport.height > 0
+							? 2.0f * tanf(s->camera.v_half_rad) / (float)s->camera.viewport.height
+							: 1e-3f;
+	float center[3] = { sun->center[0], sun->center[1], sun->center[2] };
 	/* Keep the flux when the disc is below a pixel or brighter than the
 	 * target can hold: widen it and lower its radiance by the area ratio. */
 	float radius = tanf(sun->angle);
@@ -1370,13 +1371,13 @@ static void sky_sun_resolve(const AeronScene3D* s, const AeronSceneSkySun* sun, 
 		radius *= sqrtf(ratio);
 	}
 	memcpy(out->disc, center, sizeof center);
-	out->disc[3]     = SKY_SUN_LIMB_DARKENING;
-	out->radius      = radius;
+	out->disc[3] = SKY_SUN_LIMB_DARKENING;
+	out->radius = radius;
 	out->glow_radius = 0.0f;
 	if (sun->glow_strength > 0.0f && sun->glow_radius > radius) {
 		/* The glow (1 - t)^2 from R to G integrates to glow_strength times
 		 * the disc's irradiance: its area integral is 2 pi w (R/3 + w/12). */
-		const float w        = sun->glow_radius - radius;
+		const float w = sun->glow_radius - radius;
 		const float integral = (float)(2.0 * SKY_SUN_PI) * w * (radius / 3.0f + w / 12.0f);
 		for (int i = 0; i < 3; ++i)
 			out->glow[i] = fminf(sun->glow_strength * sun->irradiance[i] / integral, SKY_SUN_MAX_RADIANCE);
@@ -1396,24 +1397,24 @@ static int scene_draw_sky_suns(AeronScene3D* s, AeronRenderPass* pass) {
 			AeronSceneInternal_CompileShader("scene_sky_sun.frag", AERON_SHADER_STAGE_FRAGMENT, 0, 1, 0);
 		if (s->sky_sun_vs && s->sky_sun_fs) {
 			AeronColorTargetStateDesc cts[1] = { 0 };
-			cts[0].format                    = s->color_format;
-			cts[0].blend                     = (AeronBlendStateDesc) { .enabled   = 1,
-																	   .src_color = AERON_BLEND_ONE,
-																	   .dst_color = AERON_BLEND_ONE,
-																	   .color_op  = AERON_BLEND_OP_ADD,
-																	   .src_alpha = AERON_BLEND_ZERO,
-																	   .dst_alpha = AERON_BLEND_ONE,
-																	   .alpha_op  = AERON_BLEND_OP_ADD };
-			s->sky_sun_pipe                  = Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
-				.vertex_shader   = s->sky_sun_vs,
+			cts[0].format = s->color_format;
+			cts[0].blend = (AeronBlendStateDesc) { .enabled = 1,
+												   .src_color = AERON_BLEND_ONE,
+												   .dst_color = AERON_BLEND_ONE,
+												   .color_op = AERON_BLEND_OP_ADD,
+												   .src_alpha = AERON_BLEND_ZERO,
+												   .dst_alpha = AERON_BLEND_ONE,
+												   .alpha_op = AERON_BLEND_OP_ADD };
+			s->sky_sun_pipe = Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
+				.vertex_shader = s->sky_sun_vs,
 				.fragment_shader = s->sky_sun_fs,
-				.primitive_type  = AERON_PRIMITIVE_TRIANGLES,
-				.cull_mode       = AERON_CULL_NONE,
-				.depth_format    = AERON_TEXTURE_FORMAT_D32_FLOAT,
+				.primitive_type = AERON_PRIMITIVE_TRIANGLES,
+				.cull_mode = AERON_CULL_NONE,
+				.depth_format = AERON_TEXTURE_FORMAT_D32_FLOAT,
 				.depth = { .depth_test = 1, .depth_write = 0, .compare = AERON_COMPARE_GREATER_EQUAL },
 				.color_target_count = 1,
-				.color_targets      = cts,
-				.sample_count       = s->sample_count,
+				.color_targets = cts,
+				.sample_count = s->sample_count,
 			});
 		}
 	}
@@ -1434,7 +1435,7 @@ static int scene_draw_sky_suns(AeronScene3D* s, AeronRenderPass* pass) {
 		memset(&vsu, 0, sizeof vsu);
 		memcpy(vsu.view_proj, s->jittered_view_proj, sizeof vsu.view_proj);
 		for (int c = 0; c < 3; ++c) {
-			vsu.center[c]   = s->camera.pos[c] + s->sky_suns[i].direction[c];
+			vsu.center[c] = s->camera.pos[c] + s->sky_suns[i].direction[c];
 			vsu.tangent0[c] = sun.tangent0[c];
 			vsu.tangent1[c] = sun.tangent1[c];
 		}
@@ -1517,13 +1518,13 @@ static int scene_draw_sky_overlay(AeronScene3D* s, AeronCommandBuffer* cmd, Aero
 			AeronSceneInternal_CompileShader("scene_sky_overlay.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0);
 		if (s->sky_overlay_fs) {
 			const AeronBlendStateDesc blend = {
-				.enabled   = 1,
+				.enabled = 1,
 				.src_color = AERON_BLEND_ONE,
 				.dst_color = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
-				.color_op  = AERON_BLEND_OP_ADD,
+				.color_op = AERON_BLEND_OP_ADD,
 				.src_alpha = AERON_BLEND_ZERO,
 				.dst_alpha = AERON_BLEND_ONE,
-				.alpha_op  = AERON_BLEND_OP_ADD,
+				.alpha_op = AERON_BLEND_OP_ADD,
 			};
 			s->sky_overlay_pipe = scene_sky_pipeline(s, s->sky_overlay_fs, blend);
 		}
@@ -1552,23 +1553,23 @@ static int scene_draw_sky_overlay(AeronScene3D* s, AeronCommandBuffer* cmd, Aero
 static void scene_draw_fog_sky(AeronScene3D* s, AeronCommandBuffer* cmd, AeronRenderPass* pass) {
 	if (!s->fog_sky_tried) {
 		s->fog_sky_tried = 1;
-		s->fog_sky_fs    = scene_sky_ensure(s) ? Aeron_CreateShader(&(AeronShaderDesc) {
-													 .name                  = "scene_fog_sky.frag",
-													 .stage                 = AERON_SHADER_STAGE_FRAGMENT,
-													 .sampler_count         = 1,
-													 .uniform_buffer_count  = 1,
-													 .storage_texture_count = 1,
-												 })
-											   : NULL;
+		s->fog_sky_fs = scene_sky_ensure(s) ? Aeron_CreateShader(&(AeronShaderDesc) {
+												  .name = "scene_fog_sky.frag",
+												  .stage = AERON_SHADER_STAGE_FRAGMENT,
+												  .sampler_count = 1,
+												  .uniform_buffer_count = 1,
+												  .storage_texture_count = 1,
+											  })
+											: NULL;
 		if (s->fog_sky_fs) {
 			const AeronBlendStateDesc blend = {
-				.enabled   = 1,
+				.enabled = 1,
 				.src_color = AERON_BLEND_SRC_ALPHA,
 				.dst_color = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
-				.color_op  = AERON_BLEND_OP_ADD,
+				.color_op = AERON_BLEND_OP_ADD,
 				.src_alpha = AERON_BLEND_ZERO,
 				.dst_alpha = AERON_BLEND_ONE,
-				.alpha_op  = AERON_BLEND_OP_ADD,
+				.alpha_op = AERON_BLEND_OP_ADD,
 			};
 			s->fog_sky_pipe = scene_sky_pipeline(s, s->fog_sky_fs, blend);
 		}
@@ -1579,9 +1580,10 @@ static void scene_draw_fog_sky(AeronScene3D* s, AeronCommandBuffer* cmd, AeronRe
 	if (!s->fog_sky_pipe) {
 		return;
 	}
+
 	struct {
 		AeronSceneFogGPU fog;
-		float            world_to_cube[3][4];
+		float world_to_cube[3][4];
 	} fsu;
 
 	memset(&fsu, 0, sizeof fsu);
@@ -1646,7 +1648,7 @@ void AeronScene_SetPbrDebugMaterial(AeronScene3D* s, int enabled, float metallic
 		s->pbr_debug_material[0] = 1.0f;
 		s->pbr_debug_material[1] = fminf(fmaxf(metallic, 0.0f), 1.0f);
 		s->pbr_debug_material[2] = fminf(fmaxf(roughness, 0.0f), 1.0f);
-		s->pbr_debug_views       = 1;
+		s->pbr_debug_views = 1;
 	}
 #else
 	(void)s;
@@ -1676,7 +1678,7 @@ void AeronScene_SetBackfaceFill(AeronScene3D* s, int enabled) {
 void AeronScene_SetSmallInstanceCull(AeronScene3D* s, float prepass_min_px, float draw_min_px) {
 	if (s) {
 		s->small_cull_prepass_px = prepass_min_px > 0.0f ? prepass_min_px : 0.0f;
-		s->small_cull_draw_px    = draw_min_px > 0.0f ? draw_min_px : 0.0f;
+		s->small_cull_draw_px = draw_min_px > 0.0f ? draw_min_px : 0.0f;
 	}
 }
 
@@ -1737,9 +1739,9 @@ void AeronScene_SetEmissionMinWidth(AeronScene3D* s, float min_width_px) {
 
 void AeronScene_SetEmissionFade(AeronScene3D* s, float full_width_px, float power) {
 	if (s) {
-		const int on              = full_width_px > 0.0f && power > 0.0f;
+		const int on = full_width_px > 0.0f && power > 0.0f;
 		s->emission.fade_width_px = on ? full_width_px : 0.0f;
-		s->emission.fade_power    = on ? power : 0.0f;
+		s->emission.fade_power = on ? power : 0.0f;
 	}
 }
 
@@ -1754,8 +1756,8 @@ int AeronScene_DrawEmissionBloom(AeronScene3D* s, AeronRenderPass* pass, int tar
 	if (!s || !pass || target_w <= 0 || target_h <= 0) {
 		return 0;
 	}
-	const AeronSceneEmissionParams* p     = &s->emission_frame;
-	const float                     extra = p->bloom - p->scale;
+	const AeronSceneEmissionParams* p = &s->emission_frame;
+	const float extra = p->bloom - p->scale;
 	if (!s->emission_frame_valid || !(extra > 0.0f) || s->pbr_batch_count == 0) {
 		return 1;
 	}
@@ -1763,11 +1765,11 @@ int AeronScene_DrawEmissionBloom(AeronScene3D* s, AeronRenderPass* pass, int tar
 	memset(&draw, 0, sizeof draw);
 	/* The scene's output viewport, in target pixels. */
 	const AeronRectI out = s->output_camera.viewport;
-	const int        x0  = scene_scale_edge(out.x, target_w, s->output_w, 0);
-	const int        y0  = scene_scale_edge(out.y, target_h, s->output_h, 0);
+	const int x0 = scene_scale_edge(out.x, target_w, s->output_w, 0);
+	const int y0 = scene_scale_edge(out.y, target_h, s->output_h, 0);
 	draw.viewport = (AeronRectI) { x0, y0, scene_scale_edge(out.x + out.width, target_w, s->output_w, 1) - x0,
 								   scene_scale_edge(out.y + out.height, target_h, s->output_h, 1) - y0 };
-	const AeronRectI* vp  = &draw.viewport;
+	const AeronRectI* vp = &draw.viewport;
 	const AeronRectI* rvp = &s->camera.viewport;
 	if (vp->width <= 0 || vp->height <= 0 || rvp->width <= 0 || rvp->height <= 0) {
 		return 1;
@@ -1786,8 +1788,8 @@ int AeronScene_DrawEmissionBloom(AeronScene3D* s, AeronRenderPass* pass, int tar
 	 * centres to give the same light wherever they lie
 	 * (scene_pbr_emission_bloom.frag). */
 	const float min_px = 3.0f * (rx > ry ? rx : ry);
-	draw.min_width_px  = p->min_width_px > min_px ? p->min_width_px : min_px;
-	draw.scale         = extra;
+	draw.min_width_px = p->min_width_px > min_px ? p->min_width_px : min_px;
+	draw.scale = extra;
 	return AeronScenePbr_DrawEmissionBloom(s, pass, p, &draw);
 }
 
@@ -1800,13 +1802,13 @@ void AeronScene_SetScreenSources(AeronScene3D* s, AeronTexture* graphics, AeronT
 	}
 	if (!graphics || !text || !frame) {
 		s->screen_graphics = NULL;
-		s->screen_text     = NULL;
+		s->screen_text = NULL;
 		memset(&s->screen_frame, 0, sizeof s->screen_frame);
 		return;
 	}
 	s->screen_graphics = graphics;
-	s->screen_text     = text;
-	s->screen_frame    = *frame;
+	s->screen_text = text;
+	s->screen_frame = *frame;
 }
 
 void AeronScene_SetEffectAtlas(AeronScene3D* s, AeronEffectAtlas* atlas) {
@@ -1832,7 +1834,7 @@ void AeronScene_SetImageRadiance(AeronScene3D* s, float radiance) {
 void AeronScene_SetEmissiveLightSettings(AeronScene3D* s, const AeronSceneEmissiveLightSettings* settings) {
 	if (!s || !settings)
 		return;
-	const float strength       = settings->strength;
+	const float strength = settings->strength;
 	s->emissive_light.strength = isfinite(strength) ? fminf(fmaxf(strength, 0.0f), 4.0f) : 0.0f;
 }
 
@@ -1846,7 +1848,7 @@ void AeronScene_SetPbrEnvironment(AeronScene3D* s, const AeronScenePbrEnvironmen
 		!(environment->diffuse_strength > 0.0f) || !isfinite(environment->diffuse_strength)) {
 		return;
 	}
-	s->pbr_environment     = *environment;
+	s->pbr_environment = *environment;
 	s->pbr_environment_set = 1;
 }
 
@@ -1857,13 +1859,13 @@ void AeronScene_SetPbrPreparedEnvironment(AeronScene3D* s, const AeronPreparedEn
 	}
 	AeronScenePbrEnvironment environment;
 	memset(&environment, 0, sizeof environment);
-	environment.diffuse            = prepared->diffuse;
-	environment.specular           = prepared->specular;
-	environment.sampler            = prepared->sampler;
+	environment.diffuse = prepared->diffuse;
+	environment.specular = prepared->specular;
+	environment.sampler = prepared->sampler;
 	environment.specular_mip_count = prepared->specular_mip_count;
 	/* The environment's intensity scales everything derived from the sky
 	 * image; the strengths are relative adjustments on top. */
-	environment.diffuse_strength  = prepared->settings.intensity * prepared->settings.diffuse_strength;
+	environment.diffuse_strength = prepared->settings.intensity * prepared->settings.diffuse_strength;
 	environment.specular_strength = prepared->settings.intensity * prepared->settings.specular_strength;
 	memcpy(environment.world_to_local, prepared->world_to_cube, sizeof environment.world_to_local);
 	AeronScene_SetPbrEnvironment(s, &environment);
@@ -1894,7 +1896,7 @@ int AeronScene_AddProbeSet(AeronScene3D* s, const AeronProbeSet* probes, const f
 	/* World to model: the inverse of the affine model-to-world. */
 	const float a[9] = { m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10] };
 	const float c0 = a[4] * a[8] - a[5] * a[7], c1 = a[5] * a[6] - a[3] * a[8],
-				c2  = a[3] * a[7] - a[4] * a[6];
+				c2 = a[3] * a[7] - a[4] * a[6];
 	const float det = a[0] * c0 + a[1] * c1 + a[2] * c2;
 	if (!(fabsf(det) > 1e-20f) || !isfinite(det)) {
 		return -1;
@@ -1916,17 +1918,17 @@ int AeronScene_AddProbeSet(AeronScene3D* s, const AeronProbeSet* probes, const f
 		set->metres_per_unit = fmaxf(set->metres_per_unit, sqrtf(length_sq));
 	}
 	const AeronFlightProbeLayout* d = &probes->layout;
-	set->params[0]                  = (float)d->probe_count;
-	set->params[1]                  = (float)probes->mip_count;
-	set->params[2]                  = (float)d->grid_resolution[0];
-	set->params[3]                  = (float)d->grid_resolution[1];
-	set->strengths[0]               = d->intensity * d->diffuse_strength;
-	set->strengths[1]               = d->intensity * d->specular_strength;
+	set->params[0] = (float)d->probe_count;
+	set->params[1] = (float)probes->mip_count;
+	set->params[2] = (float)d->grid_resolution[0];
+	set->params[3] = (float)d->grid_resolution[1];
+	set->strengths[0] = d->intensity * d->diffuse_strength;
+	set->strengths[1] = d->intensity * d->specular_strength;
 	/* Grid texel coordinates: point i of r at i + 0.5, Blender's volume
 	 * probe placing it at (i + 1) / (r + 1) of the box. */
 	for (int axis = 0; axis < 3; ++axis) {
-		const float r          = (float)d->grid_resolution[axis];
-		set->grid_scale[axis]  = (r + 1.0f) / d->grid_size[axis];
+		const float r = (float)d->grid_resolution[axis];
+		set->grid_scale[axis] = (r + 1.0f) / d->grid_size[axis];
 		set->grid_offset[axis] = (0.5f - d->grid_center[axis] / d->grid_size[axis]) * (r + 1.0f) - 0.5f;
 	}
 	set->grid_scale[3] = (float)d->grid_resolution[2];
@@ -1940,7 +1942,7 @@ static const float scene_world_axes[3][3] = { { 1.0f, 0.0f, 0.0f },
 /* The instance's bound along the world axes, or NULL when it has no usable
  * bound. */
 static const AeronSceneInstanceBox* scene_instance_world_box(const AeronSceneMeshInstance* instance,
-															 AeronSceneInstanceBox*        box) {
+															 AeronSceneInstanceBox* box) {
 	return AeronSceneInternal_InstanceBox(instance, scene_world_axes[0], scene_world_axes[1],
 										  scene_world_axes[2], box)
 			   ? box
@@ -1964,13 +1966,13 @@ static int32_t scene_instance_probe_set_for_box(const AeronScene3D* s, const Aer
 	const float radius =
 		sqrtf(box->half[0] * box->half[0] + box->half[1] * box->half[1] + box->half[2] * box->half[2]);
 	for (int k = 0; k < s->probe_set_count; ++k) {
-		const AeronSceneProbeSet* set         = &s->probe_sets[k];
-		const AeronProbeSet*      probes      = set->probes;
-		float                     distance_sq = 0.0f;
+		const AeronSceneProbeSet* set = &s->probe_sets[k];
+		const AeronProbeSet* probes = set->probes;
+		float distance_sq = 0.0f;
 		for (int row = 0; row < 3; ++row) {
 			const float* w = &set->world_to_model[row * 4];
-			const float  p = w[0] * box->center[0] + w[1] * box->center[1] + w[2] * box->center[2] + w[3];
-			const float  outside =
+			const float p = w[0] * box->center[0] + w[1] * box->center[1] + w[2] * box->center[2] + w[3];
+			const float outside =
 				fmaxf(fmaxf(probes->bounds_min[row] - p, p - probes->bounds_max[row]), 0.0f);
 			distance_sq += outside * outside;
 		}
@@ -2001,9 +2003,9 @@ void AeronScene_SetFrameUniformData(AeronScene3D* s, AeronShaderStage stage, uin
 		return;
 	}
 	AeronSceneFrameUniform* u = &s->frame_uniforms[s->frame_uniform_count++];
-	u->stage                  = (uint8_t)stage;
-	u->slot                   = slot;
-	u->size                   = size;
+	u->stage = (uint8_t)stage;
+	u->slot = slot;
+	u->size = size;
 	memcpy(u->data, data, size);
 }
 
@@ -2021,7 +2023,7 @@ void AeronScene_SetPassHook(AeronScene3D* s, AeronScenePassSlot slot, AeronScene
 	if (!s || slot < 0 || slot >= AERON_SCENE_HOOK_COUNT) {
 		return;
 	}
-	s->hook_fn[slot]   = fn;
+	s->hook_fn[slot] = fn;
 	s->hook_user[slot] = user;
 }
 
@@ -2029,7 +2031,7 @@ void AeronScene_SetAfterMeshes(AeronScene3D* s, AeronSceneAfterMeshesFn fn, void
 	if (!s) {
 		return;
 	}
-	s->after_meshes_fn   = fn;
+	s->after_meshes_fn = fn;
 	s->after_meshes_user = user;
 }
 
@@ -2037,12 +2039,12 @@ static void run_hook(AeronScene3D* s, AeronScenePassSlot slot, AeronCommandBuffe
 					 AeronRenderPass* pass) {
 	if (s->hook_fn[slot]) {
 		static const char* labels[AERON_SCENE_HOOK_COUNT] = {
-			[AERON_SCENE_HOOK_AFTER_OPAQUE]      = "Game hook: after opaque",
+			[AERON_SCENE_HOOK_AFTER_OPAQUE] = "Game hook: after opaque",
 			[AERON_SCENE_HOOK_AFTER_TRANSPARENT] = "Game hook: after transparent",
-			[AERON_SCENE_HOOK_BEFORE_POST]       = "Game hook: before post",
-			[AERON_SCENE_HOOK_BEFORE_OPAQUE]     = "Game hook: before opaque",
-			[AERON_SCENE_HOOK_PREPASS]           = "Game hook: prepass",
-			[AERON_SCENE_HOOK_AFTER_UPSCALE]     = "Game hook: after upscale",
+			[AERON_SCENE_HOOK_BEFORE_POST] = "Game hook: before post",
+			[AERON_SCENE_HOOK_BEFORE_OPAQUE] = "Game hook: before opaque",
+			[AERON_SCENE_HOOK_PREPASS] = "Game hook: prepass",
+			[AERON_SCENE_HOOK_AFTER_UPSCALE] = "Game hook: after upscale",
 		};
 		Aeron_GpuDebugMarker(cmd, labels[slot]);
 		const int output_space =
@@ -2067,10 +2069,10 @@ static void scene_run_after_meshes(AeronScene3D* s, AeronCommandBuffer* cmd, Aer
  * subpixel steps accumulate across frames. Motion blur shares the same field
  * so both paths use an exact change test. Treat q and -q as equivalent. */
 static int scene_camera_orientation_changed(const AeronScene3D* s) {
-	int same    = 1;
+	int same = 1;
 	int negated = 1;
 	for (int i = 0; i < 4; ++i) {
-		same    = same && s->camera.ori[i] == s->mb_prev_ori[i];
+		same = same && s->camera.ori[i] == s->mb_prev_ori[i];
 		negated = negated && s->camera.ori[i] == -s->mb_prev_ori[i];
 	}
 	return !same && !negated;
@@ -2092,7 +2094,7 @@ static int scene_storage_reserve(void** data, uint32_t* capacity, uint32_t requi
 	if (!replacement) {
 		return 0;
 	}
-	*data     = replacement;
+	*data = replacement;
 	*capacity = new_capacity;
 	return 1;
 }
@@ -2114,19 +2116,19 @@ static uint32_t scene_register_mesh_table(AeronScene3D* s, const AeronSceneMeshT
 		table = AeronScenePbr_IdentityTable();
 	}
 	const uint32_t mask = s->mesh_table_hash_capacity - 1u;
-	uint32_t       slot = scene_mesh_table_hash(table) & mask;
+	uint32_t slot = scene_mesh_table_hash(table) & mask;
 	for (uint32_t probe = 0; probe < s->mesh_table_hash_capacity; ++probe) {
 		if (!s->mesh_table_keys[slot]) {
-			const uint32_t n    = table->component_count && table->component_count < AERON_MAX_MESH_COMPONENTS
-									  ? table->component_count
-									  : AERON_MAX_MESH_COMPONENTS;
+			const uint32_t n = table->component_count && table->component_count < AERON_MAX_MESH_COMPONENTS
+								   ? table->component_count
+								   : AERON_MAX_MESH_COMPONENTS;
 			const uint32_t base = s->mesh_table_vec4_count;
 			if (s->mesh_table_count * 2u >= s->mesh_table_hash_capacity ||
 				!scene_storage_reserve((void**)&s->mesh_table_staging, &s->mesh_table_staging_cap,
 									   base + AERON_MESH_TABLE_VEC4(n), sizeof *s->mesh_table_staging)) {
 				return UINT32_MAX;
 			}
-			float (*out)[4]      = s->mesh_table_staging + base;
+			float (*out)[4] = s->mesh_table_staging + base;
 			const uint32_t lanes = AERON_MESH_LANE_VEC4(n);
 			memcpy(out, table->rows, (size_t)n * sizeof table->rows[0]);
 			out += 3u * n;
@@ -2136,10 +2138,10 @@ static uint32_t scene_register_mesh_table(AeronScene3D* s, const AeronSceneMeshT
 			memcpy(out + AERON_MESH_LANE_EMISSIVE * lanes, table->emissive_packed, lanes * sizeof *out);
 			s->mesh_table_count++;
 			s->mesh_table_vec4_count += AERON_MESH_TABLE_VEC4(n);
-			s->mesh_table_keys[slot]             = table;
-			s->mesh_table_values[slot]           = base;
+			s->mesh_table_keys[slot] = table;
+			s->mesh_table_values[slot] = base;
 			s->mesh_table_component_counts[slot] = n;
-			*out_component_count                 = n;
+			*out_component_count = n;
 			return base;
 		}
 		if (s->mesh_table_keys[slot] == table) {
@@ -2165,16 +2167,16 @@ static int scene_storage_ensure_buffer_usage(AeronBuffer** buffer, uint32_t* cap
 		new_capacity *= 2u;
 	}
 	AeronBuffer* replacement = Aeron_CreateBuffer(&(AeronBufferDesc) {
-		.size         = new_capacity,
-		.usage        = usage,
+		.size = new_capacity,
+		.usage = usage,
 		.memory_usage = AERON_MEMORY_USAGE_DYNAMIC,
-		.debug_name   = name,
+		.debug_name = name,
 	});
 	if (!replacement) {
 		return 0;
 	}
 	Aeron_DestroyBuffer(*buffer);
-	*buffer   = replacement;
+	*buffer = replacement;
 	*capacity = new_capacity;
 	return 1;
 }
@@ -2202,18 +2204,18 @@ static void scene_storage_report_failure(AeronScene3D* s, const char* resource, 
 
 void AeronSceneInternal_FrustumPlanes(const float view_proj[16], int viewport_width, int viewport_height,
 									  float planes[5][4]) {
-	const float* m       = view_proj;
-	const float  width   = viewport_width > 0 ? (float)viewport_width : 1.0f;
-	const float  height  = viewport_height > 0 ? (float)viewport_height : 1.0f;
-	const float  widen_x = 1.0f + 2.0f * SCENE_CULL_MARGIN_PX / width;
-	const float  widen_y = 1.0f + 2.0f * SCENE_CULL_MARGIN_PX / height;
+	const float* m = view_proj;
+	const float width = viewport_width > 0 ? (float)viewport_width : 1.0f;
+	const float height = viewport_height > 0 ? (float)viewport_height : 1.0f;
+	const float widen_x = 1.0f + 2.0f * SCENE_CULL_MARGIN_PX / width;
+	const float widen_y = 1.0f + 2.0f * SCENE_CULL_MARGIN_PX / height;
 	for (int k = 0; k < 4; k++) {
 		const float w = m[12 + k];
-		planes[0][k]  = w * widen_x + m[0 + k]; /* left: x >= -w */
-		planes[1][k]  = w * widen_x - m[0 + k]; /* right: x <= w */
-		planes[2][k]  = w * widen_y + m[4 + k]; /* y >= -w */
-		planes[3][k]  = w * widen_y - m[4 + k]; /* y <= w */
-		planes[4][k]  = w - m[8 + k];           /* near: z <= w (eye depth >= near) */
+		planes[0][k] = w * widen_x + m[0 + k]; /* left: x >= -w */
+		planes[1][k] = w * widen_x - m[0 + k]; /* right: x <= w */
+		planes[2][k] = w * widen_y + m[4 + k]; /* y >= -w */
+		planes[3][k] = w * widen_y - m[4 + k]; /* y <= w */
+		planes[4][k] = w - m[8 + k];           /* near: z <= w (eye depth >= near) */
 	}
 	for (int p = 0; p < 5; p++) {
 		const float length =
@@ -2236,13 +2238,13 @@ typedef struct SceneCullView {
 static void scene_cull_view(const AeronScene3D* s, const AeronSceneCamera* camera, SceneCullView* out) {
 	AeronSceneCamera output_camera;
 	AeronSceneCamera render_camera;
-	float            proj[16];
-	float            view[16];
+	float proj[16];
+	float view[16];
 	scene_camera_matrices(s, camera, &output_camera, &render_camera, proj, view);
 	scene_mat4_mul(out->view_proj, proj, view);
 	AeronSceneInternal_FrustumPlanes(out->view_proj, render_camera.viewport.width,
 									 render_camera.viewport.height, out->planes);
-	out->width  = (float)render_camera.viewport.width;
+	out->width = (float)render_camera.viewport.width;
 	out->height = (float)render_camera.viewport.height;
 }
 
@@ -2250,8 +2252,8 @@ static void scene_cull_view(const AeronScene3D* s, const AeronSceneCamera* camer
  * to its bound, 0 when the bound contains the camera, then the distance to
  * the bound's centre, so the cockpit sorts before an enclosing hangar. */
 typedef struct AeronSceneOrderKey {
-	float    surface;
-	float    center;
+	float surface;
+	float center;
 	uint16_t index;
 } SceneOrderKey;
 
@@ -2342,17 +2344,17 @@ static int scene_reserve_mesh_table_hash(AeronScene3D* s, uint32_t tables) {
 		return 0;
 	}
 	s->mesh_table_keys = keys;
-	uint32_t* values   = realloc(s->mesh_table_values, capacity * sizeof *values);
+	uint32_t* values = realloc(s->mesh_table_values, capacity * sizeof *values);
 	if (!values) {
 		return 0;
 	}
 	s->mesh_table_values = values;
-	uint32_t* counts     = realloc(s->mesh_table_component_counts, capacity * sizeof *counts);
+	uint32_t* counts = realloc(s->mesh_table_component_counts, capacity * sizeof *counts);
 	if (!counts) {
 		return 0;
 	}
 	s->mesh_table_component_counts = counts;
-	s->mesh_table_hash_capacity    = capacity;
+	s->mesh_table_hash_capacity = capacity;
 	return 1;
 }
 
@@ -2376,7 +2378,7 @@ static void scene_sort_order_keys(SceneOrderKey* keys, SceneOrderKey* scratch, i
 		const int end = start + RUN < count ? start + RUN : count;
 		for (int i = start + 1; i < end; i++) {
 			const SceneOrderKey key = keys[i];
-			int                 j   = i;
+			int j = i;
 			while (j > start && scene_order_key_less(&key, &keys[j - 1])) {
 				keys[j] = keys[j - 1];
 				j--;
@@ -2385,14 +2387,14 @@ static void scene_sort_order_keys(SceneOrderKey* keys, SceneOrderKey* scratch, i
 		}
 	}
 	SceneOrderKey* from = keys;
-	SceneOrderKey* to   = scratch;
+	SceneOrderKey* to = scratch;
 	for (int width = RUN; width < count; width *= 2) {
 		for (int start = 0; start < count; start += 2 * width) {
 			const int middle = start + width < count ? start + width : count;
-			const int end    = start + 2 * width < count ? start + 2 * width : count;
-			int       a      = start;
-			int       b      = middle;
-			int       out    = start;
+			const int end = start + 2 * width < count ? start + 2 * width : count;
+			int a = start;
+			int b = middle;
+			int out = start;
 			while (a < middle && b < end) {
 				to[out++] = scene_order_key_less(&from[b], &from[a]) ? from[b++] : from[a++];
 			}
@@ -2404,8 +2406,8 @@ static void scene_sort_order_keys(SceneOrderKey* keys, SceneOrderKey* scratch, i
 			}
 		}
 		SceneOrderKey* swap = from;
-		from                = to;
-		to                  = swap;
+		from = to;
+		to = swap;
 	}
 	if (from != keys) {
 		memcpy(keys, from, (size_t)count * sizeof *keys);
@@ -2416,9 +2418,9 @@ static void scene_sort_order_keys(SceneOrderKey* keys, SceneOrderKey* scratch, i
  * render pixels: 0 outside the viewport, FLT_MAX across the near plane or
  * without a usable bound. */
 static float scene_instance_screen_size(const SceneCullView* cull, const AeronSceneInstanceBox* box) {
-	const float* m      = cull->view_proj;
-	const float  width  = cull->width;
-	const float  height = cull->height;
+	const float* m = cull->view_proj;
+	const float width = cull->width;
+	const float height = cull->height;
 	if (!box) {
 		return FLT_MAX;
 	}
@@ -2428,7 +2430,7 @@ static float scene_instance_screen_size(const SceneCullView* cull, const AeronSc
 		const float p[3] = { box->center[0] + ((c & 1) ? box->half[0] : -box->half[0]),
 							 box->center[1] + ((c & 2) ? box->half[1] : -box->half[1]),
 							 box->center[2] + ((c & 4) ? box->half[2] : -box->half[2]) };
-		float       clip[4];
+		float clip[4];
 		for (int r = 0; r < 4; ++r) {
 			clip[r] = m[r * 4 + 0] * p[0] + m[r * 4 + 1] * p[1] + m[r * 4 + 2] * p[2] + m[r * 4 + 3];
 		}
@@ -2437,10 +2439,10 @@ static float scene_instance_screen_size(const SceneCullView* cull, const AeronSc
 		}
 		const float x = (clip[0] / clip[3] * 0.5f + 0.5f) * width;
 		const float y = (clip[1] / clip[3] * 0.5f + 0.5f) * height;
-		lo[0]         = fminf(lo[0], x);
-		lo[1]         = fminf(lo[1], y);
-		hi[0]         = fmaxf(hi[0], x);
-		hi[1]         = fmaxf(hi[1], y);
+		lo[0] = fminf(lo[0], x);
+		lo[1] = fminf(lo[1], y);
+		hi[0] = fmaxf(hi[0], x);
+		hi[1] = fmaxf(hi[1], y);
 	}
 	const float w = fminf(hi[0], width) - fmaxf(lo[0], 0.0f);
 	const float h = fminf(hi[1], height) - fmaxf(lo[1], 0.0f);
@@ -2455,8 +2457,8 @@ static int scene_instance_in_frustum(const AeronSceneInstanceBox* box, const flo
 	for (int p = 0; p < 5; p++) {
 		const float distance = planes[p][0] * box->center[0] + planes[p][1] * box->center[1] +
 							   planes[p][2] * box->center[2] + planes[p][3];
-		const float reach    = fabsf(planes[p][0]) * box->half[0] + fabsf(planes[p][1]) * box->half[1] +
-							   fabsf(planes[p][2]) * box->half[2];
+		const float reach = fabsf(planes[p][0]) * box->half[0] + fabsf(planes[p][1]) * box->half[1] +
+							fabsf(planes[p][2]) * box->half[2];
 		if (distance < -reach) {
 			return 0;
 		}
@@ -2469,19 +2471,19 @@ static int scene_instance_in_frustum(const AeronSceneInstanceBox* box, const flo
 static void scene_instance_order_key(const AeronScene3D* s, const AeronSceneInstanceBox* box,
 									 SceneOrderKey* key) {
 	key->surface = FLT_MAX;
-	key->center  = FLT_MAX;
+	key->center = FLT_MAX;
 	if (!box) {
 		return;
 	}
-	float center_sq  = 0.0f;
+	float center_sq = 0.0f;
 	float surface_sq = 0.0f;
 	for (int axis = 0; axis < 3; axis++) {
-		const float delta  = box->center[axis] - s->camera.pos[axis];
+		const float delta = box->center[axis] - s->camera.pos[axis];
 		const float beyond = fmaxf(fabsf(delta) - box->half[axis], 0.0f);
 		center_sq += delta * delta;
 		surface_sq += beyond * beyond;
 	}
-	key->center  = sqrtf(center_sq);
+	key->center = sqrtf(center_sq);
 	key->surface = sqrtf(surface_sq);
 }
 
@@ -2504,7 +2506,7 @@ static int scene_instance_emission(const AeronScene3D* s, const AeronSceneMeshIn
  * for an instance the emission shader draws. Otherwise the mesh must have
  * only plain blended faces and no animation, and the instance no probe set,
  * receiver-local shadow or emissive light, which batches don't bind. */
-static int scene_instance_batchable(const AeronSceneMeshInstance*     instance,
+static int scene_instance_batchable(const AeronSceneMeshInstance* instance,
 									const AeronScenePreparedInstance* prepared) {
 	if (prepared->emission) {
 		return 1;
@@ -2533,20 +2535,20 @@ static int32_t scene_instance_batch(AeronScene3D* s, const AeronSceneMeshInstanc
 							   sizeof *s->pbr_batches)) {
 		return -1;
 	}
-	s->pbr_batches[s->pbr_batch_count] = (AeronScenePbrBatch) { .mesh           = instance->mesh,
-																.cull_mode      = instance->cull_mode,
+	s->pbr_batches[s->pbr_batch_count] = (AeronScenePbrBatch) { .mesh = instance->mesh,
+																.cull_mode = instance->cull_mode,
 																.velocity_stamp = instance->velocity_stamp,
-																.emission       = prepared->emission };
+																.emission = prepared->emission };
 	return (int32_t)s->pbr_batch_count++;
 }
 
 /* The instance's values, as pbr_push_instance_uniforms gives them to one
  * instance. */
-static void scene_instance_record(const AeronSceneMeshInstance*     instance,
+static void scene_instance_record(const AeronSceneMeshInstance* instance,
 								  const AeronScenePreparedInstance* prepared,
-								  AeronScenePbrInstanceRecord*      out) {
-	const AeronSceneMesh* m       = instance->mesh;
-	uint32_t              variant = instance->variant;
+								  AeronScenePbrInstanceRecord* out) {
+	const AeronSceneMesh* m = instance->mesh;
+	uint32_t variant = instance->variant;
 	if (variant >= m->variant_rows) {
 		variant = m->variant_rows ? m->variant_rows - 1u : 0u;
 	}
@@ -2554,14 +2556,14 @@ static void scene_instance_record(const AeronSceneMeshInstance*     instance,
 	memcpy(out->model_to_world, instance->transform, sizeof out->model_to_world);
 	memcpy(out->prev_model_to_world, moving ? instance->prev_transform : instance->transform,
 		   sizeof out->prev_model_to_world);
-	out->variant_row_base      = variant * m->variant_groups_per_row;
-	out->current_table_base    = prepared->current_table_base;
-	out->previous_table_base   = moving ? prepared->previous_table_base : prepared->current_table_base;
+	out->variant_row_base = variant * m->variant_groups_per_row;
+	out->current_table_base = prepared->current_table_base;
+	out->previous_table_base = moving ? prepared->previous_table_base : prepared->current_table_base;
 	out->table_component_count = prepared->table_component_count;
-	out->receive_shadow    = (instance->shadow_flags & AERON_SCENE_INSTANCE_NO_RECEIVE_SHADOW) == 0 ? 1u : 0u;
-	out->zero_velocity     = moving ? 0u : 1u;
+	out->receive_shadow = (instance->shadow_flags & AERON_SCENE_INSTANCE_NO_RECEIVE_SHADOW) == 0 ? 1u : 0u;
+	out->zero_velocity = moving ? 0u : 1u;
 	out->hidden_tag_groups = instance->hidden_tag_groups;
-	out->dark_tag_groups   = instance->dark_tag_groups;
+	out->dark_tag_groups = instance->dark_tag_groups;
 }
 
 /* Groups the batchable visible instances into batches and writes their
@@ -2569,9 +2571,9 @@ static void scene_instance_record(const AeronSceneMeshInstance*     instance,
  * whose batch can't be stored draws alone. */
 static uint32_t scene_prepare_batches(AeronScene3D* s) {
 	s->pbr_batch_count = 0;
-	uint32_t records   = 0;
+	uint32_t records = 0;
 	for (int k = s->camera_order_count - 1; k >= 0; --k) {
-		const int                   i        = s->camera_order[k];
+		const int i = s->camera_order[k];
 		AeronScenePreparedInstance* prepared = &s->prepared_instances[i];
 		if (scene_instance_batchable(&s->instances[i], prepared)) {
 			prepared->batch = scene_instance_batch(s, &s->instances[i], prepared);
@@ -2590,7 +2592,7 @@ static uint32_t scene_prepare_batches(AeronScene3D* s) {
 		!scene_storage_reserve((void**)&s->instance_record_staging, &s->instance_record_staging_cap, records,
 							   sizeof *s->instance_record_staging)) {
 		for (int k = 0; k < s->camera_order_count; ++k) {
-			s->prepared_instances[s->camera_order[k]].batch    = -1;
+			s->prepared_instances[s->camera_order[k]].batch = -1;
 			s->prepared_instances[s->camera_order[k]].emission = 0;
 		}
 		s->pbr_batch_count = 0;
@@ -2603,7 +2605,7 @@ static uint32_t scene_prepare_batches(AeronScene3D* s) {
 		s->pbr_batches[b].count = 0;
 	}
 	for (int k = s->camera_order_count - 1; k >= 0; --k) {
-		const int                         i        = s->camera_order[k];
+		const int i = s->camera_order[k];
 		const AeronScenePreparedInstance* prepared = &s->prepared_instances[i];
 		if (prepared->batch >= 0) {
 			AeronScenePbrBatch* batch = &s->pbr_batches[prepared->batch];
@@ -2631,14 +2633,14 @@ static float scene_instance_px_per_unit(const AeronScene3D* s, const AeronSceneM
 		const float d = box->center[a] - s->camera.pos[a];
 		d2 += d * d;
 	}
-	const float  distance = fmaxf(sqrtf(d2) - box->radius, s->camera.near_z);
-	const float* t        = instance->transform;
-	*distance_out         = distance;
-	float        scale2   = 0.0f;
+	const float distance = fmaxf(sqrtf(d2) - box->radius, s->camera.near_z);
+	const float* t = instance->transform;
+	*distance_out = distance;
+	float scale2 = 0.0f;
 	for (int a = 0; a < 3; a++) {
 		const float column = t[a] * t[a] + t[4 + a] * t[4 + a] + t[8 + a] * t[8 + a];
-		const float row    = t[4 * a] * t[4 * a] + t[4 * a + 1] * t[4 * a + 1] + t[4 * a + 2] * t[4 * a + 2];
-		scale2             = fmaxf(scale2, fmaxf(column, row));
+		const float row = t[4 * a] * t[4 * a] + t[4 * a + 1] * t[4 * a + 1] + t[4 * a + 2] * t[4 * a + 2];
+		scale2 = fmaxf(scale2, fmaxf(column, row));
 	}
 	return focal_px * sqrtf(scale2) / distance;
 }
@@ -2696,7 +2698,7 @@ static void scene_choose_lods(AeronScene3D* s) {
 		if (choose && mesh->lod_count && s->lod_force >= 0) {
 			level = (uint32_t)s->lod_force < mesh->lod_count ? (uint32_t)s->lod_force : mesh->lod_count;
 		} else if (choose && mesh->lod_count) {
-			float       distance;
+			float distance;
 			const float px_per_unit = scene_instance_px_per_unit(
 				s, instance, scene_instance_cached_world_box(s, i), focal_px, &distance);
 			const float max_error_px =
@@ -2741,21 +2743,21 @@ static int scene_spot_light_groups_with(const AeronSceneLight* light, const floa
 			SCENE_SPOT_GROUP_MIN_COS) {
 		return 0;
 	}
-	const float range_low  = fminf(light->radius, first->radius);
+	const float range_low = fminf(light->radius, first->radius);
 	const float range_high = fmaxf(light->radius, first->radius);
 	if (!(range_high <= range_low * SCENE_SPOT_GROUP_RANGE_RATIO)) {
 		return 0;
 	}
-	const float sum       = light->color[0] + light->color[1] + light->color[2];
+	const float sum = light->color[0] + light->color[1] + light->color[2];
 	const float first_sum = first->color[0] + first->color[1] + first->color[2];
 	for (int c = 0; c < 3; ++c) {
 		if (!(fabsf(light->color[c] / sum - first->color[c] / first_sum) <= SCENE_SPOT_GROUP_HUE)) {
 			return 0;
 		}
 	}
-	const float dx    = light->pos[0] - first->pos[0];
-	const float dy    = light->pos[1] - first->pos[1];
-	const float dz    = light->pos[2] - first->pos[2];
+	const float dx = light->pos[0] - first->pos[0];
+	const float dy = light->pos[1] - first->pos[1];
+	const float dz = light->pos[2] - first->pos[2];
 	const float reach = range_low * SCENE_SPOT_GROUP_REACH;
 	return dx * dx + dy * dy + dz * dz <= reach * reach;
 }
@@ -2771,16 +2773,16 @@ static int scene_spot_light_groups_with(const AeronSceneLight* light, const floa
  * the number of merged lights, at most `capacity`. */
 static uint32_t scene_merge_spot_lights(AeronScene3D* s, uint32_t capacity, AeronSceneLight* merged,
 										uint32_t* group_of, float (*merge_centers)[3],
-										float*    merge_distances) {
+										float* merge_distances) {
 	uint32_t first_of[AERON_SCENE_MAX_LIGHTS];
-	float    directions[AERON_SCENE_MAX_LIGHTS][3];
+	float directions[AERON_SCENE_MAX_LIGHTS][3];
 	uint32_t members[AERON_SCENE_MAX_LIGHTS];
 	uint32_t group_count = 0;
 	uint32_t light_group[AERON_SCENE_MAX_LIGHTS];
 	for (uint32_t i = 0; i < (uint32_t)s->light_count; ++i) {
 		const AeronSceneLight* light = &s->lights[i];
-		group_of[i]                  = UINT32_MAX;
-		light_group[i]               = UINT32_MAX;
+		group_of[i] = UINT32_MAX;
+		light_group[i] = UINT32_MAX;
 		float cos_inner, cos_outer;
 		if (scene_light_is_tube(light) || !scene_light_spot_cosines(light, &cos_inner, &cos_outer) ||
 			!scene_light_direction(light, 0, directions[i]) || !(light->radius > 0.0f) ||
@@ -2794,7 +2796,7 @@ static uint32_t scene_merge_spot_lights(AeronScene3D* s, uint32_t capacity, Aero
 		}
 		if (g == group_count) {
 			first_of[group_count] = i;
-			members[group_count]  = 0;
+			members[group_count] = 0;
 			group_count++;
 		}
 		members[g]++;
@@ -2806,24 +2808,24 @@ static uint32_t scene_merge_spot_lights(AeronScene3D* s, uint32_t capacity, Aero
 		if (members[g] < 2u) {
 			continue;
 		}
-		const AeronSceneLight* first     = &s->lights[first_of[g]];
-		AeronSceneLight*       light     = &merged[merged_count];
-		float                  center[3] = { 0.0f, 0.0f, 0.0f };
-		float                  weight    = 0.0f;
-		*light                           = *first;
+		const AeronSceneLight* first = &s->lights[first_of[g]];
+		AeronSceneLight* light = &merged[merged_count];
+		float center[3] = { 0.0f, 0.0f, 0.0f };
+		float weight = 0.0f;
+		*light = *first;
 		memset(light->color, 0, sizeof light->color);
 		for (uint32_t i = first_of[g]; i < (uint32_t)s->light_count; ++i) {
 			if (light_group[i] != g) {
 				continue;
 			}
 			const AeronSceneLight* member = &s->lights[i];
-			const float            w      = member->color[0] + member->color[1] + member->color[2];
+			const float w = member->color[0] + member->color[1] + member->color[2];
 			for (int c = 0; c < 3; ++c) {
 				center[c] += member->pos[c] * w;
 				light->color[c] += member->color[c];
 			}
 			weight += w;
-			light->radius        = fmaxf(light->radius, member->radius);
+			light->radius = fmaxf(light->radius, member->radius);
 			light->source_radius = fmaxf(light->source_radius, member->source_radius);
 		}
 		float spread = 0.0f;
@@ -2835,7 +2837,7 @@ static uint32_t scene_merge_spot_lights(AeronScene3D* s, uint32_t capacity, Aero
 				const float dx = s->lights[i].pos[0] - center[0];
 				const float dy = s->lights[i].pos[1] - center[1];
 				const float dz = s->lights[i].pos[2] - center[2];
-				spread         = fmaxf(spread, sqrtf(dx * dx + dy * dy + dz * dz));
+				spread = fmaxf(spread, sqrtf(dx * dx + dy * dy + dz * dz));
 			}
 		}
 		/* Not zero, which marks a light outside any group, even for lights
@@ -2862,10 +2864,10 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	if (!s || !cmd) {
 		return 0;
 	}
-	s->storage_ready         = 0;
-	s->mesh_table_count      = 0;
+	s->storage_ready = 0;
+	s->mesh_table_count = 0;
 	s->mesh_table_vec4_count = 0;
-	s->point_light_count     = 0;
+	s->point_light_count = 0;
 	/* The identity table, two tables per instance, one per shadow-only caster
 	 * and one per overlay. */
 	if (!scene_reserve_mesh_table_hash(s, 1u + 2u * (uint32_t)s->instance_count +
@@ -2894,14 +2896,14 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		scene_cull_view(s, &s->views[view].camera, &cull[view]);
 	}
 	SceneOrderKey* order_keys = s->order_keys;
-	s->camera_order_count     = 0;
-	int tables_dropped        = 0;
-	int emissive_light_taken  = 0;
+	s->camera_order_count = 0;
+	int tables_dropped = 0;
+	int emissive_light_taken = 0;
 	for (int i = 0; i < s->instance_count; ++i) {
 		const AeronSceneMeshInstance* instance = &s->instances[i];
-		AeronScenePreparedInstance*   prepared = &s->prepared_instances[i];
+		AeronScenePreparedInstance* prepared = &s->prepared_instances[i];
 		memset(prepared, 0, sizeof *prepared);
-		SceneOrderKey                key;
+		SceneOrderKey key;
 		const AeronSceneInstanceBox* box = scene_instance_cached_world_box(s, i);
 		/* Two kinds of instance are never culled for being small: a mesh with
 		 * only blended faces, such as a laser bolt, which is thin but bright,
@@ -2910,37 +2912,37 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		const int can_be_too_small =
 			s->small_cull_draw_px > 0.0f && instance->mesh && !instance->emission_only &&
 			(instance->mesh->opaque_index_count + instance->mesh->mask_index_count) != 0;
-		int   in_a_frustum = 0;
+		int in_a_frustum = 0;
 		float largest_size = 0.0f;
 		for (int view = 0; view < s->view_count; ++view) {
 			if (!scene_instance_in_frustum(box, cull[view].planes)) {
 				continue;
 			}
 			const float size = scene_instance_screen_size(&cull[view], box);
-			in_a_frustum     = 1;
-			largest_size     = fmaxf(largest_size, size);
+			in_a_frustum = 1;
+			largest_size = fmaxf(largest_size, size);
 			if (!(can_be_too_small && size < s->small_cull_draw_px)) {
 				prepared->view_mask |= 1u << view;
 				s->frame_stats.visible_instances[view]++;
 			}
 		}
 		prepared->screen_size_px = in_a_frustum ? largest_size : FLT_MAX;
-		prepared->bound[3]       = -1.0f;
+		prepared->bound[3] = -1.0f;
 		if (box) {
 			memcpy(prepared->bound, box->center, sizeof box->center);
 			prepared->bound[3] = box->radius;
 		}
 		prepared->probe_set = prepared->view_mask ? scene_instance_probe_set_for_box(s, instance, box) : -1;
-		prepared->batch     = -1;
-		prepared->emission  = prepared->view_mask && scene_instance_emission(s, instance, prepared);
+		prepared->batch = -1;
+		prepared->emission = prepared->view_mask && scene_instance_emission(s, instance, prepared);
 		if (!emissive_light_taken && prepared->view_mask && instance->emissive_light && instance->mesh &&
 			instance->mesh->emissive_light) {
 			prepared->emissive_light = 1;
-			emissive_light_taken     = 1;
+			emissive_light_taken = 1;
 		}
 		if (prepared->view_mask) {
 			scene_instance_order_key(s, box, &key);
-			key.index                           = (uint16_t)i;
+			key.index = (uint16_t)i;
 			order_keys[s->camera_order_count++] = key;
 		}
 		prepared->current_table_base =
@@ -2953,7 +2955,7 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		/* A table that can't be stored shows the instance unarticulated,
 		 * rather than failing the frame. */
 		if (prepared->current_table_base == UINT32_MAX) {
-			prepared->current_table_base    = 0;
+			prepared->current_table_base = 0;
 			prepared->table_component_count = identity_components;
 			tables_dropped++;
 		}
@@ -2977,7 +2979,7 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		prepared->current_table_base =
 			scene_register_mesh_table(s, s->shadow_only[i].mesh_table, &prepared->table_component_count);
 		if (prepared->current_table_base == UINT32_MAX) {
-			prepared->current_table_base    = 0;
+			prepared->current_table_base = 0;
 			prepared->table_component_count = identity_components;
 			tables_dropped++;
 		}
@@ -2987,7 +2989,7 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		s->overlays[i].mesh_table_base =
 			scene_register_mesh_table(s, s->overlays[i].mesh_table, &s->overlays[i].table_component_count);
 		if (s->overlays[i].mesh_table_base == UINT32_MAX) {
-			s->overlays[i].mesh_table_base       = 0;
+			s->overlays[i].mesh_table_base = 0;
 			s->overlays[i].table_component_count = identity_components;
 			tables_dropped++;
 		}
@@ -3001,7 +3003,7 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	/* Spot lights are merged in world space, so this is done once for all
 	 * views. */
 	s->grouped_spot_light_count = 0;
-	s->merged_spot_light_count  = 0;
+	s->merged_spot_light_count = 0;
 	if (s->cluster_desc.merge_spot_lights && s->light_count > 1) {
 		s->merged_spot_light_count =
 			scene_merge_spot_lights(s, AERON_SCENE_MAX_SHADED_LIGHTS - AERON_SCENE_MAX_LIGHTS, s->spot_merged,
@@ -3053,13 +3055,13 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
  * with one draw call. */
 static void scene_build_light_lists(AeronScene3D* s, const float view_rotation[9]) {
 	const uint32_t view_bit = 1u << s->current_view;
-	const float    min_size = AERON_SCENE_LIGHT_LIST_MIN_VIEW_SHARE * (float)s->render_h;
-	uint32_t       listed   = 0;
-	uint32_t       far      = 0;
+	const float min_size = AERON_SCENE_LIGHT_LIST_MIN_VIEW_SHARE * (float)s->render_h;
+	uint32_t listed = 0;
+	uint32_t far = 0;
 	for (int i = 0; i < s->instance_count; ++i) {
 		AeronScenePreparedInstance* prepared = &s->prepared_instances[i];
-		prepared->light_list_set             = 0;
-		prepared->light_list_far_count       = 0;
+		prepared->light_list_set = 0;
+		prepared->light_list_far_count = 0;
 		if (!s->cluster_desc.light_lists || s->point_light_count == 0 || !(prepared->view_mask & view_bit) ||
 			prepared->batch >= 0 || prepared->emission || !(prepared->bound[3] >= 0.0f) ||
 			!(prepared->screen_size_px >= min_size)) {
@@ -3068,22 +3070,22 @@ static void scene_build_light_lists(AeronScene3D* s, const float view_rotation[9
 		const float offset[3] = { prepared->bound[0] - s->camera.pos[0],
 								  prepared->bound[1] - s->camera.pos[1],
 								  prepared->bound[2] - s->camera.pos[2] };
-		float       center[3];
+		float center[3];
 		for (int row = 0; row < 3; ++row) {
 			center[row] = view_rotation[row * 3 + 0] * offset[0] + view_rotation[row * 3 + 1] * offset[1] +
 						  view_rotation[row * 3 + 2] * offset[2];
 		}
-		uint32_t  indices[AERON_SCENE_LIGHT_LIST_MAX];
-		uint32_t  far_count = 0;
-		const int count     = AeronSceneLightList_Build(
+		uint32_t indices[AERON_SCENE_LIGHT_LIST_MAX];
+		uint32_t far_count = 0;
+		const int count = AeronSceneLightList_Build(
 			s->cluster_light_staging, s->point_light_staging, s->point_light_count, s->point_spot_start,
 			s->point_tube_start, center, prepared->bound, prepared->bound[3], s->light_list_far_scratch,
 			indices, prepared->light_list_far, &far_count);
 		if (count < 0) {
 			continue;
 		}
-		prepared->light_list_set       = 1;
-		prepared->light_list_count     = (uint8_t)count;
+		prepared->light_list_set = 1;
+		prepared->light_list_count = (uint8_t)count;
 		prepared->light_list_far_count = (uint8_t)far_count;
 		for (int k = 0; k < count; ++k) {
 			prepared->light_list[k] = (uint16_t)indices[k];
@@ -3092,36 +3094,38 @@ static void scene_build_light_lists(AeronScene3D* s, const float view_rotation[9
 		far += far_count > 0;
 	}
 	if (s->current_view >= 0 && s->current_view < AERON_MAX_VIEWS) {
-		s->frame_stats.light_lists[s->current_view]     = listed;
+		s->frame_stats.light_lists[s->current_view] = listed;
 		s->frame_stats.far_light_lists[s->current_view] = far;
 	}
 }
 
 /* `source` as the shaders read it (AeronScenePointLightGPU), in world
  * space; `kind` is its SCENE_LIGHT_* from the light's shape. */
-static void scene_pack_point_light(const AeronSceneLight* source, uint32_t kind, AeronScenePointLightGPU* destination) {
+static void scene_pack_point_light(const AeronSceneLight* source, uint32_t kind,
+								   AeronScenePointLightGPU* destination) {
 	destination->position_range[0] = source->pos[0];
 	destination->position_range[1] = source->pos[1];
 	destination->position_range[2] = source->pos[2];
 	/* Infinite for no range: the shader then treats every surface as
 	 * out of range. */
-	destination->position_range[3] = source->radius > 0.0f ? 1.0f / (source->radius * source->radius) : INFINITY;
-	destination->color[0]          = source->color[0];
-	destination->color[1]          = source->color[1];
-	destination->color[2]          = source->color[2];
-	const float source_radius      = source->source_radius > 1e-3f ? source->source_radius : 1e-3f;
+	destination->position_range[3] =
+		source->radius > 0.0f ? 1.0f / (source->radius * source->radius) : INFINITY;
+	destination->color[0] = source->color[0];
+	destination->color[1] = source->color[1];
+	destination->color[2] = source->color[2];
+	const float source_radius = source->source_radius > 1e-3f ? source->source_radius : 1e-3f;
 	/* A tube's segment; clusters bound it with a sphere around its
 	 * centre. */
-	const int is_tube     = scene_light_is_tube(source);
-	float     half_length = 0.0f;
+	const int is_tube = scene_light_is_tube(source);
+	float half_length = 0.0f;
 	for (int axis = 0; axis < 3; ++axis) {
 		destination->half_axis[axis] = is_tube ? source->half_axis[axis] : 0.0f;
 		half_length += destination->half_axis[axis] * destination->half_axis[axis];
 	}
-	half_length               = sqrtf(half_length);
+	half_length = sqrtf(half_length);
 	destination->half_axis[3] = half_length;
 	memset(destination->direction, 0, sizeof destination->direction);
-	const int one_sided       = scene_light_direction(source, is_tube, destination->direction);
+	const int one_sided = scene_light_direction(source, is_tube, destination->direction);
 	destination->direction[3] = is_tube ? 1.0f / half_length : 0.0f;
 	/* w: the sphere radius, negative for a one-sided sphere or tube. */
 	destination->color[3] = one_sided ? -source_radius : source_radius;
@@ -3131,19 +3135,20 @@ static void scene_pack_point_light(const AeronSceneLight* source, uint32_t kind,
 	 * direction, so its radius stays positive. */
 	float cos_inner, cos_outer;
 	if (kind == SCENE_LIGHT_SPOT && scene_light_spot_cosines(source, &cos_inner, &cos_outer)) {
-		const float scale         = 1.0f / fmaxf(cos_inner - cos_outer, 1e-3f);
+		const float scale = 1.0f / fmaxf(cos_inner - cos_outer, 1e-3f);
 		destination->direction[3] = scale;
 		destination->half_axis[0] = -cos_outer * scale;
-		destination->color[3]     = source_radius;
+		destination->color[3] = source_radius;
 	}
 }
 
 uint32_t AeronSceneInternal_PackPointLight(const AeronSceneLight* light, AeronScenePointLightGPU* out) {
-	float    cos_inner, cos_outer, direction[3];
+	float cos_inner, cos_outer, direction[3];
 	uint32_t kind = SCENE_LIGHT_SPHERE;
 	if (scene_light_is_tube(light)) {
 		kind = SCENE_LIGHT_TUBE;
-	} else if (scene_light_spot_cosines(light, &cos_inner, &cos_outer) && scene_light_direction(light, 0, direction)) {
+	} else if (scene_light_spot_cosines(light, &cos_inner, &cos_outer) &&
+			   scene_light_direction(light, 0, direction)) {
 		kind = SCENE_LIGHT_SPOT;
 	}
 	scene_pack_point_light(light, kind, out);
@@ -3152,7 +3157,7 @@ uint32_t AeronSceneInternal_PackPointLight(const AeronSceneLight* light, AeronSc
 
 void AeronSceneInternal_ViewProjection(const AeronScene3D* s, int view, float out[16]) {
 	AeronSceneCamera output_camera, render_camera;
-	float            proj[16], view_matrix[16];
+	float proj[16], view_matrix[16];
 	scene_camera_matrices(s, &s->views[view].camera, &output_camera, &render_camera, proj, view_matrix);
 	scene_mat4_mul(out, proj, view_matrix);
 }
@@ -3161,11 +3166,11 @@ int AeronSceneStorage_PrepareView(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	if (!s || !cmd || !s->storage_ready) {
 		return 0;
 	}
-	const uint32_t         light_count = s->light_count > 0 ? (uint32_t)s->light_count : 0u;
-	const AeronSceneLight* merged      = s->spot_merged;
-	const uint32_t*        group_of    = s->spot_group_of;
-	const float (*merge_centers)[3]    = s->spot_merge_centers;
-	const float* merge_distances       = s->spot_merge_distances;
+	const uint32_t light_count = s->light_count > 0 ? (uint32_t)s->light_count : 0u;
+	const AeronSceneLight* merged = s->spot_merged;
+	const uint32_t* group_of = s->spot_group_of;
+	const float (*merge_centers)[3] = s->spot_merge_centers;
+	const float* merge_distances = s->spot_merge_distances;
 	/* The scene's lights, then the merged ones. */
 	const uint32_t point_count = light_count + s->merged_spot_light_count;
 	if (point_count > 0 &&
@@ -3193,19 +3198,19 @@ int AeronSceneStorage_PrepareView(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	/* Spheres, then spot lights, then tubes, so the shader takes each in its
 	 * own loop. Each kind is sorted by the depth of the lights' bounds. */
 	SceneLightOrder order[AERON_SCENE_MAX_SHADED_LIGHTS];
-	float           bounds[AERON_SCENE_MAX_SHADED_LIGHTS][4];
-	uint32_t        kind_counts[3]          = { 0, 0, 0 };
-	uint32_t        spots_without_direction = 0;
+	float bounds[AERON_SCENE_MAX_SHADED_LIGHTS][4];
+	uint32_t kind_counts[3] = { 0, 0, 0 };
+	uint32_t spots_without_direction = 0;
 	for (uint32_t light = 0; light < point_count; ++light) {
 		const AeronSceneLight* source =
 			light < light_count ? &s->lights[light] : &merged[light - light_count];
 		AeronScene_LightBounds(source, bounds[light], &bounds[light][3]);
-		const float dx    = bounds[light][0] - s->camera.pos[0];
-		const float dy    = bounds[light][1] - s->camera.pos[1];
-		const float dz    = bounds[light][2] - s->camera.pos[2];
+		const float dx = bounds[light][0] - s->camera.pos[0];
+		const float dy = bounds[light][1] - s->camera.pos[1];
+		const float dz = bounds[light][2] - s->camera.pos[2];
 		const float depth = view_rotation[6] * dx + view_rotation[7] * dy + view_rotation[8] * dz;
-		float       cos_inner, cos_outer, direction[3];
-		uint32_t    kind = SCENE_LIGHT_SPHERE;
+		float cos_inner, cos_outer, direction[3];
+		uint32_t kind = SCENE_LIGHT_SPHERE;
 		if (scene_light_is_tube(source)) {
 			kind = SCENE_LIGHT_TUBE;
 		} else if (scene_light_spot_cosines(source, &cos_inner, &cos_outer)) {
@@ -3224,12 +3229,12 @@ int AeronSceneStorage_PrepareView(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	}
 	qsort(order, point_count, sizeof order[0], scene_light_order_compare);
 	for (uint32_t i = 0; i < point_count; ++i) {
-		const uint32_t         index = order[i].light;
+		const uint32_t index = order[i].light;
 		const AeronSceneLight* source =
 			index < light_count ? &s->lights[index] : &merged[index - light_count];
-		const float*               bound       = bounds[index];
-		AeronScenePointLightGPU*   destination = &s->point_light_staging[i];
-		AeronSceneClusterLightGPU* cluster     = &s->cluster_light_staging[i];
+		const float* bound = bounds[index];
+		AeronScenePointLightGPU* destination = &s->point_light_staging[i];
+		AeronSceneClusterLightGPU* cluster = &s->cluster_light_staging[i];
 		scene_pack_point_light(source, order[i].kind, destination);
 		s->point_light_effect[i] = index < light_count ? source->effect : 0u;
 		float cos_inner, cos_outer;
@@ -3241,24 +3246,24 @@ int AeronSceneStorage_PrepareView(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			const float py = source->pos[1] - s->camera.pos[1];
 			const float pz = source->pos[2] - s->camera.pos[2];
 			for (int row = 0; row < 3; ++row) {
-				const float* r                         = &view_rotation[row * 3];
+				const float* r = &view_rotation[row * 3];
 				cluster->view_spot_position_range[row] = r[0] * px + r[1] * py + r[2] * pz;
-				cluster->view_spot_direction_cos[row]  = r[0] * destination->direction[0] +
-														 r[1] * destination->direction[1] +
-														 r[2] * destination->direction[2];
+				cluster->view_spot_direction_cos[row] = r[0] * destination->direction[0] +
+														r[1] * destination->direction[1] +
+														r[2] * destination->direction[2];
 			}
 			cluster->view_spot_position_range[3] = source->radius;
-			cluster->view_spot_direction_cos[3]  = cos_outer;
+			cluster->view_spot_direction_cos[3] = cos_outer;
 			const uint32_t group = index < light_count
 									   ? (s->merged_spot_light_count ? group_of[index] : UINT32_MAX)
 									   : index - light_count;
 			if (group != UINT32_MAX) {
 				const float* center = merge_centers[group];
-				const float  gx     = center[0] - s->camera.pos[0];
-				const float  gy     = center[1] - s->camera.pos[1];
-				const float  gz     = center[2] - s->camera.pos[2];
+				const float gx = center[0] - s->camera.pos[0];
+				const float gy = center[1] - s->camera.pos[1];
+				const float gz = center[2] - s->camera.pos[2];
 				for (int row = 0; row < 3; ++row) {
-					const float* r           = &view_rotation[row * 3];
+					const float* r = &view_rotation[row * 3];
 					cluster->view_merge[row] = r[0] * gx + r[1] * gy + r[2] * gz;
 				}
 				cluster->view_merge[3] =
@@ -3276,8 +3281,8 @@ int AeronSceneStorage_PrepareView(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		cluster->view_position_range[3] = bound[3];
 	}
 	s->point_light_count = point_count;
-	s->point_spot_start  = kind_counts[SCENE_LIGHT_SPHERE];
-	s->point_tube_start  = kind_counts[SCENE_LIGHT_SPHERE] + kind_counts[SCENE_LIGHT_SPOT];
+	s->point_spot_start = kind_counts[SCENE_LIGHT_SPHERE];
+	s->point_tube_start = kind_counts[SCENE_LIGHT_SPHERE] + kind_counts[SCENE_LIGHT_SPOT];
 	scene_build_light_lists(s, view_rotation);
 
 	if (s->point_light_count == 0) {
@@ -3350,38 +3355,38 @@ void AeronSceneStorage_Release(AeronScene3D* s) {
 	Aeron_DestroyBuffer(s->point_light_buffer);
 	Aeron_DestroyBuffer(s->cluster_light_buffer);
 	Aeron_DestroyBuffer(s->screen_frame_buffer);
-	s->screen_frame_buffer     = NULL;
+	s->screen_frame_buffer = NULL;
 	s->screen_frame_buffer_cap = 0;
 	Aeron_DestroyBuffer(s->instance_record_buffer);
-	s->instance_record_buffer     = NULL;
+	s->instance_record_buffer = NULL;
 	s->instance_record_buffer_cap = 0;
 	free(s->instance_record_staging);
-	s->instance_record_staging     = NULL;
+	s->instance_record_staging = NULL;
 	s->instance_record_staging_cap = 0;
 	free(s->pbr_batches);
-	s->pbr_batches     = NULL;
+	s->pbr_batches = NULL;
 	s->pbr_batch_count = 0;
-	s->pbr_batch_cap   = 0;
+	s->pbr_batch_cap = 0;
 	free(s->mesh_table_staging);
 	free(s->point_light_staging);
 	free(s->cluster_light_staging);
 	free(s->point_light_effect);
-	s->point_light_effect     = NULL;
+	s->point_light_effect = NULL;
 	s->point_light_effect_cap = 0;
-	s->mesh_table_buffer     = NULL;
-	s->point_light_buffer    = NULL;
-	s->cluster_light_buffer  = NULL;
-	s->mesh_table_staging    = NULL;
-	s->point_light_staging   = NULL;
+	s->mesh_table_buffer = NULL;
+	s->point_light_buffer = NULL;
+	s->cluster_light_buffer = NULL;
+	s->mesh_table_staging = NULL;
+	s->point_light_staging = NULL;
 	s->cluster_light_staging = NULL;
 }
 
 static int scene_render_failure(AeronScene3D* s, AeronCommandBuffer* cmd, const char* message) {
 	if (s) {
-		s->scene_rt_out          = NULL;
+		s->scene_rt_out = NULL;
 		s->scene_rt_out_borrowed = 0;
-		s->mb_tile_valid         = 0;
-		s->mb_neighbor_valid     = 0;
+		s->mb_tile_valid = 0;
+		s->mb_neighbor_valid = 0;
 	}
 	Aeron_CommandBufferSetFailure(cmd, message);
 	return 0;
@@ -3435,7 +3440,7 @@ static int scene_finalize_output(AeronScene3D* s, AeronCommandBuffer* cmd, int m
 				Aeron_GpuDebugPop(cmd);
 				return scene_render_failure(s, cmd, "Temporal motion-blur resolve failed");
 			}
-			s->scene_rt_out          = s->mb_rt;
+			s->scene_rt_out = s->mb_rt;
 			s->scene_rt_out_borrowed = 0;
 		}
 		Aeron_GpuDebugPop(cmd);
@@ -3449,10 +3454,10 @@ static int scene_finalize_output(AeronScene3D* s, AeronCommandBuffer* cmd, int m
 			return scene_render_failure(s, cmd, "Scene lens output materialization failed");
 		}
 		AeronRenderPass* lens = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-			.color_target   = s->scene_rt_out,
-			.viewport       = s->output_camera.viewport,
+			.color_target = s->scene_rt_out,
+			.viewport = s->output_camera.viewport,
 			.command_buffer = cmd,
-			.debug_label    = "Scene lens billboards",
+			.debug_label = "Scene lens billboards",
 		});
 		if (!lens) {
 			return scene_render_failure(s, cmd, "Scene lens pass creation failed");
@@ -3467,10 +3472,10 @@ static int scene_finalize_output(AeronScene3D* s, AeronCommandBuffer* cmd, int m
 			return scene_render_failure(s, cmd, "Scene overlay output materialization failed");
 		}
 		AeronRenderPass* overlay = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-			.color_target   = s->scene_rt_out,
-			.viewport       = s->output_camera.viewport,
+			.color_target = s->scene_rt_out,
+			.viewport = s->output_camera.viewport,
 			.command_buffer = cmd,
-			.debug_label    = "Scene output-resolution overlays",
+			.debug_label = "Scene output-resolution overlays",
 		});
 		if (!overlay) {
 			return scene_render_failure(s, cmd, "Scene output-overlay pass creation failed");
@@ -3506,8 +3511,8 @@ typedef struct SceneFrameNeeds {
 static SceneFrameNeeds scene_frame_needs(const AeronScene3D* s) {
 	SceneFrameNeeds needs;
 	needs.temporal = s->temporal_active_mode != AERON_TEMPORAL_OFF;
-	needs.ssao     = s->post.ssao_quality > 0 && s->post.ssao_intensity > 0.0f;
-	needs.mb       = s->post.mb_quality > 0;
+	needs.ssao = s->post.ssao_quality > 0 && s->post.ssao_intensity > 0.0f;
+	needs.mb = s->post.mb_quality > 0;
 	needs.pbr = s->instance_count > 0 || s->shadow_only_count > 0 || needs.temporal || needs.ssao || needs.mb;
 	return needs;
 }
@@ -3516,19 +3521,19 @@ int AeronScene_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	if (!s || !cmd) {
 		return 0;
 	}
-	s->frame_prepared        = 0;
+	s->frame_prepared = 0;
 	s->ao_frame++;
-	s->scene_rt_out          = s->color_rt;
+	s->scene_rt_out = s->color_rt;
 	s->scene_rt_out_borrowed = 0;
-	s->screen_layer_active   = 0;
-	s->emission_frame        = s->emission;
-	s->emission_frame_valid  = 0;
+	s->screen_layer_active = 0;
+	s->emission_frame = s->emission;
+	s->emission_frame_valid = 0;
 	memset(&s->frame_stats, 0, sizeof s->frame_stats);
-	s->frame_stats.instances      = (uint32_t)s->instance_count;
+	s->frame_stats.instances = (uint32_t)s->instance_count;
 	s->frame_stats.shadow_casters = (uint32_t)s->shadow_only_count;
-	s->frame_stats.lights         = (uint32_t)s->light_count;
-	s->frame_stats.billboards     = (uint32_t)s->bb_count;
-	s->frame_stats.view_count     = (uint32_t)s->view_count;
+	s->frame_stats.lights = (uint32_t)s->light_count;
+	s->frame_stats.billboards = (uint32_t)s->bb_count;
+	s->frame_stats.view_count = (uint32_t)s->view_count;
 
 	/* With MSAA, the colour pass has its own depth, so the prepass can leave
 	 * out instances that the colour pass draws. Without MSAA, the colour pass
@@ -3538,7 +3543,7 @@ int AeronScene_PrepareFrame(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	const int prepass_can_skip =
 		s->sample_count != AERON_SAMPLE_COUNT_1 && s->temporal_active_mode == AERON_TEMPORAL_OFF;
 	s->small_cull_frame_prepass_px = prepass_can_skip ? s->small_cull_prepass_px : 0.0f;
-	s->small_cull_frame_shadow_px  = fmaxf(s->small_cull_frame_prepass_px, s->small_cull_draw_px);
+	s->small_cull_frame_shadow_px = fmaxf(s->small_cull_frame_prepass_px, s->small_cull_draw_px);
 
 	/* Load the PBR shaders before preparing the storage. Preparing the
 	 * storage decides which instances the emission shader draws, and that
@@ -3604,17 +3609,17 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		/* The views share the velocity and blur targets. So a view can't
 		 * reuse what an earlier frame left in them, and a frame without a new
 		 * velocity has no blur. */
-		s->mb_tile_valid            = 0;
-		s->mb_neighbor_valid        = 0;
+		s->mb_tile_valid = 0;
+		s->mb_neighbor_valid = 0;
 		s->mb_temporal_motion_valid = 0;
 		if (!s->mb_velocity_regen) {
 			s->mb_velocity_valid = 0;
 		}
 	}
-	s->scene_rt_out             = s->color_rt;
-	s->scene_rt_out_borrowed    = 0;
-	s->screen_layer_active      = 0;
-	s->emission_frame_valid     = 0;
+	s->scene_rt_out = s->color_rt;
+	s->scene_rt_out_borrowed = 0;
+	s->screen_layer_active = 0;
+	s->emission_frame_valid = 0;
 	const SceneFrameNeeds needs = scene_frame_needs(s);
 
 	if (!AeronSceneStorage_PrepareView(s, cmd)) {
@@ -3636,8 +3641,8 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 	(void)AeronSceneParticlesFx_Prepare(s);
 	/* The cluster build can change the depth range. Save it for the view's
 	 * next frame. */
-	s->views[view].cluster_far_z             = s->cluster_far_z;
-	s->views[view].cluster_near_z            = s->cluster_near_z;
+	s->views[view].cluster_far_z = s->cluster_far_z;
+	s->views[view].cluster_near_z = s->cluster_near_z;
 	s->views[view].cluster_far_shrink_frames = s->cluster_far_shrink_frames;
 	if (needs.pbr) {
 		AeronScenePlanarReflection_Render(s, cmd);
@@ -3672,7 +3677,7 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		return scene_render_failure(s, cmd, "Scene shadow visibility resource preparation failed");
 	}
 	const int visibility_active = ssao_active || screen_shadow_active;
-	const int mb_active         = needs.mb;
+	const int mb_active = needs.mb;
 	if (needs.mb && (!s->normal_rt || !s->pbr_pipes[AERON_PBR_PIPE_PREPASS_VEL][AERON_CULL_NONE] ||
 					 !s->pbr_pipes[AERON_PBR_PIPE_FORWARD][AERON_CULL_NONE] || !AeronScenePost_EnsureMb(s) ||
 					 !s->mb_camera_fill_pipeline)) {
@@ -3688,18 +3693,18 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		 !s->mb_camera_fill_pipeline)) {
 		return scene_render_failure(s, cmd, "Scene AO history resource preparation failed");
 	}
-	const int msaa_active    = s->sample_count != AERON_SAMPLE_COUNT_1;
+	const int msaa_active = s->sample_count != AERON_SAMPLE_COUNT_1;
 	/* Volume effects, six-way sprites and particles read the scene's depth
 	 * before the colour pass. */
 	const int prepass_active = visibility_active || mb_active || s->temporal_active || msaa_active ||
 							   AeronSceneVolumeFx_Drawn(s) || AeronSceneSpritesFx_Wanted(s) ||
 							   AeronSceneParticlesFx_Wanted(s);
-	s->screen_layer_active   = scene_screen_layer_wanted(s);
-	const int mb_regen       = mb_active && s->mb_velocity_regen;
+	s->screen_layer_active = scene_screen_layer_wanted(s);
+	const int mb_regen = mb_active && s->mb_velocity_regen;
 	const int velocity_write = mb_regen || s->temporal_active || (ao_history && s->mb_velocity_regen);
-	s->ao_velocity_fresh     = velocity_write;
+	s->ao_velocity_fresh = velocity_write;
 	if (mb_regen) {
-		s->mb_tile_valid     = 0;
+		s->mb_tile_valid = 0;
 		s->mb_neighbor_valid = 0;
 	}
 	const int mb_resolve = !s->temporal_active && mb_active && !s->post.mb_velocity_viz &&
@@ -3711,18 +3716,18 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		 * current vectors every presentation frame; non-temporal blur retains
 		 * velocity_rt when the game pose is repeated. */
 		AeronRenderTarget* pre_extra[2] = { s->velocity_rt, s->temporal_depth_rt };
-		AeronRenderPass*   pre          = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-			.color_target             = s->normal_rt,
+		AeronRenderPass* pre = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
+			.color_target = s->normal_rt,
 			.extra_color_target_count = s->temporal_active ? 2u : (velocity_write ? 1u : 0u),
-			.extra_color_targets      = pre_extra,
-			.depth_target             = s->depth_rt,
-			.viewport                 = s->camera.viewport,
-			.clear_color              = 1,
-			.clear_color_rgba         = { 0.0f, 0.0f, 0.0f, 0.0f },
-			.clear_depth              = 1,
-			.clear_depth_value        = 0.0f,
-			.command_buffer           = cmd,
-			.debug_label              = "Scene prepass (depth + normal + velocity)",
+			.extra_color_targets = pre_extra,
+			.depth_target = s->depth_rt,
+			.viewport = s->camera.viewport,
+			.clear_color = 1,
+			.clear_color_rgba = { 0.0f, 0.0f, 0.0f, 0.0f },
+			.clear_depth = 1,
+			.clear_depth_value = 0.0f,
+			.command_buffer = cmd,
+			.debug_label = "Scene prepass (depth + normal + velocity)",
 		});
 		if (!pre) {
 			return scene_render_failure(s, cmd, "Scene prepass creation failed");
@@ -3750,8 +3755,8 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 			} cfu;
 
 			memset(&cfu, 0, sizeof cfu);
-			cfu.tan_h_half    = tanf(s->camera.h_half_rad);
-			cfu.tan_v_half    = tanf(s->camera.v_half_rad);
+			cfu.tan_h_half = tanf(s->camera.h_half_rad);
+			cfu.tan_v_half = tanf(s->camera.v_half_rad);
 			cfu.proj_y_offset = s->camera.proj_y_offset;
 			cfu.proj_x_offset = s->camera.proj_x_offset;
 			float r3[9];
@@ -3816,18 +3821,18 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		 * depth is drawn first in this pass, and then the opaque instances
 		 * test it as at 1x. */
 		pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-			.color_target         = msaa_active ? s->msaa_color_rt : s->color_rt,
+			.color_target = msaa_active ? s->msaa_color_rt : s->color_rt,
 			.color_resolve_target = msaa_active ? s->color_rt : NULL,
-			.depth_target         = msaa_active ? s->msaa_depth_rt : s->depth_rt,
-			.viewport             = s->camera.viewport,
-			.clear_color          = 1,
-			.clear_color_rgba  = { s->clear_rgba[0], s->clear_rgba[1], s->clear_rgba[2], s->clear_rgba[3] },
-			.clear_depth       = msaa_active,
+			.depth_target = msaa_active ? s->msaa_depth_rt : s->depth_rt,
+			.viewport = s->camera.viewport,
+			.clear_color = 1,
+			.clear_color_rgba = { s->clear_rgba[0], s->clear_rgba[1], s->clear_rgba[2], s->clear_rgba[3] },
+			.clear_depth = msaa_active,
 			.clear_depth_value = 0.0f,
 			/* The screen layer draws against this depth after the pass. */
-			.discard_depth  = msaa_active && !s->screen_layer_active,
+			.discard_depth = msaa_active && !s->screen_layer_active,
 			.command_buffer = cmd,
-			.debug_label    = "Scene forward color",
+			.debug_label = "Scene forward color",
 		});
 		if (!pass) {
 			return scene_render_failure(s, cmd, "Scene forward pass creation failed");
@@ -3919,16 +3924,16 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 			if (!resolved) {
 				return scene_render_failure(s, cmd, "Scene motion-blur resolve failed");
 			}
-			s->scene_rt_out          = s->mb_rt;
+			s->scene_rt_out = s->mb_rt;
 			s->scene_rt_out_borrowed = 0;
-			pass                     = NULL;
+			pass = NULL;
 			if (s->hook_fn[AERON_SCENE_HOOK_AFTER_TRANSPARENT]) {
 				pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-					.color_target   = s->scene_rt_out,
-					.depth_target   = s->depth_rt,
-					.viewport       = s->camera.viewport,
+					.color_target = s->scene_rt_out,
+					.depth_target = s->depth_rt,
+					.viewport = s->camera.viewport,
 					.command_buffer = cmd,
-					.debug_label    = "Scene sharp overlays after motion blur",
+					.debug_label = "Scene sharp overlays after motion blur",
 				});
 				if (!pass) {
 					return scene_render_failure(s, cmd, "Scene sharp-overlay pass creation failed");
@@ -3939,15 +3944,15 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 		/* ---- Monolithic single color pass. No normal prepass is needed
 		 * because no active effect consumes the normal G-buffer. */
 		pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-			.color_target      = s->color_rt,
-			.depth_target      = s->depth_rt,
-			.viewport          = s->camera.viewport,
-			.clear_color       = 1,
-			.clear_color_rgba  = { s->clear_rgba[0], s->clear_rgba[1], s->clear_rgba[2], s->clear_rgba[3] },
-			.clear_depth       = 1,
+			.color_target = s->color_rt,
+			.depth_target = s->depth_rt,
+			.viewport = s->camera.viewport,
+			.clear_color = 1,
+			.clear_color_rgba = { s->clear_rgba[0], s->clear_rgba[1], s->clear_rgba[2], s->clear_rgba[3] },
+			.clear_depth = 1,
 			.clear_depth_value = 0.0f,
-			.command_buffer    = cmd,
-			.debug_label       = "Scene main color",
+			.command_buffer = cmd,
+			.debug_label = "Scene main color",
 		});
 		if (!pass) {
 			return scene_render_failure(s, cmd, "Scene main pass creation failed");
@@ -4020,7 +4025,7 @@ int AeronScene_RenderView(AeronScene3D* s, AeronCommandBuffer* cmd, int view) {
 	if (!scene_finalize_output(s, cmd, mb_active, mb_regen, ssao_active)) {
 		return 0;
 	}
-	s->emission_frame_valid         = 1;
+	s->emission_frame_valid = 1;
 	s->frame_stats.view_draws[view] = scene_recorded_draws() - draws_at_start;
 	return 1;
 }

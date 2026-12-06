@@ -10,13 +10,13 @@
 typedef struct VolumeRender {
 	const char* folder; /* holds the pack: NAME.volume and NAME.yaml */
 	const char* name;
-	int         pixels;   /* the pictures' width and height */
-	int         frames;   /* how many pictures */
-	double      rate;     /* pictures per second */
-	double      distance; /* from the camera to the volume's origin, in metres of the simulation */
-	double      fov_degrees;
-	double      sun[3];  /* toward the sun, in camera space: x right, y up, z away from the camera */
-	double      ambient; /* the radiance of a uniform light from all around, 0 for none */
+	int pixels;      /* the pictures' width and height */
+	int frames;      /* how many pictures */
+	double rate;     /* pictures per second */
+	double distance; /* from the camera to the volume's origin, in metres of the simulation */
+	double fov_degrees;
+	double sun[3];  /* toward the sun, in camera space: x right, y up, z away from the camera */
+	double ambient; /* the radiance of a uniform light from all around, 0 for none */
 } VolumeRender;
 
 /* Draws the pictures: black[i] and white[i] get picture i over 0 and over 1, pixels × pixels RGB floats, the

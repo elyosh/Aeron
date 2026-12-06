@@ -29,9 +29,9 @@ int Aeron_AtlasPackRects(AeronAtlasRect* rects, int count, int atlas_width, int 
 			free(window);
 			return -1;
 		}
-		const int footprint_width  = rect->w + 2 * gutter;
+		const int footprint_width = rect->w + 2 * gutter;
 		const int footprint_height = rect->h + 2 * gutter;
-		const int last_x           = atlas_width - footprint_width;
+		const int last_x = atlas_width - footprint_width;
 		if (last_x < 0) {
 			free(heights);
 			free(window);
@@ -41,13 +41,13 @@ int Aeron_AtlasPackRects(AeronAtlasRect* rects, int count, int atlas_width, int 
 		   several positions are equal, the leftmost one wins. */
 		int best_x = 0;
 		int best_y = INT_MAX;
-		int first  = 0; /* the window is window[first] to window[first + size - 1] */
-		int size   = 0;
+		int first = 0; /* the window is window[first] to window[first + size - 1] */
+		int size = 0;
 		for (int column = 0; column < atlas_width && best_y > 0; column++) {
 			while (size > 0 && heights[window[first + size - 1]] <= heights[column])
 				size--;
 			window[first + size++] = column;
-			const int x            = column - footprint_width + 1;
+			const int x = column - footprint_width + 1;
 			if (x < 0)
 				continue;
 			if (window[first] < x) {
@@ -59,8 +59,8 @@ int Aeron_AtlasPackRects(AeronAtlasRect* rects, int count, int atlas_width, int 
 				best_y = heights[window[first]];
 			}
 		}
-		rect->x       = best_x + gutter;
-		rect->y       = best_y + gutter;
+		rect->x = best_x + gutter;
+		rect->y = best_y + gutter;
 		const int top = best_y + footprint_height;
 		for (int column = 0; column < footprint_width; column++)
 			heights[best_x + column] = top;
@@ -99,9 +99,9 @@ int Aeron_AtlasBlitRgba8(uint8_t* atlas, int atlas_width, int atlas_height, cons
 		return 0;
 
 	for (int row = -gutter; row < source_height + gutter; row++) {
-		const int      source_y    = atlas_address_index(row, source_height, address_mode);
-		const uint8_t* source_row  = source + (size_t)source_y * source_width * 4u;
-		uint8_t*       destination = atlas + ((size_t)(y + row) * atlas_width + (size_t)(x - gutter)) * 4u;
+		const int source_y = atlas_address_index(row, source_height, address_mode);
+		const uint8_t* source_row = source + (size_t)source_y * source_width * 4u;
+		uint8_t* destination = atlas + ((size_t)(y + row) * atlas_width + (size_t)(x - gutter)) * 4u;
 		for (int column = -gutter; column < 0; column++) {
 			const int source_x = atlas_address_index(column, source_width, address_mode);
 			memcpy(destination + (size_t)(column + gutter) * 4u, source_row + (size_t)source_x * 4u, 4u);
@@ -127,10 +127,10 @@ static void atlas_sort_images(const AeronAtlasImage* images, int* order, int cou
 	for (int i = 0; i < count; i++)
 		order[i] = i;
 	for (int i = 1; i < count; i++) {
-		const int key      = order[i];
+		const int key = order[i];
 		const int key_side = images[key].width > images[key].height ? images[key].width : images[key].height;
 		const int64_t key_area = (int64_t)images[key].width * images[key].height;
-		int           j        = i - 1;
+		int j = i - 1;
 		while (j >= 0) {
 			const int other = order[j];
 			const int other_side =
@@ -148,13 +148,13 @@ static void atlas_sort_images(const AeronAtlasImage* images, int* order, int cou
 static int atlas_plan_page(const AeronAtlasImage* images, const int* order, int first, int count,
 						   const AeronAtlasBuildOptions* options, AeronAtlasRect** out_rects, int* out_width,
 						   int* out_height) {
-	uint64_t area   = 0;
-	int      widest = AERON_ATLAS_MIN_WIDTH;
+	uint64_t area = 0;
+	int widest = AERON_ATLAS_MIN_WIDTH;
 	for (int i = 0; i < count; i++) {
 		const AeronAtlasImage* image = &images[order[first + i]];
 		if (!image->rgba || image->width <= 0 || image->height <= 0)
 			return 0;
-		const uint64_t footprint_width  = (uint64_t)image->width + 2u * (uint64_t)options->gutter;
+		const uint64_t footprint_width = (uint64_t)image->width + 2u * (uint64_t)options->gutter;
 		const uint64_t footprint_height = (uint64_t)image->height + 2u * (uint64_t)options->gutter;
 		if (footprint_width > INT_MAX || footprint_height > INT_MAX ||
 			footprint_width > UINT64_MAX / footprint_height)
@@ -180,9 +180,9 @@ static int atlas_plan_page(const AeronAtlasImage* images, const int* order, int 
 	for (;;) {
 		for (int i = 0; i < count; i++) {
 			const int source_index = order[first + i];
-			rects[i].w             = images[source_index].width;
-			rects[i].h             = images[source_index].height;
-			rects[i].key           = (uint32_t)source_index;
+			rects[i].w = images[source_index].width;
+			rects[i].h = images[source_index].height;
+			rects[i].key = (uint32_t)source_index;
 		}
 		const int used_height = Aeron_AtlasPackRects(rects, count, width, options->gutter);
 		const int height =
@@ -196,8 +196,8 @@ static int atlas_plan_page(const AeronAtlasImage* images, const int* order, int 
 				if (right > used_width)
 					used_width = right;
 			}
-			*out_rects  = rects;
-			*out_width  = (used_width + 3) & ~3;
+			*out_rects = rects;
+			*out_width = (used_width + 3) & ~3;
 			*out_height = height;
 			return 1;
 		}
@@ -218,7 +218,7 @@ static int atlas_plan_oversize_page(const AeronAtlasImage* images, int index,
 	const AeronAtlasImage* image = &images[index];
 	if (!options->oversize_dimension || !image->rgba || image->width <= 0 || image->height <= 0)
 		return 0;
-	const int64_t width  = (int64_t)image->width + 2 * (int64_t)options->gutter;
+	const int64_t width = (int64_t)image->width + 2 * (int64_t)options->gutter;
 	const int64_t height = (int64_t)image->height + 2 * (int64_t)options->gutter;
 	if ((width <= options->max_dimension && height <= options->max_dimension) ||
 		width > options->oversize_dimension || height > options->oversize_dimension)
@@ -226,13 +226,13 @@ static int atlas_plan_oversize_page(const AeronAtlasImage* images, int index,
 	AeronAtlasRect* rect = (AeronAtlasRect*)calloc(1, sizeof *rect);
 	if (!rect)
 		return 0;
-	*rect       = (AeronAtlasRect) { .w   = image->width,
-									 .h   = image->height,
-									 .x   = options->gutter,
-									 .y   = options->gutter,
-									 .key = (uint32_t)index };
-	*out_rects  = rect;
-	*out_width  = (int)((width + 3) & ~3);
+	*rect = (AeronAtlasRect) { .w = image->width,
+							   .h = image->height,
+							   .x = options->gutter,
+							   .y = options->gutter,
+							   .key = (uint32_t)index };
+	*out_rects = rect;
+	*out_width = (int)((width + 3) & ~3);
 	*out_height = (int)((height + 3) & ~3);
 	return 1;
 }
@@ -275,11 +275,11 @@ int Aeron_AtlasBuildRgba8(AeronAtlasImage* images, int count, const AeronAtlasBu
 
 	int first = 0;
 	while (first < count) {
-		const int       remaining   = count - first;
-		int             page_images = 0;
-		AeronAtlasRect* rects       = NULL;
-		int             width       = 0;
-		int             height      = 0;
+		const int remaining = count - first;
+		int page_images = 0;
+		AeronAtlasRect* rects = NULL;
+		int width = 0;
+		int height = 0;
 		if (options->max_pages && out->page_count >= options->max_pages)
 			goto failed;
 		if (atlas_plan_oversize_page(images, order[first], options, &rects, &width, &height)) {
@@ -289,20 +289,20 @@ int Aeron_AtlasBuildRgba8(AeronAtlasImage* images, int count, const AeronAtlasBu
 		} else {
 			if (options->max_pages && out->page_count + 1 >= options->max_pages)
 				goto failed;
-			int low  = 1;
+			int low = 1;
 			int high = remaining - 1;
 			while (low <= high) {
-				const int       candidate   = low + (high - low) / 2;
-				AeronAtlasRect* probe       = NULL;
-				int             probe_width = 0, probe_height = 0;
+				const int candidate = low + (high - low) / 2;
+				AeronAtlasRect* probe = NULL;
+				int probe_width = 0, probe_height = 0;
 				if (atlas_plan_page(images, order, first, candidate, options, &probe, &probe_width,
 									&probe_height)) {
 					free(rects);
-					rects       = probe;
-					width       = probe_width;
-					height      = probe_height;
+					rects = probe;
+					width = probe_width;
+					height = probe_height;
 					page_images = candidate;
-					low         = candidate + 1;
+					low = candidate + 1;
 				} else {
 					high = candidate - 1;
 				}
@@ -317,9 +317,9 @@ int Aeron_AtlasBuildRgba8(AeronAtlasImage* images, int count, const AeronAtlasBu
 		}
 		out->pages[out->page_count] = (AeronAtlasPage) { .rgba = rgba, .width = width, .height = height };
 		for (int i = 0; i < page_images; i++) {
-			const int source_index    = (int)rects[i].key;
-			images[source_index].x    = rects[i].x;
-			images[source_index].y    = rects[i].y;
+			const int source_index = (int)rects[i].key;
+			images[source_index].x = rects[i].x;
+			images[source_index].y = rects[i].y;
 			images[source_index].page = out->page_count;
 		}
 		free(rects);

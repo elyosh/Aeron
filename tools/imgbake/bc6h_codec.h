@@ -30,7 +30,7 @@ extern "C" {
 
 typedef enum {
 	BC6H_QUALITY_FAST = 0,
-	BC6H_QUALITY_MED  = 1,
+	BC6H_QUALITY_MED = 1,
 	BC6H_QUALITY_UBER = 2,
 } Bc6hQuality;
 

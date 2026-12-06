@@ -13,17 +13,17 @@
 #define HEAD_TIMEOUT_US 500000u
 
 static struct {
-	AeronHeadTrackerKind   kind;
-	int                    udp_port;
+	AeronHeadTrackerKind kind;
+	int udp_port;
 	AeronHeadTrackerStatus status;
-	char                   error[96];
-	AeronHeadUdp           udp;
+	char error[96];
+	AeronHeadUdp udp;
 	/* The last pose that the tracker gave, and when. */
-	int           has_pose;
+	int has_pose;
 	AeronViewPose pose;
-	uint64_t      pose_time_us;
+	uint64_t pose_time_us;
 	/* The pose that Aeron_HeadTrackerRecenter made the centre. */
-	int           has_center;
+	int has_center;
 	AeronViewPose center;
 } g_head;
 
@@ -58,7 +58,7 @@ void Aeron_SetHeadTracker(AeronHeadTrackerKind kind, int udp_port) {
 	if (kind == g_head.kind && udp_port == g_head.udp_port)
 		return;
 	head_close();
-	g_head.kind     = kind;
+	g_head.kind = kind;
 	g_head.udp_port = udp_port;
 	if (kind == AERON_HEAD_TRACKER_NONE)
 		return;
@@ -117,9 +117,9 @@ void AeronHeadTracker_Update(void) {
 	} else {
 		AeronViewPose pose;
 		if (head_read(now_us, &pose)) {
-			g_head.pose         = pose;
+			g_head.pose = pose;
 			g_head.pose_time_us = now_us;
-			g_head.has_pose     = 1;
+			g_head.has_pose = 1;
 		}
 	}
 	const int tracking = g_head.has_pose && now_us - g_head.pose_time_us < HEAD_TIMEOUT_US;
@@ -145,6 +145,6 @@ int Aeron_HeadTrackerPose(AeronViewPose* out) {
 void Aeron_HeadTrackerRecenter(void) {
 	if (g_head.status != AERON_HEAD_TRACKER_TRACKING)
 		return;
-	g_head.center     = g_head.pose;
+	g_head.center = g_head.pose;
 	g_head.has_center = 1;
 }

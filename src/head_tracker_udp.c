@@ -74,17 +74,17 @@ int AeronHeadUdp_Open(AeronHeadUdp* udp, int port, char* error, size_t error_siz
 	}
 #endif
 	const HeadSocket handle = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-	int              ok     = handle != HEAD_SOCKET_INVALID && head_socket_set_nonblocking(handle);
+	int ok = handle != HEAD_SOCKET_INVALID && head_socket_set_nonblocking(handle);
 	if (!ok)
 		snprintf(error, error_size, "Port %d could not be opened.", port);
 	if (ok) {
 		/* Every address, so that a phone on the network can send too. */
 		struct sockaddr_in address;
 		memset(&address, 0, sizeof address);
-		address.sin_family      = AF_INET;
-		address.sin_port        = htons((uint16_t)port);
+		address.sin_family = AF_INET;
+		address.sin_port = htons((uint16_t)port);
 		address.sin_addr.s_addr = htonl(INADDR_ANY);
-		ok                      = bind(handle, (const struct sockaddr*)&address, sizeof address) == 0;
+		ok = bind(handle, (const struct sockaddr*)&address, sizeof address) == 0;
 		if (!ok && head_socket_address_in_use())
 			snprintf(error, error_size, "Port %d is used by another program.", port);
 		else if (!ok)
@@ -99,7 +99,7 @@ int AeronHeadUdp_Open(AeronHeadUdp* udp, int port, char* error, size_t error_siz
 		return 0;
 	}
 	udp->socket = (uintptr_t)handle;
-	udp->open   = 1;
+	udp->open = 1;
 	return 1;
 }
 

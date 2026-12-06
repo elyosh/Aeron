@@ -5,11 +5,11 @@
 
 enum {
 	STOCK_CRAFT_SIZE = 1017,
-	STOCK_MESHES     = 50,
-	MAX_MESHES       = 255,
-	HOOK_ENGINES     = 255,
-	HOOK_RACKS       = 128,
-	RACK_SIZE        = 14,
+	STOCK_MESHES = 50,
+	MAX_MESHES = 255,
+	HOOK_ENGINES = 255,
+	HOOK_RACKS = 128,
+	RACK_SIZE = 14,
 };
 
 bool XwauOriginalFilms_Write(FILE* f, const char* game) {
@@ -21,7 +21,7 @@ bool XwauOriginalFilms_Write(FILE* f, const char* game) {
 	if (!XwauSection_ReadHook(game, "hook_opt_limit", &settings))
 		return false;
 	const char* const source = settings.source[0] ? settings.source : "hook_opt_limit.cfg";
-	const long long   meshes = XwauSection_IntOr(&settings, "MeshesCount", MAX_MESHES);
+	const long long meshes = XwauSection_IntOr(&settings, "MeshesCount", MAX_MESHES);
 	if (meshes == 0) {
 		XwauSection_Free(&settings);
 		return false;
@@ -30,7 +30,7 @@ bool XwauOriginalFilms_Write(FILE* f, const char* game) {
 	const long long size =
 		STOCK_CRAFT_SIZE +
 		XwauSection_IntOr(&settings, "Craft_ExtraSize", meshes * 3 + HOOK_ENGINES + HOOK_RACKS * RACK_SIZE);
-	const long long state    = STOCK_CRAFT_SIZE + XwauSection_IntOr(&settings, "Craft_Offset_22E", 0);
+	const long long state = STOCK_CRAFT_SIZE + XwauSection_IntOr(&settings, "Craft_Offset_22E", 0);
 	const long long rotation = STOCK_CRAFT_SIZE + XwauSection_IntOr(&settings, "Craft_Offset_260", meshes);
 	const long long hp = STOCK_CRAFT_SIZE + XwauSection_IntOr(&settings, "Craft_Offset_292", meshes * 2);
 	const long long engine_health =

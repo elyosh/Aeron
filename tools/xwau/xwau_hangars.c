@@ -23,7 +23,7 @@ enum { OBJECTS, MAP, CAMERA, FAM_MAP, FAM_CAMERA, SECTION_COUNT };
 static const char* const kSections[SECTION_COUNT] = { "HangarObjects", "HangarMap", "HangarCamera",
 													  "FamHangarMap", "FamHangarCamera" };
 
-static const int kCameraKeys[]    = { 1, 2, 3, 6, 9 };
+static const int kCameraKeys[] = { 1, 2, 3, 6, 9 };
 static const int kFamCameraKeys[] = { 1, 2, 3, 6, 7, 8, 9 };
 
 /* The line of each map section that holds the crane arm. */
@@ -103,7 +103,7 @@ enum {
 
 static const struct {
 	const char* name;
-	KeyKind     kind;
+	KeyKind kind;
 } kKeys[] = {
 	{ "LoadShuttle", KEY_INT },
 	{ "ShuttleModelIndex", KEY_SHUTTLE_TYPE },
@@ -170,9 +170,9 @@ typedef char kDroidKeysFit[K_LOAD_DROID1 + 2 * DROID_KEYS == K_ROOF_CRANE_POSITI
 
 /* A string that grows. `failed` is set when out of memory. */
 typedef struct Text {
-	char*  s;
+	char* s;
 	size_t len, cap;
-	bool   failed;
+	bool failed;
 } Text;
 
 UTIL_PRINTF(2, 3) static void text_add(Text* t, const char* format, ...) {
@@ -185,14 +185,14 @@ UTIL_PRINTF(2, 3) static void text_add(Text* t, const char* format, ...) {
 	const int n = vsnprintf(NULL, 0, format, copy);
 	va_end(copy);
 	if (n < 0 || t->len + (size_t)n + 1 > t->cap) {
-		const size_t cap  = (t->len + (size_t)(n < 0 ? 0 : n) + 1) * 2;
-		char*        grow = n < 0 ? NULL : (char*)realloc(t->s, cap);
+		const size_t cap = (t->len + (size_t)(n < 0 ? 0 : n) + 1) * 2;
+		char* grow = n < 0 ? NULL : (char*)realloc(t->s, cap);
 		if (!grow) {
 			t->failed = true;
 			va_end(args);
 			return;
 		}
-		t->s   = grow;
+		t->s = grow;
 		t->cap = cap;
 	}
 	vsnprintf(t->s + t->len, t->cap - t->len, format, args);
@@ -227,12 +227,12 @@ static bool move_text_into_lines(Text* t, XwauLines* lines) {
 /* XWAU's model indices and OpenXWA's object types, and the converted
  * models. */
 typedef struct Models {
-	const char*           game;
-	const XwauNames*      names;
-	char**                glbs; /* the files in <mod>/flight/models */
-	size_t                glb_count;
+	const char* game;
+	const XwauNames* names;
+	char** glbs; /* the files in <mod>/flight/models */
+	size_t glb_count;
 	const XwauGameTables* stock;
-	XwauGameTables*       xwau;
+	XwauGameTables* xwau;
 	/* The model that OpenXWA loads for each object type. This is the `model`
 	   of its object type file, or "" when it loads the model of its stock
 	   row. */
@@ -279,7 +279,7 @@ static const char* describe_model_index(const Models* m, long long index, char* 
  * that row of XWAU's object list gives no model file. When the row gives a
  * model that no OpenXWA type loads, the import fails. */
 static int import_model_index(const Models* m, long long index, const char* where, const char* what) {
-	char      text[300];
+	char text[300];
 	const int type = openxwa_type_of_model_index(m, index & 0xFFFF);
 	if (type < 0 && model_index_has_model(m, index & 0xFFFF))
 		ReportFatal(LABEL, "%s: %s: %s has no OpenXWA type", where, what,
@@ -336,10 +336,10 @@ static void read_object_type_models(const char* dir, const XwauNames* game_names
 		if (!EndsWithNoCase(names[i], ".yaml") || !PathFormat(path, sizeof path, "%s/%s", dir, names[i]))
 			continue;
 		size_t size = 0;
-		char*  text = ReadWholeFile(path, &size);
+		char* text = ReadWholeFile(path, &size);
 		if (!text)
 			continue;
-		long type       = -1;
+		long type = -1;
 		char model[128] = "";
 		for (char *line = text, *next; line; line = next) {
 			next = strchr(line, '\n');
@@ -362,7 +362,7 @@ static void read_object_type_models(const char* dir, const XwauNames* game_names
 static bool load_models(Models* m, const char* game, const XwauGameTables* stock, const XwauNames* game_names,
 						const char* mod) {
 	memset(m, 0, sizeof *m);
-	m->game  = game;
+	m->game = game;
 	m->names = game_names;
 	char dir[1100];
 	if (PathFormat(dir, sizeof dir, "%s/flight/models", mod))
@@ -370,7 +370,7 @@ static bool load_models(Models* m, const char* game, const XwauGameTables* stock
 	if (PathFormat(dir, sizeof dir, "%s/flight/object_types", mod))
 		read_object_type_models(dir, game_names, m);
 	m->stock = stock;
-	m->xwau  = stock ? XwauGameTables_Load(game) : NULL;
+	m->xwau = stock ? XwauGameTables_Load(game) : NULL;
 	return m->xwau != NULL;
 }
 
@@ -386,15 +386,15 @@ static void free_models(Models* m) {
  * the .ini `ini`. */
 typedef struct Source {
 	const char* game;
-	char        txt_base[1024]; /* "" when the layer has no .txt files */
-	char        ini[1100];      /* the path found, or "" */
+	char txt_base[1024]; /* "" when the layer has no .txt files */
+	char ini[1100];      /* the path found, or "" */
 	const char* separator;
 } Source;
 
 static void init_source(Source* s, const char* game, const char* txt_base, const char* ini,
 						const char* separator) {
 	memset(s, 0, sizeof *s);
-	s->game      = game;
+	s->game = game;
 	s->separator = separator;
 	snprintf(s->txt_base, sizeof s->txt_base, "%s", txt_base);
 	if (!Xwau_FindFile(game, ini, s->ini, sizeof s->ini))
@@ -415,8 +415,8 @@ static bool read_section_of_found_file(const char* game, const char* rel, const 
 static bool read_source_section(const Source* s, const char* section, bool append, XwauLines* out) {
 	memset(out, 0, sizeof *out);
 	XwauLines txt = { 0 }, ini = { 0 };
-	char      rel[1200];
-	bool      ok = true;
+	char rel[1200];
+	bool ok = true;
 	if (s->txt_base[0])
 		ok = PathFormat(rel, sizeof rel, "%s%s%s.txt", s->txt_base, s->separator, section) &&
 			 read_section_of_found_file(s->game, rel, "", &txt);
@@ -455,8 +455,8 @@ static int parse_iff_digits(const char* text, const char* end) {
  * <base><Section><N>.txt. */
 static void find_source_iffs(const Source* s, const char* section, bool found[256]) {
 	const size_t section_len = strlen(section);
-	size_t       size        = 0;
-	char*        text        = s->ini[0] ? ReadWholeFile(s->ini, &size) : NULL;
+	size_t size = 0;
+	char* text = s->ini[0] ? ReadWholeFile(s->ini, &size) : NULL;
 	for (char *line = text, *next; line; line = next) {
 		next = strchr(line, '\n');
 		if (next)
@@ -477,18 +477,18 @@ static void find_source_iffs(const Source* s, const char* section, bool found[25
 	for (char* c = dir_rel; *c; ++c)
 		if (*c == '\\')
 			*c = '/';
-	char*        slash    = strrchr(dir_rel, '/');
-	const char*  base     = slash ? slash + 1 : dir_rel;
+	char* slash = strrchr(dir_rel, '/');
+	const char* base = slash ? slash + 1 : dir_rel;
 	const size_t base_len = strlen(base);
 	if (slash)
 		*slash = 0;
 	if (!s->txt_base[0] || (slash ? !Xwau_FindDir(s->game, dir_rel, dir, sizeof dir)
 								  : !PathFormat(dir, sizeof dir, "%s", s->game)))
 		return;
-	size_t count   = 0;
+	size_t count = 0;
 	char** entries = ListDir(dir, false, &count);
 	for (size_t i = 0; i < count; ++i) {
-		const char*  e   = entries[i];
+		const char* e = entries[i];
 		const size_t len = strlen(e);
 		if (len > base_len + section_len + 4 && strncasecmp(e, base, base_len) == 0 &&
 			strncasecmp(e + base_len, section, section_len) == 0 && EndsWithNoCase(e, ".txt")) {
@@ -507,47 +507,47 @@ typedef struct RawValue {
 	bool set;
 	/* The line has no value. The key hides the lower layers' value, and its
 	   default applies. */
-	bool       empty;
-	long long  number;    /* the object type for KEY_TYPE and KEY_SHUTTLE_TYPE, 0 for the stock shuttle */
-	char       text[256]; /* KEY_STRING */
-	long long* list;      /* the object types for KEY_TYPE_LIST, -1 for a row without a model file */
-	size_t     count;
+	bool empty;
+	long long number; /* the object type for KEY_TYPE and KEY_SHUTTLE_TYPE, 0 for the stock shuttle */
+	char text[256];   /* KEY_STRING */
+	long long* list;  /* the object types for KEY_TYPE_LIST, -1 for a row without a model file */
+	size_t count;
 } RawValue;
 
 /* A map line. A line that the hook skips places nothing. */
 typedef struct MapLine {
-	bool      placed;
-	int       type;
+	bool placed;
+	int type;
 	long long markings, x, y, z, heading, pitch;
-	char      profile[256];
-	int       inverted; /* -1 to use the hangar floor's side */
+	char profile[256];
+	int inverted; /* -1 to use the hangar floor's side */
 } MapLine;
 
 typedef struct Layout {
-	bool     present;
+	bool present;
 	MapLine* lines;
-	size_t   count;
+	size_t count;
 } Layout;
 
 typedef struct Layer Layer;
 
 typedef struct IffLayer {
-	int    iff;
+	int iff;
 	Layer* layer;
 } IffLayer;
 
 /* The settings of one source. */
 struct Layer {
-	char      where[300];
-	char      model[300];
-	RawValue  values[KEY_COUNT];
-	Layout    layouts[2];
-	bool      camera_present[2];
+	char where[300];
+	char model[300];
+	RawValue values[KEY_COUNT];
+	Layout layouts[2];
+	bool camera_present[2];
 	long long cameras[2][10][3];
 	XwauLines swaps; /* "<model>: \"<model>\"" */
 	XwauLines ships; /* for a mission, sorted "<ship>: <ship>" lines */
 	IffLayer* iffs;
-	size_t    iff_count;
+	size_t iff_count;
 };
 
 static bool layer_is_empty(const Layer* l) {
@@ -587,8 +587,8 @@ static long long read_int_key(const XwauLines* lines, const char* key) {
  * lower case. */
 static bool parse_swap_source_model(const char* key, char* out, size_t cap) {
 	static const char prefix[] = "flightmodels\\";
-	const size_t      len      = strlen(key);
-	const size_t      start    = sizeof prefix - 1;
+	const size_t len = strlen(key);
+	const size_t start = sizeof prefix - 1;
 	if (len < start + 1 + 4 || strncasecmp(key, prefix, start) != 0 || !EndsWithNoCase(key, ".opt") ||
 		len - 4 - start >= cap)
 		return false;
@@ -675,8 +675,8 @@ static bool read_model_index_list(const Models* m, int key, const char* value, c
 		if (kKeys[key].kind == KEY_TYPE_LIST)
 			for (size_t i = 0; i < tokens.count; ++i)
 				numbers[i] = import_model_index(m, numbers[i], where, kKeys[key].name);
-		out->set   = true;
-		out->list  = numbers;
+		out->set = true;
+		out->list = numbers;
 		out->count = tokens.count;
 	} else {
 		free(numbers);
@@ -690,7 +690,7 @@ static bool read_model_index_list(const Models* m, int key, const char* value, c
 static bool read_hangar_objects_section(const Models* m, const XwauLines* lines, const char* where,
 										Layer* out) {
 	XwauLines seen = { 0 };
-	bool      ok   = true;
+	bool ok = true;
 	for (size_t i = 0; ok && i < lines->count; ++i) {
 		char key[512], value[1024];
 		/* XWAU ignores a line that isn't a key = value line, and uses the
@@ -715,17 +715,17 @@ static bool read_hangar_objects_section(const Models* m, const XwauLines* lines,
 		/* The hook reads no other key. */
 		if (k < 0)
 			continue;
-		RawValue*     raw  = &out->values[k];
+		RawValue* raw = &out->values[k];
 		const KeyKind kind = kKeys[k].kind;
 		/* The remaster lights the hangar and draws its shadows itself. */
 		if (kind == KEY_NOT_IMPORTED) {
 			ReportUnsupported("the HangarObjects key %s", kKeys[k].name);
 		} else if (kind == KEY_STRING) {
-			raw->set   = true;
+			raw->set = true;
 			raw->empty = !value[0];
 			snprintf(raw->text, sizeof raw->text, "%s", value);
 		} else if (!value[0]) {
-			raw->set   = true;
+			raw->set = true;
 			raw->empty = true;
 		} else if (kind == KEY_INT_LIST || kind == KEY_TYPE_LIST) {
 			ok = read_model_index_list(m, k, value, where, raw);
@@ -749,15 +749,15 @@ static bool read_hangar_objects_section(const Models* m, const XwauLines* lines,
 /* The HangarMap lines. Returns false when out of memory. */
 static bool read_hangar_map_section(const Models* m, const XwauLines* lines, const char* where, Layout* out) {
 	out->present = true;
-	out->lines   = (MapLine*)calloc(lines->count + 1, sizeof *out->lines);
+	out->lines = (MapLine*)calloc(lines->count + 1, sizeof *out->lines);
 	if (!out->lines)
 		return false;
 	out->count = lines->count;
-	bool ok    = true;
+	bool ok = true;
 	for (size_t i = 0; ok && i < lines->count; ++i) {
-		const char* line   = lines->items[i];
-		MapLine*    entry  = &out->lines[i];
-		XwauLines   fields = { 0 };
+		const char* line = lines->items[i];
+		MapLine* entry = &out->lines[i];
+		XwauLines fields = { 0 };
 		if (!(ok = Xwau_Tokenize(line, XWAU_RULES_CPP, &fields)))
 			break;
 		const size_t n = fields.count;
@@ -766,8 +766,8 @@ static bool read_hangar_map_section(const Models* m, const XwauLines* lines, con
 		if (n >= 6 && n <= 9) {
 			/* The numbers are the first 6 or 7 fields, and the 9th field. */
 			long long numbers[8];
-			size_t    count   = n >= 7 ? 7 : 6;
-			bool      numeric = true;
+			size_t count = n >= 7 ? 7 : 6;
+			bool numeric = true;
 			for (size_t f = 0; numeric && f < count; ++f)
 				numeric = Xwau_StoiAutoInt(fields.items[f], &numbers[f]);
 			if (numeric && n == 9)
@@ -775,16 +775,16 @@ static bool read_hangar_map_section(const Models* m, const XwauLines* lines, con
 			if (numeric) {
 				/* A line of 6 fields has no markings. */
 				const size_t first = n == 6 ? 1 : 2;
-				char         what[1100];
+				char what[1100];
 				snprintf(what, sizeof what, "line '%s'", line);
-				entry->type     = import_model_index(m, numbers[0], where, what);
-				entry->placed   = entry->type >= 0;
+				entry->type = import_model_index(m, numbers[0], where, what);
+				entry->placed = entry->type >= 0;
 				entry->markings = n == 6 ? 0 : numbers[1];
-				entry->x        = numbers[first];
-				entry->y        = numbers[first + 1];
-				entry->z        = numbers[first + 2];
-				entry->heading  = numbers[first + 3];
-				entry->pitch    = numbers[first + 4];
+				entry->x = numbers[first];
+				entry->y = numbers[first + 1];
+				entry->z = numbers[first + 2];
+				entry->heading = numbers[first + 3];
+				entry->pitch = numbers[first + 4];
 				snprintf(entry->profile, sizeof entry->profile, "%s", n >= 8 ? fields.items[7] : "Default");
 				entry->inverted = n == 9 ? numbers[7] != 0 : -1;
 			}
@@ -796,9 +796,9 @@ static bool read_hangar_map_section(const Models* m, const XwauLines* lines, con
 
 /* Reads a camera section, with every key that the hook reads. */
 static void read_hangar_camera_section(const XwauLines* lines, bool family, Layer* out) {
-	const int*   keys           = family ? kFamCameraKeys : kCameraKeys;
-	const size_t count          = family ? sizeof kFamCameraKeys / sizeof kFamCameraKeys[0]
-										 : sizeof kCameraKeys / sizeof kCameraKeys[0];
+	const int* keys = family ? kFamCameraKeys : kCameraKeys;
+	const size_t count = family ? sizeof kFamCameraKeys / sizeof kFamCameraKeys[0]
+								: sizeof kCameraKeys / sizeof kCameraKeys[0];
 	out->camera_present[family] = true;
 	for (size_t i = 0; i < count; ++i) {
 		for (int a = 0; a < 3; ++a) {
@@ -855,17 +855,17 @@ static bool list_model_names(const char* game, XwauLines* out) {
 	char dir[1100];
 	if (!Xwau_FindDir(game, "FlightModels", dir, sizeof dir))
 		return true;
-	size_t count   = 0;
+	size_t count = 0;
 	char** entries = ListDir(dir, true, &count);
-	bool   ok      = true;
+	bool ok = true;
 	for (size_t i = 0; ok && i < count; ++i) {
-		const char*  entry = entries[i];
-		const size_t len   = strlen(entry);
-		char         lower[1024];
+		const char* entry = entries[i];
+		const size_t len = strlen(entry);
+		char lower[1024];
 		LowerCopy(lower, sizeof lower, entry);
 		/* The lengths of the names that this file gives. */
 		size_t names[8];
-		int    n = 0;
+		int n = 0;
 		if (EndsWithNoCase(lower, ".ini") && strcmp(lower, "default.ini") != 0) {
 			names[n++] = len - 4;
 		} else if (EndsWithNoCase(lower, "hangar.opt") && len > 10) {
@@ -927,10 +927,10 @@ static bool read_ship_layer(const Models* m, const char* game, const char* name,
 		Layer* variant = (Layer*)calloc(1, sizeof *variant);
 		if (!variant)
 			return false;
-		const bool read  = read_layer_sections(m, &s, name, iff, variant);
-		IffLayer*  entry = read && !layer_is_empty(variant) ? ARRAY_PUSH(out->iffs, out->iff_count) : NULL;
+		const bool read = read_layer_sections(m, &s, name, iff, variant);
+		IffLayer* entry = read && !layer_is_empty(variant) ? ARRAY_PUSH(out->iffs, out->iff_count) : NULL;
 		if (entry) {
-			entry->iff   = iff;
+			entry->iff = iff;
 			entry->layer = variant;
 			continue;
 		}
@@ -953,20 +953,20 @@ static bool read_ship_layer(const Models* m, const char* game, const char* name,
 
 /* A player craft's [Camera] and [Size]. */
 typedef struct Craft {
-	char      key[256];
-	bool      has_size;
+	char key[256];
+	bool has_size;
 	long long rest[2]; /* on the normal and the inverted floor */
-	bool      has_camera;
+	bool has_camera;
 	long long camera[4][3];
 } Craft;
 
 /* Reads a player craft's [Camera] and [Size] into `out`. Returns false when
  * out of memory. */
 static bool read_craft_camera_and_size(const char* game, const char* name, Craft* out) {
-	char      rel[1100];
+	char rel[1100];
 	XwauLines camera = { 0 }, size = { 0 };
-	bool      ok = PathFormat(rel, sizeof rel, "FlightModels/%sCamera.txt", name) &&
-				   read_section_of_found_file(game, rel, "", &camera);
+	bool ok = PathFormat(rel, sizeof rel, "FlightModels/%sCamera.txt", name) &&
+			  read_section_of_found_file(game, rel, "", &camera);
 	if (ok && !camera.count)
 		ok = PathFormat(rel, sizeof rel, "FlightModels/%s.ini", name) &&
 			 read_section_of_found_file(game, rel, "Camera", &camera);
@@ -975,7 +975,7 @@ static bool read_craft_camera_and_size(const char* game, const char* name, Craft
 	if (ok && !size.count)
 		ok = PathFormat(rel, sizeof rel, "FlightModels/%s.ini", name) &&
 			 read_section_of_found_file(game, rel, "Size", &size);
-	out->has_size   = ok && size.count;
+	out->has_size = ok && size.count;
 	out->has_camera = ok && camera.count;
 	if (out->has_size) {
 		out->rest[0] = read_int_key(&size, "ClosedSFoilsElevation");
@@ -1039,7 +1039,7 @@ static bool read_mission_layer(const Models* m, const char* game, const char* ba
 	if (!read_layer_sections(m, &s, base, -1, out))
 		return false;
 	size_t size = 0;
-	char*  text = s.ini[0] ? ReadWholeFile(s.ini, &size) : NULL;
+	char* text = s.ini[0] ? ReadWholeFile(s.ini, &size) : NULL;
 	for (char *line = text, *next; line; line = next) {
 		next = strchr(line, '\n');
 		if (next)
@@ -1067,7 +1067,7 @@ static bool read_mission_layer(const Models* m, const char* game, const char* ba
 static bool find_ships_swapped_by_mission(const char* game, const char* base, const XwauLines* ships,
 										  XwauLines* out) {
 	XwauLines lines = { 0 };
-	bool      ok    = XwauMissionFiles_ObjectLines(game, base, &lines);
+	bool ok = XwauMissionFiles_ObjectLines(game, base, &lines);
 	if (ok && !lines.count)
 		ok = read_section_of_found_file(game, "FlightModels/Objects.txt", "", &lines);
 	if (ok && !lines.count)
@@ -1107,7 +1107,7 @@ static bool find_ships_swapped_by_mission(const char* game, const char* base, co
 /* The layers below a layer, in the order the game looks them up. */
 typedef struct Chain {
 	const Layer* layers[3];
-	size_t       count;
+	size_t count;
 } Chain;
 
 /* The layers that can be below a layer: one chain for the default, ship and
@@ -1115,7 +1115,7 @@ typedef struct Chain {
  * layer. */
 typedef struct Below {
 	const Chain* chains;
-	size_t       count;
+	size_t count;
 } Below;
 
 /* The value of `key` in `l`, else in the first layer of `chain` that sets
@@ -1178,11 +1178,11 @@ static long long combined_droid_value_below(const Layer* l, const Below* below, 
 
 /* A section of the output. Its header is written before its first key. */
 typedef struct Section {
-	FILE*           f;
-	int             indent;
-	const char*     name;
+	FILE* f;
+	int indent;
+	const char* name;
 	struct Section* parent;
-	bool            open;
+	bool open;
 } Section;
 
 static void write_section_header(Section* s) {
@@ -1284,9 +1284,9 @@ static void write_hangar(FILE* f, const Layer* l, int indent) {
 }
 
 static void write_shuttle(FILE* f, const Models* m, const Layer* l, int indent) {
-	static const int       position[]  = { K_SHUTTLE_POSITION_X, K_SHUTTLE_POSITION_Y };
+	static const int position[] = { K_SHUTTLE_POSITION_X, K_SHUTTLE_POSITION_Y };
 	static const long long positions[] = { 0x467, 0x3BF };
-	Section                s           = { f, indent, "shuttle", NULL, false };
+	Section s = { f, indent, "shuttle", NULL, false };
 	if (l->values[K_LOAD_SHUTTLE].set) {
 		start_section_key(&s, "enabled");
 		fputs(read_layer_int(l, K_LOAD_SHUTTLE, 1) == 1 ? "true\n" : "false\n", f);
@@ -1347,8 +1347,8 @@ static void write_droids(FILE* f, const Models* m, const Layer* l, const Below* 
 	bool has[2] = { false, false };
 	for (int d = 0; d < 2; ++d) {
 		const int first = K_LOAD_DROID1 + d * DROID_KEYS;
-		has[d]          = l->values[K_LOAD_DROIDS].set || l->values[K_DROIDS_POSITION_Z].set ||
-						  l->values[K_IS_DROIDS_FLOOR_INVERTED].set;
+		has[d] = l->values[K_LOAD_DROIDS].set || l->values[K_DROIDS_POSITION_Z].set ||
+				 l->values[K_IS_DROIDS_FLOOR_INVERTED].set;
 		for (int k = 0; k < DROID_KEYS; ++k)
 			has[d] = has[d] || l->values[first + k].set;
 	}
@@ -1357,7 +1357,7 @@ static void write_droids(FILE* f, const Models* m, const Layer* l, const Below* 
 	fprintf(f, "%*sdroids:\n", indent, "");
 	for (int d = 0; d < (has[1] ? 2 : 1); ++d) {
 		const int first = K_LOAD_DROID1 + d * DROID_KEYS;
-		bool      start = true;
+		bool start = true;
 		fprintf(f, "%*s  - {", indent, "");
 		if (l->values[K_LOAD_DROIDS].set || l->values[first + DK_LOAD].set) {
 			start_flow_map_key(f, &start, "enabled");
@@ -1394,12 +1394,12 @@ static void write_droids(FILE* f, const Models* m, const Layer* l, const Below* 
 }
 
 static void write_roof_crane(FILE* f, const Layer* l, int indent) {
-	static const int       position[]  = { K_ROOF_CRANE_POSITION_X, K_ROOF_CRANE_POSITION_Y,
-										   K_ROOF_CRANE_POSITION_Z };
+	static const int position[] = { K_ROOF_CRANE_POSITION_X, K_ROOF_CRANE_POSITION_Y,
+									K_ROOF_CRANE_POSITION_Z };
 	static const long long positions[] = { -1400, 786, -282 };
-	static const int       travel[]    = { K_ROOF_CRANE_LOW_OFFSET, K_ROOF_CRANE_HIGH_OFFSET };
-	static const long long travels[]   = { 0, 2800 };
-	Section                s           = { f, indent, "roof_crane", NULL, false };
+	static const int travel[] = { K_ROOF_CRANE_LOW_OFFSET, K_ROOF_CRANE_HIGH_OFFSET };
+	static const long long travels[] = { 0, 2800 };
+	Section s = { f, indent, "roof_crane", NULL, false };
 	write_metres_group(&s, l, "position_m", position, positions, 3);
 	if (l->values[K_ROOF_CRANE_AXIS].set) {
 		const long long axis = read_layer_int(l, K_ROOF_CRANE_AXIS, 0);
@@ -1430,7 +1430,7 @@ static void write_type_list(FILE* f, const Models* m, const RawValue* v) {
 static void write_craft_offsets(Section* s, const Models* m, const Layer* l) {
 	static const int keys[] = { K_PLAYER_MODEL_INDICES, K_PLAYER_OFFSETS_X, K_PLAYER_OFFSETS_Y,
 								K_PLAYER_OFFSETS_Z };
-	int              set    = 0;
+	int set = 0;
 	for (int i = 0; i < 4; ++i)
 		set += l->values[keys[i]].set;
 	if (!set)
@@ -1444,7 +1444,7 @@ static void write_craft_offsets(Section* s, const Models* m, const Layer* l) {
 		return;
 	}
 	const RawValue* types = &l->values[K_PLAYER_MODEL_INDICES];
-	bool            same  = true;
+	bool same = true;
 	for (int i = 1; i < 4; ++i)
 		same = same && l->values[keys[i]].count == types->count;
 	start_section_key(s, "craft_offsets_m");
@@ -1468,11 +1468,11 @@ static void write_craft_offsets(Section* s, const Models* m, const Layer* l) {
 }
 
 static void write_player(FILE* f, const Models* m, const Layer* l, int indent) {
-	static const int       offset[]   = { K_PLAYER_OFFSET_X, K_PLAYER_OFFSET_Y, K_PLAYER_OFFSET_Z };
-	static const int       inverted[] = { K_PLAYER_INVERTED_OFFSET_X, K_PLAYER_INVERTED_OFFSET_Y,
-										  K_PLAYER_INVERTED_OFFSET_Z };
-	static const long long zeros[]    = { 0, 0, 0 };
-	Section                s          = { f, indent, "player", NULL, false };
+	static const int offset[] = { K_PLAYER_OFFSET_X, K_PLAYER_OFFSET_Y, K_PLAYER_OFFSET_Z };
+	static const int inverted[] = { K_PLAYER_INVERTED_OFFSET_X, K_PLAYER_INVERTED_OFFSET_Y,
+									K_PLAYER_INVERTED_OFFSET_Z };
+	static const long long zeros[] = { 0, 0, 0 };
+	Section s = { f, indent, "player", NULL, false };
 	write_metres_group(&s, l, "offset_m", offset, zeros, 3);
 	if (check_derived_default_has_value(l, inverted[0]) && check_derived_default_has_value(l, inverted[1]) &&
 		check_derived_default_has_value(l, inverted[2]))
@@ -1556,7 +1556,7 @@ static void write_layout(FILE* f, const Models* m, const Layout* layout, int fam
 static void write_cameras(FILE* f, const Layer* l, int family, int indent) {
 	if (!l->camera_present[family])
 		return;
-	const int*   keys  = family ? kFamCameraKeys : kCameraKeys;
+	const int* keys = family ? kFamCameraKeys : kCameraKeys;
 	const size_t count = family ? sizeof kFamCameraKeys / sizeof kFamCameraKeys[0]
 								: sizeof kCameraKeys / sizeof kCameraKeys[0];
 	fprintf(f, "%*scameras:\n", indent, "");
@@ -1620,30 +1620,30 @@ static bool replace_file(const char* temporary, const char* path) {
  * written. */
 static bool write_mission_layer(const Models* m, const char* path, const Layer* hangar, const Below* below,
 								bool* written) {
-	*written         = false;
+	*written = false;
 	const bool empty = layer_is_empty(hangar);
-	size_t     size  = 0;
-	char*      text  = ReadWholeFile(path, &size);
+	size_t size = 0;
+	char* text = ReadWholeFile(path, &size);
 	if (!text && empty)
 		return true;
 	/* The lines before and after the old `hangar`, with their line ends. */
-	Text kept     = { 0 };
+	Text kept = { 0 };
 	bool skipping = false;
 	for (const char *line = text, *next; line && line < text + size; line = next) {
 		const char* nl = memchr(line, '\n', size - (size_t)(line - text));
-		next           = nl ? nl + 1 : text + size;
-		skipping       = strncmp(line, "hangar:", 7) == 0 || (skipping && line[0] == ' ');
+		next = nl ? nl + 1 : text + size;
+		skipping = strncmp(line, "hangar:", 7) == 0 || (skipping && line[0] == ' ');
 		if (!skipping)
 			text_add(&kept, "%.*s", (int)(next - line), line);
 	}
 	free(text);
 	if (!kept.len)
 		text_add(&kept, "# Made by the OpenXWA mod importer.\n");
-	char        dir[1100], temporary[1100];
+	char dir[1100], temporary[1100];
 	const char* slash = strrchr(path, '/');
-	bool        ok    = !kept.failed && PathFormat(dir, sizeof dir, "%.*s", (int)(slash - path), path) &&
-						MakeDirs(dir) && PathFormat(temporary, sizeof temporary, "%s.tmp", path);
-	FILE*       f     = ok ? fopen(temporary, "wb") : NULL;
+	bool ok = !kept.failed && PathFormat(dir, sizeof dir, "%.*s", (int)(slash - path), path) &&
+			  MakeDirs(dir) && PathFormat(temporary, sizeof temporary, "%s.tmp", path);
+	FILE* f = ok ? fopen(temporary, "wb") : NULL;
 	if (f) {
 		fwrite(kept.s, 1, kept.len, f);
 		if (!empty) {
@@ -1670,13 +1670,13 @@ static bool write_mission_layer(const Models* m, const char* path, const Layer* 
  * below a mission's layer. */
 static bool write_mission_layers(const Models* m, const char* game, const char* stock_game,
 								 const XwauLines* ships, const Below* below, const char* mod, size_t* count) {
-	*count  = 0;
+	*count = 0;
 	bool ok = true;
 	for (size_t d = 0; ok && d < sizeof kMissionDirs / sizeof kMissionDirs[0]; ++d) {
 		XwauLines names = { 0 };
-		ok              = XwauMissions_Names(game, kMissionDirs[d], &names);
+		ok = XwauMissions_Names(game, kMissionDirs[d], &names);
 		for (size_t n = 0; ok && n < names.count; ++n) {
-			char  base[1100], tie[1200], path[1200], lower_dir[64], found[1200];
+			char base[1100], tie[1200], path[1200], lower_dir[64], found[1200];
 			Layer hangar = { 0 };
 			snprintf(base, sizeof base, "%s/%s", kMissionDirs[d], names.items[n]);
 			ok = read_mission_layer(m, game, base, &hangar) &&
@@ -1689,10 +1689,10 @@ static bool write_mission_layers(const Models* m, const char* game, const char* 
 			}
 			LowerCopy(lower_dir, sizeof lower_dir, kMissionDirs[d]);
 			bool written = false;
-			ok           = ok &&
-						   PathFormat(path, sizeof path, "%s/flight/missions/%s/%s.yaml", mod, lower_dir,
-									  names.items[n]) &&
-						   write_mission_layer(m, path, &hangar, below, &written);
+			ok = ok &&
+				 PathFormat(path, sizeof path, "%s/flight/missions/%s/%s.yaml", mod, lower_dir,
+							names.items[n]) &&
+				 write_mission_layer(m, path, &hangar, below, &written);
 			*count += written;
 			free_layer(&hangar);
 		}
@@ -1712,7 +1712,7 @@ static Chain* build_mission_chains(const Layer* def, const Layer* ships, size_t 
 	Chain* chains = (Chain*)calloc(total, sizeof *chains);
 	if (!chains)
 		return NULL;
-	size_t n    = 0;
+	size_t n = 0;
 	chains[n++] = (Chain) { { def }, 1 };
 	for (size_t i = 0; i < ship_count; ++i) {
 		chains[n++] = (Chain) { { &ships[i], def }, 2 };
@@ -1733,37 +1733,37 @@ bool XwauHangars_Write(const char* xwau, const XwauGameTables* stock, const Xwau
 		return false;
 	}
 
-	Layer  def = { 0 };
+	Layer def = { 0 };
 	Source s;
-	bool   ok = true;
+	bool ok = true;
 	init_source(&s, xwau, "FlightModels/", "FlightModels/default.ini", "");
 	ok = read_layer_sections(m, &s, "default", -1, &def);
 
 	/* The ships and crafts, by lower-case name. */
 	XwauLines names = { 0 }, ship_keys = { 0 };
-	Craft*    crafts      = NULL;
-	size_t    craft_count = 0;
-	Layer*    ships       = NULL;
-	size_t    ship_count  = 0;
-	ok                    = ok && list_model_names(xwau, &names);
+	Craft* crafts = NULL;
+	size_t craft_count = 0;
+	Layer* ships = NULL;
+	size_t ship_count = 0;
+	ok = ok && list_model_names(xwau, &names);
 	for (size_t i = 0; ok && i < names.count; ++i) {
-		char*       tab  = strchr(names.items[i], '\t');
+		char* tab = strchr(names.items[i], '\t');
 		const char* name = tab + 1;
-		*tab             = 0;
-		const char* key  = names.items[i];
-		Layer       ship = { 0 };
-		bool        kept = false;
+		*tab = 0;
+		const char* key = names.items[i];
+		Layer ship = { 0 };
+		bool kept = false;
 		/* The mod never loads a ship whose model wasn't converted, so no
 		   player enters its hangar. */
 		const bool used = model_was_converted(m, key);
-		ok              = !used || read_ship_layer(m, xwau, name, &ship);
+		ok = !used || read_ship_layer(m, xwau, name, &ship);
 		if (ok && used && !layer_is_empty(&ship)) {
 			/* The ship's layer moves into the array. */
 			Layer* entry = ARRAY_PUSH(ships, ship_count);
-			ok           = entry && XwauLines_Add(&ship_keys, key, strlen(key));
+			ok = entry && XwauLines_Add(&ship_keys, key, strlen(key));
 			if (ok) {
 				*entry = ship;
-				kept   = true;
+				kept = true;
 			}
 		}
 		if (!kept)
@@ -1773,26 +1773,26 @@ bool XwauHangars_Write(const char* xwau, const XwauGameTables* stock, const Xwau
 		ok = ok && read_craft_camera_and_size(xwau, name, &craft);
 		if (ok && (craft.has_size || craft.has_camera)) {
 			Craft* entry = ARRAY_PUSH(crafts, craft_count);
-			ok           = entry != NULL;
+			ok = entry != NULL;
 			if (ok)
 				*entry = craft;
 		}
 	}
 
 	char path[1100], temporary[1100], dir[1100];
-	ok      = ok && PathFormat(dir, sizeof dir, "%s/flight", mod) && MakeDirs(dir) &&
-			  PathFormat(path, sizeof path, "%s/hangars.yaml", dir) &&
-			  PathFormat(temporary, sizeof temporary, "%s.tmp", path);
+	ok = ok && PathFormat(dir, sizeof dir, "%s/flight", mod) && MakeDirs(dir) &&
+		 PathFormat(path, sizeof path, "%s/hangars.yaml", dir) &&
+		 PathFormat(temporary, sizeof temporary, "%s.tmp", path);
 	FILE* f = ok ? fopen(temporary, "wb") : NULL;
 	if (ok && !f) {
 		Report(path, "cannot be written");
 		ok = false;
 	}
-	size_t      models        = 0;
-	const Chain nothing       = { { NULL }, 0 };
-	const Chain default_only  = { { &def }, 1 };
+	size_t models = 0;
+	const Chain nothing = { { NULL }, 0 };
+	const Chain default_only = { { &def }, 1 };
 	const Below below_default = { &nothing, 1 };
-	const Below below_ship    = { &default_only, 1 };
+	const Below below_ship = { &default_only, 1 };
 	if (f) {
 		fputs("# Made by the OpenXWA mod importer.\n", f);
 		if (!layer_is_empty(&def)) {
@@ -1817,9 +1817,9 @@ bool XwauHangars_Write(const char* xwau, const XwauGameTables* stock, const Xwau
 					 craft_count);
 
 	if (ok && stock_game) {
-		size_t      chain_count = 0, count = 0;
-		Chain*      chains = build_mission_chains(&def, ships, ship_count, &chain_count);
-		const Below below  = { chains, chain_count };
+		size_t chain_count = 0, count = 0;
+		Chain* chains = build_mission_chains(&def, ships, ship_count, &chain_count);
+		const Below below = { chains, chain_count };
 		ok = chains && write_mission_layers(m, xwau, stock_game, &ship_keys, &below, mod, &count);
 		free(chains);
 		if (ok)

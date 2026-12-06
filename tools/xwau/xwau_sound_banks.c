@@ -10,15 +10,15 @@
 
 /* How a bank's entries are indexed. */
 enum {
-	BANK_BY_NAME     = -1, /* fixed names, g_soundNames */
-	BANK_BY_POSITION = 0,  /* the line's position */
-	BANK_BY_TYPE     = 1   /* object type, or the number of entries for each type */
+	BANK_BY_NAME = -1,    /* fixed names, g_soundNames */
+	BANK_BY_POSITION = 0, /* the line's position */
+	BANK_BY_TYPE = 1      /* object type, or the number of entries for each type */
 };
 
 typedef struct BankInfo {
 	const char* name; /* Wave/Sfx_<name>.lst */
 	const char* key;  /* the key in sounds.yaml */
-	int         layout;
+	int layout;
 	const char* hook; /* the hook DLL that reads the bank */
 	/* True when XWAU plays nothing for the object types past the end of the
 	   list. The bank then gets `unlisted: silent`. When false, the stock
@@ -73,7 +73,7 @@ bool XwauSoundBanks_ParseLine(const char* line, XwauSoundLine* out) {
 	char* cursor = strchr(buffer, ';');
 	if (cursor)
 		*cursor = '\0';
-	out->volume   = DEFAULT_VOLUME;
+	out->volume = DEFAULT_VOLUME;
 	out->distance = DEFAULT_DISTANCE;
 
 	/* The game's reader (fsfx_LoadSfxList). */
@@ -130,7 +130,7 @@ static int16_t clamp16(int v) { return (int16_t)(v < -32768 ? -32768 : v > 32767
 /* A 16-bit PCM WAV file with `frames` frames of `channels` channels. */
 static uint8_t* new_wav(unsigned channels, uint32_t rate, size_t frames, size_t* size) {
 	const size_t bytes = frames * channels * 2;
-	uint8_t*     wav   = (uint8_t*)calloc(1, 44 + bytes);
+	uint8_t* wav = (uint8_t*)calloc(1, 44 + bytes);
 	if (!wav)
 		return NULL;
 	memcpy(wav, "RIFF", 4);
@@ -173,49 +173,49 @@ static uint8_t* decode_ms_adpcm(const uint8_t* fmt, uint32_t fmt_size, const uin
 								size_t* out_size) {
 	static const int adaptation[16] = { 230, 230, 230, 230, 307, 409, 512, 614,
 										768, 614, 512, 409, 307, 230, 230, 230 };
-	const unsigned   channels       = read16(fmt + 2);
-	const unsigned   block_align    = read16(fmt + 12);
+	const unsigned channels = read16(fmt + 2);
+	const unsigned block_align = read16(fmt + 12);
 	if (fmt_size < 22 || channels < 1 || channels > 2 || block_align < 7 * channels)
 		return NULL;
 	const unsigned per_block = read16(fmt + 18);
-	const unsigned coefs     = read16(fmt + 20);
+	const unsigned coefs = read16(fmt + 20);
 	if (per_block < 2 || fmt_size < 22 + coefs * 4)
 		return NULL;
 	const size_t blocks = (size + block_align - 1) / block_align;
-	uint8_t*     wav    = new_wav(channels, read32(fmt + 4), blocks * per_block, out_size);
+	uint8_t* wav = new_wav(channels, read32(fmt + 4), blocks * per_block, out_size);
 	if (!wav)
 		return NULL;
-	uint8_t* out    = wav + 44;
-	size_t   frames = 0;
+	uint8_t* out = wav + 44;
+	size_t frames = 0;
 	for (size_t at = 0; at < size; at += block_align) {
 		const uint8_t* block = data + at;
-		const size_t   left  = size - at < block_align ? size - at : block_align;
+		const size_t left = size - at < block_align ? size - at : block_align;
 		if (left < 7 * channels)
 			break;
 		int c1[2], c2[2], delta[2], s1[2], s2[2];
 		for (unsigned ch = 0; ch < channels; ++ch) {
 			const unsigned predictor = block[ch] < coefs ? block[ch] : 0;
-			c1[ch]                   = (int16_t)read16(fmt + 22 + predictor * 4);
-			c2[ch]                   = (int16_t)read16(fmt + 24 + predictor * 4);
-			delta[ch]                = (int16_t)read16(block + channels + ch * 2);
-			s1[ch]                   = (int16_t)read16(block + channels * 3 + ch * 2);
-			s2[ch]                   = (int16_t)read16(block + channels * 5 + ch * 2);
+			c1[ch] = (int16_t)read16(fmt + 22 + predictor * 4);
+			c2[ch] = (int16_t)read16(fmt + 24 + predictor * 4);
+			delta[ch] = (int16_t)read16(block + channels + ch * 2);
+			s1[ch] = (int16_t)read16(block + channels * 3 + ch * 2);
+			s2[ch] = (int16_t)read16(block + channels * 5 + ch * 2);
 		}
 		for (unsigned ch = 0; ch < channels; ++ch)
 			write16(out + (frames * channels + ch) * 2, (uint16_t)s2[ch]);
 		for (unsigned ch = 0; ch < channels; ++ch)
 			write16(out + ((frames + 1) * channels + ch) * 2, (uint16_t)s1[ch]);
-		size_t   block_frames = 2;
-		unsigned ch           = 0;
+		size_t block_frames = 2;
+		unsigned ch = 0;
 		for (size_t i = 7 * channels; i < left && block_frames < per_block; ++i) {
 			for (int half = 0; half < 2; ++half) {
-				const int nibble    = half == 0 ? block[i] >> 4 : block[i] & 15;
-				const int sum       = s1[ch] * c1[ch] + s2[ch] * c2[ch];
+				const int nibble = half == 0 ? block[i] >> 4 : block[i] & 15;
+				const int sum = s1[ch] * c1[ch] + s2[ch] * c2[ch];
 				const int predicted = sum >= 0 ? sum / 256 : -((255 - sum) / 256); /* rounded down */
-				const int sample    = clamp16(predicted + (nibble >= 8 ? nibble - 16 : nibble) * delta[ch]);
-				s2[ch]              = s1[ch];
-				s1[ch]              = sample;
-				delta[ch]           = adaptation[nibble] * delta[ch] / 256;
+				const int sample = clamp16(predicted + (nibble >= 8 ? nibble - 16 : nibble) * delta[ch]);
+				s2[ch] = s1[ch];
+				s1[ch] = sample;
+				delta[ch] = adaptation[nibble] * delta[ch] / 256;
 				if (delta[ch] < 16)
 					delta[ch] = 16;
 				write16(out + ((frames + block_frames) * channels + ch) * 2, (uint16_t)sample);
@@ -238,17 +238,17 @@ XwauWavResult XwauSoundBanks_ConvertWav(const uint8_t* data, size_t size, uint8_
 	*out = NULL;
 	if (size < 12 || memcmp(data, "RIFF", 4) != 0 || memcmp(data + 8, "WAVE", 4) != 0)
 		return XWAU_WAV_BAD;
-	const uint8_t* fmt      = NULL;
-	const uint8_t* samples  = NULL;
-	uint32_t       fmt_size = 0, sample_bytes = 0;
+	const uint8_t* fmt = NULL;
+	const uint8_t* samples = NULL;
+	uint32_t fmt_size = 0, sample_bytes = 0;
 	for (size_t at = 12; at + 8 <= size;) {
 		const uint32_t chunk = read32(data + at + 4);
-		const size_t   left  = size - at - 8;
+		const size_t left = size - at - 8;
 		if (memcmp(data + at, "fmt ", 4) == 0 && chunk <= left) {
-			fmt      = data + at + 8;
+			fmt = data + at + 8;
 			fmt_size = chunk;
 		} else if (memcmp(data + at, "data", 4) == 0) {
-			samples      = data + at + 8;
+			samples = data + at + 8;
 			sample_bytes = chunk <= left ? chunk : (uint32_t)left;
 		}
 		if (chunk > left)
@@ -257,11 +257,11 @@ XwauWavResult XwauSoundBanks_ConvertWav(const uint8_t* data, size_t size, uint8_
 	}
 	if (!fmt || fmt_size < 16 || !samples)
 		return XWAU_WAV_BAD;
-	unsigned       tag      = read16(fmt);
+	unsigned tag = read16(fmt);
 	const unsigned channels = read16(fmt + 2);
-	const uint32_t rate     = read32(fmt + 4);
-	const unsigned align    = read16(fmt + 12);
-	const unsigned bits     = read16(fmt + 14);
+	const uint32_t rate = read32(fmt + 4);
+	const unsigned align = read16(fmt + 12);
+	const unsigned bits = read16(fmt + 14);
 	if (channels == 0 || rate == 0)
 		return XWAU_WAV_BAD;
 	if (tag == 2) {
@@ -284,8 +284,8 @@ XwauWavResult XwauSoundBanks_ConvertWav(const uint8_t* data, size_t size, uint8_
 	/* Channels past the second are mixed into the first channel (even
 	   channels) or the second channel (odd channels). */
 	const unsigned out_channels = channels > 2 ? 2 : channels;
-	const size_t   frames       = sample_bytes / align;
-	uint8_t*       wav          = new_wav(out_channels, rate, frames, out_size);
+	const size_t frames = sample_bytes / align;
+	uint8_t* wav = new_wav(out_channels, rate, frames, out_size);
 	if (!wav)
 		return XWAU_WAV_BAD;
 	for (size_t frame = 0; frame < frames; ++frame) {
@@ -305,22 +305,22 @@ XwauWavResult XwauSoundBanks_ConvertWav(const uint8_t* data, size_t size, uint8_
 
 typedef struct Entry {
 	char path[300]; /* the game path, Wave\Sfx_<Bank>\<name> */
-	int  volume;
-	int  distance;
+	int volume;
+	int distance;
 } Entry;
 
 /* A file that an entry names. */
 typedef struct Known {
 	char* rel; /* its path in the installation */
-	bool  playable;
+	bool playable;
 } Known;
 
 typedef struct Import {
 	const char* game;
 	const char* game_files;
-	Known*      known; /* the files already copied or found bad */
-	size_t      known_count;
-	int         files, converted, missing;
+	Known* known; /* the files already copied or found bad */
+	size_t known_count;
+	int files, converted, missing;
 } Import;
 
 /* Returns the number of lines that XWAU counts in a list, which is the
@@ -365,9 +365,9 @@ static bool copy_sound(Import* im, const char* path, const char* rel, const char
 	const Known* known = find_known(im, rel);
 	if (known)
 		return known->playable;
-	size_t   size = 0, out_size = 0;
+	size_t size = 0, out_size = 0;
 	uint8_t* data = (uint8_t*)ReadWholeFile(path, &size);
-	uint8_t* out  = NULL;
+	uint8_t* out = NULL;
 	if (!data) {
 		Report(path, "cannot be read");
 		*error = true;
@@ -430,7 +430,7 @@ static void write_entry(FILE* f, const Entry* entry) {
 static bool write_type_entries(FILE* f, const XwauNames* names, const BankInfo* bank, int type,
 							   Entry* const* entries, int slots, bool* opened) {
 	const int first = type * bank->layout;
-	bool      any   = false;
+	bool any = false;
 	for (int i = 0; i < bank->layout && first + i < slots; ++i)
 		any |= entries[first + i] != NULL;
 	if ((!any && !(bank->random && !bank->past_count_silent)) || !XwauNames_ObjectType(names, type))
@@ -523,7 +523,7 @@ static void write_bank(FILE* f, const XwauNames* names, const BankInfo* bank, co
 /* Reads one bank list, copies its files and writes the bank. */
 static bool import_bank(Import* im, FILE* f, const XwauNames* names, const BankInfo* bank,
 						const char* list_path, const char* stem, int* entry_count) {
-	char   list[300];
+	char list[300];
 	size_t size = 0;
 	snprintf(list, sizeof list, "Wave/%s.lst", stem);
 	char* text = ReadWholeFile(list_path, &size);
@@ -535,9 +535,9 @@ static bool import_bank(Import* im, FILE* f, const XwauNames* names, const BankI
 	int slots = bank->layout == BANK_BY_NAME ? (int)(sizeof g_soundNames / sizeof g_soundNames[0]) : count;
 	if (slots > count)
 		slots = count;
-	Entry*  entries = (Entry*)calloc(slots ? (size_t)slots : 1, sizeof *entries);
-	Entry** used    = (Entry**)calloc(slots ? (size_t)slots : 1, sizeof *used);
-	bool    error   = !entries || !used;
+	Entry* entries = (Entry*)calloc(slots ? (size_t)slots : 1, sizeof *entries);
+	Entry** used = (Entry**)calloc(slots ? (size_t)slots : 1, sizeof *used);
+	bool error = !entries || !used;
 	/* `missing` counts the entries that name files that the installation
 	   doesn't have. They are silent in XWAU too. */
 	int slot = 0, missing = 0;
@@ -553,7 +553,7 @@ static bool import_bank(Import* im, FILE* f, const XwauNames* names, const BankI
 		char part[256];
 		memcpy(part, line, (size_t)(end - line));
 		part[end - line] = '\0';
-		line             = end;
+		line = end;
 		XwauSoundLine parsed;
 		if (!XwauSoundBanks_ParseLine(part, &parsed))
 			continue;
@@ -578,7 +578,7 @@ static bool import_bank(Import* im, FILE* f, const XwauNames* names, const BankI
 			continue;
 		Entry* entry = &entries[this_slot];
 		snprintf(entry->path, sizeof entry->path, "Wave/%s/%s", stem, parsed.name);
-		entry->volume   = parsed.volume;
+		entry->volume = parsed.volume;
 		entry->distance = parsed.distance;
 		used[this_slot] = entry;
 		*entry_count += 1;
@@ -598,9 +598,9 @@ int XwauSoundBanks_LineCount(const char* game, const char* name) {
 	if (!Xwau_FindFile(game, "hook_sounds_count.dll", hook, sizeof hook) ||
 		!Xwau_FindFile(game, rel, path, sizeof path))
 		return 0;
-	size_t size  = 0;
-	char*  text  = ReadWholeFile(path, &size);
-	int    count = text ? xwau_line_count(text) : 0;
+	size_t size = 0;
+	char* text = ReadWholeFile(path, &size);
+	int count = text ? xwau_line_count(text) : 0;
 	free(text);
 	return count;
 }
@@ -613,11 +613,11 @@ bool XwauSoundBanks_Write(const char* game, const XwauNames* game_names, const c
 		return true;
 	size_t count = 0;
 	char** names = ListDir(wave, true, &count);
-	Import im    = { .game = game, .game_files = game_files };
-	char   path[1024];
-	bool   ok    = PathFormat(path, sizeof path, "%s/sounds.yaml", output_dir) && MakeDirs(output_dir);
-	FILE*  f     = ok ? fopen(path, "wb") : NULL;
-	int    banks = 0, entries = 0;
+	Import im = { .game = game, .game_files = game_files };
+	char path[1024];
+	bool ok = PathFormat(path, sizeof path, "%s/sounds.yaml", output_dir) && MakeDirs(output_dir);
+	FILE* f = ok ? fopen(path, "wb") : NULL;
+	int banks = 0, entries = 0;
 	if (ok && !f) {
 		Report(path, "can't be written");
 		ok = false;

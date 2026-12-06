@@ -22,7 +22,8 @@ static int node_floats(const AeronConfigNode* n, float* out, int max) {
 	return count;
 }
 
-int AeronColourTreatment_Read(AeronColourTreatment* t, const AeronConfigNode* node, const char* path, const char* log) {
+int AeronColourTreatment_Read(AeronColourTreatment* t, const AeronConfigNode* node, const char* path,
+							  const char* log) {
 	memset(t, 0, sizeof *t);
 	t->exposure = 1.0f;
 	if (!node)
@@ -30,25 +31,29 @@ int AeronColourTreatment_Read(AeronColourTreatment* t, const AeronConfigNode* no
 	const AeronConfigNode* lg = node_at(node, "luminance_grade");
 	const AeronConfigNode* sg = node_at(node, "saturation_grade");
 	const AeronConfigNode* ex = node_at(node, "exposure");
-	t->exposure               = ex ? (float)AeronConfigNode_Float(ex, 1.0) : 1.0f;
-	t->grade_count            = node_floats(node_at(lg, "log_in"), t->grade_x, GRADE_POINTS);
-	const int out_count       = node_floats(node_at(lg, "log_out"), t->grade_y, GRADE_POINTS);
-	t->band_count             = node_floats(node_at(sg, "log_lum_centres"), t->sat_lum, SAT_BANDS);
+	t->exposure = ex ? (float)AeronConfigNode_Float(ex, 1.0) : 1.0f;
+	t->grade_count = node_floats(node_at(lg, "log_in"), t->grade_x, GRADE_POINTS);
+	const int out_count = node_floats(node_at(lg, "log_out"), t->grade_y, GRADE_POINTS);
+	t->band_count = node_floats(node_at(sg, "log_lum_centres"), t->sat_lum, SAT_BANDS);
 	const AeronConfigNode* xs = node_at(sg, "sat_centres");
 	const AeronConfigNode* ks = node_at(sg, "factors");
-	const int              wc = node_floats(node_at(sg, "luminance_weights"), t->weights, 3);
+	const int wc = node_floats(node_at(sg, "luminance_weights"), t->weights, 3);
 	if (t->grade_count < 2 || out_count != t->grade_count || t->band_count < 1 || wc != 3 || !xs || !ks ||
-		(int)AeronConfigNode_SequenceCount(xs) != t->band_count || (int)AeronConfigNode_SequenceCount(ks) != t->band_count) {
+		(int)AeronConfigNode_SequenceCount(xs) != t->band_count ||
+		(int)AeronConfigNode_SequenceCount(ks) != t->band_count) {
 		Aeron_LogWarn(log, "%s: the colour treatment is incomplete; the explosion is drawn without it", path);
 		return 0;
 	}
 	t->band_points = 0;
 	for (int b = 0; b < t->band_count; ++b) {
-		float     x[16], k[16];
+		float x[16], k[16];
 		const int nx = node_floats(AeronConfigNode_SequenceGet(xs, (size_t)b), x, 16);
 		const int nk = node_floats(AeronConfigNode_SequenceGet(ks, (size_t)b), k, 16);
 		if (nx < 1 || nx != nk || (b && nx != t->band_points) || t->band_count * nx > SAT_POINTS) {
-			Aeron_LogWarn(log, "%s: the saturation grade doesn't fit; the explosion is drawn without the colour treatment", path);
+			Aeron_LogWarn(
+				log,
+				"%s: the saturation grade doesn't fit; the explosion is drawn without the colour treatment",
+				path);
 			return 0;
 		}
 		t->band_points = nx;
@@ -74,13 +79,12 @@ void AeronColourTreatment_GPU(const AeronColourTreatment* t, float brightness, A
 	memcpy(out->sat_k, t->sat_k, sizeof out->sat_k);
 	out->weights[0] = t->weights[0], out->weights[1] = t->weights[1], out->weights[2] = t->weights[2];
 	out->weights[3] = t->exposure * brightness;
-	out->counts[0] = (float)t->grade_count, out->counts[1] = (float)t->band_count, out->counts[2] = (float)t->band_points;
+	out->counts[0] = (float)t->grade_count, out->counts[1] = (float)t->band_count,
+	out->counts[2] = (float)t->band_points;
 	out->counts[3] = 1.0f;
 }
 
-float AeronColourTreatment_Exposure(const AeronColourTreatment* t) {
-	return t && t->on ? t->exposure : 1.0f;
-}
+float AeronColourTreatment_Exposure(const AeronColourTreatment* t) { return t && t->on ? t->exposure : 1.0f; }
 
 /* ---- the tables: the treatment's curves as scene_volume_treatment.hlsli reads them ---- */
 
@@ -101,7 +105,7 @@ static float grade_log(const AeronColourTreatment* t, float x) {
 
 /* Band b's factor at saturation s (numpy's interp, clamped at the ends). */
 static float band_factor(const AeronColourTreatment* t, int b, float s) {
-	const int    m = t->band_points;
+	const int m = t->band_points;
 	const float* x = t->sat_x + b * m;
 	const float* k = t->sat_k + b * m;
 	if (s <= x[0])
@@ -116,30 +120,32 @@ static float band_factor(const AeronColourTreatment* t, int b, float s) {
 
 /* The saturation factor at log luminance lg and saturation s. */
 static float saturation_factor(const AeronColourTreatment* t, float lg, float s) {
-	const int n   = t->band_count;
-	float     pos = 0.0f;
+	const int n = t->band_count;
+	float pos = 0.0f;
 	if (lg >= t->sat_lum[n - 1])
 		pos = (float)(n - 1);
 	else if (lg > t->sat_lum[0])
 		for (int i = 1; i < n; ++i)
 			if (lg <= t->sat_lum[i]) {
-				pos = (float)(i - 1) + (lg - t->sat_lum[i - 1]) / fmaxf(t->sat_lum[i] - t->sat_lum[i - 1], 1e-9f);
+				pos = (float)(i - 1) +
+					  (lg - t->sat_lum[i - 1]) / fmaxf(t->sat_lum[i] - t->sat_lum[i - 1], 1e-9f);
 				break;
 			}
-	const int   i0 = pos < 0.0f ? 0 : (int)pos > n - 1 ? n - 1 : (int)pos;
-	const int   i1 = i0 + 1 < n ? i0 + 1 : n - 1;
-	const float f  = pos - (float)i0;
+	const int i0 = pos < 0.0f ? 0 : (int)pos > n - 1 ? n - 1 : (int)pos;
+	const int i1 = i0 + 1 < n ? i0 + 1 : n - 1;
+	const float f = pos - (float)i0;
 	return band_factor(t, i0, s) + f * (band_factor(t, i1, s) - band_factor(t, i0, s));
 }
 
 static uint16_t to_half(float v) {
 	union {
-		float    f;
+		float f;
 		uint32_t u;
 	} in = { v };
+
 	const uint32_t sign = (in.u >> 16) & 0x8000u;
-	int            exp  = (int)((in.u >> 23) & 0xffu) - 127 + 15;
-	uint32_t       mant = in.u & 0x7fffffu;
+	int exp = (int)((in.u >> 23) & 0xffu) - 127 + 15;
+	uint32_t mant = in.u & 0x7fffffu;
 	if (exp <= 0)
 		return (uint16_t)sign; /* the tables have no values this small */
 	if (exp >= 31)
@@ -155,11 +161,17 @@ static uint16_t to_half(float v) {
 }
 
 static AeronTexture* table_texture(int w, int h, const uint16_t* values, const char* name) {
-	AeronTexture* tex = Aeron_CreateTexture(&(AeronTextureDesc) {
-		.width = w, .height = h, .format = AERON_TEXTURE_FORMAT_R16_FLOAT, .usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
-		.debug_name = name });
-	if (tex && !Aeron_UploadTextureData(&(AeronTextureUploadDesc) {
-				   .texture = tex, .width = w, .height = h, .raw_data = values, .raw_size = (uint32_t)(w * h * 2) })) {
+	AeronTexture* tex = Aeron_CreateTexture(
+		&(AeronTextureDesc) { .width = w,
+							  .height = h,
+							  .format = AERON_TEXTURE_FORMAT_R16_FLOAT,
+							  .usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+							  .debug_name = name });
+	if (tex && !Aeron_UploadTextureData(&(AeronTextureUploadDesc) { .texture = tex,
+																	.width = w,
+																	.height = h,
+																	.raw_data = values,
+																	.raw_size = (uint32_t)(w * h * 2) })) {
 		Aeron_DestroyTexture(tex);
 		tex = NULL;
 	}
@@ -180,14 +192,18 @@ int AeronColourTreatment_MakeTables(const AeronColourTreatment* t, AeronColourTr
 		out->range[3] = out->range[2] + 1.0f;
 	uint16_t grade[AERON_TREATMENT_GRADE_SIZE], sat[AERON_TREATMENT_SAT_SIZE * AERON_TREATMENT_SAT_SIZE];
 	for (int i = 0; i < AERON_TREATMENT_GRADE_SIZE; ++i)
-		grade[i] = to_half(grade_log(t, out->range[0] + (out->range[1] - out->range[0]) * (float)i / (AERON_TREATMENT_GRADE_SIZE - 1)));
+		grade[i] = to_half(grade_log(t, out->range[0] + (out->range[1] - out->range[0]) * (float)i /
+															(AERON_TREATMENT_GRADE_SIZE - 1)));
 	for (int j = 0; j < AERON_TREATMENT_SAT_SIZE; ++j) {
-		const float lg = out->range[2] + (out->range[3] - out->range[2]) * (float)j / (AERON_TREATMENT_SAT_SIZE - 1);
+		const float lg =
+			out->range[2] + (out->range[3] - out->range[2]) * (float)j / (AERON_TREATMENT_SAT_SIZE - 1);
 		for (int i = 0; i < AERON_TREATMENT_SAT_SIZE; ++i)
-			sat[j * AERON_TREATMENT_SAT_SIZE + i] = to_half(saturation_factor(t, lg, (float)i / (AERON_TREATMENT_SAT_SIZE - 1)));
+			sat[j * AERON_TREATMENT_SAT_SIZE + i] =
+				to_half(saturation_factor(t, lg, (float)i / (AERON_TREATMENT_SAT_SIZE - 1)));
 	}
-	out->grade      = table_texture(AERON_TREATMENT_GRADE_SIZE, 1, grade, "colour treatment: brightness");
-	out->saturation = table_texture(AERON_TREATMENT_SAT_SIZE, AERON_TREATMENT_SAT_SIZE, sat, "colour treatment: saturation");
+	out->grade = table_texture(AERON_TREATMENT_GRADE_SIZE, 1, grade, "colour treatment: brightness");
+	out->saturation = table_texture(AERON_TREATMENT_SAT_SIZE, AERON_TREATMENT_SAT_SIZE, sat,
+									"colour treatment: saturation");
 	if (!out->grade || !out->saturation) {
 		AeronColourTreatment_FreeTables(out);
 		return 0;

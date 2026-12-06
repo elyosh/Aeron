@@ -123,7 +123,7 @@ static bool genus_add(XwauStatsGenus* genus, const char* key, int cls) {
 static bool genus_swaps(const char* game, const char* base, const XwauGameTables* tables,
 						const char* const* models, XwauStatsGenus* genus) {
 	XwauSection objects;
-	bool        ok = XwauSection_ReadMission(game, base, "Objects", XWAU_RULES_CPP, &objects);
+	bool ok = XwauSection_ReadMission(game, base, "Objects", XWAU_RULES_CPP, &objects);
 	for (size_t i = 0; ok && i < objects.lines.count; ++i) {
 		char key[1024], value[1024], source[256], target[256], rel[1024], path[1024];
 		/* The hook looks up each model's line, so the first line of a key
@@ -189,14 +189,14 @@ int XwauStatsGenus_Find(const XwauStatsGenus* genus, const char* key) {
 /* Adds the names of the sections of the INI `path` to `out`. */
 static bool section_names(const char* path, XwauLines* out) {
 	size_t size = 0;
-	char*  text = path ? ReadWholeFile(path, &size) : NULL;
-	bool   ok   = true;
+	char* text = path ? ReadWholeFile(path, &size) : NULL;
+	bool ok = true;
 	for (char* line = text; ok && line && *line;) {
 		char* end = strchr(line, '\n');
 		if (end)
 			*end = 0;
-		const char*  trimmed = Xwau_Trim(line, XWAU_RULES_CPP);
-		const size_t len     = strlen(trimmed);
+		const char* trimmed = Xwau_Trim(line, XWAU_RULES_CPP);
+		const size_t len = strlen(trimmed);
 		if (len > 2 && trimmed[0] == '[' && trimmed[len - 1] == ']')
 			ok = XwauLines_Add(out, trimmed + 1, len - 2);
 		line = end ? end + 1 : NULL;
@@ -245,7 +245,7 @@ static bool read_profile(const XwauSection* profile, int genus_class, XwauStatsP
 		} else if (f >= FIELD_HAS_SHIELDS) {
 			value = value != 0;
 		}
-		p->set[f]   = true;
+		p->set[f] = true;
 		p->value[f] = value;
 	}
 	return true;
@@ -254,9 +254,9 @@ static bool read_profile(const XwauSection* profile, int genus_class, XwauStatsP
 bool XwauStatsProfiles_Read(const char* game, const char* model, char* const* names, size_t name_count,
 							int genus_class, XwauStatsProfiles* out) {
 	memset(out, 0, sizeof *out);
-	char      rel[1024], ini[1024], prefix[300];
+	char rel[1024], ini[1024], prefix[300];
 	XwauLines sections = { 0 }, profile_names = { 0 };
-	size_t    mixed_units = 0;
+	size_t mixed_units = 0;
 	snprintf(rel, sizeof rel, "FlightModels/%s.ini", model);
 	bool ok = section_names(Xwau_FindFile(game, rel, ini, sizeof ini) ? ini : NULL, &sections);
 	for (size_t i = 0; ok && i < sections.count; ++i) {
@@ -357,9 +357,9 @@ void XwauStatsProfiles_Write(FILE* f, const XwauStatsProfiles* profiles) {
 static bool has_profile(const char* game, const char* model, const char* name) {
 	static const char* const variants[] = { "",        "_Easy",        "_Medium",        "_Hard",
 											"_Player", "_Player_Easy", "_Player_Medium", "_Player_Hard" };
-	bool                     found      = false;
+	bool found = false;
 	for (size_t v = 0; !found && v < sizeof variants / sizeof variants[0]; ++v) {
-		char        full[300];
+		char full[300];
 		XwauSection section;
 		snprintf(full, sizeof full, "%s%s", name, variants[v]);
 		found = profile_lines(game, model, full, &section) && section.lines.count;
@@ -437,10 +437,10 @@ bool XwauMissionStats_Read(const char* game, const char* base, XwauMissionStats*
 		/* An empty value means no choice, as in the hook. */
 		if (percent_key(key) || !value[0])
 			continue;
-		char         lower[300], model[300];
-		const size_t len      = strlen(key);
-		int          markings = -1;
-		bool         player   = false;
+		char lower[300], model[300];
+		const size_t len = strlen(key);
+		int markings = -1;
+		bool player = false;
 		lower_name(lower, sizeof lower, key);
 		const char* fgc = NULL;
 		for (const char* at = strstr(lower, "_fgc_"); at; at = strstr(at + 1, "_fgc_"))
@@ -512,8 +512,8 @@ void XwauMissionStats_Write(FILE* f, const XwauMissionStats* stats) {
 	if (stats->model_count)
 		fputs("  models:\n", f);
 	for (size_t i = 0; i < stats->model_count; ++i) {
-		const struct XwauMissionStatsModel* m     = &stats->models[i];
-		bool                                first = true;
+		const struct XwauMissionStatsModel* m = &stats->models[i];
+		bool first = true;
 		fprintf(f, "    %s: {", m->key);
 		if (m->player[0]) {
 			fputs("player: ", f);
@@ -526,7 +526,7 @@ void XwauMissionStats_Write(FILE* f, const XwauMissionStats* stats) {
 				continue;
 			fprintf(f, "%s%d: ", open ? ", " : first ? "markings: {" : ", markings: {", k);
 			Xwau_WriteString(f, m->markings[k]);
-			open  = true;
+			open = true;
 			first = false;
 		}
 		if (open)
@@ -539,7 +539,7 @@ void XwauMissionStats_Write(FILE* f, const XwauMissionStats* stats) {
 	}
 	for (int g = 0; g < 2; ++g) {
 		const long long* percent = g ? stats->player_percent : stats->percent;
-		bool             first   = true;
+		bool first = true;
 		for (int field = 0; field < XWAU_STATS_PERCENT_FIELDS; ++field) {
 			if (percent[field] == -1)
 				continue;

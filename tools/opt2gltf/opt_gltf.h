@@ -66,7 +66,7 @@
 /* Adds `tag` to the component built from OPT mesh `mesh_index`. Tags match
  * [a-z0-9._]{1,63}. A tag repeated on one component is written once. */
 typedef struct OptGltfComponentTag {
-	uint32_t    mesh_index;
+	uint32_t mesh_index;
 	const char* tag;
 } OptGltfComponentTag;
 
@@ -78,18 +78,18 @@ typedef struct OptGltfComponentTag {
  * `speed` and `speed_back` are 0..255. */
 typedef struct OptGltfComponentArticulation {
 	uint32_t component;
-	char     group[64];
-	char     behavior[64];
-	int32_t  angle;
-	int32_t  speed;
-	int32_t  speed_back;
+	char group[64];
+	char behavior[64];
+	int32_t angle;
+	int32_t speed;
+	int32_t speed_back;
 } OptGltfComponentArticulation;
 
 /* An AERON_flight_model component set on the model root. `name` matches
  * [a-z0-9._]{1,63} and is unique. Bit n % 32 of members[n / 32] stands for
  * component n (0..254), which may be past the meshes of this OPT. */
 typedef struct OptGltfComponentSet {
-	char     name[64];
+	char name[64];
 	uint32_t members[8];
 } OptGltfComponentSet;
 
@@ -104,22 +104,22 @@ typedef struct OptGltfComponentSet {
  * own materials, and with s with variant `State s`, which must exist. `tag`,
  * when not NULL, is the light's AERON_flight_model tag. */
 typedef struct OptGltfLight {
-	uint32_t    mesh_index;
-	int32_t     state;
+	uint32_t mesh_index;
+	int32_t state;
 	const char* tag;
-	float       color[3];  /* linear RGB */
-	float       intensity; /* candela */
-	bool        placed;
-	opt_vec3_t  position;
-	opt_vec3_t  direction;
-	float       spot_angle; /* above 0, below pi/2; 0 for a point light */
+	float color[3];  /* linear RGB */
+	float intensity; /* candela */
+	bool placed;
+	opt_vec3_t position;
+	opt_vec3_t direction;
+	float spot_angle; /* above 0, below pi/2; 0 for a point light */
 } OptGltfLight;
 
 /* A hinge of a control: it turns about OPT axis `axis` (0 to 2 for X to Z)
  * by `degrees` at value 1, the value that the game gives `tag`. */
 typedef struct OptGltfHinge {
-	int         axis;
-	float       degrees;
+	int axis;
+	float degrees;
 	const char* tag;
 } OptGltfHinge;
 
@@ -133,23 +133,23 @@ typedef struct OptGltfHinge {
  * at most. */
 typedef struct OptGltfControl {
 	const int32_t* textures;
-	size_t         texture_count;
-	opt_vec3_t     pivot;
-	OptGltfHinge   hinges[2];
-	uint32_t       hinge_count; /* 1 or 2 */
+	size_t texture_count;
+	opt_vec3_t pivot;
+	OptGltfHinge hinges[2];
+	uint32_t hinge_count; /* 1 or 2 */
 } OptGltfControl;
 
 /* An AERON_flight_model articulation setting on the model root. `name`
  * matches [a-z0-9._]{1,63} and is unique. */
 typedef struct OptGltfArticulationSetting {
-	char    name[64];
+	char name[64];
 	int32_t value;
 } OptGltfArticulationSetting;
 
 typedef struct OptGltfImageView {
 	const uint8_t* rgba;
-	uint32_t       width;
-	uint32_t       height;
+	uint32_t width;
+	uint32_t height;
 } OptGltfImageView;
 
 /*
@@ -163,8 +163,8 @@ typedef struct OptGltfImageView {
  */
 typedef struct OptGltfImage {
 	OptGltfImageView view; /* rgba is NULL when there is no image */
-	const char*      name;
-	const char*      file;
+	const char* name;
+	const char* file;
 } OptGltfImage;
 
 /* A skin layer of a given material: its entry `skin` in the material's
@@ -173,11 +173,11 @@ typedef struct OptGltfImage {
  * and metallic-roughness images are optional. Images given more than once
  * (the same pixel pointer) are written once. */
 typedef struct OptGltfSkinLayer {
-	const char*         skin;
+	const char* skin;
 	struct OptGltfImage base;
 	struct OptGltfImage emissive;
 	struct OptGltfImage metallic_roughness;
-	float               emissive_strength; /* emissiveStrength when > 0 */
+	float emissive_strength; /* emissiveStrength when > 0 */
 } OptGltfSkinLayer;
 
 /* The most tags of a material (OptGltfMaterial.tags). */
@@ -192,28 +192,28 @@ typedef struct OptGltfMaterial {
 	/* When set, the alpha mode is classified from the alpha of the base
 	 * image. Otherwise the material is opaque. Alpha overrides apply in both
 	 * cases. */
-	bool         alpha_from_base;
-	float        base_color[3];
+	bool alpha_from_base;
+	float base_color[3];
 	OptGltfImage emissive;
-	float        emissive_factor[3];
-	float        emissive_strength; /* KHR_materials_emissive_strength when > 0 */
+	float emissive_factor[3];
+	float emissive_strength; /* KHR_materials_emissive_strength when > 0 */
 	OptGltfImage metallic_roughness;
-	float        metallic;
-	float        roughness;
+	float metallic;
+	float roughness;
 	OptGltfImage transmission; /* KHR_materials_transmission with factor 1, when set */
 	/* A tangent-space normal map. Meshes that draw the material get
 	 * tangents. */
 	OptGltfImage normal;
-	bool         specular; /* KHR_materials_specular with factor 1 and color factor specular_color */
-	float        specular_color;
-	const char*  json; /* the material's AERON_flight_model object (animations), or NULL */
+	bool specular; /* KHR_materials_specular with factor 1 and color factor specular_color */
+	float specular_color;
+	const char* json; /* the material's AERON_flight_model object (animations), or NULL */
 	/* Meshes that draw the material get tangents even without a normal map,
 	 * for a detail layer that bends the normal (in `json`). */
 	bool tangents;
 	/* Its AERON_flight_model tags. A NULL entry has no tag. */
-	const char*             tags[OPT_GLTF_MATERIAL_TAGS];
+	const char* tags[OPT_GLTF_MATERIAL_TAGS];
 	const OptGltfSkinLayer* skins; /* its skin layers, written as `skins` */
-	size_t                  skin_count;
+	size_t skin_count;
 } OptGltfMaterial;
 
 /*
@@ -228,7 +228,7 @@ typedef struct OptGltfMaterial {
  */
 typedef struct OptGltfVariant {
 	const char* name;
-	uint32_t    state; /* the state shown where the variant has no material */
+	uint32_t state; /* the state shown where the variant has no material */
 } OptGltfVariant;
 
 /* The material that a variant shows on the face groups of texture
@@ -236,8 +236,8 @@ typedef struct OptGltfVariant {
  * is the name of that material followed by `suffix`. Its base image must be
  * set. */
 typedef struct OptGltfVariantMaterial {
-	int32_t         texture;
-	const char*     suffix;
+	int32_t texture;
+	const char* suffix;
 	OptGltfMaterial material;
 } OptGltfVariantMaterial;
 
@@ -246,32 +246,32 @@ typedef struct OptGltfVariantMaterial {
  * `state`: the variant `State <state>`, or the own materials for state 0. */
 typedef struct OptGltfSkinVariantLayer {
 	const char* skin;
-	uint32_t    opacity; /* 0..100 */
+	uint32_t opacity; /* 0..100 */
 } OptGltfSkinVariantLayer;
 
 typedef struct OptGltfSkinVariant {
-	const char*                    name;
-	uint32_t                       state;
+	const char* name;
+	uint32_t state;
 	const OptGltfSkinVariantLayer* layers;
-	size_t                         layer_count;
+	size_t layer_count;
 } OptGltfSkinVariant;
 
 typedef struct OptGltfVariants {
-	const OptGltfVariant*         variants;
-	size_t                        count;
+	const OptGltfVariant* variants;
+	size_t count;
 	const OptGltfVariantMaterial* materials;
-	size_t                        material_count;
+	size_t material_count;
 	/* Indexed by [variant * opt->texture_count + texture]. Each entry is the
 	 * index into `materials` of the variant's material for the texture, or
 	 * -1. */
 	const int32_t* material_of;
 	/* Skin variants, after the given variants. The markings may name them. */
 	const OptGltfSkinVariant* skin_variants;
-	size_t                    skin_variant_count;
+	size_t skin_variant_count;
 	/* The variant name for each markings value, or NULL when the value shows
 	 * a state. */
 	const char* const* default_markings;
-	size_t             markings_count;
+	size_t markings_count;
 } OptGltfVariants;
 
 /*
@@ -301,13 +301,13 @@ typedef struct OptGltfVariants {
 
 typedef struct OptGltfScreenRect {
 	const char* source; /* the name of the game display that it shows */
-	float       dst[4]; /* u0, v0, u1, v1 in TEXCOORD_0. Swapped corners mirror the content. */
-	float       bg[3];  /* linear background colours */
-	float       highlight[3];
-	float       lock[3];
-	float       gain;   /* emissive multiplier of the rectangle's content */
-	uint32_t    layers; /* OPT_GLTF_SCREEN_LAYER_* */
-	float       bar[3]; /* linear fill colour for OPT_GLTF_SCREEN_LAYER_BAR */
+	float dst[4];       /* u0, v0, u1, v1 in TEXCOORD_0. Swapped corners mirror the content. */
+	float bg[3];        /* linear background colours */
+	float highlight[3];
+	float lock[3];
+	float gain;      /* emissive multiplier of the rectangle's content */
+	uint32_t layers; /* OPT_GLTF_SCREEN_LAYER_* */
+	float bar[3];    /* linear fill colour for OPT_GLTF_SCREEN_LAYER_BAR */
 } OptGltfScreenRect;
 
 typedef struct OptGltfScreen {
@@ -318,17 +318,17 @@ typedef struct OptGltfScreen {
 	bool noisy;
 	/* The names of the 2D HUD areas that the game hides while the screen is
 	   visible. */
-	const char*       hide[OPT_GLTF_SCREEN_MAX_HIDE];
-	uint32_t          hide_count;
-	uint32_t          rect_count;
+	const char* hide[OPT_GLTF_SCREEN_MAX_HIDE];
+	uint32_t hide_count;
+	uint32_t rect_count;
 	OptGltfScreenRect rects[OPT_GLTF_SCREEN_MAX_RECTS];
 	/* Cover images, with rows in UV order. rgba is NULL when there is no
 	 * cover. Both views of a cover use cover_name, which names the image
 	 * files. Each distinct cover needs its own cover_name. */
 	OptGltfImageView cover_base;
 	OptGltfImageView cover_emissive;
-	const char*      cover_name;
-	float            cover_emissive_strength; /* KHR_materials_emissive_strength of the lit cover texels */
+	const char* cover_name;
+	float cover_emissive_strength; /* KHR_materials_emissive_strength of the lit cover texels */
 } OptGltfScreen;
 
 /* How vertex normals are made. */
@@ -360,7 +360,7 @@ typedef enum OptGltfNormals {
 
 typedef struct OptGltfGeometryOptions {
 	OptGltfNormals normals;
-	float          smooth_angle_degrees; /* OPT_GLTF_NORMALS_SMOOTHED: 0 to 180 */
+	float smooth_angle_degrees; /* OPT_GLTF_NORMALS_SMOOTHED: 0 to 180 */
 } OptGltfGeometryOptions;
 
 /* Where the materials come from. */
@@ -392,20 +392,20 @@ typedef enum OptGltfMaterialSource {
 } OptGltfMaterialSource;
 
 typedef struct OptGltfMaterialOptions {
-	OptGltfMaterialSource  source;
-	bool                   emissive;            /* OPT_GLTF_MATERIALS_STOCK */
-	float                  fullbright_strength; /* OPT_GLTF_MATERIALS_FULLBRIGHT */
-	const OptGltfMaterial* given;               /* OPT_GLTF_MATERIALS_GIVEN */
+	OptGltfMaterialSource source;
+	bool emissive;                /* OPT_GLTF_MATERIALS_STOCK */
+	float fullbright_strength;    /* OPT_GLTF_MATERIALS_FULLBRIGHT */
+	const OptGltfMaterial* given; /* OPT_GLTF_MATERIALS_GIVEN */
 	const OptGltfMaterial* untextured;
 	const OptGltfVariants* variants;
 	/* Optional screen surfaces, with one entry per OPT texture
 	 * (opt->texture_count). Entries with `present` false are ordinary. */
-	const OptGltfScreen*               screens;
+	const OptGltfScreen* screens;
 	/* Optional buttons, with one entry per OPT texture: the JSON text of
 	 * the `buttons` list of the texture's material, or NULL. */
-	const char* const*                 buttons;
+	const char* const* buttons;
 	const struct OptGltfAlphaOverride* alpha_overrides;
-	size_t                             alpha_override_count;
+	size_t alpha_override_count;
 	/* The radiance in W/m^2/sr of an emission strength of 1. Every emission
 	 * strength the conversion writes is multiplied by it: the materials',
 	 * the skin layers' and the emissive flipbooks'. 0 means 1, for a caller
@@ -415,18 +415,18 @@ typedef struct OptGltfMaterialOptions {
 
 /* The model's AERON_flight_model data. */
 typedef struct OptGltfModelOptions {
-	const OptGltfComponentTag*          tags;
-	size_t                              tag_count;
+	const OptGltfComponentTag* tags;
+	size_t tag_count;
 	const OptGltfComponentArticulation* articulations;
-	size_t                              articulation_count;
-	const OptGltfArticulationSetting*   settings;
-	size_t                              setting_count;
-	const OptGltfComponentSet*          sets;
-	size_t                              set_count;
-	const OptGltfLight*                 lights;
-	size_t                              light_count;
-	const OptGltfControl*               controls;
-	size_t                              control_count;
+	size_t articulation_count;
+	const OptGltfArticulationSetting* settings;
+	size_t setting_count;
+	const OptGltfComponentSet* sets;
+	size_t set_count;
+	const OptGltfLight* lights;
+	size_t light_count;
+	const OptGltfControl* controls;
+	size_t control_count;
 	/* The vertical field of view of the view from the pilot eye, in
 	 * radians. Each Cockpit hardpoint (type 31) gets a perspective camera
 	 * with it. 0 writes no camera. */
@@ -440,7 +440,7 @@ typedef struct OptGltfModelOptions {
 typedef struct OptGltfBuildOptions {
 	OptGltfGeometryOptions geometry;
 	OptGltfMaterialOptions material;
-	OptGltfModelOptions    model;
+	OptGltfModelOptions model;
 	/* Receives the notes of the conversion (such as the alpha class of a
 	 * texture) and its warnings (such as an unused alpha override or
 	 * repaired normals), with `log_context`. The messages do not name the
@@ -456,14 +456,14 @@ typedef struct OptGltfBuildOptions {
 
 typedef enum OptGltfAlphaMode {
 	OPT_GLTF_ALPHA_OPAQUE = 0,
-	OPT_GLTF_ALPHA_MASK   = 1,
-	OPT_GLTF_ALPHA_BLEND  = 2,
+	OPT_GLTF_ALPHA_MASK = 1,
+	OPT_GLTF_ALPHA_BLEND = 2,
 } OptGltfAlphaMode;
 
 typedef struct OptGltfAlphaOverride {
-	const char*      texture_name;
+	const char* texture_name;
 	OptGltfAlphaMode alpha_mode;
-	float            alpha_cutoff;
+	float alpha_cutoff;
 } OptGltfAlphaOverride;
 
 /* Decodes the base mip of an OPT texture as RGBA8, with palette shade row

@@ -66,14 +66,14 @@
 enum { XWAU_STATS_FIELDS = 15, XWAU_STATS_PERCENT_FIELDS = 10, XWAU_STATS_NAME_MAX = 64 };
 
 typedef struct XwauStatsProfile {
-	char      name[XWAU_STATS_NAME_MAX];
-	bool      set[XWAU_STATS_FIELDS];
+	char name[XWAU_STATS_NAME_MAX];
+	bool set[XWAU_STATS_FIELDS];
 	long long value[XWAU_STATS_FIELDS];
 } XwauStatsProfile;
 
 typedef struct XwauStatsProfiles {
 	XwauStatsProfile* items;
-	size_t            count;
+	size_t count;
 	/* Sections that look like profiles but that the hook never reads, such
 	 * as [StatsProfile_Default;]. */
 	size_t disabled;
@@ -83,7 +83,7 @@ typedef struct XwauStatsProfiles {
 typedef struct XwauStatsGenus {
 	struct XwauStatsGenusModel {
 		char key[256];
-		int  genus_class; /* -2 when object types of different classes load it */
+		int genus_class; /* -2 when object types of different classes load it */
 	}* items;
 
 	size_t count;
@@ -120,7 +120,7 @@ typedef struct XwauMissionStats {
 		char markings[256][XWAU_STATS_NAME_MAX];
 	}* models;
 
-	size_t    model_count;
+	size_t model_count;
 	long long percent[XWAU_STATS_PERCENT_FIELDS]; /* -1 when not set */
 	long long player_percent[XWAU_STATS_PERCENT_FIELDS];
 } XwauMissionStats;

@@ -2,9 +2,9 @@
 #include "decode_internal.h"
 
 static bool AeronPnl_WalkRow(const uint8_t** cursor, const uint8_t* end, int* out_width, bool* truncated) {
-	const uint8_t* p     = *cursor;
-	int            width = 0;
-	*truncated           = false;
+	const uint8_t* p = *cursor;
+	int width = 0;
+	*truncated = false;
 	while (p < end) {
 		const uint8_t op = *p++;
 		if (op <= 0xfa) {
@@ -37,7 +37,7 @@ static bool AeronPnl_WalkRow(const uint8_t** cursor, const uint8_t* end, int* ou
 			continue;
 		}
 		*out_width = width;
-		*cursor    = p;
+		*cursor = p;
 		return op == 0xfe;
 	}
 	*truncated = true;
@@ -50,12 +50,12 @@ static bool pnl_measure(const void* data, size_t size, int* out_width, int* out_
 	if (!bytes || !size || size > AERON_DECODE_MAX_ENTRY_SIZE)
 		return decode_error(error, 40, "empty PNL bitmap stream");
 	const uint8_t *cursor = bytes, *end = bytes + size;
-	int            max_width = 0, rows = 0;
+	int max_width = 0, rows = 0;
 	for (;;) {
 		const uint8_t* row_start = cursor;
-		int            width     = 0;
-		bool           truncated = false;
-		const bool     more      = AeronPnl_WalkRow(&cursor, end, &width, &truncated);
+		int width = 0;
+		bool truncated = false;
+		const bool more = AeronPnl_WalkRow(&cursor, end, &width, &truncated);
 		if (truncated)
 			return decode_error(error, 41, "truncated PNL bitmap at byte %zu", (size_t)(cursor - bytes));
 		if (width > max_width)
@@ -81,16 +81,16 @@ static bool pnl_measure(const void* data, size_t size, int* out_width, int* out_
 static void AeronPnl_WritePixel(AeronPnlBitmap* bitmap, int x, int y, uint8_t color) {
 	if (x < 0 || y < 0 || x >= bitmap->width || y >= bitmap->height)
 		return;
-	const size_t pixel      = (size_t)y * bitmap->width + x;
-	bitmap->indices[pixel]  = color;
+	const size_t pixel = (size_t)y * bitmap->width + x;
+	bitmap->indices[pixel] = color;
 	bitmap->coverage[pixel] = 255;
 }
 
 static bool pnl_rasterize(const void* data, size_t size, int ignore_base, int key, AeronPnlBitmap* bitmap,
 						  AeronDecodeError* error) {
 	const uint8_t *p = data, *end = p + size;
-	int            x = 0, y = 0;
-	uint8_t        base = 0;
+	int x = 0, y = 0;
+	uint8_t base = 0;
 	while (p < end) {
 		const uint8_t op = *p++;
 		if (op <= 0xfa) {
@@ -110,8 +110,8 @@ static bool pnl_rasterize(const void* data, size_t size, int ignore_base, int ke
 		if (op == 0xfc) {
 			if ((size_t)(end - p) < 2)
 				return decode_error(error, 46, "truncated PNL bitmap 0xFC");
-			const uint8_t color     = *p++;
-			int           remaining = *p++ + 1;
+			const uint8_t color = *p++;
+			int remaining = *p++ + 1;
 			while (remaining > 0) {
 				AeronPnl_WritePixel(bitmap, x++, y, color);
 				--remaining;
@@ -125,7 +125,7 @@ static bool pnl_rasterize(const void* data, size_t size, int ignore_base, int ke
 		if (op == 0xfd) {
 			if ((size_t)(end - p) < 2)
 				return decode_error(error, 47, "truncated PNL bitmap 0xFD");
-			int           count = *p++ + 1;
+			int count = *p++ + 1;
 			const uint8_t color = *p++;
 			while (count--) {
 				if (color != key)
@@ -160,13 +160,13 @@ bool AeronPnl_DecodeIndexed(const void* bytes, size_t size, int ignore_base, int
 	int width, height;
 	if (!AeronPnl_Measure(bytes, size, &width, &height, NULL, error))
 		return false;
-	out->indices  = calloc((size_t)width * height, 1);
+	out->indices = calloc((size_t)width * height, 1);
 	out->coverage = calloc((size_t)width * height, 1);
 	if (!out->indices || !out->coverage) {
 		AeronIndexedFrame_Free(out);
 		return decode_error(error, 31, "PNL bitmap allocation failed");
 	}
-	out->width  = (uint16_t)width;
+	out->width = (uint16_t)width;
 	out->height = (uint16_t)height;
 	if (!pnl_rasterize(bytes, size, ignore_base, key, out, error)) {
 		AeronIndexedFrame_Free(out);

@@ -41,8 +41,8 @@
 #define FLAT_MAX_SIDE 8192
 #define FLAT_MAX_BYTES ((size_t)256 << 20)
 
-/* How the pages of one kind (pages, fire pages or flow pages) are placed in the layers of their arrays. A layer
- * holds pages of one size only. */
+/* How the pages of one kind (pages, fire pages or flow pages) are placed in the layers of their arrays. A
+ * layer holds pages of one size only. */
 typedef struct PoolPlacer {
 	int layer_size, layers;
 	/* for each size of pages, the layer being filled (-1: none) and the pages in it */
@@ -70,12 +70,12 @@ static int pool_place(PoolPlacer* placer, int size, PoolPlace* out) {
 		if (placer->layers == POOL_MAX_LAYERS)
 			return 0;
 		placer->open_layer[k] = placer->layers++;
-		placer->open_used[k]  = 0;
+		placer->open_used[k] = 0;
 	}
 	const int used = placer->open_used[k]++;
-	out->layer     = placer->open_layer[k];
-	out->x         = (used % per_side) * size;
-	out->y         = (used / per_side) * size;
+	out->layer = placer->open_layer[k];
+	out->x = (used % per_side) * size;
+	out->y = (used / per_side) * size;
 	return 1;
 }
 
@@ -84,14 +84,15 @@ static int power_of_two(int v) { return v > 0 && (v & (v - 1)) == 0; }
 /* A copy of `text` that the caller frees; NULL when there's no memory. */
 static char* copy_string(const char* text) {
 	const size_t size = strlen(text) + 1;
-	char*        copy = malloc(size);
+	char* copy = malloc(size);
 	if (copy)
 		memcpy(copy, text, size);
 	return copy;
 }
 
-/* Whether flipbook `a`'s pages fit a pool whose first flipbook is `first`: the same mip levels, and pages that can
- * share layers (a power of two, whole blocks at every level) with flow pages a quarter of their size. */
+/* Whether flipbook `a`'s pages fit a pool whose first flipbook is `first`: the same mip levels, and pages
+ * that can share layers (a power of two, whole blocks at every level) with flow pages a quarter of their
+ * size. */
 static int pool_fits(const AeronSixwayFlipbook* a, const AeronSixwayFlipbook* first) {
 	return a->levels == first->levels && a->levels <= 16 && a->flow_size * 4 == a->page_size &&
 		   power_of_two(a->page_size) && (a->page_size >> (a->levels - 1)) % 4 == 0 && a->flow_size % 4 == 0;
@@ -117,52 +118,53 @@ static void leave_out(AeronFlipbookPool* pool, int i) {
 	pool->books[i].asset = NULL;
 }
 
-/* Uploads map `map` of flipbook `i` (its KTX2 file `path`) with `cmd`, each page to its place `places`: its layer of
- * the map's array, and its first texel there at each level. The first file of a map gives the array its format; a
- * later file in another format fails. Returns 0 after logging why. */
-static int upload_map(AeronFlipbookPool* pool, int i, const AeronFlipbookPoolSource* source, const char* path, int map,
-					  const PoolPlace* places, int layers, AeronCommandBuffer* cmd) {
-	AeronSixwayFlipbook* a     = pool->books[i].asset;
-	uint8_t*                bytes = NULL;
-	Ktx2*                   ktx   = AeronSixwayInternal_OpenMap(source->vfs, source->root, path, map, a, &bytes);
+/* Uploads map `map` of flipbook `i` (its KTX2 file `path`) with `cmd`, each page to its place `places`: its
+ * layer of the map's array, and its first texel there at each level. The first file of a map gives the array
+ * its format; a later file in another format fails. Returns 0 after logging why. */
+static int upload_map(AeronFlipbookPool* pool, int i, const AeronFlipbookPoolSource* source, const char* path,
+					  int map, const PoolPlace* places, int layers, AeronCommandBuffer* cmd) {
+	AeronSixwayFlipbook* a = pool->books[i].asset;
+	uint8_t* bytes = NULL;
+	Ktx2* ktx = AeronSixwayInternal_OpenMap(source->vfs, source->root, path, map, a, &bytes);
 	if (!ktx)
 		return 0;
 	const int flow = map == MAP_FLOW;
-	int       ok   = 1;
+	int ok = 1;
 	if (!pool->maps[map]) {
 		pool->maps[map] = Aeron_CreateTexture(&(AeronTextureDesc) {
-			.width       = flow ? pool->flow_size : pool->page_size,
-			.height      = flow ? pool->flow_size : pool->page_size,
-			.mip_count   = flow ? 1 : pool->levels,
-			.format      = ktx2_format(ktx),
-			.usage       = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+			.width = flow ? pool->flow_size : pool->page_size,
+			.height = flow ? pool->flow_size : pool->page_size,
+			.mip_count = flow ? 1 : pool->levels,
+			.format = ktx2_format(ktx),
+			.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
 			.layer_count = layers > 0 ? layers : 1,
-			.debug_name  = "flipbook pool",
+			.debug_name = "flipbook pool",
 		});
 		ok = pool->maps[map] != NULL;
 		if (!ok)
 			Aeron_LogError(POOL_LOG, "the pool's array for %s can't be made", path);
 	} else if (ktx2_format(ktx) != Aeron_TextureGetFormat(pool->maps[map])) {
-		Aeron_LogError(POOL_LOG, "%s: its format differs from the pool's first flipbook's, so it's left out", path);
+		Aeron_LogError(POOL_LOG, "%s: its format differs from the pool's first flipbook's, so it's left out",
+					   path);
 		ok = 0;
 	}
-	const int pages  = ktx2_layer_count(ktx);
+	const int pages = ktx2_layer_count(ktx);
 	const int levels = flow ? 1 : a->levels;
 	for (int page = 0; ok && page < pages; ++page) {
 		AeronTextureUploadDesc uploads[16];
 		for (int level = 0; ok && level < levels; ++level) {
 			const Ktx2Level lv = ktx2_level_face(ktx, level, page);
-			ok                 = lv.data && lv.size > 0 && lv.size <= UINT32_MAX;
-			uploads[level]     = (AeronTextureUploadDesc) {
-					.texture   = pool->maps[map],
-					.mip_level = level,
-					.x         = places[page].x >> level,
-					.y         = places[page].y >> level,
-					.width     = lv.width,
-					.height    = lv.height,
-					.raw_data  = lv.data,
-					.raw_size  = (uint32_t)lv.size,
-					.layer     = places[page].layer,
+			ok = lv.data && lv.size > 0 && lv.size <= UINT32_MAX;
+			uploads[level] = (AeronTextureUploadDesc) {
+				.texture = pool->maps[map],
+				.mip_level = level,
+				.x = places[page].x >> level,
+				.y = places[page].y >> level,
+				.width = lv.width,
+				.height = lv.height,
+				.raw_data = lv.data,
+				.raw_size = (uint32_t)lv.size,
+				.layer = places[page].layer,
 			};
 		}
 		ok = ok && Aeron_UploadTextureBatchCmd(cmd, uploads, (uint32_t)levels);
@@ -172,16 +174,17 @@ static int upload_map(AeronFlipbookPool* pool, int i, const AeronFlipbookPoolSou
 	return ok;
 }
 
-/* A texture of nothing, for an array that no flipbook of the pool fills, so that the shaders still have one bound. */
+/* A texture of nothing, for an array that no flipbook of the pool fills, so that the shaders still have one
+ * bound. */
 static AeronTexture* empty_array(const char* name) {
 	return Aeron_CreateTexture(&(AeronTextureDesc) {
-		.width       = 4,
-		.height      = 4,
-		.mip_count   = 1,
-		.format      = AERON_TEXTURE_FORMAT_RGBA8_UNORM,
-		.usage       = AERON_TEXTURE_USAGE_SAMPLED,
+		.width = 4,
+		.height = 4,
+		.mip_count = 1,
+		.format = AERON_TEXTURE_FORMAT_RGBA8_UNORM,
+		.usage = AERON_TEXTURE_USAGE_SAMPLED,
 		.layer_count = 1,
-		.debug_name  = name,
+		.debug_name = name,
 	});
 }
 
@@ -191,19 +194,19 @@ static AeronTexture* empty_array(const char* name) {
  * flow page, in the flat flows' array). `bytes` and `ktx` are its own file's, when it has one: they're NULL
  * for a page in memory, and for a layer of a flat flipbook's file, which FlatFileLoad holds. */
 typedef struct FlatPageLoad {
-	uint8_t*       bytes;
-	Ktx2*          ktx;
-	int            width, height, levels;
+	uint8_t* bytes;
+	Ktx2* ktx;
+	int width, height, levels;
 	const uint8_t* data[AERON_FLAT_PAGE_LEVELS];
-	uint32_t       size[AERON_FLAT_PAGE_LEVELS];
-	PoolPlace      place;
+	uint32_t size[AERON_FLAT_PAGE_LEVELS];
+	PoolPlace place;
 } FlatPageLoad;
 
 /* A flat flipbook's two files while they're loaded, the colour file and the flow file: their bytes and
  * KTX2. */
 typedef struct FlatFileLoad {
 	uint8_t* bytes[2];
-	Ktx2*    ktx[2];
+	Ktx2* ktx[2];
 } FlatFileLoad;
 
 static int round_up(int v, int step) { return (v + step - 1) / step * step; }
@@ -227,13 +230,14 @@ static int flat_levels_fit(const FlatPageLoad* page, const char* name) {
 	return 1;
 }
 
-/* Opens flat page `source` of flat flipbook `name`, and checks it: BC7 in sRGB, a size the array takes, and its kept
- * levels' data. Returns 0 after logging why. */
+/* Opens flat page `source` of flat flipbook `name`, and checks it: BC7 in sRGB, a size the array takes, and
+ * its kept levels' data. Returns 0 after logging why. */
 static int open_flat_page(const AeronFlatPage* source, const char* name, FlatPageLoad* out) {
 	memset(out, 0, sizeof *out);
 	if (source->ktx2_path) {
 		size_t size = 0;
-		if (!AeronVfs_ReadAll(source->vfs, source->root, source->ktx2_path, FLAT_MAX_BYTES, &out->bytes, &size)) {
+		if (!AeronVfs_ReadAll(source->vfs, source->root, source->ktx2_path, FLAT_MAX_BYTES, &out->bytes,
+							  &size)) {
 			Aeron_LogError(POOL_LOG, "%s: %s can't be read", name, source->ktx2_path);
 			return 0;
 		}
@@ -247,17 +251,17 @@ static int open_flat_page(const AeronFlatPage* source, const char* name, FlatPag
 			Aeron_LogError(POOL_LOG, "%s: %s must be one page in BC7 sRGB", name, source->ktx2_path);
 			return 0;
 		}
-		out->width  = ktx2_width(out->ktx);
+		out->width = ktx2_width(out->ktx);
 		out->height = ktx2_height(out->ktx);
 		out->levels = ktx2_level_count(out->ktx);
 		out->levels = out->levels > AERON_FLAT_PAGE_LEVELS ? AERON_FLAT_PAGE_LEVELS : out->levels;
 		for (int level = 0; level < out->levels; ++level) {
 			const Ktx2Level lv = ktx2_level_face(out->ktx, level, 0);
-			out->data[level]   = lv.data;
-			out->size[level]   = lv.size <= UINT32_MAX ? (uint32_t)lv.size : 0;
+			out->data[level] = lv.data;
+			out->size[level] = lv.size <= UINT32_MAX ? (uint32_t)lv.size : 0;
 		}
 	} else {
-		out->width  = source->width;
+		out->width = source->width;
 		out->height = source->height;
 		out->levels = source->levels > AERON_FLAT_PAGE_LEVELS ? AERON_FLAT_PAGE_LEVELS : source->levels;
 		for (int level = 0; level < out->levels; ++level) {
@@ -267,7 +271,8 @@ static int open_flat_page(const AeronFlatPage* source, const char* name, FlatPag
 	}
 	if (out->width < 1 || out->height < 1 || out->width > FLAT_MAX_SIDE || out->height > FLAT_MAX_SIDE ||
 		out->levels < 1) {
-		Aeron_LogError(POOL_LOG, "%s: a page is %d x %d with %d levels; pages are 1 to %d texels wide, with levels",
+		Aeron_LogError(POOL_LOG,
+					   "%s: a page is %d x %d with %d levels; pages are 1 to %d texels wide, with levels",
 					   name, out->width, out->height, out->levels, FLAT_MAX_SIDE);
 		return 0;
 	}
@@ -294,8 +299,8 @@ static void close_flat_file(FlatFileLoad* file) {
  * and `flows` (its flow pages) at their layers. Returns 0 after logging why. */
 static int open_flat_file(const AeronFlipbookPoolSource* source, const PoolBook* book, FlatFileLoad* file,
 						  FlatPageLoad* pages, FlatPageLoad* flows) {
-	const AeronSixwayFlipbook* a    = book->flat_file;
-	const char*                name = source->yaml_path ? source->yaml_path : "a flat flipbook";
+	const AeronSixwayFlipbook* a = book->flat_file;
+	const char* name = source->yaml_path ? source->yaml_path : "a flat flipbook";
 	if (a->page_size > FLAT_MAX_SIDE || a->flow_size > FLAT_MAX_SIDE) {
 		Aeron_LogError(POOL_LOG, "%s: its pages are larger than %d texels", name, FLAT_MAX_SIDE);
 		return 0;
@@ -305,8 +310,8 @@ static int open_flat_file(const AeronFlipbookPoolSource* source, const PoolBook*
 	if (!file->ktx[0])
 		return 0;
 	if (book->flows) {
-		file->ktx[1] = AeronSixwayInternal_OpenMap(source->vfs, source->root, book->flat_maps[1], MAP_FLOW,
-												   a, &file->bytes[1]);
+		file->ktx[1] = AeronSixwayInternal_OpenMap(source->vfs, source->root, book->flat_maps[1], MAP_FLOW, a,
+												   &file->bytes[1]);
 		if (!file->ktx[1])
 			return 0;
 	}
@@ -314,23 +319,23 @@ static int open_flat_file(const AeronFlipbookPoolSource* source, const PoolBook*
 		FlatPageLoad* page = &pages[p];
 		memset(page, 0, sizeof *page);
 		page->width = page->height = a->page_size;
-		page->levels               = a->levels > AERON_FLAT_PAGE_LEVELS ? AERON_FLAT_PAGE_LEVELS : a->levels;
+		page->levels = a->levels > AERON_FLAT_PAGE_LEVELS ? AERON_FLAT_PAGE_LEVELS : a->levels;
 		for (int level = 0; level < page->levels; ++level) {
 			const Ktx2Level lv = ktx2_level_face(file->ktx[0], level, p);
-			page->data[level]  = lv.data;
-			page->size[level]  = lv.size <= UINT32_MAX ? (uint32_t)lv.size : 0;
+			page->data[level] = lv.data;
+			page->size[level] = lv.size <= UINT32_MAX ? (uint32_t)lv.size : 0;
 		}
 		if (!flat_levels_fit(page, name))
 			return 0;
 	}
 	for (int p = 0; book->flows && p < a->flow_pages; ++p) {
-		FlatPageLoad*   page = &flows[p];
-		const Ktx2Level lv   = ktx2_level_face(file->ktx[1], 0, p);
+		FlatPageLoad* page = &flows[p];
+		const Ktx2Level lv = ktx2_level_face(file->ktx[1], 0, p);
 		memset(page, 0, sizeof *page);
 		page->width = page->height = a->flow_size;
-		page->levels               = 1;
-		page->data[0]              = lv.data;
-		page->size[0]              = lv.size <= UINT32_MAX ? (uint32_t)lv.size : 0;
+		page->levels = 1;
+		page->data[0] = lv.data;
+		page->size[0] = lv.size <= UINT32_MAX ? (uint32_t)lv.size : 0;
 		if (!flat_levels_fit(page, name))
 			return 0;
 	}
@@ -382,19 +387,19 @@ static int make_flat_array(AeronTexture** array, int* size, const FlatPlacer* pl
 						   AeronTextureFormat format, int levels, const char* name) {
 	if (placer->layers == 0) {
 		*array = empty_array(name);
-		*size  = 4;
+		*size = 4;
 		return *array != NULL;
 	}
 	*array = Aeron_CreateTexture(&(AeronTextureDesc) {
-		.width       = placer->layer_size,
-		.height      = placer->layer_size,
-		.mip_count   = levels,
-		.format      = format,
-		.usage       = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+		.width = placer->layer_size,
+		.height = placer->layer_size,
+		.mip_count = levels,
+		.format = format,
+		.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
 		.layer_count = placer->layers,
-		.debug_name  = name,
+		.debug_name = name,
 	});
-	*size  = placer->layer_size;
+	*size = placer->layer_size;
 	if (!*array)
 		Aeron_LogError(POOL_LOG, "%s: an array of %d layers of %d texels can't be made", name, placer->layers,
 					   placer->layer_size);
@@ -405,18 +410,18 @@ static int make_flat_array(AeronTexture** array, int* size, const FlatPlacer* pl
 static int upload_flat_page(AeronCommandBuffer* cmd, AeronTexture* array, const FlatPageLoad* page) {
 	AeronTextureUploadDesc uploads[AERON_FLAT_PAGE_LEVELS];
 	for (int level = 0; level < page->levels; ++level) {
-		const int w    = page->width >> level > 0 ? page->width >> level : 1;
-		const int h    = page->height >> level > 0 ? page->height >> level : 1;
+		const int w = page->width >> level > 0 ? page->width >> level : 1;
+		const int h = page->height >> level > 0 ? page->height >> level : 1;
 		uploads[level] = (AeronTextureUploadDesc) {
-			.texture   = array,
+			.texture = array,
 			.mip_level = level,
-			.x         = page->place.x >> level,
-			.y         = page->place.y >> level,
-			.width     = round_up(w, 4),
-			.height    = round_up(h, 4),
-			.raw_data  = page->data[level],
-			.raw_size  = page->size[level],
-			.layer     = page->place.layer,
+			.x = page->place.x >> level,
+			.y = page->place.y >> level,
+			.width = round_up(w, 4),
+			.height = round_up(h, 4),
+			.raw_data = page->data[level],
+			.raw_size = page->size[level],
+			.layer = page->place.layer,
 		};
 	}
 	return Aeron_UploadTextureBatchCmd(cmd, uploads, (uint32_t)page->levels);
@@ -445,11 +450,11 @@ static int load_flat(AeronFlipbookPool* pool, const AeronFlipbookPoolSource* sou
 			Aeron_DestroyTexture(old[k]);
 	pool->flat = pool->flat_flows = NULL;
 	pool->flat_size = pool->flat_flow_size = 0;
-	pool->frame_count                      = pool->sixway_frames;
+	pool->frame_count = pool->sixway_frames;
 	int total_pages = 0, total_flows = 0, total_frames = 0;
 	for (int i = 0; i < count; ++i) {
 		const PoolBook* book = &pool->books[i];
-		pool->books[i].flat  = 0;
+		pool->books[i].flat = 0;
 		if (sources[i].flat) {
 			total_pages += sources[i].flat->page_count > 0 ? sources[i].flat->page_count : 0;
 			total_frames += sources[i].flat->frame_count > 0 ? sources[i].flat->frame_count : 0;
@@ -459,13 +464,13 @@ static int load_flat(AeronFlipbookPool* pool, const AeronFlipbookPoolSource* sou
 			total_frames += book->flat_file->frames;
 		}
 	}
-	FlatPageLoad*     pages       = calloc((size_t)(total_pages > 0 ? total_pages : 1), sizeof *pages);
-	FlatPageLoad*     flows       = calloc((size_t)(total_flows > 0 ? total_flows : 1), sizeof *flows);
-	FlatFileLoad*     files       = calloc((size_t)count, sizeof *files);
-	int*              first       = calloc((size_t)count, sizeof *first);
-	int*              first_flow  = calloc((size_t)count, sizeof *first_flow);
-	const size_t      frame_slots = (size_t)(pool->sixway_frames + total_frames + 1);
-	FlipbookFrameGPU* frames      = realloc(pool->frame_crops, frame_slots * sizeof *frames);
+	FlatPageLoad* pages = calloc((size_t)(total_pages > 0 ? total_pages : 1), sizeof *pages);
+	FlatPageLoad* flows = calloc((size_t)(total_flows > 0 ? total_flows : 1), sizeof *flows);
+	FlatFileLoad* files = calloc((size_t)count, sizeof *files);
+	int* first = calloc((size_t)count, sizeof *first);
+	int* first_flow = calloc((size_t)count, sizeof *first_flow);
+	const size_t frame_slots = (size_t)(pool->sixway_frames + total_frames + 1);
+	FlipbookFrameGPU* frames = realloc(pool->frame_crops, frame_slots * sizeof *frames);
 	if (frames)
 		pool->frame_crops = frames;
 	float* times = realloc(pool->times, frame_slots * sizeof *times);
@@ -474,7 +479,7 @@ static int load_flat(AeronFlipbookPool* pool, const AeronFlipbookPoolSource* sou
 	if (!pages || !flows || !files || !first || !first_flow || !frames || !times) {
 		free(pages), free(flows), free(files), free(first), free(first_flow);
 		Aeron_LogError(POOL_LOG, "the flat flipbooks can't be loaded: out of memory");
-		pool->flat       = empty_array("flipbook pool's flat pages, none");
+		pool->flat = empty_array("flipbook pool's flat pages, none");
 		pool->flat_flows = empty_array("flipbook pool's flat flows, none");
 		pool->flat_size = pool->flat_flow_size = 4;
 		++pool->generation;
@@ -484,16 +489,16 @@ static int load_flat(AeronFlipbookPool* pool, const AeronFlipbookPoolSource* sou
 	int largest = 0, largest_flow = 0;
 	for (int i = 0, n = 0, m = 0; i < count; ++i) {
 		const AeronFlatFlipbook* flat = sources[i].flat;
-		PoolBook*                book = &pool->books[i];
+		PoolBook* book = &pool->books[i];
 		if (!flat && !book->flat_file)
 			continue;
 		first[i] = n, first_flow[i] = m;
-		int         page_count = 0, flow_count = 0, ok;
+		int page_count = 0, flow_count = 0, ok;
 		const char* name;
 		if (flat) {
-			name       = flat->name ? flat->name : "a flat flipbook";
+			name = flat->name ? flat->name : "a flat flipbook";
 			page_count = flat->page_count > 0 ? flat->page_count : 0;
-			ok         = flat->page_count > 0 && flat->pages;
+			ok = flat->page_count > 0 && flat->pages;
 			for (int p = 0; ok && p < flat->page_count; ++p)
 				ok = open_flat_page(&flat->pages[p], name, &pages[n + p]);
 			if (ok && !flat_frames_fit(flat, &pages[n])) {
@@ -502,10 +507,10 @@ static int load_flat(AeronFlipbookPool* pool, const AeronFlipbookPoolSource* sou
 				ok = 0;
 			}
 		} else {
-			name       = sources[i].yaml_path ? sources[i].yaml_path : "a flat flipbook";
+			name = sources[i].yaml_path ? sources[i].yaml_path : "a flat flipbook";
 			page_count = book->flat_file->pages;
 			flow_count = book->flows ? book->flat_file->flow_pages : 0;
-			ok         = open_flat_file(&sources[i], book, &files[i], &pages[n], &flows[m]);
+			ok = open_flat_file(&sources[i], book, &files[i], &pages[n], &flows[m]);
 		}
 		for (int p = 0; ok && p < page_count; ++p) {
 			largest = pages[n + p].width > largest ? pages[n + p].width : largest;
@@ -525,7 +530,7 @@ static int load_flat(AeronFlipbookPool* pool, const AeronFlipbookPoolSource* sou
 	/* the places and the arrays: the pages on whole blocks at each kept level, the flows on whole blocks */
 	FlatPlacer placer = { .layer_size = round_up(largest > 0 ? largest : 1, FLAT_STEP), .step = FLAT_STEP };
 	FlatPlacer flow_placer = { .layer_size = round_up(largest_flow > 0 ? largest_flow : 1, 4), .step = 4 };
-	int        ok          = 1;
+	int ok = 1;
 	for (int i = 0; ok && i < count; ++i) {
 		const PoolBook* book = &pool->books[i];
 		if (!book->flat)
@@ -572,23 +577,23 @@ static int load_flat(AeronFlipbookPool* pool, const AeronFlipbookPoolSource* sou
 		if (!book->flat)
 			continue;
 		const AeronFlatFlipbook* flat = sources[i].flat;
-		book->first_frame             = frame;
-		book->fire_peak               = 0.0f;
+		book->first_frame = frame;
+		book->fire_peak = 0.0f;
 		if (flat) {
 			/* in memory: no times, no flows, each picture its own size */
 			book->frames = flat->frame_count, book->pixels = book->height = 0;
 			book->timed = book->flows = 0;
 			book->duration = 0.0f, book->brightness = 1.0f, book->flow_scale = 0.0f;
 			for (int f = 0; f < flat->frame_count; ++f, ++frame) {
-				const AeronFlatFrame* source  = &flat->frames[f];
-				const int             rect[4] = { source->x, source->y, source->width, source->height };
-				const FlatPageLoad*   page    = &pages[first[i] + source->page];
-				FlipbookFrameGPU*     entry   = &pool->frame_crops[frame];
+				const AeronFlatFrame* source = &flat->frames[f];
+				const int rect[4] = { source->x, source->y, source->width, source->height };
+				const FlatPageLoad* page = &pages[first[i] + source->page];
+				FlipbookFrameGPU* entry = &pool->frame_crops[frame];
 				memset(entry, 0, sizeof *entry);
 				place_flat_crop(&pages[first[i]], source->page, rect, page->levels, entry->crop);
 				entry->box[2] = (float)source->width, entry->box[3] = (float)source->height;
 				entry->time[0] = (float)f, entry->time[1] = (float)source->width,
-				entry->time[2]     = (float)source->height;
+				entry->time[2] = (float)source->height;
 				pool->times[frame] = (float)f;
 			}
 			continue;
@@ -596,14 +601,14 @@ static int load_flat(AeronFlipbookPool* pool, const AeronFlipbookPoolSource* sou
 		/* a flat flipbook file: its times, crops and flows */
 		const AeronSixwayFlipbook* a = book->flat_file;
 		book->frames = a->frames, book->pixels = a->pixels, book->height = a->height;
-		book->timed    = 1;
+		book->timed = 1;
 		book->duration = a->duration, book->brightness = a->brightness;
-		book->box_px     = a->box_px;
+		book->box_px = a->box_px;
 		book->flow_scale = book->flows ? a->flow_range * (float)a->pixels : 0.0f;
 		const int levels = a->levels > AERON_FLAT_PAGE_LEVELS ? AERON_FLAT_PAGE_LEVELS : a->levels;
 		for (int f = 0; f < a->frames; ++f, ++frame) {
-			const SixFrame*   source = &a->frame[f];
-			FlipbookFrameGPU* entry  = &pool->frame_crops[frame];
+			const SixFrame* source = &a->frame[f];
+			FlipbookFrameGPU* entry = &pool->frame_crops[frame];
 			memset(entry, 0, sizeof *entry);
 			place_flat_crop(&pages[first[i]], source->page, source->rect, levels, entry->crop);
 			if (source->page >= 0) {
@@ -618,7 +623,7 @@ static int load_flat(AeronFlipbookPool* pool, const AeronFlipbookPoolSource* sou
 				entry->flow_box[3] = (float)source->flow_rect[3];
 			}
 			entry->time[0] = source->time, entry->time[1] = (float)a->pixels,
-			entry->time[2]     = (float)a->height;
+			entry->time[2] = (float)a->height;
 			pool->times[frame] = source->time;
 		}
 	}
@@ -639,11 +644,11 @@ static int load_flat(AeronFlipbookPool* pool, const AeronFlipbookPoolSource* sou
 	}
 	pool->frame_count = frame;
 	if (!pool->flat) {
-		pool->flat      = empty_array("flipbook pool's flat pages, none");
+		pool->flat = empty_array("flipbook pool's flat pages, none");
 		pool->flat_size = 4;
 	}
 	if (!pool->flat_flows) {
-		pool->flat_flows     = empty_array("flipbook pool's flat flows, none");
+		pool->flat_flows = empty_array("flipbook pool's flat flows, none");
 		pool->flat_flow_size = 4;
 	}
 	++pool->generation;
@@ -652,16 +657,16 @@ static int load_flat(AeronFlipbookPool* pool, const AeronFlipbookPoolSource* sou
 
 /* ---- the tables ---- */
 
-/* Makes the tables of the frames and of the flipbooks again, from what the pool has on the CPU, and uploads them
- * with `cmd`. */
+/* Makes the tables of the frames and of the flipbooks again, from what the pool has on the CPU, and uploads
+ * them with `cmd`. */
 static int upload_tables(AeronFlipbookPool* pool, AeronCommandBuffer* cmd) {
 	FlipbookGPU* books = calloc((size_t)pool->count, sizeof *books);
 	if (!books)
 		return 0;
 	for (int i = 0; i < pool->count; ++i) {
-		const PoolBook*               book = &pool->books[i];
-		const AeronSixwayFlipbook* a    = book->asset;
-		FlipbookGPU*                  gpu  = &books[i];
+		const PoolBook* book = &pool->books[i];
+		const AeronSixwayFlipbook* a = book->asset;
+		FlipbookGPU* gpu = &books[i];
 		gpu->frames[0] = (uint32_t)book->first_frame, gpu->frames[1] = (uint32_t)book->frames;
 		gpu->frames[2] = (uint32_t)book->pixels, gpu->frames[3] = (uint32_t)i;
 		if (book->flat) {
@@ -672,9 +677,9 @@ static int upload_tables(AeronFlipbookPool* pool, AeronCommandBuffer* cmd) {
 		if (!a)
 			continue;
 		const int treated = a->treatment.on && a->treatment_tables.grade && a->treatment_tables.saturation;
-		gpu->values[0]    = a->flow_range * (float)a->pixels;
-		gpu->values[1]    = treated ? 1.0f : 0.0f;
-		gpu->values[2]    = AeronColourTreatment_Exposure(&a->treatment);
+		gpu->values[0] = a->flow_range * (float)a->pixels;
+		gpu->values[1] = treated ? 1.0f : 0.0f;
+		gpu->values[2] = AeronColourTreatment_Exposure(&a->treatment);
 		for (int t = 0; t < 3; ++t)
 			gpu->treatment_weights[t] = a->treatment.weights[t];
 		memcpy(gpu->treatment_range, a->treatment_tables.range, sizeof gpu->treatment_range);
@@ -683,13 +688,13 @@ static int upload_tables(AeronFlipbookPool* pool, AeronCommandBuffer* cmd) {
 		Aeron_DestroyBuffer(pool->frames);
 	if (pool->flipbooks)
 		Aeron_DestroyBuffer(pool->flipbooks);
-	const int      frames      = pool->frame_count > 0 ? pool->frame_count : 1;
+	const int frames = pool->frame_count > 0 ? pool->frame_count : 1;
 	const uint32_t frame_bytes = (uint32_t)((size_t)frames * sizeof(FlipbookFrameGPU));
-	const uint32_t book_bytes  = (uint32_t)((size_t)pool->count * sizeof *books);
+	const uint32_t book_bytes = (uint32_t)((size_t)pool->count * sizeof *books);
 	if (pool->frame_count == 0)
 		memset(pool->frame_crops, 0, sizeof *pool->frame_crops);
-	pool->frames    = Aeron_CreateBuffer(&(AeronBufferDesc) {
-		   .size = frame_bytes, .usage = AERON_BUFFER_USAGE_STORAGE, .debug_name = "flipbook pool's frames" });
+	pool->frames = Aeron_CreateBuffer(&(AeronBufferDesc) {
+		.size = frame_bytes, .usage = AERON_BUFFER_USAGE_STORAGE, .debug_name = "flipbook pool's frames" });
 	pool->flipbooks = Aeron_CreateBuffer(&(AeronBufferDesc) {
 		.size = book_bytes, .usage = AERON_BUFFER_USAGE_STORAGE, .debug_name = "flipbook pool's flipbooks" });
 	const int ok = pool->frames && pool->flipbooks &&
@@ -707,31 +712,31 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 	AeronFlipbookPool* pool = calloc(1, sizeof *pool);
 	if (!pool)
 		return NULL;
-	pool->count                       = count;
-	pool->books                       = calloc((size_t)count, sizeof *pool->books);
-	char(*map_paths)[MAP_COUNT][512]  = calloc((size_t)count, sizeof *map_paths);
-	int*                first_place   = calloc((size_t)count * 3, sizeof *first_place);
-	PoolPlace*          pages         = NULL;
-	AeronCommandBuffer* cmd           = NULL;
-	int                 ok            = pool->books && map_paths && first_place;
-	int                 flat_count    = 0;
+	pool->count = count;
+	pool->books = calloc((size_t)count, sizeof *pool->books);
+	char (*map_paths)[MAP_COUNT][512] = calloc((size_t)count, sizeof *map_paths);
+	int* first_place = calloc((size_t)count * 3, sizeof *first_place);
+	PoolPlace* pages = NULL;
+	AeronCommandBuffer* cmd = NULL;
+	int ok = pool->books && map_paths && first_place;
+	int flat_count = 0;
 	for (int i = 0; i < count; ++i)
 		flat_count += sources[i].flat != NULL;
 
 	/* the flipbook files' descriptions, and the six-way ones' cells; the six-way flipbooks whose pages can't
 	 * share the first one's arrays are left out. A flat flipbook file is kept for load_flat. */
 	const AeronSixwayFlipbook* first = NULL;
-	cmd                                 = ok ? Aeron_AcquireCommandBuffer() : NULL;
-	ok                                  = ok && cmd;
+	cmd = ok ? Aeron_AcquireCommandBuffer() : NULL;
+	ok = ok && cmd;
 	for (int i = 0; ok && i < count; ++i) {
 		if (sources[i].flat || !sources[i].yaml_path)
 			continue;
-		AeronSixwayFlipbook* a =
-			AeronSixwayInternal_Read(sources[i].vfs, sources[i].root, sources[i].yaml_path, cmd, map_paths[i]);
+		AeronSixwayFlipbook* a = AeronSixwayInternal_Read(sources[i].vfs, sources[i].root,
+														  sources[i].yaml_path, cmd, map_paths[i]);
 		if (a && a->flat) {
-			PoolBook* book       = &pool->books[i];
-			book->flat_file         = a;
-			book->flows          = a->flow_pages > 0;
+			PoolBook* book = &pool->books[i];
+			book->flat_file = a;
+			book->flows = a->flow_pages > 0;
 			book->flat_maps[0] = copy_string(map_paths[i][0]);
 			book->flat_maps[1] = copy_string(map_paths[i][MAP_FLOW]);
 			if (!book->flat_maps[0] || !book->flat_maps[1]) {
@@ -743,16 +748,17 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 		}
 		if (a && !pool_fits(a, first ? first : a)) {
 			Aeron_LogError(POOL_LOG,
-						   "%s: its mip levels or page sizes aren't as effect_bake sixway writes them, or differ from the "
+						   "%s: its mip levels or page sizes aren't as effect_bake sixway writes them, or "
+						   "differ from the "
 						   "pool's first flipbook's, so it's left out",
 						   sources[i].yaml_path);
 			AeronSixwayInternal_Free(a);
 			a = NULL;
 		}
 		pool->books[i].asset = a;
-		first                = first ? first : a;
+		first = first ? first : a;
 	}
-	ok  = ok && Aeron_SubmitCommandBuffer(cmd);
+	ok = ok && Aeron_SubmitCommandBuffer(cmd);
 	cmd = NULL;
 	if (ok && !first && flat_count == 0) {
 		Aeron_LogError(POOL_LOG, "none of the pool's %d flipbooks can be loaded", count);
@@ -769,11 +775,11 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 		total_pages[0] += a->pages, total_pages[1] += a->fire_pages, total_pages[2] += a->flow_pages;
 	}
 	if (ok) {
-		pool->levels    = first ? first->levels : 1;
+		pool->levels = first ? first->levels : 1;
 		pool->page_size = first ? pool->page_size : 4;
 		pool->flow_size = first ? pool->page_size / 4 : 4;
-		pages           = calloc((size_t)(total_pages[0] + total_pages[1] + total_pages[2] + 1), sizeof *pages);
-		ok              = pages != NULL;
+		pages = calloc((size_t)(total_pages[0] + total_pages[1] + total_pages[2] + 1), sizeof *pages);
+		ok = pages != NULL;
 	}
 	PoolPlacer placers[3] = { { .layer_size = pool->page_size },
 							  { .layer_size = pool->page_size },
@@ -783,7 +789,7 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 		if (!a)
 			continue;
 		const int kind_pages[3] = { a->pages, a->fire_pages, a->flow_pages };
-		const int sizes[3]      = { a->page_size, a->page_size, a->flow_size };
+		const int sizes[3] = { a->page_size, a->page_size, a->flow_size };
 		for (int kind = 0; ok && kind < 3; ++kind) {
 			first_place[i * 3 + kind] = n;
 			for (int p = 0; ok && p < kind_pages[kind]; ++p)
@@ -798,14 +804,14 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 		if (!pool->books[i].asset)
 			continue;
 		cmd = Aeron_AcquireCommandBuffer();
-		ok  = cmd != NULL;
+		ok = cmd != NULL;
 		int uploaded = 1;
 		for (int m = 0; ok && uploaded && m < MAP_COUNT; ++m) {
 			const int kind = map_kind(m);
 			uploaded = upload_map(pool, i, &sources[i], map_paths[i][m], m, &pages[first_place[i * 3 + kind]],
 								  placers[kind].layers, cmd);
 		}
-		ok  = ok && Aeron_SubmitCommandBuffer(cmd);
+		ok = ok && Aeron_SubmitCommandBuffer(cmd);
 		cmd = NULL;
 		if (ok && !uploaded)
 			leave_out(pool, i);
@@ -826,27 +832,29 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 	AeronTexture** tables[2] = { &pool->grade, &pool->saturation };
 	for (int t = 0; ok && t < 2; ++t) {
 		AeronTextureDesc desc = table_desc[t];
-		desc.mip_count        = 1;
-		desc.format           = AERON_TEXTURE_FORMAT_R16_FLOAT;
-		desc.usage            = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST;
-		desc.layer_count      = count;
-		desc.debug_name       = "flipbook pool's colour treatments";
-		*tables[t]            = Aeron_CreateTexture(&desc);
-		ok                    = *tables[t] != NULL;
+		desc.mip_count = 1;
+		desc.format = AERON_TEXTURE_FORMAT_R16_FLOAT;
+		desc.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST;
+		desc.layer_count = count;
+		desc.debug_name = "flipbook pool's colour treatments";
+		*tables[t] = Aeron_CreateTexture(&desc);
+		ok = *tables[t] != NULL;
 	}
 	cmd = ok ? Aeron_AcquireCommandBuffer() : NULL;
-	ok  = ok && cmd;
+	ok = ok && cmd;
 	for (int i = 0; ok && i < count; ++i) {
-		const AeronSixwayFlipbook* a       = pool->books[i].asset;
-		const int                     treated = a && a->treatment.on && a->treatment_tables.grade && a->treatment_tables.saturation;
+		const AeronSixwayFlipbook* a = pool->books[i].asset;
+		const int treated =
+			a && a->treatment.on && a->treatment_tables.grade && a->treatment_tables.saturation;
 		for (int t = 0; ok && treated && t < 2; ++t)
-			ok = Aeron_CopyTextureCmd(cmd, &(AeronTextureCopyDesc) {
-				.source            = t == 0 ? a->treatment_tables.grade : a->treatment_tables.saturation,
-				.destination       = *tables[t],
-				.destination_layer = (uint32_t)i,
-				.width             = (uint32_t)table_desc[t].width,
-				.height            = (uint32_t)table_desc[t].height,
-			});
+			ok = Aeron_CopyTextureCmd(
+				cmd, &(AeronTextureCopyDesc) {
+						 .source = t == 0 ? a->treatment_tables.grade : a->treatment_tables.saturation,
+						 .destination = *tables[t],
+						 .destination_layer = (uint32_t)i,
+						 .width = (uint32_t)table_desc[t].width,
+						 .height = (uint32_t)table_desc[t].height,
+					 });
 	}
 
 	/* the six-way frames */
@@ -854,9 +862,9 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 	for (int i = 0; ok && i < count; ++i)
 		total_frames += pool->books[i].asset ? pool->books[i].asset->frames : 0;
 	if (ok) {
-		pool->times       = calloc((size_t)(total_frames + 1), sizeof *pool->times);
+		pool->times = calloc((size_t)(total_frames + 1), sizeof *pool->times);
 		pool->frame_crops = calloc((size_t)(total_frames + 1), sizeof *pool->frame_crops);
-		ok                = pool->times && pool->frame_crops;
+		ok = pool->times && pool->frame_crops;
 	}
 	for (int i = 0, frame = 0; ok && i < count; ++i) {
 		AeronSixwayFlipbook* a = pool->books[i].asset;
@@ -866,30 +874,33 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 									   &pages[first_place[i * 3 + 2]] };
 		for (int f = 0; f < a->frames; ++f) {
 			const SixFrame* source = &a->frame[f];
-			FlipbookFrameGPU*   entry  = &pool->frame_crops[frame + f];
+			FlipbookFrameGPU* entry = &pool->frame_crops[frame + f];
 			place_crop(places[0], source->page, source->rect, entry->crop);
 			entry->box[0] = (float)source->at[0], entry->box[1] = (float)source->at[1];
 			entry->box[2] = (float)source->rect[2], entry->box[3] = (float)source->rect[3];
 			place_crop(places[1], source->fire_page, source->fire_rect, entry->fire);
 			entry->fire_box[0] = (float)source->fire_at[0], entry->fire_box[1] = (float)source->fire_at[1];
-			entry->fire_box[2] = (float)source->fire_rect[2], entry->fire_box[3] = (float)source->fire_rect[3];
+			entry->fire_box[2] = (float)source->fire_rect[2],
+			entry->fire_box[3] = (float)source->fire_rect[3];
 			place_crop(places[2], source->flow_page, source->flow_rect, entry->flow);
 			if (source->flow_page >= 0) {
-				entry->flow_box[0] = (float)source->flow_at[0], entry->flow_box[1] = (float)source->flow_at[1];
-				entry->flow_box[2] = (float)source->flow_rect[2], entry->flow_box[3] = (float)source->flow_rect[3];
+				entry->flow_box[0] = (float)source->flow_at[0],
+				entry->flow_box[1] = (float)source->flow_at[1];
+				entry->flow_box[2] = (float)source->flow_rect[2],
+				entry->flow_box[3] = (float)source->flow_rect[3];
 			}
-			entry->time[0]         = source->time;
+			entry->time[0] = source->time;
 			pool->times[frame + f] = source->time;
 		}
-		PoolBook* book    = &pool->books[i];
+		PoolBook* book = &pool->books[i];
 		book->first_frame = frame, book->frames = a->frames, book->pixels = a->pixels;
 		book->duration = a->duration, book->fire_peak = a->fire_peak;
-		a->pool       = pool;
+		a->pool = pool;
 		a->pool_index = i;
 		frame += a->frames;
 	}
 	pool->sixway_frames = total_frames;
-	pool->frame_count   = total_frames;
+	pool->frame_count = total_frames;
 
 	/* the flat flipbooks, after the six-way ones, then the tables of the frames and of the flipbooks */
 	if (cmd && ok)
@@ -904,7 +915,7 @@ AeronFlipbookPool* AeronFlipbookPool_Load(const AeronFlipbookPoolSource* sources
 		ok = 0;
 	}
 	cmd = ok ? Aeron_AcquireCommandBuffer() : NULL;
-	ok  = ok && cmd && upload_tables(pool, cmd);
+	ok = ok && cmd && upload_tables(pool, cmd);
 	if (cmd && ok)
 		ok = Aeron_SubmitCommandBuffer(cmd);
 	else if (cmd)
@@ -925,9 +936,9 @@ int AeronFlipbookPool_LoadFlat(AeronFlipbookPool* pool, const AeronFlipbookPoolS
 		Aeron_LogError(POOL_LOG, "the flat flipbooks are loaded again with as many sources as the pool has");
 		return 0;
 	}
-	const int           loaded = load_flat(pool, sources, count);
-	AeronCommandBuffer* cmd    = Aeron_AcquireCommandBuffer();
-	int                 ok     = cmd && upload_tables(pool, cmd);
+	const int loaded = load_flat(pool, sources, count);
+	AeronCommandBuffer* cmd = Aeron_AcquireCommandBuffer();
+	int ok = cmd && upload_tables(pool, cmd);
 	if (cmd && ok)
 		ok = Aeron_SubmitCommandBuffer(cmd);
 	else if (cmd)

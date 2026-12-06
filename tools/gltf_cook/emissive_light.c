@@ -30,9 +30,9 @@ bool aeron_emissive_light_craft_hints(const uint8_t* craft_glb, size_t size, Aer
 			if (hardpoint->type != pilot_eye)
 				continue;
 			hints->has_eye = true;
-			hints->eye[0]  = hardpoint->position.x;
-			hints->eye[1]  = hardpoint->position.y;
-			hints->eye[2]  = hardpoint->position.z;
+			hints->eye[0] = hardpoint->position.x;
+			hints->eye[1] = hardpoint->position.y;
+			hints->eye[2] = hardpoint->position.z;
 		}
 	for (uint32_t s = 0; s < craft.component_set_count; ++s)
 		if (strncmp(craft.component_sets[s].name, PROFILE_SET_PREFIX, strlen(PROFILE_SET_PREFIX)) == 0)
@@ -44,9 +44,9 @@ bool aeron_emissive_light_craft_hints(const uint8_t* craft_glb, size_t size, Aer
 
 void aeron_emissive_light_eye_from_craft_type(const float cockpit_eye_m[3], AeronEmissiveLightHints* hints) {
 	hints->has_eye = true;
-	hints->eye[0]  = cockpit_eye_m[0];
-	hints->eye[1]  = -cockpit_eye_m[1];
-	hints->eye[2]  = cockpit_eye_m[2];
+	hints->eye[0] = cockpit_eye_m[0];
+	hints->eye[1] = -cockpit_eye_m[1];
+	hints->eye[2] = cockpit_eye_m[2];
 }
 
 /* ---- Settings ------------------------------------------------------------ */
@@ -95,7 +95,7 @@ static bool read_settings(const cJSON* key, EmissiveBakeSettings* settings) {
 		}
 		/* glTF axes to Aeron axes: (x, y, z) becomes (-x, -z, y). */
 		const float aeron_centre[3] = { -centre[0], -centre[2], centre[1] };
-		const float aeron_size[3]   = { size[0], size[2], size[1] };
+		const float aeron_size[3] = { size[0], size[2], size[1] };
 		for (int i = 0; i < 3; ++i) {
 			settings->box_min[i] = aeron_centre[i] - 0.5f * aeron_size[i];
 			settings->box_max[i] = aeron_centre[i] + 0.5f * aeron_size[i];
@@ -116,19 +116,19 @@ static cJSON* root_extension(cJSON* json, int root, const char* name) {
  * ends the binary chunk, as after an earlier bake, the view and its bytes go
  * too. */
 static void drop_old_block(Glb* glb, int root) {
-	cJSON*       cooked    = root_extension(glb->json, root, AERON_FLIGHT_MODEL_COOKED_EXTENSION);
-	cJSON*       reference = cJSON_GetObjectItemCaseSensitive(cooked, "emissiveLightData");
-	const cJSON* view      = cJSON_GetObjectItemCaseSensitive(reference, "bufferView");
+	cJSON* cooked = root_extension(glb->json, root, AERON_FLIGHT_MODEL_COOKED_EXTENSION);
+	cJSON* reference = cJSON_GetObjectItemCaseSensitive(cooked, "emissiveLightData");
+	const cJSON* view = cJSON_GetObjectItemCaseSensitive(reference, "bufferView");
 	if (!reference)
 		return;
 	cJSON* views = cJSON_GetObjectItemCaseSensitive(glb->json, "bufferViews");
 	if (cJSON_IsNumber(view) && view->valueint == cJSON_GetArraySize(views) - 1) {
-		const cJSON* last   = cJSON_GetArrayItem(views, view->valueint);
+		const cJSON* last = cJSON_GetArrayItem(views, view->valueint);
 		const cJSON* offset = cJSON_GetObjectItemCaseSensitive(last, "byteOffset");
 		const cJSON* length = cJSON_GetObjectItemCaseSensitive(last, "byteLength");
-		const double end    = (cJSON_IsNumber(offset) ? offset->valuedouble : 0.0) +
-							  (cJSON_IsNumber(length) ? length->valuedouble : -1.0);
-		cJSON*       buffer = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(glb->json, "buffers"), 0);
+		const double end = (cJSON_IsNumber(offset) ? offset->valuedouble : 0.0) +
+						   (cJSON_IsNumber(length) ? length->valuedouble : -1.0);
+		cJSON* buffer = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(glb->json, "buffers"), 0);
 		const cJSON* buffer_index = cJSON_GetObjectItemCaseSensitive(last, "buffer");
 		if (cJSON_IsNumber(offset) && cJSON_IsNumber(length) && end == (double)glb->bin_size &&
 			(!buffer_index || (cJSON_IsNumber(buffer_index) && buffer_index->valueint == 0)) && buffer) {
@@ -156,7 +156,7 @@ static bool verify(const uint8_t* bytes, size_t size) {
 }
 
 AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size_t size,
-														const char*                    effects_dir,
+														const char* effects_dir,
 														const AeronEmissiveLightHints* hints, int jobs,
 														bool force, uint8_t** out, size_t* out_size,
 														AeronEmissiveLightReport* report) {
@@ -164,23 +164,23 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 	const uint64_t start = Aeron_NowUs();
 	memset(report, 0, sizeof *report);
 	report->surface_share = -1.0;
-	*out                  = NULL;
-	*out_size             = 0;
+	*out = NULL;
+	*out_size = 0;
 
-	Glb                      g             = { 0 };
-	int*                     components    = NULL;
-	int                      count         = 0;
-	int                      root          = 0;
-	uint8_t*                 stripped      = NULL;
-	size_t                   stripped_size = 0;
-	uint8_t*                 block         = NULL;
-	size_t                   block_size    = 0;
-	AeronFlightModel         model;
-	bool                     have_model = false;
-	AeronFaceBvh*            bvh        = NULL;
+	Glb g = { 0 };
+	int* components = NULL;
+	int count = 0;
+	int root = 0;
+	uint8_t* stripped = NULL;
+	size_t stripped_size = 0;
+	uint8_t* block = NULL;
+	size_t block_size = 0;
+	AeronFlightModel model;
+	bool have_model = false;
+	AeronFaceBvh* bvh = NULL;
 	AeronFlightEmissiveLight light;
-	EmissiveBakeSettings     settings = { .hints = *hints, .jobs = jobs > 0 ? jobs : 1 };
-	AeronEmissiveLightResult result   = AERON_EMISSIVE_LIGHT_FAILED;
+	EmissiveBakeSettings settings = { .hints = *hints, .jobs = jobs > 0 ? jobs : 1 };
+	AeronEmissiveLightResult result = AERON_EMISSIVE_LIGHT_FAILED;
 	memset(&light, 0, sizeof light);
 
 	if (!glb_parse(glb, size, &g) || !glb_uses_flight_extension(g.json) ||
@@ -212,14 +212,14 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 								 "of other triangles. Set `lods: {generate: false}` on its root.");
 		goto done;
 	}
-	const AeronGltfModel*      render   = &model.render;
+	const AeronGltfModel* render = &model.render;
 	const AeronFaceBvhGeometry geometry = {
-		.positions       = render->vertex_count ? render->vertices[0].pos : NULL,
+		.positions = render->vertex_count ? render->vertices[0].pos : NULL,
 		.position_stride = sizeof *render->vertices,
-		.position_count  = render->vertex_count,
-		.triangles       = render->indices,
+		.position_count = render->vertex_count,
+		.triangles = render->indices,
 		.triangle_stride = 3 * sizeof *render->indices,
-		.triangle_count  = render->index_count / 3,
+		.triangle_count = render->index_count / 3,
 	};
 	if (render->index_count >= 3) {
 		char error[256];
@@ -236,10 +236,10 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 	}
 
 	if (!light.width) {
-		*out      = stripped;
+		*out = stripped;
 		*out_size = stripped_size;
-		stripped  = NULL;
-		result    = AERON_EMISSIVE_LIGHT_EMPTY;
+		stripped = NULL;
+		result = AERON_EMISSIVE_LIGHT_EMPTY;
 		goto done;
 	}
 	uint32_t view = 0;
@@ -253,12 +253,12 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 	}
 	if (!verify(*out, *out_size)) {
 		free(*out);
-		*out      = NULL;
+		*out = NULL;
 		*out_size = 0;
 		goto done;
 	}
 	report->block_size = block_size;
-	result             = AERON_EMISSIVE_LIGHT_BAKED;
+	result = AERON_EMISSIVE_LIGHT_BAKED;
 
 done:
 	report->seconds = (double)(Aeron_NowUs() - start) / 1e6;

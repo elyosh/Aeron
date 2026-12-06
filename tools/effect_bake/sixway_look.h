@@ -22,7 +22,7 @@
 typedef struct SixwayLook {
 	double exposure;
 	/* brightness curve: log luminance in and out */
-	int    curve_points;
+	int curve_points;
 	double curve_in[LOOK_CURVE_MAX], curve_out[LOOK_CURVE_MAX];
 	/* saturation grade: log luminance of each band, and the saturation and factor of each level */
 	double band_luminance[LOOK_BANDS];
@@ -30,8 +30,8 @@ typedef struct SixwayLook {
 	double band_factor[LOOK_BANDS][LOOK_RANKS];
 	/* fit report: the frames used, the SDR layer's name, and the mean error against EmberGen's display
 	 * (0 to 1 per channel) with AgX and the exposure alone, and with the whole look */
-	int    frames;
-	char   sdr_layer[256];
+	int frames;
+	char sdr_layer[256];
 	double gap_agx, gap_look;
 } SixwayLook;
 

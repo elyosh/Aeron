@@ -8,7 +8,7 @@
 
 struct AeronEnvironmentDefinitionSet {
 	AeronEnvironmentDefinition* definitions;
-	uint32_t                    count;
+	uint32_t count;
 };
 
 static bool env_error(AeronConfigError* error, const AeronConfigNode* node, const char* format, ...) {
@@ -18,9 +18,9 @@ static bool env_error(AeronConfigError* error, const AeronConfigNode* node, cons
 		error->code = AERON_CONFIG_ERROR_INVALID_ARGUMENT;
 		if (node) {
 			const char* source_path = AeronConfigNode_SourcePath(node);
-			error->root             = AeronConfigNode_SourceRoot(node);
-			error->line             = AeronConfigNode_Line(node);
-			error->column           = AeronConfigNode_Column(node);
+			error->root = AeronConfigNode_SourceRoot(node);
+			error->line = AeronConfigNode_Line(node);
+			error->column = AeronConfigNode_Column(node);
 			snprintf(error->path, sizeof error->path, "%s", source_path ? source_path : "<configuration>");
 		}
 		va_start(args, format);
@@ -114,7 +114,7 @@ static bool read_path(const AeronConfigNode* map, const char* what, const char* 
 		return false;
 	if (AeronConfigNode_Type(node) != AERON_CONFIG_STRING)
 		return env_error(error, node, "%s: '%s' must be a string", what, key);
-	const char*  value  = AeronConfigNode_String(node, "");
+	const char* value = AeronConfigNode_String(node, "");
 	const size_t length = strlen(value);
 	if (length == 0)
 		return env_error(error, node, "%s: '%s' must not be empty", what, key);
@@ -165,8 +165,8 @@ float AeronEnvironment_NormalizeDegrees(float degrees) {
 
 static bool parse_visual(const AeronConfigNode* light_map, const char* what,
 						 AeronEnvironmentLightDefinition* light, AeronConfigError* error) {
-	static const char* const disc_fields[]   = { "kind", "radiance_scale", "glow_radius_degrees",
-												 "glow_strength" };
+	static const char* const disc_fields[] = { "kind", "radiance_scale", "glow_radius_degrees",
+											   "glow_strength" };
 	static const char* const sprite_fields[] = { "kind", "sprite", "angular_size_degrees",
 												 "sprite_strength" };
 
@@ -181,7 +181,7 @@ static bool parse_visual(const AeronConfigNode* light_map, const char* what,
 	if (!kind)
 		return false;
 	const char* kind_name = AeronConfigNode_String(kind, NULL);
-	char        visual_what[160];
+	char visual_what[160];
 	snprintf(visual_what, sizeof visual_what, "%s visual", what);
 
 	if (kind_name && strcmp(kind_name, "disc") == 0) {
@@ -282,10 +282,10 @@ bool AeronEnvironment_ParseLights(const AeronConfigNode* lights, const char* own
 						 AERON_ENV_MAX_LIGHTS);
 
 	memset(out, 0, sizeof(AeronEnvironmentLightDefinition) * AERON_ENV_MAX_LIGHTS);
-	*out_count   = 0;
+	*out_count = 0;
 	*out_primary = -1;
 	for (size_t i = 0; i < count; ++i) {
-		const AeronConfigNode*           node  = AeronConfigNode_SequenceGet(lights, i);
+		const AeronConfigNode* node = AeronConfigNode_SequenceGet(lights, i);
 		AeronEnvironmentLightDefinition* light = &out[i];
 		if (!parse_light(node, owner, i, light, error))
 			return false;
@@ -360,8 +360,8 @@ bool AeronEnvironment_ParseFog(const AeronConfigNode* node, const char* owner, b
 	if (AeronConfigNode_Type(node) != AERON_CONFIG_MAP)
 		return env_error(error, node, "%s: must be a map or 'none'", what);
 	out->color_from_sky = true;
-	out->start_m        = AERON_ENV_FOG_DEFAULT_START;
-	out->lights         = AERON_ENV_FOG_DEFAULT_LIGHTS;
+	out->start_m = AERON_ENV_FOG_DEFAULT_START;
+	out->lights = AERON_ENV_FOG_DEFAULT_LIGHTS;
 	if (!check_fields(node, what, fields, sizeof fields / sizeof fields[0], error) ||
 		!read_number(node, what, "start", false, 0.0, AERON_ENV_FOG_MAX_START, &out->start_m, error) ||
 		!read_number(node, what, "lights", false, 0.0, AERON_ENV_FOG_MAX_LIGHTS, &out->lights, error) ||
@@ -388,10 +388,10 @@ bool AeronEnvironment_ParseFog(const AeronConfigNode* node, const char* owner, b
 		char cloud_what[200];
 		snprintf(cloud_what, sizeof cloud_what, "%s clouds", what);
 		AeronEnvironmentFogClouds* c = &out->clouds;
-		c->opacity                   = AERON_ENV_FOG_DEFAULT_OPACITY;
-		c->coverage                  = AERON_ENV_FOG_DEFAULT_COVERAGE;
-		c->range_m                   = AERON_ENV_FOG_DEFAULT_CLOUD_RANGE;
-		c->detail                    = AERON_ENV_FOG_DEFAULT_DETAIL;
+		c->opacity = AERON_ENV_FOG_DEFAULT_OPACITY;
+		c->coverage = AERON_ENV_FOG_DEFAULT_COVERAGE;
+		c->range_m = AERON_ENV_FOG_DEFAULT_CLOUD_RANGE;
+		c->detail = AERON_ENV_FOG_DEFAULT_DETAIL;
 		if (AeronConfigNode_Type(clouds) != AERON_CONFIG_MAP)
 			return env_error(error, clouds, "%s: must be a map", cloud_what);
 		if (!check_fields(clouds, cloud_what, cloud_fields, sizeof cloud_fields / sizeof cloud_fields[0],
@@ -461,7 +461,7 @@ static bool parse_definition(const char* name, const AeronConfigNode* map, Aeron
 	 * no reflections (AeronScene_SetPbrEnvironment). A sky must list its
 	 * suns in `directional_lights`, with [] for none. */
 	const bool has_radiance = AeronConfigNode_MapGet(map, "radiance") != NULL;
-	const bool has_diffuse  = AeronConfigNode_MapGet(map, "diffuse") != NULL;
+	const bool has_diffuse = AeronConfigNode_MapGet(map, "diffuse") != NULL;
 	const bool has_specular = AeronConfigNode_MapGet(map, "specular") != NULL;
 	if (has_diffuse != (AeronConfigNode_MapGet(map, "diffuse_strength") != NULL))
 		return env_error(error, map, "%s: give both 'diffuse' and 'diffuse_strength', or neither", what);
@@ -484,7 +484,8 @@ static bool parse_definition(const char* name, const AeronConfigNode* map, Aeron
 		(def->has_directional_lights && !parse_lights(map, def, error)) ||
 		!parse_overlay(map, what, def, error) ||
 		(AeronConfigNode_MapGet(map, "fog") &&
-		 !AeronEnvironment_ParseFog(AeronConfigNode_MapGet(map, "fog"), what, has_specular, &def->fog, error)))
+		 !AeronEnvironment_ParseFog(AeronConfigNode_MapGet(map, "fog"), what, has_specular, &def->fog,
+									error)))
 		return false;
 	for (uint32_t i = 0; has_radiance && i < def->light_count; ++i)
 		if (def->lights[i].visual == AERON_ENV_SUN_NONE)
@@ -494,11 +495,11 @@ static bool parse_definition(const char* name, const AeronConfigNode* map, Aeron
 	return true;
 }
 
-bool AeronEnvironment_ParseDefinitions(const AeronConfigNode*          environments,
+bool AeronEnvironment_ParseDefinitions(const AeronConfigNode* environments,
 									   AeronEnvironmentDefinitionSet** out_set, AeronConfigError* error) {
 	if (!out_set)
 		return env_error(error, NULL, "no output set");
-	*out_set                           = NULL;
+	*out_set = NULL;
 	AeronEnvironmentDefinitionSet* set = calloc(1, sizeof *set);
 	if (!set)
 		return env_error(error, environments, "out of memory");
@@ -532,8 +533,8 @@ bool AeronEnvironment_AddDefinitions(const AeronConfigNode* environments, AeronE
 
 	const uint32_t first = set->count;
 	for (size_t i = 0; i < count; ++i) {
-		const char*                 name       = AeronConfigNode_MapKeyAt(environments, i);
-		const AeronConfigNode*      node       = AeronConfigNode_MapValueAt(environments, i);
+		const char* name = AeronConfigNode_MapKeyAt(environments, i);
+		const AeronConfigNode* node = AeronConfigNode_MapValueAt(environments, i);
 		AeronEnvironmentDefinition* definition = &set->definitions[set->count];
 		memset(definition, 0, sizeof *definition);
 		bool ok = true;
@@ -585,7 +586,7 @@ const AeronEnvironmentDefinition* AeronEnvironmentDefinitionSet_Find(const Aeron
 /* ---- YAML output ------------------------------------------------------ */
 
 typedef struct YamlOut {
-	char*  out;
+	char* out;
 	size_t size;
 	size_t length;
 } YamlOut;
@@ -594,7 +595,7 @@ static void yaml_printf(YamlOut* y, const char* format, ...) {
 	va_list args;
 	va_start(args, format);
 	const size_t remaining = y->length < y->size ? y->size - y->length : 0;
-	const int    written   = vsnprintf(remaining ? y->out + y->length : NULL, remaining, format, args);
+	const int written = vsnprintf(remaining ? y->out + y->length : NULL, remaining, format, args);
 	va_end(args);
 	if (written > 0)
 		y->length += (size_t)written;

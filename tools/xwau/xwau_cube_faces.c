@@ -13,7 +13,7 @@
 /* Each OpenXWA face is XWAU face `source`, mirrored left-right or flipped
  * top-bottom. */
 static const struct {
-	int  source;
+	int source;
 	bool mirror_x;
 	bool flip_y;
 } kFaces[6] = {
@@ -86,9 +86,9 @@ static void mirror_face_in_place(uint8_t* rgba, int n, bool mirror_x, bool flip_
 		for (int x = 0; x < (flip_y ? n : n / 2); ++x) {
 			const int sx = mirror_x ? n - 1 - x : x;
 			const int sy = flip_y ? n - 1 - y : y;
-			uint8_t*  a  = rgba + ((size_t)y * n + x) * 4u;
-			uint8_t*  b  = rgba + ((size_t)sy * n + sx) * 4u;
-			uint8_t   texel[4];
+			uint8_t* a = rgba + ((size_t)y * n + x) * 4u;
+			uint8_t* b = rgba + ((size_t)sy * n + sx) * 4u;
+			uint8_t texel[4];
 			memcpy(texel, a, 4);
 			memcpy(a, b, 4);
 			memcpy(b, texel, 4);
@@ -98,16 +98,16 @@ static void mirror_face_in_place(uint8_t* rgba, int n, bool mirror_x, bool flip_
 
 typedef struct FaceRead {
 	const char* path;
-	uint8_t*    rgba;
-	int         width, height;
-	bool        ok; /* false: `reason` says why */
-	char        reason[512];
+	uint8_t* rgba;
+	int width, height;
+	bool ok; /* false: `reason` says why */
+	char reason[512];
 } FaceRead;
 
 static void read_face_task(void* context, int face) {
 	FaceRead* read = (FaceRead*)context + face;
-	read->ok       = read_ldr_rgba(read->path, &read->rgba, &read->width, &read->height, read->reason,
-								   sizeof read->reason);
+	read->ok = read_ldr_rgba(read->path, &read->rgba, &read->width, &read->height, read->reason,
+							 sizeof read->reason);
 }
 
 bool XwauCubeFaces_Read(const char* dir, XwauCubeFaces* out, char* err, size_t errsz) {
@@ -136,7 +136,7 @@ bool XwauCubeFaces_Read(const char* dir, XwauCubeFaces* out, char* err, size_t e
 	for (int face = 0; face < 6 && ok; ++face) {
 		const int from = kFaces[face].source;
 		mirror_face_in_place(reads[from].rgba, out->size, kFaces[face].mirror_x, kFaces[face].flip_y);
-		out->rgba[face]  = reads[from].rgba;
+		out->rgba[face] = reads[from].rgba;
 		reads[from].rgba = NULL;
 	}
 	for (int face = 0; face < 6; ++face)

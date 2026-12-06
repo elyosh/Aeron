@@ -38,7 +38,7 @@ static bool valid_tags(const cJSON* tags) {
 }
 
 bool Aeron_FlightTagsParse(const cJSON* tags, AeronFlightTag** out, uint32_t* count) {
-	*out   = NULL;
+	*out = NULL;
 	*count = 0;
 	if (!valid_tags(tags))
 		return false;
@@ -108,12 +108,12 @@ bool Aeron_FlightTagGroupsBuild(const cgltf_data* data, const char* source_label
 		source_label = "<memory glTF>";
 	for (cgltf_size index = 0; index < data->materials_count; ++index) {
 		const cgltf_material* material = &data->materials[index];
-		const char*           json     = flight_model_json(material->extensions, material->extensions_count);
+		const char* json = flight_model_json(material->extensions, material->extensions_count);
 		if (!json)
 			continue;
 		char owner[32];
 		snprintf(owner, sizeof owner, "material %u", (unsigned)index);
-		cJSON*     object = cJSON_Parse(json);
+		cJSON* object = cJSON_Parse(json);
 		const bool added =
 			add_groups(cJSON_GetObjectItemCaseSensitive(object, "tags"), source_label, owner, out);
 		cJSON_Delete(object);
@@ -122,12 +122,12 @@ bool Aeron_FlightTagGroupsBuild(const cgltf_data* data, const char* source_label
 	}
 	for (cgltf_size index = 0; index < data->nodes_count; ++index) {
 		const cgltf_node* node = &data->nodes[index];
-		const char*       json = flight_model_json(node->extensions, node->extensions_count);
+		const char* json = flight_model_json(node->extensions, node->extensions_count);
 		if (!json)
 			continue;
-		cJSON*     object = cJSON_Parse(json);
-		const bool added  = !is_light(object) || add_groups(cJSON_GetObjectItemCaseSensitive(object, "tags"),
-															source_label, "a light", out);
+		cJSON* object = cJSON_Parse(json);
+		const bool added = !is_light(object) || add_groups(cJSON_GetObjectItemCaseSensitive(object, "tags"),
+														   source_label, "a light", out);
 		cJSON_Delete(object);
 		if (!added)
 			return false;
@@ -136,8 +136,8 @@ bool Aeron_FlightTagGroupsBuild(const cgltf_data* data, const char* source_label
 }
 
 uint32_t Aeron_FlightTagGroupsMask(const AeronFlightTagGroups* groups, const cJSON* tags) {
-	uint32_t     mask = 0;
-	const cJSON* tag  = NULL;
+	uint32_t mask = 0;
+	const cJSON* tag = NULL;
 	cJSON_ArrayForEach(tag, tags) {
 		const int group = cJSON_IsString(tag) ? group_index(groups, tag->valuestring) : -1;
 		if (group >= 0)

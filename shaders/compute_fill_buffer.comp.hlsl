@@ -1,8 +1,8 @@
 RWStructuredBuffer<uint> output_buffer : register(u0, space1);
 
 cbuffer FillBufferParams : register(b0, space2) {
-	uint  fill_value;
-	uint  element_count;
+	uint fill_value;
+	uint element_count;
 	uint2 _padding;
 };
 

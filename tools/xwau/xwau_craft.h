@@ -73,10 +73,10 @@
 #define XWAU_CRAFT_RETICLE_SLOTS 23
 
 typedef struct XwauCraftHud {
-	bool     has_reticle[XWAU_CRAFT_RETICLE_SLOTS];
-	int      reticle[XWAU_CRAFT_RETICLE_SLOTS]; /* the image position, counted from 1 */
-	bool     has_inner;
-	bool     has_border;
+	bool has_reticle[XWAU_CRAFT_RETICLE_SLOTS];
+	int reticle[XWAU_CRAFT_RETICLE_SLOTS]; /* the image position, counted from 1 */
+	bool has_inner;
+	bool has_border;
 	uint32_t inner; /* ARGB */
 	uint32_t border;
 } XwauCraftHud;
@@ -85,9 +85,9 @@ typedef struct XwauCraftHud {
 #define XWAU_CRAFT_ENGINE_GLOWS 256
 
 typedef struct XwauCraftEngineGlows {
-	bool has[XWAU_CRAFT_ENGINE_GLOWS];         /* a line for the glow, even without a limit */
-	int  min_percent[XWAU_CRAFT_ENGINE_GLOWS]; /* 0: no limit */
-	int  min_mglt[XWAU_CRAFT_ENGINE_GLOWS];    /* 0: no limit */
+	bool has[XWAU_CRAFT_ENGINE_GLOWS];        /* a line for the glow, even without a limit */
+	int min_percent[XWAU_CRAFT_ENGINE_GLOWS]; /* 0: no limit */
+	int min_mglt[XWAU_CRAFT_ENGINE_GLOWS];    /* 0: no limit */
 } XwauCraftEngineGlows;
 
 /* The weapon types that XWAU colours: 280 to 307. */
@@ -105,20 +105,20 @@ enum {
 /* The weapon colours for any markings, or the changes for one markings
  * value. Index i of the arrays is weapon type 280 + i. */
 typedef struct XwauCraftWeaponColors {
-	bool     has_default;
-	uint8_t  default_variant;
-	bool     has_variant[XWAU_CRAFT_WEAPONS];
-	uint8_t  variant[XWAU_CRAFT_WEAPONS];
-	bool     has_impact[XWAU_CRAFT_WEAPONS];
+	bool has_default;
+	uint8_t default_variant;
+	bool has_variant[XWAU_CRAFT_WEAPONS];
+	uint8_t variant[XWAU_CRAFT_WEAPONS];
+	bool has_impact[XWAU_CRAFT_WEAPONS];
 	uint32_t impact[XWAU_CRAFT_WEAPONS]; /* RGB; 0: the stock white mark */
-	bool     has_bar[XWAU_CRAFT_BARS];
+	bool has_bar[XWAU_CRAFT_BARS];
 	uint32_t bar[XWAU_CRAFT_BARS]; /* ARGB */
 } XwauCraftWeaponColors;
 
 /* The [Shield] section of a model. */
 typedef struct XwauCraftShield {
-	bool      has; /* the model has the section */
-	bool      per_generator;
+	bool has; /* the model has the section */
+	bool per_generator;
 	long long rate; /* per live generator when per_generator */
 	long long player_rate;
 	long long delay_seconds;
@@ -128,11 +128,11 @@ typedef struct XwauCraftShield {
  * above. -1 means not set. */
 /* The [WeaponRate] keys, in the order of xwau_craft.c's table. */
 enum {
-	XWAU_CRAFT_COOLDOWN             = 2,
-	XWAU_CRAFT_TORPEDOES_PER_PASS   = 9,
+	XWAU_CRAFT_COOLDOWN = 2,
+	XWAU_CRAFT_TORPEDOES_PER_PASS = 9,
 	XWAU_CRAFT_TORPEDOES_PER_TARGET = 10,
-	XWAU_CRAFT_IMPACT_SPIN          = 11,
-	XWAU_CRAFT_WEAPON_RATES         = 19
+	XWAU_CRAFT_IMPACT_SPIN = 11,
+	XWAU_CRAFT_WEAPON_RATES = 19
 };
 
 typedef struct XwauCraftWeaponRates {
@@ -152,13 +152,13 @@ typedef struct XwauCraftTurretIgnore {
 
 typedef struct XwauCraftWeapons {
 	XwauCraftWeaponColors colors;
-	XwauCraftWeaponRates  rates;
+	XwauCraftWeaponRates rates;
 	XwauCraftTurretIgnore turret_ignore;
-	bool                  has_markings[256];
+	bool has_markings[256];
 	XwauCraftWeaponColors by_markings[256];
-	int                   switch_by_iff; /* WeaponSwitchBasedOnIff: 1 or 0, -1 when not set */
-	XwauWeaponStats       stats;         /* the weapon profiles */
-	XwauWeaponModels      models;        /* [OptReplace] */
+	int switch_by_iff;       /* WeaponSwitchBasedOnIff: 1 or 0, -1 when not set */
+	XwauWeaponStats stats;   /* the weapon profiles */
+	XwauWeaponModels models; /* [OptReplace] */
 } XwauCraftWeapons;
 
 /* The ARGB colour that XWAU's wrapper makes from red, green and blue values
@@ -196,7 +196,7 @@ enum { XWAU_CRAFT_MESH_TYPES = 32 };
  * strength. */
 typedef struct XwauCraftComponents {
 	bool has;
-	int  strength[XWAU_CRAFT_MESH_TYPES];
+	int strength[XWAU_CRAFT_MESH_TYPES];
 } XwauCraftComponents;
 
 /* Reads the [SubcomponentsStrength] section of a model:
@@ -211,7 +211,7 @@ enum { XWAU_CRAFT_WARHEAD_LOCK_KEYS = 9 };
 /* The [WarheadLock] section of a model. -1 keeps the game's value. */
 typedef struct XwauCraftWarheadLock {
 	bool has;
-	int  value[XWAU_CRAFT_WARHEAD_LOCK_KEYS];
+	int value[XWAU_CRAFT_WARHEAD_LOCK_KEYS];
 } XwauCraftWarheadLock;
 
 /* Reads the [WarheadLock] section of a model: `lock_txt`
@@ -231,9 +231,9 @@ void XwauCraft_WriteWarheadLock(FILE* f, const XwauCraftWarheadLock* lock);
 typedef struct XwauCraftJamming {
 	bool has;
 	bool enabled;
-	int  direction;
-	int  range;
-	int  rule;
+	int direction;
+	int range;
+	int rule;
 } XwauCraftJamming;
 
 /* Reads the [Jamming] section of a model: `jamming_txt`
@@ -248,7 +248,7 @@ void XwauCraft_WriteJamming(FILE* f, const XwauCraftJamming* jamming);
  * height above it. */
 typedef struct XwauCraftDock {
 	bool has;
-	int  approach_height;
+	int approach_height;
 } XwauCraftDock;
 
 /* Reads the [Dock] section of a model: `dock_txt` (<model>Dock.txt) when it
@@ -309,20 +309,20 @@ void XwauCraft_WriteTurretIgnore(FILE* f, const XwauNames* names, const char* in
 
 /* The [Sound] section of a model. */
 typedef struct XwauCraftSound {
-	int  interior;    /* 0: not set, else 1 to 7 */
-	int  fly_by;      /* 0: not set, else 1 to 8 */
-	int  fly_by_mode; /* 0: either, 1: 2D, 2: 3D */
-	int  wash;        /* 0: not set, 1: normal, 2: starship */
-	int  take_off;    /* 0: not set, 1: gear, 2: falcon */
-	int  hyper;       /* -1: not set, else 0 to 2 */
-	int  weapons;     /* -1: not set, else a behaviour, 0 for plain */
-	int  range_first[XWAU_CRAFT_WEAPONS];
-	int  range_count[XWAU_CRAFT_WEAPONS]; /* 0: no range */
-	bool engine_slowing;                  /* the section sets EngineSlowing */
+	int interior;    /* 0: not set, else 1 to 7 */
+	int fly_by;      /* 0: not set, else 1 to 8 */
+	int fly_by_mode; /* 0: either, 1: 2D, 2: 3D */
+	int wash;        /* 0: not set, 1: normal, 2: starship */
+	int take_off;    /* 0: not set, 1: gear, 2: falcon */
+	int hyper;       /* -1: not set, else 0 to 2 */
+	int weapons;     /* -1: not set, else a behaviour, 0 for plain */
+	int range_first[XWAU_CRAFT_WEAPONS];
+	int range_count[XWAU_CRAFT_WEAPONS]; /* 0: no range */
+	bool engine_slowing;                 /* the section sets EngineSlowing */
 	/* The ambient sound, in metres, by axis: right, up and forward. */
-	int  ambient_offset[3];
+	int ambient_offset[3];
 	bool has_ambient_distance[3];
-	int  ambient_distance[3];
+	int ambient_distance[3];
 } XwauCraftSound;
 
 /* Reads the [Sound] section of a model: `sound_txt` (<model>Sound.txt) when

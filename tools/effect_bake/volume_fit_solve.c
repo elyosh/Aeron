@@ -32,7 +32,7 @@ static int cholesky(double* A, int m) {
 		if (!(sum > 0))
 			return 0;
 		const double diagonal = sqrt(sum);
-		A[(size_t)j * m + j]  = diagonal;
+		A[(size_t)j * m + j] = diagonal;
 		for (int i = j + 1; i < m; ++i) {
 			double value = A[(size_t)i * m + j];
 			for (int k = 0; k < j; ++k)
@@ -65,17 +65,17 @@ static void cholesky_solve(const double* L, int m, double* b) {
  * (n x n), and blocks i and i + 1 are coupled by -coupling[i] times the identity. Scaled so the diagonal is
  * about 1: x = scale x'. */
 typedef struct Chain {
-	int      blocks, n;
-	double** matrix;   /* per block, n x n, scaled */
-	double** target;   /* per block, n, scaled */
-	double*  coupling; /* blocks - 1 */
+	int blocks, n;
+	double** matrix;  /* per block, n x n, scaled */
+	double** target;  /* per block, n, scaled */
+	double* coupling; /* blocks - 1 */
 	double** scale;
 	/* pivoting state */
-	uint8_t* free_set;   /* blocks x n: 1 for entries not held at 0 */
-	double** factor;     /* per block: Cholesky factor of the Schur complement on its free entries */
-	int**    free_index; /* per block: list of free entries */
-	int*     free_count;
-	int      failed_block; /* block whose factorisation failed, or -1 */
+	uint8_t* free_set; /* blocks x n: 1 for entries not held at 0 */
+	double** factor;   /* per block: Cholesky factor of the Schur complement on its free entries */
+	int** free_index;  /* per block: list of free entries */
+	int* free_count;
+	int failed_block; /* block whose factorisation failed, or -1 */
 } Chain;
 
 /* Returns the scaled coupling between entry j of block i and of block i + 1. */
@@ -88,7 +88,7 @@ static double coupling_at(const Chain* chain, int i, int j) {
  * `position_before` gives each entry's index in block i - 1's free list, or -1 if it isn't free there. */
 static void schur_complement(const Chain* chain, int i, double* S, int m, const int* position_before,
 							 double* column, int jittered, double jitter) {
-	const int  n     = chain->n;
+	const int n = chain->n;
 	const int* index = chain->free_index[i];
 	for (int a = 0; a < m; ++a)
 		for (int b = 0; b < m; ++b)
@@ -136,24 +136,24 @@ static int factor_block(Chain* chain, int i, int m, const int* position_before, 
  * fails. */
 static int chain_solve(Chain* chain, double** x) {
 	const int blocks = chain->blocks, n = chain->n;
-	double*   z               = malloc(sizeof(double) * n);
-	double*   before_solution = malloc(sizeof(double) * n);
-	double*   column          = malloc(sizeof(double) * n);
-	int*      position_before = malloc(sizeof(int) * n);
-	int*      position        = malloc(sizeof(int) * n);
+	double* z = malloc(sizeof(double) * n);
+	double* before_solution = malloc(sizeof(double) * n);
+	double* column = malloc(sizeof(double) * n);
+	int* position_before = malloc(sizeof(int) * n);
+	int* position = malloc(sizeof(int) * n);
 	/* each block's target minus the coupling's share */
 	double** reduced = calloc((size_t)blocks, sizeof(double*));
-	int      ok      = 1;
+	int ok = 1;
 	for (int i = 0; i < blocks && ok; ++i) {
 		const uint8_t* free_set = chain->free_set + (size_t)i * n;
-		int            m        = 0;
+		int m = 0;
 		for (int j = 0; j < n; ++j) {
 			position[j] = free_set[j] ? m : -1;
 			if (free_set[j])
 				chain->free_index[i][m++] = j;
 		}
 		chain->free_count[i] = m;
-		reduced[i]           = malloc(sizeof(double) * (m ? m : 1));
+		reduced[i] = malloc(sizeof(double) * (m ? m : 1));
 		for (int a = 0; a < m; ++a)
 			reduced[i][a] = chain->target[i][chain->free_index[i][a]];
 		if (i > 0 && m > 0 && chain->free_count[i - 1] > 0) {
@@ -180,7 +180,7 @@ static int chain_solve(Chain* chain, double** x) {
 			continue;
 		for (int a = 0; a < m; ++a) {
 			const int j = chain->free_index[i][a];
-			z[a]        = reduced[i][a];
+			z[a] = reduced[i][a];
 			if (i + 1 < blocks && chain->free_set[(size_t)(i + 1) * n + j])
 				z[a] += coupling_at(chain, i, j) * x[i + 1][j];
 		}
@@ -199,8 +199,8 @@ static int chain_solve(Chain* chain, double** x) {
  * infeasible entries in *left. */
 static int pivot(Chain* chain, double target_largest, double** x, double** gradient, uint8_t* wrong,
 				 int max_steps, int* steps, int* left) {
-	const int    blocks = chain->blocks, n = chain->n;
-	int          fewest = blocks * n + 1, tries_left = 3;
+	const int blocks = chain->blocks, n = chain->n;
+	int fewest = blocks * n + 1, tries_left = 3;
 	const double tolerance_gradient = 1e-12 * fmax(target_largest, 1e-300);
 	for (*steps = 0; *steps < max_steps; ++*steps) {
 		if (!chain_solve(chain, x))
@@ -214,8 +214,8 @@ static int pivot(Chain* chain, double target_largest, double** x, double** gradi
 		int wrong_count = 0, last_wrong = -1;
 		for (int i = 0; i < blocks; ++i)
 			for (int a = 0; a < n; ++a) {
-				const size_t f   = (size_t)i * n + a;
-				double       sum = -chain->target[i][a];
+				const size_t f = (size_t)i * n + a;
+				double sum = -chain->target[i][a];
 				for (int b = 0; b < n; ++b)
 					sum += chain->matrix[i][(size_t)a * n + b] * x[i][b];
 				if (i > 0)
@@ -223,7 +223,7 @@ static int pivot(Chain* chain, double target_largest, double** x, double** gradi
 				if (i + 1 < blocks)
 					sum -= chain->coupling[i] * chain->scale[i][a] * chain->scale[i + 1][a] * x[i + 1][a];
 				gradient[i][a] = sum;
-				wrong[f]       = chain->free_set[f] ? x[i][a] < -tolerance_x : sum < -tolerance_gradient;
+				wrong[f] = chain->free_set[f] ? x[i][a] < -tolerance_x : sum < -tolerance_gradient;
 				if (wrong[f])
 					++wrong_count, last_wrong = (int)f;
 			}
@@ -300,16 +300,16 @@ static void admm_solve(const Chain* chain, double rho, double* const* factor, do
  * steps with the answer in z, or 0 if the factorisation failed. */
 static int admm(Chain* chain, double** z) {
 	const int blocks = chain->blocks, n = chain->n;
-	double    rho      = 1.0;
-	double**  factor   = malloc(sizeof(double*) * blocks);
-	double**  coupling = malloc(sizeof(double*) * blocks);
-	double**  x        = malloc(sizeof(double*) * blocks);
-	double**  u        = malloc(sizeof(double*) * blocks);
-	double**  right    = malloc(sizeof(double*) * blocks);
-	double*   column   = malloc(sizeof(double) * n);
-	double*   scratch  = malloc(sizeof(double) * n);
+	double rho = 1.0;
+	double** factor = malloc(sizeof(double*) * blocks);
+	double** coupling = malloc(sizeof(double*) * blocks);
+	double** x = malloc(sizeof(double*) * blocks);
+	double** u = malloc(sizeof(double*) * blocks);
+	double** right = malloc(sizeof(double*) * blocks);
+	double* column = malloc(sizeof(double) * n);
+	double* scratch = malloc(sizeof(double) * n);
 	for (int i = 0; i < blocks; ++i) {
-		factor[i]   = malloc(sizeof(double) * n * n);
+		factor[i] = malloc(sizeof(double) * n * n);
 		coupling[i] = calloc(n, sizeof(double));
 		if (i + 1 < blocks)
 			for (int j = 0; j < n; ++j)
@@ -318,7 +318,7 @@ static int admm(Chain* chain, double** z) {
 		right[i] = malloc(sizeof(double) * n);
 		memset(z[i], 0, sizeof(double) * n);
 	}
-	int ok   = admm_factor(chain, rho, factor, coupling, column);
+	int ok = admm_factor(chain, rho, factor, coupling, column);
 	int step = 0;
 	for (; ok && step < 20000; ++step) {
 		admm_solve(chain, rho, factor, coupling, z, u, right, x, scratch);
@@ -362,7 +362,7 @@ static int admm(Chain* chain, double** z) {
  * to a diagonal of about 1. Returns the largest scaled target. */
 static double build_chain(Chain* chain, double* const* matrices, double* const* targets) {
 	const int blocks = chain->blocks, n = chain->n;
-	double    trace = 0;
+	double trace = 0;
 	for (int i = 0; i < blocks; ++i) {
 		memcpy(chain->matrix[i], matrices[i], sizeof(double) * n * n);
 		const double coupled =
@@ -373,8 +373,8 @@ static double build_chain(Chain* chain, double* const* matrices, double* const* 
 		}
 	}
 	/* tiny diagonal so blocks without data or smoothness (the light mix's unused columns) stay solvable */
-	const double tiny    = 1e-13 * trace / ((double)blocks * n);
-	double       largest = 0;
+	const double tiny = 1e-13 * trace / ((double)blocks * n);
+	double largest = 0;
 	for (int i = 0; i < blocks; ++i) {
 		for (int j = 0; j < n; ++j) {
 			chain->matrix[i][(size_t)j * n + j] += tiny;
@@ -385,7 +385,7 @@ static double build_chain(Chain* chain, double* const* matrices, double* const* 
 				chain->matrix[i][(size_t)a * n + b] *= chain->scale[i][a] * chain->scale[i][b];
 		for (int j = 0; j < n; ++j) {
 			chain->target[i][j] = targets[i][j] * chain->scale[i][j];
-			largest             = fmax(largest, fabs(chain->target[i][j]));
+			largest = fmax(largest, fabs(chain->target[i][j]));
 		}
 	}
 	return largest;
@@ -395,9 +395,9 @@ static double build_chain(Chain* chain, double* const* matrices, double* const* 
  * the answer in x. */
 static int pivot_after_admm(Chain* chain, double target_largest, double** x, double** gradient,
 							uint8_t* wrong, int steps, double pivot_start) {
-	const int    blocks = chain->blocks, n = chain->n;
+	const int blocks = chain->blocks, n = chain->n;
 	const double admm_start = now_s();
-	double**     z          = malloc(sizeof(double*) * blocks);
+	double** z = malloc(sizeof(double*) * blocks);
 	for (int i = 0; i < blocks; ++i)
 		z[i] = malloc(sizeof(double) * n);
 	const int admm_steps = admm(chain, z);
@@ -405,8 +405,8 @@ static int pivot_after_admm(Chain* chain, double target_largest, double** x, dou
 		for (int j = 0; j < n; ++j)
 			chain->free_set[(size_t)i * n + j] = z[i][j] > 0;
 	const double polish_start = now_s();
-	int          polish_steps = 0, left = 0;
-	int          ok = pivot(chain, target_largest, x, gradient, wrong, 30, &polish_steps, &left);
+	int polish_steps = 0, left = 0;
+	int ok = pivot(chain, target_largest, x, gradient, wrong, 30, &polish_steps, &left);
 	printf("JOINT %d blocks of %d: pivoting cycled (%d steps, %.1f s), ADMM %d steps (%.1f s), pivoting from "
 		   "ADMM's answer %s in %d steps "
 		   "(%.1f s)\n",
@@ -429,33 +429,33 @@ static int pivot_after_admm(Chain* chain, double target_largest, double** x, dou
 
 int joint_nonnegative(int blocks, int n, double* const* matrices, double* const* targets,
 					  const double* coupling, double** out) {
-	Chain chain       = { blocks, n };
-	chain.matrix      = malloc(sizeof(double*) * blocks);
-	chain.target      = malloc(sizeof(double*) * blocks);
-	chain.scale       = malloc(sizeof(double*) * blocks);
-	chain.factor      = malloc(sizeof(double*) * blocks);
-	chain.free_index  = malloc(sizeof(int*) * blocks);
-	chain.free_count  = calloc(blocks, sizeof(int));
-	chain.coupling    = (double*)coupling;
-	chain.free_set    = malloc((size_t)blocks * n);
-	double** x        = malloc(sizeof(double*) * blocks);
+	Chain chain = { blocks, n };
+	chain.matrix = malloc(sizeof(double*) * blocks);
+	chain.target = malloc(sizeof(double*) * blocks);
+	chain.scale = malloc(sizeof(double*) * blocks);
+	chain.factor = malloc(sizeof(double*) * blocks);
+	chain.free_index = malloc(sizeof(int*) * blocks);
+	chain.free_count = calloc(blocks, sizeof(int));
+	chain.coupling = (double*)coupling;
+	chain.free_set = malloc((size_t)blocks * n);
+	double** x = malloc(sizeof(double*) * blocks);
 	double** gradient = malloc(sizeof(double*) * blocks);
 	for (int i = 0; i < blocks; ++i) {
-		chain.matrix[i]     = malloc(sizeof(double) * n * n);
-		chain.target[i]     = malloc(sizeof(double) * n);
-		chain.scale[i]      = malloc(sizeof(double) * n);
-		chain.factor[i]     = malloc(sizeof(double) * n * n);
+		chain.matrix[i] = malloc(sizeof(double) * n * n);
+		chain.target[i] = malloc(sizeof(double) * n);
+		chain.scale[i] = malloc(sizeof(double) * n);
+		chain.factor[i] = malloc(sizeof(double) * n * n);
 		chain.free_index[i] = malloc(sizeof(int) * n);
 		x[i] = malloc(sizeof(double) * n), gradient[i] = malloc(sizeof(double) * n);
 	}
 	const double target_largest = build_chain(&chain, matrices, targets);
-	uint8_t*     wrong          = malloc((size_t)blocks * n);
-	chain.failed_block          = -1;
+	uint8_t* wrong = malloc((size_t)blocks * n);
+	chain.failed_block = -1;
 	/* start with every entry free; most problems settle in a few steps */
 	memset(chain.free_set, 1, (size_t)blocks * n);
-	int          steps = 0, left = 0;
+	int steps = 0, left = 0;
 	const double start = now_s();
-	int          ok    = pivot(&chain, target_largest, x, gradient, wrong, 20, &steps, &left);
+	int ok = pivot(&chain, target_largest, x, gradient, wrong, 20, &steps, &left);
 	if (!ok && chain.failed_block < 0)
 		ok = pivot_after_admm(&chain, target_largest, x, gradient, wrong, steps, start);
 	for (int i = 0; i < blocks; ++i)
@@ -497,7 +497,7 @@ void smoothness_matrix(double* out, int n, int nu, int nv, int tables) {
 
 double column_size(const double* matrix, int n) {
 	double* norms = malloc(sizeof(double) * (n ? n : 1));
-	int     count = 0;
+	int count = 0;
 	for (int i = 0; i < n; ++i)
 		if (matrix[(size_t)i * n + i] > 0)
 			norms[count++] = sqrt(matrix[(size_t)i * n + i]);
@@ -520,10 +520,10 @@ double fit_error(const double* matrix, const double* target, double energy, cons
 int solve_table(int frames, int n, double* const* matrices, double* const* targets, const double* scales,
 				const double* smoothness, double smooth, double ridge, double joint, double** out) {
 	double** with_terms = malloc(sizeof(double*) * frames);
-	double*  coupling   = malloc(sizeof(double) * (frames > 1 ? frames - 1 : 1));
+	double* coupling = malloc(sizeof(double) * (frames > 1 ? frames - 1 : 1));
 	for (int i = 0; i < frames; ++i) {
 		const double scale = scales[i];
-		with_terms[i]      = malloc(sizeof(double) * n * n);
+		with_terms[i] = malloc(sizeof(double) * n * n);
 		memcpy(with_terms[i], matrices[i], sizeof(double) * n * n);
 		if (smoothness && smooth > 0)
 			for (size_t e = 0; e < (size_t)n * n; ++e)

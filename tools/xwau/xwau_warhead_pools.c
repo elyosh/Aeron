@@ -37,7 +37,7 @@ static bool parse_key(const char* line, int* fg, int* type) {
 	if (strncasecmp(name, POOL_PREFIX, prefix) != 0)
 		return false;
 	const char* digits = name + prefix;
-	const char* end    = digits;
+	const char* end = digits;
 	while (isdigit((unsigned char)*end))
 		++end;
 	if (end == digits || *end != '_' || (end - digits > 1 && *digits == '0') || end - digits > 3)
@@ -83,7 +83,7 @@ bool XwauWarheadPools_Read(const char* game, const char* base, bool report, Xwau
 		}
 		pool->fg = fg;
 		for (int t = 0; t < XWAU_WARHEAD_TYPES; ++t) {
-			char      key[64];
+			char key[64];
 			long long number;
 			snprintf(key, sizeof key, POOL_PREFIX "%d_%s", fg, g_hookNames[t]);
 			pool->count[t] = -1;

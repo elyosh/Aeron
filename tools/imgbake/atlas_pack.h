@@ -34,11 +34,11 @@ extern "C" {
 /* ===== ANIM-frame adapter =========================================== */
 
 typedef struct {
-	int* ax;              /* per-frame X position in the classic packed atlas */
-	int* ay;              /* per-frame Y position */
-	int  count;           /* == anim->count */
-	int  classic_atlas_w; /* pre-upscale dims */
-	int  classic_atlas_h;
+	int* ax;             /* per-frame X position in the classic packed atlas */
+	int* ay;             /* per-frame Y position */
+	int count;           /* == anim->count */
+	int classic_atlas_w; /* pre-upscale dims */
+	int classic_atlas_h;
 } AtlasPack;
 
 /* Run the skyline packer's aspect-weighted area trials. Allocates ax/ay;

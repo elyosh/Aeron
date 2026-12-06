@@ -101,7 +101,7 @@ typedef struct AeronGltfVertex {
  * live for the lifetime of the AeronGltfModel. */
 typedef struct AeronGltfChannelKtx2 {
 	uint8_t* data;
-	size_t   size;
+	size_t size;
 } AeronGltfChannelKtx2;
 
 /* ===== Variant groups ===============================================
@@ -115,17 +115,17 @@ typedef struct AeronGltfChannelKtx2 {
 #define AERON_GLTF_NO_VARIANT 0xFFFFFFFFu
 
 typedef struct AeronGltfVariantGroup {
-	uint32_t             channel;  /* AERON_GLTF_CHANNEL_* */
-	AeronGltfChannelKtx2 ktx2;     /* the channel's layers */
-	uint32_t             layers;   /* its layer count */
-	uint32_t*            variants; /* the variants using it */
-	uint32_t             variant_count;
+	uint32_t channel;          /* AERON_GLTF_CHANNEL_* */
+	AeronGltfChannelKtx2 ktx2; /* the channel's layers */
+	uint32_t layers;           /* its layer count */
+	uint32_t* variants;        /* the variants using it */
+	uint32_t variant_count;
 } AeronGltfVariantGroup;
 
 typedef enum AeronGltfAlphaMode {
 	AERON_GLTF_ALPHA_OPAQUE = 0,
-	AERON_GLTF_ALPHA_MASK   = 1,
-	AERON_GLTF_ALPHA_BLEND  = 2,
+	AERON_GLTF_ALPHA_MASK = 1,
+	AERON_GLTF_ALPHA_BLEND = 2,
 } AeronGltfAlphaMode;
 
 /* ===== Per-material entry ===========================================
@@ -140,15 +140,15 @@ typedef enum AeronGltfAlphaMode {
  * scale_v == 0) means "material doesn't author this channel" — FS
  * falls back to the per-material factor. */
 typedef struct AeronGltfMaterial {
-	float              base_color_factor[4]; /* RGBA, default (1,1,1,1) */
-	float              emissive_factor[3];   /* default (0,0,0) */
-	float              emissive_strength;    /* KHR default 1 */
-	float              metallic_factor;      /* default 0 */
-	float              roughness_factor;     /* default 1 */
-	uint32_t           double_sided;         /* bool */
+	float base_color_factor[4]; /* RGBA, default (1,1,1,1) */
+	float emissive_factor[3];   /* default (0,0,0) */
+	float emissive_strength;    /* KHR default 1 */
+	float metallic_factor;      /* default 0 */
+	float roughness_factor;     /* default 1 */
+	uint32_t double_sided;      /* bool */
 	AeronGltfAlphaMode alpha_mode;
-	float              alpha_cutoff; /* glTF MASK cutoff; default 0.5 */
-	float              uv_xform[AERON_GLTF_CHANNEL_COUNT][4];
+	float alpha_cutoff; /* glTF MASK cutoff; default 0.5 */
+	float uv_xform[AERON_GLTF_CHANNEL_COUNT][4];
 	/* Atlas layer (core pages, then the channel's groups') and deepest
 	 * sampled mip level of each channel binding. */
 	uint32_t atlas_page[AERON_GLTF_CHANNEL_COUNT];
@@ -247,34 +247,34 @@ typedef struct AeronGltfFlipbookFrame {
 /* One hull-damage alternative: the `multiply` images of the 75, 50 and 25 %
  * stages (NULL: none at that stage) and its placement. */
 typedef struct AeronGltfDamage {
-	char*    library;
-	char*    stages[3];
-	bool     has_scale;
-	float    scale[2];    /* RAND_SCALE min, max */
+	char* library;
+	char* stages[3];
+	bool has_scale;
+	float scale[2];       /* RAND_SCALE min, max */
 	uint32_t offset_mode; /* AERON_ANIM_OFFSET_* */
-	float    offset[4];   /* range: min x, min y, max x, max y */
+	float offset[4];      /* range: min x, min y, max x, max y */
 } AeronGltfDamage;
 
 /* One detail layer. */
 typedef struct AeronGltfDetail {
-	char*    library;
-	char*    image;
+	char* library;
+	char* image;
 	uint32_t blend; /* AERON_ANIM_DETAIL_* */
-	float    strength;
-	float    uv_scale;
-	float    fade_distance; /* metres; 0: no fade */
+	float strength;
+	float uv_scale;
+	float fade_distance; /* metres; 0: no fade */
 } AeronGltfDetail;
 
 typedef struct AeronGltfFlipbook {
 	uint32_t state; /* AERON_ANIM_STATE_* */
 	uint32_t layer; /* AERON_ANIM_LAYER_* */
 	uint32_t mode;  /* AERON_ANIM_MODE_* */
-	char*    library;
+	char* library;
 	uint32_t frame_first; /* the model's flipbook_frames */
 	uint32_t frame_count;
-	float    emissive_strength; /* illumination frames' emission scale (1) */
-	float    unlit;             /* colour frames' unlit weight (0) */
-	bool     blend_frames;      /* each frame fades into the next (false) */
+	float emissive_strength; /* illumination frames' emission scale (1) */
+	float unlit;             /* colour frames' unlit weight (0) */
+	bool blend_frames;       /* each frame fades into the next (false) */
 } AeronGltfFlipbook;
 
 /* ===== Screen surfaces ==============================================
@@ -298,10 +298,10 @@ typedef struct AeronGltfFlipbook {
  * model, the game converts them to each rectangle's `source` and the model's
  * `screen_hide_mask`. */
 enum {
-	AERON_GLTF_SCREEN_MAX_SOURCES            = 64,
+	AERON_GLTF_SCREEN_MAX_SOURCES = 64,
 	AERON_GLTF_SCREEN_MAX_RECTS_PER_MATERIAL = 16,
-	AERON_GLTF_SCREEN_NAME_MAX               = 48,
-	AERON_GLTF_SCREEN_MAX_HIDE_NAMES         = 32,
+	AERON_GLTF_SCREEN_NAME_MAX = 48,
+	AERON_GLTF_SCREEN_MAX_HIDE_NAMES = 32,
 };
 
 #define AERON_GLTF_SCREEN_COVER 0x1u          /* base alpha < 1 shows the screen */
@@ -315,16 +315,16 @@ enum {
 #define AERON_GLTF_SCREEN_LAYER_BAR 0x4u /* filled from the bottom; no texture */
 
 typedef struct AeronGltfScreenRect {
-	float    dst[4]; /* u0, v0, u1, v1; swapped corners mirror */
-	float    bg[3];
-	float    highlight[3];
-	float    lock[3];
-	float    bar[3];
-	float    gain;
+	float dst[4]; /* u0, v0, u1, v1; swapped corners mirror */
+	float bg[3];
+	float highlight[3];
+	float lock[3];
+	float bar[3];
+	float gain;
 	uint32_t layers;
 	uint32_t source; /* below AERON_GLTF_SCREEN_MAX_SOURCES; the game sets it */
 	uint32_t material;
-	char     source_name[AERON_GLTF_SCREEN_NAME_MAX];
+	char source_name[AERON_GLTF_SCREEN_NAME_MAX];
 } AeronGltfScreenRect;
 
 /* A button: a rectangle of a material that the player can press (the
@@ -332,15 +332,15 @@ typedef struct AeronGltfScreenRect {
  * their meaning. */
 enum {
 	AERON_GLTF_BUTTON_MAX_PER_MATERIAL = 80,
-	AERON_GLTF_BUTTON_MAX_PER_MODEL    = 256,
-	AERON_GLTF_BUTTON_NAME_MAX         = 64,
+	AERON_GLTF_BUTTON_MAX_PER_MODEL = 256,
+	AERON_GLTF_BUTTON_NAME_MAX = 64,
 };
 
 typedef struct AeronGltfButton {
-	float    rect[4]; /* u0, v0, u1, v1 in the material's texture coordinates, with u0 <= u1 and v0 <= v1 */
+	float rect[4]; /* u0, v0, u1, v1 in the material's texture coordinates, with u0 <= u1 and v0 <= v1 */
 	uint32_t material;
-	char     action[AERON_GLTF_BUTTON_NAME_MAX];
-	char     label[AERON_GLTF_BUTTON_NAME_MAX]; /* empty: the game names the action */
+	char action[AERON_GLTF_BUTTON_NAME_MAX];
+	char label[AERON_GLTF_BUTTON_NAME_MAX]; /* empty: the game names the action */
 } AeronGltfButton;
 
 /* The most levels of detail a model has after level 0. */
@@ -380,81 +380,81 @@ typedef struct AeronGltfModel {
 	 * screen material in any variant: colour passes draw those with the
 	 * screen shader, so the others run a shader without screen code. */
 	AeronGltfVertex* vertices;
-	uint32_t         vertex_count;
-	uint32_t*        indices;
-	uint32_t         index_count;
-	uint32_t         opaque_index_count;
-	uint32_t         mask_index_offset;
-	uint32_t         mask_index_count;
-	uint32_t         blend_index_offset;
-	uint32_t         blend_index_count;
-	uint32_t         opaque_screen_index_count;
-	uint32_t         mask_screen_index_count;
-	uint32_t         blend_screen_index_count;
+	uint32_t vertex_count;
+	uint32_t* indices;
+	uint32_t index_count;
+	uint32_t opaque_index_count;
+	uint32_t mask_index_offset;
+	uint32_t mask_index_count;
+	uint32_t blend_index_offset;
+	uint32_t blend_index_count;
+	uint32_t opaque_screen_index_count;
+	uint32_t mask_screen_index_count;
+	uint32_t blend_screen_index_count;
 	/* Levels of detail from the cooked `lodData`, coarsest last; 0 without.
 	 * vertex_count and index_count above describe level 0. The vertices that
 	 * only levels use follow level 0's in `vertices`, lod_vertex_count of
 	 * them. */
-	uint32_t     lod_count;
+	uint32_t lod_count;
 	AeronGltfLod lods[AERON_GLTF_MAX_LODS];
-	uint32_t*    lod_indices;
-	uint32_t     lod_index_count;
-	uint32_t     lod_vertex_count;
+	uint32_t* lod_indices;
+	uint32_t lod_index_count;
+	uint32_t lod_vertex_count;
 
 	/* Per-channel cooked KTX2 atlases (4): BC5/BC7 or RGBA8. */
 	AeronGltfChannelKtx2 channels[AERON_GLTF_CHANNEL_COUNT];
 
 	/* Per-material entries (factors + per-channel UV transform). */
-	uint32_t           material_count;
+	uint32_t material_count;
 	AeronGltfMaterial* materials; /* sized [material_count] */
 
 	/* Variant table — flat [total_prim_count * variant_columns] row-
 	 * major, indexed (prim_id * variant_columns + column): column 0 holds
 	 * the primitive's own material, column v + 1 variant v's. */
-	uint32_t  variant_count;   /* asset-level KHR count, 0 = none */
-	uint32_t  variant_columns; /* variant_count + 1 */
-	uint32_t  total_prim_count;
+	uint32_t variant_count;   /* asset-level KHR count, 0 = none */
+	uint32_t variant_columns; /* variant_count + 1 */
+	uint32_t total_prim_count;
 	uint32_t* prim_variant_material;
 	/* Variant names ([variant_count], NULL for an unnamed variant). */
 	char** variant_names;
 	/* The markings list (the model root's `markings`): the variant markings
 	 * value m shows, or AERON_GLTF_NO_VARIANT for the own materials; values
 	 * past the end show the last entry (Aeron_GltfMarkingsVariant). */
-	uint32_t  markings_count;
+	uint32_t markings_count;
 	uint32_t* markings;
 	/* Base-colour variant groups. */
-	uint32_t               group_count;
+	uint32_t group_count;
 	AeronGltfVariantGroup* groups;
 
 	/* The rectangles of all screen materials. Then the `hide` names of all
 	 * screen materials, without duplicates, and the mask that the game makes
 	 * from them. */
-	uint32_t             screen_rect_count;
+	uint32_t screen_rect_count;
 	AeronGltfScreenRect* screen_rects;
-	uint32_t             screen_hide_name_count;
-	char                 screen_hide_names[AERON_GLTF_SCREEN_MAX_HIDE_NAMES][AERON_GLTF_SCREEN_NAME_MAX];
-	uint32_t             screen_hide_mask;
+	uint32_t screen_hide_name_count;
+	char screen_hide_names[AERON_GLTF_SCREEN_MAX_HIDE_NAMES][AERON_GLTF_SCREEN_NAME_MAX];
+	uint32_t screen_hide_mask;
 
 	/* The buttons of all materials. */
-	uint32_t         button_count;
+	uint32_t button_count;
 	AeronGltfButton* buttons;
 
 	/* The damage `choice` and `placement` names, without duplicates, at most
 	 * 4096. A material's damage_choice and damage_placement are indexes in
 	 * this list. */
 	uint32_t damage_group_count;
-	char**   damage_groups;
+	char** damage_groups;
 
 	/* Flipbooks of every material and their frames. */
-	uint32_t                flipbook_count;
-	AeronGltfFlipbook*      flipbooks;
-	uint32_t                flipbook_frame_count;
+	uint32_t flipbook_count;
+	AeronGltfFlipbook* flipbooks;
+	uint32_t flipbook_frame_count;
 	AeronGltfFlipbookFrame* flipbook_frames;
 	/* Hull-damage alternatives of every material. */
-	uint32_t         damage_count;
+	uint32_t damage_count;
 	AeronGltfDamage* damages;
 	/* Detail layers of every material. */
-	uint32_t         detail_count;
+	uint32_t detail_count;
 	AeronGltfDetail* details;
 
 	/* The distinct tags of the materials and lights. Materials and lights

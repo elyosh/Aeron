@@ -29,11 +29,11 @@ typedef struct AeronImageCache AeronImageCache;
 
 typedef struct AeronImageCacheEntry {
 	AeronTexture* tex;
-	int           w, h;
+	int w, h;
 } AeronImageCacheEntry;
 
 AeronImageCache* Aeron_ImageCacheCreate(void);
-void             Aeron_ImageCacheDestroy(AeronImageCache* cache);
+void Aeron_ImageCacheDestroy(AeronImageCache* cache);
 
 /* With `without_srgb` set, the cache creates the textures of sRGB files
  * with the matching UNORM format (Aeron_TextureFormatWithoutSrgb). Shaders

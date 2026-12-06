@@ -14,7 +14,7 @@ namespace fs = std::filesystem;
 
 int ProjectFiles_ListFolders(const char* dir, char*** names) {
 	*names = nullptr;
-	std::error_code          error;
+	std::error_code error;
 	std::vector<std::string> found;
 	for (fs::directory_iterator it(fs::u8path(dir), error), end; !error && it != end; it.increment(error)) {
 		const std::string name = it->path().filename().u8string();
@@ -74,7 +74,7 @@ int ProjectFiles_HardwareThreads(void) {
 
 void ProjectFiles_RunTasks(int count, int jobs, void (*task)(void* context, int index), void* context) {
 	std::atomic<int> next(0);
-	auto             work = [&]() {
+	auto work = [&]() {
 		for (int index; (index = next.fetch_add(1)) < count;)
 			task(context, index);
 	};

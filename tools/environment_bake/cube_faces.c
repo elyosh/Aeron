@@ -14,12 +14,12 @@ static const char* const k_face_names[6] = { "px", "nx", "py", "ny", "pz", "nz" 
 static const char* const k_extensions[3] = { ".hdr", ".png", ".jpg" };
 
 /* Filled once, whichever thread loads faces first. */
-static float          s_srgb_to_linear[256];
+static float s_srgb_to_linear[256];
 static pthread_once_t s_srgb_once = PTHREAD_ONCE_INIT;
 
 static void fill_srgb_to_linear_table(void) {
 	for (int i = 0; i < 256; ++i) {
-		const double c      = i / 255.0;
+		const double c = i / 255.0;
 		s_srgb_to_linear[i] = (float)(c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4));
 	}
 }
@@ -37,8 +37,8 @@ static bool set_error_message(char* err, size_t errsz, const char* format, ...) 
 /* One face of the input: sRGB RGBA8 pixels, or linear RGB floats. */
 typedef struct FaceSource {
 	const uint8_t* rgba;
-	const float*   rgb;
-	int            n;
+	const float* rgb;
+	int n;
 } FaceSource;
 
 /* Writes row `y` of `source` as linear values with `channels` channels. With
@@ -53,7 +53,7 @@ static void read_face_row_as_linear(const FaceSource* source, int y, int channel
 			continue;
 		}
 		const uint8_t* p = source->rgba + ((size_t)y * source->n + x) * 4u;
-		const float    a = channels == 4 ? p[3] / 255.0f : 1.0f;
+		const float a = channels == 4 ? p[3] / 255.0f : 1.0f;
 		for (int c = 0; c < 3; ++c)
 			dst[c] = s_srgb_to_linear[p[c]] * a * intensity;
 		if (channels == 4)
@@ -64,20 +64,20 @@ static void read_face_row_as_linear(const FaceSource* source, int y, int channel
 /* Source texels [first, first + count) of output texel `o` when `n` texels
  * become `m`, and the share of the first and last ones. */
 typedef struct Span {
-	int   first, count;
+	int first, count;
 	float first_weight, last_weight;
 } Span;
 
 static Span source_span_of_texel(int o, int n, int m) {
 	const double lo = (double)o * n / m, hi = (double)(o + 1) * n / m;
-	Span         s;
+	Span s;
 	s.first = (int)floor(lo);
 	s.count = (int)ceil(hi) - s.first;
 	if (s.first + s.count > n) /* rounding */
 		s.count = n - s.first;
 	const double first_end = fmin(hi, s.first + 1.0), last_start = fmax(lo, s.first + s.count - 1.0);
 	s.first_weight = (float)((first_end - lo) / (hi - lo));
-	s.last_weight  = (float)((hi - last_start) / (hi - lo));
+	s.last_weight = (float)((hi - last_start) / (hi - lo));
 	return s;
 }
 
@@ -94,9 +94,9 @@ static float source_texel_weight(const Span* s, int i, int n, int m) {
 /* Resamples an `n`-pixel face to `m` pixels (m <= n) by area averaging: rows
  * first, then columns. */
 static float* resample_face_by_area(const FaceSource* source, int m, int channels, float intensity) {
-	const int    n   = source->n;
-	const size_t k   = (size_t)channels;
-	float*       out = (float*)malloc((size_t)m * m * k * sizeof(float));
+	const int n = source->n;
+	const size_t k = (size_t)channels;
+	float* out = (float*)malloc((size_t)m * m * k * sizeof(float));
 	if (out && m == n) {
 		/* When the size doesn't change, each output texel is the input texel,
 		   so the rows are only converted. Adding 0 turns -0 into +0, as the two
@@ -121,10 +121,10 @@ static float* resample_face_by_area(const FaceSource* source, int m, int channel
 		float* dst = rows + (size_t)y * m * k;
 		read_face_row_as_linear(source, y, channels, intensity, line);
 		for (int x = 0; x < m; ++x) {
-			const Span s      = source_span_of_texel(x, n, m);
-			float      sum[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+			const Span s = source_span_of_texel(x, n, m);
+			float sum[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 			for (int i = 0; i < s.count; ++i) {
-				const float  w = source_texel_weight(&s, i, n, m);
+				const float w = source_texel_weight(&s, i, n, m);
 				const float* p = line + (size_t)(s.first + i) * k;
 				for (size_t c = 0; c < k; ++c)
 					sum[c] += w * p[c];
@@ -133,11 +133,11 @@ static float* resample_face_by_area(const FaceSource* source, int m, int channel
 		}
 	}
 	for (int y = 0; y < m; ++y) {
-		const Span s   = source_span_of_texel(y, n, m);
-		float*     dst = out + (size_t)y * m * k;
+		const Span s = source_span_of_texel(y, n, m);
+		float* dst = out + (size_t)y * m * k;
 		memset(dst, 0, (size_t)m * k * sizeof(float));
 		for (int i = 0; i < s.count; ++i) {
-			const float  w   = source_texel_weight(&s, i, n, m);
+			const float w = source_texel_weight(&s, i, n, m);
 			const float* src = rows + (size_t)(s.first + i) * m * k;
 			for (size_t j = 0; j < (size_t)m * k; ++j)
 				dst[j] += w * src[j];
@@ -151,26 +151,26 @@ static float* resample_face_by_area(const FaceSource* source, int m, int channel
 /* One face. Each face is read and resampled on its own thread. */
 typedef struct FaceJob {
 	const char* path; /* NULL when the pixels are in memory */
-	FaceSource  source;
-	int         width, height;
-	bool        read; /* false: `reason` says why */
-	char        reason[512];
-	float*      resampled; /* NULL if the face can't be resampled */
+	FaceSource source;
+	int width, height;
+	bool read; /* false: `reason` says why */
+	char reason[512];
+	float* resampled; /* NULL if the face can't be resampled */
 } FaceJob;
 
 typedef struct FacesTask {
 	FaceJob jobs[6];
-	bool    hdr;
-	int     size; /* 0: the size of the faces */
-	int     channels;
-	float   intensity;
+	bool hdr;
+	int size; /* 0: the size of the faces */
+	int channels;
+	float intensity;
 } FacesTask;
 
 static void face_task(void* context, int face) {
 	FacesTask* task = (FacesTask*)context;
-	FaceJob*   job  = &task->jobs[face];
-	uint8_t*   rgba = NULL;
-	float*     rgb  = NULL;
+	FaceJob* job = &task->jobs[face];
+	uint8_t* rgba = NULL;
+	float* rgb = NULL;
 	if (job->path) {
 		job->read =
 			task->hdr
@@ -207,7 +207,7 @@ static bool run_faces(FacesTask* task, const char* what, CubeFaces* out, char* e
 								   k_face_names[face], job->width, job->height);
 		else if (face == 0) {
 			out->source_size = job->width;
-			out->size        = task->size > 0 ? task->size : job->width;
+			out->size = task->size > 0 ? task->size : job->width;
 			if (out->size > job->width)
 				ok = set_error_message(err, errsz, "%s: the faces are %d px, smaller than the %d px cube",
 									   what, job->width, out->size);
@@ -282,13 +282,13 @@ bool cube_faces_load(const char* prefix, int size, bool alpha, float ldr_intensi
 bool cube_faces_from_pixels(const CubeFacePixels* pixels, int size, bool alpha, float ldr_intensity,
 							CubeFaces* out, char* err, size_t errsz) {
 	memset(out, 0, sizeof *out);
-	out->channels  = alpha ? 4 : 3;
+	out->channels = alpha ? 4 : 3;
 	FacesTask task = { .size = size, .channels = out->channels, .intensity = alpha ? 1.0f : ldr_intensity };
 	for (int face = 0; face < 6; ++face)
 		task.jobs[face] = (FaceJob) { .source = { pixels->rgba[face], NULL, pixels->size },
-									  .width  = pixels->size,
+									  .width = pixels->size,
 									  .height = pixels->size,
-									  .read   = true };
+									  .read = true };
 	return run_faces(&task, pixels->name, out, err, errsz);
 }
 

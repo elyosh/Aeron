@@ -46,12 +46,12 @@ typedef struct HeadAngles {
 } HeadAngles;
 
 static void head_clamp_angles(HeadAngles* head) {
-	head->yaw_deg   = head_clamp(head->yaw_deg, HEAD_MAX_YAW_DEG);
+	head->yaw_deg = head_clamp(head->yaw_deg, HEAD_MAX_YAW_DEG);
 	head->pitch_deg = head_clamp(head->pitch_deg, HEAD_MAX_PITCH_DEG);
-	head->roll_deg  = head_clamp(head->roll_deg, HEAD_MAX_ROLL_DEG);
-	head->right_m   = head_clamp(head->right_m, HEAD_MAX_MOVE_M);
-	head->up_m      = head_clamp(head->up_m, HEAD_MAX_MOVE_M);
-	head->back_m    = head_clamp(head->back_m, HEAD_MAX_MOVE_M);
+	head->roll_deg = head_clamp(head->roll_deg, HEAD_MAX_ROLL_DEG);
+	head->right_m = head_clamp(head->right_m, HEAD_MAX_MOVE_M);
+	head->up_m = head_clamp(head->up_m, HEAD_MAX_MOVE_M);
+	head->back_m = head_clamp(head->back_m, HEAD_MAX_MOVE_M);
 }
 
 static void head_set_position(const HeadAngles* head, AeronViewPose* out) {
@@ -63,17 +63,17 @@ static void head_set_position(const HeadAngles* head, AeronViewPose* out) {
 
 void AeronHeadTracker_FromTrackIR(const float values[6], AeronViewPose* out) {
 	const float angle = TRACKIR_MAX_ANGLE_DEG / TRACKIR_MAX_VALUE;
-	const float move  = TRACKIR_MAX_MOVE_M / TRACKIR_MAX_VALUE;
+	const float move = TRACKIR_MAX_MOVE_M / TRACKIR_MAX_VALUE;
 	/* TrackIR's axes, from the player's side: +X is left, +Y is up and +Z
 	 * is back. Its yaw grows when the head turns left, its pitch when it
 	 * looks down, and its roll when it tilts left. */
 	HeadAngles head = {
-		.roll_deg  = -values[0] * angle,
+		.roll_deg = -values[0] * angle,
 		.pitch_deg = -values[1] * angle,
-		.yaw_deg   = -values[2] * angle,
-		.right_m   = -values[3] * move,
-		.up_m      = values[4] * move,
-		.back_m    = values[5] * move,
+		.yaw_deg = -values[2] * angle,
+		.right_m = -values[3] * move,
+		.up_m = values[4] * move,
+		.back_m = values[5] * move,
 	};
 	head_clamp_angles(&head);
 	/* TrackIR's angles are applied roll first, then yaw, then pitch. Each
@@ -92,12 +92,12 @@ void AeronHeadTracker_FromOpenTrack(const double values[6], AeronViewPose* out) 
 	 * back, in centimetres. Its yaw grows when the head turns right, its
 	 * pitch when it looks up, and its roll when it tilts left. */
 	HeadAngles head = {
-		.right_m   = (float)(-values[0] * 0.01),
-		.up_m      = (float)(values[1] * 0.01),
-		.back_m    = (float)(values[2] * 0.01),
-		.yaw_deg   = (float)values[3],
+		.right_m = (float)(-values[0] * 0.01),
+		.up_m = (float)(values[1] * 0.01),
+		.back_m = (float)(values[2] * 0.01),
+		.yaw_deg = (float)values[3],
 		.pitch_deg = (float)values[4],
-		.roll_deg  = (float)-values[5],
+		.roll_deg = (float)-values[5],
 	};
 	head_clamp_angles(&head);
 	/* OpenTrack's angles are applied yaw first, then pitch, then roll. */
@@ -110,7 +110,7 @@ void AeronHeadTracker_Relative(const AeronViewPose* reference, const AeronViewPo
 							   AeronViewPose* out) {
 	const float inverse[4] = { -reference->orientation[0], -reference->orientation[1],
 							   -reference->orientation[2], reference->orientation[3] };
-	float       orientation[4];
+	float orientation[4];
 	head_quat_multiply(inverse, pose->orientation, orientation);
 	/* The reference's matrix turns its own axes into the rig's. Its
 	 * transpose does the opposite. */

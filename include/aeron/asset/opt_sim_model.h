@@ -22,11 +22,11 @@ extern "C" {
 
 typedef enum AeronOptTrailingBox {
 	AERON_OPT_TRAILING_BOX_DESCRIPTOR = 0, /* MESHVERTS tail = descriptor box (XWA) */
-	AERON_OPT_TRAILING_BOX_GEOMETRY   = 1, /* MESHVERTS tail = vertex AABB (XvT, XW, TIE) */
+	AERON_OPT_TRAILING_BOX_GEOMETRY = 1,   /* MESHVERTS tail = vertex AABB (XvT, XW, TIE) */
 } AeronOptTrailingBox;
 
 typedef struct AeronOptSimOptions {
-	uint32_t            vertex_sample_count; /* K <= AERON_FACE_BVH_SAMPLE_MAX; 0 = none */
+	uint32_t vertex_sample_count; /* K <= AERON_FACE_BVH_SAMPLE_MAX; 0 = none */
 	AeronOptTrailingBox trailing_box;
 } AeronOptSimOptions;
 
@@ -34,23 +34,23 @@ typedef struct AeronOptSimMesh {
 	uint32_t vertex_count; /* V, excluding the two trailing box entries */
 	float (*vertices)[3];  /* V + 2: vertices, then trailing box min, max */
 	float (*normals)[3];   /* V, parallel to vertices */
-	uint32_t               face_count;
-	AeronOptFace*          faces;
+	uint32_t face_count;
+	AeronOptFace* faces;
 	AeronOptMeshDescriptor descriptor;
-	AeronOptRotScale       rot_scale;
-	uint32_t               hardpoint_count;
-	AeronOptHardpoint*     hardpoints;
-	uint32_t               glow_count;
-	AeronOptEngineGlow*    glows;
-	AeronFaceBvh*          bvh; /* OPT units; cooked or built at load; NULL without faces */
-	bool                   bvh_cooked;
+	AeronOptRotScale rot_scale;
+	uint32_t hardpoint_count;
+	AeronOptHardpoint* hardpoints;
+	uint32_t glow_count;
+	AeronOptEngineGlow* glows;
+	AeronFaceBvh* bvh; /* OPT units; cooked or built at load; NULL without faces */
+	bool bvh_cooked;
 	/* After Aeron_OptSimModelReorderFacesToLeafOrder: authored face a is
 	 * faces[authored_order[a]]. NULL while faces are in authored order. */
 	uint32_t* authored_order;
 } AeronOptSimMesh;
 
 typedef struct AeronOptSimModel {
-	uint32_t         mesh_count;
+	uint32_t mesh_count;
 	AeronOptSimMesh* meshes;
 } AeronOptSimModel;
 

@@ -26,12 +26,12 @@ extern "C" {
 
 typedef enum {
 	AERON_BLIT2D_BLEND_NONE = 0, /* opaque overwrite */
-	AERON_BLIT2D_BLEND_PMA  = 1, /* premultiplied-alpha over */
+	AERON_BLIT2D_BLEND_PMA = 1,  /* premultiplied-alpha over */
 } AeronBlit2DBlend;
 
 typedef enum {
 	AERON_BLIT2D_FILTER_NEAREST = 0,
-	AERON_BLIT2D_FILTER_LINEAR  = 1,
+	AERON_BLIT2D_FILTER_LINEAR = 1,
 } AeronBlit2DFilter;
 
 /* ===================================================================
@@ -52,7 +52,7 @@ typedef enum {
 
 typedef enum {
 	AERON_DRAWLIST2D_CLEAR = 0, /* clear the target to clear_rgba */
-	AERON_DRAWLIST2D_LOAD  = 1, /* keep contents (incremental redraw) */
+	AERON_DRAWLIST2D_LOAD = 1,  /* keep contents (incremental redraw) */
 } AeronDrawList2DClearMode;
 
 /* One textured sprite. `tint` is a literal RGBA multiplier; use opaque
@@ -64,18 +64,18 @@ typedef enum {
  * largest channel times `tint`, the way old games draw tinted icons. 0
  * multiplies each channel by `tint`. */
 typedef struct AeronDrawList2DSprite {
-	AeronTexture*     texture;
-	float             src_u0, src_v0, src_u1, src_v1; /* UV, v=0 top */
-	float             dst_x, dst_y, dst_w, dst_h;     /* target px */
-	float             tint[4];
-	float             bias[4];
-	AeronBlit2DBlend  blend;
+	AeronTexture* texture;
+	float src_u0, src_v0, src_u1, src_v1; /* UV, v=0 top */
+	float dst_x, dst_y, dst_w, dst_h;     /* target px */
+	float tint[4];
+	float bias[4];
+	AeronBlit2DBlend blend;
 	AeronBlit2DFilter filter;
-	float             trap_top_dx_left_px;
-	float             trap_top_dx_right_px;
-	float             trap_top_w;
-	AeronRectI        scissor;
-	float             monochrome;
+	float trap_top_dx_left_px;
+	float trap_top_dx_right_px;
+	float trap_top_w;
+	AeronRectI scissor;
+	float monochrome;
 	/* Added to the mip level that the GPU picks for the texture. A
 	   negative value reads a larger level, and a positive value a smaller
 	   one. 0 keeps the GPU's choice. */
@@ -87,18 +87,18 @@ typedef struct AeronDrawList2DSprite {
  * promoted to 1.0 so zero-init works). ndc_depth is used only when
  * depth_test is set. Same tint/bias/scissor rules as sprites. */
 typedef struct AeronDrawList2DQuad4 {
-	AeronTexture*     texture;
-	float             corners[4][4]; /* [TL,TR,BL,BR]{pos.x_px, pos.y_px, u, v} */
-	float             q[4];
-	float             ndc_depth[4];
-	float             tint[4];
-	float             bias[4];
-	AeronBlit2DBlend  blend;
+	AeronTexture* texture;
+	float corners[4][4]; /* [TL,TR,BL,BR]{pos.x_px, pos.y_px, u, v} */
+	float q[4];
+	float ndc_depth[4];
+	float tint[4];
+	float bias[4];
+	AeronBlit2DBlend blend;
 	AeronBlit2DFilter filter;
-	int               depth_test;
-	AeronRectI        scissor;
-	float             monochrome; /* same as in AeronDrawList2DSprite */
-	float             mip_bias;   /* same as in AeronDrawList2DSprite */
+	int depth_test;
+	AeronRectI scissor;
+	float monochrome; /* same as in AeronDrawList2DSprite */
+	float mip_bias;   /* same as in AeronDrawList2DSprite */
 } AeronDrawList2DQuad4;
 
 /* Analytic rounded-rect (scene_ui_rect shader pair) — the themed-surface
@@ -109,17 +109,17 @@ typedef struct AeronDrawList2DQuad4 {
  * blending. All params in target pixels. `soft_px` <= 1 renders a crisp
  * 1 px antialiased edge. */
 typedef struct AeronDrawList2DRRect {
-	float      dst_x, dst_y, dst_w, dst_h;
-	float      radius_px;      /* corner radius, 0 = square */
-	float      border_px;      /* border ring width, 0 = none */
-	float      bevel_px;       /* bevel band height, 0 = flat */
-	float      soft_px;        /* edge falloff; 1 = crisp, large = shadow */
-	float      fill_top[4];    /* PMA; equal fills = flat color */
-	float      fill_bottom[4]; /* PMA */
-	float      border[4];      /* PMA */
-	float      bevel_hi[4];    /* PMA, band inside the top edge */
-	float      bevel_lo[4];    /* PMA, band inside the bottom edge */
-	AeronRectI scissor;        /* target px; zero w/h = none */
+	float dst_x, dst_y, dst_w, dst_h;
+	float radius_px;      /* corner radius, 0 = square */
+	float border_px;      /* border ring width, 0 = none */
+	float bevel_px;       /* bevel band height, 0 = flat */
+	float soft_px;        /* edge falloff; 1 = crisp, large = shadow */
+	float fill_top[4];    /* PMA; equal fills = flat color */
+	float fill_bottom[4]; /* PMA */
+	float border[4];      /* PMA */
+	float bevel_hi[4];    /* PMA, band inside the top edge */
+	float bevel_lo[4];    /* PMA, band inside the bottom edge */
+	AeronRectI scissor;   /* target px; zero w/h = none */
 } AeronDrawList2DRRect;
 
 typedef struct AeronDrawList2D AeronDrawList2D;
@@ -128,7 +128,7 @@ typedef struct AeronDrawList2D AeronDrawList2D;
  * it is full. A record that can't fit because memory runs out is dropped,
  * with a log once per frame. */
 AeronDrawList2D* AeronDrawList_Create(int record_cap);
-void             AeronDrawList_Destroy(AeronDrawList2D* list);
+void AeronDrawList_Destroy(AeronDrawList2D* list);
 
 /* With `srgb_values` set, the list works on sRGB values, the way old games
  * draw: its targets are UNORM and store sRGB values, tints and fill
@@ -164,7 +164,7 @@ void AeronDrawList_Begin(AeronDrawList2D* list, AeronRenderTarget* target, int t
  * grow. Plane 0 always exists once a plane was added, and is the identity
  * with w = 0. UsePlane sets the plane of the records added after it; Begin
  * sets plane 0. A list that is drawn flat ignores its planes. */
-int  AeronDrawList_AddPlane(AeronDrawList2D* list, const float matrix[9], float w);
+int AeronDrawList_AddPlane(AeronDrawList2D* list, const float matrix[9], float w);
 void AeronDrawList_UsePlane(AeronDrawList2D* list, int plane);
 
 /* With `hard`, the fills added from now on keep hard edges on planes, as in
@@ -205,9 +205,9 @@ void AeronDrawList_AddFrame(AeronDrawList2D* list, float x, float y, float w, fl
  * and free quads aren't masked. */
 typedef struct AeronDrawList2DDepthMask {
 	AeronTexture* depth;
-	float         offset_px[2];
-	float         size_px[2];
-	float         hide_above; /* hide where the depth is larger than this */
+	float offset_px[2];
+	float size_px[2];
+	float hide_above; /* hide where the depth is larger than this */
 } AeronDrawList2DDepthMask;
 
 /* Sets the list's mask, or clears it with NULL. Begin clears it. It can be

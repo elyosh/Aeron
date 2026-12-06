@@ -53,14 +53,14 @@ typedef enum EffectLibraryKind {
  * width × height, sRGB colour with linear alpha, NULL when absent (at least
  * one is set). They are read in place until EffectLibrary_Write returns. */
 typedef struct EffectLibraryImage {
-	const char*       key;
+	const char* key;
 	EffectLibraryKind kind; /* written to the index */
-	int               width, height;
-	const uint8_t*    layer;
-	const uint8_t*    emissive;
-	int               max_size; /* longest side cap; 0: EFFECT_LIBRARY_IMAGE_MAX, or EFFECT_LIBRARY_DETAIL_MAX
-								 * for a detail image */
-	const float* crop;          /* [x0, y0, x1, y1] written to the index, or NULL */
+	int width, height;
+	const uint8_t* layer;
+	const uint8_t* emissive;
+	int max_size;      /* longest side cap; 0: EFFECT_LIBRARY_IMAGE_MAX, or EFFECT_LIBRARY_DETAIL_MAX
+						* for a detail image */
+	const float* crop; /* [x0, y0, x1, y1] written to the index, or NULL */
 } EffectLibraryImage;
 
 typedef struct EffectLibraryResult {

@@ -6,8 +6,8 @@
 
 typedef struct ViewCapture {
 	const CaptureConfig* config;
-	int                  frame;
-	uint16_t*            staging;
+	int frame;
+	uint16_t* staging;
 	/* One image for each view. */
 	float* rgb[3];
 } ViewCapture;
@@ -15,7 +15,7 @@ typedef struct ViewCapture {
 /* Keeps one view of a frame and saves it as frame_NNN_viewK. */
 static int capture_view(void* user, int view, AeronRenderTarget* target) {
 	const ViewCapture* capture = user;
-	char               name[16];
+	char name[16];
 	snprintf(name, sizeof name, "view%d", view);
 	return Capture_Read(target, capture->config->width, capture->config->height, capture->staging,
 						capture->rgb[view]) &&
@@ -25,13 +25,13 @@ static int capture_view(void* user, int view, AeronRenderTarget* target) {
 /* Renders the frame into all its views, then each view alone, and compares
  * the two renders of each view. */
 static int capture_views(Fixture* fixture, int frame, double time, uint16_t* staging, float* alone) {
-	const CaptureConfig* c       = &fixture->config;
-	const size_t         count   = (size_t)c->width * c->height * 3;
-	ViewCapture          capture = { c, frame, staging, { NULL, NULL, NULL } };
-	int                  ok      = 1;
+	const CaptureConfig* c = &fixture->config;
+	const size_t count = (size_t)c->width * c->height * 3;
+	ViewCapture capture = { c, frame, staging, { NULL, NULL, NULL } };
+	int ok = 1;
 	for (int view = 0; view < c->views; ++view) {
 		capture.rgb[view] = malloc(count * sizeof(float));
-		ok                = ok && capture.rgb[view];
+		ok = ok && capture.rgb[view];
 	}
 	ok = ok && Fixture_RenderViews(fixture, time, capture_view, &capture);
 	for (int view = 0; ok && view < c->views; ++view) {
@@ -48,14 +48,14 @@ static int capture_views(Fixture* fixture, int frame, double time, uint16_t* sta
 }
 
 int Capture_Run(Fixture* fixture) {
-	const CaptureConfig* c      = &fixture->config;
-	size_t               pixels = (size_t)c->width * c->height, count = pixels * 3;
-	uint16_t*            staging   = malloc(pixels * 8);
-	float*               blurred   = malloc(count * sizeof(float));
-	float*               sample    = malloc(count * sizeof(float));
-	float*               reference = c->reference_samples ? calloc(count, sizeof(float)) : NULL;
-	int                  ok        = staging && blurred && sample && (!c->reference_samples || reference);
-	CaptureBloom         bloom     = { 0 };
+	const CaptureConfig* c = &fixture->config;
+	size_t pixels = (size_t)c->width * c->height, count = pixels * 3;
+	uint16_t* staging = malloc(pixels * 8);
+	float* blurred = malloc(count * sizeof(float));
+	float* sample = malloc(count * sizeof(float));
+	float* reference = c->reference_samples ? calloc(count, sizeof(float)) : NULL;
+	int ok = staging && blurred && sample && (!c->reference_samples || reference);
+	CaptureBloom bloom = { 0 };
 	if (ok && c->bloom_enabled)
 		ok = CaptureBloom_Create(&bloom, c, 1);
 	for (int frame = 0; ok && frame < c->frames; ++frame) {
@@ -68,8 +68,8 @@ int Capture_Run(Fixture* fixture) {
 			continue;
 		}
 		AeronRenderTarget* target = Fixture_Render(fixture, time, 1);
-		ok                        = Capture_Read(target, c->width, c->height, staging, blurred) &&
-									Capture_Write(c, frame, c->bloom_chart ? "scene" : "blur", blurred);
+		ok = Capture_Read(target, c->width, c->height, staging, blurred) &&
+			 Capture_Write(c, frame, c->bloom_chart ? "scene" : "blur", blurred);
 		if (!ok)
 			break;
 		if (c->bloom_enabled) {
@@ -87,8 +87,8 @@ int Capture_Run(Fixture* fixture) {
 			continue;
 		}
 		target = Fixture_Render(fixture, time, 0);
-		ok     = Capture_Read(target, c->width, c->height, staging, sample) &&
-				 Capture_Write(c, frame, "sharp", sample);
+		ok = Capture_Read(target, c->width, c->height, staging, sample) &&
+			 Capture_Write(c, frame, "sharp", sample);
 		if (!ok)
 			break;
 		if (!c->reference_samples) {
@@ -100,8 +100,8 @@ int Capture_Run(Fixture* fixture) {
 		 * the screen-space reconstruction shader and its velocity clamp. */
 		for (int i = 0; ok && i < c->reference_samples; ++i) {
 			double offset = ((i + .5) / c->reference_samples - .5) * c->shutter * .032;
-			target        = Fixture_Render(fixture, time + offset, 0);
-			ok            = Capture_Read(target, c->width, c->height, staging, sample);
+			target = Fixture_Render(fixture, time + offset, 0);
+			ok = Capture_Read(target, c->width, c->height, staging, sample);
 			if (ok)
 				for (size_t p = 0; p < count; ++p)
 					reference[p] += sample[p];

@@ -48,7 +48,7 @@ static char* picker_absolute_input(const char* path, const char* base) {
 	char* owned_base = NULL;
 	if (!base || !base[0]) {
 		owned_base = SDL_GetCurrentDirectory();
-		base       = owned_base;
+		base = owned_base;
 	}
 	if (!base) {
 		SDL_free(copy);
@@ -56,7 +56,7 @@ static char* picker_absolute_input(const char* path, const char* base) {
 	}
 	const size_t base_len = strlen(base);
 	const size_t path_len = strlen(copy);
-	char*        joined   = (char*)SDL_malloc(base_len + path_len + 2);
+	char* joined = (char*)SDL_malloc(base_len + path_len + 2);
 	if (joined)
 		SDL_snprintf(joined, base_len + path_len + 2, "%s%s%s", base,
 					 base_len && base[base_len - 1] == '/' ? "" : "/", copy);
@@ -74,12 +74,12 @@ char* picker_path_normalize(const char* path, const char* base) {
 	if (!input)
 		return NULL;
 	const size_t length = strlen(input);
-	const size_t root   = picker_root_length(input);
+	const size_t root = picker_root_length(input);
 	if (!root) {
 		SDL_free(input);
 		return NULL;
 	}
-	char*   output = (char*)SDL_malloc(length + 2);
+	char* output = (char*)SDL_malloc(length + 2);
 	size_t* starts = (size_t*)SDL_malloc((length / 2 + 2) * sizeof *starts);
 	if (!output || !starts) {
 		SDL_free(starts);
@@ -88,7 +88,7 @@ char* picker_path_normalize(const char* path, const char* base) {
 		return NULL;
 	}
 	memcpy(output, input, root);
-	size_t out_len         = root;
+	size_t out_len = root;
 	size_t component_count = 0;
 	for (size_t i = root; i <= length;) {
 		while (i < length && input[i] == '/')
@@ -124,8 +124,8 @@ char* picker_path_parent(const char* path) {
 	char* normalized = picker_path_normalize(path, NULL);
 	if (!normalized)
 		return NULL;
-	const size_t root   = picker_root_length(normalized);
-	size_t       length = strlen(normalized);
+	const size_t root = picker_root_length(normalized);
+	size_t length = strlen(normalized);
 	if (length <= root)
 		return normalized;
 	while (length > root && normalized[length - 1] != '/')
@@ -145,15 +145,15 @@ int picker_path_is_directory(const char* path) {
 
 typedef struct PickerFsBuild {
 	PickerFsEntry* entries;
-	size_t         count;
-	size_t         capacity;
-	int            failed;
+	size_t count;
+	size_t capacity;
+	int failed;
 } PickerFsBuild;
 
 static void picker_format_size(char detail[32], Uint64 size) {
 	static const char* units[] = { "B", "KiB", "MiB", "GiB", "TiB" };
-	double             value   = (double)size;
-	int                unit    = 0;
+	double value = (double)size;
+	int unit = 0;
 	while (value >= 1024.0 && unit < 4) {
 		value /= 1024.0;
 		unit++;
@@ -187,9 +187,9 @@ static SDL_EnumerationResult SDLCALL picker_collect(void* user, const char* dirn
 	PickerFsBuild* build = (PickerFsBuild*)user;
 	if (!fname || !fname[0] || strcmp(fname, ".") == 0 || strcmp(fname, "..") == 0)
 		return SDL_ENUM_CONTINUE;
-	const size_t dir_len  = strlen(dirname);
+	const size_t dir_len = strlen(dirname);
 	const size_t name_len = strlen(fname);
-	char*        path     = (char*)SDL_malloc(dir_len + name_len + 1);
+	char* path = (char*)SDL_malloc(dir_len + name_len + 1);
 	if (!path) {
 		build->failed = 1;
 		return SDL_ENUM_FAILURE;
@@ -215,7 +215,7 @@ static SDL_EnumerationResult SDLCALL picker_collect(void* user, const char* dirn
 			build->failed = 1;
 			return SDL_ENUM_FAILURE;
 		}
-		build->entries  = grown;
+		build->entries = grown;
 		build->capacity = capacity;
 	}
 	PickerFsEntry* entry = &build->entries[build->count];
@@ -227,9 +227,9 @@ static SDL_EnumerationResult SDLCALL picker_collect(void* user, const char* dirn
 		build->failed = 1;
 		return SDL_ENUM_FAILURE;
 	}
-	entry->id           = picker_hash_path(path);
+	entry->id = picker_hash_path(path);
 	entry->is_directory = info.type == SDL_PATHTYPE_DIRECTORY;
-	entry->hidden       = (uint8_t)picker_entry_hidden(fname, path);
+	entry->hidden = (uint8_t)picker_entry_hidden(fname, path);
 	if (!entry->is_directory)
 		picker_format_size(entry->detail, info.size);
 	build->count++;
@@ -249,8 +249,8 @@ PickerFsResult* picker_fs_enumerate(const char* path, uint64_t generation) {
 	PickerFsResult* result = (PickerFsResult*)SDL_calloc(1, sizeof *result);
 	if (!result)
 		return NULL;
-	result->generation  = generation;
-	result->path        = SDL_strdup(path);
+	result->generation = generation;
+	result->path = SDL_strdup(path);
 	PickerFsBuild build = { 0 };
 	if (!result->path) {
 		SDL_snprintf(result->error, sizeof result->error, "%s", "not enough memory to read this folder");
@@ -268,7 +268,7 @@ PickerFsResult* picker_fs_enumerate(const char* path, uint64_t generation) {
 		if (build.count > 1)
 			qsort(build.entries, build.count, sizeof *build.entries, picker_entry_compare);
 		result->entries = build.entries;
-		result->count   = build.count;
+		result->count = build.count;
 	}
 	return result;
 }

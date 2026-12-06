@@ -53,7 +53,7 @@ int Aeron_LocalDataPath(char* out, size_t capacity) {
 
 int Aeron_ApplicationPath(const char* relative_path, char* out, size_t capacity) {
 	const char* base_path;
-	int         length;
+	int length;
 
 	if (!relative_path || !relative_path[0] || !out || !capacity) {
 		SDL_SetError("invalid application-relative path");
@@ -78,7 +78,7 @@ int Aeron_ExecutablePath(char* out, size_t capacity) {
 	}
 #if defined(_WIN32)
 	{
-		wchar_t     wide[AERON_MAX_PATH];
+		wchar_t wide[AERON_MAX_PATH];
 		const DWORD length = GetModuleFileNameW(NULL, wide, AERON_MAX_PATH);
 		if (length == 0 || length >= AERON_MAX_PATH) {
 			SDL_SetError("cannot read the executable path");
@@ -91,8 +91,8 @@ int Aeron_ExecutablePath(char* out, size_t capacity) {
 	}
 #elif defined(__APPLE__)
 	{
-		char     path[PATH_MAX];
-		char     resolved[PATH_MAX];
+		char path[PATH_MAX];
+		char resolved[PATH_MAX];
 		uint32_t size = sizeof path;
 		if (_NSGetExecutablePath(path, &size) != 0 || !realpath(path, resolved)) {
 			SDL_SetError("cannot read the executable path");
@@ -130,7 +130,7 @@ static int is_absolute_path(const char* path) {
 
 int Aeron_AbsolutePath(const char* path, char* out, size_t capacity) {
 	char* current;
-	int   length;
+	int length;
 
 	if (!path || !path[0] || !out || !capacity) {
 		SDL_SetError("invalid path");
@@ -164,7 +164,7 @@ int Aeron_AbsolutePath(const char* path, char* out, size_t capacity) {
  * with spaces and other characters escaped, and Linux takes one. */
 int Aeron_OpenFolder(const char* path) {
 	char url[3 * AERON_MAX_PATH + 8];
-	int  opened;
+	int opened;
 
 	if (!path || !path[0]) {
 		SDL_SetError("no folder to open");
@@ -182,7 +182,7 @@ int Aeron_OpenFolder(const char* path) {
 	}
 #else
 	static const char k_hex[] = "0123456789ABCDEF";
-	size_t            length  = SDL_strlcpy(url, "file://", sizeof url);
+	size_t length = SDL_strlcpy(url, "file://", sizeof url);
 
 	for (const unsigned char* c = (const unsigned char*)path; *c; ++c) {
 		if (length + 4 >= sizeof url) {

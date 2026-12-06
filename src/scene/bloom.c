@@ -22,9 +22,9 @@
 
 typedef struct AeronSceneBloomLevel {
 	AeronRenderTarget* tex;
-	int                w;
-	int                h;
-	float              weight;
+	int w;
+	int h;
+	float weight;
 } AeronSceneBloomLevel;
 
 struct AeronSceneBloom {
@@ -61,22 +61,22 @@ static AeronGraphicsPipeline* create_pipeline(AeronShader* vs, AeronShader* ps, 
 	AeronBlendStateDesc bs;
 	if (additive) {
 		bs = (AeronBlendStateDesc) {
-			.enabled   = 1,
+			.enabled = 1,
 			.src_color = AERON_BLEND_ONE,
 			.dst_color = AERON_BLEND_SRC_ALPHA,
-			.color_op  = AERON_BLEND_OP_ADD,
+			.color_op = AERON_BLEND_OP_ADD,
 			.src_alpha = AERON_BLEND_ONE,
 			.dst_alpha = AERON_BLEND_ONE,
-			.alpha_op  = AERON_BLEND_OP_ADD,
+			.alpha_op = AERON_BLEND_OP_ADD,
 		};
 	} else {
 		bs = AeronSceneInternal_BlendOpaque();
 	}
 	return AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
-		.vertex_shader   = vs,
+		.vertex_shader = vs,
 		.fragment_shader = ps,
-		.color_format    = fmt,
-		.blend           = bs,
+		.color_format = fmt,
+		.blend = bs,
 	});
 }
 
@@ -85,12 +85,12 @@ static AeronGraphicsPipeline* create_pipeline(AeronShader* vs, AeronShader* ps, 
  * finer than mip0 preserves their energy at the available spatial detail.
  * Each band carries an equal share of the total weight of 1. */
 static void configure_levels(AeronSceneBloom* b) {
-	const float band_weight    = 1.0f / BLOOM_REFERENCE_LEVEL_COUNT;
-	float       scale          = (float)b->rt_h / AERON_SCENE_BLOOM_REFERENCE_HEIGHT;
-	float       radius_squared = scale * scale;
-	b->level_count             = 1;
+	const float band_weight = 1.0f / BLOOM_REFERENCE_LEVEL_COUNT;
+	float scale = (float)b->rt_h / AERON_SCENE_BLOOM_REFERENCE_HEIGHT;
+	float radius_squared = scale * scale;
+	b->level_count = 1;
 	for (int band = 0; band < BLOOM_REFERENCE_LEVEL_COUNT; ++band, radius_squared *= 4.0f) {
-		int   level = 0;
+		int level = 0;
 		float lower = 1.0f;
 		while (level < BLOOM_MAX_LEVEL_COUNT - 1 && radius_squared >= lower * 4.0f) {
 			++level;
@@ -138,7 +138,7 @@ AeronSceneBloom* AeronSceneBloom_Create(int rt_w, int rt_h) {
 
 	b->brightpass_pipeline = create_pipeline(b->vs, b->brightpass_ps, BLOOM_CHAIN_FORMAT, /*additive=*/false);
 	b->downsample_pipeline = create_pipeline(b->vs, b->downsample_ps, BLOOM_CHAIN_FORMAT, /*additive=*/false);
-	b->upsample_pipeline   = create_pipeline(b->vs, b->upsample_ps, BLOOM_CHAIN_FORMAT, /*additive=*/true);
+	b->upsample_pipeline = create_pipeline(b->vs, b->upsample_ps, BLOOM_CHAIN_FORMAT, /*additive=*/true);
 	if (!b->brightpass_pipeline || !b->downsample_pipeline || !b->upsample_pipeline) {
 		Aeron_LogError("aeron.scene", "bloom pipeline creation failed");
 		AeronSceneBloom_Destroy(b);
@@ -152,11 +152,11 @@ AeronSceneBloom* AeronSceneBloom_Create(int rt_w, int rt_h) {
 		.min_filter = AERON_FILTER_LINEAR,
 		.mag_filter = AERON_FILTER_LINEAR,
 		.mip_filter = AERON_FILTER_NEAREST,
-		.address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
-		.address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
-		.address_w  = AERON_ADDRESS_CLAMP_TO_EDGE,
-		.min_lod    = 0.0f,
-		.max_lod    = 0.0f,
+		.address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
+		.address_v = AERON_ADDRESS_CLAMP_TO_EDGE,
+		.address_w = AERON_ADDRESS_CLAMP_TO_EDGE,
+		.min_lod = 0.0f,
+		.max_lod = 0.0f,
 	});
 	if (!b->sampler) {
 		Aeron_LogError("aeron.scene", "bloom sampler creation failed");
@@ -167,7 +167,7 @@ AeronSceneBloom* AeronSceneBloom_Create(int rt_w, int rt_h) {
 	/* Allocate through the last contributing level. Clamp narrow targets to 1x1. */
 	for (int i = 0; i < b->level_count; ++i) {
 		int divisor = 1 << (i + 1);
-		int lw      = rt_w / divisor;
+		int lw = rt_w / divisor;
 		if (lw < 1)
 			lw = 1;
 		int lh = rt_h / divisor;
@@ -227,13 +227,13 @@ static int bloom_pass(AeronCommandBuffer* cmd, AeronRenderTarget* dst, int dst_w
 					  const AeronRectI* scissor /*NULL → full RT*/, const AeronSceneFullscreenMesh* mesh,
 					  const char* label, AeronSceneBloomExtraFn extra, void* userdata) {
 	AeronRenderPass* pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-		.color_target     = dst,
-		.viewport         = { 0, 0, dst_w, dst_h },
-		.scissor          = scissor ? *scissor : (AeronRectI) { 0, 0, 0, 0 },
-		.clear_color      = clear ? 1 : 0,
+		.color_target = dst,
+		.viewport = { 0, 0, dst_w, dst_h },
+		.scissor = scissor ? *scissor : (AeronRectI) { 0, 0, 0, 0 },
+		.clear_color = clear ? 1 : 0,
 		.clear_color_rgba = { 0.0f, 0.0f, 0.0f, 0.0f },
-		.command_buffer   = cmd,
-		.debug_label      = label,
+		.command_buffer = cmd,
+		.debug_label = label,
 	});
 	if (!pass)
 		return 0;
@@ -262,7 +262,7 @@ int AeronSceneBloom_Apply(AeronSceneBloom* b, AeronCommandBuffer* cmd, AeronText
 	 * pass to the top portion of mip0 (message-bar exclusion at the
 	 * source). The swapchain composite handles the destination-side
 	 * exclusion via its own bar_y_uv gate. */
-	bool       has_scissor    = (scissor_max_y > 0 && scissor_max_y < rt_h);
+	bool has_scissor = (scissor_max_y > 0 && scissor_max_y < rt_h);
 	AeronRectI bright_scissor = { 0, 0, b->levels[0].w, b->levels[0].h };
 	if (has_scissor) {
 		/* Map the flight-RT pixel y onto the half-res mip0 coordinate. */

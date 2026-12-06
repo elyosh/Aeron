@@ -39,7 +39,7 @@ void Report(const char* label, const char* format, ...) {
 }
 
 void ReportDetail(const char* label, const char* format, ...) {
-	char    message[4096];
+	char message[4096];
 	va_list args;
 	va_start(args, format);
 	vsnprintf(message, sizeof message, format, args);
@@ -49,14 +49,14 @@ void ReportDetail(const char* label, const char* format, ...) {
 }
 
 typedef struct UnsupportedFeature {
-	char*  name;
+	char* name;
 	size_t count;
-	bool   repeated; /* from ReportRepeated */
+	bool repeated; /* from ReportRepeated */
 } UnsupportedFeature;
 
-static pthread_mutex_t     g_unsupported_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t g_unsupported_mutex = PTHREAD_MUTEX_INITIALIZER;
 static UnsupportedFeature* g_unsupported;
-static size_t              g_unsupported_count;
+static size_t g_unsupported_count;
 
 static void count_feature(bool repeated, const char* format, va_list args) {
 	char name[512];
@@ -73,7 +73,7 @@ static void count_feature(bool repeated, const char* format, va_list args) {
 		if (item && !(item->name = StrDup(name))) {
 			g_unsupported_count--;
 		} else if (item) {
-			item->count    = 1;
+			item->count = 1;
 			item->repeated = repeated;
 		}
 	}
@@ -106,17 +106,17 @@ void ReportUnsupportedSummary(void) {
 		free(g_unsupported[i].name);
 	}
 	free(g_unsupported);
-	g_unsupported       = NULL;
+	g_unsupported = NULL;
 	g_unsupported_count = 0;
 	pthread_mutex_unlock(&g_unsupported_mutex);
 }
 
 static pthread_mutex_t g_fatal_mutex = PTHREAD_MUTEX_INITIALIZER;
-static bool            g_fatal;
-static char            g_fatal_message[4096];
+static bool g_fatal;
+static char g_fatal_message[4096];
 
 void ReportFatal(const char* label, const char* format, ...) {
-	char    message[4096];
+	char message[4096];
 	va_list args;
 	va_start(args, format);
 	vsnprintf(message, sizeof message, format, args);
@@ -181,19 +181,19 @@ int CompareStrings(const void* a, const void* b) { return strcmp(*(char* const*)
 /* ---- Files and folders -------------------------------------------------- */
 
 char* ReadWholeFile(const char* path, size_t* size) {
-	*size   = 0;
+	*size = 0;
 	FILE* f = fopen(path, "rb");
 	if (!f)
 		return NULL;
 	char* data = NULL;
-	long  n    = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+	long n = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
 	if (n >= 0 && fseek(f, 0, SEEK_SET) == 0 && (data = (char*)malloc((size_t)n + 1)) != NULL) {
 		if (fread(data, 1, (size_t)n, f) != (size_t)n) {
 			free(data);
 			data = NULL;
 		} else {
 			data[n] = 0;
-			*size   = (size_t)n;
+			*size = (size_t)n;
 		}
 	}
 	fclose(f);
@@ -223,13 +223,13 @@ char** ListDir(const char* dir, bool sorted, size_t* count) {
 	DIR* d = opendir(dir);
 	if (!d)
 		return NULL;
-	char**         names = NULL;
-	size_t         n     = 0;
+	char** names = NULL;
+	size_t n = 0;
 	struct dirent* de;
 	while ((de = readdir(d))) {
 		if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0)
 			continue;
-		char*  name = StrDup(de->d_name);
+		char* name = StrDup(de->d_name);
 		char** slot = name ? ARRAY_PUSH(names, n) : NULL;
 		if (!slot) {
 			free(name);
@@ -297,9 +297,9 @@ bool RemoveTree(const char* path) {
 		return true;
 	if (!S_ISDIR(st.st_mode))
 		return remove(path) == 0;
-	size_t count   = 0;
+	size_t count = 0;
 	char** entries = ListDir(path, false, &count);
-	bool   ok      = true;
+	bool ok = true;
 	for (size_t i = 0; ok && i < count; ++i) {
 		char child[4096];
 		ok = PathFormat(child, sizeof child, "%s/%s", path, entries[i]) && RemoveTree(child);
@@ -353,7 +353,7 @@ static bool text_reserve(TextBuffer* buffer, size_t more) {
 		*buffer = (TextBuffer) { .failed = true };
 		return false;
 	}
-	buffer->text     = grown;
+	buffer->text = grown;
 	buffer->capacity = capacity;
 	return true;
 }

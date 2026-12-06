@@ -18,16 +18,16 @@
  * with the modifiers first. XWAU looks for the modifiers anywhere in the
  * name, and reads the key from what follows the last one. */
 static void normalise_key(const char* name, char out[64]) {
-	char   upper[64];
+	char upper[64];
 	size_t length = 0;
 	for (const char* p = name; *p && length + 1 < sizeof upper; ++p)
 		if (!isspace((unsigned char)*p))
 			upper[length++] = (char)toupper((unsigned char)*p);
-	upper[length]   = 0;
+	upper[length] = 0;
 	const char* key = strrchr(upper, '+');
 	/* "SHIFT+'" and such: the key is after the last '+'. A lone '+' is not
 	 * a key of these files (XWAU names it PLUS). */
-	key                      = key ? key + 1 : upper;
+	key = key ? key + 1 : upper;
 	const bool has_modifiers = key != upper;
 	snprintf(out, 64, "%s%s%s%s", has_modifiers && strstr(upper, "CTRL") ? "CTRL+" : "",
 			 has_modifiers && strstr(upper, "SHIFT") ? "SHIFT+" : "",
@@ -40,8 +40,8 @@ int XwauActiveCockpit_ParseAction(const char* value, float width, float height, 
 		value++;
 	/* The name ends at the first comma. */
 	const char* comma = strchr(value, ',');
-	char        name[64];
-	float       x0, y0, x1, y1;
+	char name[64];
+	float x0, y0, x1, y1;
 	if (!comma || comma == value || (size_t)(comma - value) >= sizeof name ||
 		sscanf(comma + 1, "%f , %f , %f , %f", &x0, &y0, &x1, &y1) != 4 || !(width > 0.0f) ||
 		!(height > 0.0f))
@@ -66,17 +66,17 @@ int XwauActiveCockpit_ParseAction(const char* value, float width, float height, 
 	out->rect[1] = y0 < y1 ? y0 : y1;
 	out->rect[2] = x0 < x1 ? x1 : x0;
 	out->rect[3] = y0 < y1 ? y1 : y0;
-	out->action  = action;
+	out->action = action;
 	return 1;
 }
 
 char* XwauActiveCockpit_ButtonsJson(const XwauActiveCockpitButton* buttons, int count) {
 	cJSON* list = cJSON_CreateArray();
-	bool   ok   = list != NULL;
+	bool ok = list != NULL;
 	for (int i = 0; ok && i < count; ++i) {
 		cJSON* button = OptJson_AddObject(list, NULL);
-		ok            = OptJson_Add(button, "rect", OptJson_Floats(buttons[i].rect, 4)) &&
-						OptJson_Add(button, "action", cJSON_CreateString(buttons[i].action));
+		ok = OptJson_Add(button, "rect", OptJson_Floats(buttons[i].rect, 4)) &&
+			 OptJson_Add(button, "action", cJSON_CreateString(buttons[i].action));
 	}
 	if (!ok) {
 		cJSON_Delete(list);
@@ -93,17 +93,17 @@ bool XwauActiveCockpit_Load(const char* ac_path, const opt_file_t* opt, const ch
 		Report(label, "cannot read %s", ac_path);
 		return false;
 	}
-	const size_t             textures = opt->texture_count ? (size_t)opt->texture_count : 1;
+	const size_t textures = opt->texture_count ? (size_t)opt->texture_count : 1;
 	XwauActiveCockpitButton* buttons =
 		(XwauActiveCockpitButton*)calloc(textures * XWAU_ACTIVE_COCKPIT_MAX_BUTTONS, sizeof *buttons);
-	int* counts        = (int*)calloc(textures, sizeof *counts);
-	out->buttons       = (char**)calloc(textures, sizeof *out->buttons);
+	int* counts = (int*)calloc(textures, sizeof *counts);
+	out->buttons = (char**)calloc(textures, sizeof *out->buttons);
 	out->texture_count = opt->texture_count;
-	bool ok            = buttons && counts && out->buttons;
+	bool ok = buttons && counts && out->buttons;
 
 	int32_t texture = -1; /* the current section's OPT texture, or -1 */
-	float   width = 1.0f, height = 1.0f;
-	char    buf[256], param[128];
+	float width = 1.0f, height = 1.0f;
+	char buf[256], param[128];
 	while (ok && fgets(buf, sizeof buf, f)) {
 		if (buf[0] == ';' || buf[0] == '#' || sscanf(buf, "%127s", param) < 1)
 			continue;
@@ -114,15 +114,15 @@ bool XwauActiveCockpit_Load(const char* ac_path, const opt_file_t* opt, const ch
 			char* end = strchr(name, ']');
 			if (end)
 				*end = 0;
-			texture     = -1;
+			texture = -1;
 			char* comma = strchr(name, ',');
 			if (!comma)
 				continue;
-			*comma                  = 0;
-			const char*  opt_ext    = strrchr(name, '.');
-			const size_t stem       = opt_ext ? (size_t)(opt_ext - name) : strlen(name);
-			const bool   same_model = strlen(basename) == stem && strncasecmp(name, basename, stem) == 0 &&
-									  (!opt_ext || strcasecmp(opt_ext, ".opt") == 0);
+			*comma = 0;
+			const char* opt_ext = strrchr(name, '.');
+			const size_t stem = opt_ext ? (size_t)(opt_ext - name) : strlen(name);
+			const bool same_model = strlen(basename) == stem && strncasecmp(name, basename, stem) == 0 &&
+									(!opt_ext || strcasecmp(opt_ext, ".opt") == 0);
 			for (int32_t i = 0; same_model && i < opt->texture_count && texture < 0; ++i)
 				if (strcasecmp(opt->textures[i].name, comma + 1) == 0)
 					texture = i;
@@ -138,14 +138,13 @@ bool XwauActiveCockpit_Load(const char* ac_path, const opt_file_t* opt, const ch
 		if (strcasecmp(param, "texture_size") == 0) {
 			float w, h;
 			if (sscanf(value, "%f , %f", &w, &h) == 2 && w > 0.0f && h > 0.0f) {
-				width  = w;
+				width = w;
 				height = h;
 			}
 		} else if (strcasecmp(param, "action") == 0 && texture >= 0) {
 			XwauActiveCockpitButton button;
-			char                    key[64];
-			const int               result =
-				XwauActiveCockpit_ParseAction(value, width, height, true, names, &button, key);
+			char key[64];
+			const int result = XwauActiveCockpit_ParseAction(value, width, height, true, names, &button, key);
 			if (result == 0) {
 				Report(label,
 					   "%s: the key %s has no action in the game's default key bindings, so its button is "

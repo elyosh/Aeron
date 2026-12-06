@@ -36,10 +36,10 @@ static float radians(float degrees) { return degrees * PI / 180.0f; }
  * unit axis. */
 static void axis_angle(float x, float y, float z, float degrees, float out[4]) {
 	const float half = radians(degrees) * 0.5f;
-	out[0]           = x * sinf(half);
-	out[1]           = y * sinf(half);
-	out[2]           = z * sinf(half);
-	out[3]           = cosf(half);
+	out[0] = x * sinf(half);
+	out[1] = y * sinf(half);
+	out[2] = z * sinf(half);
+	out[3] = cosf(half);
 }
 
 static void identity_pose(AeronViewPose* pose) {
@@ -111,7 +111,7 @@ static void test_fov(void) {
 							 0.0f,
 							 tanf(left_eye.angle_right),
 							 tanf(left_eye.angle_down) };
-	float       clip[8];
+	float clip[8];
 	AeronView_PlaneToClip(plane, 4, h_half, v_half, x_offset, y_offset, clip);
 	check(close_to(clip[0], -1.0f) && close_to(clip[1], -1.0f),
 		  "the lower left corner of the eye image is at clip (-1, -1)");
@@ -125,8 +125,8 @@ static void test_fov(void) {
 
 	const AeronViewFov right_eye = { -left_eye.angle_right, -left_eye.angle_left, left_eye.angle_up,
 									 left_eye.angle_down };
-	float              mirrored_x, mirrored_y;
-	float              h_half_right, v_half_right;
+	float mirrored_x, mirrored_y;
+	float h_half_right, v_half_right;
 	AeronViewFov_ToCamera(&left_eye, &h_half, &v_half, &x_offset, &y_offset);
 	AeronViewFov_ToCamera(&right_eye, &h_half_right, &v_half_right, &mirrored_x, &mirrored_y);
 	check(close_to(h_half_right, h_half) && close_to(mirrored_x, -x_offset) && close_to(mirrored_y, y_offset),
@@ -135,10 +135,10 @@ static void test_fov(void) {
 
 static void test_rotation(void) {
 	AeronViewPose pose;
-	float         m[9];
-	float         out[3];
-	const float   right[3]   = { 1.0f, 0.0f, 0.0f };
-	const float   forward[3] = { 0.0f, 0.0f, -1.0f };
+	float m[9];
+	float out[3];
+	const float right[3] = { 1.0f, 0.0f, 0.0f };
+	const float forward[3] = { 0.0f, 0.0f, -1.0f };
 
 	identity_pose(&pose);
 	AeronViewPose_Rotation(&pose, m);
@@ -157,13 +157,13 @@ static void test_rotation(void) {
 static void test_compose(void) {
 	/* A seat camera whose eye axes are the same as the world axes: x right,
 	 * y down, z forward. */
-	const float   identity_rows[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
-	const float   seat_pos[3]      = { 100.0f, 200.0f, 300.0f };
-	const float   units            = 40.96f;
+	const float identity_rows[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+	const float seat_pos[3] = { 100.0f, 200.0f, 300.0f };
+	const float units = 40.96f;
 	AeronViewPose pose;
-	float         rows[9];
-	float         pos[3];
-	float         eye[3];
+	float rows[9];
+	float pos[3];
+	float eye[3];
 
 	identity_pose(&pose);
 	AeronViewPose_ComposeCamera(&pose, identity_rows, seat_pos, units, rows, pos);
@@ -180,7 +180,7 @@ static void test_compose(void) {
 
 	/* Three points 10 units from the seat: ahead, to the left and above. */
 	const float ahead[3] = { seat_pos[0], seat_pos[1], seat_pos[2] + 10.0f };
-	const float left[3]  = { seat_pos[0] - 10.0f, seat_pos[1], seat_pos[2] };
+	const float left[3] = { seat_pos[0] - 10.0f, seat_pos[1], seat_pos[2] };
 	const float above[3] = { seat_pos[0], seat_pos[1] - 10.0f, seat_pos[2] };
 
 	identity_pose(&pose);
@@ -211,9 +211,9 @@ static void test_compose(void) {
 	/* The seat camera is turned around the world's y axis, then around its
 	 * own x axis. */
 	const float c2 = cosf(radians(-20.0f)), s2 = sinf(radians(-20.0f));
-	const float yaw[9]   = { c, 0, -s, 0, 1, 0, s, 0, c };
+	const float yaw[9] = { c, 0, -s, 0, 1, 0, s, 0, c };
 	const float pitch[9] = { 1, 0, 0, 0, c2, s2, 0, -s2, c2 };
-	float       seat_rows[9];
+	float seat_rows[9];
 	for (int row = 0; row < 3; ++row) {
 		for (int column = 0; column < 3; ++column) {
 			seat_rows[row * 3 + column] = pitch[row * 3 + 0] * yaw[0 * 3 + column] +
@@ -221,14 +221,14 @@ static void test_compose(void) {
 										  pitch[row * 3 + 2] * yaw[2 * 3 + column];
 		}
 	}
-	const float length  = sqrtf(0.2f * 0.2f + 0.5f * 0.5f + 0.1f * 0.1f + 0.8f * 0.8f);
+	const float length = sqrtf(0.2f * 0.2f + 0.5f * 0.5f + 0.1f * 0.1f + 0.8f * 0.8f);
 	pose.orientation[0] = 0.2f / length;
 	pose.orientation[1] = -0.5f / length;
 	pose.orientation[2] = 0.1f / length;
 	pose.orientation[3] = 0.8f / length;
-	pose.position_m[0]  = -0.03f;
-	pose.position_m[1]  = 0.12f;
-	pose.position_m[2]  = 0.05f;
+	pose.position_m[0] = -0.03f;
+	pose.position_m[1] = 0.12f;
+	pose.position_m[2] = 0.05f;
 	AeronViewPose_ComposeCamera(&pose, seat_rows, seat_pos, units, rows, pos);
 	const float world[3] = { 130.0f, 150.0f, 420.0f };
 	to_eye(rows, pos, world, eye);
@@ -239,8 +239,8 @@ static void test_compose(void) {
 	const float in_rig[3] = { seat_eye[0] - pose.position_m[0] * units,
 							  -seat_eye[1] - pose.position_m[1] * units,
 							  -seat_eye[2] - pose.position_m[2] * units };
-	float       rotation[9];
-	float       in_view[3];
+	float rotation[9];
+	float in_view[3];
 	AeronViewPose_Rotation(&pose, rotation);
 	mat3_apply_transposed(rotation, in_rig, in_view);
 	check(close_to(eye[0], in_view[0]) && close_to(eye[1], -in_view[1]) && close_to(eye[2], -in_view[2]),
@@ -254,21 +254,21 @@ static void test_compose(void) {
 /* Returns nonzero when the edge of the view's frustum at the horizontal
  * tangent `tangent` passes through the point (x, z) of rig space. */
 static int edge_through(const AeronRigView* view, float tangent, float x, float z) {
-	float       rotation[9];
-	float       direction[3];
+	float rotation[9];
+	float direction[3];
 	const float local[3] = { tangent, 0.0f, -1.0f };
 	AeronViewPose_Rotation(&view->pose, rotation);
 	mat3_apply(rotation, local, direction);
 	/* The edge must be parallel to the point's direction and point the same
 	 * way. */
 	const float cross = direction[0] * z - direction[2] * x;
-	const float dot   = direction[0] * x + direction[2] * z;
+	const float dot = direction[0] * x + direction[2] * z;
 	return fabsf(cross) <= TOLERANCE * sqrtf(x * x + z * z) && dot > 0.0f && close_to(direction[1], 0.0f);
 }
 
 static void test_surround(void) {
-	const AeronRectI  rects[3] = { { 0, 0, 2560, 1440 }, { 2560, 0, 2560, 1440 }, { 5120, 0, 2560, 1440 } };
-	AeronViewRig      rig;
+	const AeronRectI rects[3] = { { 0, 0, 2560, 1440 }, { 2560, 0, 2560, 1440 }, { 5120, 0, 2560, 1440 } };
+	AeronViewRig rig;
 	AeronSurroundDesc desc = { .screen_width_m = 0.6f, .screen_height_m = 0.34f, .distance_m = 0.7f };
 
 	/* With no side angle and no bezel, the three views together make one
@@ -296,11 +296,11 @@ static void test_surround(void) {
 	/* Side screens at 45 degrees with 1 cm bezels. Worked out by hand: the
 	 * right picture goes from (0.317071, -0.692929) to (0.741335, -0.268665)
 	 * in the rig's X and Z, and its plane is 0.714178 m from the eye. */
-	desc.bezel_m        = 0.01f;
+	desc.bezel_m = 0.01f;
 	desc.side_angle_rad = radians(45.0f);
 	check(AeronViewRig_FromSurround(&desc, rects, &rig), "a surround setup at 45 degrees is accepted");
 	const AeronRigView* right = &rig.views[2];
-	const AeronRigView* left  = &rig.views[0];
+	const AeronRigView* left = &rig.views[0];
 	check(close_to(tanf(right->fov.angle_left), -0.372137f) &&
 			  close_to(tanf(right->fov.angle_right), 0.467990f) &&
 			  close_to(tanf(right->fov.angle_up), 0.238036f),
@@ -315,8 +315,8 @@ static void test_surround(void) {
 			  close_to(left->fov.angle_right, -right->fov.angle_left) &&
 			  close_to(left->pose.orientation[1], -right->pose.orientation[1]),
 		  "the left view is the mirror image of the right view");
-	float       forward[3];
-	float       rotation[9];
+	float forward[3];
+	float rotation[9];
 	const float ahead[3] = { 0.0f, 0.0f, -1.0f };
 	AeronViewPose_Rotation(&right->pose, rotation);
 	mat3_apply(rotation, ahead, forward);
@@ -339,7 +339,7 @@ static void test_surround(void) {
 	desc.side_angle_rad = radians(170.0f);
 	check(!AeronViewRig_FromSurround(&desc, rects, &rig),
 		  "a side screen that faces away from the eye is refused");
-	desc.side_angle_rad        = radians(45.0f);
+	desc.side_angle_rad = radians(45.0f);
 	const AeronRectI uneven[3] = { { 0, 0, 1920, 1080 }, { 1920, 0, 2560, 1440 }, { 4480, 0, 1920, 1080 } };
 	check(!AeronViewRig_FromSurround(&desc, uneven, &rig), "screens of different sizes are refused");
 	desc.distance_m = 0.0f;

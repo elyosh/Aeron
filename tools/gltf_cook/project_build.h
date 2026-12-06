@@ -17,10 +17,10 @@
 #include <stdbool.h>
 
 typedef struct ProjectBuildOptions {
-	const char*          project;
-	const char*          mod;
-	const char*          only; /* the key of the only model to cook, or NULL */
-	int                  jobs; /* the number of models cooked at once */
+	const char* project;
+	const char* mod;
+	const char* only; /* the key of the only model to cook, or NULL */
+	int jobs;         /* the number of models cooked at once */
 	AeronGltfCookOptions cook;
 } ProjectBuildOptions;
 

@@ -72,17 +72,17 @@ static const char* const USAGE =
 	"  --threads N          (all cores)\n";
 
 typedef struct FitOptions {
-	double      temperature_top, flames_top;
-	int         threads;
+	double temperature_top, flames_top;
+	int threads;
 	const char *grids_dir, *export_dir, *out_dir, *frames;
 } FitOptions;
 
 /* Parses the command line into settings. Returns 0, or an exit code after printing an error. */
 static int parse_options(int argc, char** argv, FitSettings* settings, FitOptions* options) {
 	const char* positional[4];
-	int         count = 0;
+	int count = 0;
 	for (int i = 1; i < argc; ++i) {
-		const char* arg   = argv[i];
+		const char* arg = argv[i];
 		const char* value = i + 1 < argc ? argv[i + 1] : NULL;
 		if (!strcmp(arg, "--help") || !strcmp(arg, "-h")) {
 			fputs(USAGE, stdout);
@@ -139,7 +139,7 @@ static int parse_options(int argc, char** argv, FitSettings* settings, FitOption
 	options->frames = positional[3];
 	/* extinction factor 1 (for the light mix), then each channel's */
 	for (int f = 0; f < 4; ++f) {
-		const double wanted       = f == 0 ? 1.0 : settings->axes.alphas[f - 1];
+		const double wanted = f == 0 ? 1.0 : settings->axes.alphas[f - 1];
 		settings->factor_index[f] = -1;
 		for (int a = 0; a < EXTINCTION_FACTORS; ++a)
 			if (fabs(EXTINCTION_FACTOR[a] - wanted) < 1e-9)
@@ -166,15 +166,15 @@ static int grids_placement(const char* grids_dir, FitSettings* settings, FitGrid
 	if (meta)
 		free(meta);
 	else {
-		int    count = 0;
+		int count = 0;
 		char** names = SDL_GlobDirectory(grids_dir, "*.vdb", 0, &count);
 		if (names && count > 0) {
 			const char* last = strrchr(names[0], '_');
 			if (last) {
 				static const char* density_name[1] = { "density" };
-				static const int   origin[3]       = { 0, 0, 0 };
-				char               err[512];
-				VdbDense           density;
+				static const int origin[3] = { 0, 0, 0 };
+				char err[512];
+				VdbDense density;
 				snprintf(settings->vdb_prefix, sizeof settings->vdb_prefix, "%.*s",
 						 (int)(last - names[0] + 1), names[0]);
 				snprintf(path, sizeof path, "%s/%s", grids_dir, names[0]);
@@ -211,11 +211,11 @@ static int export_facts(const char* export_dir, double* view_width, double* ligh
 				path);
 		return 0;
 	}
-	*view_width               = json_number_at(json, "view_width", 0);
+	*view_width = json_number_at(json, "view_width", 0);
 	const double direction[3] = { json_number_at(json, "light_direction", 0),
 								  json_number_at(json, "light_direction", 1),
 								  json_number_at(json, "light_direction", 2) };
-	*light_intensity          = json_number_at(json, "light_intensity", 0);
+	*light_intensity = json_number_at(json, "light_intensity", 0);
 	free(json);
 	if (!(*view_width > 0)) {
 		fprintf(stderr, "%s: no view_width\n", path);
@@ -233,9 +233,9 @@ static int export_facts(const char* export_dir, double* view_width, double* ligh
 static int pictures_prefix(const char* export_dir, char* prefix, size_t size) {
 	char path[1024];
 	snprintf(path, sizeof path, "%s/view_00", export_dir);
-	int    count = 0;
+	int count = 0;
 	char** names = SDL_GlobDirectory(path, "*.exr", 0, &count);
-	prefix[0]    = 0;
+	prefix[0] = 0;
 	if (names && count > 0) {
 		const char* last = strrchr(names[0], '_');
 		if (last)
@@ -269,8 +269,8 @@ static int asset_axes(FitSettings* settings, FitGrids* grids, const FitOptions* 
 	enum { TEMPERATURE_BINS = 100000, FLAMES_BINS = 100000 };
 
 	const double temperature_bin = 1.0, flames_bin = 0.001;
-	uint64_t*    temperatures = calloc(TEMPERATURE_BINS, sizeof(uint64_t));
-	uint64_t*    flames       = calloc(FLAMES_BINS, sizeof(uint64_t));
+	uint64_t* temperatures = calloc(TEMPERATURE_BINS, sizeof(uint64_t));
+	uint64_t* flames = calloc(FLAMES_BINS, sizeof(uint64_t));
 	for (int i = 0; i < count; ++i) {
 		if (!load_grids(settings, options->grids_dir, frames[i], grids))
 			return 0;
@@ -337,7 +337,7 @@ static int prepare_frame(const FitSettings* settings, const FitOptions* options,
 				fmaxf(brightest, fmaxf(pixel[VIEW_FIRE], fmaxf(pixel[VIEW_FIRE + 1], pixel[VIEW_FIRE + 2])));
 		}
 	frame->fire_threshold = brightest > 0 ? 1e-4f * brightest : 1e30f;
-	frame->k              = measure_extinction(settings, grids, frame, sums);
+	frame->k = measure_extinction(settings, grids, frame, sums);
 	albedo_equations(settings, grids, frame, sums);
 	frame->has_explosion = isfinite(frame->k) && frame->pixels >= 200;
 	free_grids(grids);
@@ -352,11 +352,11 @@ static int prepare_frame(const FitSettings* settings, const FitOptions* options,
 static int solve_fire_and_light(const FitSettings* settings, FitFrame* const* frames, int count,
 								const double* fire_smoothness) {
 	double** matrices = malloc(sizeof(double*) * count);
-	double** targets  = malloc(sizeof(double*) * count);
-	double** channel  = malloc(sizeof(double*) * count);
-	double** mixes    = malloc(sizeof(double*) * count);
-	double*  scales   = malloc(sizeof(double) * count);
-	int      ok       = 1;
+	double** targets = malloc(sizeof(double*) * count);
+	double** channel = malloc(sizeof(double*) * count);
+	double** mixes = malloc(sizeof(double*) * count);
+	double* scales = malloc(sizeof(double) * count);
+	int ok = 1;
 	for (int i = 0; i < count; ++i)
 		channel[i] = malloc(sizeof(double) * FIRE_ENTRIES), mixes[i] = frames[i]->mix;
 	for (int ch = 0; ch < 3 && ok; ++ch) {
@@ -396,18 +396,18 @@ static void tint_equation(const FitFrame* frame, int ch, double* a, double* b) {
 static int solve_tints(const FitSettings* settings, FitFrame* const* frames, int count) {
 	for (int ch = 0; ch < 3; ++ch) {
 		double** matrices = malloc(sizeof(double*) * count);
-		double** targets  = malloc(sizeof(double*) * count);
-		double** out      = malloc(sizeof(double*) * count);
-		double*  coupling = malloc(sizeof(double) * count);
-		double*  sizes    = malloc(sizeof(double) * count);
+		double** targets = malloc(sizeof(double*) * count);
+		double** out = malloc(sizeof(double*) * count);
+		double* coupling = malloc(sizeof(double) * count);
+		double* sizes = malloc(sizeof(double) * count);
 		for (int i = 0; i < count; ++i) {
 			double a, b;
 			tint_equation(frames[i], ch, &a, &b);
 			matrices[i] = malloc(sizeof(double)), targets[i] = malloc(sizeof(double)),
-			out[i]         = malloc(sizeof(double));
+			out[i] = malloc(sizeof(double));
 			matrices[i][0] = fmax(a, 1e-30);
-			targets[i][0]  = b;
-			sizes[i]       = sqrt(matrices[i][0]);
+			targets[i][0] = b;
+			sizes[i] = sqrt(matrices[i][0]);
 		}
 		for (int i = 0; i + 1 < count; ++i)
 			coupling[i] = settings->joint * settings->joint * sizes[i] * sizes[i + 1];
@@ -466,7 +466,7 @@ static int write_tables(const char* out_dir, const FitSettings* settings, FitFra
 			memset(f->mix, 0, sizeof f->mix);
 			memset(f->tints, 0, sizeof f->tints);
 		}
-		const NpyArray tables[2]  = { { "A", f->albedo, 1, { ALBEDO_ENTRIES } }, { "k", &f->k, 0, { 0 } } };
+		const NpyArray tables[2] = { { "A", f->albedo, 1, { ALBEDO_ENTRIES } }, { "k", &f->k, 0, { 0 } } };
 		const NpyArray tables3[5] = { { "fire_x", f->fire, 2, { FIRE_ENTRIES, 3 } },
 									  { "light_mix", f->mix, 1, { LIGHT_MIX_ENTRIES } },
 									  { "light_alphas", settings->axes.alphas, 1, { 3 } },
@@ -502,14 +502,14 @@ static int write_tables(const char* out_dir, const FitSettings* settings, FitFra
 /* Runs the fit. Returns the exit code. */
 static int fit(FitSettings* settings, const FitOptions* options, FitGrids* grids, const char* prefix,
 			   const int* numbers, int count) {
-	FitSums*   sums   = fit_sums_create();
+	FitSums* sums = fit_sums_create();
 	FitFrame** frames = calloc((size_t)count, sizeof(FitFrame*));
-	FitFrame*  active[MAX_FRAMES];
-	double     active_k[MAX_FRAMES];
-	int        active_count = 0;
+	FitFrame* active[MAX_FRAMES];
+	double active_k[MAX_FRAMES];
+	int active_count = 0;
 	/* views, k and albedo equations of each frame */
 	for (int i = 0; i < count; ++i) {
-		frames[i]         = calloc(1, sizeof(FitFrame));
+		frames[i] = calloc(1, sizeof(FitFrame));
 		frames[i]->number = numbers[i];
 		if (!prepare_frame(settings, options, prefix, grids, sums, frames[i]))
 			return 1;
@@ -528,14 +528,14 @@ static int fit(FitSettings* settings, const FitOptions* options, FitGrids* grids
 			frames[i]->k = typical_k;
 
 	double* albedo_smoothness = malloc(sizeof(double) * ALBEDO_ENTRIES * ALBEDO_ENTRIES);
-	double* fire_smoothness   = malloc(sizeof(double) * FIRE_ENTRIES * FIRE_ENTRIES);
+	double* fire_smoothness = malloc(sizeof(double) * FIRE_ENTRIES * FIRE_ENTRIES);
 	smoothness_matrix(albedo_smoothness, ALBEDO_ENTRIES, TABLE_TEMPERATURES, TABLE_DENSITIES, 1);
 	smoothness_matrix(fire_smoothness, FIRE_ENTRIES, TABLE_TEMPERATURES, TABLE_FLAMES, 2);
-	double   start    = now_s();
+	double start = now_s();
 	double** matrices = malloc(sizeof(double*) * active_count);
-	double** targets  = malloc(sizeof(double*) * active_count);
-	double** albedos  = malloc(sizeof(double*) * active_count);
-	double*  scales   = malloc(sizeof(double) * active_count);
+	double** targets = malloc(sizeof(double*) * active_count);
+	double** albedos = malloc(sizeof(double*) * active_count);
+	double* scales = malloc(sizeof(double) * active_count);
 	for (int i = 0; i < active_count; ++i)
 		matrices[i] = active[i]->albedo_matrix, targets[i] = active[i]->albedo_target,
 		albedos[i] = active[i]->albedo, scales[i] = active[i]->albedo_scale;
@@ -579,8 +579,8 @@ static int fit(FitSettings* settings, const FitOptions* options, FitGrids* grids
 
 int main(int argc, char** argv) {
 	FitSettings settings = { 256, 1.0, 0.1, 0.5, 0.01, 1.0, 0, 0, TABLE_AXES_DEFAULT };
-	FitOptions  options  = { 0, 0, SDL_GetNumLogicalCPUCores() };
-	const int   bad      = parse_options(argc, argv, &settings, &options);
+	FitOptions options = { 0, 0, SDL_GetNumLogicalCPUCores() };
+	const int bad = parse_options(argc, argv, &settings, &options);
 	if (bad)
 		return bad < 0 ? 0 : bad;
 	g_threads = options.threads < 1 ? 1 : options.threads > MAX_THREADS ? MAX_THREADS : options.threads;
@@ -588,7 +588,7 @@ int main(int argc, char** argv) {
 		fprintf(stderr, "the view grid doesn't give 18 views\n");
 		return 1;
 	}
-	int       numbers[MAX_FRAMES];
+	int numbers[MAX_FRAMES];
 	const int count = parse_frames(options.frames, numbers, MAX_FRAMES);
 	if (!count) {
 		fprintf(stderr, "no frames in \"%s\"\n", options.frames);
@@ -597,7 +597,7 @@ int main(int argc, char** argv) {
 	FitGrids grids;
 	memset(&grids, 0, sizeof grids);
 	double view_width = 0, light_intensity = 0;
-	char   prefix[512];
+	char prefix[512];
 	if (!grids_placement(options.grids_dir, &settings, &grids) ||
 		!export_facts(options.export_dir, &view_width, &light_intensity))
 		return 1;
@@ -622,7 +622,7 @@ int main(int argc, char** argv) {
 		   axes->glow_albedo ? "times" : "without");
 	fflush(stdout);
 	const double fit_start = now_s();
-	const int    code      = fit(&settings, &options, &grids, prefix, numbers, count);
+	const int code = fit(&settings, &options, &grids, prefix, numbers, count);
 	if (!code)
 		printf("FIT done (%.0f s)\n", now_s() - fit_start);
 	return code;

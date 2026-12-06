@@ -40,10 +40,10 @@ static double densest_of(const float* density, int n) {
 }
 
 static int load_vdb_grids(const FitSettings* settings, const char* dir, int frame, FitGrids* grids) {
-	static const char* names[3]  = { "density", "temperature", "flames" };
-	static const int   origin[3] = { 0, 0, 0 };
-	char               path[1024], err[512];
-	VdbDense           read[3];
+	static const char* names[3] = { "density", "temperature", "flames" };
+	static const int origin[3] = { 0, 0, 0 };
+	char path[1024], err[512];
+	VdbDense read[3];
 	snprintf(path, sizeof path, "%s/%s%d.vdb", dir, settings->vdb_prefix, frame);
 	if (!vdb_read_dense(path, names, 3, origin, origin, read, err, sizeof err)) {
 		fprintf(stderr, "%s\n", err);
@@ -55,7 +55,7 @@ static int load_vdb_grids(const FitSettings* settings, const char* dir, int fram
 			vdb_dense_free(&read[i]);
 		return 0;
 	}
-	grids->n       = read[0].size[0];
+	grids->n = read[0].size[0];
 	grids->density = read[0].values, grids->temperature = read[1].values, grids->flames = read[2].values;
 	grids->densest = densest_of(grids->density, grids->n);
 	return 1;
@@ -65,10 +65,10 @@ int load_grids(const FitSettings* settings, const char* dir, int frame, FitGrids
 	if (settings->vdb_prefix[0])
 		return load_vdb_grids(settings, dir, frame, grids);
 	static const char* names[3] = { "density", "temperature", "flames" };
-	float**            out[3]   = { &grids->density, &grids->temperature, &grids->flames };
+	float** out[3] = { &grids->density, &grids->temperature, &grids->flames };
 	for (int i = 0; i < 3; ++i) {
 		char path[1024];
-		int  n = 0;
+		int n = 0;
 		snprintf(path, sizeof path, "%s/f%03d_%s.npy", dir, frame, names[i]);
 		*out[i] = load_npy_cube(path, &n);
 		if (!*out[i] || (i && n != grids->n))
@@ -87,7 +87,7 @@ void free_grids(FitGrids* grids) {
 }
 
 void light_grids(const FitSettings* settings, FitGrids* grids, double k) {
-	const int    n     = grids->n;
+	const int n = grids->n;
 	const size_t count = (size_t)n * n * n, nn = (size_t)n * n;
 	grids->depth_x = malloc(count * sizeof(float));
 	for (size_t yz = 0; yz < nn; ++yz) {
@@ -106,23 +106,23 @@ void light_grids(const FitSettings* settings, FitGrids* grids, double k) {
 
 typedef struct ViewLoad {
 	const FitSettings* settings;
-	const char*        export_dir;
-	const char*        prefix;
-	int                frame;
-	float*             views[VIEWS];
-	int                failed;
+	const char* export_dir;
+	const char* prefix;
+	int frame;
+	float* views[VIEWS];
+	int failed;
 } ViewLoad;
 
 /* Loads one view, box-filtered down to settings->pixels. The light channels are Render All minus Emissive +
  * Scattering. */
 static void load_view(void* context, int view, int thread) {
 	(void)thread;
-	ViewLoad* load   = context;
+	ViewLoad* load = context;
 	const int pixels = load->settings->pixels;
-	char      path[1024], err[512];
+	char path[1024], err[512];
 	snprintf(path, sizeof path, "%s/view_%02d/%s%d.exr", load->export_dir, view, load->prefix, load->frame);
 	float* passes[8];
-	int    width = 0, height = 0;
+	int width = 0, height = 0;
 	if (!exr_read_channels(path, 8, VIEW_PASSES, &width, &height, passes, err, sizeof err)) {
 		fprintf(stderr, "%s\n", err);
 		load->failed = 1;
@@ -133,7 +133,7 @@ static void load_view(void* context, int view, int thread) {
 		load->failed = 1;
 	} else {
 		const int step = width / pixels;
-		float*    out  = calloc((size_t)pixels * pixels * VIEW_CHANNELS, sizeof(float));
+		float* out = calloc((size_t)pixels * pixels * VIEW_CHANNELS, sizeof(float));
 		for (int r = 0; r < pixels; ++r)
 			for (int c = 0; c < pixels; ++c) {
 				double sums[8] = { 0 };
@@ -166,12 +166,12 @@ int load_views(const FitSettings* settings, FitFrame* frame, const char* export_
 /* Sums of one pass on one thread. */
 typedef struct ThreadSums {
 	double* extinctions; /* extinction pass: the k estimate of each pixel */
-	size_t  extinction_count, extinction_capacity;
-	long    pixels;
-	double  albedo_matrix[ALBEDO_ENTRIES * ALBEDO_ENTRIES], albedo_target[ALBEDO_ENTRIES], albedo_energy;
-	double  fire_matrix[FIRE_ENTRIES * FIRE_ENTRIES], fire_target[3][FIRE_ENTRIES], fire_energy[3];
-	double  mix_matrix[LIGHT_MIX_ENTRIES * LIGHT_MIX_ENTRIES], mix_target[LIGHT_MIX_ENTRIES], mix_energy;
-	double  tint_matrix[3][LIGHT_MIX_ENTRIES * LIGHT_MIX_ENTRIES], tint_target[3][LIGHT_MIX_ENTRIES],
+	size_t extinction_count, extinction_capacity;
+	long pixels;
+	double albedo_matrix[ALBEDO_ENTRIES * ALBEDO_ENTRIES], albedo_target[ALBEDO_ENTRIES], albedo_energy;
+	double fire_matrix[FIRE_ENTRIES * FIRE_ENTRIES], fire_target[3][FIRE_ENTRIES], fire_energy[3];
+	double mix_matrix[LIGHT_MIX_ENTRIES * LIGHT_MIX_ENTRIES], mix_target[LIGHT_MIX_ENTRIES], mix_energy;
+	double tint_matrix[3][LIGHT_MIX_ENTRIES * LIGHT_MIX_ENTRIES], tint_target[3][LIGHT_MIX_ENTRIES],
 		tint_energy[3];
 } ThreadSums;
 
@@ -197,9 +197,9 @@ enum { PASS_EXTINCTION, PASS_ALBEDO, PASS_FIRE_AND_LIGHT };
 
 static void clear_sums(FitSums* sums, int pass) {
 	for (int t = 0; t < g_threads; ++t) {
-		ThreadSums* s       = sums->thread[t];
+		ThreadSums* s = sums->thread[t];
 		s->extinction_count = 0;
-		s->pixels           = 0;
+		s->pixels = 0;
 		if (pass == PASS_ALBEDO) {
 			memset(s->albedo_matrix, 0, sizeof s->albedo_matrix);
 			memset(s->albedo_target, 0, sizeof s->albedo_target);
@@ -221,8 +221,8 @@ static void clear_sums(FitSums* sums, int pass) {
 /* Sparse row of a table's equations: values in row[], at the indices index[0..count). */
 typedef struct SparseRow {
 	double row[FIRE_ENTRIES];
-	int    index[FIRE_ENTRIES], count;
-	char   used[FIRE_ENTRIES];
+	int index[FIRE_ENTRIES], count;
+	char used[FIRE_ENTRIES];
 } SparseRow;
 
 /* Adds `entry` to the row's index list if it isn't there yet. Callers add the values inline with `row[e] +=
@@ -238,7 +238,7 @@ static void sparse_use(SparseRow* sparse, int entry) {
 static void add_sparse_row(double* matrix, int n, double* const* target, const double* y, int channels,
 						   SparseRow* sparse) {
 	for (int a = 0; a < sparse->count; ++a) {
-		const int    i     = sparse->index[a];
+		const int i = sparse->index[a];
 		const double value = sparse->row[i];
 		for (int c = 0; c < channels; ++c)
 			target[c][i] += value * y[c];
@@ -255,10 +255,10 @@ static void add_sparse_row(double* matrix, int n, double* const* target, const d
 
 typedef struct March {
 	const FitSettings* settings;
-	const FitGrids*    grids;
-	const FitFrame*    frame;
-	FitSums*           sums;
-	int                pass;
+	const FitGrids* grids;
+	const FitFrame* frame;
+	FitSums* sums;
+	int pass;
 } March;
 
 /* Returns whether a pixel is fitted: alpha over 0.01, or fire over the frame's threshold. */
@@ -274,11 +274,11 @@ typedef struct Ray {
 
 static Ray pixel_ray(const March* march, int view, int r, int c) {
 	const FitSettings* settings = march->settings;
-	const int          pixels   = settings->pixels;
-	const double       u        = ((c + 0.5) / pixels - 0.5) * 2 * settings->view_half;
-	const double       v        = -((r + 0.5) / pixels - 0.5) * 2 * settings->view_half;
-	Ray                ray;
-	double             jitter[3];
+	const int pixels = settings->pixels;
+	const double u = ((c + 0.5) / pixels - 0.5) * 2 * settings->view_half;
+	const double v = -((r + 0.5) / pixels - 0.5) * 2 * settings->view_half;
+	Ray ray;
+	double jitter[3];
 	hash3((uint32_t)view + 7919u, (uint32_t)c, (uint32_t)r, jitter);
 	ray.start_fraction = jitter[0];
 	for (int a = 0; a < 3; ++a)
@@ -288,11 +288,11 @@ static Ray pixel_ray(const March* march, int view, int r, int c) {
 
 /* Sets up the trilinear sample at step s of the ray. Returns 0 outside the grids. */
 static int ray_sample(const March* march, int view, const Ray* ray, int s, Trilinear* sample, double* t) {
-	const FitSettings* settings  = march->settings;
-	const FitGrids*    grids     = march->grids;
-	const double*      direction = settings->direction[view];
-	const double       per_voxel = 1.0 / grids->voxel;
-	*t                           = settings->ray_reach - (s + ray->start_fraction) * settings->step;
+	const FitSettings* settings = march->settings;
+	const FitGrids* grids = march->grids;
+	const double* direction = settings->direction[view];
+	const double per_voxel = 1.0 / grids->voxel;
+	*t = settings->ray_reach - (s + ray->start_fraction) * settings->step;
 	trilinear_at(sample, grids->n, (ray->base[0] + *t * direction[0] - grids->origin[0]) * per_voxel,
 				 (ray->base[1] + *t * direction[1] - grids->origin[1]) * per_voxel,
 				 (ray->base[2] + *t * direction[2] - grids->origin[2]) * per_voxel);
@@ -307,11 +307,11 @@ static int ray_steps(const FitSettings* settings) {
  * density integrated along the ray. */
 static void extinction_pixel(const March* march, int view, int r, int c, const float* pixel,
 							 ThreadSums* sums) {
-	const Ray ray      = pixel_ray(march, view, r, c);
-	double    integral = 0;
+	const Ray ray = pixel_ray(march, view, r, c);
+	double integral = 0;
 	for (int s = 0; s < ray_steps(march->settings); ++s) {
 		Trilinear sample;
-		double    t;
+		double t;
 		if (ray_sample(march, view, &ray, s, &sample, &t))
 			integral +=
 				trilinear_read(&sample, march->grids->density, march->grids->n) * march->settings->step;
@@ -320,7 +320,7 @@ static void extinction_pixel(const March* march, int view, int r, int c, const f
 		return;
 	if (sums->extinction_count == sums->extinction_capacity) {
 		sums->extinction_capacity = sums->extinction_capacity ? sums->extinction_capacity * 2 : 4096;
-		sums->extinctions         = realloc(sums->extinctions, sums->extinction_capacity * sizeof(double));
+		sums->extinctions = realloc(sums->extinctions, sums->extinction_capacity * sizeof(double));
 	}
 	sums->extinctions[sums->extinction_count++] = -log(1.0 - pixel[VIEW_ALPHA]) / integral;
 }
@@ -332,16 +332,16 @@ typedef struct SampleWeights {
 } SampleWeights;
 
 static int sample_weights(const March* march, const Trilinear* sample, double* depth, SampleWeights* out) {
-	const FitSettings* settings   = march->settings;
-	const FitGrids*    grids      = march->grids;
-	const double       density    = trilinear_read(sample, grids->density, grids->n);
-	const double       extinction = density * march->frame->k;
+	const FitSettings* settings = march->settings;
+	const FitGrids* grids = march->grids;
+	const double density = trilinear_read(sample, grids->density, grids->n);
+	const double extinction = density * march->frame->k;
 	*depth += extinction * settings->step;
 	if (!(density > 1e-4))
 		return 0;
 	const double through = exp(-(*depth - 0.5 * extinction * settings->step));
-	out->per_metre       = through * settings->step;
-	out->per_extinction  = extinction * through * settings->step;
+	out->per_metre = through * settings->step;
+	out->per_extinction = extinction * through * settings->step;
 	out->temperature =
 		temperature_coordinate(&settings->axes, trilinear_read(sample, grids->temperature, grids->n));
 	out->density = density_coordinate(
@@ -352,16 +352,16 @@ static int sample_weights(const March* march, const Trilinear* sample, double* d
 /* Albedo pass: adds a pixel's row of the albedo table. */
 static void albedo_pixel(const March* march, int view, int r, int c, const float* pixel, ThreadSums* sums,
 						 SparseRow* row) {
-	const Ray ray   = pixel_ray(march, view, r, c);
-	double    depth = 0;
+	const Ray ray = pixel_ray(march, view, r, c);
+	double depth = 0;
 	for (int s = 0; s < ray_steps(march->settings); ++s) {
-		Trilinear     sample;
+		Trilinear sample;
 		SampleWeights weights;
-		double        t;
+		double t;
 		if (!ray_sample(march, view, &ray, s, &sample, &t) ||
 			!sample_weights(march, &sample, &depth, &weights))
 			continue;
-		int    cells[4];
+		int cells[4];
 		double cell_weights[4];
 		bilinear_cells(weights.temperature, weights.density, TABLE_TEMPERATURES, TABLE_DENSITIES, cells,
 					   cell_weights);
@@ -371,8 +371,8 @@ static void albedo_pixel(const March* march, int view, int r, int c, const float
 		}
 	}
 	sums->pixels++;
-	const double y         = pixel[VIEW_ALBEDO];
-	double*      target[1] = { sums->albedo_target };
+	const double y = pixel[VIEW_ALBEDO];
+	double* target[1] = { sums->albedo_target };
 	sums->albedo_energy += y * y;
 	add_sparse_row(sums->albedo_matrix, ALBEDO_ENTRIES, target, &y, 1, row);
 }
@@ -387,10 +387,10 @@ typedef struct LightSums {
 static void fire_and_light_sample(const March* march, const Trilinear* sample, const SampleWeights* weights,
 								  SparseRow* row, LightSums* light) {
 	const FitSettings* settings = march->settings;
-	const FitGrids*    grids    = march->grids;
-	const FitFrame*    frame    = march->frame;
-	int                cells[4];
-	double             cell_weights[4];
+	const FitGrids* grids = march->grids;
+	const FitFrame* frame = march->frame;
+	int cells[4];
+	double cell_weights[4];
 	bilinear_cells(weights->temperature, weights->density, TABLE_TEMPERATURES, TABLE_DENSITIES, cells,
 				   cell_weights);
 	double albedo = 0;
@@ -439,20 +439,20 @@ static void add_mix_row(const double shadow[SHADOW_STRENGTHS], const double phas
  * extinction factor 1) and its tint rows (per channel, at the channel's factor). */
 static void fire_and_light_pixel(const March* march, int view, int r, int c, const float* pixel,
 								 const double phase[PHASE_FUNCTIONS], ThreadSums* sums, SparseRow* row) {
-	const Ray ray   = pixel_ray(march, view, r, c);
-	double    depth = 0;
+	const Ray ray = pixel_ray(march, view, r, c);
+	double depth = 0;
 	LightSums light;
 	memset(&light, 0, sizeof light);
 	for (int s = 0; s < ray_steps(march->settings); ++s) {
-		Trilinear     sample;
+		Trilinear sample;
 		SampleWeights weights;
-		double        t;
+		double t;
 		if (ray_sample(march, view, &ray, s, &sample, &t) && sample_weights(march, &sample, &depth, &weights))
 			fire_and_light_sample(march, &sample, &weights, row, &light);
 	}
 	sums->pixels++;
-	const double fire[3]   = { pixel[VIEW_FIRE], pixel[VIEW_FIRE + 1], pixel[VIEW_FIRE + 2] };
-	double*      target[3] = { sums->fire_target[0], sums->fire_target[1], sums->fire_target[2] };
+	const double fire[3] = { pixel[VIEW_FIRE], pixel[VIEW_FIRE + 1], pixel[VIEW_FIRE + 2] };
+	double* target[3] = { sums->fire_target[0], sums->fire_target[1], sums->fire_target[2] };
 	for (int ch = 0; ch < 3; ++ch)
 		sums->fire_energy[ch] += fire[ch] * fire[ch];
 	add_sparse_row(sums->fire_matrix, FIRE_ENTRIES, target, fire, 3, row);
@@ -466,12 +466,12 @@ static void fire_and_light_pixel(const March* march, int view, int r, int c, con
 
 /* Runs a pass over one row of pixels; item / pixels is the view. */
 static void march_row(void* context, int item, int thread) {
-	const March*       march    = context;
+	const March* march = context;
 	const FitSettings* settings = march->settings;
-	const int          pixels   = settings->pixels;
-	const int          view = item / pixels, r = item % pixels;
-	const float*       picture = march->frame->views[view];
-	ThreadSums*        sums    = march->sums->thread[thread];
+	const int pixels = settings->pixels;
+	const int view = item / pixels, r = item % pixels;
+	const float* picture = march->frame->views[view];
+	ThreadSums* sums = march->sums->thread[thread];
 	/* phase function values for this view, from the angle between the light direction (-X) and the camera */
 	double phase[PHASE_FUNCTIONS];
 	for (int q = 0; q < PHASE_FUNCTIONS; ++q)
@@ -508,7 +508,7 @@ double measure_extinction(const FitSettings* settings, const FitGrids* grids, co
 	for (int t = 0; t < g_threads; ++t)
 		count += sums->thread[t]->extinction_count;
 	double* all = malloc(sizeof(double) * (count ? count : 1));
-	count       = 0;
+	count = 0;
 	for (int t = 0; t < g_threads; ++t) {
 		memcpy(all + count, sums->thread[t]->extinctions, sizeof(double) * sums->thread[t]->extinction_count);
 		count += sums->thread[t]->extinction_count;
@@ -556,5 +556,5 @@ void fire_and_light_equations(const FitSettings* settings, const FitGrids* grids
 		frame->mix_energy += s->mix_energy;
 	}
 	frame->fire_scale = column_size(frame->fire_matrix, FIRE_ENTRIES);
-	frame->mix_scale  = column_size(frame->mix_matrix, LIGHT_MIX_ENTRIES);
+	frame->mix_scale = column_size(frame->mix_matrix, LIGHT_MIX_ENTRIES);
 }

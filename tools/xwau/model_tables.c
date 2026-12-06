@@ -5,7 +5,7 @@
 
 typedef struct Eye {
 	const char* model;
-	int         eye[3];
+	int eye[3];
 } Eye;
 
 /* The craft table of XWAU 2025 Full 1.0.0, from the XWAU2025_Full_1.0.0.202

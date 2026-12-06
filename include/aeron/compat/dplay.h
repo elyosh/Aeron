@@ -10,32 +10,32 @@ extern "C" {
 
 /* Consumed DirectPlay ABI. Network service runs explicitly on the host thread. */
 
-typedef struct DPSESSIONDESC2        DPSESSIONDESC2;
-typedef struct DPNAME                DPNAME;
-typedef struct DPLCONNECTION         DPLCONNECTION;
-typedef struct DPCOMPORTADDRESS      DPCOMPORTADDRESS;
-typedef struct DPCAPS                DPCAPS;
-typedef struct DPSESSIONDESC         DPSESSIONDESC;
-typedef struct DPLAPPINFO            DPLAPPINFO;
-typedef struct IDirectPlay           IDirectPlay;
-typedef struct IDirectPlayVtbl       IDirectPlayVtbl;
-typedef struct IDirectPlay2A         IDirectPlay2A;
-typedef struct IDirectPlay2AVtbl     IDirectPlay2AVtbl;
-typedef struct IDirectPlayLobbyA     IDirectPlayLobbyA;
+typedef struct DPSESSIONDESC2 DPSESSIONDESC2;
+typedef struct DPNAME DPNAME;
+typedef struct DPLCONNECTION DPLCONNECTION;
+typedef struct DPCOMPORTADDRESS DPCOMPORTADDRESS;
+typedef struct DPCAPS DPCAPS;
+typedef struct DPSESSIONDESC DPSESSIONDESC;
+typedef struct DPLAPPINFO DPLAPPINFO;
+typedef struct IDirectPlay IDirectPlay;
+typedef struct IDirectPlayVtbl IDirectPlayVtbl;
+typedef struct IDirectPlay2A IDirectPlay2A;
+typedef struct IDirectPlay2AVtbl IDirectPlay2AVtbl;
+typedef struct IDirectPlayLobbyA IDirectPlayLobbyA;
 typedef struct IDirectPlayLobbyAVtbl IDirectPlayLobbyAVtbl;
 
 typedef uint32_t DPID;
 
 enum {
-	DPID_SYSMSG                = 0,
-	DPID_ALLPLAYERS            = 0,
-	DPOPEN_JOIN                = 1,
-	DPOPEN_CREATE              = 2,
-	DPENUMSESSIONS_AVAILABLE   = 1,
-	DPESC_TIMEDOUT             = 1,
-	DPRECEIVE_ALL              = 1,
-	DPPLAYERTYPE_PLAYER        = 1,
-	DPSYS_CREATEPLAYERORGROUP  = 3,
+	DPID_SYSMSG = 0,
+	DPID_ALLPLAYERS = 0,
+	DPOPEN_JOIN = 1,
+	DPOPEN_CREATE = 2,
+	DPENUMSESSIONS_AVAILABLE = 1,
+	DPESC_TIMEDOUT = 1,
+	DPRECEIVE_ALL = 1,
+	DPPLAYERTYPE_PLAYER = 1,
+	DPSYS_CREATEPLAYERORGROUP = 3,
 	DPSYS_DESTROYPLAYERORGROUP = 5,
 	DPSYS_SETPLAYERORGROUPNAME = 0x103
 };
@@ -43,12 +43,12 @@ enum {
 struct DPSESSIONDESC2 {
 	uint32_t dwSize;
 	uint32_t dwFlags;
-	GUID     guidInstance;
-	GUID     guidApplication;
+	GUID guidInstance;
+	GUID guidApplication;
 	uint32_t dwMaxPlayers;
 	uint32_t dwCurrentPlayers;
-	char*    lpszSessionNameA;
-	char*    lpszPasswordA;
+	char* lpszSessionNameA;
+	char* lpszPasswordA;
 	uint32_t dwReserved1;
 	uint32_t dwReserved2;
 	uint32_t dwUser1;
@@ -60,24 +60,24 @@ struct DPSESSIONDESC2 {
 struct DPNAME {
 	uint32_t dwSize;
 	uint32_t dwFlags;
-	char*    lpszShortNameA;
-	char*    lpszLongNameA;
+	char* lpszShortNameA;
+	char* lpszLongNameA;
 };
 
 typedef struct DPMSG_SETPLAYERORGROUPNAME {
 	uint32_t dwType, dwPlayerType;
-	DPID     dpId;
-	DPNAME   dpnName;
+	DPID dpId;
+	DPNAME dpnName;
 } DPMSG_SETPLAYERORGROUPNAME;
 
 struct DPLCONNECTION {
-	uint32_t        dwSize;
-	uint32_t        dwFlags;
+	uint32_t dwSize;
+	uint32_t dwFlags;
 	DPSESSIONDESC2* lpSessionDesc;
-	DPNAME*         lpPlayerName;
-	GUID            guidSP;
-	void*           lpAddress;
-	uint32_t        dwAddressSize;
+	DPNAME* lpPlayerName;
+	GUID guidSP;
+	void* lpAddress;
+	uint32_t dwAddressSize;
 };
 
 struct DPCOMPORTADDRESS {
@@ -103,15 +103,15 @@ struct DPCAPS {
 
 struct DPSESSIONDESC {
 	uint32_t dwSize;
-	GUID     guidSession;
+	GUID guidSession;
 	uint32_t dwSession;
 	uint32_t dwMaxPlayers;
 	uint32_t dwCurrentPlayers;
 	uint32_t dwFlags;
-	char     szSessionName[32];
-	char     szUserField[16];
+	char szSessionName[32];
+	char szUserField[16];
 	uint32_t dwReserved1;
-	char     szPassword[16];
+	char szPassword[16];
 	uint32_t dwReserved2;
 	uint32_t dwUser1;
 	uint32_t dwUser2;
@@ -121,8 +121,8 @@ struct DPSESSIONDESC {
 
 struct DPLAPPINFO {
 	uint32_t dwSize;
-	GUID     guidApplication;
-	char*    lpszAppNameA;
+	GUID guidApplication;
+	char* lpszAppNameA;
 };
 
 struct IDirectPlay {
@@ -296,7 +296,7 @@ HRESULT AERON_DXAPI DirectPlayCreate(const GUID* provider, IDirectPlay** out, vo
 
 typedef struct AeronDplayConnectionInfo {
 	char local_address[64], remote_address[64];
-	int  local_relayed, remote_relayed;
+	int local_relayed, remote_relayed;
 } AeronDplayConnectionInfo;
 
 /* Application-thread diagnostic for the ICE link carrying traffic to a remote
@@ -310,10 +310,10 @@ int AeronDplay_GetConnectionInfo(DPID player, AeronDplayConnectionInfo* info);
  * wait primitive, never call back into DirectPlay. Notifications may coalesce. */
 void AeronDplay_SetWakeCallback(void (*callback)(void*), void* user);
 
-void     AeronDplay_Update(void);
+void AeronDplay_Update(void);
 uint64_t AeronDplay_NextWakeDelayUs(void);
-int      AeronDplay_IsActive(void);
-void     AeronDplay_Shutdown(void);
+int AeronDplay_IsActive(void);
+void AeronDplay_Shutdown(void);
 
 #ifdef __cplusplus
 }

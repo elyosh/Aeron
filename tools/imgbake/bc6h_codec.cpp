@@ -38,21 +38,21 @@ static uint16_t to_half(float value) {
 	uint32_t bits;
 	std::memcpy(&bits, &value, sizeof bits);
 	const uint32_t exponent = (bits >> 23) & 0xFFu;
-	uint32_t       mantissa = bits & 0x7FFFFFu;
+	uint32_t mantissa = bits & 0x7FFFFFu;
 	if (exponent < 103)
 		return 0;
 	if (exponent < 113) {
 		/* Subnormal half: shift the implicit-one mantissa, round to nearest even. */
 		mantissa |= 0x800000u;
-		const uint32_t shift   = 126u - exponent;
-		uint32_t       half    = mantissa >> shift;
-		const uint32_t rest    = mantissa & ((1u << shift) - 1u);
+		const uint32_t shift = 126u - exponent;
+		uint32_t half = mantissa >> shift;
+		const uint32_t rest = mantissa & ((1u << shift) - 1u);
 		const uint32_t halfway = 1u << (shift - 1u);
 		if (rest > halfway || (rest == halfway && (half & 1u)))
 			++half;
 		return (uint16_t)half;
 	}
-	uint32_t       half = ((exponent - 112u) << 10) | (mantissa >> 13);
+	uint32_t half = ((exponent - 112u) << 10) | (mantissa >> 13);
 	const uint32_t rest = mantissa & 0x1FFFu;
 	if (rest > 0x1000u || (rest == 0x1000u && (half & 1u)))
 		++half;
@@ -64,9 +64,9 @@ static void basic_settings(bc6h_enc_settings* settings) { GetProfile_bc6h_basic(
 /* Encodes block rows [row_begin, row_end) of a w x h image into
  * out_blocks (the first of those rows' blocks). Edge texels clamp. */
 static void encode_rows(uint8_t* out_blocks, const float* rgb, int w, int h, int row_begin, int row_end) {
-	const int             bx     = (w + 3) / 4;
-	const int             surf_w = bx * 4;
-	const int             surf_h = (row_end - row_begin) * 4;
+	const int bx = (w + 3) / 4;
+	const int surf_w = bx * 4;
+	const int surf_h = (row_end - row_begin) * 4;
 	std::vector<uint16_t> surface((size_t)surf_w * surf_h * 4u);
 	for (int y = 0; y < surf_h; ++y) {
 		int sy = row_begin * 4 + y;
@@ -74,17 +74,17 @@ static void encode_rows(uint8_t* out_blocks, const float* rgb, int w, int h, int
 			sy = h - 1;
 		uint16_t* dst = &surface[(size_t)y * surf_w * 4u];
 		for (int x = 0; x < surf_w; ++x) {
-			const int    sx  = x < w ? x : w - 1;
+			const int sx = x < w ? x : w - 1;
 			const float* src = rgb + ((size_t)sy * (size_t)w + (size_t)sx) * 3u;
-			dst[x * 4 + 0]   = to_half(src[0]);
-			dst[x * 4 + 1]   = to_half(src[1]);
-			dst[x * 4 + 2]   = to_half(src[2]);
-			dst[x * 4 + 3]   = 0x3C00u; /* 1.0; BC6H ignores alpha */
+			dst[x * 4 + 0] = to_half(src[0]);
+			dst[x * 4 + 1] = to_half(src[1]);
+			dst[x * 4 + 2] = to_half(src[2]);
+			dst[x * 4 + 3] = 0x3C00u; /* 1.0; BC6H ignores alpha */
 		}
 	}
 	rgba_surface surf;
-	surf.ptr    = reinterpret_cast<uint8_t*>(surface.data());
-	surf.width  = surf_w;
+	surf.ptr = reinterpret_cast<uint8_t*>(surface.data());
+	surf.width = surf_w;
 	surf.height = surf_h;
 	surf.stride = surf_w * 8;
 	bc6h_enc_settings settings;
@@ -118,7 +118,7 @@ extern "C" size_t bc6h_codec_encode_image(uint8_t* out_blocks, size_t out_cap, c
 	const size_t need = bc6h_codec_image_size(w, h);
 	if (out_cap < need)
 		return 0;
-	const int bx   = (w + 3) / 4;
+	const int bx = (w + 3) / 4;
 	const int rows = (h + 3) / 4;
 
 	/* Static partitioning by block rows across the hardware threads. */

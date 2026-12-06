@@ -31,9 +31,9 @@ static float g_noise[NOISE_SIZE * NOISE_SIZE];
 
 static void make_noise(void) {
 	static float raw[NOISE_SIZE * NOISE_SIZE];
-	uint32_t     state = 1;
+	uint32_t state = 1;
 	for (int i = 0; i < NOISE_SIZE * NOISE_SIZE; ++i) {
-		state  = state * 214013u + 2531011u;
+		state = state * 214013u + 2531011u;
 		raw[i] = (float)((state >> 16) & 0x7fff) / 32767.0f;
 	}
 	for (int y = 0; y < NOISE_SIZE; ++y)
@@ -46,8 +46,8 @@ static float noise(float x, float y) {
 	const float u = x * 0.01f * NOISE_SIZE - 0.5f, v = y * 0.01f * NOISE_SIZE - 0.5f;
 	const float fu = floorf(u), fv = floorf(v);
 	const float tu = u - fu, tv = v - fv;
-	const int   x0 = (int)fu & (NOISE_SIZE - 1), y0 = (int)fv & (NOISE_SIZE - 1);
-	const int   x1 = (x0 + 1) & (NOISE_SIZE - 1), y1 = (y0 + 1) & (NOISE_SIZE - 1);
+	const int x0 = (int)fu & (NOISE_SIZE - 1), y0 = (int)fv & (NOISE_SIZE - 1);
+	const int x1 = (x0 + 1) & (NOISE_SIZE - 1), y1 = (y0 + 1) & (NOISE_SIZE - 1);
 	const float a = g_noise[y0 * NOISE_SIZE + x0], b = g_noise[y0 * NOISE_SIZE + x1];
 	const float c = g_noise[y1 * NOISE_SIZE + x0], d = g_noise[y1 * NOISE_SIZE + x1];
 	return (a + (b - a) * tu) + ((c + (d - c) * tu) - (a + (b - a) * tu)) * tv;
@@ -62,7 +62,7 @@ static float flow(float px, float py, float seconds) {
 	const float angle = time * 6.0f - (0.05f * px + 0.03f * py) * 10.0f;
 	const float c = cosf(angle), s = sinf(angle);
 	const float ep = 0.09f;
-	float       z = 2.0f, rz = 0.0f, bx = px, by = py;
+	float z = 2.0f, rz = 0.0f, bx = px, by = py;
 	for (int i = 1; i < 7; ++i) {
 		px += st + time * 0.3f;
 		py += ct + time * 0.3f;
@@ -127,18 +127,18 @@ float XwauLava_Strength(void) { return linear(LAVA_RZ_MAX * kLavaColor[0]); }
 static void render_frame(bool tiling, int frame, uint8_t* rgba) {
 	const float repeat = tiling ? 2.0f : 3.0f;
 	const float period = XWAU_LAVA_SECONDS;
-	const float t      = period * (float)frame / XWAU_LAVA_FRAMES;
-	const float w      = t / period;
-	const float scale  = 1.0f / XwauLava_Strength();
+	const float t = period * (float)frame / XWAU_LAVA_FRAMES;
+	const float w = t / period;
+	const float scale = 1.0f / XwauLava_Strength();
 	for (int y = 0; y < XWAU_LAVA_SIZE; ++y) {
 		for (int x = 0; x < XWAU_LAVA_SIZE; ++x) {
 			const float px = (x + 0.5f) / XWAU_LAVA_SIZE * repeat;
 			const float py = (y + 0.5f) / XWAU_LAVA_SIZE * repeat;
 			/* The loop: the lava one period later fades into the lava now. */
 			float v = noise_tile(px, py, repeat, t + period) * (1.0f - w) + noise_tile(px, py, repeat, t) * w;
-			v       = mix_variance(v, w);
+			v = mix_variance(v, w);
 			const float rz = v > 0.2f / LAVA_RZ_MAX ? 0.2f / v : LAVA_RZ_MAX;
-			uint8_t*    p  = &rgba[((size_t)y * XWAU_LAVA_SIZE + x) * 4];
+			uint8_t* p = &rgba[((size_t)y * XWAU_LAVA_SIZE + x) * 4];
 			for (int k = 0; k < 3; ++k)
 				p[k] = linear_to_srgb8(linear(kLavaColor[k] * rz) * scale);
 			p[3] = 255;
@@ -149,9 +149,9 @@ static void render_frame(bool tiling, int frame, uint8_t* rgba) {
 /* The library file content, without images. */
 static cJSON* library_doc(cJSON** images) {
 	cJSON* doc = cJSON_CreateObject();
-	*images    = doc && cJSON_AddStringToObject(doc, "library", XWAU_LAVA_LIBRARY)
-					 ? cJSON_AddObjectToObject(doc, "images")
-					 : NULL;
+	*images = doc && cJSON_AddStringToObject(doc, "library", XWAU_LAVA_LIBRARY)
+				  ? cJSON_AddObjectToObject(doc, "images")
+				  : NULL;
 	return doc;
 }
 
@@ -175,9 +175,9 @@ bool XwauLava_WriteLibrary(const char* effects_dir, bool merge) {
 		return false;
 	}
 	uint8_t* rgba = (uint8_t*)malloc((size_t)XWAU_LAVA_SIZE * XWAU_LAVA_SIZE * 4);
-	cJSON*   images;
-	cJSON*   doc = library_doc(&images);
-	bool     ok  = rgba && images;
+	cJSON* images;
+	cJSON* doc = library_doc(&images);
+	bool ok = rgba && images;
 	if (!ok)
 		Report(NULL, "out of memory (lava)");
 	make_noise();
@@ -206,7 +206,7 @@ bool XwauLava_WriteLibrary(const char* effects_dir, bool merge) {
 /* The frames that one thread renders: every `step`th one from `first`. */
 typedef struct Renderer {
 	XwauLibraryInput* frames;
-	int               first, step;
+	int first, step;
 } Renderer;
 
 static void* render_frames(void* user) {
@@ -217,20 +217,20 @@ static void* render_frames(void* user) {
 }
 
 bool XwauLava_MakeLibrary(int threads, cJSON** library, XwauLibraryInput** inputs, size_t* count) {
-	const int         n      = 2 * XWAU_LAVA_FRAMES;
+	const int n = 2 * XWAU_LAVA_FRAMES;
 	XwauLibraryInput* frames = (XwauLibraryInput*)calloc((size_t)n, sizeof *frames);
-	cJSON*            images;
-	cJSON*            doc = library_doc(&images);
-	bool              ok  = frames && images;
+	cJSON* images;
+	cJSON* doc = library_doc(&images);
+	bool ok = frames && images;
 	/* The flipbook with LavaTiling on comes first, as in the written library. */
 	for (int i = 0; ok && i < n; ++i) {
 		char key[16];
 		XwauLava_Key(key, sizeof key, i < XWAU_LAVA_FRAMES, i % XWAU_LAVA_FRAMES);
 		snprintf(frames[i].name, sizeof frames[i].name, "frames/%s.png", key);
-		frames[i].width  = XWAU_LAVA_SIZE;
+		frames[i].width = XWAU_LAVA_SIZE;
 		frames[i].height = XWAU_LAVA_SIZE;
-		frames[i].rgba   = (uint8_t*)malloc((size_t)XWAU_LAVA_SIZE * XWAU_LAVA_SIZE * 4);
-		ok               = frames[i].rgba && add_image(images, key, frames[i].name);
+		frames[i].rgba = (uint8_t*)malloc((size_t)XWAU_LAVA_SIZE * XWAU_LAVA_SIZE * 4);
+		ok = frames[i].rgba && add_image(images, key, frames[i].name);
 	}
 	if (!ok) {
 		Report(NULL, "out of memory (lava)");
@@ -243,8 +243,8 @@ bool XwauLava_MakeLibrary(int threads, cJSON** library, XwauLibraryInput** input
 		threads = 1;
 	if (threads > n)
 		threads = n;
-	Renderer*  renderers = (Renderer*)calloc((size_t)threads, sizeof *renderers);
-	pthread_t* ids       = (pthread_t*)calloc((size_t)threads, sizeof *ids);
+	Renderer* renderers = (Renderer*)calloc((size_t)threads, sizeof *renderers);
+	pthread_t* ids = (pthread_t*)calloc((size_t)threads, sizeof *ids);
 	if (!renderers || !ids) {
 		const Renderer all = { frames, 0, 1 };
 		render_frames((void*)&all);
@@ -265,7 +265,7 @@ bool XwauLava_MakeLibrary(int threads, cJSON** library, XwauLibraryInput** input
 	free(ids);
 	ReportDetail(NULL, "library %s: %d image(s) made", XWAU_LAVA_LIBRARY, n);
 	*library = doc;
-	*inputs  = frames;
-	*count   = (size_t)n;
+	*inputs = frames;
+	*count = (size_t)n;
 	return true;
 }

@@ -31,7 +31,7 @@ typedef struct AeronScene3D AeronScene3D;
 
 enum {
 	AERON_SCENE_POINT_LIGHT_CAPACITY = 256,
-	AERON_SCENE_MAX_PROBE_SETS       = 8,
+	AERON_SCENE_MAX_PROBE_SETS = 8,
 };
 
 /* Per-row payload packed into the scene's per-frame storage buffer: per-row
@@ -45,11 +45,11 @@ enum {
  * component_count (mesh_table_layout.hlsli). Zero means the full capacity. */
 typedef struct AeronSceneMeshTable {
 	uint32_t component_count;
-	float    rows[AERON_MAX_MESH_COMPONENTS][3][4];
-	float    visibility_packed[AERON_MESH_PACKED_LANES][4];
-	float    highlight_packed[AERON_MESH_PACKED_LANES][4];
-	float    markings_packed[AERON_MESH_PACKED_LANES][4];
-	float    emissive_packed[AERON_MESH_PACKED_LANES][4];
+	float rows[AERON_MAX_MESH_COMPONENTS][3][4];
+	float visibility_packed[AERON_MESH_PACKED_LANES][4];
+	float highlight_packed[AERON_MESH_PACKED_LANES][4];
+	float markings_packed[AERON_MESH_PACKED_LANES][4];
+	float emissive_packed[AERON_MESH_PACKED_LANES][4];
 } AeronSceneMeshTable;
 
 /* One physical point light for this frame: a sphere of `source_radius`
@@ -131,12 +131,12 @@ typedef struct AeronSceneClusteredLightStats {
  * mode, so single-sided geometry (inward-facing walls) still blocks light
  * reaching it from behind. */
 enum {
-	AERON_SCENE_INSTANCE_NO_CAST_SHADOW                     = 1u << 0,
-	AERON_SCENE_INSTANCE_NO_RECEIVE_SHADOW                  = 1u << 1,
+	AERON_SCENE_INSTANCE_NO_CAST_SHADOW = 1u << 0,
+	AERON_SCENE_INSTANCE_NO_RECEIVE_SHADOW = 1u << 1,
 	AERON_SCENE_INSTANCE_EXCLUDE_FROM_RECEIVER_LOCAL_SHADOW = 1u << 2,
-	AERON_SCENE_INSTANCE_USE_RECEIVER_LOCAL_SHADOW          = 1u << 3,
-	AERON_SCENE_INSTANCE_CAST_RECEIVER_LOCAL_ONLY           = 1u << 4,
-	AERON_SCENE_INSTANCE_SHADOW_DOUBLE_SIDED                = 1u << 5,
+	AERON_SCENE_INSTANCE_USE_RECEIVER_LOCAL_SHADOW = 1u << 3,
+	AERON_SCENE_INSTANCE_CAST_RECEIVER_LOCAL_ONLY = 1u << 4,
+	AERON_SCENE_INSTANCE_SHADOW_DOUBLE_SIDED = 1u << 5,
 };
 
 /* An instance's material animation state (gltf_mesh.h, "Material
@@ -146,8 +146,8 @@ typedef struct AeronSceneMaterialAnim {
 	uint32_t seed;         /* stable per object: its damage choice and placement */
 	uint32_t damage_stage; /* 0 none, 1-3: the 75, 50, 25 % hull stages */
 	uint32_t energy;       /* 0 none, 1 shields, 2 tractor, 3 jamming */
-	float    energy_start; /* animation seconds when `energy` began */
-	float    onset[32];    /* animation seconds when each state last became set */
+	float energy_start;    /* animation seconds when `energy` began */
+	float onset[32];       /* animation seconds when each state last became set */
 } AeronSceneMaterialAnim;
 
 /* One mesh instance for this frame. `transform`/`prev_transform` are
@@ -156,10 +156,10 @@ typedef struct AeronSceneMaterialAnim {
  * the material variant column (TIE: decal_color). Mesh-table pointers are
  * borrowed for the frame (NULL = identity/all-visible). */
 typedef struct AeronSceneMeshInstance {
-	const AeronSceneMesh*      mesh;
-	float                      transform[16];
-	float                      prev_transform[16];
-	uint32_t                   variant;
+	const AeronSceneMesh* mesh;
+	float transform[16];
+	float prev_transform[16];
+	uint32_t variant;
 	const AeronSceneMeshTable* mesh_table;
 	/* Optional previous-frame articulation used only for velocity. NULL
 	 * reuses mesh_table, which is correct for rigid or unchanged meshes. */
@@ -245,17 +245,17 @@ typedef enum AeronSceneShadowFitMode {
 } AeronSceneShadowFitMode;
 
 typedef struct AeronSceneDirectionalShadowDesc {
-	int   enabled;
+	int enabled;
 	float light_dir[3]; /* normalized surface-to-light direction */
 	/* Absolute origin added to scene-local positions for stable cascade
 	 * snapping. Double precision preserves large rebased game worlds. */
-	double   world_origin[3];
+	double world_origin[3];
 	uint32_t atlas_size;
 	uint32_t cascade_count;
 	uint32_t fit_mode; /* AeronSceneShadowFitMode */
-	float    max_distance;
-	float    split_lambda;
-	int      explicit_splits;
+	float max_distance;
+	float split_lambda;
+	int explicit_splits;
 	/* Normalized over [camera near, max_distance]; first cascade_count - 1 are active. */
 	float split_positions[AERON_SCENE_SHADOW_MAX_CASCADES - 1];
 	/* Shadows are filtered with contact-hardening PCSS: a 16-tap blocker
@@ -268,7 +268,7 @@ typedef struct AeronSceneDirectionalShadowDesc {
 	float depth_bias_texels;            /* receiver comparison offset along the light */
 	float transition_fraction;
 	float distance_fade_fraction;
-	int   debug_cascades;
+	int debug_cascades;
 	/* Camera distance (world units) that the receiver-local map serves with
 	 * an extra, finer tile, where its texels are largest on screen; 0 = one
 	 * tile for the whole receivers. */
@@ -280,24 +280,24 @@ typedef struct AeronSceneDirectionalShadowDesc {
 } AeronSceneDirectionalShadowDesc;
 
 typedef struct AeronSceneDirectionalShadowStats {
-	int      active;
+	int active;
 	uint32_t atlas_size;
 	uint32_t cascade_count;
 	uint32_t fit_mode;
-	float    split_near[AERON_SCENE_SHADOW_MAX_CASCADES];
-	float    split_far[AERON_SCENE_SHADOW_MAX_CASCADES];
+	float split_near[AERON_SCENE_SHADOW_MAX_CASCADES];
+	float split_far[AERON_SCENE_SHADOW_MAX_CASCADES];
 	/* Maximum of the two axes, retained for compact callers. */
 	float world_units_per_texel[AERON_SCENE_SHADOW_MAX_CASCADES];
 	float world_units_per_texel_x[AERON_SCENE_SHADOW_MAX_CASCADES];
 	float world_units_per_texel_y[AERON_SCENE_SHADOW_MAX_CASCADES];
 	/* Linear texel-density improvement over the stable sphere fit. */
-	float    texel_density_gain[AERON_SCENE_SHADOW_MAX_CASCADES];
+	float texel_density_gain[AERON_SCENE_SHADOW_MAX_CASCADES];
 	uint32_t receiver_count[AERON_SCENE_SHADOW_MAX_CASCADES];
 	uint32_t candidate_count;
 	uint32_t caster_count[AERON_SCENE_SHADOW_MAX_CASCADES];
 	uint32_t triangle_count[AERON_SCENE_SHADOW_MAX_CASCADES];
 	uint32_t dropped_shadow_only;
-	int      receiver_local_active;
+	int receiver_local_active;
 	uint32_t receiver_local_size;
 	uint32_t receiver_local_caster_count;
 	uint32_t receiver_local_triangle_count;
@@ -318,15 +318,15 @@ typedef struct AeronSceneDirectionalShadowStats {
  * own depth, and a hidden surface drawn before the one in front of it is
  * shaded too. */
 typedef struct AeronScene3DDesc {
-	int                rt_width;
-	int                rt_height;
+	int rt_width;
+	int rt_height;
 	AeronTextureFormat color_format;
-	int                with_normal_rt;
-	AeronSampleCount   sample_count;
-	int                msaa_depth_prepass;
-	AeronTemporalMode  temporal_mode;
-	float              temporal_sharpness;
-	float              view_space_to_meters;
+	int with_normal_rt;
+	AeronSampleCount sample_count;
+	int msaa_depth_prepass;
+	AeronTemporalMode temporal_mode;
+	float temporal_sharpness;
+	float view_space_to_meters;
 } AeronScene3DDesc;
 
 /* Per-frame camera. World-space position + world→eye rotation
@@ -338,13 +338,13 @@ typedef struct AeronScene3DDesc {
  * selects the sub-rect of the scene RT the 3D view renders into —
  * full RT when w/h are 0. */
 typedef struct AeronSceneCamera {
-	float      pos[3];
-	float      ori[4];
-	float      h_half_rad;
-	float      v_half_rad;
-	float      near_z;
-	float      proj_x_offset;
-	float      proj_y_offset;
+	float pos[3];
+	float ori[4];
+	float h_half_rad;
+	float v_half_rad;
+	float near_z;
+	float proj_x_offset;
+	float proj_y_offset;
 	AeronRectI viewport;
 } AeronSceneCamera;
 
@@ -354,22 +354,22 @@ typedef struct AeronSceneCamera {
  * whole extra passes (BEFORE_POST: motion blur, SSAO while those
  * remain game-side) without aeron_scene knowing their shape. */
 typedef enum AeronScenePassSlot {
-	AERON_SCENE_HOOK_AFTER_OPAQUE      = 0, /* in scene pass, after opaque mesh ranges */
+	AERON_SCENE_HOOK_AFTER_OPAQUE = 0,      /* in scene pass, after opaque mesh ranges */
 	AERON_SCENE_HOOK_AFTER_TRANSPARENT = 1, /* in the FINAL color pass, last */
-	AERON_SCENE_HOOK_BEFORE_POST       = 2, /* between scene pass end and post */
-	AERON_SCENE_HOOK_BEFORE_OPAQUE     = 3, /* in scene pass, before meshes (sky, game-class geometry) */
-	AERON_SCENE_HOOK_PREPASS           = 4, /* in the depth/normal(+velocity) prepass, after meshes */
+	AERON_SCENE_HOOK_BEFORE_POST = 2,       /* between scene pass end and post */
+	AERON_SCENE_HOOK_BEFORE_OPAQUE = 3,     /* in scene pass, before meshes (sky, game-class geometry) */
+	AERON_SCENE_HOOK_PREPASS = 4,           /* in the depth/normal(+velocity) prepass, after meshes */
 	/* Output-resolution HDR hook after temporal reconstruction and world
 	 * post effects. It has no render-resolution depth attachment. */
 	AERON_SCENE_HOOK_AFTER_UPSCALE = 5,
-	AERON_SCENE_HOOK_COUNT         = 6
+	AERON_SCENE_HOOK_COUNT = 6
 } AeronScenePassSlot;
 
 typedef void (*AeronScenePassHookFn)(AeronCommandBuffer* cmd, AeronRenderPass* pass_or_null, int rt_w,
 									 int rt_h, void* user);
 
 AeronScene3D* AeronScene_Create(const AeronScene3DDesc* desc);
-void          AeronScene_Destroy(AeronScene3D* scene);
+void AeronScene_Destroy(AeronScene3D* scene);
 /* Effective scene sample count after exact color/depth capability fallback. */
 AeronSampleCount AeronScene_SampleCount(const AeronScene3D* scene);
 /* Nonzero when the scene draws the MSAA depth prepass
@@ -394,16 +394,16 @@ typedef struct AeronSceneViewDesc {
 	 * must stay valid until the frame's AeronScene_EndFrame. Change
 	 * `hidden_area_generation` when the mesh changes. */
 	const float* hidden_area_xy;
-	int          hidden_area_vertex_count;
-	uint32_t     hidden_area_generation;
+	int hidden_area_vertex_count;
+	uint32_t hidden_area_generation;
 	/* Optional: the visible-area mesh of a headset's eye, the part of the
 	 * image that the lens shows, in the same form and with the same rules.
 	 * The scene's full-screen passes draw it in place of the whole target
 	 * (AeronScene_FullscreenMesh). Together, the two meshes must cover the
 	 * image. */
 	const float* visible_area_xy;
-	int          visible_area_vertex_count;
-	uint32_t     visible_area_generation;
+	int visible_area_vertex_count;
+	uint32_t visible_area_generation;
 } AeronSceneViewDesc;
 
 /* Sets the views that the frame is rendered into, for AeronScene_RenderView.
@@ -492,7 +492,7 @@ int AeronScene_FlightLight(const AeronFlightLight* light, const float transform[
 
 /* Persistent clustered-forward point-light configuration. The tile size is
  * selected automatically per frame. */
-int  AeronScene_SetClusteredLights(AeronScene3D* scene, const AeronSceneClusteredLightDesc* desc);
+int AeronScene_SetClusteredLights(AeronScene3D* scene, const AeronSceneClusteredLightDesc* desc);
 void AeronScene_GetClusteredLightStats(const AeronScene3D* scene, AeronSceneClusteredLightStats* out);
 
 /* Configure the key directional shadow for this frame. Visible ordinary
@@ -540,7 +540,7 @@ void AeronScene_SetSkyEnvironment(AeronScene3D* scene, const struct AeronPrepare
 typedef struct AeronSceneFogDesc {
 	float visibility; /* world units, above 0 */
 	float extent;     /* world units; 0: the fog never stops */
-	int   color_from_sky;
+	int color_from_sky;
 	float sky_radiance_scale;
 	float color[3]; /* linear radiance */
 	float sun_glow;
@@ -576,6 +576,7 @@ typedef struct AeronSceneFogDesc {
 	double world_origin[3];
 	double time;
 } AeronSceneFogDesc;
+
 void AeronScene_SetFog(AeronScene3D* scene, const AeronSceneFogDesc* fog);
 
 /* How the fog is drawn, for every scene. 0 uses the formula above. 1 (low)
@@ -585,7 +586,7 @@ void AeronScene_SetFog(AeronScene3D* scene, const AeronSceneFogDesc* fog);
  * shadows of the meshes in the key light's glow (`sun_glow`), from a shadow
  * map of their own. The default is 2. */
 void AeronScene_SetFogQuality(int quality);
-int  AeronScene_FogQuality(void);
+int AeronScene_FogQuality(void);
 
 /* Queue one visible sun for this frame (reset by Begin), drawn on the sky
  * at infinity along the light's world direction, after the sky cube and
@@ -640,7 +641,7 @@ void AeronScene_SetPbrDebugMaterial(AeronScene3D* scene, int enabled, float meta
  * bloom threshold, emitters much brighter than lit surfaces glow through
  * bloom as a lens scatters light. Clamped to >= 0. */
 float AeronScene_EmissiveScale(void);
-void  AeronScene_SetEmissiveScale(float scale);
+void AeronScene_SetEmissiveScale(float scale);
 
 /* Back-face fill (on by default; persists across frames): after the opaque
  * meshes, the faces that back- or front-face-culled instances cull are
@@ -764,15 +765,15 @@ int AeronScene_DrawEmissionBloom(AeronScene3D* scene, AeronRenderPass* pass, int
 #define AERON_SCENE_SCREEN_BAR_VISIBLE 0x2u      /* draw fill bars */
 
 typedef struct AeronSceneScreenFrame {
-	uint32_t valid[2];                                 /* row 0: bit per source with a rectangle below */
-	uint32_t color_state;                              /*        background: 0 bg, 1 highlight, 2 lock */
-	uint32_t flags;                                    /*        AERON_SCENE_SCREEN_* */
-	float    display_strength;                         /* row 1: emissive multiplier of screens */
-	float    bar_level;                                /*        fill-bar level, 0..1 */
-	float    holo_time;                                /*        hologram animation time, seconds */
-	float    holo_fade;                                /*        hologram visibility, 0..1 */
-	float    holo_color[4];                            /* row 2: linear hologram RGB, emissive multiplier */
-	float    source[AERON_GLTF_SCREEN_MAX_SOURCES][4]; /* texture UV x0, y0, x1, y1 */
+	uint32_t valid[2];                              /* row 0: bit per source with a rectangle below */
+	uint32_t color_state;                           /*        background: 0 bg, 1 highlight, 2 lock */
+	uint32_t flags;                                 /*        AERON_SCENE_SCREEN_* */
+	float display_strength;                         /* row 1: emissive multiplier of screens */
+	float bar_level;                                /*        fill-bar level, 0..1 */
+	float holo_time;                                /*        hologram animation time, seconds */
+	float holo_fade;                                /*        hologram visibility, 0..1 */
+	float holo_color[4];                            /* row 2: linear hologram RGB, emissive multiplier */
+	float source[AERON_GLTF_SCREEN_MAX_SOURCES][4]; /* texture UV x0, y0, x1, y1 */
 } AeronSceneScreenFrame;
 
 /* Sets the screen inputs for the current frame: the captured `graphics`
@@ -799,7 +800,7 @@ void AeronScene_SetExposure(AeronScene3D* scene, float exposure);
 /* What the image meter measures in a pixel. */
 typedef enum AeronSceneExposureChannel {
 	AERON_SCENE_EXPOSURE_LUMINANCE = 0, /* Rec.709 luminance */
-	AERON_SCENE_EXPOSURE_MAX       = 1, /* the largest of r, g and b: what clips first */
+	AERON_SCENE_EXPOSURE_MAX = 1,       /* the largest of r, g and b: what clips first */
 } AeronSceneExposureChannel;
 
 /* The image meter's settings. EVs are EV100. */
@@ -818,7 +819,7 @@ typedef struct AeronSceneAutoExposure {
 	float near_distance;  /* in metres (AeronScene3DDesc.view_space_to_meters); 0 = none */
 	float edge_weight;    /* weight at the screen's corners; 1 at the centre */
 	AeronSceneExposureChannel channel;
-	int                       freeze; /* keep the current EV */
+	int freeze; /* keep the current EV */
 } AeronSceneAutoExposure;
 
 /* Meters the scene's exposure from its image, on the GPU, and adapts it
@@ -865,7 +866,7 @@ typedef struct AeronSceneExposureReadout {
 	float low_ev100;     /* the range the average was taken over */
 	float high_ev100;
 	float geometry_share;                       /* geometry's share of the histogram's weight */
-	int   metered;                              /* 0 when no pixel was in the histogram's range */
+	int metered;                                /* 0 when no pixel was in the histogram's range */
 	float histogram[AERON_SCENE_EXPOSURE_BINS]; /* weights; they add up to 1 */
 } AeronSceneExposureReadout;
 
@@ -895,7 +896,7 @@ typedef struct AeronSceneEmissiveLightSettings {
 } AeronSceneEmissiveLightSettings;
 
 /* Persists across frames. The strength is 1 by default. */
-void AeronScene_SetEmissiveLightSettings(AeronScene3D*                          scene,
+void AeronScene_SetEmissiveLightSettings(AeronScene3D* scene,
 										 const AeronSceneEmissiveLightSettings* settings);
 
 /* Image-based lighting environment for the PBR shader, for the current
@@ -908,10 +909,10 @@ typedef struct AeronScenePbrEnvironment {
 	AeronTexture* diffuse;  /* NULL = none */
 	AeronTexture* specular; /* NULL = none */
 	AeronSampler* sampler;
-	uint32_t      specular_mip_count;
-	float         diffuse_strength;
-	float         specular_strength;
-	float         world_to_local[9];
+	uint32_t specular_mip_count;
+	float diffuse_strength;
+	float specular_strength;
+	float world_to_local[9];
 } AeronScenePbrEnvironment;
 
 struct AeronPreparedEnvironment;
@@ -924,7 +925,7 @@ struct AeronPreparedEnvironment;
 void AeronScene_SetPbrEnvironment(AeronScene3D* scene, const AeronScenePbrEnvironment* environment);
 /* Selects a prepared environment's diffuse cube, diffuse strength and
  * world-to-cube matrix. NULL clears the selection. */
-void AeronScene_SetPbrPreparedEnvironment(AeronScene3D*                          scene,
+void AeronScene_SetPbrPreparedEnvironment(AeronScene3D* scene,
 										  const struct AeronPreparedEnvironment* environment);
 
 /* Places a model's probe set (AeronSceneMesh.probes) for this frame.
@@ -988,18 +989,18 @@ typedef enum AeronSceneSsaoMethod {
 } AeronSceneSsaoMethod;
 
 typedef struct AeronScenePostDesc {
-	int   ssao_quality; /* 0=off, 1=low (8-tap), 2=high (rotated 16-tap + separable blur) */
-	int   ssao_method;  /* AeronSceneSsaoMethod */
+	int ssao_quality; /* 0=off, 1=low (8-tap), 2=high (rotated 16-tap + separable blur) */
+	int ssao_method;  /* AeronSceneSsaoMethod */
 	/* Set it when the caller gives AeronScene_SetMotionContext the previous
 	 * camera on every frame and the motion vectors include the camera's
 	 * motion (mb_camera_blur). GTAO then averages its AO over frames. */
-	int   ssao_history;
+	int ssao_history;
 	float ssao_intensity;
 	float ssao_power;
 	float ssao_radius_view;
 	float ssao_bias_view;
 	float ssao_direct;
-	int   ssao_debug_viz;
+	int ssao_debug_viz;
 	/* Screen-space radius clamp (fractions of NDC half-width; 0 = off). A
 	 * fixed view-space radius projects to a distance-varying screen footprint;
 	 * too small a footprint aliases the kernel into a grid on distant hulls,
@@ -1014,10 +1015,10 @@ typedef struct AeronScenePostDesc {
 	float ssao_sample_jitter;
 	/* Blur limits and velocity tile coverage scale with output height from
 	 * a 2160p reference. Sample ceilings are 8 (low) and 16 (high). */
-	int   mb_quality; /* 0=off, 1=low (own velocity), 2=high (TileMax/NeighborMax dilation) */
+	int mb_quality; /* 0=off, 1=low (own velocity), 2=high (TileMax/NeighborMax dilation) */
 	float mb_shutter;
-	int   mb_camera_blur;
-	int   mb_velocity_viz;
+	int mb_camera_blur;
+	int mb_velocity_viz;
 } AeronScenePostDesc;
 
 void AeronScene_SetPost(AeronScene3D* scene, const AeronScenePostDesc* post);
@@ -1027,10 +1028,10 @@ void AeronScene_SetPost(AeronScene3D* scene, const AeronScenePostDesc* post);
  * history. Positive sharpness enables RCAS. */
 typedef struct AeronSceneTemporalDesc {
 	AeronTemporalMode mode;
-	float             frame_time_delta_ms;
-	float             sharpness;
-	int               reset_history;
-	int               debug_view;
+	float frame_time_delta_ms;
+	float sharpness;
+	int reset_history;
+	int debug_view;
 } AeronSceneTemporalDesc;
 
 void AeronScene_SetTemporal(AeronScene3D* scene, const AeronSceneTemporalDesc* temporal);
@@ -1083,12 +1084,12 @@ int AeronScene_EndFrame(AeronScene3D* scene, AeronCommandBuffer* cmd);
 int AeronScene_CurrentView(const AeronScene3D* scene);
 
 /* Borrowed views for layer submission / game-side hook passes. */
-AeronTexture*      AeronScene_ColorTexture(AeronScene3D* scene);
+AeronTexture* AeronScene_ColorTexture(AeronScene3D* scene);
 AeronRenderTarget* AeronScene_ColorRt(AeronScene3D* scene);
-AeronDepthTarget*  AeronScene_DepthRt(AeronScene3D* scene);
+AeronDepthTarget* AeronScene_DepthRt(AeronScene3D* scene);
 /* The value that AeronScene_DepthRt holds at view distance `distance`, in
  * scene units, for the last rendered frame. A larger value is nearer. */
-float              AeronScene_DepthAtDistance(const AeronScene3D* scene, float distance);
+float AeronScene_DepthAtDistance(const AeronScene3D* scene, float distance);
 AeronRenderTarget* AeronScene_NormalRt(AeronScene3D* scene); /* prepass output; NULL when not allocated */
 /* RtDims is the stable output size. RenderDims is the mode-derived internal
  * size used by color/depth/normal/velocity passes. */

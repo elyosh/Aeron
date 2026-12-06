@@ -182,9 +182,9 @@ int AeronSceneLightList_BuildCapped(const AeronSceneClusterLightGPU* lights,
 									uint32_t spot_start, uint32_t tube_start, const float view_center[3],
 									const float world_center[3], float radius, float skip_distance,
 									const uint32_t* effects, uint32_t skip_effect, uint32_t* far_scratch,
-									uint32_t              indices[AERON_SCENE_LIGHT_LIST_MAX],
+									uint32_t indices[AERON_SCENE_LIGHT_LIST_MAX],
 									AeronSceneFarLightGPU far[AERON_SCENE_LIGHT_LIST_FAR_MAX],
-									uint32_t*             far_count);
+									uint32_t* far_count);
 
 #ifdef __cplusplus
 }

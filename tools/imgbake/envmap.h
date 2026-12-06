@@ -35,8 +35,8 @@ extern "C" {
 #define ENVMAP_MAX_JOBS 64
 
 typedef struct EnvCube {
-	int    size;        /* level-0 face size in pixels */
-	int    level_count; /* level l has faces of max(size >> l, 1) pixels */
+	int size;        /* level-0 face size in pixels */
+	int level_count; /* level l has faces of max(size >> l, 1) pixels */
 	float* faces[ENVMAP_MAX_LEVELS][6];
 } EnvCube;
 
@@ -46,8 +46,8 @@ typedef void (*EnvmapTaskFn)(void* context, int index);
 void envmap_parallel_for(int count, int jobs, EnvmapTaskFn fn, void* context);
 
 /* Levels of a complete chain down to 1 pixel. */
-int  envmap_mip_count(int size);
-int  envmap_level_size(const EnvCube* cube, int level);
+int envmap_mip_count(int size);
+int envmap_level_size(const EnvCube* cube, int level);
 bool envmap_cube_alloc(EnvCube* cube, int size, int level_count);
 void envmap_cube_free(EnvCube* cube);
 

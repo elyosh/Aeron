@@ -22,8 +22,8 @@ typedef struct AeronImageCoverageRect {
 
 typedef struct AeronImageCoverage {
 	AeronImageCoverageRect* rects;
-	uint32_t                count;
-	int                     width, height;
+	uint32_t count;
+	int width, height;
 } AeronImageCoverage;
 
 /* Groups occupied 4x4 alpha cells into disjoint rectangles. Geometry skips empty

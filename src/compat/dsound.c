@@ -24,7 +24,7 @@ enum { DS_DSBPLAY_LOOPING = DSBPLAY_LOOPING };
 typedef struct DSDevice DSDevice;
 
 typedef struct DS3DParams {
-	int   is3d; /* play positionally (DirectSound3D, mode != DISABLE) */
+	int is3d; /* play positionally (DirectSound3D, mode != DISABLE) */
 	float pos[3];
 	float vel[3];
 	float min_dist;
@@ -33,11 +33,11 @@ typedef struct DS3DParams {
 
 /* The DirectSound3D parameters waiting for CommitDeferredSettings. */
 enum {
-	DS3D_PARAM_MODE     = 1u << 0,
+	DS3D_PARAM_MODE = 1u << 0,
 	DS3D_PARAM_POSITION = 1u << 1,
 	DS3D_PARAM_VELOCITY = 1u << 2,
-	DS3D_PARAM_MIN      = 1u << 3,
-	DS3D_PARAM_MAX      = 1u << 4,
+	DS3D_PARAM_MIN = 1u << 3,
+	DS3D_PARAM_MAX = 1u << 4,
 };
 
 /* The apply argument of the DirectSound3D setters. */
@@ -45,46 +45,46 @@ enum { DS3D_IMMEDIATE = 0, DS3D_DEFERRED = 1 };
 
 /* Serializes buffer state shared by game and audio-producer threads. */
 typedef struct DSBufferStorage {
-	AeronMutex*      guard;
-	int              refcount;
-	AeronClip        clip;
+	AeronMutex* guard;
+	int refcount;
+	AeronClip clip;
 	struct DSBuffer* locked_by;
-	uint32_t         lock_offset;
-	uint32_t         lock_first;
-	uint32_t         lock_second;
-	uint8_t          staging[];
+	uint32_t lock_offset;
+	uint32_t lock_first;
+	uint32_t lock_second;
+	uint8_t staging[];
 } DSBufferStorage;
 
 typedef struct DSBuffer {
 	IDirectSoundBuffer iface;
-	int                refcount;
-	DSDevice*          device;
-	struct DSBuffer*   prev;
-	struct DSBuffer*   next;
+	int refcount;
+	DSDevice* device;
+	struct DSBuffer* prev;
+	struct DSBuffer* next;
 
-	int      rate;
-	int      channels;
-	int      bits;
+	int rate;
+	int channels;
+	int bits;
 	uint32_t capacity; /* dwBufferBytes */
 	uint32_t flags;
-	int      is_primary;
+	int is_primary;
 
 	DSBufferStorage* storage;
 
-	int      volume_mb; /* 0 == full volume */
-	int      pan_mb;    /* 0 == centered */
+	int volume_mb;      /* 0 == full volume */
+	int pan_mb;         /* 0 == centered */
 	uint32_t frequency; /* 0 == native rate */
 
 	AeronVoice voice;
-	int        looping;
-	uint32_t   cursor; /* saved byte position while stopped */
+	int looping;
+	uint32_t cursor; /* saved byte position while stopped */
 
 	/* The DirectSound3D parameters in use, and the ones set with
 	   DS3D_DEFERRED that wait for CommitDeferredSettings. */
-	DS3DParams       params3d;
-	DS3DParams       deferred3d;
-	uint32_t         deferred3d_mask; /* DS3D_PARAM_* */
-	struct DSBuffer* deferred_next;   /* in the device's deferred list */
+	DS3DParams params3d;
+	DS3DParams deferred3d;
+	uint32_t deferred3d_mask;       /* DS3D_PARAM_* */
+	struct DSBuffer* deferred_next; /* in the device's deferred list */
 } DSBuffer;
 
 /* Buffers are created and finally released on the game thread (see
@@ -93,8 +93,8 @@ typedef struct DSBuffer {
  * iMUSE timer only use their own buffer, under its storage guard. */
 struct DSDevice {
 	const IDirectSoundVtbl* lpVtbl;
-	int                     refcount;
-	DSBuffer*               buffers;
+	int refcount;
+	DSBuffer* buffers;
 	/* The buffers with DS3D_DEFERRED settings. The commit only walks these:
 	   the game has thousands of buffers, but only a few playing sounds. */
 	DSBuffer* deferred;
@@ -205,8 +205,8 @@ typedef struct DS3DBufferVtbl {
 
 struct DS3DBuffer {
 	const DS3DBufferVtbl* lpVtbl;
-	int                   refcount;
-	DSBuffer*             owner;
+	int refcount;
+	DSBuffer* owner;
 };
 
 static int DS3DBuffer_AddRef(void* self) { return ++((DS3DBuffer*)self)->refcount; }
@@ -232,10 +232,10 @@ static int DS3DBuffer_Release(void* self) {
 static void DSoundBuffer_Source3D(const DSBuffer* b, AeronAudioSource3D* out) {
 	memcpy(out->pos, b->params3d.pos, sizeof out->pos);
 	memcpy(out->vel, b->params3d.vel, sizeof out->vel);
-	out->min_dist        = b->params3d.min_dist;
-	out->max_dist        = b->params3d.max_dist;
+	out->min_dist = b->params3d.min_dist;
+	out->max_dist = b->params3d.max_dist;
 	out->mute_beyond_max = (b->flags & DSBCAPS_MUTE3DATMAXDISTANCE) != 0;
-	out->fade_start      = out->mute_beyond_max ? DSOUND_MUTE_FADE_START * out->max_dist : 0.0f;
+	out->fade_start = out->mute_beyond_max ? DSOUND_MUTE_FADE_START * out->max_dist : 0.0f;
 }
 
 /* Sends the parameters in use to the playing voice. Caller holds the storage
@@ -252,7 +252,7 @@ static void DSoundBuffer_Push3D(DSBuffer* b) {
  * deferred list the first time. */
 static void DSoundBuffer_MarkDeferred3D(DSBuffer* b, uint32_t param) {
 	if (!b->deferred3d_mask) {
-		b->deferred_next    = b->device->deferred;
+		b->deferred_next = b->device->deferred;
 		b->device->deferred = b;
 	}
 	b->deferred3d_mask |= param;
@@ -395,9 +395,9 @@ static int DS3DBuffer_GetMode(void* self, uint32_t* mode) {
 }
 
 static int DS3DBuffer_GetPosition(void* self, void* out) {
-	DSBuffer*   owner  = ((DS3DBuffer*)self)->owner;
+	DSBuffer* owner = ((DS3DBuffer*)self)->owner;
 	DS3DVector* vector = (DS3DVector*)out;
-	float       pos[3];
+	float pos[3];
 	if (!vector) {
 		return DS_FAIL;
 	}
@@ -441,10 +441,10 @@ static int DSoundCompat_QueryInterface3DBuffer(DSBuffer* owner, void** out) {
 		*out = NULL;
 		return DS_FAIL;
 	}
-	wrapper->lpVtbl   = &g_ds3d_buffer_vtbl;
+	wrapper->lpVtbl = &g_ds3d_buffer_vtbl;
 	wrapper->refcount = 1;
-	wrapper->owner    = owner;
-	*out              = wrapper;
+	wrapper->owner = owner;
+	*out = wrapper;
 	return DS_OK;
 }
 
@@ -455,25 +455,25 @@ static int DSoundCompat_QueryInterface3DBuffer(DSBuffer* owner, void** out) {
  * sends them in one batch with the deferred settings of every buffer of the
  * device. */
 enum {
-	DS3D_LISTENER_POSITION    = 1u << 0,
+	DS3D_LISTENER_POSITION = 1u << 0,
 	DS3D_LISTENER_ORIENTATION = 1u << 1,
-	DS3D_LISTENER_VELOCITY    = 1u << 2,
-	DS3D_LISTENER_DISTANCE    = 1u << 3,
-	DS3D_LISTENER_DOPPLER     = 1u << 4,
+	DS3D_LISTENER_VELOCITY = 1u << 2,
+	DS3D_LISTENER_DISTANCE = 1u << 3,
+	DS3D_LISTENER_DOPPLER = 1u << 4,
 };
 
 typedef struct DS3DListener {
-	const void**       lpVtbl;
-	int                refcount;
-	DSDevice*          device; /* the device of the primary buffer */
+	const void** lpVtbl;
+	int refcount;
+	DSDevice* device; /* the device of the primary buffer */
 	AeronAudioListener current;
 	AeronAudioListener deferred;
-	uint32_t           deferred_mask; /* DS3D_LISTENER_* */
-	float              distance_factor;
-	float              rolloff_factor;
-	float              doppler_factor;
-	float              deferred_distance_factor;
-	float              deferred_doppler_factor;
+	uint32_t deferred_mask; /* DS3D_LISTENER_* */
+	float distance_factor;
+	float rolloff_factor;
+	float doppler_factor;
+	float deferred_distance_factor;
+	float deferred_doppler_factor;
 } DS3DListener;
 
 static DS3DListener g_ds3d_listener;
@@ -528,8 +528,8 @@ static int DS3DListener_SetOrientation(void* self, float fx, float fy, float fz,
 /* The position in use. One set with DS3D_DEFERRED only shows after
  * CommitDeferredSettings. */
 static int DS3DListener_GetPosition(void* self, void* out) {
-	const DS3DListener* l      = (const DS3DListener*)self;
-	DS3DVector*         vector = (DS3DVector*)out;
+	const DS3DListener* l = (const DS3DListener*)self;
+	DS3DVector* vector = (DS3DVector*)out;
 	if (!vector) {
 		return DS_FAIL;
 	}
@@ -567,15 +567,15 @@ static int DS3DListener_SetVelocity(void* self, float x, float y, float z, uint3
  * so no mixed chunk uses some of them without the others. The listener is
  * sent even if nothing changed. */
 static int DS3DListener_CommitDeferredSettings(void* self) {
-	DS3DListener*  l      = (DS3DListener*)self;
-	DSDevice*      device = l->device;
-	const uint32_t mask   = l->deferred_mask;
+	DS3DListener* l = (DS3DListener*)self;
+	DSDevice* device = l->device;
+	const uint32_t mask = l->deferred_mask;
 
 	Aeron_Audio3DBeginBatch();
 	if (device) {
 		DSBuffer* next;
 		for (DSBuffer* b = device->deferred; b; b = next) {
-			next             = b->deferred_next;
+			next = b->deferred_next;
 			b->deferred_next = NULL;
 			DSoundBuffer_LockState(b);
 			DSoundBuffer_ApplyDeferred3D(b);
@@ -630,13 +630,13 @@ static const void* g_ds3d_listener_vtbl[] = {
 };
 
 static int DSoundCompat_QueryInterface3DListener(DSDevice* device, void** out) {
-	g_ds3d_listener.lpVtbl          = g_ds3d_listener_vtbl;
-	g_ds3d_listener.refcount        = 1;
-	g_ds3d_listener.device          = device;
+	g_ds3d_listener.lpVtbl = g_ds3d_listener_vtbl;
+	g_ds3d_listener.refcount = 1;
+	g_ds3d_listener.device = device;
 	g_ds3d_listener.distance_factor = 1.0f;
-	g_ds3d_listener.rolloff_factor  = 1.0f;
-	g_ds3d_listener.doppler_factor  = 1.0f;
-	*out                            = &g_ds3d_listener;
+	g_ds3d_listener.rolloff_factor = 1.0f;
+	g_ds3d_listener.doppler_factor = 1.0f;
+	*out = &g_ds3d_listener;
 	return DS_OK;
 }
 
@@ -703,8 +703,8 @@ static void DSoundBuffer_Destroy(DSBuffer* b) {
 }
 
 static int AERON_DXAPI DSoundBuffer_Release(void* self) {
-	DSBuffer* b          = (DSBuffer*)self;
-	int       references = Aeron_AtomicAdd(&b->refcount, -1) - 1;
+	DSBuffer* b = (DSBuffer*)self;
+	int references = Aeron_AtomicAdd(&b->refcount, -1) - 1;
 	if (references > 0) {
 		return references;
 	}
@@ -714,31 +714,31 @@ static int AERON_DXAPI DSoundBuffer_Release(void* self) {
 
 /* The flags are the ones the buffer was created with. */
 static int AERON_DXAPI DSoundBuffer_GetCaps(void* self, void* caps) {
-	const DSBuffer* b   = (const DSBuffer*)self;
-	DSBufferCaps*   out = (DSBufferCaps*)caps;
+	const DSBuffer* b = (const DSBuffer*)self;
+	DSBufferCaps* out = (DSBufferCaps*)caps;
 	if (!out || out->dwSize < sizeof(DSBufferCaps)) {
 		return DS_FAIL;
 	}
-	out->dwFlags              = b->flags;
-	out->dwBufferBytes        = b->capacity;
+	out->dwFlags = b->flags;
+	out->dwBufferBytes = b->capacity;
 	out->dwUnlockTransferRate = 0;
-	out->dwPlayCpuOverhead    = 0;
+	out->dwPlayCpuOverhead = 0;
 	return DS_OK;
 }
 
 static int AERON_DXAPI DSoundBuffer_GetCurrentPosition(void* self, uint32_t* play, uint32_t* write) {
 	DSBuffer* b = (DSBuffer*)self;
 	DSoundBuffer_LockState(b);
-	uint32_t play_cursor  = b->cursor;
+	uint32_t play_cursor = b->cursor;
 	uint32_t write_cursor = b->cursor;
 	if (b->voice) {
 		size_t played, mixed;
 		if (Aeron_AudioVoiceGetCursors(b->voice, &played, &mixed)) {
 			uint32_t align = (uint32_t)(b->channels * (b->bits / 8));
-			play_cursor    = (uint32_t)played * align;
-			write_cursor   = (uint32_t)mixed * align;
+			play_cursor = (uint32_t)played * align;
+			write_cursor = (uint32_t)mixed * align;
 		} else {
-			b->voice  = 0;
+			b->voice = 0;
 			b->cursor = play_cursor = write_cursor = 0;
 		}
 	}
@@ -751,17 +751,17 @@ static int AERON_DXAPI DSoundBuffer_GetCurrentPosition(void* self, uint32_t* pla
 }
 
 static int AERON_DXAPI DSoundBuffer_GetFormat(void* self, void* fmt, uint32_t size, uint32_t* written) {
-	DSBuffer*    b = (DSBuffer*)self;
+	DSBuffer* b = (DSBuffer*)self;
 	DSWaveFormat wf;
 
 	if (fmt && size >= sizeof(DSWaveFormat)) {
-		wf.wFormatTag      = 1; /* WAVE_FORMAT_PCM */
-		wf.nChannels       = (uint16_t)b->channels;
-		wf.nSamplesPerSec  = (uint32_t)b->rate;
-		wf.wBitsPerSample  = (uint16_t)b->bits;
-		wf.nBlockAlign     = (uint16_t)(b->channels * (b->bits / 8));
+		wf.wFormatTag = 1; /* WAVE_FORMAT_PCM */
+		wf.nChannels = (uint16_t)b->channels;
+		wf.nSamplesPerSec = (uint32_t)b->rate;
+		wf.wBitsPerSample = (uint16_t)b->bits;
+		wf.nBlockAlign = (uint16_t)(b->channels * (b->bits / 8));
 		wf.nAvgBytesPerSec = wf.nSamplesPerSec * wf.nBlockAlign;
-		wf.cbSize          = 0;
+		wf.cbSize = 0;
 		memcpy(fmt, &wf, sizeof(wf));
 	}
 	if (written) {
@@ -803,8 +803,8 @@ static int AERON_DXAPI DSoundBuffer_GetFrequency(void* self, uint32_t* frequency
 static int AERON_DXAPI DSoundBuffer_GetStatus(void* self, uint32_t* status) {
 	DSBuffer* b = (DSBuffer*)self;
 	DSoundBuffer_LockState(b);
-	uint32_t s       = 0;
-	int      playing = b->voice && Aeron_AudioVoiceIsPlaying(b->voice);
+	uint32_t s = 0;
+	int playing = b->voice && Aeron_AudioVoiceIsPlaying(b->voice);
 	if (playing) {
 		s = DSBSTATUS_PLAYING | (b->looping ? DSBSTATUS_LOOPING : 0u);
 	}
@@ -857,9 +857,9 @@ static int AERON_DXAPI DSoundBuffer_Lock(void* self, uint32_t offset, uint32_t b
 		*p2 = second ? storage->staging : NULL;
 	if (b2)
 		*b2 = second;
-	storage->locked_by   = b;
+	storage->locked_by = b;
 	storage->lock_offset = offset;
-	storage->lock_first  = first;
+	storage->lock_first = first;
 	storage->lock_second = second;
 	DSoundBuffer_UnlockState(b);
 	return DS_OK;
@@ -876,8 +876,8 @@ static int AERON_DXAPI DSoundBuffer_Unlock(void* self, void* p1, uint32_t b1, vo
 		return DS_FAIL;
 	}
 	AeronPcmWrite writes[2] = { { storage->lock_offset, p1, b1 }, { 0, p2, b2 } };
-	int           ok        = Aeron_AudioClipWrite(storage->clip, writes, 2);
-	storage->locked_by      = NULL;
+	int ok = Aeron_AudioClipWrite(storage->clip, writes, 2);
+	storage->locked_by = NULL;
 	DSoundBuffer_UnlockState(b);
 	return ok ? DS_OK : DS_FAIL;
 }
@@ -902,11 +902,11 @@ static int AERON_DXAPI DSoundBuffer_Play(void* self, uint32_t reserved1, uint32_
 			DSoundBuffer_UnlockState(b);
 			return DS_OK;
 		}
-		b->voice  = 0;
+		b->voice = 0;
 		b->cursor = 0;
 	}
-	float  gain  = DSoundCompat_GainFromMillibels(b->volume_mb);
-	float  pitch = DSoundCompat_Pitch(b);
+	float gain = DSoundCompat_GainFromMillibels(b->volume_mb);
+	float pitch = DSoundCompat_Pitch(b);
 	size_t frame = b->cursor / (uint32_t)(b->channels * (b->bits / 8));
 	if (b->params3d.is3d) {
 		AeronAudioSource3D source;
@@ -1023,9 +1023,9 @@ static DSBuffer* DSoundCompat_AllocBuffer(DSDevice* device) {
 	DSBuffer* b = (DSBuffer*)calloc(1, sizeof(DSBuffer));
 	if (b) {
 		b->iface.lpVtbl = &g_ds_buffer_vtbl;
-		b->refcount     = 1;
-		b->device       = device;
-		b->next         = device->buffers;
+		b->refcount = 1;
+		b->device = device;
+		b->next = device->buffers;
 		if (b->next) {
 			b->next->prev = b;
 		}
@@ -1079,15 +1079,15 @@ static int AERON_DXAPI DSoundDevice_CreateSoundBuffer(void* self, const DSBuffer
 	if (!b) {
 		return DS_FAIL;
 	}
-	b->flags    = desc->dwFlags;
+	b->flags = desc->dwFlags;
 	b->capacity = desc->dwBufferBytes;
 
 	if (desc->dwFlags & DSBCAPS_PRIMARYBUFFER) {
 		b->is_primary = 1;
 	} else if (desc->lpwfxFormat) {
-		b->rate     = (int)desc->lpwfxFormat->nSamplesPerSec;
+		b->rate = (int)desc->lpwfxFormat->nSamplesPerSec;
 		b->channels = desc->lpwfxFormat->nChannels;
-		b->bits     = desc->lpwfxFormat->wBitsPerSample;
+		b->bits = desc->lpwfxFormat->wBitsPerSample;
 	}
 
 	if (!b->is_primary) {
@@ -1108,7 +1108,7 @@ static int AERON_DXAPI DSoundDevice_CreateSoundBuffer(void* self, const DSBuffer
 			return DS_FAIL;
 		}
 		b->storage->refcount = 1;
-		b->storage->guard    = Aeron_MutexCreate();
+		b->storage->guard = Aeron_MutexCreate();
 		if (!b->storage->guard) {
 			DSoundBuffer_Destroy(b);
 			return DS_FAIL;
@@ -1120,7 +1120,7 @@ static int AERON_DXAPI DSoundDevice_CreateSoundBuffer(void* self, const DSBuffer
 			DSoundBuffer_Destroy(b);
 			return DS_FAIL;
 		}
-		b->params3d.is3d     = (desc->dwFlags & DSBCAPS_CTRL3D) != 0;
+		b->params3d.is3d = (desc->dwFlags & DSBCAPS_CTRL3D) != 0;
 		b->params3d.min_dist = 1.0f;
 		b->params3d.max_dist = 1000000000.0f;
 	}
@@ -1152,15 +1152,15 @@ static int AERON_DXAPI DSoundDevice_DuplicateSoundBuffer(void* self, IDirectSoun
 		return DS_FAIL;
 	}
 	DSoundBuffer_LockState(src);
-	dup->rate      = src->rate;
-	dup->channels  = src->channels;
-	dup->bits      = src->bits;
-	dup->capacity  = src->capacity;
-	dup->flags     = src->flags;
+	dup->rate = src->rate;
+	dup->channels = src->channels;
+	dup->bits = src->bits;
+	dup->capacity = src->capacity;
+	dup->flags = src->flags;
 	dup->volume_mb = src->volume_mb;
-	dup->pan_mb    = src->pan_mb;
+	dup->pan_mb = src->pan_mb;
 	dup->frequency = src->frequency;
-	dup->storage   = src->storage;
+	dup->storage = src->storage;
 	++dup->storage->refcount;
 	/* DirectSound copies the 3D parameters in use into the duplicate. Deferred
 	   ones stay with the source. */
@@ -1222,8 +1222,8 @@ int AERON_DXAPI DirectSoundCreate(const DSCompatGuid* device_guid, void** outDev
 	if (!device) {
 		return DS_FAIL;
 	}
-	device->lpVtbl   = &g_ds_device_vtbl;
+	device->lpVtbl = &g_ds_device_vtbl;
 	device->refcount = 1;
-	*outDevice       = device;
+	*outDevice = device;
 	return DS_OK;
 }

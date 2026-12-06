@@ -26,10 +26,10 @@ static void check(int ok, const char* what) {
 static AeronSceneClusterLightGPU sphere(float x, float y, float z, float radius) {
 	AeronSceneClusterLightGPU light;
 	memset(&light, 0, sizeof light);
-	light.view_position_range[0]     = x;
-	light.view_position_range[1]     = y;
-	light.view_position_range[2]     = z;
-	light.view_position_range[3]     = radius;
+	light.view_position_range[0] = x;
+	light.view_position_range[1] = y;
+	light.view_position_range[2] = z;
+	light.view_position_range[3] = radius;
 	light.view_spot_direction_cos[3] = -1.0f;
 	return light;
 }
@@ -41,15 +41,15 @@ static AeronSceneClusterLightGPU sphere(float x, float y, float z, float radius)
  * cone. */
 static AeronSceneClusterLightGPU spot(float x, float y, float z, float dx, float dy, float dz, float range,
 									  float cos_outer) {
-	AeronSceneClusterLightGPU light   = sphere(x, y, z, range);
+	AeronSceneClusterLightGPU light = sphere(x, y, z, range);
 	light.view_spot_position_range[0] = x;
 	light.view_spot_position_range[1] = y;
 	light.view_spot_position_range[2] = z;
 	light.view_spot_position_range[3] = range;
-	light.view_spot_direction_cos[0]  = dx;
-	light.view_spot_direction_cos[1]  = dy;
-	light.view_spot_direction_cos[2]  = dz;
-	light.view_spot_direction_cos[3]  = cos_outer;
+	light.view_spot_direction_cos[0] = dx;
+	light.view_spot_direction_cos[1] = dy;
+	light.view_spot_direction_cos[2] = dz;
+	light.view_spot_direction_cos[3] = cos_outer;
 	return light;
 }
 
@@ -69,10 +69,10 @@ static void merge(AeronSceneClusterLightGPU* light, float x, float y, float z, f
 static int list_is(const AeronSceneClusterLightGPU* lights, uint32_t count, uint32_t spot_start,
 				   uint32_t tube_start, const float center[3], float radius, int expected, uint32_t a,
 				   uint32_t b, uint32_t c, uint32_t d) {
-	const uint32_t        want[AERON_SCENE_LIGHT_LIST_MAX] = { a, b, c, d };
-	uint32_t              indices[AERON_SCENE_LIGHT_LIST_MAX];
+	const uint32_t want[AERON_SCENE_LIGHT_LIST_MAX] = { a, b, c, d };
+	uint32_t indices[AERON_SCENE_LIGHT_LIST_MAX];
 	AeronSceneFarLightGPU far[AERON_SCENE_LIGHT_LIST_FAR_MAX];
-	uint32_t              far_count = 99;
+	uint32_t far_count = 99;
 	const int listed = AeronSceneLightList_Build(lights, NULL, count, spot_start, tube_start, center, NULL,
 												 radius, NULL, indices, far, &far_count);
 	if (listed != expected || (listed >= 0 && far_count != 0)) {
@@ -90,8 +90,8 @@ static int list_is(const AeronSceneClusterLightGPU* lights, uint32_t count, uint
  * light and the shaders' view, in a space where view and world are the
  * same. */
 static AeronSceneClusterLightGPU g_cluster[16];
-static AeronScenePointLightGPU   g_shaded[16];
-static uint32_t                  g_scratch[16];
+static AeronScenePointLightGPU g_shaded[16];
+static uint32_t g_scratch[16];
 
 /* Makes light `i` a sphere at (x, y, z) with colour (r, g, b) and radius
  * 0.1, reaching up to `range`. */
@@ -102,10 +102,10 @@ static void shaded_sphere(int i, float x, float y, float z, float range, float r
 	g_shaded[i].position_range[1] = y;
 	g_shaded[i].position_range[2] = z;
 	g_shaded[i].position_range[3] = 1.0f / (range * range);
-	g_shaded[i].color[0]          = r;
-	g_shaded[i].color[1]          = g;
-	g_shaded[i].color[2]          = b;
-	g_shaded[i].color[3]          = 0.1f;
+	g_shaded[i].color[0] = r;
+	g_shaded[i].color[1] = g;
+	g_shaded[i].color[2] = b;
+	g_shaded[i].color[3] = 0.1f;
 }
 
 /* Makes light `i` a white tube centred on (x, y, z), along X, with a half
@@ -114,10 +114,10 @@ static void shaded_sphere(int i, float x, float y, float z, float range, float r
 static void shaded_tube(int i, float x, float y, float z, float half_length, float range, float thickness) {
 	shaded_sphere(i, x, y, z, range, 1.0f, 1.0f, 1.0f);
 	g_cluster[i].view_position_range[3] = range + half_length;
-	g_shaded[i].half_axis[0]            = half_length;
-	g_shaded[i].half_axis[3]            = half_length;
-	g_shaded[i].direction[3]            = 1.0f / half_length;
-	g_shaded[i].color[3]                = thickness;
+	g_shaded[i].half_axis[0] = half_length;
+	g_shaded[i].half_axis[3] = half_length;
+	g_shaded[i].direction[3] = 1.0f / half_length;
+	g_shaded[i].color[3] = thickness;
 	if (thickness < 0.0f) {
 		g_shaded[i].direction[1] = -1.0f;
 	}
@@ -132,14 +132,14 @@ static int close_to(float a, float b) { return fabsf(a - b) <= 1e-4f * fmaxf(fab
 static int far_build(uint32_t count, uint32_t tube_start, float radius, AeronSceneFarLightGPU far[2],
 					 uint32_t* far_count) {
 	const float origin[3] = { 0.0f, 0.0f, 0.0f };
-	uint32_t    indices[AERON_SCENE_LIGHT_LIST_MAX];
+	uint32_t indices[AERON_SCENE_LIGHT_LIST_MAX];
 	return AeronSceneLightList_Build(g_cluster, g_shaded, count, tube_start, tube_start, origin, origin,
 									 radius, g_scratch, indices, far, far_count);
 }
 
 static void far_light_checks(void) {
 	AeronSceneFarLightGPU far[AERON_SCENE_LIGHT_LIST_FAR_MAX];
-	uint32_t              far_count = 0;
+	uint32_t far_count = 0;
 
 	/* One far sphere, 100 above an instance of radius 2. Its window at the
 	 * centre is 1 - (100 / 1000)^4. */
@@ -220,16 +220,16 @@ static void far_light_checks(void) {
 /* AeronSceneLightList_BuildCapped: an instance of radius 10 at the origin. */
 static void capped_checks(void) {
 	const float origin[3] = { 0.0f, 0.0f, 0.0f };
-	uint32_t    indices[AERON_SCENE_LIGHT_LIST_MAX];
+	uint32_t indices[AERON_SCENE_LIGHT_LIST_MAX];
 	AeronSceneFarLightGPU far[AERON_SCENE_LIGHT_LIST_FAR_MAX];
-	uint32_t    far_count = 0;
+	uint32_t far_count = 0;
 	/* ten near lights around it, all bright but lights 2 and 5 */
 	for (int i = 0; i < 10; ++i) {
 		const float level = i == 2 || i == 5 ? 0.01f : 1.0f;
 		shaded_sphere(i, 5.0f + (float)i, 0.0f, 0.0f, 100.0f, level, level, level);
 	}
-	check(AeronSceneLightList_Build(g_cluster, g_shaded, 10, 10, 10, origin, origin, 10.0f, g_scratch, indices, far,
-									&far_count) == -1,
+	check(AeronSceneLightList_Build(g_cluster, g_shaded, 10, 10, 10, origin, origin, 10.0f, g_scratch,
+									indices, far, &far_count) == -1,
 		  "ten near lights use the clusters without a cap");
 	int listed = AeronSceneLightList_BuildCapped(g_cluster, g_shaded, 10, 10, 10, origin, origin, 10.0f, 0.0f,
 												 NULL, 0u, g_scratch, indices, far, &far_count);
@@ -243,7 +243,8 @@ static void capped_checks(void) {
 	shaded_sphere(1, 3.0f, 0.0f, 0.0f, 100.0f, 1.0f, 1.0f, 1.0f);
 	listed = AeronSceneLightList_BuildCapped(g_cluster, g_shaded, 2, 2, 2, origin, origin, 10.0f, 0.01f, NULL,
 											 0u, g_scratch, indices, far, &far_count);
-	check(listed == 1 && indices[0] == 1, "a capped list skips the lights at its skip distance from the centre");
+	check(listed == 1 && indices[0] == 1,
+		  "a capped list skips the lights at its skip distance from the centre");
 	/* the same two lights, but the second belongs to effect 7: it's skipped wherever it is */
 	const uint32_t effects[2] = { 0u, 7u };
 	listed = AeronSceneLightList_BuildCapped(g_cluster, g_shaded, 2, 2, 2, origin, origin, 10.0f, 0.0f,
@@ -252,7 +253,7 @@ static void capped_checks(void) {
 }
 
 int main(void) {
-	const float               origin[3] = { 0.0f, 0.0f, 0.0f };
+	const float origin[3] = { 0.0f, 0.0f, 0.0f };
 	AeronSceneClusterLightGPU lights[8];
 
 	/* Sphere lights. The instance is at the origin with a radius of 2. */
@@ -278,7 +279,7 @@ int main(void) {
 	/* Spot lights. The light is 10 units to the left of the instance, with
 	 * an outer angle of 30 degrees. Only its direction changes. */
 	const float cos30 = 0.8660254f;
-	lights[0]         = spot(-10.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 50.0f, cos30);
+	lights[0] = spot(-10.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 50.0f, cos30);
 	check(list_is(lights, 1, 0, 1, origin, 1.0f, 1, 0, 0, 0, 0),
 		  "a spot light that points at the instance is listed");
 	lights[0] = spot(-10.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 50.0f, cos30);

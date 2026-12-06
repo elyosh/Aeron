@@ -110,15 +110,15 @@ static uint32_t variant_column(const AeronGltfModel* model, const AeronSceneMesh
 /* Keeps what AeronSceneMesh_Pick needs of a model that has buttons. */
 static bool retain_pick_data(AeronSceneMesh* s, const AeronGltfModel* model,
 							 const AeronSceneMeshVariants* set) {
-	const uint32_t rows       = variant_index_count(model, set);
+	const uint32_t rows = variant_index_count(model, set);
 	const uint32_t primitives = model->total_prim_count;
-	s->cpu_uvs                = (float (*)[2])malloc((size_t)model->vertex_count * sizeof *s->cpu_uvs);
-	s->cpu_prims              = (uint32_t*)malloc((size_t)model->vertex_count * sizeof *s->cpu_prims);
+	s->cpu_uvs = (float (*)[2])malloc((size_t)model->vertex_count * sizeof *s->cpu_uvs);
+	s->cpu_prims = (uint32_t*)malloc((size_t)model->vertex_count * sizeof *s->cpu_prims);
 	s->cpu_prim_materials =
 		(uint32_t*)malloc((size_t)rows * (primitives ? primitives : 1u) * sizeof *s->cpu_prim_materials);
 	s->cpu_materials = (AeronSceneMeshPickMaterial*)calloc(model->material_count ? model->material_count : 1u,
 														   sizeof *s->cpu_materials);
-	s->buttons       = (AeronGltfButton*)malloc((size_t)model->button_count * sizeof *s->buttons);
+	s->buttons = (AeronGltfButton*)malloc((size_t)model->button_count * sizeof *s->buttons);
 	if (!s->cpu_uvs || !s->cpu_prims || !s->cpu_prim_materials || !s->cpu_materials || !s->buttons)
 		return false;
 	for (uint32_t v = 0; v < model->vertex_count; v++) {
@@ -135,11 +135,11 @@ static bool retain_pick_data(AeronSceneMesh* s, const AeronGltfModel* model,
 	}
 	for (uint32_t m = 0; m < model->material_count; m++) {
 		const AeronGltfMaterial* material = &model->materials[m];
-		s->cpu_materials[m]               = (AeronSceneMeshPickMaterial) {
+		s->cpu_materials[m] = (AeronSceneMeshPickMaterial) {
 			.button_first = material->button_first,
 			.button_count = material->button_count,
-			.tag_groups   = material->tag_groups,
-			.see_through  = material->alpha_mode == AERON_GLTF_ALPHA_BLEND && material->button_count == 0,
+			.tag_groups = material->tag_groups,
+			.see_through = material->alpha_mode == AERON_GLTF_ALPHA_BLEND && material->button_count == 0,
 		};
 	}
 	memcpy(s->buttons, model->buttons, (size_t)model->button_count * sizeof *s->buttons);
@@ -186,12 +186,12 @@ static void populate_default_material_entry(AeronPbrMaterialEntry* e) {
 	memset(e, 0, sizeof *e);
 	for (int c = 0; c < 4; c++) {
 		e->base_color_factor[c] = 1.0f;
-		e->specular[c]          = 1.0f;
-		e->atlas[c]             = 15u << 12;
+		e->specular[c] = 1.0f;
+		e->atlas[c] = 15u << 12;
 	}
 	e->emissive_factor[3] = 1.0f;
-	e->metal_rough[1]     = 1.0f;
-	e->metal_rough[2]     = 0.5f;
+	e->metal_rough[1] = 1.0f;
+	e->metal_rough[2] = 0.5f;
 }
 
 /* Fills the mesh's materials, then the default one after them (index
@@ -199,7 +199,7 @@ static void populate_default_material_entry(AeronPbrMaterialEntry* e) {
  * buffer. Returns the material count. */
 static uint32_t populate_material_entries(AeronPbrMaterialEntry* entries, const AeronGltfModel* src,
 										  const AeronSceneMeshVariants* set,
-										  const uint32_t                core_layers[AERON_GLTF_CHANNEL_COUNT],
+										  const uint32_t core_layers[AERON_GLTF_CHANNEL_COUNT],
 										  const uint32_t (*anim)[4]) {
 	uint32_t n = src->material_count;
 	if (n > AERON_GLTF_MAX_MATERIALS) {
@@ -209,7 +209,7 @@ static uint32_t populate_material_entries(AeronPbrMaterialEntry* entries, const 
 	populate_default_material_entry(&entries[n]);
 	for (uint32_t i = 0; i < n; i++) {
 		const AeronGltfMaterial* m = &src->materials[i];
-		AeronPbrMaterialEntry*   e = &entries[i];
+		AeronPbrMaterialEntry* e = &entries[i];
 
 		memcpy(e->base_rect, m->uv_xform[AERON_GLTF_CHANNEL_BASE_COLOR], sizeof e->base_rect);
 		memcpy(e->normal_rect, m->uv_xform[AERON_GLTF_CHANNEL_NORMAL], sizeof e->normal_rect);
@@ -221,19 +221,19 @@ static uint32_t populate_material_entries(AeronPbrMaterialEntry* entries, const 
 		e->emissive_factor[1] = m->emissive_factor[1];
 		e->emissive_factor[2] = m->emissive_factor[2];
 		e->emissive_factor[3] = m->emissive_strength;
-		e->metal_rough[0]     = m->metallic_factor;
-		e->metal_rough[1]     = m->roughness_factor;
-		e->metal_rough[2]     = m->alpha_cutoff;
-		e->metal_rough[3]     = m->transmission_factor;
-		e->specular[0]        = m->specular_color_factor[0];
-		e->specular[1]        = m->specular_color_factor[1];
-		e->specular[2]        = m->specular_color_factor[2];
-		e->specular[3]        = m->specular_factor;
+		e->metal_rough[0] = m->metallic_factor;
+		e->metal_rough[1] = m->roughness_factor;
+		e->metal_rough[2] = m->alpha_cutoff;
+		e->metal_rough[3] = m->transmission_factor;
+		e->specular[0] = m->specular_color_factor[0];
+		e->specular[1] = m->specular_color_factor[1];
+		e->specular[2] = m->specular_color_factor[2];
+		e->specular[3] = m->specular_factor;
 		for (int c = 0; c < AERON_GLTF_CHANNEL_COUNT; c++) {
 			const uint32_t page = src->group_count
 									  ? channel_layer(src, set, c, core_layers[c], m->atlas_page[c])
 									  : m->atlas_page[c];
-			e->atlas[c]         = (page & 0xFFFu) | (m->atlas_max_lod[c] & 0xFu) << 12;
+			e->atlas[c] = (page & 0xFFFu) | (m->atlas_max_lod[c] & 0xFu) << 12;
 		}
 
 		/* flags mirror UV-xform scale presence (scale.xy > 0), matching
@@ -257,7 +257,7 @@ static uint32_t populate_material_entries(AeronPbrMaterialEntry* entries, const 
 		if (m->transmission_factor > 0.0f) {
 			flags |= 0x40u; /* FS: thin glass, transmission metal_rough.w x base alpha */
 		}
-		e->flags        = flags;
+		e->flags = flags;
 		e->screen_first = m->screen_first;
 		e->screen_count = m->screen_count;
 		e->screen_flags = m->screen_flags;
@@ -269,7 +269,7 @@ static uint32_t populate_material_entries(AeronPbrMaterialEntry* entries, const 
 
 static int build_material_storage(AeronSceneMesh* s, const AeronGltfModel* model,
 								  const AeronSceneMeshVariants* set,
-								  const uint32_t                core_layers[AERON_GLTF_CHANNEL_COUNT],
+								  const uint32_t core_layers[AERON_GLTF_CHANNEL_COUNT],
 								  const uint32_t (*anim)[4], const char* name,
 								  AeronPbrMaterialEntry** out_entries, uint32_t* out_bytes) {
 	/* The mesh's materials, then the default one. */
@@ -281,17 +281,17 @@ static int build_material_storage(AeronSceneMesh* s, const AeronGltfModel* model
 		return 0;
 	}
 	*out_entries = NULL;
-	*out_bytes   = 0;
+	*out_bytes = 0;
 	AeronPbrMaterialEntry* entries =
 		(AeronPbrMaterialEntry*)malloc((size_t)allocation_count * sizeof *entries);
 	if (!entries) {
 		return 0;
 	}
-	s->material_count    = populate_material_entries(entries, model, set, core_layers, anim);
+	s->material_count = populate_material_entries(entries, model, set, core_layers, anim);
 	const uint32_t bytes = allocation_count * (uint32_t)sizeof *entries;
-	s->material_buffer   = Aeron_CreateBuffer(&(AeronBufferDesc) {
-		.size       = bytes,
-		.usage      = AERON_BUFFER_USAGE_STORAGE,
+	s->material_buffer = Aeron_CreateBuffer(&(AeronBufferDesc) {
+		.size = bytes,
+		.usage = AERON_BUFFER_USAGE_STORAGE,
 		.debug_name = name,
 	});
 	if (!s->material_buffer) {
@@ -299,16 +299,16 @@ static int build_material_storage(AeronSceneMesh* s, const AeronGltfModel* model
 		return 0;
 	}
 	*out_entries = entries;
-	*out_bytes   = bytes;
+	*out_bytes = bytes;
 	return 1;
 }
 
 /* Screen rectangles in their shader record; NULL storage without any. */
 static int build_screen_storage(AeronSceneMesh* s, const AeronGltfModel* model, const char* name,
 								AeronPbrScreenRect** out_rects, uint32_t* out_bytes) {
-	*out_rects            = NULL;
-	*out_bytes            = 0;
-	s->screen_hide_mask   = model->screen_hide_mask;
+	*out_rects = NULL;
+	*out_bytes = 0;
+	s->screen_hide_mask = model->screen_hide_mask;
 	s->screen_source_mask = 0;
 	if (model->screen_rect_count == 0) {
 		return 1;
@@ -319,7 +319,7 @@ static int build_screen_storage(AeronSceneMesh* s, const AeronGltfModel* model, 
 	}
 	for (uint32_t i = 0; i < model->screen_rect_count; ++i) {
 		const AeronGltfScreenRect* src = &model->screen_rects[i];
-		AeronPbrScreenRect*        dst = &rects[i];
+		AeronPbrScreenRect* dst = &rects[i];
 		memcpy(dst->dst, src->dst, sizeof dst->dst);
 		memcpy(dst->bg_gain, src->bg, sizeof src->bg);
 		dst->bg_gain[3] = src->gain;
@@ -331,10 +331,10 @@ static int build_screen_storage(AeronSceneMesh* s, const AeronGltfModel* model, 
 		if ((src->layers & AERON_GLTF_SCREEN_LAYER_BAR) == 0 && src->source < AERON_GLTF_SCREEN_MAX_SOURCES)
 			s->screen_source_mask |= (uint64_t)1 << src->source;
 	}
-	const uint32_t bytes  = model->screen_rect_count * (uint32_t)sizeof *rects;
+	const uint32_t bytes = model->screen_rect_count * (uint32_t)sizeof *rects;
 	s->screen_rect_buffer = Aeron_CreateBuffer(&(AeronBufferDesc) {
-		.size       = bytes,
-		.usage      = AERON_BUFFER_USAGE_STORAGE,
+		.size = bytes,
+		.usage = AERON_BUFFER_USAGE_STORAGE,
 		.debug_name = name,
 	});
 	if (!s->screen_rect_buffer) {
@@ -342,8 +342,8 @@ static int build_screen_storage(AeronSceneMesh* s, const AeronGltfModel* model, 
 		return 0;
 	}
 	s->screen_rect_count = model->screen_rect_count;
-	*out_rects           = rects;
-	*out_bytes           = bytes;
+	*out_rects = rects;
+	*out_bytes = bytes;
 	return 1;
 }
 
@@ -360,10 +360,10 @@ typedef struct AnimRecords {
 static uint32_t* anim_record(AnimRecords* r) {
 	if (r->count == r->capacity) {
 		const uint32_t capacity = r->capacity ? r->capacity * 2u : 64u;
-		uint32_t (*grown)[4]    = (uint32_t (*)[4])realloc(r->items, capacity * sizeof *r->items);
+		uint32_t (*grown)[4] = (uint32_t (*)[4])realloc(r->items, capacity * sizeof *r->items);
 		if (!grown)
 			return NULL;
-		r->items    = grown;
+		r->items = grown;
 		r->capacity = capacity;
 	}
 	uint32_t* record = r->items[r->count++];
@@ -393,7 +393,7 @@ static uint32_t anim_library(AeronSceneMesh* s, AeronCommandBuffer* cmd, const c
 		failed[(*failed_count)++] = name;
 		return UINT32_MAX;
 	}
-	names[s->effect_library_count]                 = name;
+	names[s->effect_library_count] = name;
 	s->effect_libraries[s->effect_library_count++] = library;
 	return library;
 }
@@ -404,9 +404,9 @@ static uint32_t anim_library(AeronSceneMesh* s, AeronCommandBuffer* cmd, const c
 static bool anim_frame(AnimRecords* r, const AeronEffectAtlas* atlas, uint32_t library, uint32_t layer,
 					   const char* key, float end, float emissive_strength, uint32_t* missing) {
 	AeronEffectImage image;
-	const bool       found = library != UINT32_MAX && AeronEffectAtlas_Find(atlas, library, key, &image) &&
-							 image.present[AERON_EFFECT_LAYER] &&
-							 (layer != AERON_ANIM_LAYER_ILLUMINATION || image.present[AERON_EFFECT_EMISSIVE]);
+	const bool found = library != UINT32_MAX && AeronEffectAtlas_Find(atlas, library, key, &image) &&
+					   image.present[AERON_EFFECT_LAYER] &&
+					   (layer != AERON_ANIM_LAYER_ILLUMINATION || image.present[AERON_EFFECT_EMISSIVE]);
 	*missing += !found;
 	for (uint32_t t = 0; t < AERON_ANIM_FRAME_RECORDS(layer); t++) {
 		uint32_t* record = anim_record(r);
@@ -448,10 +448,10 @@ static bool anim_damage(AnimRecords* r, const AeronEffectAtlas* atlas, uint32_t 
 	uint32_t* placement = anim_record(r);
 	if (!placement)
 		return false;
-	placement[0]    = float_bits(damage->scale[0]);
-	placement[1]    = float_bits(damage->scale[1]);
-	placement[2]    = damage->has_scale ? 1u : 0u;
-	placement[3]    = damage->offset_mode;
+	placement[0] = float_bits(damage->scale[0]);
+	placement[1] = float_bits(damage->scale[1]);
+	placement[2] = damage->has_scale ? 1u : 0u;
+	placement[3] = damage->offset_mode;
 	uint32_t* range = anim_record(r);
 	if (!range)
 		return false;
@@ -469,9 +469,9 @@ static bool anim_detail(AnimRecords* r, const AeronEffectAtlas* atlas, uint32_t 
 	if (!record)
 		return false;
 	AeronEffectImage image;
-	const bool       found = library != UINT32_MAX &&
-							 AeronEffectAtlas_Find(atlas, library, detail->image, &image) &&
-							 image.present[AERON_EFFECT_LAYER];
+	const bool found = library != UINT32_MAX &&
+					   AeronEffectAtlas_Find(atlas, library, detail->image, &image) &&
+					   image.present[AERON_EFFECT_LAYER];
 	*missing += !found;
 	record[0] = AERON_ANIM_NO_LAYER | detail->blend << AERON_ANIM_DETAIL_BLEND_SHIFT;
 	record[3] = float_bits(detail->strength);
@@ -504,23 +504,23 @@ static bool anim_energy(AnimRecords* r, const AeronEffectData* data, float exten
 			return false;
 		uint32_t* record = r->items[book[e]];
 		uint32_t* params = r->items[book[e] + 1];
-		record[0]        = (energy.once ? AERON_ANIM_MODE_ONCE : AERON_ANIM_MODE_LOOP)
-						   << AERON_ANIM_FLIPBOOK_MODE_SHIFT;
-		record[2]        = energy.frame_count;
-		params[0]        = float_bits(energy.strength);
-		params[1]        = float_bits(energy.tile * extent);
+		record[0] = (energy.once ? AERON_ANIM_MODE_ONCE : AERON_ANIM_MODE_LOOP)
+					<< AERON_ANIM_FLIPBOOK_MODE_SHIFT;
+		record[2] = energy.frame_count;
+		params[0] = float_bits(energy.strength);
+		params[1] = float_bits(energy.tile * extent);
 	}
 	for (int e = 0; e < AERON_EFFECT_ENERGY_COUNT; e++) {
 		r->items[book[e]][1] = r->count;
-		double end           = 0.0;
+		double end = 0.0;
 		for (uint32_t f = 0; f < r->items[book[e]][2]; f++) {
 			AeronEffectImage image;
-			const int        found = AeronEffectData_EnergyFrame(data, e, f, &image, &end);
+			const int found = AeronEffectData_EnergyFrame(data, e, f, &image, &end);
 			if (!anim_record(r))
 				return false;
 			uint32_t* record = r->items[r->count - 1];
-			record[0]        = AERON_ANIM_NO_LAYER;
-			record[3]        = float_bits((float)end);
+			record[0] = AERON_ANIM_NO_LAYER;
+			record[3] = float_bits((float)end);
 			*missing += !found;
 			if (found) {
 				record[0] = (image.layer[AERON_EFFECT_EMISSIVE] & 0xFFFu) |
@@ -541,7 +541,7 @@ static bool anim_energy(AnimRecords* r, const AeronEffectData* data, float exten
 static int build_anim_records(AeronSceneMesh* s, AeronCommandBuffer* cmd, const AeronGltfModel* model,
 							  const AeronEffectData* effect_data, float extent, const char* name,
 							  AnimRecords* r, uint32_t (**out_anim)[4]) {
-	*out_anim            = NULL;
+	*out_anim = NULL;
 	uint32_t energy_mask = 0;
 	for (uint32_t m = 0; effect_data && m < model->material_count; m++)
 		energy_mask |= model->materials[m].energy_mask;
@@ -549,26 +549,26 @@ static int build_anim_records(AeronSceneMesh* s, AeronCommandBuffer* cmd, const 
 		(!model->flipbook_count && !model->damage_count && !model->detail_count && !energy_mask))
 		return 1;
 	const uint32_t library_capacity = model->flipbook_count + model->damage_count + model->detail_count;
-	uint32_t (*anim)[4]             = (uint32_t (*)[4])calloc(model->material_count, sizeof *anim);
-	const char** names              = (const char**)calloc(library_capacity, sizeof *names);
-	const char** failed             = (const char**)calloc(library_capacity, sizeof *failed);
-	s->effect_libraries             = (uint32_t*)calloc(library_capacity, sizeof *s->effect_libraries);
-	int      ok                     = anim && names && failed && s->effect_libraries && anim_record(r);
+	uint32_t (*anim)[4] = (uint32_t (*)[4])calloc(model->material_count, sizeof *anim);
+	const char** names = (const char**)calloc(library_capacity, sizeof *names);
+	const char** failed = (const char**)calloc(library_capacity, sizeof *failed);
+	s->effect_libraries = (uint32_t*)calloc(library_capacity, sizeof *s->effect_libraries);
+	int ok = anim && names && failed && s->effect_libraries && anim_record(r);
 	uint32_t failed_count = 0, missing = 0, frames = 0;
 	if (ok && energy_mask)
 		ok = anim_energy(r, effect_data, extent, &missing);
 	for (uint32_t m = 0; ok && m < model->material_count; m++) {
 		const AeronGltfMaterial* material = &model->materials[m];
-		const uint32_t           energy   = effect_data ? material->energy_mask & 0x7u : 0u;
+		const uint32_t energy = effect_data ? material->energy_mask & 0x7u : 0u;
 		if (!material->flipbook_count && !material->damage_count && !material->detail_count && !energy)
 			continue;
 		/* The flipbooks, then their frames, then the damage alternatives,
 		 * then the detail layers. */
 		const uint32_t first = r->count;
 		for (uint32_t b = 0; ok && b < material->flipbook_count; b++) {
-			const AeronGltfFlipbook* fb     = &model->flipbooks[material->flipbook_first + b];
-			uint32_t*                record = anim_record(r);
-			ok                              = record != NULL;
+			const AeronGltfFlipbook* fb = &model->flipbooks[material->flipbook_first + b];
+			uint32_t* record = anim_record(r);
+			ok = record != NULL;
 			if (ok) {
 				s->anim_states |= 1u << (fb->state & 0x1Fu);
 				record[0] = fb->state | fb->layer << AERON_ANIM_FLIPBOOK_LAYER_SHIFT |
@@ -583,8 +583,8 @@ static int build_anim_records(AeronSceneMesh* s, AeronCommandBuffer* cmd, const 
 			const uint32_t library = fb->frame_count
 										 ? anim_library(s, cmd, fb->library, names, failed, &failed_count)
 										 : UINT32_MAX;
-			float          end     = 0.0f;
-			r->items[book][1]      = r->count;
+			float end = 0.0f;
+			r->items[book][1] = r->count;
 			for (uint32_t f = 0; ok && f < fb->frame_count; f++) {
 				const AeronGltfFlipbookFrame* frame = &model->flipbook_frames[fb->frame_first + f];
 				end += frame->seconds;
@@ -599,14 +599,14 @@ static int build_anim_records(AeronSceneMesh* s, AeronCommandBuffer* cmd, const 
 		for (uint32_t d = 0; ok && d < material->damage_count; d++) {
 			const AeronGltfDamage* damage = &model->damages[material->damage_first + d];
 			const uint32_t library = anim_library(s, cmd, damage->library, names, failed, &failed_count);
-			ok                     = anim_damage(r, s->effect_atlas, library, damage, &missing);
+			ok = anim_damage(r, s->effect_atlas, library, damage, &missing);
 			frames += AERON_ANIM_DAMAGE_STAGES;
 		}
 		const uint32_t detail_first = r->count;
 		for (uint32_t d = 0; ok && d < material->detail_count; d++) {
 			const AeronGltfDetail* detail = &model->details[material->detail_first + d];
 			const uint32_t library = anim_library(s, cmd, detail->library, names, failed, &failed_count);
-			ok                     = anim_detail(r, s->effect_atlas, library, detail, &missing);
+			ok = anim_detail(r, s->effect_atlas, library, detail, &missing);
 			frames++;
 		}
 		if (detail_first > 0xFFFFu) {
@@ -615,16 +615,16 @@ static int build_anim_records(AeronSceneMesh* s, AeronCommandBuffer* cmd, const 
 			continue;
 		}
 		if (material->detail_count) {
-			anim[m][0]     = detail_first | material->detail_count << 16;
+			anim[m][0] = detail_first | material->detail_count << 16;
 			s->has_details = true;
 		}
 		if (material->flipbook_count)
 			anim[m][1] = first | material->flipbook_count << 16;
 		if (material->damage_count) {
 			s->anim_damage = true;
-			anim[m][2]     = damage_first | material->damage_count << 16;
-			anim[m][3]     = (material->damage_choice & 0xFFFu) << 8 | (material->damage_placement & 0xFFFu)
-																		   << 20;
+			anim[m][2] = damage_first | material->damage_count << 16;
+			anim[m][3] = (material->damage_choice & 0xFFFu) << 8 | (material->damage_placement & 0xFFFu)
+																	   << 20;
 		}
 		anim[m][3] |= energy;
 		s->anim_energy |= energy;
@@ -652,16 +652,16 @@ static int build_variant_storage(AeronSceneMesh* s, const AeronGltfModel* model,
 	if (!out_values || !out_tag_values || !out_bytes) {
 		return 0;
 	}
-	*out_values                = NULL;
-	*out_tag_values            = NULL;
-	*out_bytes                 = 0;
-	const uint32_t groups      = primitive_count > 0 ? (primitive_count + 3u) / 4u : 1u;
-	const uint32_t rows        = variant_index_count(model, set);
-	const size_t   value_count = (size_t)groups * rows * 4u;
+	*out_values = NULL;
+	*out_tag_values = NULL;
+	*out_bytes = 0;
+	const uint32_t groups = primitive_count > 0 ? (primitive_count + 3u) / 4u : 1u;
+	const uint32_t rows = variant_index_count(model, set);
+	const size_t value_count = (size_t)groups * rows * 4u;
 	if (value_count > UINT32_MAX / sizeof(uint32_t)) {
 		return 0;
 	}
-	uint32_t* values     = (uint32_t*)malloc(value_count * sizeof *values);
+	uint32_t* values = (uint32_t*)malloc(value_count * sizeof *values);
 	uint32_t* tag_values = (uint32_t*)calloc(value_count, sizeof *tag_values);
 	if (!values || !tag_values) {
 		free(values);
@@ -676,7 +676,7 @@ static int build_variant_storage(AeronSceneMesh* s, const AeronGltfModel* model,
 			/* Storage row `row` holds variant index `row`. */
 			const uint32_t column = variant_column(model, set, row);
 			for (uint32_t primitive = 0; primitive < primitive_count; ++primitive) {
-				const size_t   slot = ((size_t)row * groups + primitive / 4u) * 4u + primitive % 4u;
+				const size_t slot = ((size_t)row * groups + primitive / 4u) * 4u + primitive % 4u;
 				const uint32_t material =
 					model->prim_variant_material[(size_t)primitive * model->variant_columns + column];
 				values[slot] = material;
@@ -686,14 +686,14 @@ static int build_variant_storage(AeronSceneMesh* s, const AeronGltfModel* model,
 		}
 	}
 	const uint32_t bytes = (uint32_t)(value_count * sizeof *values);
-	s->variant_buffer    = Aeron_CreateBuffer(&(AeronBufferDesc) {
-		.size       = bytes,
-		.usage      = AERON_BUFFER_USAGE_STORAGE,
+	s->variant_buffer = Aeron_CreateBuffer(&(AeronBufferDesc) {
+		.size = bytes,
+		.usage = AERON_BUFFER_USAGE_STORAGE,
 		.debug_name = name,
 	});
-	s->tag_group_buffer  = Aeron_CreateBuffer(&(AeronBufferDesc) {
-		.size       = bytes,
-		.usage      = AERON_BUFFER_USAGE_STORAGE,
+	s->tag_group_buffer = Aeron_CreateBuffer(&(AeronBufferDesc) {
+		.size = bytes,
+		.usage = AERON_BUFFER_USAGE_STORAGE,
 		.debug_name = tag_name,
 	});
 	if (!s->variant_buffer || !s->tag_group_buffer) {
@@ -702,10 +702,10 @@ static int build_variant_storage(AeronSceneMesh* s, const AeronGltfModel* model,
 		return 0;
 	}
 	s->variant_groups_per_row = groups;
-	s->tag_groups             = model->tag_groups;
-	*out_values               = values;
-	*out_tag_values           = tag_values;
-	*out_bytes                = bytes;
+	s->tag_groups = model->tag_groups;
+	*out_values = values;
+	*out_tag_values = tag_values;
+	*out_bytes = bytes;
 	return 1;
 }
 
@@ -719,8 +719,8 @@ static AeronTexture* upload_channel_groups(AeronCommandBuffer* cmd, const AeronG
 		return NULL;
 	}
 	uint32_t count = 0, layers = 0, channel_groups = 0;
-	size_t   bytes = 0;
-	bool     ok    = true;
+	size_t bytes = 0;
+	bool ok = true;
 	parts[count++] = core;
 	for (uint32_t g = 0; ok && g < model->group_count; ++g) {
 		if (model->groups[g].channel != (uint32_t)channel) {
@@ -731,8 +731,8 @@ static AeronTexture* upload_channel_groups(AeronCommandBuffer* cmd, const AeronG
 			continue;
 		}
 		const AeronGltfVariantGroup* group = &model->groups[g];
-		Ktx2*                        part  = ktx2_open_mem(group->ktx2.data, group->ktx2.size, label);
-		ok                                 = part && ktx2_layer_count(part) == (int)group->layers;
+		Ktx2* part = ktx2_open_mem(group->ktx2.data, group->ktx2.size, label);
+		ok = part && ktx2_layer_count(part) == (int)group->layers;
 		if (part) {
 			parts[count++] = part;
 		}
@@ -836,9 +836,9 @@ static AeronBuffer* shadow_indices(AeronCommandBuffer* cmd, const uint32_t* map,
 	if (!map || count == 0) {
 		return NULL;
 	}
-	uint32_t*    mapped  = malloc(sizeof(uint32_t) * count);
-	uint32_t*    ordered = malloc(sizeof(uint32_t) * count);
-	AeronBuffer* ibo     = NULL;
+	uint32_t* mapped = malloc(sizeof(uint32_t) * count);
+	uint32_t* ordered = malloc(sizeof(uint32_t) * count);
+	AeronBuffer* ibo = NULL;
 	if (mapped && ordered) {
 		for (uint32_t i = 0; i < count; i++) {
 			mapped[i] = map[indices[i]];
@@ -870,15 +870,15 @@ static AeronBuffer* shadow_indices(AeronCommandBuffer* cmd, const uint32_t* map,
 static void build_lods(AeronCommandBuffer* cmd, AeronSceneMesh* s, const AeronGltfModel* model,
 					   const char* name, const uint32_t* shadow_map) {
 	for (uint32_t level = 0; level < model->lod_count && level < AERON_GLTF_MAX_LODS; level++) {
-		const AeronGltfLod*   lod    = &model->lods[level];
-		const uint32_t        bytes  = lod->index_count * (uint32_t)sizeof(uint32_t);
-		const AeronBufferDesc desc   = { .usage = AERON_BUFFER_USAGE_INDEX, .size = bytes };
-		AeronBuffer*          ibo    = lod->index_count ? Aeron_CreateBuffer(&desc) : NULL;
-		AeronSceneMesh*       copy   = ibo ? malloc(sizeof *copy) : NULL;
+		const AeronGltfLod* lod = &model->lods[level];
+		const uint32_t bytes = lod->index_count * (uint32_t)sizeof(uint32_t);
+		const AeronBufferDesc desc = { .usage = AERON_BUFFER_USAGE_INDEX, .size = bytes };
+		AeronBuffer* ibo = lod->index_count ? Aeron_CreateBuffer(&desc) : NULL;
+		AeronSceneMesh* copy = ibo ? malloc(sizeof *copy) : NULL;
 		AeronBufferUploadDesc upload = {
 			.buffer = ibo,
-			.data   = model->lod_indices + lod->index_offset,
-			.size   = bytes,
+			.data = model->lod_indices + lod->index_offset,
+			.size = bytes,
 		};
 		if (!copy || !Aeron_UploadBufferBatchCmd(cmd, &upload, 1)) {
 			Aeron_LogWarn("aeron.scene",
@@ -891,30 +891,30 @@ static void build_lods(AeronCommandBuffer* cmd, AeronSceneMesh* s, const AeronGl
 		char buffer_name[512];
 		snprintf(buffer_name, sizeof buffer_name, "%s.lod%u.indices", name, level + 1);
 		Aeron_GpuDebugNameBuffer(ibo, buffer_name);
-		*copy     = *s;
+		*copy = *s;
 		copy->ibo = ibo;
 		snprintf(buffer_name, sizeof buffer_name, "%s.lod%u.shadow_indices", name, level + 1);
 		copy->shadow_ibo =
 			shadow_indices(cmd, shadow_map, (size_t)model->vertex_count + model->lod_vertex_count,
 						   model->lod_indices + lod->index_offset, lod->ranges[0], buffer_name);
-		copy->index_count               = lod->index_count;
-		copy->opaque_index_count        = lod->ranges[0];
+		copy->index_count = lod->index_count;
+		copy->opaque_index_count = lod->ranges[0];
 		copy->opaque_screen_index_count = lod->ranges[1];
-		copy->mask_index_offset         = lod->ranges[0];
-		copy->mask_index_count          = lod->ranges[2];
-		copy->mask_screen_index_count   = lod->ranges[3];
-		copy->blend_index_offset        = lod->ranges[0] + lod->ranges[2];
-		copy->blend_index_count         = lod->ranges[4];
-		copy->blend_screen_index_count  = lod->ranges[5];
-		copy->lod_count                 = 0;
+		copy->mask_index_offset = lod->ranges[0];
+		copy->mask_index_count = lod->ranges[2];
+		copy->mask_screen_index_count = lod->ranges[3];
+		copy->blend_index_offset = lod->ranges[0] + lod->ranges[2];
+		copy->blend_index_count = lod->ranges[4];
+		copy->blend_screen_index_count = lod->ranges[5];
+		copy->lod_count = 0;
 		memset(copy->lods, 0, sizeof copy->lods);
 		/* The block's UVs are for level 0's triangles. */
 		copy->emissive_light = NULL;
-		copy->lod_base       = s;
-		copy->lod_level      = level + 1;
-		s->lods[level]       = copy;
-		s->lod_error[level]  = lod->error;
-		s->lod_count         = level + 1;
+		copy->lod_base = s;
+		copy->lod_level = level + 1;
+		s->lods[level] = copy;
+		s->lod_error[level] = lod->error;
+		s->lod_count = level + 1;
 	}
 }
 
@@ -928,8 +928,8 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 	if (!cmd || !flight_model) {
 		return NULL;
 	}
-	const AeronGltfModel*        model        = &flight_model->render;
-	const char*                  name         = debug_name ? debug_name : "<mesh>";
+	const AeronGltfModel* model = &flight_model->render;
+	const char* name = debug_name ? debug_name : "<mesh>";
 	const AeronSceneMeshVariants own_markings = { model->markings, model->markings_count };
 	if (!set && model->markings_count)
 		set = &own_markings;
@@ -1013,14 +1013,14 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 		}
 	}
 
-	AeronSceneMesh*        s                = (AeronSceneMesh*)calloc(1, sizeof *s);
+	AeronSceneMesh* s = (AeronSceneMesh*)calloc(1, sizeof *s);
 	AeronPbrMaterialEntry* material_entries = NULL;
-	uint32_t*              variant_values   = NULL;
-	uint32_t*              tag_group_values = NULL;
-	uint32_t               material_bytes   = 0;
-	uint32_t               variant_bytes    = 0;
-	uint32_t               vbo_bytes        = 0;
-	uint32_t               ibo_bytes        = 0;
+	uint32_t* variant_values = NULL;
+	uint32_t* tag_group_values = NULL;
+	uint32_t material_bytes = 0;
+	uint32_t variant_bytes = 0;
+	uint32_t vbo_bytes = 0;
+	uint32_t ibo_bytes = 0;
 	if (!s) {
 		close_channel_payloads(channel_payloads);
 		return NULL;
@@ -1082,16 +1082,16 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 			AeronScene_MeshDestroy(s);
 			return NULL;
 		}
-		s->vertex_count              = model->vertex_count;
-		s->index_count               = model->index_count;
-		s->opaque_index_count        = model->opaque_index_count;
-		s->mask_index_offset         = model->mask_index_offset;
-		s->mask_index_count          = model->mask_index_count;
-		s->blend_index_offset        = model->blend_index_offset;
-		s->blend_index_count         = model->blend_index_count;
+		s->vertex_count = model->vertex_count;
+		s->index_count = model->index_count;
+		s->opaque_index_count = model->opaque_index_count;
+		s->mask_index_offset = model->mask_index_offset;
+		s->mask_index_count = model->mask_index_count;
+		s->blend_index_offset = model->blend_index_offset;
+		s->blend_index_count = model->blend_index_count;
 		s->opaque_screen_index_count = model->opaque_screen_index_count;
-		s->mask_screen_index_count   = model->mask_screen_index_count;
-		s->blend_screen_index_count  = model->blend_screen_index_count;
+		s->mask_screen_index_count = model->mask_screen_index_count;
+		s->blend_screen_index_count = model->blend_screen_index_count;
 
 		s->cpu_vertices =
 			(AeronSceneMeshCpuVertex*)malloc((size_t)model->vertex_count * sizeof *s->cpu_vertices);
@@ -1103,7 +1103,7 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 			return NULL;
 		}
 		for (uint32_t vertex_index = 0; vertex_index < model->vertex_count; vertex_index++) {
-			const AeronGltfVertex*   source_vertex   = &model->vertices[vertex_index];
+			const AeronGltfVertex* source_vertex = &model->vertices[vertex_index];
 			AeronSceneMeshCpuVertex* retained_vertex = &s->cpu_vertices[vertex_index];
 			memcpy(retained_vertex->pos, source_vertex->pos, sizeof retained_vertex->pos);
 			memcpy(retained_vertex->normal, source_vertex->normal, sizeof retained_vertex->normal);
@@ -1178,7 +1178,7 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 	 * Without a probe set (for example when the device cannot sample it),
 	 * the scene's environment lights the model. */
 	s->has_reflection_plane = flight_model->has_reflection_plane;
-	s->reflection_plane     = flight_model->reflection_plane;
+	s->reflection_plane = flight_model->reflection_plane;
 	if (flight_model->probes) {
 		s->probes = AeronProbeSet_Create(
 			cmd, flight_model->probes,
@@ -1213,9 +1213,9 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 	}
 
 	/* ---- Immutable material and variant storage ---- */
-	s->variant_rows               = variant_index_count(model, set);
-	s->variant_count              = model->variant_count > 0 ? s->variant_rows : 0u;
-	s->total_prim_count           = model->total_prim_count;
+	s->variant_rows = variant_index_count(model, set);
+	s->variant_count = model->variant_count > 0 ? s->variant_rows : 0u;
+	s->total_prim_count = model->total_prim_count;
 	s->all_materials_single_sided = true;
 	for (uint32_t index = 0; index < model->material_count; ++index) {
 		if (model->materials[index].double_sided) {
@@ -1223,15 +1223,15 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 			break;
 		}
 	}
-	char                material_name[512];
-	char                variant_name[512];
-	char                tag_group_name[512];
-	char                screen_name[512];
-	char                anim_name[512];
+	char material_name[512];
+	char variant_name[512];
+	char tag_group_name[512];
+	char screen_name[512];
+	char anim_name[512];
 	AeronPbrScreenRect* screen_rects = NULL;
-	uint32_t            screen_bytes = 0;
-	AnimRecords         anim_records = { 0 };
-	uint32_t (*anim)[4]              = NULL;
+	uint32_t screen_bytes = 0;
+	AnimRecords anim_records = { 0 };
+	uint32_t (*anim)[4] = NULL;
 	snprintf(material_name, sizeof material_name, "%s.materials", name);
 	snprintf(variant_name, sizeof variant_name, "%s.material_variants", name);
 	snprintf(tag_group_name, sizeof tag_group_name, "%s.tag_groups", name);
@@ -1242,15 +1242,15 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 	const float extent = fmaxf(flight_model->bounds.max.x - flight_model->bounds.min.x,
 							   fmaxf(flight_model->bounds.max.y - flight_model->bounds.min.y,
 									 flight_model->bounds.max.z - flight_model->bounds.min.z));
-	int         built  = build_anim_records(s, cmd, model, effect_data, extent > 0.0f ? extent : 1.0f, name,
-											&anim_records, &anim);
+	int built = build_anim_records(s, cmd, model, effect_data, extent > 0.0f ? extent : 1.0f, name,
+								   &anim_records, &anim);
 	if (built && anim_records.count > 1) {
 		s->anim_buffer = Aeron_CreateBuffer(&(AeronBufferDesc) {
-			.size       = anim_records.count * (uint32_t)sizeof *anim_records.items,
-			.usage      = AERON_BUFFER_USAGE_STORAGE,
+			.size = anim_records.count * (uint32_t)sizeof *anim_records.items,
+			.usage = AERON_BUFFER_USAGE_STORAGE,
 			.debug_name = anim_name,
 		});
-		built          = s->anim_buffer != NULL;
+		built = s->anim_buffer != NULL;
 	}
 	if (!built ||
 		!build_material_storage(s, model, set, core_layers, (const uint32_t (*)[4])anim, material_name,
@@ -1270,7 +1270,7 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 	}
 	free(anim);
 	AeronBufferUploadDesc buffer_uploads[7];
-	uint32_t              buffer_upload_count = 0;
+	uint32_t buffer_upload_count = 0;
 	if (s->vbo && !geometry_uploaded) {
 		buffer_uploads[buffer_upload_count++] =
 			(AeronBufferUploadDesc) { .buffer = s->vbo, .data = model->vertices, .size = vbo_bytes };
@@ -1278,24 +1278,24 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 			(AeronBufferUploadDesc) { .buffer = s->ibo, .data = model->indices, .size = ibo_bytes };
 	}
 	buffer_uploads[buffer_upload_count++] = (AeronBufferUploadDesc) { .buffer = s->material_buffer,
-																	  .data   = material_entries,
-																	  .size   = material_bytes };
+																	  .data = material_entries,
+																	  .size = material_bytes };
 	buffer_uploads[buffer_upload_count++] = (AeronBufferUploadDesc) { .buffer = s->variant_buffer,
-																	  .data   = variant_values,
-																	  .size   = variant_bytes };
+																	  .data = variant_values,
+																	  .size = variant_bytes };
 	buffer_uploads[buffer_upload_count++] = (AeronBufferUploadDesc) { .buffer = s->tag_group_buffer,
-																	  .data   = tag_group_values,
-																	  .size   = variant_bytes };
+																	  .data = tag_group_values,
+																	  .size = variant_bytes };
 	if (s->screen_rect_buffer) {
 		buffer_uploads[buffer_upload_count++] = (AeronBufferUploadDesc) { .buffer = s->screen_rect_buffer,
-																		  .data   = screen_rects,
-																		  .size   = screen_bytes };
+																		  .data = screen_rects,
+																		  .size = screen_bytes };
 	}
 	if (s->anim_buffer) {
 		buffer_uploads[buffer_upload_count++] =
 			(AeronBufferUploadDesc) { .buffer = s->anim_buffer,
-									  .data   = anim_records.items,
-									  .size   = anim_records.count * (uint32_t)sizeof *anim_records.items };
+									  .data = anim_records.items,
+									  .size = anim_records.count * (uint32_t)sizeof *anim_records.items };
 	}
 	const int buffers_uploaded = Aeron_UploadBufferBatchCmd(cmd, buffer_uploads, buffer_upload_count);
 	free(material_entries);
@@ -1323,15 +1323,15 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 		const AeronFlightComponent* component =
 			flight_model->component_count ? &flight_model->components[i] : &whole_model;
 		AeronMeshRot* rotation = &s->component_rot[i];
-		rotation->mesh_type    = (uint8_t)component->mesh_type;
+		rotation->mesh_type = (uint8_t)component->mesh_type;
 		if (component->has_rotation) {
 			rotation->has_rotation = 1;
-			rotation->pivot[0]     = component->rotation.pivot.x;
-			rotation->pivot[1]     = component->rotation.pivot.y;
-			rotation->pivot[2]     = component->rotation.pivot.z;
-			rotation->axis[0]      = component->rotation.rotation_axis.x;
-			rotation->axis[1]      = component->rotation.rotation_axis.y;
-			rotation->axis[2]      = component->rotation.rotation_axis.z;
+			rotation->pivot[0] = component->rotation.pivot.x;
+			rotation->pivot[1] = component->rotation.pivot.y;
+			rotation->pivot[2] = component->rotation.pivot.z;
+			rotation->axis[0] = component->rotation.rotation_axis.x;
+			rotation->axis[1] = component->rotation.rotation_axis.y;
+			rotation->axis[2] = component->rotation.rotation_axis.z;
 		}
 		s->component_bound_min[i][0] = component->bounds.min.x;
 		s->component_bound_min[i][1] = component->bounds.min.y;
@@ -1356,16 +1356,16 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 	s->row_count = s->component_count + s->control_count;
 	for (uint32_t k = 0; k < s->control_count; ++k) {
 		const AeronFlightControl* control = &s->controls[k];
-		const uint32_t            row     = s->component_count + k;
-		const AeronFlightBounds   point   = { control->pivot, control->pivot };
-		const AeronFlightBounds*  box     = control->has_bounds ? &control->bounds : &point;
-		const float               lo[3]   = { box->min.x, box->min.y, box->min.z };
-		const float               hi[3]   = { box->max.x, box->max.y, box->max.z };
+		const uint32_t row = s->component_count + k;
+		const AeronFlightBounds point = { control->pivot, control->pivot };
+		const AeronFlightBounds* box = control->has_bounds ? &control->bounds : &point;
+		const float lo[3] = { box->min.x, box->min.y, box->min.z };
+		const float hi[3] = { box->max.x, box->max.y, box->max.z };
 		for (int axis = 0; axis < 3; axis++) {
-			s->component_bound_min[row][axis]    = lo[axis];
-			s->component_bound_max[row][axis]    = hi[axis];
+			s->component_bound_min[row][axis] = lo[axis];
+			s->component_bound_max[row][axis] = hi[axis];
 			s->component_bound_center[row][axis] = 0.5f * (lo[axis] + hi[axis]);
-			s->component_bound_half[row][axis]   = 0.5f * (hi[axis] - lo[axis]);
+			s->component_bound_half[row][axis] = 0.5f * (hi[axis] - lo[axis]);
 		}
 	}
 	s->bound_min[0] = flight_model->bounds.min.x;
@@ -1396,9 +1396,9 @@ AeronSceneMesh* AeronScene_MeshCreate(AeronCommandBuffer* cmd, const AeronFlight
 }
 
 AeronSceneMesh* AeronScene_MeshCreateWithVariants(AeronCommandBuffer* cmd, const AeronFlightModel* model,
-												  const char*                   debug_name,
+												  const char* debug_name,
 												  const AeronSceneMeshVariants* variants,
-												  AeronSceneMeshCreateStatus*   status) {
+												  AeronSceneMeshCreateStatus* status) {
 	return mesh_create(cmd, model, debug_name, variants, NULL, NULL, status);
 }
 

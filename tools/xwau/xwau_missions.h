@@ -44,7 +44,7 @@ typedef struct XwauMissions XwauMissions;
  * stderr. A model conversion turns this off, because every model would
  * repeat the same reports. */
 XwauMissions* XwauMissions_Load(const char* game, bool report_problems);
-void          XwauMissions_Free(XwauMissions* missions);
+void XwauMissions_Free(XwauMissions* missions);
 
 /* Lists the missions in folder `dir` (Missions, Melee or Combat) that have a
  * .ini, _Objects.txt, _Skins.txt, _Hyperspace.txt, _Interdiction.txt or
@@ -58,7 +58,7 @@ bool XwauMissions_Names(const char* game, const char* dir, XwauLines* out);
 bool XwauMissions_OwnSkinLines(const char* game, const char* base, XwauLines* out);
 
 /* The skin contexts. Context 0 is the global one. */
-size_t           XwauMissions_SkinContextCount(const XwauMissions* missions);
+size_t XwauMissions_SkinContextCount(const XwauMissions* missions);
 const XwauLines* XwauMissions_SkinContext(const XwauMissions* missions, size_t index);
 
 /* Appends the variant articulations of `model` to `out`, which holds
@@ -70,10 +70,10 @@ bool XwauMissions_Articulations(const XwauMissions* missions, const char* model,
 
 /* What a mission selects for one of its flight groups. */
 typedef struct XwauFlightGroupArticulation {
-	int         flight_group; /* in the XWAU mission */
-	const char* start[2];     /* the groups it starts deployed: "sfoils", "landing_gear" */
-	size_t      start_count;
-	char        variant[128]; /* variant of its lists, or "" */
+	int flight_group;     /* in the XWAU mission */
+	const char* start[2]; /* the groups it starts deployed: "sfoils", "landing_gear" */
+	size_t start_count;
+	char variant[128]; /* variant of its lists, or "" */
 } XwauFlightGroupArticulation;
 
 /* Returns the flight groups of mission `base` ("<dir>/<lower-case name>")
@@ -83,11 +83,11 @@ size_t XwauMissions_FlightGroupArticulations(const XwauMissions* missions, const
 
 /* A flight group of an XWA .TIE. */
 typedef struct XwauTieFlightGroup {
-	char name[21];    /* ISO-8859-1 */
-	int  craft;       /* craft type */
-	int  craft_count; /* the number of craft in each wave */
-	int  markings;
-	int  rank; /* the AI rank (groupAI), from 0 to 5 in the game */
+	char name[21];   /* ISO-8859-1 */
+	int craft;       /* craft type */
+	int craft_count; /* the number of craft in each wave */
+	int markings;
+	int rank; /* the AI rank (groupAI), from 0 to 5 in the game */
 } XwauTieFlightGroup;
 
 /* Reads the flight groups of the .TIE file `path`. Returns NULL when it

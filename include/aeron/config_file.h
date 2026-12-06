@@ -31,11 +31,11 @@ typedef enum AeronConfigErrorCode {
 
 typedef struct AeronConfigError {
 	AeronConfigErrorCode code;
-	AeronVfsRoot         root;
-	char                 path[AERON_CONFIG_ERROR_PATH_CAPACITY];
-	int                  line;
-	int                  column;
-	char                 message[AERON_CONFIG_ERROR_MESSAGE_CAPACITY];
+	AeronVfsRoot root;
+	char path[AERON_CONFIG_ERROR_PATH_CAPACITY];
+	int line;
+	int column;
+	char message[AERON_CONFIG_ERROR_MESSAGE_CAPACITY];
 } AeronConfigError;
 
 /* Runtime type assigned to a converted YAML node. */
@@ -52,7 +52,7 @@ typedef enum AeronConfigNodeType {
 typedef struct AeronConfigValue AeronConfigValue;
 
 typedef struct AeronConfigMapValue {
-	const char*             key;
+	const char* key;
 	const AeronConfigValue* value;
 } AeronConfigMapValue;
 
@@ -61,48 +61,48 @@ struct AeronConfigValue {
 	AeronConfigNodeType type;
 
 	union {
-		int         bool_value;
-		int64_t     int_value;
-		double      float_value;
+		int bool_value;
+		int64_t int_value;
+		double float_value;
 		const char* string_value;
 
 		struct {
 			const AeronConfigMapValue* entries;
-			size_t                     count;
+			size_t count;
 		} map;
 
 		struct {
 			const AeronConfigValue* values;
-			size_t                  count;
+			size_t count;
 		} sequence;
 	} value;
 };
 
 /* Loads a single-document YAML file from the VFS and converts it to Aeron nodes. */
-int  AeronConfigFile_LoadYaml(AeronVfs* vfs, AeronVfsRoot root, const char* path,
-							  AeronConfigFile** out_config);
-int  AeronConfigFile_LoadYamlEx(AeronVfs* vfs, AeronVfsRoot root, const char* path,
-								AeronConfigFile** out_config, AeronConfigError* error);
+int AeronConfigFile_LoadYaml(AeronVfs* vfs, AeronVfsRoot root, const char* path,
+							 AeronConfigFile** out_config);
+int AeronConfigFile_LoadYamlEx(AeronVfs* vfs, AeronVfsRoot root, const char* path,
+							   AeronConfigFile** out_config, AeronConfigError* error);
 /* Parses `size` bytes already read as a YAML document. `root` and `path` are where they came from, for the
  * nodes' sources and the messages. */
-int  AeronConfigFile_LoadYamlMemory(AeronVfsRoot root, const char* path, const void* data, size_t size,
-									AeronConfigFile** out_config, AeronConfigError* error);
-int  AeronConfigFile_CreateMap(AeronVfsRoot root, const char* path, AeronConfigFile** out_config,
-							   AeronConfigError* error);
-int  AeronConfigFile_Clone(const AeronConfigFile* source, AeronConfigFile** out_config,
-						   AeronConfigError* error);
-int  AeronConfigFile_Overlay(const AeronConfigFile* base, const AeronConfigFile* overrides,
-							 AeronConfigFile** out_config, AeronConfigError* error);
-int  AeronConfigFile_SaveYaml(AeronVfs* vfs, const AeronConfigFile* config, AeronConfigError* error);
-int  AeronConfigFile_SerializeYaml(const AeronConfigFile* config, char** out_data, size_t* out_size,
-								   AeronConfigError* error);
+int AeronConfigFile_LoadYamlMemory(AeronVfsRoot root, const char* path, const void* data, size_t size,
+								   AeronConfigFile** out_config, AeronConfigError* error);
+int AeronConfigFile_CreateMap(AeronVfsRoot root, const char* path, AeronConfigFile** out_config,
+							  AeronConfigError* error);
+int AeronConfigFile_Clone(const AeronConfigFile* source, AeronConfigFile** out_config,
+						  AeronConfigError* error);
+int AeronConfigFile_Overlay(const AeronConfigFile* base, const AeronConfigFile* overrides,
+							AeronConfigFile** out_config, AeronConfigError* error);
+int AeronConfigFile_SaveYaml(AeronVfs* vfs, const AeronConfigFile* config, AeronConfigError* error);
+int AeronConfigFile_SerializeYaml(const AeronConfigFile* config, char** out_data, size_t* out_size,
+								  AeronConfigError* error);
 /* Writes the document with libyaml. Maps and lists are in block style, except a map or a list that fits on
  * one line in flow style, which is written so: [3, 4], {of: source, scale: 3}. The maps and lists less deep
  * than `block_depth` (the root is at depth 0), and the lists of maps, are always in block style. A string is
  * quoted only when its plain text would read back as another type, and a float always has a decimal point or
  * an exponent. Free the text with AeronConfigFile_FreeSerialized. */
-int  AeronConfigFile_SerializeYamlStyled(const AeronConfigFile* config, int block_depth, char** out_data,
-										 size_t* out_size, AeronConfigError* error);
+int AeronConfigFile_SerializeYamlStyled(const AeronConfigFile* config, int block_depth, char** out_data,
+										size_t* out_size, AeronConfigError* error);
 void AeronConfigFile_FreeSerialized(char* data);
 /* Destroys a parsed configuration document and all child nodes. */
 void AeronConfigFile_Destroy(AeronConfigFile* config);
@@ -142,7 +142,7 @@ int AeronConfigNode_Line(const AeronConfigNode* node);
 int AeronConfigNode_Column(const AeronConfigNode* node);
 /* Returns the source VFS root and path retained by a loaded or cloned node. */
 AeronVfsRoot AeronConfigNode_SourceRoot(const AeronConfigNode* node);
-const char*  AeronConfigNode_SourcePath(const AeronConfigNode* node);
+const char* AeronConfigNode_SourcePath(const AeronConfigNode* node);
 
 /* Returns a string node value, or fallback when node is NULL or not a string. */
 const char* AeronConfigNode_String(const AeronConfigNode* node, const char* fallback);
@@ -187,7 +187,7 @@ AeronConfigNode* AeronConfigNode_Copy(const AeronConfigNode* node);
 /* Frees a detached node. */
 void AeronConfigNode_Free(AeronConfigNode* node);
 /* Replaces what `node` holds with `value`, any type, keeping the node itself. */
-int              AeronConfigNode_SetValue(AeronConfigNode* node, const AeronConfigValue* value);
+int AeronConfigNode_SetValue(AeronConfigNode* node, const AeronConfigValue* value);
 AeronConfigNode* AeronConfigNode_MapValueAtMutable(AeronConfigNode* map, size_t index);
 AeronConfigNode* AeronConfigNode_SequenceGetMutable(AeronConfigNode* list, size_t index);
 /* The index of `key` in a map, or SIZE_MAX. */

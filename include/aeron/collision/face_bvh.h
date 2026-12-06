@@ -34,29 +34,29 @@ extern "C" {
  * normals, one per triangle) is required for simulation trees and must be
  * NULL for box-only trees. */
 typedef struct AeronFaceBvhGeometry {
-	const float*    positions;
-	size_t          position_stride;
-	uint32_t        position_count;
+	const float* positions;
+	size_t position_stride;
+	uint32_t position_count;
 	const uint32_t* triangles; /* three vertex indices per triangle */
-	size_t          triangle_stride;
-	uint32_t        triangle_count;
-	const float*    normals;
-	size_t          normal_stride;
+	size_t triangle_stride;
+	uint32_t triangle_count;
+	const float* normals;
+	size_t normal_stride;
 } AeronFaceBvhGeometry;
 
 typedef struct AeronFaceBvhNode {
-	float    min[3];
-	float    max[3];
-	float    max_inv_dominant;
+	float min[3];
+	float max[3];
+	float max_inv_dominant;
 	uint32_t first_or_child; /* leaf: first face_order entry; internal: left child */
 	uint32_t count;          /* leaf: face count (> 0); internal: 0 */
 } AeronFaceBvhNode;
 
 typedef struct AeronFaceBvh {
-	uint32_t          node_count;
+	uint32_t node_count;
 	AeronFaceBvhNode* nodes; /* node 0 is the root; children follow their parent */
-	uint32_t          face_count;
-	uint32_t*         face_order;
+	uint32_t face_count;
+	uint32_t* face_order;
 	/* Set by AeronFaceBvh_ReorderToLeafOrder: face_order is the identity and
 	 * a depth-first walk, left child first, meets the leaves in ascending
 	 * face order, so queries need not sort. */
@@ -66,10 +66,10 @@ typedef struct AeronFaceBvh {
 /* Caller-owned query scratch; zero-initialize before first use. */
 typedef struct AeronFaceBvhScratch {
 	uint32_t* indices;
-	uint32_t  count;
-	uint32_t  capacity;
+	uint32_t count;
+	uint32_t capacity;
 	uint32_t* stack;
-	uint32_t  stack_capacity;
+	uint32_t stack_capacity;
 } AeronFaceBvhScratch;
 
 /* A slab is the set of points p with min <= dot(p, normal) <= max. */
@@ -86,7 +86,7 @@ AeronFaceBvh* AeronFaceBvh_Build(const AeronFaceBvhGeometry* geometry);
 /* Builds a box-only tree (geometry->normals must be NULL); every triangle is
  * included, degenerate ones too. */
 AeronFaceBvh* AeronFaceBvh_BuildBoxes(const AeronFaceBvhGeometry* geometry);
-void          AeronFaceBvh_Free(AeronFaceBvh* bvh);
+void AeronFaceBvh_Free(AeronFaceBvh* bvh);
 /* Deep copy; NULL for NULL or on allocation failure. */
 AeronFaceBvh* AeronFaceBvh_Clone(const AeronFaceBvh* bvh);
 

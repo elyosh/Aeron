@@ -55,22 +55,22 @@ typedef struct XwauLibrarySet XwauLibrarySet;
 
 /* An input image of a library: `name` is its path in the library file. */
 typedef struct XwauLibraryInput {
-	char     name[160];
+	char name[160];
 	uint8_t* rgba; /* tightly packed RGBA8; NULL once taken */
-	int      width, height;
+	int width, height;
 } XwauLibraryInput;
 
 /* Reads the libraries that the models in `inputs` name, as
  * XwauLibrary_Rebuild does, and writes <dir>/surface_effects.yaml. Returns
  * NULL after reporting an error. */
 XwauLibrarySet* XwauLibrary_Read(const char* game, const char* const* inputs, size_t count, const char* dir);
-void            XwauLibrary_FreeSet(XwauLibrarySet* set);
+void XwauLibrary_FreeSet(XwauLibrarySet* set);
 
 /* The number of libraries, the name of library `index`, and the memory that
  * making its inputs takes: its DAT file and the input images. */
-size_t      XwauLibrary_Count(const XwauLibrarySet* set);
+size_t XwauLibrary_Count(const XwauLibrarySet* set);
 const char* XwauLibrary_Name(const XwauLibrarySet* set, size_t index);
-size_t      XwauLibrary_InputBytes(const XwauLibrarySet* set, size_t index);
+size_t XwauLibrary_InputBytes(const XwauLibrarySet* set, size_t index);
 
 /* Makes library `index`: its library file content `*library` and its input
  * images `*inputs`, which the caller frees with cJSON_Delete and

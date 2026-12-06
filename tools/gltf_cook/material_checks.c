@@ -56,8 +56,8 @@ static const char* const kStates[] = { "threat.laser",
 									   "target",
 									   "always" };
 /* Flipbook layers, which are also the kinds of their frames. */
-static const char* const kLayers[]   = { "baseColor", "emissive" };
-static const char* const kModes[]    = { "loop", "once" };
+static const char* const kLayers[] = { "baseColor", "emissive" };
+static const char* const kModes[] = { "loop", "once" };
 static const char* const kEnergies[] = { "shields", "tractor", "jamming" };
 /* Detail blends, as the loader reads them; `normal` bends the normal. */
 static const char* const kBlends[] = { "multiply", "overlay", "screen", "replace", "normal" };
@@ -66,12 +66,12 @@ static const char* const kBlends[] = { "multiply", "overlay", "screen", "replace
 
 typedef struct Check {
 	const char* path;        /* for messages */
-	char        owner[64];   /* for messages: "material <name>" or "the model root" */
+	char owner[64];          /* for messages: "material <name>" or "the model root" */
 	const char* effects_dir; /* or NULL */
 	const char* project;     /* project whose libraries are built into effects_dir first, or NULL */
-	cJSON**     indexes;     /* loaded library indexes, by name */
-	char**      index_names;
-	size_t      index_count;
+	cJSON** indexes;         /* loaded library indexes, by name */
+	char** index_names;
+	size_t index_count;
 } Check;
 
 static bool one_of(const cJSON* item, const char* const* names, size_t count) {
@@ -144,7 +144,7 @@ static bool key_known(Check* c, const char* library, const char* key, const char
 	if (!c->effects_dir)
 		return true;
 	cJSON* index = NULL;
-	size_t i     = 0;
+	size_t i = 0;
 	while (i < c->index_count && strcmp(c->index_names[i], library) != 0)
 		i++;
 	if (i < c->index_count) {
@@ -153,14 +153,14 @@ static bool key_known(Check* c, const char* library, const char* key, const char
 		char path[1024], err[512];
 		snprintf(path, sizeof path, "%s/%s.yaml", c->effects_dir, library);
 		const bool built = !c->project || build_library(c, library);
-		index            = built ? YamlJson_Load(path, err, sizeof err) : NULL;
+		index = built ? YamlJson_Load(path, err, sizeof err) : NULL;
 		if (index && !index_has_kinds(index)) {
 			snprintf(err, sizeof err, "built by an older aeron_gltf_cook, without image kinds: rebuild it");
 			cJSON_Delete(index);
 			index = NULL;
 		}
 		cJSON** grown = (cJSON**)realloc(c->indexes, (c->index_count + 1) * sizeof *grown);
-		char**  names = grown ? (char**)realloc(c->index_names, (c->index_count + 1) * sizeof *names) : NULL;
+		char** names = grown ? (char**)realloc(c->index_names, (c->index_count + 1) * sizeof *names) : NULL;
 		if (grown)
 			c->indexes = grown;
 		if (names)
@@ -169,7 +169,7 @@ static bool key_known(Check* c, const char* library, const char* key, const char
 			cJSON_Delete(index);
 			return false;
 		}
-		c->indexes[c->index_count]     = index;
+		c->indexes[c->index_count] = index;
 		c->index_names[c->index_count] = strdup(library);
 		c->index_count++;
 		if (!index && built)
@@ -202,13 +202,13 @@ static bool check_flipbook(Check* c, const cJSON* in) {
 	static const char* const fields[] = { "state",   "layer",      "mode",
 										  "library", "frames",     "emissiveStrength",
 										  "unlit",   "blendFrames" };
-	const cJSON*             state    = cJSON_GetObjectItemCaseSensitive(in, "state");
-	const cJSON*             layer    = cJSON_GetObjectItemCaseSensitive(in, "layer");
-	const cJSON*             mode     = cJSON_GetObjectItemCaseSensitive(in, "mode");
-	const cJSON*             frames   = cJSON_GetObjectItemCaseSensitive(in, "frames");
-	const cJSON*             strength = cJSON_GetObjectItemCaseSensitive(in, "emissiveStrength");
-	const cJSON*             unlit    = cJSON_GetObjectItemCaseSensitive(in, "unlit");
-	const cJSON*             blend    = cJSON_GetObjectItemCaseSensitive(in, "blendFrames");
+	const cJSON* state = cJSON_GetObjectItemCaseSensitive(in, "state");
+	const cJSON* layer = cJSON_GetObjectItemCaseSensitive(in, "layer");
+	const cJSON* mode = cJSON_GetObjectItemCaseSensitive(in, "mode");
+	const cJSON* frames = cJSON_GetObjectItemCaseSensitive(in, "frames");
+	const cJSON* strength = cJSON_GetObjectItemCaseSensitive(in, "emissiveStrength");
+	const cJSON* unlit = cJSON_GetObjectItemCaseSensitive(in, "unlit");
+	const cJSON* blend = cJSON_GetObjectItemCaseSensitive(in, "blendFrames");
 	if (!cJSON_IsObject(in) || !only_members(c, "flipbook", in, fields, COUNT(fields)))
 		return false;
 	if (!one_of(state, kStates, COUNT(kStates)) || !one_of(layer, kLayers, COUNT(kLayers)) ||
@@ -220,10 +220,10 @@ static bool check_flipbook(Check* c, const cJSON* in) {
 		return false;
 	const cJSON* frame;
 	cJSON_ArrayForEach(frame, frames) {
-		const cJSON* key       = cJSON_GetArrayItem(frame, 0);
-		const cJSON* seconds   = cJSON_GetArrayItem(frame, 1);
+		const cJSON* key = cJSON_GetArrayItem(frame, 0);
+		const cJSON* seconds = cJSON_GetArrayItem(frame, 1);
 		const cJSON* fstrength = cJSON_GetArrayItem(frame, 2);
-		const int    size      = cJSON_GetArraySize(frame);
+		const int size = cJSON_GetArraySize(frame);
 		if ((size != 2 && size != 3) || !cJSON_IsString(key) || !cJSON_IsNumber(seconds) ||
 			!isfinite(seconds->valuedouble) || seconds->valuedouble < 0.0)
 			return fail(c, "frames are [image, seconds] or [image, seconds, strength]");
@@ -248,16 +248,16 @@ static bool check_flipbook(Check* c, const cJSON* in) {
 }
 
 static bool check_damage(Check* c, const cJSON* in) {
-	static const char* const fields[]     = { "library", "choice", "placement", "alternatives" };
+	static const char* const fields[] = { "library", "choice", "placement", "alternatives" };
 	static const char* const alt_fields[] = { "stages", "scale", "offset" };
-	static const char* const range[]      = { "min", "max" };
-	const cJSON*             alternatives = cJSON_GetObjectItemCaseSensitive(in, "alternatives");
+	static const char* const range[] = { "min", "max" };
+	const cJSON* alternatives = cJSON_GetObjectItemCaseSensitive(in, "alternatives");
 	if (!cJSON_IsObject(in) || !only_members(c, "damage", in, fields, COUNT(fields)))
 		return false;
 	const char* library = entry_library(c, in, "damage");
 	if (!library)
 		return false;
-	const cJSON* choice    = cJSON_GetObjectItemCaseSensitive(in, "choice");
+	const cJSON* choice = cJSON_GetObjectItemCaseSensitive(in, "choice");
 	const cJSON* placement = cJSON_GetObjectItemCaseSensitive(in, "placement");
 	if (!cJSON_IsString(choice) || !choice->valuestring[0] ||
 		(placement && (!cJSON_IsString(placement) || !placement->valuestring[0])) ||
@@ -267,7 +267,7 @@ static bool check_damage(Check* c, const cJSON* in) {
 	const cJSON* alt;
 	cJSON_ArrayForEach(alt, alternatives) {
 		const cJSON* stages = cJSON_GetObjectItemCaseSensitive(alt, "stages");
-		const cJSON* scale  = cJSON_GetObjectItemCaseSensitive(alt, "scale");
+		const cJSON* scale = cJSON_GetObjectItemCaseSensitive(alt, "scale");
 		const cJSON* offset = cJSON_GetObjectItemCaseSensitive(alt, "offset");
 		if (!cJSON_IsObject(alt) ||
 			!only_members(c, "damage alternative", alt, alt_fields, COUNT(alt_fields)))
@@ -304,11 +304,11 @@ static bool check_details(Check* c, const cJSON* in) {
 		return fail(c, "details is a list of at most 2 layers");
 	const cJSON* detail;
 	cJSON_ArrayForEach(detail, in) {
-		const cJSON* image    = cJSON_GetObjectItemCaseSensitive(detail, "image");
-		const cJSON* blend    = cJSON_GetObjectItemCaseSensitive(detail, "blend");
+		const cJSON* image = cJSON_GetObjectItemCaseSensitive(detail, "image");
+		const cJSON* blend = cJSON_GetObjectItemCaseSensitive(detail, "blend");
 		const cJSON* strength = cJSON_GetObjectItemCaseSensitive(detail, "strength");
-		const cJSON* scale    = cJSON_GetObjectItemCaseSensitive(detail, "uvScale");
-		const cJSON* fade     = cJSON_GetObjectItemCaseSensitive(detail, "fadeDistance");
+		const cJSON* scale = cJSON_GetObjectItemCaseSensitive(detail, "uvScale");
+		const cJSON* fade = cJSON_GetObjectItemCaseSensitive(detail, "fadeDistance");
 		if (!cJSON_IsObject(detail) || !only_members(c, "detail", detail, fields, COUNT(fields)))
 			return false;
 		const char* library = entry_library(c, detail, "detail");
@@ -332,7 +332,7 @@ static bool check_details(Check* c, const cJSON* in) {
 
 static bool check_energy(Check* c, const cJSON* in) {
 	const cJSON* e;
-	bool         ok     = cJSON_IsArray(in);
+	bool ok = cJSON_IsArray(in);
 	const cJSON* e_list = ok ? in : NULL;
 	cJSON_ArrayForEach(e, e_list) { ok = ok && one_of(e, kEnergies, COUNT(kEnergies)); }
 	return ok || fail(c, "energy lists shields, tractor and/or jamming");
@@ -352,27 +352,27 @@ static bool is_tag_list(const cJSON* in) {
 }
 
 static bool check_screen(Check* c, const cJSON* in) {
-	static const char* const fields[]      = { "cover", "transparent", "alwaysVisible", "hologram",
-											   "noisy", "hide",        "rects" };
+	static const char* const fields[] = { "cover", "transparent", "alwaysVisible", "hologram",
+										  "noisy", "hide",        "rects" };
 	static const char* const rect_fields[] = { "source", "dst",  "bg",     "highlight",
 											   "lock",   "gain", "layers", "bar" };
-	static const char* const flags[]       = { "cover", "transparent", "alwaysVisible", "hologram", "noisy" };
-	const cJSON*             rects         = cJSON_GetObjectItemCaseSensitive(in, "rects");
+	static const char* const flags[] = { "cover", "transparent", "alwaysVisible", "hologram", "noisy" };
+	const cJSON* rects = cJSON_GetObjectItemCaseSensitive(in, "rects");
 	if (!cJSON_IsObject(in) || !only_members(c, "screen", in, fields, COUNT(fields)))
 		return false;
 	const cJSON* hide = cJSON_GetObjectItemCaseSensitive(in, "hide");
-	bool         ok = (!hide || is_tag_list(hide)) && cJSON_IsArray(rects) && cJSON_GetArraySize(rects) <= 16;
+	bool ok = (!hide || is_tag_list(hide)) && cJSON_IsArray(rects) && cJSON_GetArraySize(rects) <= 16;
 	for (size_t f = 0; ok && f < COUNT(flags); f++) {
 		const cJSON* flag = cJSON_GetObjectItemCaseSensitive(in, flags[f]);
-		ok                = !flag || cJSON_IsBool(flag);
+		ok = !flag || cJSON_IsBool(flag);
 	}
 	const cJSON* rect;
 	const cJSON* rect_list = ok ? rects : NULL;
 	cJSON_ArrayForEach(rect, rect_list) {
-		const cJSON* gain   = cJSON_GetObjectItemCaseSensitive(rect, "gain");
+		const cJSON* gain = cJSON_GetObjectItemCaseSensitive(rect, "gain");
 		const cJSON* layers = cJSON_GetObjectItemCaseSensitive(rect, "layers");
 		const cJSON* source = cJSON_GetObjectItemCaseSensitive(rect, "source");
-		uint32_t     bits   = 0;
+		uint32_t bits = 0;
 		ok = ok && cJSON_IsObject(rect) &&
 			 only_members(c, "screen rectangle", rect, rect_fields, COUNT(rect_fields)) &&
 			 cJSON_IsString(source) && Aeron_FlightTagValid(source->valuestring) &&
@@ -394,12 +394,12 @@ static bool check_screen(Check* c, const cJSON* in) {
    cooker doesn't know the game's action names; the game checks them. */
 static bool check_buttons(Check* c, const cJSON* in) {
 	static const char* const fields[] = { "rect", "action", "label" };
-	bool                     ok       = cJSON_IsArray(in) && cJSON_GetArraySize(in) <= 80;
-	const cJSON*             button;
-	const cJSON*             button_list = ok ? in : NULL;
+	bool ok = cJSON_IsArray(in) && cJSON_GetArraySize(in) <= 80;
+	const cJSON* button;
+	const cJSON* button_list = ok ? in : NULL;
 	cJSON_ArrayForEach(button, button_list) {
 		const cJSON* action = cJSON_GetObjectItemCaseSensitive(button, "action");
-		const cJSON* label  = cJSON_GetObjectItemCaseSensitive(button, "label");
+		const cJSON* label = cJSON_GetObjectItemCaseSensitive(button, "label");
 		ok = ok && cJSON_IsObject(button) && only_members(c, "button", button, fields, COUNT(fields)) &&
 			 numbers(cJSON_GetObjectItemCaseSensitive(button, "rect"), 4) && cJSON_IsString(action) &&
 			 Aeron_FlightTagValid(action->valuestring) &&
@@ -411,7 +411,7 @@ static bool check_buttons(Check* c, const cJSON* in) {
 
 /* `tags`: game-defined names. */
 static bool check_tags(Check* c, const cJSON* in) {
-	bool         ok = cJSON_IsArray(in);
+	bool ok = cJSON_IsArray(in);
 	const cJSON* tag;
 	const cJSON* tag_list = ok ? in : NULL;
 	cJSON_ArrayForEach(tag, tag_list) {
@@ -425,14 +425,14 @@ static bool check_material(Check* c, const char* json) {
 	/* The cook checks `skins` when it expands them (skin_layers.h). */
 	static const char* const fields[] = { "buttons", "flipbooks", "damage", "details",
 										  "energy",  "screen",    "skins",  "tags" };
-	cJSON*                   object   = cJSON_Parse(json);
-	const cJSON*             books    = cJSON_GetObjectItemCaseSensitive(object, "flipbooks");
-	const cJSON*             damage   = cJSON_GetObjectItemCaseSensitive(object, "damage");
-	const cJSON*             details  = cJSON_GetObjectItemCaseSensitive(object, "details");
-	const cJSON*             energy   = cJSON_GetObjectItemCaseSensitive(object, "energy");
-	const cJSON*             screen   = cJSON_GetObjectItemCaseSensitive(object, "screen");
-	const cJSON*             tags     = cJSON_GetObjectItemCaseSensitive(object, "tags");
-	const cJSON*             buttons  = cJSON_GetObjectItemCaseSensitive(object, "buttons");
+	cJSON* object = cJSON_Parse(json);
+	const cJSON* books = cJSON_GetObjectItemCaseSensitive(object, "flipbooks");
+	const cJSON* damage = cJSON_GetObjectItemCaseSensitive(object, "damage");
+	const cJSON* details = cJSON_GetObjectItemCaseSensitive(object, "details");
+	const cJSON* energy = cJSON_GetObjectItemCaseSensitive(object, "energy");
+	const cJSON* screen = cJSON_GetObjectItemCaseSensitive(object, "screen");
+	const cJSON* tags = cJSON_GetObjectItemCaseSensitive(object, "tags");
+	const cJSON* buttons = cJSON_GetObjectItemCaseSensitive(object, "buttons");
 	bool ok = cJSON_IsObject(object) ? only_members(c, "AERON_flight_model", object, fields, COUNT(fields))
 									 : fail(c, "AERON_flight_model is an object");
 	if (ok && books && !cJSON_IsArray(books))
@@ -456,13 +456,13 @@ static const char* flight_model_json(const cgltf_extension* extensions, cgltf_si
 
 bool aeron_gltf_cook_check_materials(const char* path, const char* effects_dir, const char* project) {
 	cgltf_options options = { 0 };
-	cgltf_data*   data    = NULL;
+	cgltf_data* data = NULL;
 	if (cgltf_parse_file(&options, path, &data) != cgltf_result_success) {
 		ToolLog_Write(TOOL_LOG_ERROR, TAG ": cannot parse %s", path);
 		return false;
 	}
-	Check c  = { .path = path, .effects_dir = effects_dir, .project = project };
-	bool  ok = true;
+	Check c = { .path = path, .effects_dir = effects_dir, .project = project };
+	bool ok = true;
 	for (cgltf_size m = 0; m < data->materials_count; m++) {
 		const char* json =
 			flight_model_json(data->materials[m].extensions, data->materials[m].extensions_count);
@@ -473,10 +473,10 @@ bool aeron_gltf_cook_check_materials(const char* path, const char* effects_dir, 
 		ok = check_material(&c, json) && ok;
 	}
 	/* The model root's energy default. */
-	const cgltf_node* root   = data->scene && data->scene->nodes_count ? data->scene->nodes[0] : NULL;
-	const char*       json   = root ? flight_model_json(root->extensions, root->extensions_count) : NULL;
-	cJSON*            node   = json ? cJSON_Parse(json) : NULL;
-	const cJSON*      energy = cJSON_GetObjectItemCaseSensitive(node, "energy");
+	const cgltf_node* root = data->scene && data->scene->nodes_count ? data->scene->nodes[0] : NULL;
+	const char* json = root ? flight_model_json(root->extensions, root->extensions_count) : NULL;
+	cJSON* node = json ? cJSON_Parse(json) : NULL;
+	const cJSON* energy = cJSON_GetObjectItemCaseSensitive(node, "energy");
 	snprintf(c.owner, sizeof c.owner, "the model root");
 	ok = (!energy || check_energy(&c, energy)) && ok;
 	cJSON_Delete(node);

@@ -7,9 +7,9 @@
 /* Kept outside g_aeron, which Aeron_Shutdown clears before the process
  * exits. */
 static struct {
-	int    requested;
+	int requested;
 	char** args;
-	int    count;
+	int count;
 } s_relaunch;
 
 static void free_args(void) {
@@ -17,7 +17,7 @@ static void free_args(void) {
 		SDL_free(s_relaunch.args[i]);
 	}
 	SDL_free(s_relaunch.args);
-	s_relaunch.args  = NULL;
+	s_relaunch.args = NULL;
 	s_relaunch.count = 0;
 }
 
@@ -26,8 +26,8 @@ static void free_args(void) {
  * SDL's base path is <bundle>/Contents/Resources/ in a bundle. */
 static int bundle_path(char* out, size_t capacity) {
 	static const char k_suffix[] = ".app/Contents/Resources/";
-	const char*       base       = SDL_GetBasePath();
-	size_t            length;
+	const char* base = SDL_GetBasePath();
+	size_t length;
 
 	if (!base) {
 		return 0;
@@ -75,7 +75,7 @@ static int request_relaunch(const char* const* args, int count) {
 			}
 		}
 	}
-	s_relaunch.count     = count;
+	s_relaunch.count = count;
 	s_relaunch.requested = 1;
 	return 1;
 }
@@ -111,7 +111,7 @@ void Aeron_RelaunchBeforeWindowClose(void) {
    it. */
 static SDL_Process* start_process(const char* const* argv, int background) {
 	SDL_PropertiesID props = SDL_CreateProperties();
-	SDL_Process*     process;
+	SDL_Process* process;
 
 	if (!props) {
 		return NULL;
@@ -124,10 +124,10 @@ static SDL_Process* start_process(const char* const* argv, int background) {
 }
 
 static int relaunch(void) {
-	char         path[AERON_MAX_PATH];
+	char path[AERON_MAX_PATH];
 	const char** argv;
-	int          argc = 0;
-	int          ok   = 0;
+	int argc = 0;
+	int ok = 0;
 
 	/* The program, `open` and its options on macOS, the arguments and the
 	   final NULL. */
@@ -140,9 +140,9 @@ static int relaunch(void) {
 	   to the front like an app started from the Finder. It starts in "/". */
 	if (bundle_path(path, sizeof path)) {
 		SDL_Process* process;
-		uint64_t     deadline_ms = SDL_GetTicks() + 5000;
-		int          exit_code   = -1;
-		int          exited      = 0;
+		uint64_t deadline_ms = SDL_GetTicks() + 5000;
+		int exit_code = -1;
+		int exited = 0;
 
 		argv[argc++] = "/usr/bin/open";
 		argv[argc++] = "-n";

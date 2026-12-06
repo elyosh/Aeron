@@ -24,16 +24,16 @@ typedef struct AeronHrtf AeronHrtf;
  * left/right pairs, and the delay of each ear in frames. */
 typedef struct AeronHrtfFilter {
 	float coeffs[AERON_HRTF_MAX_TAPS * 2];
-	int   delay[2];
+	int delay[2];
 } AeronHrtfFilter;
 
 /* The HRTF state that one voice carries from one chunk to the next. */
 typedef struct AeronHrtfVoice {
 	AeronHrtfFilter filter[2];
-	int             current; /* the filter in use */
+	int current; /* the filter in use */
 	/* How far a crossfade to filter[!current] has got, in frames, or -1
 	   when there is no crossfade. */
-	int   fade;
+	int fade;
 	float azimuth[2]; /* the direction each filter was made for */
 	float elevation[2];
 	float history[AERON_HRTF_HISTORY];   /* the last input frames */
@@ -43,7 +43,7 @@ typedef struct AeronHrtfVoice {
 /* Parses a MinPHR03 or MinPHR02 data set. It must be at 48,000 Hz. Returns
  * NULL and writes a message to `error` when the data is not usable. */
 AeronHrtf* Aeron_HrtfLoad(const uint8_t* data, size_t size, char* error, size_t error_size);
-void       Aeron_HrtfFree(AeronHrtf* hrtf);
+void Aeron_HrtfFree(AeronHrtf* hrtf);
 /* The response length, rounded up to a multiple of 8 taps. */
 int Aeron_HrtfTaps(const AeronHrtf* hrtf);
 /* The number of measured responses in the field used. */

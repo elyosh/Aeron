@@ -33,9 +33,9 @@ static int skyline_pack_anim(const AnimImage* anim, const int* order, int n, int
 		return -1;
 	for (int k = 0; k < n; k++) {
 		const Image8* img = &anim->frames[order[k]];
-		rects[k].w        = img->width;
-		rects[k].h        = img->height;
-		rects[k].key      = (uint32_t)order[k];
+		rects[k].w = img->width;
+		rects[k].h = img->height;
+		rects[k].key = (uint32_t)order[k];
 	}
 	int atlas_h = Aeron_AtlasPackRects(rects, n, atlas_w, IMGBAKE_ATLAS_GUTTER);
 	if (atlas_h < 0) {
@@ -43,7 +43,7 @@ static int skyline_pack_anim(const AnimImage* anim, const int* order, int n, int
 		return atlas_h;
 	}
 	for (int k = 0; k < n; k++) {
-		int i     = (int)rects[k].key;
+		int i = (int)rects[k].key;
 		out_ax[i] = rects[k].x;
 		out_ay[i] = rects[k].y;
 	}
@@ -56,7 +56,7 @@ bool atlas_pack_compute(const AnimImage* anim, AtlasPack* out) {
 		return false;
 	memset(out, 0, sizeof *out);
 
-	int  max_w = 0, valid = 0;
+	int max_w = 0, valid = 0;
 	long total_area = 0;
 	for (int i = 0; i < anim->count; i++) {
 		const Image8* img = &anim->frames[i];
@@ -71,11 +71,11 @@ bool atlas_pack_compute(const AnimImage* anim, AtlasPack* out) {
 	if (valid == 0 || max_w <= 0)
 		return false;
 
-	int* order    = (int*)calloc((size_t)valid, sizeof(int));
+	int* order = (int*)calloc((size_t)valid, sizeof(int));
 	int* frame_ax = (int*)calloc((size_t)anim->count, sizeof(int));
 	int* frame_ay = (int*)calloc((size_t)anim->count, sizeof(int));
-	int* try_ax   = (int*)calloc((size_t)anim->count, sizeof(int));
-	int* try_ay   = (int*)calloc((size_t)anim->count, sizeof(int));
+	int* try_ax = (int*)calloc((size_t)anim->count, sizeof(int));
+	int* try_ay = (int*)calloc((size_t)anim->count, sizeof(int));
 	if (!order || !frame_ax || !frame_ay || !try_ax || !try_ay) {
 		free(order);
 		free(frame_ax);
@@ -93,16 +93,16 @@ bool atlas_pack_compute(const AnimImage* anim, AtlasPack* out) {
 	/* Sort by max(w,h) desc; tiebreak by area desc. Insertion sort
 	 * — N typically <64 frames per ANIM. */
 	for (int i = 1; i < n_order; i++) {
-		int           key  = order[i];
-		const Image8* ki   = &anim->frames[key];
-		int           kkey = ki->width > ki->height ? ki->width : ki->height;
-		long          akey = (long)ki->width * (long)ki->height;
-		int           j    = i - 1;
+		int key = order[i];
+		const Image8* ki = &anim->frames[key];
+		int kkey = ki->width > ki->height ? ki->width : ki->height;
+		long akey = (long)ki->width * (long)ki->height;
+		int j = i - 1;
 		while (j >= 0) {
-			const Image8* kj         = &anim->frames[order[j]];
-			int           kj_key     = kj->width > kj->height ? kj->width : kj->height;
-			long          aj         = (long)kj->width * (long)kj->height;
-			bool          key_bigger = (kkey > kj_key) || (kkey == kj_key && akey > aj);
+			const Image8* kj = &anim->frames[order[j]];
+			int kj_key = kj->width > kj->height ? kj->width : kj->height;
+			long aj = (long)kj->width * (long)kj->height;
+			bool key_bigger = (kkey > kj_key) || (kkey == kj_key && akey > aj);
 			if (!key_bigger)
 				break;
 			order[j + 1] = order[j];
@@ -111,15 +111,15 @@ bool atlas_pack_compute(const AnimImage* anim, AtlasPack* out) {
 		order[j + 1] = key;
 	}
 
-	int min_w     = max_w + 2 * IMGBAKE_ATLAS_GUTTER;
+	int min_w = max_w + 2 * IMGBAKE_ATLAS_GUTTER;
 	int sqrt_area = (int)ceil(sqrt((double)total_area));
-	int upper_w   = sqrt_area * 2;
+	int upper_w = sqrt_area * 2;
 	if (upper_w < min_w * 2)
 		upper_w = min_w * 2;
-	int       atlas_w    = min_w;
-	int       atlas_h    = IMGBAKE_ATLAS_GUTTER;
-	double    best_score = HUGE_VAL;
-	const int n_widths   = 8;
+	int atlas_w = min_w;
+	int atlas_h = IMGBAKE_ATLAS_GUTTER;
+	double best_score = HUGE_VAL;
+	const int n_widths = 8;
 	for (int wi = 0; wi < n_widths; wi++) {
 		int try_w = min_w + (upper_w - min_w) * wi / (n_widths - 1);
 		if (try_w < min_w)
@@ -127,13 +127,13 @@ bool atlas_pack_compute(const AnimImage* anim, AtlasPack* out) {
 		int h = skyline_pack_anim(anim, order, n_order, try_w, try_ax, try_ay);
 		if (h < 0)
 			continue;
-		double a      = (double)try_w * (double)h;
+		double a = (double)try_w * (double)h;
 		double aspect = (try_w >= h) ? (double)try_w / (double)h : (double)h / (double)try_w;
-		double score  = a * aspect;
+		double score = a * aspect;
 		if (score < best_score) {
 			best_score = score;
-			atlas_w    = try_w;
-			atlas_h    = h;
+			atlas_w = try_w;
+			atlas_h = h;
 			memcpy(frame_ax, try_ax, sizeof(int) * (size_t)anim->count);
 			memcpy(frame_ay, try_ay, sizeof(int) * (size_t)anim->count);
 		}
@@ -142,9 +142,9 @@ bool atlas_pack_compute(const AnimImage* anim, AtlasPack* out) {
 	free(try_ax);
 	free(try_ay);
 
-	out->ax              = frame_ax;
-	out->ay              = frame_ay;
-	out->count           = anim->count;
+	out->ax = frame_ax;
+	out->ay = frame_ay;
+	out->count = anim->count;
 	out->classic_atlas_w = atlas_w;
 	out->classic_atlas_h = atlas_h;
 	return true;
@@ -173,8 +173,8 @@ void atlas_pack_post_dims(const AtlasPack* pack, bool scale, bool svga_mode, int
 		}
 	}
 	/* BC formats require dimensions rounded to complete 4×4 blocks. */
-	w      = (w + 3) & ~3;
-	h      = (h + 3) & ~3;
+	w = (w + 3) & ~3;
+	h = (h + 3) & ~3;
 	*out_w = w;
 	*out_h = h;
 }
@@ -187,7 +187,7 @@ bool atlas_emit_yaml(const char* yaml_path, const AnimImage* anim, const AtlasPa
 		return false;
 	}
 	char tmp_path[2048];
-	int  n = snprintf(tmp_path, sizeof tmp_path, "%s.tmp", yaml_path);
+	int n = snprintf(tmp_path, sizeof tmp_path, "%s.tmp", yaml_path);
 	if (n < 0 || n >= (int)sizeof tmp_path) {
 		if (err && errsz)
 			snprintf(err, errsz, "path too long");
@@ -205,28 +205,28 @@ bool atlas_emit_yaml(const char* yaml_path, const AnimImage* anim, const AtlasPa
 
 	for (int i = 0; i < anim->count; i++) {
 		const Image8* img = &anim->frames[i];
-		int           fw  = img->pixels ? img->width : 0;
-		int           fh  = img->pixels ? img->height : 0;
-		int           ox  = pack->ax[i];
-		int           oy  = pack->ay[i];
-		int           yaml_x, yaml_y, yaml_w, yaml_h;
+		int fw = img->pixels ? img->width : 0;
+		int fh = img->pixels ? img->height : 0;
+		int ox = pack->ax[i];
+		int oy = pack->ay[i];
+		int yaml_x, yaml_y, yaml_w, yaml_h;
 		if (scale) {
 			if (svga_mode) {
-				int left  = scale_svga_xy_to_4k(ox);
+				int left = scale_svga_xy_to_4k(ox);
 				int right = scale_svga_xy_to_4k(ox + fw);
-				int top   = scale_svga_xy_to_4k(oy);
-				int bot   = scale_svga_xy_to_4k(oy + fh);
-				yaml_x    = left;
-				yaml_w    = right - left;
-				yaml_y    = top;
-				yaml_h    = bot - top;
+				int top = scale_svga_xy_to_4k(oy);
+				int bot = scale_svga_xy_to_4k(oy + fh);
+				yaml_x = left;
+				yaml_w = right - left;
+				yaml_y = top;
+				yaml_h = bot - top;
 			} else {
-				yaml_x  = ox * SCALE_X_4K;
-				yaml_w  = fw * SCALE_X_4K;
+				yaml_x = ox * SCALE_X_4K;
+				yaml_w = fw * SCALE_X_4K;
 				int top = scale_y_4k(oy);
 				int bot = scale_y_4k(oy + fh);
-				yaml_y  = top;
-				yaml_h  = bot - top;
+				yaml_y = top;
+				yaml_h = bot - top;
 			}
 		} else {
 			yaml_x = ox;

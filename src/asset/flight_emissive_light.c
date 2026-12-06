@@ -20,7 +20,7 @@ static uint16_t read_u16(const uint8_t* p) { return (uint16_t)(p[0] | p[1] << 8)
 
 static float read_f32(const uint8_t* p) {
 	const uint32_t bits = read_u32(p);
-	float          value;
+	float value;
 	memcpy(&value, &bits, sizeof value);
 	return value;
 }
@@ -67,14 +67,14 @@ void Aeron_FlightEmissiveLightFree(AeronFlightEmissiveLight* light) {
 /* ---- Reading ---------------------------------------------------------------- */
 
 typedef struct Reader {
-	const uint8_t*            bytes;
-	size_t                    size;
-	size_t                    at;
-	const AeronGltfModel*     render;
-	uint32_t                  component_count;
+	const uint8_t* bytes;
+	size_t size;
+	size_t at;
+	const AeronGltfModel* render;
+	uint32_t component_count;
 	AeronFlightEmissiveLight* out;
-	char*                     detail;
-	size_t                    detail_size;
+	char* detail;
+	size_t detail_size;
 	/* For each material, its entry in anim_materials, or NONE. */
 	uint32_t* material_anim;
 	/* For each flipbook frame, the material that owns its flipbook. */
@@ -126,7 +126,7 @@ static void* alloc_array(uint64_t count, size_t item_size) {
 
 static AeronFlightEmissiveLightResult read_parts(Reader* r) {
 	AeronFlightEmissiveLight* out = r->out;
-	const uint8_t*            p;
+	const uint8_t* p;
 	TAKE(r, p, out->part_count, 4, "optional parts");
 	for (uint32_t k = 0; k < out->part_count; ++k) {
 		out->parts[k] = read_u32(p + 4 * (size_t)k);
@@ -145,37 +145,37 @@ static AeronFlightEmissiveLightResult read_parts(Reader* r) {
  * the points and the animated materials. */
 static AeronFlightEmissiveLightResult read_emitters(Reader* r) {
 	AeronFlightEmissiveLight* out = r->out;
-	const uint8_t*            p;
+	const uint8_t* p;
 	TAKE(r, p, out->emitter_count, 32, "emitters");
 	ALLOC(r, out->emitters, out->emitter_count);
 	for (uint32_t k = 0; k < out->emitter_count; ++k, p += 32) {
 		AeronFlightEmissiveEmitter* e = &out->emitters[k];
-		e->kind                       = p[0];
-		e->channels                   = p[1];
-		e->part                       = p[2];
-		e->reserved                   = p[3];
-		e->material                   = read_u32(p + 4);
-		e->tag_groups                 = read_u32(p + 8);
-		e->point_first                = read_u32(p + 12);
-		e->point_count                = read_u32(p + 16);
-		e->point_power                = read_f32(p + 20);
-		e->group                      = read_u32(p + 24);
-		e->anim_material              = read_u32(p + 28);
+		e->kind = p[0];
+		e->channels = p[1];
+		e->part = p[2];
+		e->reserved = p[3];
+		e->material = read_u32(p + 4);
+		e->tag_groups = read_u32(p + 8);
+		e->point_first = read_u32(p + 12);
+		e->point_count = read_u32(p + 16);
+		e->point_power = read_f32(p + 20);
+		e->group = read_u32(p + 24);
+		e->anim_material = read_u32(p + 28);
 	}
 	return AERON_FLIGHT_EMISSIVE_LIGHT_OK;
 }
 
 static AeronFlightEmissiveLightResult read_points(Reader* r) {
 	AeronFlightEmissiveLight* out = r->out;
-	const uint8_t*            p;
+	const uint8_t* p;
 	TAKE(r, p, out->point_count, 16, "colour points");
 	ALLOC(r, out->points, out->point_count);
 	for (uint32_t k = 0; k < out->point_count; ++k, p += 16) {
 		AeronFlightEmissivePoint* point = &out->points[k];
-		point->u                        = read_f32(p);
-		point->v                        = read_f32(p + 4);
-		point->power                    = read_f32(p + 8);
-		point->reserved                 = read_u32(p + 12);
+		point->u = read_f32(p);
+		point->v = read_f32(p + 4);
+		point->power = read_f32(p + 8);
+		point->reserved = read_u32(p + 12);
 		if (!isfinite(point->u) || !isfinite(point->v) || !finite_positive_or_zero(point->power))
 			return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "colour point %u is not finite", k);
 	}
@@ -184,17 +184,17 @@ static AeronFlightEmissiveLightResult read_points(Reader* r) {
 
 static AeronFlightEmissiveLightResult read_anim_materials(Reader* r, uint64_t* table_words) {
 	AeronFlightEmissiveLight* out = r->out;
-	const uint8_t*            p;
+	const uint8_t* p;
 	TAKE(r, p, out->anim_material_count, 16, "animated materials");
 	ALLOC(r, out->anim_materials, out->anim_material_count);
 	uint64_t rows = 0;
-	*table_words  = 0;
+	*table_words = 0;
 	for (uint32_t k = 0; k < out->anim_material_count; ++k, p += 16) {
 		AeronFlightEmissiveAnimMaterial* m = &out->anim_materials[k];
-		m->material                        = read_u32(p);
-		m->row_first                       = read_u32(p + 4);
-		m->row_count                       = read_u32(p + 8);
-		m->group_count                     = read_u32(p + 12);
+		m->material = read_u32(p);
+		m->row_first = read_u32(p + 4);
+		m->row_count = read_u32(p + 8);
+		m->group_count = read_u32(p + 12);
 		if (m->material >= r->render->material_count ||
 			(k && m->material <= out->anim_materials[k - 1].material))
 			return fail(
@@ -227,7 +227,7 @@ static AeronFlightEmissiveLightResult read_anim_materials(Reader* r, uint64_t* t
 
 static AeronFlightEmissiveLightResult read_table(Reader* r, uint64_t table_words) {
 	AeronFlightEmissiveLight* out = r->out;
-	const uint8_t*            p;
+	const uint8_t* p;
 	TAKE(r, p, table_words, 4, "frame tables");
 	ALLOC(r, out->table, table_words);
 	out->table_word_count = (uint32_t)table_words;
@@ -252,7 +252,7 @@ static AeronFlightEmissiveLightResult read_table(Reader* r, uint64_t table_words
 
 static AeronFlightEmissiveLightResult read_frame_rows(Reader* r) {
 	AeronFlightEmissiveLight* out = r->out;
-	const uint8_t*            p;
+	const uint8_t* p;
 	TAKE(r, p, out->frame_count, 4, "frame rows");
 	ALLOC(r, out->frame_rows, out->frame_count);
 	for (uint32_t f = 0; f < out->frame_count; ++f) {
@@ -272,14 +272,14 @@ static AeronFlightEmissiveLightResult read_frame_rows(Reader* r) {
 
 static AeronFlightEmissiveLightResult read_corner_uvs(Reader* r) {
 	AeronFlightEmissiveLight* out = r->out;
-	const uint8_t*            p;
+	const uint8_t* p;
 	TAKE(r, p, out->corner_count, 4, "corner UVs");
 	ALLOC(r, out->corner_uvs, out->corner_count);
 	for (uint32_t c = 0; c < out->corner_count; ++c)
 		out->corner_uvs[c] = read_u32(p + 4 * (size_t)c);
 	for (uint32_t t = 0; t < out->corner_count / 3; ++t) {
-		const uint32_t* uv   = &out->corner_uvs[3 * t];
-		uint32_t        none = 0;
+		const uint32_t* uv = &out->corner_uvs[3 * t];
+		uint32_t none = 0;
 		for (int k = 0; k < 3; ++k) {
 			if (uv[k] == AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV)
 				++none;
@@ -296,23 +296,23 @@ static AeronFlightEmissiveLightResult read_corner_uvs(Reader* r) {
 }
 
 static AeronFlightEmissiveLightResult read_tiles(Reader* r) {
-	AeronFlightEmissiveLight* out     = r->out;
-	const uint32_t            tiles_x = out->width / AERON_FLIGHT_EMISSIVE_LIGHT_TILE;
-	const uint32_t            tiles_y = out->height / AERON_FLIGHT_EMISSIVE_LIGHT_TILE;
-	const uint8_t*            p;
+	AeronFlightEmissiveLight* out = r->out;
+	const uint32_t tiles_x = out->width / AERON_FLIGHT_EMISSIVE_LIGHT_TILE;
+	const uint32_t tiles_y = out->height / AERON_FLIGHT_EMISSIVE_LIGHT_TILE;
+	const uint8_t* p;
 	TAKE(r, p, out->tile_count, 12, "tiles");
 	ALLOC(r, out->tiles, out->tile_count);
 	uint8_t* listed = calloc((size_t)tiles_x * tiles_y, 1);
 	if (!listed)
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_OUT_OF_MEMORY, "out of memory");
-	uint64_t                       entries = 0;
-	AeronFlightEmissiveLightResult result  = AERON_FLIGHT_EMISSIVE_LIGHT_OK;
+	uint64_t entries = 0;
+	AeronFlightEmissiveLightResult result = AERON_FLIGHT_EMISSIVE_LIGHT_OK;
 	for (uint32_t k = 0; k < out->tile_count && result == AERON_FLIGHT_EMISSIVE_LIGHT_OK; ++k, p += 12) {
 		AeronFlightEmissiveTile* tile = &out->tiles[k];
-		tile->x                       = read_u16(p);
-		tile->y                       = read_u16(p + 2);
-		tile->entry_first             = read_u32(p + 4);
-		tile->entry_count             = read_u32(p + 8);
+		tile->x = read_u16(p);
+		tile->y = read_u16(p + 2);
+		tile->entry_first = read_u32(p + 4);
+		tile->entry_count = read_u32(p + 8);
 		if (tile->x >= tiles_x || tile->y >= tiles_y)
 			result = fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
 						  "tile %u at (%u, %u) is outside the lightmap", k, tile->x, tile->y);
@@ -335,11 +335,11 @@ static AeronFlightEmissiveLightResult read_tiles(Reader* r) {
 
 static AeronFlightEmissiveLightResult read_entries(Reader* r) {
 	AeronFlightEmissiveLight* out = r->out;
-	const uint8_t*            p;
+	const uint8_t* p;
 	TAKE(r, p, out->entry_count, 8, "entries");
 	ALLOC(r, out->entries, out->entry_count);
 	for (uint32_t k = 0; k < out->entry_count; ++k) {
-		out->entries[k].emitter     = read_u32(p + 8 * (size_t)k);
+		out->entries[k].emitter = read_u32(p + 8 * (size_t)k);
 		out->entries[k].data_offset = read_u32(p + 8 * (size_t)k + 4);
 	}
 	uint64_t words = 0;
@@ -369,7 +369,7 @@ static AeronFlightEmissiveLightResult read_entries(Reader* r) {
 /* Reads the baked values. Each must be a finite fp16 of at least 0. */
 static AeronFlightEmissiveLightResult read_data(Reader* r) {
 	AeronFlightEmissiveLight* out = r->out;
-	const uint8_t*            p;
+	const uint8_t* p;
 	TAKE(r, p, out->data_words, 4, "baked data");
 	ALLOC(r, out->data, out->data_words);
 	for (uint32_t w = 0; w < out->data_words; ++w) {
@@ -396,12 +396,12 @@ static AeronFlightEmissiveLightResult read_sky_visibility(Reader* r) {
 }
 
 static AeronFlightEmissiveLightResult check_emitters(Reader* r) {
-	const AeronFlightEmissiveLight* out    = r->out;
-	const AeronGltfModel*           render = r->render;
-	const uint32_t                  tags   = render->tag_groups.count;
+	const AeronFlightEmissiveLight* out = r->out;
+	const AeronGltfModel* render = r->render;
+	const uint32_t tags = render->tag_groups.count;
 	for (uint32_t k = 0; k < out->emitter_count; ++k) {
-		const AeronFlightEmissiveEmitter* e          = &out->emitters[k];
-		const bool                        lamp_group = e->kind == AERON_FLIGHT_EMISSIVE_LAMP_GROUP;
+		const AeronFlightEmissiveEmitter* e = &out->emitters[k];
+		const bool lamp_group = e->kind == AERON_FLIGHT_EMISSIVE_LAMP_GROUP;
 		if (e->kind > AERON_FLIGHT_EMISSIVE_SCREEN || (e->channels != 1 && e->channels != 3))
 			return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
 						"emitter %u has kind %u and %u channels: kinds are 0 to 2, and channels 1 or 3", k,
@@ -443,29 +443,29 @@ static AeronFlightEmissiveLightResult check_emitters(Reader* r) {
 
 static AeronFlightEmissiveLightResult read_header(Reader* r) {
 	AeronFlightEmissiveLight* out = r->out;
-	const uint8_t*            p   = r->bytes;
+	const uint8_t* p = r->bytes;
 	if (r->size < AERON_FLIGHT_EMISSIVE_LIGHT_HEADER_SIZE ||
 		memcmp(p, AERON_FLIGHT_EMISSIVE_LIGHT_MAGIC, 4) != 0 ||
 		read_u32(p + 4) != AERON_FLIGHT_EMISSIVE_LIGHT_VERSION)
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "not version %u emissive light data",
 					AERON_FLIGHT_EMISSIVE_LIGHT_VERSION);
-	out->width               = read_u32(p + 8);
-	out->height              = read_u32(p + 12);
-	out->texel_size          = read_f32(p + 16);
-	out->tile_count          = read_u32(p + 20);
-	out->emitter_count       = read_u32(p + 24);
-	out->point_count         = read_u32(p + 28);
-	out->entry_count         = read_u32(p + 32);
-	out->data_words          = read_u32(p + 36);
+	out->width = read_u32(p + 8);
+	out->height = read_u32(p + 12);
+	out->texel_size = read_f32(p + 16);
+	out->tile_count = read_u32(p + 20);
+	out->emitter_count = read_u32(p + 24);
+	out->point_count = read_u32(p + 28);
+	out->entry_count = read_u32(p + 32);
+	out->data_words = read_u32(p + 36);
 	out->anim_material_count = read_u32(p + 40);
-	out->table_row_count     = read_u32(p + 44);
-	out->frame_count         = read_u32(p + 48);
-	out->frame_keys_hash     = read_u32(p + 52);
-	out->corner_count        = read_u32(p + 56);
-	out->part_count          = read_u32(p + 60);
-	out->flags               = read_u32(p + 64);
-	out->decode_width        = read_u32(p + 68);
-	r->at                    = AERON_FLIGHT_EMISSIVE_LIGHT_HEADER_SIZE;
+	out->table_row_count = read_u32(p + 44);
+	out->frame_count = read_u32(p + 48);
+	out->frame_keys_hash = read_u32(p + 52);
+	out->corner_count = read_u32(p + 56);
+	out->part_count = read_u32(p + 60);
+	out->flags = read_u32(p + 64);
+	out->decode_width = read_u32(p + 68);
+	r->at = AERON_FLIGHT_EMISSIVE_LIGHT_HEADER_SIZE;
 
 	/* The model's flipbooks changed since the bake. */
 	if (out->frame_count != r->render->flipbook_frame_count ||
@@ -501,8 +501,8 @@ static AeronFlightEmissiveLightResult read_header(Reader* r) {
  * animated material to NONE until read_anim_materials fills it. */
 static AeronFlightEmissiveLightResult map_model(Reader* r) {
 	const AeronGltfModel* render = r->render;
-	r->material_anim             = alloc_array(render->material_count, sizeof *r->material_anim);
-	r->frame_material            = alloc_array(render->flipbook_frame_count, sizeof *r->frame_material);
+	r->material_anim = alloc_array(render->material_count, sizeof *r->material_anim);
+	r->frame_material = alloc_array(render->flipbook_frame_count, sizeof *r->frame_material);
 	if (!r->material_anim || !r->frame_material)
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_OUT_OF_MEMORY, "out of memory");
 	for (uint32_t m = 0; m < render->material_count; ++m)
@@ -524,8 +524,8 @@ static AeronFlightEmissiveLightResult map_model(Reader* r) {
 
 static AeronFlightEmissiveLightResult read_all(Reader* r) {
 	const AeronFlightEmissiveLightResult ok = AERON_FLIGHT_EMISSIVE_LIGHT_OK;
-	AeronFlightEmissiveLightResult       result;
-	uint64_t                             table_words = 0;
+	AeronFlightEmissiveLightResult result;
+	uint64_t table_words = 0;
 	if ((result = read_header(r)) != ok || (result = map_model(r)) != ok || (result = read_parts(r)) != ok ||
 		(result = read_emitters(r)) != ok || (result = read_points(r)) != ok ||
 		(result = read_anim_materials(r, &table_words)) != ok ||
@@ -541,21 +541,21 @@ static AeronFlightEmissiveLightResult read_all(Reader* r) {
 }
 
 AeronFlightEmissiveLightResult Aeron_FlightEmissiveLightRead(const void* bytes, size_t size,
-															 const AeronGltfModel*     render,
-															 uint32_t                  component_count,
+															 const AeronGltfModel* render,
+															 uint32_t component_count,
 															 AeronFlightEmissiveLight* out, char* detail,
 															 size_t detail_size) {
 	if (!out)
 		return AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED;
 	memset(out, 0, sizeof *out);
 	Reader r = {
-		.bytes           = bytes,
-		.size            = bytes ? size : 0,
-		.render          = render,
+		.bytes = bytes,
+		.size = bytes ? size : 0,
+		.render = render,
 		.component_count = component_count,
-		.out             = out,
-		.detail          = detail,
-		.detail_size     = detail_size,
+		.out = out,
+		.detail = detail,
+		.detail_size = detail_size,
 	};
 	if (detail && detail_size)
 		detail[0] = '\0';

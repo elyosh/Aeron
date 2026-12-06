@@ -32,7 +32,7 @@ static char* Aeron_SystemTrim(char* text) {
 /* Reads a string value under HKEY_LOCAL_MACHINE in UTF-8. Returns 0 when it is missing. */
 static int Aeron_SystemRegistryString(const wchar_t* key, const wchar_t* name, char* out, size_t out_size) {
 	wchar_t value[256];
-	DWORD   size = sizeof value;
+	DWORD size = sizeof value;
 
 	if (RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_SZ, NULL, value, &size) != ERROR_SUCCESS ||
 		WideCharToMultiByte(CP_UTF8, 0, value, -1, out, (int)out_size, NULL, NULL) == 0) {
@@ -43,13 +43,13 @@ static int Aeron_SystemRegistryString(const wchar_t* key, const wchar_t* name, c
 
 static void Aeron_SystemOs(char* out, size_t out_size) {
 	typedef LONG(WINAPI * RtlGetVersionFunction)(OSVERSIONINFOW*);
-	static const wchar_t  k_version_key[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
-	OSVERSIONINFOW        info;
-	HMODULE               ntdll       = GetModuleHandleW(L"ntdll.dll");
+	static const wchar_t k_version_key[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+	OSVERSIONINFOW info;
+	HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
 	RtlGetVersionFunction get_version = NULL;
-	char                  release[64] = "";
-	DWORD                 revision    = 0;
-	DWORD                 size        = sizeof revision;
+	char release[64] = "";
+	DWORD revision = 0;
+	DWORD size = sizeof revision;
 
 	SDL_zero(info);
 	info.dwOSVersionInfoSize = sizeof info;
@@ -124,9 +124,9 @@ static void Aeron_SystemCpu(char* out, size_t out_size) {
 /* Finds the line of `path` that starts with `prefix` and copies the rest of
  * it. Returns 0 when there is none. */
 static int Aeron_SystemFileLine(const char* path, const char* prefix, char* out, size_t out_size) {
-	char  line[512];
-	FILE* file  = fopen(path, "r");
-	int   found = 0;
+	char line[512];
+	FILE* file = fopen(path, "r");
+	int found = 0;
 
 	if (!file) {
 		return 0;
@@ -142,8 +142,8 @@ static int Aeron_SystemFileLine(const char* path, const char* prefix, char* out,
 }
 
 static void Aeron_SystemOs(char* out, size_t out_size) {
-	char           distribution[256] = "";
-	char*          name              = distribution;
+	char distribution[256] = "";
+	char* name = distribution;
 	struct utsname system;
 
 	if (Aeron_SystemFileLine("/etc/os-release", "PRETTY_NAME=", distribution, sizeof distribution)) {
@@ -182,11 +182,11 @@ void Aeron_SystemDescribeOs(char* out, size_t out_size) {
 }
 
 void Aeron_LogSystemInfo(void) {
-	char         cpu[256] = "";
-	char         locales[128];
-	size_t       length       = 0;
-	int          locale_count = 0;
-	SDL_Locale** preferred    = SDL_GetPreferredLocales(&locale_count);
+	char cpu[256] = "";
+	char locales[128];
+	size_t length = 0;
+	int locale_count = 0;
+	SDL_Locale** preferred = SDL_GetPreferredLocales(&locale_count);
 
 	Aeron_SystemCpu(cpu, sizeof cpu);
 	locales[0] = '\0';

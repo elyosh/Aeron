@@ -22,14 +22,14 @@ static struct {
 	HANDLE handle;
 #endif
 	SDL_LogOutputFunction forward;
-	void*                 forward_userdata;
+	void* forward_userdata;
 	/* Performance counter, unlike SDL ticks, keeps running across SDL_Quit. */
 	Uint64 start_counter;
 	/* The folder of the log file, which also holds the crash reports. */
 	char directory[AERON_MAX_PATH];
 	/* Hashes of the SDL warnings already logged. */
 	Uint32 sdl_warnings[AERON_LOG_SDL_WARNING_LIMIT];
-	int    sdl_warning_count;
+	int sdl_warning_count;
 	/* Aeron_LogFileOutput is SDL's log output. */
 	int installed;
 } s_log_file;
@@ -38,7 +38,7 @@ static struct {
  * call, kept while the thread runs, and freed by SDL when the thread ends. */
 typedef struct AeronLogThreadSink {
 	AeronLogSink sink;
-	void*        user;
+	void* user;
 } AeronLogThreadSink;
 
 static SDL_TLSID s_log_thread_sink;
@@ -95,7 +95,7 @@ static AeronLogLevel Aeron_LogLevelFromSdl(SDL_LogPriority priority) {
  * none. */
 static int Aeron_LogToThreadSink(int category, SDL_LogPriority priority, const char* message) {
 	const AeronLogThreadSink* thread_sink = (const AeronLogThreadSink*)SDL_GetTLS(&s_log_thread_sink);
-	char                      line[1100];
+	char line[1100];
 
 	if (!thread_sink || !thread_sink->sink) {
 		return 0;
@@ -131,10 +131,10 @@ static void Aeron_LogWrite(const char* data, size_t size) {
 /* Runs under SDL's log output lock, so writes from different threads do not interleave. */
 static void SDLCALL Aeron_LogFileOutput(void* userdata, int category, SDL_LogPriority priority,
 										const char* message) {
-	char        line[2048];
+	char line[2048];
 	const char* name = "";
-	Uint64      elapsed_ms;
-	int         length;
+	Uint64 elapsed_ms;
+	int length;
 
 	(void)userdata;
 	if (Aeron_LogToThreadSink(category, priority, message)) {
@@ -169,7 +169,7 @@ static void SDLCALL Aeron_LogFileOutput(void* userdata, int category, SDL_LogPri
 		return;
 	}
 	const size_t prefix = (size_t)length;
-	const size_t text   = message ? SDL_strlen(message) : 0;
+	const size_t text = message ? SDL_strlen(message) : 0;
 	if (prefix + text + 1 <= sizeof line) {
 		if (text) {
 			SDL_memcpy(line + prefix, message, text);
@@ -225,11 +225,11 @@ void Aeron_LogGetThreadSink(AeronLogSink* sink, void** user) {
 }
 
 void Aeron_LogFileInit(const char* directory, const char* app_name) {
-	char         stamp[128];
-	char         path[AERON_MAX_PATH];
-	SDL_Time     now;
+	char stamp[128];
+	char path[AERON_MAX_PATH];
+	SDL_Time now;
 	SDL_DateTime date;
-	int          length;
+	int length;
 
 	Aeron_LogInstallOutput();
 	if (s_log_file.stream || !directory || !app_name) {
@@ -333,7 +333,7 @@ static SDL_LogPriority Aeron_LogSdlPriority(AeronLogLevel level) {
 }
 
 void Aeron_LogMessageV(AeronLogLevel level, const char* category, const char* fmt, va_list args) {
-	char            message[1024];
+	char message[1024];
 	SDL_LogPriority priority;
 
 	priority = Aeron_LogSdlPriority(level);
@@ -417,9 +417,9 @@ void Aeron_FatalError(const char* title, const char* message) {
 		{ k_close, "Close", 0, 1 },
 	};
 	char text[4096];
-	int  selected = k_close;
+	int selected = k_close;
 
-	title   = title ? title : "Aeron";
+	title = title ? title : "Aeron";
 	message = message ? message : "Fatal error";
 	/* Without a log file there is nothing to send. */
 	if (!s_log_file.stream) {
@@ -431,10 +431,10 @@ void Aeron_FatalError(const char* title, const char* message) {
 				 "Please zip and send the whole \"diagnostics\" folder when reporting the problem.",
 				 message, s_log_file.directory);
 	const AeronMessageBoxOptions options = {
-		.kind         = AERON_MESSAGE_BOX_ERROR,
-		.title        = title,
-		.message      = text,
-		.buttons      = buttons,
+		.kind = AERON_MESSAGE_BOX_ERROR,
+		.title = title,
+		.message = text,
+		.buttons = buttons,
 		.button_count = SDL_arraysize(buttons),
 	};
 	if (!Aeron_ShowMessageBox(&options, &selected)) {
@@ -451,7 +451,7 @@ void Aeron_RequestFatalError(const char* title, const char* message) {
 		return;
 	}
 	g_aeron.fatal_error_requested = 1;
-	g_aeron.quit_requested        = 1;
+	g_aeron.quit_requested = 1;
 	Aeron_LogCritical("aeron", "fatal: %s", message ? message : "Fatal error");
 	Aeron_FatalError(title, message);
 }

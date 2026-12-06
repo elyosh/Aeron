@@ -16,23 +16,23 @@ static const char* const g_textFiles[] = { "STRINGS.TXT", "FRONTTXT.TXT", "SHIPL
 bool XwauText_ReadFile(const char* path, XwauTextFile* out) {
 	memset(out, 0, sizeof *out);
 	size_t size = 0;
-	char*  data = ReadWholeFile(path, &size);
+	char* data = ReadWholeFile(path, &size);
 	if (!data)
 		return false;
 	bool ok = true;
 	for (char* line = data; ok && line < data + size;) {
-		char* end  = memchr(line, '\n', (size_t)(data + size - line));
+		char* end = memchr(line, '\n', (size_t)(data + size - line));
 		char* next = end ? end + 1 : data + size;
 		if (!end)
 			end = data + size;
 		while (end > line && end[-1] == '\r')
 			--end;
-		*end       = '\0';
+		*end = '\0';
 		char* bang = line[0] == '!' ? strchr(line + 1, '!') : NULL;
 		if (bang) {
 			XwauTextRecord* record = ARRAY_PUSH(out->records, out->count);
-			ok                     = record && (record->id = StrNDup(line + 1, (size_t)(bang - line - 1))) &&
-									 (record->text = StrDup(bang + 1));
+			ok = record && (record->id = StrNDup(line + 1, (size_t)(bang - line - 1))) &&
+				 (record->text = StrDup(bang + 1));
 		}
 		line = next;
 	}
@@ -91,11 +91,11 @@ static bool is_plain_key(const char* id) {
 /* The craft type of a ship list ID (SPECIES_<n>) or a tech room ID
  * (SPEC_<n>_<field>), or -1 for another ID. */
 static int craft_type_of_id(const char* id) {
-	const bool  ship_list = strncasecmp(id, "SPECIES_", 8) == 0;
-	const char* digits    = ship_list ? id + 8 : strncasecmp(id, "SPEC_", 5) == 0 ? id + 5 : NULL;
+	const bool ship_list = strncasecmp(id, "SPECIES_", 8) == 0;
+	const char* digits = ship_list ? id + 8 : strncasecmp(id, "SPEC_", 5) == 0 ? id + 5 : NULL;
 	if (!digits || *digits < '0' || *digits > '9')
 		return -1;
-	char*      end;
+	char* end;
 	const long craft_type = strtol(digits, &end, 10);
 	if (ship_list ? *end != '\0' : *end != '_')
 		return -1;
@@ -112,7 +112,7 @@ static bool is_free_craft_type(int craft_type) {
 /* The ID of a stock record and where the record is, to find it by ID. */
 typedef struct StockEntry {
 	const char* id;
-	size_t      line; /* its position in the stock file's records */
+	size_t line; /* its position in the stock file's records */
 } StockEntry;
 
 static int compare_entries(const void* a, const void* b) {
@@ -142,7 +142,7 @@ bool XwauTextIds_Has(const XwauTextIds* ids, const char* id) {
 
 void XwauTextIds_Free(XwauTextIds* ids) {
 	FreeList(ids->ids, ids->count);
-	ids->ids   = NULL;
+	ids->ids = NULL;
 	ids->count = 0;
 }
 
@@ -161,7 +161,7 @@ static bool write_file_texts(FILE* f, const char* name, const char* mod_path, co
 		return false;
 	}
 	StockEntry* entries = malloc((stock.count ? stock.count : 1) * sizeof *entries);
-	bool*       seen    = calloc(stock.count ? stock.count : 1, sizeof *seen);
+	bool* seen = calloc(stock.count ? stock.count : 1, sizeof *seen);
 	if (!entries || !seen) {
 		Report(NULL, "out of memory (%s)", name);
 		free(entries);
@@ -174,9 +174,9 @@ static bool write_file_texts(FILE* f, const char* name, const char* mod_path, co
 		entries[i] = (StockEntry) { stock.records[i].id, i };
 	qsort(entries, stock.count, sizeof *entries, compare_entries);
 
-	int    changed = 0, skipped = 0, in_objects = 0;
+	int changed = 0, skipped = 0, in_objects = 0;
 	size_t last_line = 0;
-	bool   in_order  = true;
+	bool in_order = true;
 	/* The game reads the lines by position. A line that the stock file
 	   doesn't have is never read only when it comes after the stock lines. */
 	size_t stock_end = 0;
@@ -188,8 +188,8 @@ static bool write_file_texts(FILE* f, const char* name, const char* mod_path, co
 	fprintf(f, "  # %s\n", name);
 	for (size_t i = 0; i < mod.count; ++i) {
 		const XwauTextRecord* record = &mod.records[i];
-		const StockEntry      key    = { record->id, 0 };
-		const StockEntry*     found  = bsearch(&key, entries, stock.count, sizeof *entries, compare_entries);
+		const StockEntry key = { record->id, 0 };
+		const StockEntry* found = bsearch(&key, entries, stock.count, sizeof *entries, compare_entries);
 		/* The game reads the lines by position, so in XWAU a line that the
 		   stock file doesn't have moves the texts after it. The import keeps
 		   each text with its ID. */
@@ -215,8 +215,8 @@ static bool write_file_texts(FILE* f, const char* name, const char* mod_path, co
 			skipped++;
 			continue;
 		}
-		in_order          = in_order && found->line >= last_line;
-		last_line         = found->line;
+		in_order = in_order && found->line >= last_line;
+		last_line = found->line;
 		seen[found->line] = true;
 		if (strcmp(record->text, stock.records[found->line].text) == 0)
 			continue;
@@ -281,7 +281,7 @@ static bool write_file_texts(FILE* f, const char* name, const char* mod_path, co
 
 bool XwauText_Write(const char* mod_root, const char* stock_game, const char* output_file,
 					const XwauTextIds* moved) {
-	char        dir[1024];
+	char dir[1024];
 	const char* slash = strrchr(output_file, '/');
 	if (slash &&
 		!(PathFormat(dir, sizeof dir, "%.*s", (int)(slash - output_file), output_file) && MakeDirs(dir)))
@@ -292,8 +292,8 @@ bool XwauText_Write(const char* mod_root, const char* stock_game, const char* ou
 		return false;
 	}
 	fputs("# Made by the OpenXWA mod importer.\nstrings:\n", f);
-	bool ok      = true;
-	int  written = 0;
+	bool ok = true;
+	int written = 0;
 	for (size_t i = 0; ok && i < sizeof g_textFiles / sizeof g_textFiles[0]; ++i) {
 		char mod_path[1100], stock_path[1100];
 		if (!Xwau_FindFile(stock_game, g_textFiles[i], stock_path, sizeof stock_path)) {

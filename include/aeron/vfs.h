@@ -44,7 +44,7 @@ typedef enum AeronVfsRoot {
  * the full path to exist; open-for-write, remove, and rename resolve the
  * existing portion and let a new final component keep its requested case. */
 typedef enum AeronVfsRootOptions {
-	AERON_VFS_ROOT_OPTION_NONE                    = 0,
+	AERON_VFS_ROOT_OPTION_NONE = 0,
 	AERON_VFS_ROOT_OPTION_CASE_INSENSITIVE_LOOKUP = 1u << 0
 } AeronVfsRootOptions;
 
@@ -63,22 +63,22 @@ typedef struct AeronFile AeronFile;
 /* Basic stat result for a resolved VFS path. */
 typedef struct AeronFileInfo {
 	int64_t size;
-	int     exists;
-	int     is_directory;
+	int exists;
+	int is_directory;
 } AeronFileInfo;
 
 /* Filters and matching behavior for AeronVfs_Glob. */
 typedef enum AeronVfsGlobFlags {
-	AERON_VFS_GLOB_FILES            = 1u << 0,
-	AERON_VFS_GLOB_DIRECTORIES      = 1u << 1,
+	AERON_VFS_GLOB_FILES = 1u << 0,
+	AERON_VFS_GLOB_DIRECTORIES = 1u << 1,
 	AERON_VFS_GLOB_CASE_INSENSITIVE = 1u << 2
 } AeronVfsGlobFlags;
 
 /* Directory entry passed to AeronVfsGlobCallback; name is valid only during the callback. */
 typedef struct AeronVfsEntry {
 	const char* name;
-	int64_t     size;
-	int         is_directory;
+	int64_t size;
+	int is_directory;
 } AeronVfsEntry;
 
 /* Callback for AeronVfs_Glob; return zero to stop iteration and make glob fail. */
@@ -126,8 +126,8 @@ int AeronVfs_ReadLine(AeronFile* file, char* dst, size_t dst_size);
 int AeronVfs_Flush(AeronFile* file);
 /* Sticky stream status, independent of later successful operations. Seek clears
  * EOF only; ClearError resets both indicators before an explicit retry. */
-int  AeronVfs_Eof(AeronFile* file);
-int  AeronVfs_HasError(AeronFile* file);
+int AeronVfs_Eof(AeronFile* file);
+int AeronVfs_HasError(AeronFile* file);
 void AeronVfs_ClearError(AeronFile* file);
 /* Closes and frees a file handle. */
 int AeronVfs_Close(AeronFile* file);

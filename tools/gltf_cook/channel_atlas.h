@@ -62,29 +62,29 @@ typedef enum {
 
 /* One sub-rect: one distinct source image + its final atlas position. */
 typedef struct ChannelRect {
-	const void*    key; /* caller's identity for deduplication */
-	int            src_w, src_h;
+	const void* key; /* caller's identity for deduplication */
+	int src_w, src_h;
 	const uint8_t* src_rgba; /* tightly-packed RGBA8, borrowed or `owned`; NULL until fetched when deferred */
-	uint8_t*       owned;    /* downscaled copy, freed by channel_atlas_free */
+	uint8_t* owned;          /* downscaled copy, freed by channel_atlas_free */
 	/* A deferred source's size, before any downscale; 0 otherwise. */
 	int full_w, full_h;
 	/* Output (filled by channel_atlas_pack). */
-	int  page;
-	int  x, y;      /* top-left of the source in its page; 0 for a dedicated layer */
-	int  max_lod;   /* deepest mip level sampled; CHANNEL_ATLAS_UNCLAMPED_LOD when dedicated */
+	int page;
+	int x, y;       /* top-left of the source in its page; 0 for a dedicated layer */
+	int max_lod;    /* deepest mip level sampled; CHANNEL_ATLAS_UNCLAMPED_LOD when dedicated */
 	bool dedicated; /* resampled to fill the whole page; set by the caller or by the pack */
 } ChannelRect;
 
 typedef struct ChannelAtlas {
-	int          channel; /* AeronGltfCookChannel */
+	int channel; /* AeronGltfCookChannel */
 	ChannelRect* rects;
-	int          rect_count;
-	int          rect_capacity;
+	int rect_count;
+	int rect_capacity;
 
-	int      width, height; /* page dimensions; set by channel_atlas_pack */
-	int      page;          /* the power-of-two page size P; set by channel_atlas_pack */
-	int      page_count;    /* array layers; set by channel_atlas_pack */
-	uint8_t* rgba;          /* page_count pages of width*height*4 bytes; set by materialize */
+	int width, height; /* page dimensions; set by channel_atlas_pack */
+	int page;          /* the power-of-two page size P; set by channel_atlas_pack */
+	int page_count;    /* array layers; set by channel_atlas_pack */
+	uint8_t* rgba;     /* page_count pages of width*height*4 bytes; set by materialize */
 
 	int mip_count; /* level count to generate; 0 = the complete chain */
 	int gutter;    /* footprint gutter and alignment, in texels */

@@ -28,24 +28,24 @@ typedef struct AeronSceneMeshOverlayVertex {
 
 typedef struct AeronSceneMeshOverlayDesc {
 	const AeronSceneMeshOverlayVertex* vertices;
-	uint32_t                           vertex_count; /* triangle list */
-	AeronTexture*                      texture;
+	uint32_t vertex_count; /* triangle list */
+	AeronTexture* texture;
 	/* A 2D array texture, used instead of `texture` when set: layer
 	 * `texture_layer`, sampling mips up to `texture_max_lod` (an image packed
 	 * with neighbours, as in an AeronEffectAtlas). */
 	AeronTexture* texture_array;
-	uint32_t      texture_layer;
-	uint32_t      texture_max_lod;
+	uint32_t texture_layer;
+	uint32_t texture_max_lod;
 	/* Array textures: outside uv_rect, sample its edge texels (D3D CLAMP
 	 * addressing) instead of discarding. */
-	uint8_t                    texture_clamp;
-	float                      transform[16];
+	uint8_t texture_clamp;
+	float transform[16];
 	const AeronSceneMeshTable* mesh_table;
 	/* atlas_uv = uv * zw + xy. uv_rect is minU,minV,maxU,maxV. */
-	float   uv_xform[4];
-	float   uv_rect[4];
-	float   color[4]; /* literal linear straight RGBA */
-	float   depth_bias_view;
+	float uv_xform[4];
+	float uv_rect[4];
+	float color[4]; /* literal linear straight RGBA */
+	float depth_bias_view;
 	uint8_t blend;
 	uint8_t cull_mode;
 	/* 0: the texture times `color` is the radiance drawn. 1: it is a base
@@ -94,17 +94,18 @@ typedef struct AeronSceneMeshProjection {
  * as in AeronSceneMeshOverlayDesc. The mesh must stay alive until the frame
  * is rendered. */
 typedef struct AeronSceneMeshProjectedOverlayDesc {
-	const struct AeronSceneMesh*    mesh;
-	AeronTexture*                   texture;
-	float                           transform[16];
-	const AeronSceneMeshTable*      mesh_table;
-	float                           depth_bias_view;
-	uint8_t                         cull_mode;
+	const struct AeronSceneMesh* mesh;
+	AeronTexture* texture;
+	float transform[16];
+	const AeronSceneMeshTable* mesh_table;
+	float depth_bias_view;
+	uint8_t cull_mode;
 	const AeronSceneMeshProjection* projections;
-	uint32_t                        projection_count; /* 1 to AERON_SCENE_MESH_PROJECTIONS_MAX */
+	uint32_t projection_count; /* 1 to AERON_SCENE_MESH_PROJECTIONS_MAX */
 } AeronSceneMeshProjectedOverlayDesc;
 
-void AeronScene_AddMeshProjectedOverlay(AeronScene3D* scene, const AeronSceneMeshProjectedOverlayDesc* overlay);
+void AeronScene_AddMeshProjectedOverlay(AeronScene3D* scene,
+										const AeronSceneMeshProjectedOverlayDesc* overlay);
 
 /* Makes the overlays' shaders and pipelines for the scene now, as
  * AeronScene_PrepareMesh does for a mesh's: they depend on the scene's

@@ -14,8 +14,8 @@
  * grid read 0, like scipy's map_coordinates with order 1 and mode "constant". */
 typedef struct Trilinear {
 	size_t base;
-	float  weight[8];
-	int    inside;
+	float weight[8];
+	int inside;
 } Trilinear;
 
 /* Sets up a sample at (x, y, z), in voxels. */
@@ -25,11 +25,11 @@ static inline void trilinear_at(Trilinear* t, int n, double x, double y, double 
 		return;
 	}
 	int ix = (int)x, iy = (int)y, iz = (int)z;
-	ix             = ix > n - 2 ? n - 2 : ix;
-	iy             = iy > n - 2 ? n - 2 : iy;
-	iz             = iz > n - 2 ? n - 2 : iz;
+	ix = ix > n - 2 ? n - 2 : ix;
+	iy = iy > n - 2 ? n - 2 : iy;
+	iz = iz > n - 2 ? n - 2 : iz;
 	const float fx = (float)(x - ix), fy = (float)(y - iy), fz = (float)(z - iz);
-	t->base      = ((size_t)ix * n + iy) * n + iz;
+	t->base = ((size_t)ix * n + iy) * n + iz;
 	t->weight[0] = (1 - fx) * (1 - fy) * (1 - fz), t->weight[1] = (1 - fx) * (1 - fy) * fz;
 	t->weight[2] = (1 - fx) * fy * (1 - fz), t->weight[3] = (1 - fx) * fy * fz;
 	t->weight[4] = fx * (1 - fy) * (1 - fz), t->weight[5] = fx * (1 - fy) * fz;

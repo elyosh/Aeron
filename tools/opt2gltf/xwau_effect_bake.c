@@ -71,17 +71,17 @@ void XwauFx_Key(char* out, size_t cap, int group, int image, XwauFxKind kind, co
 
 bool XwauFx_ParseKey(const char* key, int* group, int* image, XwauFxKind* kind, float tint[3],
 					 int* alpha_mode) {
-	char*      end;
+	char* end;
 	const long g = strtol(key, &end, 10);
 	if (end == key || *end != '-')
 		return false;
 	const char* p = end + 1;
-	const long  i = strtol(p, &end, 10);
+	const long i = strtol(p, &end, 10);
 	if (end == p || *end != ':')
 		return false;
-	p                  = end + 1;
-	const size_t len   = strcspn(p, ":");
-	bool         found = false;
+	p = end + 1;
+	const size_t len = strcspn(p, ":");
+	bool found = false;
 	for (int k = XWAU_FX_ILLUMINATION; k <= XWAU_FX_DETAIL_NORMAL && !found; ++k) {
 		const char* name = XwauFx_KindName((XwauFxKind)k);
 		if (strlen(name) == len && strncmp(p, name, len) == 0) {
@@ -129,10 +129,10 @@ void XwauFx_Bake(XwauFxKind kind, const uint8_t* src, size_t n, const float tint
 		float c[3];
 		for (int k = 0; k < 3; ++k)
 			c[k] = p[k] / 255.0f * tint[k];
-		float       a = p[3] / 255.0f;
+		float a = p[3] / 255.0f;
 		const float v = fmaxf(c[0], fmaxf(c[1], c[2]));
-		uint8_t*    l = layer ? &layer[i * 4] : NULL;
-		uint8_t*    e = emissive ? &emissive[i * 4] : NULL;
+		uint8_t* l = layer ? &layer[i * 4] : NULL;
+		uint8_t* e = emissive ? &emissive[i * 4] : NULL;
 		switch (kind) {
 			case XWAU_FX_ILLUMINATION: {
 				if (alpha_mode == 1)
@@ -140,8 +140,8 @@ void XwauFx_Bake(XwauFxKind kind, const uint8_t* src, size_t n, const float tint
 				const float s = smoothstep(0.75f, 0.85f, v) * smoothstep(0.45f, 0.55f, a);
 				for (int k = 0; k < 3; ++k) {
 					const float lin = XwauFx_ToLinear(clamp01(1.25f * c[k]));
-					l[k]            = linear_to_srgb8(lin * a * (1.0f - s));
-					e[k]            = linear_to_srgb8(lin * a * s);
+					l[k] = linear_to_srgb8(lin * a * (1.0f - s));
+					e[k] = linear_to_srgb8(lin * a * s);
 				}
 				l[3] = unorm8((1.0f - a) * (1.0f - s));
 				e[3] = 255;

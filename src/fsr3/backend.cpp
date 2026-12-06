@@ -17,32 +17,32 @@
 
 namespace {
 
-constexpr uint32_t kResourceCount    = 128;
-constexpr uint32_t kJobCount         = 64;
+constexpr uint32_t kResourceCount = 128;
+constexpr uint32_t kJobCount = 64;
 constexpr uint32_t kMaxConstantBytes = 4096;
 /* FSR 3.1.4's private permutation bits passed through FfxInterface. */
-constexpr uint32_t kLanczosLutPermutation    = 1u << 0;
-constexpr uint32_t kHdrPermutation           = 1u << 1;
-constexpr uint32_t kLowResMvPermutation      = 1u << 2;
-constexpr uint32_t kJitteredMvPermutation    = 1u << 3;
+constexpr uint32_t kLanczosLutPermutation = 1u << 0;
+constexpr uint32_t kHdrPermutation = 1u << 1;
+constexpr uint32_t kLowResMvPermutation = 1u << 2;
+constexpr uint32_t kJitteredMvPermutation = 1u << 3;
 constexpr uint32_t kInvertedDepthPermutation = 1u << 4;
-constexpr uint32_t kSharpenPermutation       = 1u << 5;
-constexpr uint32_t kForceWave64Permutation   = 1u << 6;
-constexpr uint32_t kAllowFp16Permutation     = 1u << 7;
-constexpr uint32_t kKnownPermutations        = (1u << 8) - 1;
+constexpr uint32_t kSharpenPermutation = 1u << 5;
+constexpr uint32_t kForceWave64Permutation = 1u << 6;
+constexpr uint32_t kAllowFp16Permutation = 1u << 7;
+constexpr uint32_t kKnownPermutations = (1u << 8) - 1;
 
 struct ResourceEntry {
-	bool                   occupied;
-	bool                   owned;
-	bool                   dynamic;
-	bool                   clearPlanLogged;
-	uint32_t               resourceId;
+	bool occupied;
+	bool owned;
+	bool dynamic;
+	bool clearPlanLogged;
+	uint32_t resourceId;
 	FfxResourceDescription description;
-	AeronRenderTarget*     renderTarget;
-	AeronTexture*          texture;
-	AeronBuffer*           buffer;
-	uint64_t               bytes;
-	char                   name[96];
+	AeronRenderTarget* renderTarget;
+	AeronTexture* texture;
+	AeronBuffer* buffer;
+	uint64_t bytes;
+	char name[96];
 };
 
 enum class SamplerKind {
@@ -51,28 +51,28 @@ enum class SamplerKind {
 };
 
 struct PipelineManifest {
-	FfxPass               pass;
-	bool                  directHistory;
-	const char*           profile;
-	bool                  fp16;
-	bool                  waveSpd;
-	bool                  lanczosLut;
-	const char*           atomicLayout;
-	const char*           shader;
-	uint32_t              threadX;
-	uint32_t              threadY;
-	uint32_t              sampledTextureCount;
-	const SamplerKind*    samplers;
+	FfxPass pass;
+	bool directHistory;
+	const char* profile;
+	bool fp16;
+	bool waveSpd;
+	bool lanczosLut;
+	const char* atomicLayout;
+	const char* shader;
+	uint32_t threadX;
+	uint32_t threadY;
+	uint32_t sampledTextureCount;
+	const SamplerKind* samplers;
 	const wchar_t* const* srvTextures;
-	uint32_t              srvTextureCount;
+	uint32_t srvTextureCount;
 	const wchar_t* const* srvBuffers;
-	uint32_t              srvBufferCount;
+	uint32_t srvBufferCount;
 	const wchar_t* const* uavTextures;
-	uint32_t              uavTextureCount;
+	uint32_t uavTextureCount;
 	const wchar_t* const* uavBuffers;
-	uint32_t              uavBufferCount;
+	uint32_t uavBufferCount;
 	const wchar_t* const* constants;
-	uint32_t              constantCount;
+	uint32_t constantCount;
 };
 
 struct UnavailableProfile {
@@ -82,19 +82,19 @@ struct UnavailableProfile {
 
 struct AvailableProfile {
 	const char* profile;
-	bool        fp16;
-	bool        waveSpd;
-	bool        lanczosLut;
+	bool fp16;
+	bool waveSpd;
+	bool lanczosLut;
 	const char* atomicLayout;
 };
 
 struct PipelineEntry {
-	AeronComputePipeline*   pipeline;
+	AeronComputePipeline* pipeline;
 	const PipelineManifest* manifest;
 };
 
 struct QueuedJob {
-	FfxGpuJobDescription                                                          job;
+	FfxGpuJobDescription job;
 	std::array<std::array<uint8_t, kMaxConstantBytes>, FFX_MAX_NUM_CONST_BUFFERS> constants;
 };
 
@@ -115,34 +115,34 @@ enum class PersistentClearState {
 } // namespace
 
 struct AeronFsr3Backend {
-	std::array<ResourceEntry, kResourceCount>               resources {};
-	std::array<QueuedJob, kJobCount>                        jobs {};
+	std::array<ResourceEntry, kResourceCount> resources {};
+	std::array<QueuedJob, kJobCount> jobs {};
 	std::array<PipelineEntry*, FFX_FSR3UPSCALER_PASS_COUNT> pipelines {};
-	uint32_t                                                jobCount                    = 0;
-	uint64_t                                                ownedBytes                  = 0;
-	AeronSampler*                                           linearSampler               = nullptr;
-	AeronSampler*                                           pointSampler                = nullptr;
-	AeronComputePipeline*                                   clearTexturePipeline        = nullptr;
-	AeronComputePipeline*                                   clearBufferPipeline         = nullptr;
-	AeronCommandBuffer*                                     initializationCommandBuffer = nullptr;
-	const char*                                             profileName                 = "unavailable";
-	bool                                                    fp16                        = false;
-	bool                                                    waveSpd                     = false;
-	bool                                                    lanczosLut                  = false;
-	const char*                                             atomicLayout                = "unavailable";
-	bool                                                    externalClearPlanLogged     = false;
-	bool                                                    redundantClearLogged        = false;
-	bool                                                    spdClearSuppressionLogged   = false;
-	bool                                                    lastExecutionSucceeded      = false;
-	bool                                                    directHistory               = false;
-	AeronRenderTarget*                                      outputAliasTarget           = nullptr;
-	AeronRenderTarget*                                      borrowedOutputTarget        = nullptr;
-	AeronBuffer*                                            reconstructedDepth          = nullptr;
+	uint32_t jobCount = 0;
+	uint64_t ownedBytes = 0;
+	AeronSampler* linearSampler = nullptr;
+	AeronSampler* pointSampler = nullptr;
+	AeronComputePipeline* clearTexturePipeline = nullptr;
+	AeronComputePipeline* clearBufferPipeline = nullptr;
+	AeronCommandBuffer* initializationCommandBuffer = nullptr;
+	const char* profileName = "unavailable";
+	bool fp16 = false;
+	bool waveSpd = false;
+	bool lanczosLut = false;
+	const char* atomicLayout = "unavailable";
+	bool externalClearPlanLogged = false;
+	bool redundantClearLogged = false;
+	bool spdClearSuppressionLogged = false;
+	bool lastExecutionSucceeded = false;
+	bool directHistory = false;
+	AeronRenderTarget* outputAliasTarget = nullptr;
+	AeronRenderTarget* borrowedOutputTarget = nullptr;
+	AeronBuffer* reconstructedDepth = nullptr;
 	ReconstructedDepthState reconstructedDepthState = ReconstructedDepthState::NeedsClear;
-	PersistentClearState    spdMipsClearState       = PersistentClearState::NeedsClear;
-	PersistentClearState    spdAtomicClearState     = PersistentClearState::NeedsClear;
-	char                    fallbackReason[512] {};
-	char                    lastFailedPipeline[128] {};
+	PersistentClearState spdMipsClearState = PersistentClearState::NeedsClear;
+	PersistentClearState spdAtomicClearState = PersistentClearState::NeedsClear;
+	char fallbackReason[512] {};
+	char lastFailedPipeline[128] {};
 };
 
 namespace {
@@ -218,8 +218,8 @@ static void DestroyOwnedResource(ResourceEntry& entry) {
 	}
 	Aeron_DestroyBuffer(entry.buffer);
 	entry.renderTarget = nullptr;
-	entry.texture      = nullptr;
-	entry.buffer       = nullptr;
+	entry.texture = nullptr;
+	entry.buffer = nullptr;
 }
 
 static AeronFsr3Backend* Backend(FfxInterface* interfacePtr) {
@@ -368,7 +368,7 @@ static uint32_t BytesPerPixel(FfxSurfaceFormat format) {
 static uint32_t FullMipCount(uint32_t width, uint32_t height) {
 	uint32_t levels = 1;
 	while (width > 1 || height > 1) {
-		width  = width > 1 ? width / 2 : 1;
+		width = width > 1 ? width / 2 : 1;
 		height = height > 1 ? height / 2 : 1;
 		++levels;
 	}
@@ -376,13 +376,13 @@ static uint32_t FullMipCount(uint32_t width, uint32_t height) {
 }
 
 static uint64_t TextureBytes(const FfxResourceDescription& desc) {
-	uint32_t width  = desc.width;
+	uint32_t width = desc.width;
 	uint32_t height = desc.height;
 	uint32_t levels = desc.mipCount ? desc.mipCount : FullMipCount(width, height);
-	uint64_t bytes  = 0;
+	uint64_t bytes = 0;
 	for (uint32_t level = 0; level < levels; ++level) {
 		bytes += static_cast<uint64_t>(width) * height * BytesPerPixel(desc.format);
-		width  = width > 1 ? width / 2 : 1;
+		width = width > 1 ? width / 2 : 1;
 		height = height > 1 ? height / 2 : 1;
 	}
 	return bytes;
@@ -395,13 +395,13 @@ static FfxErrorCode GetMemoryUsage(FfxInterface* interfacePtr, FfxUInt32, FfxEff
 	if (!backend || !usage) {
 		return FFX_ERROR_INVALID_POINTER;
 	}
-	usage->totalUsageInBytes     = backend->ownedBytes;
+	usage->totalUsageInBytes = backend->ownedBytes;
 	usage->aliasableUsageInBytes = 0;
 	return FFX_OK;
 }
 
 static FfxErrorCode CreateBackendContext(FfxInterface* interfacePtr, FfxEffect, FfxEffectBindlessConfig*,
-										 FfxUInt32*    contextId) {
+										 FfxUInt32* contextId) {
 	if (!Backend(interfacePtr) || !contextId) {
 		return FFX_ERROR_INVALID_POINTER;
 	}
@@ -420,7 +420,7 @@ static FfxErrorCode GetCapabilities(FfxInterface* interfacePtr, FfxDeviceCapabil
 	 * wave64 selection disabled instead of inventing a device capability. */
 	capabilities->waveLaneCountMin = 0;
 	capabilities->waveLaneCountMax = 0;
-	capabilities->fp16Supported    = backend->fp16;
+	capabilities->fp16Supported = backend->fp16;
 	return FFX_OK;
 }
 
@@ -435,9 +435,9 @@ static bool UploadInitialTexture(AeronFsr3Backend* backend, AeronTexture* textur
 	if (bytes64 == 0 || bytes64 > UINT32_MAX) {
 		return false;
 	}
-	const uint32_t bytes    = static_cast<uint32_t>(bytes64);
-	const void*    source   = create.initData.buffer;
-	void*          repeated = nullptr;
+	const uint32_t bytes = static_cast<uint32_t>(bytes64);
+	const void* source = create.initData.buffer;
+	void* repeated = nullptr;
 	if (create.initData.type == FFX_RESOURCE_INIT_DATA_TYPE_VALUE) {
 		repeated = std::malloc(bytes);
 		if (!repeated) {
@@ -447,21 +447,21 @@ static bool UploadInitialTexture(AeronFsr3Backend* backend, AeronTexture* textur
 		source = repeated;
 	}
 	AeronTextureUploadDesc upload {};
-	upload.texture  = texture;
-	upload.width    = static_cast<int>(create.resourceDescription.width);
-	upload.height   = static_cast<int>(create.resourceDescription.height);
+	upload.texture = texture;
+	upload.width = static_cast<int>(create.resourceDescription.width);
+	upload.height = static_cast<int>(create.resourceDescription.height);
 	upload.raw_data = source;
 	upload.raw_size = create.initData.type == FFX_RESOURCE_INIT_DATA_TYPE_BUFFER
 						  ? static_cast<uint32_t>(create.initData.size)
 						  : bytes;
-	const bool ok   = source && backend->initializationCommandBuffer &&
-					  Aeron_UploadTextureDataCmd(backend->initializationCommandBuffer, &upload) != 0;
+	const bool ok = source && backend->initializationCommandBuffer &&
+					Aeron_UploadTextureDataCmd(backend->initializationCommandBuffer, &upload) != 0;
 	std::free(repeated);
 	return ok;
 }
 
 static FfxErrorCode CreateResource(FfxInterface* interfacePtr, const FfxCreateResourceDescription* create,
-								   FfxUInt32, FfxResourceInternal*                                 output) {
+								   FfxUInt32, FfxResourceInternal* output) {
 	AeronFsr3Backend* backend = Backend(interfacePtr);
 	if (!backend || !create || !output) {
 		return FFX_ERROR_INVALID_POINTER;
@@ -472,22 +472,22 @@ static FfxErrorCode CreateResource(FfxInterface* interfacePtr, const FfxCreateRe
 	}
 
 	ResourceEntry entry {};
-	entry.occupied    = true;
-	entry.owned       = true;
-	entry.resourceId  = create->id;
+	entry.occupied = true;
+	entry.owned = true;
+	entry.resourceId = create->id;
 	entry.description = create->resourceDescription;
 	CopyResourceName(entry.name, sizeof(entry.name), create->name);
 	if (entry.description.type == FFX_RESOURCE_TYPE_BUFFER) {
 		AeronBufferDesc desc {};
-		desc.size  = entry.description.size;
+		desc.size = entry.description.size;
 		desc.usage = AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ | AERON_BUFFER_USAGE_COMPUTE_STORAGE_WRITE;
 		desc.memory_usage = AERON_MEMORY_USAGE_GPU_ONLY;
-		desc.debug_name   = "FSR 3.1.4 buffer";
-		entry.buffer      = Aeron_CreateBuffer(&desc);
-		entry.bytes       = desc.size;
+		desc.debug_name = "FSR 3.1.4 buffer";
+		entry.buffer = Aeron_CreateBuffer(&desc);
+		entry.bytes = desc.size;
 		if (entry.buffer && create->initData.type != FFX_RESOURCE_INIT_DATA_TYPE_UNINITIALIZED) {
 			std::array<uint8_t, 16> valueData {};
-			const void*             data = create->initData.buffer;
+			const void* data = create->initData.buffer;
 			if (create->initData.type == FFX_RESOURCE_INIT_DATA_TYPE_VALUE) {
 				if (desc.size > valueData.size()) {
 					Aeron_DestroyBuffer(entry.buffer);
@@ -517,25 +517,25 @@ static FfxErrorCode CreateResource(FfxInterface* interfacePtr, const FfxCreateRe
 				return FFX_ERROR_INVALID_SIZE;
 			}
 			AeronRenderTargetDesc desc {};
-			desc.width         = static_cast<int>(entry.description.width);
-			desc.height        = static_cast<int>(entry.description.height);
-			desc.format        = ToAeronFormat(entry.description.format);
-			desc.usage         = usage;
-			desc.debug_name    = "FSR 3.1.4 internal upscaled history";
+			desc.width = static_cast<int>(entry.description.width);
+			desc.height = static_cast<int>(entry.description.height);
+			desc.format = ToAeronFormat(entry.description.format);
+			desc.usage = usage;
+			desc.debug_name = "FSR 3.1.4 internal upscaled history";
 			entry.renderTarget = Aeron_CreateRenderTarget(&desc);
-			entry.texture      = Aeron_RenderTargetGetTexture(entry.renderTarget);
+			entry.texture = Aeron_RenderTargetGetTexture(entry.renderTarget);
 			if (!backend->outputAliasTarget) {
 				backend->outputAliasTarget = entry.renderTarget;
 			}
 		} else {
 			AeronTextureDesc desc {};
-			desc.width      = static_cast<int>(entry.description.width);
-			desc.height     = static_cast<int>(entry.description.height);
-			desc.mip_count  = mipCount;
-			desc.format     = ToAeronFormat(entry.description.format);
-			desc.usage      = AERON_TEXTURE_USAGE_SAMPLED | usage;
+			desc.width = static_cast<int>(entry.description.width);
+			desc.height = static_cast<int>(entry.description.height);
+			desc.mip_count = mipCount;
+			desc.format = ToAeronFormat(entry.description.format);
+			desc.usage = AERON_TEXTURE_USAGE_SAMPLED | usage;
 			desc.debug_name = "FSR 3.1.4 texture";
-			entry.texture   = Aeron_CreateTexture(&desc);
+			entry.texture = Aeron_CreateTexture(&desc);
 		}
 		entry.bytes = TextureBytes(entry.description);
 		if (entry.texture && !UploadInitialTexture(backend, entry.texture, *create)) {
@@ -575,8 +575,8 @@ static FfxErrorCode RegisterResource(FfxInterface* interfacePtr, const FfxResour
 		return FFX_ERROR_OUT_OF_MEMORY;
 	}
 	ResourceEntry entry {};
-	entry.occupied    = true;
-	entry.dynamic     = true;
+	entry.occupied = true;
+	entry.dynamic = true;
 	entry.description = input->description;
 	CopyResourceName(entry.name, sizeof(entry.name), input->name);
 	if (entry.description.type == FFX_RESOURCE_TYPE_BUFFER) {
@@ -585,12 +585,12 @@ static FfxErrorCode RegisterResource(FfxInterface* interfacePtr, const FfxResour
 		entry.texture = static_cast<AeronTexture*>(input->resource);
 	}
 	backend->resources[index] = entry;
-	output->internalIndex     = index;
+	output->internalIndex = index;
 	return FFX_OK;
 }
 
 static FfxResource GetResource(FfxInterface* interfacePtr, FfxResourceInternal resource) {
-	FfxResource    result {};
+	FfxResource result {};
 	ResourceEntry* entry = FindResource(Backend(interfacePtr), resource);
 	if (!entry) {
 		return result;
@@ -619,7 +619,7 @@ static FfxErrorCode RegisterStaticResource(FfxInterface*, const FfxStaticResourc
 	return FFX_ERROR_INVALID_ARGUMENT;
 }
 
-static FfxResourceDescription GetResourceDescription(FfxInterface*       interfacePtr,
+static FfxResourceDescription GetResourceDescription(FfxInterface* interfacePtr,
 													 FfxResourceInternal resource) {
 	ResourceEntry* entry = FindResource(Backend(interfacePtr), resource);
 	return entry ? entry->description : FfxResourceDescription {};
@@ -627,7 +627,7 @@ static FfxResourceDescription GetResourceDescription(FfxInterface*       interfa
 
 static FfxErrorCode DestroyResource(FfxInterface* interfacePtr, FfxResourceInternal resource, FfxUInt32) {
 	AeronFsr3Backend* backend = Backend(interfacePtr);
-	ResourceEntry*    entry   = FindResource(backend, resource);
+	ResourceEntry* entry = FindResource(backend, resource);
 	if (!entry) {
 		return FFX_OK;
 	}
@@ -659,14 +659,14 @@ static FfxErrorCode StageConstants(FfxInterface*, void* data, FfxUInt32 size, Ff
 	if (!data || !output || size == 0) {
 		return FFX_ERROR_INVALID_POINTER;
 	}
-	output->data            = static_cast<uint32_t*>(data);
+	output->data = static_cast<uint32_t*>(data);
 	output->num32BitEntries = (size + 3) / 4;
 	return FFX_OK;
 }
 
 static void FillBindings(FfxResourceBinding* output, const wchar_t* const* names, uint32_t count) {
 	for (uint32_t index = 0; index < count; ++index) {
-		output[index].slotIndex  = index;
+		output[index].slotIndex = index;
 		output[index].arrayIndex = 0;
 		CopyWideName(output[index].name, FFX_RESOURCE_NAME_SIZE, names[index]);
 	}
@@ -675,14 +675,14 @@ static void FillBindings(FfxResourceBinding* output, const wchar_t* const* names
 static FfxErrorCode CreatePipeline(FfxInterface* interfacePtr, FfxEffect effect, FfxPass pass,
 								   uint32_t permutationOptions, const FfxPipelineDescription*, FfxUInt32,
 								   FfxPipelineState* output) {
-	AeronFsr3Backend* backend   = Backend(interfacePtr);
-	const uint32_t    passIndex = static_cast<uint32_t>(pass);
+	AeronFsr3Backend* backend = Backend(interfacePtr);
+	const uint32_t passIndex = static_cast<uint32_t>(pass);
 	if (!backend || !output || effect != FFX_EFFECT_FSR3UPSCALER ||
 		passIndex >= FFX_FSR3UPSCALER_PASS_COUNT) {
 		return FFX_ERROR_INVALID_ARGUMENT;
 	}
 	const uint32_t requiredOptions = kHdrPermutation | kLowResMvPermutation | kInvertedDepthPermutation;
-	const bool     sharpeningPass  = pass == FFX_FSR3UPSCALER_PASS_ACCUMULATE_SHARPEN;
+	const bool sharpeningPass = pass == FFX_FSR3UPSCALER_PASS_ACCUMULATE_SHARPEN;
 	/* AMD's host sets its LUT bit from native-backend wave-width metadata. Aeron
 	 * has already selected and validated the LUT profile, so a missing LUT bit
 	 * is normalized to that profile; a requested unsupported LUT is rejected. */
@@ -713,19 +713,19 @@ static FfxErrorCode CreatePipeline(FfxInterface* interfacePtr, FfxEffect effect,
 					  manifestPtr->shader);
 		return FFX_ERROR_INVALID_ARGUMENT;
 	}
-	const PipelineManifest&  manifest = *manifestPtr;
+	const PipelineManifest& manifest = *manifestPtr;
 	AeronComputePipelineDesc desc {};
-	desc.name                            = manifest.shader;
-	desc.entrypoint                      = "CS";
-	desc.sampler_count                   = manifest.sampledTextureCount;
-	desc.readonly_storage_texture_count  = manifest.srvTextureCount - manifest.sampledTextureCount;
-	desc.readonly_storage_buffer_count   = manifest.srvBufferCount;
+	desc.name = manifest.shader;
+	desc.entrypoint = "CS";
+	desc.sampler_count = manifest.sampledTextureCount;
+	desc.readonly_storage_texture_count = manifest.srvTextureCount - manifest.sampledTextureCount;
+	desc.readonly_storage_buffer_count = manifest.srvBufferCount;
 	desc.readwrite_storage_texture_count = manifest.uavTextureCount;
-	desc.readwrite_storage_buffer_count  = manifest.uavBufferCount;
-	desc.uniform_buffer_count            = manifest.constantCount;
-	desc.thread_count_x                  = manifest.threadX;
-	desc.thread_count_y                  = manifest.threadY;
-	desc.thread_count_z                  = 1;
+	desc.readwrite_storage_buffer_count = manifest.uavBufferCount;
+	desc.uniform_buffer_count = manifest.constantCount;
+	desc.thread_count_x = manifest.threadX;
+	desc.thread_count_y = manifest.threadY;
+	desc.thread_count_z = 1;
 
 	PipelineEntry* pipeline = new (std::nothrow) PipelineEntry {};
 	if (!pipeline) {
@@ -744,13 +744,13 @@ static FfxErrorCode CreatePipeline(FfxInterface* interfacePtr, FfxEffect effect,
 	backend->pipelines[passIndex] = pipeline;
 
 	std::memset(output, 0, sizeof(*output));
-	output->passId          = pass;
-	output->pipeline        = pipeline;
+	output->passId = pass;
+	output->pipeline = pipeline;
 	output->srvTextureCount = manifest.srvTextureCount;
-	output->srvBufferCount  = manifest.srvBufferCount;
+	output->srvBufferCount = manifest.srvBufferCount;
 	output->uavTextureCount = manifest.uavTextureCount;
-	output->uavBufferCount  = manifest.uavBufferCount;
-	output->constCount      = manifest.constantCount;
+	output->uavBufferCount = manifest.uavBufferCount;
+	output->constCount = manifest.constantCount;
 	FillBindings(output->srvTextureBindings, manifest.srvTextures, manifest.srvTextureCount);
 	FillBindings(output->srvBufferBindings, manifest.srvBuffers, manifest.srvBufferCount);
 	FillBindings(output->uavTextureBindings, manifest.uavTextures, manifest.uavTextureCount);
@@ -786,11 +786,11 @@ static FfxErrorCode ScheduleJob(FfxInterface* interfacePtr, const FfxGpuJobDescr
 		return FFX_ERROR_OUT_OF_MEMORY;
 	}
 	QueuedJob& queued = backend->jobs[backend->jobCount++];
-	queued.job        = *job;
+	queued.job = *job;
 	if (job->jobType == FFX_GPU_JOB_COMPUTE) {
 		for (uint32_t index = 0; index < job->computeJobDescriptor.pipeline.constCount; ++index) {
 			const FfxConstantBuffer& source = job->computeJobDescriptor.cbs[index];
-			const uint32_t           bytes  = source.num32BitEntries * sizeof(uint32_t);
+			const uint32_t bytes = source.num32BitEntries * sizeof(uint32_t);
 			if (!source.data || bytes > kMaxConstantBytes) {
 				--backend->jobCount;
 				return FFX_ERROR_INVALID_SIZE;
@@ -804,7 +804,7 @@ static FfxErrorCode ScheduleJob(FfxInterface* interfacePtr, const FfxGpuJobDescr
 }
 
 struct ClearTextureParams {
-	float    color[4];
+	float color[4];
 	uint32_t size[2];
 	uint32_t padding[2];
 };
@@ -828,8 +828,8 @@ static bool ExecuteClear(AeronFsr3Backend* backend, AeronCommandBuffer* commandB
 	AeronComputePassDesc passDesc {};
 	passDesc.command_buffer = commandBuffer;
 	if (target->texture) {
-		uint32_t       width    = target->description.width;
-		uint32_t       height   = target->description.height;
+		uint32_t width = target->description.width;
+		uint32_t height = target->description.height;
 		const uint32_t mipCount = static_cast<uint32_t>(Aeron_TextureGetMipCount(target->texture));
 		if (!target->clearPlanLogged) {
 			Aeron_LogVerbose(
@@ -845,7 +845,7 @@ static bool ExecuteClear(AeronFsr3Backend* backend, AeronCommandBuffer* commandB
 			const bool spdResource = IsSpdMipsResource(*target);
 			const bool clearSpdMip = backend->waveSpd ? mip <= 5 : (mip <= 2 || mip == 5);
 			if (spdResource && !clearSpdMip) {
-				width  = width > 1 ? width / 2 : 1;
+				width = width > 1 ? width / 2 : 1;
 				height = height > 1 ? height / 2 : 1;
 				continue;
 			}
@@ -854,9 +854,9 @@ static bool ExecuteClear(AeronFsr3Backend* backend, AeronCommandBuffer* commandB
 						  target->name[0] ? target->name : "texture", mip);
 			passDesc.debug_label = debugLabel;
 			AeronComputeTextureBinding binding { target->texture, mip, 0, 0 };
-			passDesc.write_textures      = &binding;
+			passDesc.write_textures = &binding;
 			passDesc.write_texture_count = 1;
-			AeronComputePass* pass       = Aeron_BeginComputePass(&passDesc);
+			AeronComputePass* pass = Aeron_BeginComputePass(&passDesc);
 			if (!pass) {
 				return false;
 			}
@@ -868,7 +868,7 @@ static bool ExecuteClear(AeronFsr3Backend* backend, AeronCommandBuffer* commandB
 			Aeron_BindComputeUniformData(pass, 0, &params, sizeof(params));
 			Aeron_DispatchCompute(pass, (width + 7) / 8, (height + 7) / 8, 1);
 			Aeron_EndComputePass(pass);
-			width  = width > 1 ? width / 2 : 1;
+			width = width > 1 ? width / 2 : 1;
 			height = height > 1 ? height / 2 : 1;
 		}
 		return true;
@@ -883,13 +883,13 @@ static bool ExecuteClear(AeronFsr3Backend* backend, AeronCommandBuffer* commandB
 	}
 	target->clearPlanLogged = true;
 	AeronComputeBufferBinding binding { target->buffer, 0 };
-	char                      debugLabel[160];
+	char debugLabel[160];
 	std::snprintf(debugLabel, sizeof(debugLabel), "FSR 3.1.4 clear %s",
 				  target->name[0] ? target->name : "buffer");
-	passDesc.debug_label        = debugLabel;
-	passDesc.write_buffers      = &binding;
+	passDesc.debug_label = debugLabel;
+	passDesc.write_buffers = &binding;
 	passDesc.write_buffer_count = 1;
-	AeronComputePass* pass      = Aeron_BeginComputePass(&passDesc);
+	AeronComputePass* pass = Aeron_BeginComputePass(&passDesc);
 	if (!pass) {
 		return false;
 	}
@@ -910,8 +910,8 @@ static bool ExecuteCompute(AeronFsr3Backend* backend, AeronCommandBuffer* comman
 		return false;
 	}
 	std::array<AeronComputeTextureBinding, FFX_MAX_NUM_UAVS> writeTextures {};
-	std::array<AeronComputeBufferBinding, FFX_MAX_NUM_UAVS>  writeBuffers {};
-	AeronRenderTarget*                                       accumulatedOutput = nullptr;
+	std::array<AeronComputeBufferBinding, FFX_MAX_NUM_UAVS> writeBuffers {};
+	AeronRenderTarget* accumulatedOutput = nullptr;
 	for (uint32_t index = 0; index < compute.pipeline.uavTextureCount; ++index) {
 		ResourceEntry* entry = FindResource(backend, compute.uavTextures[index].resource);
 		if (!entry || !entry->texture) {
@@ -944,13 +944,13 @@ static bool ExecuteCompute(AeronFsr3Backend* backend, AeronCommandBuffer* comman
 	}
 
 	AeronComputePassDesc passDesc {};
-	passDesc.command_buffer      = commandBuffer;
-	passDesc.write_textures      = writeTextures.data();
+	passDesc.command_buffer = commandBuffer;
+	passDesc.write_textures = writeTextures.data();
 	passDesc.write_texture_count = compute.pipeline.uavTextureCount;
-	passDesc.write_buffers       = writeBuffers.data();
-	passDesc.write_buffer_count  = compute.pipeline.uavBufferCount;
-	passDesc.debug_label         = pipeline->manifest->shader;
-	AeronComputePass* pass       = Aeron_BeginComputePass(&passDesc);
+	passDesc.write_buffers = writeBuffers.data();
+	passDesc.write_buffer_count = compute.pipeline.uavBufferCount;
+	passDesc.debug_label = pipeline->manifest->shader;
+	AeronComputePass* pass = Aeron_BeginComputePass(&passDesc);
 	if (!pass) {
 		return false;
 	}
@@ -964,7 +964,7 @@ static bool ExecuteCompute(AeronFsr3Backend* backend, AeronCommandBuffer* comman
 		}
 		if (index < pipeline->manifest->sampledTextureCount) {
 			const SamplerKind samplerKind = pipeline->manifest->samplers[index];
-			AeronSampler*     sampler =
+			AeronSampler* sampler =
 				samplerKind == SamplerKind::PointClamp ? backend->pointSampler : backend->linearSampler;
 			Aeron_BindComputeTextureSampler(pass, index, entry->texture, sampler);
 		} else {
@@ -1013,7 +1013,7 @@ static bool ClearIsSuperseded(const AeronFsr3Backend& backend, uint32_t jobIndex
 }
 
 static FfxErrorCode ExecuteJobs(FfxInterface* interfacePtr, FfxCommandList commandList, FfxUInt32) {
-	AeronFsr3Backend*   backend       = Backend(interfacePtr);
+	AeronFsr3Backend* backend = Backend(interfacePtr);
 	AeronCommandBuffer* commandBuffer = static_cast<AeronCommandBuffer*>(commandList);
 	if (!backend || !commandBuffer) {
 		return FFX_ERROR_INVALID_POINTER;
@@ -1031,8 +1031,8 @@ static FfxErrorCode ExecuteJobs(FfxInterface* interfacePtr, FfxCommandList comma
 					}
 					break;
 				}
-				ResourceEntry*        target = FindResource(backend, job.clearJobDescriptor.target);
-				const bool            reconstructedDepth = target && IsReconstructedDepth(*backend, *target);
+				ResourceEntry* target = FindResource(backend, job.clearJobDescriptor.target);
+				const bool reconstructedDepth = target && IsReconstructedDepth(*backend, *target);
 				PersistentClearState* spdClearState = target ? SpdClearState(*backend, *target) : nullptr;
 				if (reconstructedDepth &&
 					backend->reconstructedDepthState == ReconstructedDepthState::Ready) {
@@ -1067,11 +1067,11 @@ static FfxErrorCode ExecuteJobs(FfxInterface* interfacePtr, FfxCommandList comma
 	}
 	if (!ok) {
 		backend->reconstructedDepthState = ReconstructedDepthState::NeedsClear;
-		backend->spdMipsClearState       = PersistentClearState::NeedsClear;
-		backend->spdAtomicClearState     = PersistentClearState::NeedsClear;
-		backend->borrowedOutputTarget    = nullptr;
+		backend->spdMipsClearState = PersistentClearState::NeedsClear;
+		backend->spdAtomicClearState = PersistentClearState::NeedsClear;
+		backend->borrowedOutputTarget = nullptr;
 	}
-	backend->jobCount               = 0;
+	backend->jobCount = 0;
 	backend->lastExecutionSucceeded = ok;
 	return ok ? FFX_OK : FFX_ERROR_BACKEND_API_ERROR;
 }
@@ -1091,12 +1091,12 @@ AeronFsr3Backend* AeronFsr3Backend_Create(uint32_t profileIndex, bool directHist
 	if (!backend) {
 		return nullptr;
 	}
-	backend->profileName   = kFsr3AvailableProfiles[profileIndex].profile;
+	backend->profileName = kFsr3AvailableProfiles[profileIndex].profile;
 	backend->directHistory = directHistory;
-	backend->fp16          = kFsr3AvailableProfiles[profileIndex].fp16;
-	backend->waveSpd       = kFsr3AvailableProfiles[profileIndex].waveSpd;
-	backend->lanczosLut    = kFsr3AvailableProfiles[profileIndex].lanczosLut;
-	backend->atomicLayout  = kFsr3AvailableProfiles[profileIndex].atomicLayout;
+	backend->fp16 = kFsr3AvailableProfiles[profileIndex].fp16;
+	backend->waveSpd = kFsr3AvailableProfiles[profileIndex].waveSpd;
+	backend->lanczosLut = kFsr3AvailableProfiles[profileIndex].lanczosLut;
+	backend->atomicLayout = kFsr3AvailableProfiles[profileIndex].atomicLayout;
 	for (const UnavailableProfile& unavailable : kFsr3UnavailableProfiles) {
 		if (!unavailable.profile) {
 			break;
@@ -1115,30 +1115,30 @@ AeronFsr3Backend* AeronFsr3Backend_Create(uint32_t profileIndex, bool directHist
 	samplerDesc.min_filter = AERON_FILTER_LINEAR;
 	samplerDesc.mag_filter = AERON_FILTER_LINEAR;
 	samplerDesc.mip_filter = AERON_FILTER_LINEAR;
-	samplerDesc.address_u  = AERON_ADDRESS_CLAMP_TO_EDGE;
-	samplerDesc.address_v  = AERON_ADDRESS_CLAMP_TO_EDGE;
-	samplerDesc.address_w  = AERON_ADDRESS_CLAMP_TO_EDGE;
-	samplerDesc.max_lod    = 1000.0f;
+	samplerDesc.address_u = AERON_ADDRESS_CLAMP_TO_EDGE;
+	samplerDesc.address_v = AERON_ADDRESS_CLAMP_TO_EDGE;
+	samplerDesc.address_w = AERON_ADDRESS_CLAMP_TO_EDGE;
+	samplerDesc.max_lod = 1000.0f;
 	backend->linearSampler = Aeron_CreateSampler(&samplerDesc);
 	samplerDesc.min_filter = AERON_FILTER_NEAREST;
 	samplerDesc.mag_filter = AERON_FILTER_NEAREST;
 	samplerDesc.mip_filter = AERON_FILTER_NEAREST;
-	backend->pointSampler  = Aeron_CreateSampler(&samplerDesc);
+	backend->pointSampler = Aeron_CreateSampler(&samplerDesc);
 
 	AeronComputePipelineDesc pipelineDesc {};
-	pipelineDesc.name                            = "compute_fill.comp";
+	pipelineDesc.name = "compute_fill.comp";
 	pipelineDesc.readwrite_storage_texture_count = 1;
-	pipelineDesc.uniform_buffer_count            = 1;
-	pipelineDesc.thread_count_x                  = 8;
-	pipelineDesc.thread_count_y                  = 8;
-	pipelineDesc.thread_count_z                  = 1;
-	backend->clearTexturePipeline                = Aeron_CreateComputePipeline(&pipelineDesc);
-	pipelineDesc.name                            = "compute_fill_buffer.comp";
+	pipelineDesc.uniform_buffer_count = 1;
+	pipelineDesc.thread_count_x = 8;
+	pipelineDesc.thread_count_y = 8;
+	pipelineDesc.thread_count_z = 1;
+	backend->clearTexturePipeline = Aeron_CreateComputePipeline(&pipelineDesc);
+	pipelineDesc.name = "compute_fill_buffer.comp";
 	pipelineDesc.readwrite_storage_texture_count = 0;
-	pipelineDesc.readwrite_storage_buffer_count  = 1;
-	pipelineDesc.thread_count_x                  = 64;
-	pipelineDesc.thread_count_y                  = 1;
-	backend->clearBufferPipeline                 = Aeron_CreateComputePipeline(&pipelineDesc);
+	pipelineDesc.readwrite_storage_buffer_count = 1;
+	pipelineDesc.thread_count_x = 64;
+	pipelineDesc.thread_count_y = 1;
+	backend->clearBufferPipeline = Aeron_CreateComputePipeline(&pipelineDesc);
 	if (!backend->linearSampler || !backend->pointSampler || !backend->clearTexturePipeline ||
 		!backend->clearBufferPipeline) {
 		AeronFsr3Backend_Destroy(backend);
@@ -1156,7 +1156,7 @@ bool AeronFsr3Backend_FinishInitialization(AeronFsr3Backend* backend) {
 	if (!backend || !backend->initializationCommandBuffer) {
 		return false;
 	}
-	AeronCommandBuffer* commandBuffer    = backend->initializationCommandBuffer;
+	AeronCommandBuffer* commandBuffer = backend->initializationCommandBuffer;
 	backend->initializationCommandBuffer = nullptr;
 	return Aeron_SubmitCommandBuffer(commandBuffer) != 0;
 }
@@ -1190,28 +1190,28 @@ void AeronFsr3Backend_Destroy(AeronFsr3Backend* backend) {
 
 FfxInterface AeronFsr3Backend_GetInterface(AeronFsr3Backend* backend) {
 	FfxInterface interfacePtr {};
-	interfacePtr.fpGetSDKVersion               = GetSdkVersion;
-	interfacePtr.fpGetEffectGpuMemoryUsage     = GetMemoryUsage;
-	interfacePtr.fpCreateBackendContext        = CreateBackendContext;
-	interfacePtr.fpGetDeviceCapabilities       = GetCapabilities;
-	interfacePtr.fpDestroyBackendContext       = DestroyBackendContext;
-	interfacePtr.fpCreateResource              = CreateResource;
-	interfacePtr.fpRegisterResource            = RegisterResource;
-	interfacePtr.fpGetResource                 = GetResource;
-	interfacePtr.fpUnregisterResources         = UnregisterResources;
-	interfacePtr.fpRegisterStaticResource      = RegisterStaticResource;
-	interfacePtr.fpGetResourceDescription      = GetResourceDescription;
-	interfacePtr.fpDestroyResource             = DestroyResource;
-	interfacePtr.fpMapResource                 = MapResource;
-	interfacePtr.fpUnmapResource               = UnmapResource;
+	interfacePtr.fpGetSDKVersion = GetSdkVersion;
+	interfacePtr.fpGetEffectGpuMemoryUsage = GetMemoryUsage;
+	interfacePtr.fpCreateBackendContext = CreateBackendContext;
+	interfacePtr.fpGetDeviceCapabilities = GetCapabilities;
+	interfacePtr.fpDestroyBackendContext = DestroyBackendContext;
+	interfacePtr.fpCreateResource = CreateResource;
+	interfacePtr.fpRegisterResource = RegisterResource;
+	interfacePtr.fpGetResource = GetResource;
+	interfacePtr.fpUnregisterResources = UnregisterResources;
+	interfacePtr.fpRegisterStaticResource = RegisterStaticResource;
+	interfacePtr.fpGetResourceDescription = GetResourceDescription;
+	interfacePtr.fpDestroyResource = DestroyResource;
+	interfacePtr.fpMapResource = MapResource;
+	interfacePtr.fpUnmapResource = UnmapResource;
 	interfacePtr.fpStageConstantBufferDataFunc = StageConstants;
-	interfacePtr.fpCreatePipeline              = CreatePipeline;
-	interfacePtr.fpDestroyPipeline             = DestroyPipeline;
-	interfacePtr.fpScheduleGpuJob              = ScheduleJob;
-	interfacePtr.fpExecuteGpuJobs              = ExecuteJobs;
-	interfacePtr.scratchBuffer                 = backend;
-	interfacePtr.scratchBufferSize             = sizeof(*backend);
-	interfacePtr.device                        = backend;
+	interfacePtr.fpCreatePipeline = CreatePipeline;
+	interfacePtr.fpDestroyPipeline = DestroyPipeline;
+	interfacePtr.fpScheduleGpuJob = ScheduleJob;
+	interfacePtr.fpExecuteGpuJobs = ExecuteJobs;
+	interfacePtr.scratchBuffer = backend;
+	interfacePtr.scratchBufferSize = sizeof(*backend);
+	interfacePtr.device = backend;
 	return interfacePtr;
 }
 
@@ -1267,7 +1267,7 @@ void AeronFsr3Backend_BeginDispatch(AeronFsr3Backend* backend) {
 		return;
 	}
 	backend->lastExecutionSucceeded = false;
-	backend->borrowedOutputTarget   = nullptr;
+	backend->borrowedOutputTarget = nullptr;
 }
 
 bool AeronFsr3Backend_LastExecutionSucceeded(const AeronFsr3Backend* backend) {
@@ -1287,24 +1287,24 @@ void AeronFsr3Backend_SetReconstructedDepthInitialized(AeronFsr3Backend* backend
 	if (!backend || !buffer) {
 		return;
 	}
-	backend->reconstructedDepth      = buffer;
+	backend->reconstructedDepth = buffer;
 	backend->reconstructedDepthState = ReconstructedDepthState::Ready;
 }
 
 FfxResource AeronFsr3Backend_TextureResource(AeronTexture* texture, const wchar_t* name,
 											 FfxResourceStates state) {
 	FfxResource resource {};
-	resource.resource             = texture;
-	resource.description.type     = FFX_RESOURCE_TYPE_TEXTURE2D;
-	resource.description.format   = ToFfxFormat(Aeron_TextureGetFormat(texture));
-	resource.description.width    = static_cast<uint32_t>(Aeron_TextureGetWidth(texture));
-	resource.description.height   = static_cast<uint32_t>(Aeron_TextureGetHeight(texture));
-	resource.description.depth    = 1;
+	resource.resource = texture;
+	resource.description.type = FFX_RESOURCE_TYPE_TEXTURE2D;
+	resource.description.format = ToFfxFormat(Aeron_TextureGetFormat(texture));
+	resource.description.width = static_cast<uint32_t>(Aeron_TextureGetWidth(texture));
+	resource.description.height = static_cast<uint32_t>(Aeron_TextureGetHeight(texture));
+	resource.description.depth = 1;
 	resource.description.mipCount = static_cast<uint32_t>(Aeron_TextureGetMipCount(texture));
 	resource.description.usage = (Aeron_TextureGetUsage(texture) & AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE)
 									 ? FFX_RESOURCE_USAGE_UAV
 									 : FFX_RESOURCE_USAGE_READ_ONLY;
-	resource.state             = state;
+	resource.state = state;
 	CopyWideName(resource.name, FFX_RESOURCE_NAME_SIZE, name);
 	return resource;
 }
@@ -1312,15 +1312,15 @@ FfxResource AeronFsr3Backend_TextureResource(AeronTexture* texture, const wchar_
 FfxResource AeronFsr3Backend_BufferResource(AeronBuffer* buffer, uint32_t stride, const wchar_t* name,
 											FfxResourceStates state) {
 	FfxResource resource {};
-	resource.resource           = buffer;
-	resource.description.type   = FFX_RESOURCE_TYPE_BUFFER;
+	resource.resource = buffer;
+	resource.description.type = FFX_RESOURCE_TYPE_BUFFER;
 	resource.description.format = FFX_SURFACE_FORMAT_UNKNOWN;
-	resource.description.size   = Aeron_BufferSize(buffer);
+	resource.description.size = Aeron_BufferSize(buffer);
 	resource.description.stride = stride;
-	resource.description.usage  = (Aeron_BufferUsageFlags(buffer) & AERON_BUFFER_USAGE_COMPUTE_STORAGE_WRITE)
-									  ? FFX_RESOURCE_USAGE_UAV
-									  : FFX_RESOURCE_USAGE_READ_ONLY;
-	resource.state              = state;
+	resource.description.usage = (Aeron_BufferUsageFlags(buffer) & AERON_BUFFER_USAGE_COMPUTE_STORAGE_WRITE)
+									 ? FFX_RESOURCE_USAGE_UAV
+									 : FFX_RESOURCE_USAGE_READ_ONLY;
+	resource.state = state;
 	CopyWideName(resource.name, FFX_RESOURCE_NAME_SIZE, name);
 	return resource;
 }

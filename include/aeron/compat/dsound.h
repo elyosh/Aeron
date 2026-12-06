@@ -46,10 +46,10 @@ typedef struct DSWaveFormat {
 /* DSBUFFERDESC-compatible. Mirrors imsound.c's ImDSBufferDescCompat field for
  * field, so both consumers can share the shim's CreateSoundBuffer. */
 typedef struct DSBufferDesc {
-	uint32_t      dwSize;
-	uint32_t      dwFlags;
-	uint32_t      dwBufferBytes;
-	uint32_t      dwReserved;
+	uint32_t dwSize;
+	uint32_t dwFlags;
+	uint32_t dwBufferBytes;
+	uint32_t dwReserved;
 	DSWaveFormat* lpwfxFormat;
 } DSBufferDesc;
 
@@ -101,20 +101,20 @@ typedef struct DS3DVector {
 
 /* DirectSound buffer capability/playback flags actually used by recovered code. */
 enum {
-	DSBCAPS_PRIMARYBUFFER       = 0x00000001,
-	DSBCAPS_STATIC              = 0x00000002,
-	DSBCAPS_LOCHARDWARE         = 0x00000004,
-	DSBCAPS_LOCSOFTWARE         = 0x00000008,
-	DSBCAPS_CTRL3D              = 0x00000010,
-	DSBCAPS_CTRLFREQUENCY       = 0x00000020,
-	DSBCAPS_CTRLPAN             = 0x00000040,
-	DSBCAPS_CTRLVOLUME          = 0x00000080,
+	DSBCAPS_PRIMARYBUFFER = 0x00000001,
+	DSBCAPS_STATIC = 0x00000002,
+	DSBCAPS_LOCHARDWARE = 0x00000004,
+	DSBCAPS_LOCSOFTWARE = 0x00000008,
+	DSBCAPS_CTRL3D = 0x00000010,
+	DSBCAPS_CTRLFREQUENCY = 0x00000020,
+	DSBCAPS_CTRLPAN = 0x00000040,
+	DSBCAPS_CTRLVOLUME = 0x00000080,
 	DSBCAPS_MUTE3DATMAXDISTANCE = 0x00020000,
-	DSBLOCK_FROMWRITECURSOR     = 0x00000001,
-	DSBLOCK_ENTIREBUFFER        = 0x00000002,
-	DSBPLAY_LOOPING             = 0x00000001,
-	DSBSTATUS_PLAYING           = 0x00000001,
-	DSBSTATUS_LOOPING           = 0x00000004,
+	DSBLOCK_FROMWRITECURSOR = 0x00000001,
+	DSBLOCK_ENTIREBUFFER = 0x00000002,
+	DSBPLAY_LOOPING = 0x00000001,
+	DSBSTATUS_PLAYING = 0x00000001,
+	DSBSTATUS_LOOPING = 0x00000004,
 	/* Requests improved play-cursor reporting. */
 	DSBCAPS_GETCURRENTPOSITION2 = 0x00010000
 };
@@ -125,7 +125,7 @@ typedef struct DSCompatGuid {
 	uint32_t data1;
 	uint16_t data2;
 	uint16_t data3;
-	uint8_t  data4[8];
+	uint8_t data4[8];
 } DSCompatGuid;
 
 extern const DSCompatGuid IID_IDirectSound3DBuffer;

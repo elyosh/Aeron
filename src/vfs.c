@@ -6,20 +6,20 @@
 
 typedef struct AeronVfsCaseEntry {
 	char* name;
-	int   ambiguous;
+	int ambiguous;
 } AeronVfsCaseEntry;
 
 struct AeronVfsCaseDirectory {
-	char*                         host_path;
-	AeronVfsCaseEntry*            entries;
-	size_t                        entry_count;
+	char* host_path;
+	AeronVfsCaseEntry* entries;
+	size_t entry_count;
 	struct AeronVfsCaseDirectory* next;
 };
 
 typedef struct AeronVfsCaseBuild {
 	AeronVfsCaseEntry* entries;
-	size_t             count;
-	size_t             capacity;
+	size_t count;
+	size_t capacity;
 } AeronVfsCaseBuild;
 
 static int Aeron_VfsRootValid(AeronVfsRoot root) {
@@ -64,7 +64,7 @@ void AeronVfs_DeinitInternal(AeronVfs* vfs) {
 	for (root = AERON_VFS_ROOT_ASSET; root < AERON_VFS_ROOT_COUNT; root = (AeronVfsRoot)(root + 1)) {
 		Aeron_InvalidateCaseCache(vfs, root);
 		AeronIso9660_Destroy(vfs->iso_roots[root]);
-		vfs->iso_roots[root]    = NULL;
+		vfs->iso_roots[root] = NULL;
 		vfs->root_options[root] = AERON_VFS_ROOT_OPTION_NONE;
 	}
 }
@@ -73,8 +73,8 @@ static SDL_EnumerationResult SDLCALL Aeron_CollectCaseEntry(void* userdata, cons
 															const char* filename) {
 	AeronVfsCaseBuild* build = (AeronVfsCaseBuild*)userdata;
 	AeronVfsCaseEntry* grown;
-	char*              name;
-	size_t             new_capacity;
+	char* name;
+	size_t new_capacity;
 
 	(void)dirname;
 	if (build->count == build->capacity) {
@@ -86,7 +86,7 @@ static SDL_EnumerationResult SDLCALL Aeron_CollectCaseEntry(void* userdata, cons
 		if (!grown) {
 			return SDL_ENUM_FAILURE;
 		}
-		build->entries  = grown;
+		build->entries = grown;
 		build->capacity = new_capacity;
 	}
 
@@ -94,16 +94,16 @@ static SDL_EnumerationResult SDLCALL Aeron_CollectCaseEntry(void* userdata, cons
 	if (!name) {
 		return SDL_ENUM_FAILURE;
 	}
-	build->entries[build->count].name      = name;
+	build->entries[build->count].name = name;
 	build->entries[build->count].ambiguous = 0;
 	++build->count;
 	return SDL_ENUM_CONTINUE;
 }
 
 static int Aeron_CompareCaseEntries(const void* left, const void* right) {
-	const AeronVfsCaseEntry* a      = (const AeronVfsCaseEntry*)left;
-	const AeronVfsCaseEntry* b      = (const AeronVfsCaseEntry*)right;
-	const int                folded = SDL_strcasecmp(a->name, b->name);
+	const AeronVfsCaseEntry* a = (const AeronVfsCaseEntry*)left;
+	const AeronVfsCaseEntry* b = (const AeronVfsCaseEntry*)right;
+	const int folded = SDL_strcasecmp(a->name, b->name);
 
 	return folded != 0 ? folded : strcmp(a->name, b->name);
 }
@@ -133,8 +133,8 @@ static void Aeron_MarkAmbiguousCaseEntries(AeronVfsCaseDirectory* directory) {
 static AeronVfsCaseDirectory* Aeron_GetCaseDirectory(AeronVfs* vfs, AeronVfsRoot root,
 													 const char* host_path) {
 	AeronVfsCaseDirectory* directory;
-	AeronVfsCaseBuild      build;
-	size_t                 i;
+	AeronVfsCaseBuild build;
+	size_t i;
 
 	for (directory = vfs->case_directories[root]; directory; directory = directory->next) {
 		if (strcmp(directory->host_path, host_path) == 0) {
@@ -168,14 +168,14 @@ static AeronVfsCaseDirectory* Aeron_GetCaseDirectory(AeronVfs* vfs, AeronVfsRoot
 		SDL_free(directory);
 		return NULL;
 	}
-	directory->entries     = build.entries;
+	directory->entries = build.entries;
 	directory->entry_count = build.count;
 	if (directory->entry_count > 1) {
 		qsort(directory->entries, directory->entry_count, sizeof(*directory->entries),
 			  Aeron_CompareCaseEntries);
 		Aeron_MarkAmbiguousCaseEntries(directory);
 	}
-	directory->next             = vfs->case_directories[root];
+	directory->next = vfs->case_directories[root];
 	vfs->case_directories[root] = directory;
 	return directory;
 }
@@ -191,7 +191,7 @@ static int Aeron_FindCaseEntry(const AeronVfsCaseDirectory* directory, const cha
 	if (!directory || !requested || !actual) {
 		return 0;
 	}
-	low  = 0;
+	low = 0;
 	high = directory->entry_count;
 	while (low < high) {
 		const size_t middle = low + (high - low) / 2;
@@ -216,7 +216,7 @@ static int Aeron_FindCaseEntry(const AeronVfsCaseDirectory* directory, const cha
 
 static int Aeron_AppendPath(char* dst, size_t dst_size, const char* base, const char* component) {
 	const size_t base_len = strlen(base);
-	const int    length   = SDL_snprintf(
+	const int length = SDL_snprintf(
 		dst, dst_size, "%s%s%s", base,
 		(base_len && base[base_len - 1] != '/' && base[base_len - 1] != '\\') ? "/" : "", component);
 
@@ -274,12 +274,12 @@ void Aeron_InitVfs(const AeronConfig* config) {
 	AeronVfsConfig vfs_config;
 
 	memset(&vfs_config, 0, sizeof(vfs_config));
-	vfs_config.org_name      = config ? config->org_name : NULL;
-	vfs_config.app_name      = config ? config->app_name : NULL;
-	vfs_config.asset_root    = config ? config->asset_root : NULL;
+	vfs_config.org_name = config ? config->org_name : NULL;
+	vfs_config.app_name = config ? config->app_name : NULL;
+	vfs_config.asset_root = config ? config->asset_root : NULL;
 	vfs_config.resource_root = config ? config->resource_root : NULL;
-	vfs_config.user_root     = NULL;
-	vfs_config.temp_root     = NULL;
+	vfs_config.user_root = NULL;
+	vfs_config.temp_root = NULL;
 
 	AeronVfs_Init(&g_aeron.vfs, &vfs_config);
 }
@@ -324,7 +324,7 @@ void AeronVfs_Init(AeronVfs* vfs, const AeronVfsConfig* config) {
 }
 
 int AeronVfs_SetRoot(AeronVfs* vfs, AeronVfsRoot root, const char* path) {
-	char*  destination;
+	char* destination;
 	size_t capacity;
 	if (!vfs || !path || !path[0]) {
 		return 0;
@@ -332,15 +332,15 @@ int AeronVfs_SetRoot(AeronVfs* vfs, AeronVfsRoot root, const char* path) {
 	switch (root) {
 		case AERON_VFS_ROOT_ASSET:
 			destination = vfs->asset_root;
-			capacity    = sizeof vfs->asset_root;
+			capacity = sizeof vfs->asset_root;
 			break;
 		case AERON_VFS_ROOT_RESOURCE:
 			destination = vfs->resource_root;
-			capacity    = sizeof vfs->resource_root;
+			capacity = sizeof vfs->resource_root;
 			break;
 		case AERON_VFS_ROOT_MOD:
 			destination = vfs->mod_root;
-			capacity    = sizeof vfs->mod_root;
+			capacity = sizeof vfs->mod_root;
 			break;
 		default:
 			return 0;
@@ -357,8 +357,8 @@ int AeronVfs_SetRoot(AeronVfs* vfs, AeronVfsRoot root, const char* path) {
 }
 
 int AeronVfs_SetDiscRoot(AeronVfs* vfs, AeronVfsRoot root, const char* path) {
-	char*         destination;
-	size_t        capacity;
+	char* destination;
+	size_t capacity;
 	AeronIso9660* iso;
 	if (!vfs || !path || !path[0]) {
 		return 0;
@@ -366,11 +366,11 @@ int AeronVfs_SetDiscRoot(AeronVfs* vfs, AeronVfsRoot root, const char* path) {
 	switch (root) {
 		case AERON_VFS_ROOT_ASSET:
 			destination = vfs->asset_root;
-			capacity    = sizeof vfs->asset_root;
+			capacity = sizeof vfs->asset_root;
 			break;
 		case AERON_VFS_ROOT_RESOURCE:
 			destination = vfs->resource_root;
-			capacity    = sizeof vfs->resource_root;
+			capacity = sizeof vfs->resource_root;
 			break;
 		default:
 			return 0;
@@ -446,8 +446,8 @@ static const char* Aeron_VfsRootPath(AeronVfs* vfs, AeronVfsRoot root) {
 static int Aeron_BuildPath(AeronVfs* vfs, AeronVfsRoot root, const char* path, char* dst, size_t dst_size) {
 	const char* base;
 	const char* relative_path;
-	size_t      base_len;
-	int         length;
+	size_t base_len;
+	int length;
 
 	if (!dst || !dst_size || !path) {
 		return 0;
@@ -459,7 +459,7 @@ static int Aeron_BuildPath(AeronVfs* vfs, AeronVfsRoot root, const char* path, c
 	}
 
 	relative_path = Aeron_SkipRootSeparators(path);
-	base_len      = strlen(base);
+	base_len = strlen(base);
 	if (base_len > 0 && (base[base_len - 1] == '/' || base[base_len - 1] == '\\')) {
 		length = SDL_snprintf(dst, dst_size, "%s%s", base, relative_path);
 	} else {
@@ -480,11 +480,11 @@ enum { AERON_RESOLVE_EXISTING, AERON_RESOLVE_MISSING_LAST, AERON_RESOLVE_MISSING
  * requested spelling from the first absent directory through the end. */
 static int Aeron_ResolveCasePath(AeronVfs* vfs, AeronVfsRoot root, const char* path, char* resolved,
 								 size_t resolved_size, int missing_policy) {
-	char        relative[AERON_MAX_PATH];
-	char        current[AERON_MAX_PATH];
-	char        candidate[AERON_MAX_PATH];
-	char        missing_tail[AERON_MAX_PATH];
-	char*       cursor;
+	char relative[AERON_MAX_PATH];
+	char current[AERON_MAX_PATH];
+	char candidate[AERON_MAX_PATH];
+	char missing_tail[AERON_MAX_PATH];
+	char* cursor;
 	const char* base;
 
 	if (!resolved || !resolved_size || !path || !Aeron_RootUsesCaseInsensitiveLookup(vfs, root)) {
@@ -506,10 +506,10 @@ static int Aeron_ResolveCasePath(AeronVfs* vfs, AeronVfsRoot root, const char* p
 	cursor = relative;
 	while (*cursor) {
 		AeronVfsCaseDirectory* directory;
-		SDL_PathInfo           info;
-		const char*            component = cursor;
-		const char*            actual;
-		int                    is_last;
+		SDL_PathInfo info;
+		const char* component = cursor;
+		const char* actual;
+		int is_last;
 
 		while (*cursor && *cursor != '/') {
 			++cursor;
@@ -589,8 +589,8 @@ static const char* Aeron_OpenModeString(AeronVfsOpenMode mode) {
 
 int AeronVfs_Open(AeronVfs* vfs, AeronVfsRoot root, const char* path, AeronVfsOpenMode mode,
 				  AeronFile** out_file) {
-	char       host_path[AERON_MAX_PATH];
-	char       exact_error[256];
+	char host_path[AERON_MAX_PATH];
+	char exact_error[256];
 	AeronFile* file;
 
 	if (!out_file) {
@@ -634,15 +634,15 @@ int AeronVfs_Open(AeronVfs* vfs, AeronVfsRoot root, const char* path, AeronVfsOp
 	file->stream = SDL_IOFromFile(host_path, Aeron_OpenModeString(mode));
 	if (!file->stream && Aeron_RootUsesCaseInsensitiveLookup(vfs, root)) {
 		SDL_PathInfo exact_info;
-		int          retried = 0;
-		const int    creates_file =
+		int retried = 0;
+		const int creates_file =
 			mode == AERON_VFS_WRITE || mode == AERON_VFS_WRITE_READ || mode == AERON_VFS_APPEND;
 
 		Aeron_CopyString(exact_error, sizeof(exact_error), SDL_GetError());
 		if (!SDL_GetPathInfo(host_path, &exact_info) &&
 			Aeron_ResolveCasePath(vfs, root, path, host_path, sizeof(host_path),
 								  creates_file ? AERON_RESOLVE_MISSING_LAST : AERON_RESOLVE_EXISTING)) {
-			retried      = 1;
+			retried = 1;
 			file->stream = SDL_IOFromFile(host_path, Aeron_OpenModeString(mode));
 		}
 		if (!file->stream && !retried && exact_error[0]) {
@@ -707,9 +707,9 @@ int AeronVfs_ReadAll(AeronVfs* vfs, AeronVfsRoot root, const char* path, size_t 
 		AeronVfs_Close(file);
 		return 0;
 	}
-	size_t    read_size = 0;
-	const int read_ok   = AeronVfs_Read(file, data, (size_t)file_size, &read_size);
-	const int close_ok  = AeronVfs_Close(file);
+	size_t read_size = 0;
+	const int read_ok = AeronVfs_Read(file, data, (size_t)file_size, &read_size);
+	const int close_ok = AeronVfs_Close(file);
 	if (!read_ok || !close_ok || read_size != (size_t)file_size) {
 		free(data);
 		return 0;
@@ -745,10 +745,10 @@ int AeronVfs_Write(AeronFile* file, const void* src, size_t size, size_t* out_wr
 int AeronVfs_WriteAllAtomic(AeronVfs* vfs, AeronVfsRoot root, const char* path, const void* data,
 							size_t size) {
 	AeronFile* file = NULL;
-	char*      temporary;
-	size_t     path_length;
-	size_t     written = 0;
-	int        success = 0;
+	char* temporary;
+	size_t path_length;
+	size_t written = 0;
+	int success = 0;
 
 	if (!vfs || !path || !path[0] || (size != 0 && !data) || root == AERON_VFS_ROOT_RESOURCE) {
 		return 0;
@@ -769,7 +769,7 @@ int AeronVfs_WriteAllAtomic(AeronVfs* vfs, AeronVfsRoot root, const char* path, 
 		int write_ok = size == 0 || (AeronVfs_Write(file, data, size, &written) && written == size);
 		int flush_ok = write_ok && AeronVfs_Flush(file);
 		int close_ok = AeronVfs_Close(file);
-		file         = NULL;
+		file = NULL;
 		if (write_ok && flush_ok && close_ok) {
 			success = AeronVfs_Rename(vfs, root, temporary, path);
 		}
@@ -862,7 +862,7 @@ int AeronVfs_ReadLine(AeronFile* file, char* dst, size_t dst_size) {
 
 	count = 0;
 	while (count + 1 < dst_size) {
-		char   ch;
+		char ch;
 		size_t bytes_read;
 
 		bytes_read = 0;
@@ -904,7 +904,7 @@ int AeronVfs_HasError(AeronFile* file) { return !file || file->error; }
 
 void AeronVfs_ClearError(AeronFile* file) {
 	if (file) {
-		file->eof   = 0;
+		file->eof = 0;
 		file->error = 0;
 	}
 }
@@ -922,7 +922,7 @@ int AeronVfs_Close(AeronFile* file) {
 }
 
 int AeronVfs_Stat(AeronVfs* vfs, AeronVfsRoot root, const char* path, AeronFileInfo* out_info) {
-	char         host_path[AERON_MAX_PATH];
+	char host_path[AERON_MAX_PATH];
 	SDL_PathInfo info;
 
 	if (!out_info) {
@@ -944,9 +944,9 @@ int AeronVfs_Stat(AeronVfs* vfs, AeronVfsRoot root, const char* path, AeronFileI
 		}
 	}
 
-	out_info->exists       = info.type != SDL_PATHTYPE_NONE;
+	out_info->exists = info.type != SDL_PATHTYPE_NONE;
 	out_info->is_directory = info.type == SDL_PATHTYPE_DIRECTORY;
-	out_info->size         = (int64_t)info.size;
+	out_info->size = (int64_t)info.size;
 	return 1;
 }
 
@@ -975,7 +975,7 @@ int AeronVfs_CreateDirectory(AeronVfs* vfs, AeronVfsRoot root, const char* path)
 }
 
 int AeronVfs_Remove(AeronVfs* vfs, AeronVfsRoot root, const char* path) {
-	char         host_path[AERON_MAX_PATH];
+	char host_path[AERON_MAX_PATH];
 	SDL_PathInfo info;
 
 	if (root == AERON_VFS_ROOT_RESOURCE || (vfs && Aeron_VfsRootValid(root) && vfs->iso_roots[root]) ||
@@ -1014,7 +1014,7 @@ int AeronVfs_Rename(AeronVfs* vfs, AeronVfsRoot root, const char* old_path, cons
 
 	if (!SDL_RenamePath(old_host_path, new_host_path)) {
 		SDL_PathInfo info;
-		int          resolved = 0;
+		int resolved = 0;
 
 		if (!SDL_GetPathInfo(old_host_path, &info) &&
 			Aeron_ResolveCasePath(vfs, root, old_path, old_host_path, sizeof(old_host_path),
@@ -1036,14 +1036,14 @@ int AeronVfs_Rename(AeronVfs* vfs, AeronVfsRoot root, const char* old_path, cons
 
 int AeronVfs_Glob(AeronVfs* vfs, AeronVfsRoot root, const char* directory, const char* pattern,
 				  uint32_t flags, AeronVfsGlobCallback callback, void* userdata) {
-	char          host_path[AERON_MAX_PATH];
+	char host_path[AERON_MAX_PATH];
 	SDL_GlobFlags glob_flags;
-	char**        matches;
-	int           count;
-	int           i;
-	int           want_files;
-	int           want_directories;
-	int           result;
+	char** matches;
+	int count;
+	int i;
+	int want_files;
+	int want_directories;
+	int result;
 
 	if (callback == NULL) {
 		return 0;
@@ -1070,12 +1070,12 @@ int AeronVfs_Glob(AeronVfs* vfs, AeronVfsRoot root, const char* directory, const
 		glob_flags |= SDL_GLOB_CASEINSENSITIVE;
 	}
 
-	count   = 0;
+	count = 0;
 	matches = SDL_GlobDirectory(host_path, pattern, glob_flags, &count);
 	if (matches == NULL && Aeron_RootUsesCaseInsensitiveLookup(vfs, root)) {
-		char         exact_error[256];
+		char exact_error[256];
 		SDL_PathInfo exact_info;
-		int          retried = 0;
+		int retried = 0;
 
 		Aeron_CopyString(exact_error, sizeof(exact_error), SDL_GetError());
 		if (!SDL_GetPathInfo(host_path, &exact_info) &&
@@ -1092,19 +1092,19 @@ int AeronVfs_Glob(AeronVfs* vfs, AeronVfsRoot root, const char* directory, const
 		return 0;
 	}
 
-	want_files       = (flags & AERON_VFS_GLOB_FILES) != 0;
+	want_files = (flags & AERON_VFS_GLOB_FILES) != 0;
 	want_directories = (flags & AERON_VFS_GLOB_DIRECTORIES) != 0;
 	if (!want_files && !want_directories) {
-		want_files       = 1;
+		want_files = 1;
 		want_directories = 1;
 	}
 
 	result = 1;
 	for (i = 0; i < count; ++i) {
-		char          entry_path[AERON_MAX_PATH];
-		SDL_PathInfo  info;
+		char entry_path[AERON_MAX_PATH];
+		SDL_PathInfo info;
 		AeronVfsEntry entry;
-		int           length;
+		int length;
 
 		length = SDL_snprintf(entry_path, sizeof(entry_path), "%s/%s", host_path, matches[i]);
 		if (length < 0 || (size_t)length >= sizeof(entry_path)) {
@@ -1123,8 +1123,8 @@ int AeronVfs_Glob(AeronVfs* vfs, AeronVfsRoot root, const char* directory, const
 			continue;
 		}
 
-		entry.name         = matches[i];
-		entry.size         = (int64_t)info.size;
+		entry.name = matches[i];
+		entry.size = (int64_t)info.size;
 		entry.is_directory = info.type == SDL_PATHTYPE_DIRECTORY;
 
 		if (!callback(userdata, &entry)) {

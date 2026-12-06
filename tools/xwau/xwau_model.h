@@ -90,25 +90,25 @@
 
 /* The cockpit fields of view of a craft, in degrees, as XWAU reads them. */
 typedef struct XwauCockpitFov {
-	bool  has_regular;
+	bool has_regular;
 	float regular;
-	bool  has_large;
+	bool has_large;
 	float large;
 } XwauCockpitFov;
 
 typedef struct XwauModel {
-	bool                         has_eye;
-	int                          eye[3];
-	XwauCockpitFov               fov;
-	OptGltfComponentSet          sets[XWAU_MODEL_MAX_SETS];
-	size_t                       set_count;
+	bool has_eye;
+	int eye[3];
+	XwauCockpitFov fov;
+	OptGltfComponentSet sets[XWAU_MODEL_MAX_SETS];
+	size_t set_count;
 	OptGltfComponentArticulation articulations[XWAU_MODEL_MAX_ARTICULATIONS];
-	size_t                       articulation_count;
-	OptGltfArticulationSetting   settings[XWAU_MODEL_MAX_SETTINGS];
-	size_t                       setting_count;
-	char                         dynamic_cockpit[1024]; /* "" without one */
-	char                         active_cockpit[1024];  /* the .ac file, "" without one */
-	bool                         has_pilot_lines;       /* the Pilot section has lines */
+	size_t articulation_count;
+	OptGltfArticulationSetting settings[XWAU_MODEL_MAX_SETTINGS];
+	size_t setting_count;
+	char dynamic_cockpit[1024]; /* "" without one */
+	char active_cockpit[1024];  /* the .ac file, "" without one */
+	bool has_pilot_lines;       /* the Pilot section has lines */
 } XwauModel;
 
 /* Reads the files of `model` (the OPT name without the extension). Returns

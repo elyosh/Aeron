@@ -155,7 +155,7 @@ typedef struct {
 	int ascender_clip_px;  /* max(0, ascent_atlas - baseline) */
 	int descender_clip_px; /* max(0, descent_atlas - (cell_h - baseline)) */
 
-	uint8_t*        rgba;   /* atlas_w * atlas_h * 4, PMA */
+	uint8_t* rgba;          /* atlas_w * atlas_h * 4, PMA */
 	FontAtlasGlyph* glyphs; /* num_chars entries */
 	/* Per-glyph ink width in atlas px (= rightmost ink column -
 	 * leftmost ink column + 1, or 0 if the glyph has no ink). Useful

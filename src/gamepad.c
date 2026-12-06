@@ -98,7 +98,7 @@ const char* Aeron_GamepadButtonName(AeronGamepadButton button) {
 	return g_aeronGamepadButtonNames[button];
 }
 
-const AeronControllerSnapshot* Aeron_SelectController(const AeronInputSnapshot*      input,
+const AeronControllerSnapshot* Aeron_SelectController(const AeronInputSnapshot* input,
 													  const AeronControllerSelector* selector) {
 	int match_ordinal;
 	int slot;
@@ -143,7 +143,7 @@ static int Aeron_ControllerAxisDigitalDown(int16_t value, const AeronControllerD
 	if (!(source->threshold > 0.0f && source->threshold <= 1.0f)) {
 		return 0;
 	}
-	gap       = source->threshold * 0.5f < 0.1f ? source->threshold * 0.5f : 0.1f;
+	gap = source->threshold * 0.5f < 0.1f ? source->threshold * 0.5f : 0.1f;
 	threshold = was_down ? source->threshold - gap : source->threshold;
 	return Aeron_ControllerAxisDigitalAmount(value, source) >= threshold;
 }
@@ -169,7 +169,7 @@ int16_t Aeron_ControllerAxisValue(const AeronControllerSnapshot* controller, int
 															 : controller->raw_axes[axis];
 }
 
-int Aeron_ControllerDigitalSourceDown(const AeronControllerSnapshot*      controller,
+int Aeron_ControllerDigitalSourceDown(const AeronControllerSnapshot* controller,
 									  const AeronControllerDigitalSource* source, int was_down) {
 	if (!controller || !controller->connected || !source) {
 		return 0;
@@ -221,7 +221,7 @@ int Aeron_ControllerDigitalSourceDown(const AeronControllerSnapshot*      contro
 	}
 }
 
-float Aeron_ControllerDigitalSourceAxisAmount(const AeronControllerSnapshot*      controller,
+float Aeron_ControllerDigitalSourceAxisAmount(const AeronControllerSnapshot* controller,
 											  const AeronControllerDigitalSource* source) {
 	if (!source ||
 		(source->kind != AERON_CONTROLLER_DIGITAL_AXIS_POSITIVE &&
@@ -281,22 +281,22 @@ static int Aeron_ControllerHasRumbleHandle(SDL_Joystick* joystick) {
 }
 
 static void Aeron_PopulateControllerIdentity(int slot) {
-	AeronControllerDevice*   device;
+	AeronControllerDevice* device;
 	AeronControllerSnapshot* snapshot;
-	SDL_GUID                 guid;
-	const char*              name;
-	const char*              path;
-	int                      axis;
-	int                      button;
+	SDL_GUID guid;
+	const char* name;
+	const char* path;
+	int axis;
+	int button;
 
-	device   = &g_aeron.controllers[slot];
+	device = &g_aeron.controllers[slot];
 	snapshot = &g_aeron.input.controllers[slot];
 	memset(snapshot, 0, sizeof(*snapshot));
-	snapshot->connected   = 1;
-	snapshot->kind        = device->gamepad ? AERON_CONTROLLER_KIND_GAMEPAD : AERON_CONTROLLER_KIND_JOYSTICK;
-	snapshot->has_rumble  = device->has_rumble;
+	snapshot->connected = 1;
+	snapshot->kind = device->gamepad ? AERON_CONTROLLER_KIND_GAMEPAD : AERON_CONTROLLER_KIND_JOYSTICK;
+	snapshot->has_rumble = device->has_rumble;
 	snapshot->instance_id = device->instance_id;
-	snapshot->axis_count  = (uint8_t)Aeron_ControllerCount(device->raw_axis_count, AERON_CONTROLLER_AXIS_MAX);
+	snapshot->axis_count = (uint8_t)Aeron_ControllerCount(device->raw_axis_count, AERON_CONTROLLER_AXIS_MAX);
 	snapshot->button_count =
 		(uint8_t)Aeron_ControllerCount(device->raw_button_count, AERON_CONTROLLER_BUTTON_MAX);
 	snapshot->hat_count = (uint8_t)Aeron_ControllerCount(device->raw_hat_count, AERON_CONTROLLER_HAT_MAX);
@@ -323,9 +323,9 @@ static void Aeron_PopulateControllerIdentity(int slot) {
 
 static int Aeron_OpenControllerInSlot(int slot, SDL_JoystickID instance_id) {
 	AeronControllerDevice* device;
-	SDL_Gamepad*           gamepad       = NULL;
-	SDL_Joystick*          joystick      = NULL;
-	int                    owns_joystick = 0;
+	SDL_Gamepad* gamepad = NULL;
+	SDL_Joystick* joystick = NULL;
+	int owns_joystick = 0;
 
 	if (slot < 0 || slot >= AERON_CONTROLLER_SDL_MAX) {
 		return 0;
@@ -347,7 +347,7 @@ static int Aeron_OpenControllerInSlot(int slot, SDL_JoystickID instance_id) {
 		}
 	}
 	if (!joystick) {
-		joystick      = SDL_OpenJoystick(instance_id);
+		joystick = SDL_OpenJoystick(instance_id);
 		owns_joystick = joystick != NULL;
 	}
 	if (!joystick) {
@@ -358,14 +358,14 @@ static int Aeron_OpenControllerInSlot(int slot, SDL_JoystickID instance_id) {
 
 	device = &g_aeron.controllers[slot];
 	memset(device, 0, sizeof(*device));
-	device->gamepad          = gamepad;
-	device->joystick         = joystick;
-	device->instance_id      = instance_id;
-	device->owns_joystick    = owns_joystick;
-	device->raw_axis_count   = SDL_GetNumJoystickAxes(joystick);
+	device->gamepad = gamepad;
+	device->joystick = joystick;
+	device->instance_id = instance_id;
+	device->owns_joystick = owns_joystick;
+	device->raw_axis_count = SDL_GetNumJoystickAxes(joystick);
 	device->raw_button_count = SDL_GetNumJoystickButtons(joystick);
-	device->raw_hat_count    = SDL_GetNumJoystickHats(joystick);
-	device->has_rumble       = Aeron_ControllerHasRumbleHandle(joystick);
+	device->raw_hat_count = SDL_GetNumJoystickHats(joystick);
+	device->has_rumble = Aeron_ControllerHasRumbleHandle(joystick);
 	Aeron_PopulateControllerIdentity(slot);
 	Aeron_LogInfo("aeron.input",
 				  "Opened controller slot %d id=%u kind=%s name='%s' axes=%d buttons=%d hats=%d rumble=%s",
@@ -387,9 +387,9 @@ static int Aeron_OpenControllerInSlot(int slot, SDL_JoystickID instance_id) {
  * VR session the hands already stand for them, and the joystick only adds a
  * second entry to the list of controllers that the player can't use. */
 static int Aeron_ControllerIsVrHandDevice(SDL_JoystickID instance_id) {
-	const Uint16 vendor  = SDL_GetJoystickVendorForID(instance_id);
+	const Uint16 vendor = SDL_GetJoystickVendorForID(instance_id);
 	const Uint16 product = SDL_GetJoystickProductForID(instance_id);
-	const char*  name    = SDL_GetJoystickNameForID(instance_id);
+	const char* name = SDL_GetJoystickNameForID(instance_id);
 	if (vendor == 0x054C && (product == 0x0E45 || product == 0x0E46))
 		return 1;
 	return name && SDL_strstr(name, "VR2 Sense") != NULL;
@@ -439,8 +439,8 @@ static void Aeron_CloseControllerSlot(int slot) {
 
 void Aeron_ControllersInit(void) {
 	SDL_JoystickID* controllers;
-	int             count;
-	int             i;
+	int count;
+	int i;
 
 	controllers = SDL_GetJoysticks(&count);
 	if (!controllers) {
@@ -484,10 +484,10 @@ void Aeron_HandleControllerEvent(const SDL_Event* event) {
 
 static void Aeron_UpdateControllerSnapshot(int slot, AeronControllerSnapshot* snapshot) {
 	AeronControllerDevice* device;
-	uint64_t               raw_buttons[AERON_CONTROLLER_BUTTON_WORDS] = { 0 };
-	uint32_t               previous_gamepad_buttons;
-	uint32_t               gamepad_buttons;
-	int                    i;
+	uint64_t raw_buttons[AERON_CONTROLLER_BUTTON_WORDS] = { 0 };
+	uint32_t previous_gamepad_buttons;
+	uint32_t gamepad_buttons;
+	int i;
 
 	device = &g_aeron.controllers[slot];
 	if (!device->joystick) {
@@ -507,14 +507,14 @@ static void Aeron_UpdateControllerSnapshot(int slot, AeronControllerSnapshot* sn
 		snapshot->raw_hats[i] = SDL_GetJoystickHat(device->joystick, i);
 	}
 	for (i = 0; i < AERON_CONTROLLER_BUTTON_WORDS; ++i) {
-		const uint64_t previous           = snapshot->raw_buttons[i];
-		snapshot->raw_buttons[i]          = raw_buttons[i];
-		snapshot->raw_pressed_buttons[i]  = raw_buttons[i] & ~previous;
+		const uint64_t previous = snapshot->raw_buttons[i];
+		snapshot->raw_buttons[i] = raw_buttons[i];
+		snapshot->raw_pressed_buttons[i] = raw_buttons[i] & ~previous;
 		snapshot->raw_released_buttons[i] = previous & ~raw_buttons[i];
 	}
 
 	previous_gamepad_buttons = snapshot->gamepad_buttons;
-	gamepad_buttons          = 0;
+	gamepad_buttons = 0;
 	if (device->gamepad) {
 		for (i = 0; i < AERON_GAMEPAD_AXIS_COUNT; ++i) {
 			snapshot->gamepad_axes[i] = SDL_GetGamepadAxis(device->gamepad, (SDL_GamepadAxis)i);
@@ -527,8 +527,8 @@ static void Aeron_UpdateControllerSnapshot(int slot, AeronControllerSnapshot* sn
 	} else {
 		memset(snapshot->gamepad_axes, 0, sizeof(snapshot->gamepad_axes));
 	}
-	snapshot->gamepad_buttons          = gamepad_buttons;
-	snapshot->gamepad_pressed_buttons  = gamepad_buttons & ~previous_gamepad_buttons;
+	snapshot->gamepad_buttons = gamepad_buttons;
+	snapshot->gamepad_pressed_buttons = gamepad_buttons & ~previous_gamepad_buttons;
 	snapshot->gamepad_released_buttons = previous_gamepad_buttons & ~gamepad_buttons;
 }
 
@@ -556,10 +556,10 @@ int Aeron_ControllerHasRumble(uint32_t instance_id) {
 
 int Aeron_RumbleController(uint32_t instance_id, uint16_t low_frequency_rumble,
 						   uint16_t high_frequency_rumble, uint32_t duration_ms) {
-	int                    slot = Aeron_FindControllerSlot((SDL_JoystickID)instance_id);
+	int slot = Aeron_FindControllerSlot((SDL_JoystickID)instance_id);
 	AeronControllerDevice* device;
 	const int stopping = (low_frequency_rumble == 0 && high_frequency_rumble == 0) || duration_ms == 0;
-	const int              hand     = AeronXr_HandFromInstance(instance_id);
+	const int hand = AeronXr_HandFromInstance(instance_id);
 
 	if (hand >= 0) {
 		return AeronXr_RumbleHand(hand, low_frequency_rumble, high_frequency_rumble, duration_ms);

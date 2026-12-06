@@ -41,14 +41,14 @@ struct cgltf_data;
 struct cgltf_image;
 
 typedef enum AeronGltfCookEncoding {
-	AERON_GLTF_COOK_ENCODING_BC    = 0,
+	AERON_GLTF_COOK_ENCODING_BC = 0,
 	AERON_GLTF_COOK_ENCODING_RGBA8 = 1,
 } AeronGltfCookEncoding;
 
 typedef struct AeronGltfCookImageView {
 	const uint8_t* rgba;
-	int            width;
-	int            height;
+	int width;
+	int height;
 } AeronGltfCookImageView;
 
 typedef bool (*AeronGltfCookImageProvider)(void* context, const struct cgltf_image* image,
@@ -67,13 +67,13 @@ typedef bool (*AeronGltfCookUriImageSource)(void* context, const char* uri, Aero
  * from. Without `bin`, buffer 0 is loaded as the file names it, next to
  * `label`. Without `images`, the images are the PNG files next to `label`. */
 typedef struct AeronGltfCookInput {
-	const char*                 json;
-	size_t                      json_size;
-	const char*                 label; /* the .gltf path, also used in messages */
-	const void*                 bin;   /* the bytes of buffer 0, or NULL */
-	size_t                      bin_size;
+	const char* json;
+	size_t json_size;
+	const char* label; /* the .gltf path, also used in messages */
+	const void* bin;   /* the bytes of buffer 0, or NULL */
+	size_t bin_size;
 	AeronGltfCookUriImageSource images;
-	void*                       images_context;
+	void* images_context;
 } AeronGltfCookInput;
 
 /* Cooker tunables. Pass NULL for all-defaults; partial structs are not
@@ -102,7 +102,7 @@ typedef struct AeronGltfCookOptions {
 	 * per atlas. Defaults: 1048576 texels and 256 layers (the number Vulkan
 	 * guarantees). */
 	int64_t separate_pages_budget;
-	int     separate_pages_max_layers;
+	int separate_pages_max_layers;
 	/* BC5/BC7 for shipped GLBs, or uncompressed RGBA8 for latency-sensitive
 	 * in-memory conversion. Both modes generate mip chains. */
 	AeronGltfCookEncoding encoding;

@@ -28,14 +28,14 @@ void AeronHeadTracker_Relative(const AeronViewPose* reference, const AeronViewPo
 #define AERON_HEAD_UDP_DATAGRAM_SIZE 48
 
 typedef struct AeronHeadUdp {
-	int       open;
+	int open;
 	uintptr_t socket;
 } AeronHeadUdp;
 
 /* Opens a socket that receives the datagrams sent to `port`, on every
  * address of this computer. Returns 0 and writes a sentence for the user
  * when it can't. */
-int  AeronHeadUdp_Open(AeronHeadUdp* udp, int port, char* error, size_t error_size);
+int AeronHeadUdp_Open(AeronHeadUdp* udp, int port, char* error, size_t error_size);
 void AeronHeadUdp_Close(AeronHeadUdp* udp);
 /* Reads the datagrams that arrived, without waiting, and gives the values
  * of the last good one. Returns 0 when none arrived. */
@@ -51,7 +51,7 @@ int AeronHeadUdp_Decode(const void* data, size_t size, double values[6]);
  * failed connection is tried again 2 seconds later. `now_us` is the current
  * time. Returns 1 when the tracker gave a new frame, and writes its six
  * values, as AeronHeadTracker_FromTrackIR reads them. */
-int  AeronHeadTrackIR_Read(void* window, uint64_t now_us, float values[6]);
+int AeronHeadTrackIR_Read(void* window, uint64_t now_us, float values[6]);
 void AeronHeadTrackIR_Close(void);
 
 #endif

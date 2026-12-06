@@ -107,8 +107,8 @@ static bool read_line(XwauLines* keys, char* line, Kind kind) {
 		if (strchr(line, '='))
 			return true;
 		/* The values are separated by ',' and spaces. */
-		int         column = 0;
-		const char* token  = strtok(line, ", \t");
+		int column = 0;
+		const char* token = strtok(line, ", \t");
 		while (token && column < 7) {
 			token = strtok(NULL, ", \t");
 			++column;
@@ -118,7 +118,7 @@ static bool read_line(XwauLines* keys, char* line, Kind kind) {
 	char* equals = strchr(line, '=');
 	if (!equals)
 		return true;
-	char* value   = equals + 1;
+	char* value = equals + 1;
 	char* comment = strchr(value, ';');
 	if (comment)
 		*comment = 0;
@@ -131,7 +131,7 @@ static bool read_line(XwauLines* keys, char* line, Kind kind) {
  * the lines of the kind `kind`. */
 static bool read_file(XwauLines* keys, const char* path, Kind kind, bool ini) {
 	size_t size = 0;
-	char*  text = ReadWholeFile(path, &size);
+	char* text = ReadWholeFile(path, &size);
 	if (!text)
 		return true;
 	bool ok = true;
@@ -143,7 +143,7 @@ static bool read_file(XwauLines* keys, const char* path, Kind kind, bool ini) {
 		const size_t length = strlen(line);
 		if (ini && line[0] == '[' && length > 1 && line[length - 1] == ']') {
 			line[length - 1] = 0;
-			kind             = section_kind(line + 1);
+			kind = section_kind(line + 1);
 		} else if (kind != KIND_NONE && line[0] && line[0] != ';' && line[0] != '#' &&
 				   strncmp(line, "//", 2) != 0) {
 			ok = read_line(keys, line, kind);
@@ -161,10 +161,10 @@ static bool read_folder(XwauLines* keys, const char* root, const char* rel) {
 		return true;
 	size_t count = 0;
 	char** names = ListDir(dir, true, &count);
-	bool   ok    = true;
+	bool ok = true;
 	for (size_t i = 0; ok && i < count; ++i) {
-		char       path[2048];
-		const bool ini  = EndsWithNoCase(names[i], ".ini");
+		char path[2048];
+		const bool ini = EndsWithNoCase(names[i], ".ini");
 		const Kind kind = ini ? KIND_NONE : text_file_kind(names[i]);
 		if ((ini || (EndsWithNoCase(names[i], ".txt") && kind != KIND_NONE)) &&
 			PathFormat(path, sizeof path, "%s/%s", dir, names[i]) && IsFile(path))
@@ -184,7 +184,7 @@ static bool add_proving_ground_hangar(XwauLines* keys, const char* root) {
 
 	bool ok = true;
 	for (size_t i = 0; ok && i < sizeof sources / sizeof sources[0]; ++i) {
-		char      path[1024], value[512];
+		char path[1024], value[512];
 		XwauLines lines;
 		if (!Xwau_FindFile(root, sources[i].file, path, sizeof path))
 			continue;
@@ -199,10 +199,10 @@ static bool add_proving_ground_hangar(XwauLines* keys, const char* root) {
 }
 
 bool XwauUsedModels_Find(const char* root, const XwauGameTables* tables, XwauLines* keys) {
-	static const char* const kFixed[]   = { "tiecockpit", "combatsimcockpit", "corelliantransportgunner",
-											"hangar" };
+	static const char* const kFixed[] = { "tiecockpit", "combatsimcockpit", "corelliantransportgunner",
+										  "hangar" };
 	static const char* const kFolders[] = { "FlightModels", "Missions", "Melee", "Combat", "Skirmish" };
-	bool                     ok         = true;
+	bool ok = true;
 	for (size_t i = 0; ok && i < sizeof kFixed / sizeof kFixed[0]; ++i)
 		ok = add_key(keys, kFixed[i]);
 	for (int list = 0; ok && list < 2; ++list)
@@ -213,7 +213,7 @@ bool XwauUsedModels_Find(const char* root, const XwauGameTables* tables, XwauLin
 		char name[RECORD_NAME_SIZE + 1];
 		memcpy(name, tables->records[record] + RECORD_NAME_OFFSET, RECORD_NAME_SIZE);
 		name[RECORD_NAME_SIZE] = 0;
-		ok                     = add_name(keys, name, "Cockpit") && add_name(keys, name, "Exterior");
+		ok = add_name(keys, name, "Cockpit") && add_name(keys, name, "Exterior");
 	}
 	for (size_t i = 0; ok && i < sizeof kFolders / sizeof kFolders[0]; ++i)
 		ok = read_folder(keys, root, kFolders[i]);

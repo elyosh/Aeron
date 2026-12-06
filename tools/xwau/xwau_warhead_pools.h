@@ -42,7 +42,7 @@ typedef struct XwauWarheadPool {
 
 typedef struct XwauWarheadPools {
 	XwauWarheadPool* items; /* sorted by flight group */
-	size_t           count;
+	size_t count;
 } XwauWarheadPools;
 
 /* Reads the warhead pools of mission `base` ("Missions/1b13m2tftc") of the

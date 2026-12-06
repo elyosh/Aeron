@@ -15,7 +15,7 @@ typedef struct AeronLodGenerateOptions {
 	/* The target error of each level, as a fraction of the model's radius
 	 * (half its bounding box diagonal). */
 	float relative_errors[AERON_LOD_MAX_GENERATED];
-	int   level_count;
+	int level_count;
 	/* A level is kept only if it removes at least this share of the
 	 * previous level's triangles. */
 	float min_gain;
@@ -59,16 +59,16 @@ typedef struct AeronLodGenerateOptions {
 	 * them (at most 255). Each keeps at least emitter_min_triangles, or all
 	 * of them when it has fewer. 0 for emitter_count turns this off. */
 	float emitter_share;
-	int   emitter_count;
-	int   emitter_min_triangles;
+	int emitter_count;
+	int emitter_min_triangles;
 } AeronLodGenerateOptions;
 
 typedef struct AeronLodLevel {
 	/* The largest distance from this level's surface to level 0's, in model
 	 * units, over all components. */
-	float     error;
+	float error;
 	uint32_t* indices;
-	uint32_t  index_count;
+	uint32_t index_count;
 	/* Index counts of the six classes, in order: opaque, its screen part,
 	 * mask, its screen part, blend, its screen part. Each class's screen
 	 * part ends it, as in AeronGltfModel. */
@@ -81,8 +81,8 @@ typedef struct AeronLodLevel {
 	 * numbered after level 0's vertices and those of the previous levels,
 	 * and the level 0 vertex whose position each one has. */
 	AeronGltfVertex* vertices;
-	uint32_t*        vertex_sources;
-	uint32_t         vertex_count;
+	uint32_t* vertex_sources;
+	uint32_t vertex_count;
 } AeronLodLevel;
 
 /* The default options: the plan's error ladder (0.5%, 2% and 8% of the

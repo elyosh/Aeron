@@ -28,21 +28,21 @@ extern "C" {
  * `zw == 0` means "channel absent for this material" — FS falls back
  * to the matching factor. */
 typedef struct AeronPbrMaterialEntry {
-	float    base_rect[4];         /* atlas base_color sub-rect */
-	float    normal_rect[4];       /* atlas normal sub-rect */
-	float    mr_rect[4];           /* atlas metallic-rough sub-rect */
-	float    emissive_rect[4];     /* atlas emissive sub-rect */
-	float    base_color_factor[4]; /* RGBA factor */
-	float    emissive_factor[4];   /* (RGB, emissive_strength) packed */
-	float    metal_rough[4];       /* (metallic, roughness, alpha_cutoff, transmission) */
-	float    specular[4];          /* KHR_materials_specular (color.rgb, factor) */
-	uint32_t atlas[4];             /* per channel (base, normal, MR, emissive):
-									* bits 0-11 atlas page, 12-15 max mip level */
-	uint32_t flags;                /* bit 0=has_normal, 1=has_MR, 2=has_emissive,
-									* 3=alpha_blend (FS alpha = tex.a * factor.a),
-									* 4=legacy sRGB/SRCALPHA emissive mode,
-									* 5=alpha_mask */
-	uint32_t screen_first;         /* screen rectangles (AeronPbrScreenRect) */
+	float base_rect[4];         /* atlas base_color sub-rect */
+	float normal_rect[4];       /* atlas normal sub-rect */
+	float mr_rect[4];           /* atlas metallic-rough sub-rect */
+	float emissive_rect[4];     /* atlas emissive sub-rect */
+	float base_color_factor[4]; /* RGBA factor */
+	float emissive_factor[4];   /* (RGB, emissive_strength) packed */
+	float metal_rough[4];       /* (metallic, roughness, alpha_cutoff, transmission) */
+	float specular[4];          /* KHR_materials_specular (color.rgb, factor) */
+	uint32_t atlas[4];          /* per channel (base, normal, MR, emissive):
+								 * bits 0-11 atlas page, 12-15 max mip level */
+	uint32_t flags;             /* bit 0=has_normal, 1=has_MR, 2=has_emissive,
+								 * 3=alpha_blend (FS alpha = tex.a * factor.a),
+								 * 4=legacy sRGB/SRCALPHA emissive mode,
+								 * 5=alpha_mask */
+	uint32_t screen_first;      /* screen rectangles (AeronPbrScreenRect) */
 	uint32_t screen_count;
 	uint32_t screen_flags; /* AERON_GLTF_SCREEN_* */
 	uint32_t anim[4];      /* x: first detail layer record | layer count << 16;
@@ -58,13 +58,13 @@ typedef struct AeronPbrMaterialEntry {
 /* Shader record of one screen rectangle (AeronGltfScreenRect): float4 and
  * uint4 members only, so the layout is the same on every backend. */
 typedef struct AeronPbrScreenRect {
-	float    dst[4];       /* u0, v0, u1, v1 */
-	float    bg_gain[4];   /* background RGB, content gain */
-	float    highlight[4]; /* background RGB while the reticle is highlighted */
-	float    lock[4];      /* background RGB while a warhead lock is solid */
-	float    bar[4];       /* fill-bar RGB */
-	uint32_t info[4];      /* layers, source, _, _ */
-} AeronPbrScreenRect;      /* 96 B */
+	float dst[4];       /* u0, v0, u1, v1 */
+	float bg_gain[4];   /* background RGB, content gain */
+	float highlight[4]; /* background RGB while the reticle is highlighted */
+	float lock[4];      /* background RGB while a warhead lock is solid */
+	float bar[4];       /* fill-bar RGB */
+	uint32_t info[4];   /* layers, source, _, _ */
+} AeronPbrScreenRect;   /* 96 B */
 
 /* Compact retained geometry for receiver-local effects such as decals.
  * It deliberately omits material data and tangents: projection only needs
@@ -101,20 +101,20 @@ typedef struct AeronSceneMesh {
 	 * opaque_index_count indices from 0. NULL if it couldn't be built: the
 	 * shadow pass then draws from ibo. */
 	AeronBuffer* shadow_ibo;
-	uint32_t     vertex_count;
-	uint32_t     index_count;
+	uint32_t vertex_count;
+	uint32_t index_count;
 	/* Stable opaque, alpha-mask, and alpha-blend ranges, each ending with
 	 * its screen primitives (AeronGltfModel). */
-	uint32_t                 opaque_index_count;
-	uint32_t                 mask_index_offset;
-	uint32_t                 mask_index_count;
-	uint32_t                 blend_index_offset;
-	uint32_t                 blend_index_count;
-	uint32_t                 opaque_screen_index_count;
-	uint32_t                 mask_screen_index_count;
-	uint32_t                 blend_screen_index_count;
+	uint32_t opaque_index_count;
+	uint32_t mask_index_offset;
+	uint32_t mask_index_count;
+	uint32_t blend_index_offset;
+	uint32_t blend_index_count;
+	uint32_t opaque_screen_index_count;
+	uint32_t mask_screen_index_count;
+	uint32_t blend_screen_index_count;
 	AeronSceneMeshCpuVertex* cpu_vertices;
-	uint32_t*                cpu_indices;
+	uint32_t* cpu_indices;
 	/* Box-only BVH over cpu_vertices/cpu_indices triangles, copied from the
 	 * flight model; NULL for meshes built from stock OPTs. */
 	AeronFaceBvh* render_bvh;
@@ -127,11 +127,11 @@ typedef struct AeronSceneMesh {
 	 * - cpu_materials: what the picking reads of each material;
 	 * - buttons: the model's buttons. */
 	float (*cpu_uvs)[2];
-	uint32_t*                          cpu_prims;
-	uint32_t*                          cpu_prim_materials;
+	uint32_t* cpu_prims;
+	uint32_t* cpu_prim_materials;
 	struct AeronSceneMeshPickMaterial* cpu_materials;
-	AeronGltfButton*                   buttons;
-	uint32_t                           button_count;
+	AeronGltfButton* buttons;
+	uint32_t button_count;
 
 	/* Channel atlases (base_color / normal / metallic_rough / emissive).
 	 * Factor-only models have no atlases; textured models carry all four. */
@@ -139,37 +139,37 @@ typedef struct AeronSceneMesh {
 
 	AeronBuffer* material_buffer;
 	AeronBuffer* variant_buffer;
-	uint32_t     material_count;
-	uint32_t     total_prim_count;
-	uint32_t     variant_rows;
-	uint32_t     variant_count;
-	uint32_t     variant_groups_per_row;
+	uint32_t material_count;
+	uint32_t total_prim_count;
+	uint32_t variant_rows;
+	uint32_t variant_count;
+	uint32_t variant_groups_per_row;
 	/* The tag groups of each primitive's material, in variant_buffer's
 	 * layout, which the vertex shaders read to hide an instance's
 	 * hidden_tag_groups; and the model's tag group names. */
-	AeronBuffer*         tag_group_buffer;
+	AeronBuffer* tag_group_buffer;
 	AeronFlightTagGroups tag_groups;
-	bool                 all_materials_single_sided;
+	bool all_materials_single_sided;
 	/* Screen rectangles (AeronPbrScreenRect), NULL without screen
 	 * materials, the OR of the screen materials' game-defined `hide`
 	 * masks (AeronGltfModel), and the sources the rectangles sample
 	 * (bit per source; fill bars sample none). */
 	AeronBuffer* screen_rect_buffer;
-	uint32_t     screen_rect_count;
-	uint32_t     screen_hide_mask;
-	uint64_t     screen_source_mask;
+	uint32_t screen_rect_count;
+	uint32_t screen_hide_mask;
+	uint64_t screen_source_mask;
 
 	/* Per-component articulation (indexed by the per-vertex component);
 	 * component_count = the model's component count. */
 	AeronMeshRot component_rot[AERON_MAX_MESH_COMPONENTS];
-	uint32_t     component_count;
-	bool         has_any_rotation;
+	uint32_t component_count;
+	bool has_any_rotation;
 	/* The source flight model's controls (owned), whose meshes use the
 	 * mesh-table rows after the components', and row_count, the rows its
 	 * mesh tables must fill: component_count + control_count. */
 	AeronFlightControl* controls;
-	uint32_t            control_count;
-	uint32_t            row_count;
+	uint32_t control_count;
+	uint32_t row_count;
 
 	float bound_min[3];
 	float bound_max[3];
@@ -184,16 +184,16 @@ typedef struct AeronSceneMesh {
 	float component_bound_half[AERON_MAX_MESH_COMPONENTS][3];
 	/* Engine glows copied from the source flight model (owned). */
 	AeronFlightEngineGlow* engine_glows;
-	uint32_t               engine_glow_count;
+	uint32_t engine_glow_count;
 	/* Point lights copied from the source flight model (owned). */
 	AeronFlightLight* lights;
-	uint32_t          light_count;
+	uint32_t light_count;
 	/* The variant indices each light shines with: bit i (word i / 32) of
 	 * row l, AERON_SCENE_MESH_LIGHT_VARIANT_WORDS words per light, for
 	 * variant index i (AeronSceneMeshInstance.variant). An index past the
 	 * last uses the last. NULL when every light shines with every index. */
 	uint32_t* light_variant_masks;
-	uint32_t  light_variant_index_count;
+	uint32_t light_variant_index_count;
 	/* GPU copy of the source flight model's probes (owned), with its
 	 * reflection plane. NULL when the model has no probes or the device
 	 * cannot sample them. */
@@ -203,7 +203,7 @@ typedef struct AeronSceneMesh {
 	struct AeronEmissiveLightSet* emissive_light;
 	/* The source flight model's reflection plane, for a caller that builds
 	 * the mesh's probe set from other probes. */
-	bool                       has_reflection_plane;
+	bool has_reflection_plane;
 	AeronFlightReflectionPlane reflection_plane;
 
 	/* Material animation records (material_anim_layout.hlsli), NULL when
@@ -211,7 +211,7 @@ typedef struct AeronSceneMesh {
 	 * `has_details`: a material has detail layers, so the mesh draws with
 	 * the `_details` shaders. */
 	AeronBuffer* anim_buffer;
-	bool         has_details;
+	bool has_details;
 	/* What the animation records can show on an instance
 	 * (AeronSceneMaterialAnim):
 	 * - `anim_states`: the states that the flipbooks play in, one bit per
@@ -219,21 +219,21 @@ typedef struct AeronSceneMesh {
 	 * - `anim_damage`: whether a material has damage frames;
 	 * - `anim_energy`: the energy effects that the materials show, bit e - 1
 	 *   for energy e. */
-	uint32_t          anim_states;
-	bool              anim_damage;
-	uint32_t          anim_energy;
+	uint32_t anim_states;
+	bool anim_damage;
+	uint32_t anim_energy;
 	AeronEffectAtlas* effect_atlas;
-	uint32_t*         effect_libraries;
-	uint32_t          effect_library_count;
+	uint32_t* effect_libraries;
+	uint32_t effect_library_count;
 	/* Levels of detail, from the model's cooked lodData, coarsest last:
 	 * lod_error is each one's error in model units. A level is a mesh that
 	 * shares this one's vertex buffer, textures and materials, with its own
 	 * index buffer and ranges, and lod_base pointing back to this mesh, which
 	 * owns it. vertex_count, index_count and the CPU copy describe level 0 in
 	 * both. */
-	uint32_t                     lod_count;
-	float                        lod_error[AERON_GLTF_MAX_LODS];
-	struct AeronSceneMesh*       lods[AERON_GLTF_MAX_LODS];
+	uint32_t lod_count;
+	float lod_error[AERON_GLTF_MAX_LODS];
+	struct AeronSceneMesh* lods[AERON_GLTF_MAX_LODS];
 	const struct AeronSceneMesh* lod_base;
 	/* On a level's mesh, its number (1 for the most detailed); 0 otherwise. */
 	uint32_t lod_level;
@@ -262,19 +262,19 @@ AeronSceneMesh* AeronScene_MeshCreate(AeronCommandBuffer* cmd, const AeronFlight
  * uploaded. */
 typedef struct AeronSceneMeshVariants {
 	const uint32_t* variants;
-	uint32_t        count; /* at least 1 */
+	uint32_t count; /* at least 1 */
 } AeronSceneMeshVariants;
 
 AeronSceneMesh* AeronScene_MeshCreateWithVariants(AeronCommandBuffer* cmd, const AeronFlightModel* model,
-												  const char*                   debug_name,
+												  const char* debug_name,
 												  const AeronSceneMeshVariants* variants,
-												  AeronSceneMeshCreateStatus*   status);
+												  AeronSceneMeshCreateStatus* status);
 
 typedef struct AeronSceneMeshCreateInfo {
-	const AeronFlightModel*       model;
-	const char*                   debug_name;
-	const AeronSceneMeshVariants* variants;     /* NULL: the markings list */
-	AeronEffectAtlas*             effect_atlas; /* NULL: no material animation */
+	const AeronFlightModel* model;
+	const char* debug_name;
+	const AeronSceneMeshVariants* variants; /* NULL: the markings list */
+	AeronEffectAtlas* effect_atlas;         /* NULL: no material animation */
 	/* The game's effect data (energy effects), loaded in effect_atlas; NULL:
 	 * no energy effects. Borrowed: it must outlive the mesh. */
 	const AeronEffectData* effect_data;
@@ -294,9 +294,9 @@ void AeronScene_MeshDestroy(AeronSceneMesh* mesh);
 typedef struct AeronSceneMeshPick {
 	/* Pick: the distance from the ray's origin, in units of the direction's
 	 * length. Nearest: the distance from the query point. */
-	float    distance;
-	float    point[3]; /* in the model's frame; the instance's transform maps it to the scene */
-	float    uv[2];    /* the material's texture coordinates, wrapped to 0..1 */
+	float distance;
+	float point[3]; /* in the model's frame; the instance's transform maps it to the scene */
+	float uv[2];    /* the material's texture coordinates, wrapped to 0..1 */
 	uint32_t material;
 	/* Whether the material has buttons, and the button at the point: an
 	 * index in AeronSceneMesh.buttons, or -1. */

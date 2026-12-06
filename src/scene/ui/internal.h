@@ -40,11 +40,11 @@ typedef struct UiRect {
 /* One declared widget in the frame index. */
 typedef struct UiWidgetRec {
 	AeronUiId id;
-	UiRect    rect; /* content px, unclipped */
-	uint8_t   focusable;
-	uint8_t   scope;     /* modal scope depth at declaration */
-	int8_t    column;    /* ordinal within its columns run; -1 outside */
-	int16_t   col_run;   /* which BeginColumns run; -1 outside */
+	UiRect rect; /* content px, unclipped */
+	uint8_t focusable;
+	uint8_t scope;       /* modal scope depth at declaration */
+	int8_t column;       /* ordinal within its columns run; -1 outside */
+	int16_t col_run;     /* which BeginColumns run; -1 outside */
 	AeronUiId scroll_id; /* owning scroll region; 0 outside */
 } UiWidgetRec;
 
@@ -52,9 +52,9 @@ typedef struct UiWidgetRec {
  * anchors, capture phases). Slots recycle by least-recent frame. */
 typedef struct UiStateSlot {
 	AeronUiId id; /* 0 = empty */
-	float     v0;
-	float     v1;
-	uint32_t  frame;
+	float v0;
+	float v1;
+	uint32_t frame;
 } UiStateSlot;
 
 typedef enum UiLayoutKind {
@@ -66,50 +66,50 @@ typedef enum UiLayoutKind {
  * Columns modify the top entry in place — they do not nest. */
 typedef struct UiLayout {
 	UiLayoutKind kind;
-	float        x, w;     /* content region, px */
-	float        cursor_y; /* next row top, px */
-	float        limit_y;  /* fixed window body bottom, px */
-	int          bounded;
-	AeronRectI   clip; /* zero w/h = none */
+	float x, w;     /* content region, px */
+	float cursor_y; /* next row top, px */
+	float limit_y;  /* fixed window body bottom, px */
+	int bounded;
+	AeronRectI clip; /* zero w/h = none */
 	/* Columns state (columns == 0 when inactive). */
-	int     columns;
-	int     col_index;
+	int columns;
+	int col_index;
 	int16_t col_run;
-	float   col_x[AERON_UI_MAX_COLUMNS];
-	float   col_w[AERON_UI_MAX_COLUMNS];
-	float   col_start_y;
-	float   col_max_y;
+	float col_x[AERON_UI_MAX_COLUMNS];
+	float col_w[AERON_UI_MAX_COLUMNS];
+	float col_start_y;
+	float col_max_y;
 	/* Region ownership: window auto-size measurement or scroll state. */
 	AeronUiId owner_id;
-	float     view_y; /* content start (window) / view top (scroll) */
-	float     view_h; /* scroll view height */
-	float     offset; /* scroll offset applied to the cursor */
+	float view_y; /* content start (window) / view top (scroll) */
+	float view_h; /* scroll view height */
+	float offset; /* scroll offset applied to the cursor */
 } UiLayout;
 
 /* Per-frame scroll-region info for wheel + focus-into-view resolution. */
 typedef struct UiScrollRec {
 	AeronUiId id;
-	float     view_y, view_h;
-	float     content_h;
+	float view_y, view_h;
+	float content_h;
 } UiScrollRec;
 
 typedef struct UiControllerCaptureState {
-	AeronUiId                    id;
-	uint32_t                     instance_id;
-	AeronControllerKind          controller_kind;
+	AeronUiId id;
+	uint32_t instance_id;
+	AeronControllerKind controller_kind;
 	AeronUiControllerCaptureMode mode;
-	float                        elapsed;
-	int16_t                      axis_baseline[AERON_CONTROLLER_AXIS_MAX];
-	uint8_t                      hat_armed[AERON_CONTROLLER_HAT_MAX];
+	float elapsed;
+	int16_t axis_baseline[AERON_CONTROLLER_AXIS_MAX];
+	uint8_t hat_armed[AERON_CONTROLLER_HAT_MAX];
 } UiControllerCaptureState;
 
 typedef struct UiKeyboardCaptureState {
 	AeronUiId id;
-	uint64_t  activation_frame;
-	float     elapsed;
-	uint16_t  candidate;
-	int       armed;
-	int       multiple_modifiers;
+	uint64_t activation_frame;
+	float elapsed;
+	uint16_t candidate;
+	int armed;
+	int multiple_modifiers;
 } UiKeyboardCaptureState;
 
 /* Navigation directions (repeat accumulator index). */
@@ -117,57 +117,57 @@ enum { UI_DIR_UP = 0, UI_DIR_DOWN = 1, UI_DIR_LEFT = 2, UI_DIR_RIGHT = 3, UI_DIR
 
 struct AeronUiContext {
 	/* Configuration. */
-	int            max_widgets;
+	int max_widgets;
 	AeronUiSoundFn sound_fn;
-	void*          sound_user;
-	AeronUiTheme   theme;
+	void* sound_user;
+	AeronUiTheme theme;
 	AeronUiFontSet fonts;
 
 	AeronDrawList2D* list;
 
 	/* Frame state. */
-	uint32_t                  frame_id;
-	int                       frame_active;
-	float                     dt;
-	float                     scale; /* output_h / 1080 */
-	int                       out_w, out_h;
+	uint32_t frame_id;
+	int frame_active;
+	float dt;
+	float scale; /* output_h / 1080 */
+	int out_w, out_h;
 	const AeronInputSnapshot* input;
-	float                     fade; /* open-fade multiplier 0..1 */
+	float fade; /* open-fade multiplier 0..1 */
 
 	/* Mouse in content px; valid when mouse_present. */
 	float mouse_x, mouse_y;
-	int   mouse_present;
-	int   mouse_moved;
+	int mouse_present;
+	int mouse_moved;
 	float last_mouse_x, last_mouse_y;
 
 	/* Widget index, double-buffered. */
 	UiWidgetRec* widgets;
-	int          widget_count;
-	int          widget_dropped;
+	int widget_count;
+	int widget_dropped;
 	UiWidgetRec* prev_widgets;
-	int          prev_widget_count;
+	int prev_widget_count;
 
 	/* Id stack. */
 	uint32_t id_stack[AERON_UI_ID_STACK_CAP];
-	int      id_stack_depth;
+	int id_stack_depth;
 
 	/* Layout stack. */
 	UiLayout layouts[AERON_UI_LAYOUT_CAP];
-	int      layout_depth;
-	int16_t  next_col_run;
-	int      window_depth; /* Begin/EndWindow nesting guard */
+	int layout_depth;
+	int16_t next_col_run;
+	int window_depth; /* Begin/EndWindow nesting guard */
 
 	/* Focus + interaction. */
 	AeronUiId focus_id;
 	AeronUiId focus_at_frame_start;
-	AeronUiId active_id;      /* mouse-captured widget (press/drag) */
-	AeronUiId hot_id;         /* hovered this frame */
-	int       scope_depth;    /* current modal scope while declaring */
-	int       top_scope_prev; /* interactive scope (modal lag, 1 frame) */
+	AeronUiId active_id; /* mouse-captured widget (press/drag) */
+	AeronUiId hot_id;    /* hovered this frame */
+	int scope_depth;     /* current modal scope while declaring */
+	int top_scope_prev;  /* interactive scope (modal lag, 1 frame) */
 	AeronUiId scope_saved_focus[AERON_UI_MAX_SCOPES];
 	/* The modal of the scope pushed its ID on the ID stack. */
 	unsigned char scope_pushed_id[AERON_UI_MAX_SCOPES];
-	AeronUiId     modal_open_id; /* modal declared this frame, 0 = none */
+	AeronUiId modal_open_id; /* modal declared this frame, 0 = none */
 
 	/* Navigation intents for the current frame (consumed by widgets,
 	 * leftovers resolved at EndFrame). */
@@ -180,8 +180,8 @@ struct AeronUiContext {
 
 	/* Held-direction repeat + stick hysteresis. */
 	float repeat_t[UI_DIR_COUNT];
-	int   held_prev[UI_DIR_COUNT];
-	int   stick_latch_x, stick_latch_y; /* -1 / 0 / +1 */
+	int held_prev[UI_DIR_COUNT];
+	int stick_latch_x, stick_latch_y; /* -1 / 0 / +1 */
 
 	/* Per-frame results. */
 	int any_window; /* a window/modal was declared this frame */
@@ -190,30 +190,30 @@ struct AeronUiContext {
 	int value_changed; /* an ADJUST sound was already played */
 
 	/* Selected-controller capture (rebind.c). */
-	UiKeyboardCaptureState   keyboard_capture;
-	int                      keyboard_capture_frame;
+	UiKeyboardCaptureState keyboard_capture;
+	int keyboard_capture_frame;
 	UiControllerCaptureState controller_capture;
-	int                      controller_capture_frame;
+	int controller_capture_frame;
 
 	/* One active UTF-8 editor; only one widget can consume composed text. */
 	AeronUiId text_edit_id;
-	size_t    text_cursor;
-	size_t    text_anchor;
-	float     text_scroll;
+	size_t text_cursor;
+	size_t text_anchor;
+	float text_scroll;
 
 	/* Scroll regions declared this frame. */
 	UiScrollRec scrolls[AERON_UI_MAX_SCROLLS];
-	int         scroll_count;
+	int scroll_count;
 
 	/* Transient state hash. */
 	UiStateSlot state[AERON_UI_STATE_SLOTS];
 
 	/* Presentation path (chosen at BeginFrame). */
-	int                direct_path;
-	int                offline; /* explicit output dims, no engine */
-	AeronRectI         content_rect;
+	int direct_path;
+	int offline; /* explicit output dims, no engine */
+	AeronRectI content_rect;
 	AeronRenderTarget* fallback_rt;
-	int                fallback_w, fallback_h;
+	int fallback_w, fallback_h;
 };
 
 static inline int ui_capture_active(const AeronUiContext* ctx) {
@@ -222,11 +222,11 @@ static inline int ui_capture_active(const AeronUiContext* ctx) {
 }
 
 /* ---- context.c ---- */
-AeronUiId    ui_make_id(AeronUiContext* ctx, const char* label);
-const char*  ui_label_text(const char* label); /* text before "##" (label itself) */
-int          ui_label_text_len(const char* label);
+AeronUiId ui_make_id(AeronUiContext* ctx, const char* label);
+const char* ui_label_text(const char* label); /* text before "##" (label itself) */
+int ui_label_text_len(const char* label);
 UiStateSlot* ui_state(AeronUiContext* ctx, AeronUiId id); /* NULL when table is full */
-void         ui_play_sound(AeronUiContext* ctx, AeronUiSound sound);
+void ui_play_sound(AeronUiContext* ctx, AeronUiSound sound);
 
 /* ---- focus.c ---- */
 void ui_collect_input(AeronUiContext* ctx);
@@ -243,8 +243,8 @@ int ui_mouse_in(const AeronUiContext* ctx, const UiRect* rect, const AeronRectI*
 
 /* ---- layout.c ---- */
 UiLayout* ui_layout_top(AeronUiContext* ctx);
-void      ui_layout_push(AeronUiContext* ctx, const UiLayout* layout);
-void      ui_layout_pop(AeronUiContext* ctx);
+void ui_layout_push(AeronUiContext* ctx, const UiLayout* layout);
+void ui_layout_pop(AeronUiContext* ctx);
 /* Allocates the next row of `height` px; returns 0 when no container is
  * open. Advances the cursor by height + item_spacing. */
 int ui_layout_row(AeronUiContext* ctx, float height, UiRect* out);
@@ -265,12 +265,12 @@ AeronUiId ui_make_child_id(AeronUiId parent, const char* label);
 
 /* ---- submit.c ---- */
 AeronRenderTarget* ui_submit_ensure_fallback_rt(AeronUiContext* ctx);
-void               ui_submit_release_fallback_rt(AeronUiContext* ctx);
+void ui_submit_release_fallback_rt(AeronUiContext* ctx);
 
 /* ---- window.c ---- */
 /* Shared body used by windows and modals. */
-int  ui_begin_window_common(AeronUiContext* ctx, const char* title, const AeronUiWindowDesc* desc,
-							AeronUiId id);
+int ui_begin_window_common(AeronUiContext* ctx, const char* title, const AeronUiWindowDesc* desc,
+						   AeronUiId id);
 void ui_end_window_common(AeronUiContext* ctx);
 
 /* ---- drawing helpers (draw.c) ---- */

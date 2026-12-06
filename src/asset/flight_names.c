@@ -89,7 +89,7 @@ static const char* const kScreenLayers[AERON_FLIGHT_SCREEN_LAYER_COUNT] = { "gra
 
 static const struct {
 	const char* const* names;
-	uint32_t           count;
+	uint32_t count;
 } kLists[AERON_FLIGHT_NAME_LISTS] = {
 	{ kHardpointTypes, AERON_FLIGHT_HARDPOINT_TYPE_COUNT },
 	{ kMeshTypes, AERON_FLIGHT_MESH_TYPE_COUNT },

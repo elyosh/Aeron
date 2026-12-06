@@ -15,20 +15,20 @@ int ui_begin_window_common(AeronUiContext* ctx, const char* title, const AeronUi
 	if (!desc) {
 		desc = &k_default_desc;
 	}
-	const int   has_title = !(desc->flags & AERON_UI_WINDOW_NO_TITLE);
-	const float pad       = ui_ref(ctx, ctx->theme.window_pad);
-	const float title_h   = has_title ? ui_ref(ctx, ctx->theme.title_height) : 0.0f;
-	const float width     = ui_ref(ctx, desc->width_ref > 0.0f ? desc->width_ref : UI_DEFAULT_WINDOW_W);
+	const int has_title = !(desc->flags & AERON_UI_WINDOW_NO_TITLE);
+	const float pad = ui_ref(ctx, ctx->theme.window_pad);
+	const float title_h = has_title ? ui_ref(ctx, ctx->theme.title_height) : 0.0f;
+	const float width = ui_ref(ctx, desc->width_ref > 0.0f ? desc->width_ref : UI_DEFAULT_WINDOW_W);
 
 	/* Height: fixed, or measured content from the previous frame (one
 	 * frame of settle on first open, masked by the open fade). */
-	float        height;
+	float height;
 	UiStateSlot* slot = ui_state(ctx, id);
 	if (desc->height_ref > 0.0f) {
 		height = ui_ref(ctx, desc->height_ref);
 	} else {
 		const float content_h = slot ? slot->v0 : 0.0f;
-		height                = title_h + pad * 2.0f + content_h;
+		height = title_h + pad * 2.0f + content_h;
 	}
 
 	UiRect rect;
@@ -58,14 +58,14 @@ int ui_begin_window_common(AeronUiContext* ctx, const char* title, const AeronUi
 	}
 
 	UiLayout layout = { 0 };
-	layout.kind     = UI_LAYOUT_WINDOW;
-	layout.x        = rect.x + pad;
-	layout.w        = rect.w - pad * 2.0f;
+	layout.kind = UI_LAYOUT_WINDOW;
+	layout.x = rect.x + pad;
+	layout.w = rect.w - pad * 2.0f;
 	layout.cursor_y = rect.y + title_h + pad;
-	layout.limit_y  = rect.y + rect.h - pad;
-	layout.bounded  = desc->height_ref > 0.0f;
+	layout.limit_y = rect.y + rect.h - pad;
+	layout.bounded = desc->height_ref > 0.0f;
 	layout.owner_id = id;
-	layout.view_y   = layout.cursor_y;
+	layout.view_y = layout.cursor_y;
 	ui_layout_push(ctx, &layout);
 	ctx->window_depth++;
 	return 1;
@@ -85,7 +85,7 @@ void ui_end_window_common(AeronUiContext* ctx) {
 	UiStateSlot* slot = ui_state(ctx, top->owner_id);
 	if (slot) {
 		float content_h = top->cursor_y - top->view_y - ui_ref(ctx, ctx->theme.item_spacing);
-		slot->v0        = fmaxf(content_h, 0.0f);
+		slot->v0 = fmaxf(content_h, 0.0f);
 	}
 	ui_layout_pop(ctx);
 	ctx->window_depth--;
@@ -115,24 +115,24 @@ void AeronUi_Label(AeronUiContext* ctx, const char* text) {
 	if (!ctx || !ctx->frame_active) {
 		return;
 	}
-	const UiLayout*       top     = ui_layout_top(ctx);
-	const AeronFontAtlas* font    = ui_font_regular(ctx);
-	const float           text_px = ui_ref(ctx, ctx->theme.text_px);
-	const float           row_h   = fmaxf(ui_ref(ctx, ctx->theme.row_height), text_px);
-	const char*           label   = ui_label_text(text);
-	const int             length  = ui_label_text_len(text);
-	const float           width   = !top ? 0.0f : top->columns > 0 ? top->col_w[top->col_index] : top->w;
-	AeronTextLine         lines[16];
-	int                   count  = 0;
-	float                 line_h = 0.0f;
+	const UiLayout* top = ui_layout_top(ctx);
+	const AeronFontAtlas* font = ui_font_regular(ctx);
+	const float text_px = ui_ref(ctx, ctx->theme.text_px);
+	const float row_h = fmaxf(ui_ref(ctx, ctx->theme.row_height), text_px);
+	const char* label = ui_label_text(text);
+	const int length = ui_label_text_len(text);
+	const float width = !top ? 0.0f : top->columns > 0 ? top->col_w[top->col_index] : top->w;
+	AeronTextLine lines[16];
+	int count = 0;
+	float line_h = 0.0f;
 	if (font && font->cell_h > 0 && width > 0.0f &&
 		ui_text_width(ctx, font, text_px, label, length) > width) {
 		AeronTextStyle style = { 0 };
-		style.font           = font;
-		style.scale          = text_px / (float)font->cell_h;
-		style.tracking_px    = ui_font_tracking_atlas(ctx, font) * style.scale;
-		count                = AeronText_Wrap(&style, label, length, width, lines, 16);
-		line_h               = AeronText_LineHeight(&style);
+		style.font = font;
+		style.scale = text_px / (float)font->cell_h;
+		style.tracking_px = ui_font_tracking_atlas(ctx, font) * style.scale;
+		count = AeronText_Wrap(&style, label, length, width, lines, 16);
+		line_h = AeronText_LineHeight(&style);
 	}
 	if (!ui_layout_row(ctx, count > 1 ? row_h + line_h * (float)(count - 1) : row_h, &rect)) {
 		return;
@@ -151,13 +151,13 @@ void AeronUi_Label(AeronUiContext* ctx, const char* text) {
 }
 
 void AeronUi_Header(AeronUiContext* ctx, const char* text) {
-	UiRect      rect;
+	UiRect rect;
 	const float text_px = ctx ? ui_ref(ctx, ctx->theme.text_px) : 0.0f;
 	if (!ctx || !ctx->frame_active ||
 		!ui_layout_row(ctx, fmaxf(ui_ref(ctx, ctx->theme.row_height), text_px), &rect)) {
 		return;
 	}
-	const UiLayout*   top  = ui_layout_top(ctx);
+	const UiLayout* top = ui_layout_top(ctx);
 	const AeronRectI* clip = (top && top->clip.width > 0) ? &top->clip : NULL;
 	ui_draw_text(ctx, ui_font_title(ctx), rect.x, rect.y + (rect.h - text_px) * 0.5f, AERON_TEXT_LEFT,
 				 text_px, ctx->theme.accent, ui_label_text(text), ui_label_text_len(text), clip);
@@ -171,15 +171,15 @@ static float ui_help_height_px(const AeronUiContext* ctx, const char* text, floa
 	if (!font || font->cell_h == 0 || width <= 0.0f) {
 		return 0.0f;
 	}
-	const float    help_px = ui_ref(ctx, ctx->theme.help_px);
-	AeronTextStyle style   = {
-		.font        = font,
-		.scale       = help_px / (float)font->cell_h,
+	const float help_px = ui_ref(ctx, ctx->theme.help_px);
+	AeronTextStyle style = {
+		.font = font,
+		.scale = help_px / (float)font->cell_h,
 		.tracking_px = ui_font_tracking_atlas(ctx, font) * help_px / (float)font->cell_h,
 	};
 	AeronTextLine lines[16];
-	const int     count = AeronText_Wrap(&style, ui_label_text(text), ui_label_text_len(text), width, lines,
-										 (int)(sizeof lines / sizeof lines[0]));
+	const int count = AeronText_Wrap(&style, ui_label_text(text), ui_label_text_len(text), width, lines,
+									 (int)(sizeof lines / sizeof lines[0]));
 	return AeronText_LineHeight(&style) * (float)count;
 }
 
@@ -208,20 +208,20 @@ static void ui_help_colored(AeronUiContext* ctx, const char* text, const AeronUi
 		return;
 	}
 	const float help_px = ui_ref(ctx, ctx->theme.help_px);
-	const float width   = top->columns > 0 ? top->col_w[top->col_index] : top->w;
+	const float width = top->columns > 0 ? top->col_w[top->col_index] : top->w;
 
 	AeronTextStyle style = { 0 };
-	style.font           = ui_font_regular(ctx);
+	style.font = ui_font_regular(ctx);
 	if (!style.font || style.font->cell_h == 0) {
 		return;
 	}
-	style.scale       = help_px / (float)style.font->cell_h;
+	style.scale = help_px / (float)style.font->cell_h;
 	style.tracking_px = ui_font_tracking_atlas(ctx, style.font) * style.scale;
 
 	AeronTextLine lines[16];
-	const int     text_len = ui_label_text_len(text);
-	const int     count    = AeronText_Wrap(&style, ui_label_text(text), text_len, width, lines, 16);
-	const float   line_h   = AeronText_LineHeight(&style);
+	const int text_len = ui_label_text_len(text);
+	const int count = AeronText_Wrap(&style, ui_label_text(text), text_len, width, lines, 16);
+	const float line_h = AeronText_LineHeight(&style);
 
 	UiRect rect;
 	if (!ui_layout_row(ctx, line_h * (float)count, &rect)) {
@@ -247,9 +247,9 @@ void AeronUi_Separator(AeronUiContext* ctx) {
 	if (!ctx || !ctx->frame_active || !ui_layout_row(ctx, ui_ref(ctx, 9.0f), &rect)) {
 		return;
 	}
-	const UiLayout*   top  = ui_layout_top(ctx);
+	const UiLayout* top = ui_layout_top(ctx);
 	const AeronRectI* clip = (top && top->clip.width > 0) ? &top->clip : NULL;
-	const UiRect      line = { rect.x, rect.y + rect.h * 0.5f, rect.w, fmaxf(1.0f, ui_ref(ctx, 1.0f)) };
+	const UiRect line = { rect.x, rect.y + rect.h * 0.5f, rect.w, fmaxf(1.0f, ui_ref(ctx, 1.0f)) };
 	ui_draw_fill(ctx, &line, ctx->theme.separator, clip);
 }
 
@@ -271,11 +271,11 @@ int ui_button_at(AeronUiContext* ctx, AeronUiId id, const char* label, const UiR
 		ui_play_sound(ctx, AERON_UI_SOUND_ACCEPT);
 	}
 
-	const int    hot     = enabled && (ui_is_focused(ctx, id) || ctx->hot_id == id);
-	const int    pressed = enabled && ctx->active_id == id && ctx->hot_id == id;
-	const float* bg      = !enabled  ? ctx->theme.widget_bg_low
-						   : pressed ? ctx->theme.widget_bg_low
-									 : (hot ? ctx->theme.widget_bg_hot : ctx->theme.widget_bg);
+	const int hot = enabled && (ui_is_focused(ctx, id) || ctx->hot_id == id);
+	const int pressed = enabled && ctx->active_id == id && ctx->hot_id == id;
+	const float* bg = !enabled  ? ctx->theme.widget_bg_low
+					  : pressed ? ctx->theme.widget_bg_low
+								: (hot ? ctx->theme.widget_bg_hot : ctx->theme.widget_bg);
 	ui_draw_surface(ctx, rect, bg, ctx->theme.widget_bg_low,
 					enabled && ctx->theme.widget_gradient && !pressed, ctx->theme.widget_border,
 					ctx->theme.widget_border_px, !pressed, clip);
@@ -295,7 +295,7 @@ int AeronUi_ButtonEnabled(AeronUiContext* ctx, const char* label, int enabled) {
 	if (!ctx || !ctx->frame_active || !ui_layout_row(ctx, ui_ref(ctx, ctx->theme.row_height), &rect)) {
 		return 0;
 	}
-	const UiLayout*   top  = ui_layout_top(ctx);
+	const UiLayout* top = ui_layout_top(ctx);
 	const AeronRectI* clip = (top && top->clip.width > 0) ? &top->clip : NULL;
 	return ui_button_at(ctx, ui_make_id(ctx, label), label, &rect, enabled, clip);
 }

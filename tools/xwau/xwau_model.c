@@ -47,7 +47,7 @@ static bool section_lines(const char* game, const char* model, const char* secti
  * that isn't a number stops XWAU, and the eye isn't read then. */
 static bool eye_from_lines(const XwauLines* lines, int eye[3]) {
 	static const char* const keys[] = { "CockpitPovX", "CockpitPovY", "CockpitPovZ" };
-	char                     values[3][256];
+	char values[3][256];
 	for (int k = 0; k < 3; ++k) {
 		XwauLines_Value(lines, keys[k], XWAU_RULES_CPP, values[k], sizeof values[k]);
 		if (!values[k][0])
@@ -84,8 +84,8 @@ static void read_fov(const char* param, const char* value, const char* key, bool
 	if (strcasecmp(param, key) != 0)
 		return;
 	const float degrees = (float)atof(value);
-	*has                = true;
-	*out                = degrees < 15.0f ? 15.0f : (degrees > 170.0f ? 170.0f : degrees);
+	*has = true;
+	*out = degrees < 15.0f ? 15.0f : (degrees > 170.0f ? 170.0f : degrees);
 }
 
 bool XwauModel_CockpitFov(const char* game, const char* model, XwauCockpitFov* out) {
@@ -119,7 +119,7 @@ float XwauModel_VerticalFov(float degrees) {
 /* ---- Object profiles ------------------------------------------------------- */
 
 typedef struct Indices {
-	int*   items;
+	int* items;
 	size_t count;
 } Indices;
 
@@ -152,7 +152,7 @@ static bool resolve_profile(const XwauLines* lines, const char* profile, const c
 			int* item = ARRAY_PUSH(out->items, out->count);
 			if (!item) {
 				*oom = true;
-				ok   = false;
+				ok = false;
 				break;
 			}
 			*item = index < INT_MIN ? INT_MIN : index > INT_MAX ? INT_MAX : (int)index;
@@ -181,9 +181,9 @@ static bool read_profiles(const char* game, const char* model, XwauModel* out, c
 		if (seen)
 			continue;
 		const char* stack[64];
-		Indices     indices = { 0 };
-		bool        oom     = false;
-		const bool  found   = resolve_profile(&lines, name, stack, 0, &indices, &oom);
+		Indices indices = { 0 };
+		bool oom = false;
+		const bool found = resolve_profile(&lines, name, stack, 0, &indices, &oom);
 		if (oom) {
 			free(indices.items);
 			ok = false;
@@ -201,7 +201,7 @@ static bool read_profiles(const char* game, const char* model, XwauModel* out, c
 						TAG_MAX);
 		} else {
 			uint32_t members[8] = { 0 };
-			bool     any = false, too_high = false;
+			bool any = false, too_high = false;
 			for (size_t k = 0; k < indices.count; ++k) {
 				/* A negative index names no mesh. */
 				if (indices.items[k] < 0)
@@ -251,10 +251,10 @@ static bool read_collisions(const char* game, const char* model, XwauModel* out,
 	XwauSection section;
 	if (!XwauSection_ReadModel(game, model, "MeshesCollisions", XWAU_RULES_CPP, &section))
 		return false;
-	const XwauLines* lines      = &section.lines;
-	const long long  fallback   = XwauSection_IntOr(&section, "MeshCollision", 1);
-	uint32_t         members[8] = { 0 };
-	bool             any        = false;
+	const XwauLines* lines = &section.lines;
+	const long long fallback = XwauSection_IntOr(&section, "MeshCollision", 1);
+	uint32_t members[8] = { 0 };
+	bool any = false;
 	for (int mesh = 0; lines->count && mesh <= COMPONENT_MAX; ++mesh) {
 		char key[32];
 		snprintf(key, sizeof key, "MeshCollision_%d", mesh);
@@ -265,7 +265,7 @@ static bool read_collisions(const char* game, const char* model, XwauModel* out,
 	}
 	/* A model file holds meshes 0 to 254 only. */
 	for (size_t i = 0; i < lines->count; ++i) {
-		const char*  item   = lines->items[i];
+		const char* item = lines->items[i];
 		const size_t prefix = strlen("MeshCollision_");
 		if (strncasecmp(item, "MeshCollision_", prefix) != 0 || item[prefix] < '0' || item[prefix] > '9')
 			continue;
@@ -288,7 +288,7 @@ static bool read_collisions(const char* game, const char* model, XwauModel* out,
  * targeted and no set is written. */
 static bool read_targetable(const char* game, const char* model, XwauModel* out, const char* label) {
 	XwauLines lines;
-	char      value[4096];
+	char value[4096];
 	if (!section_lines(game, model, "ObjectProfiles", &lines))
 		return false;
 	XwauLines_Value(&lines, "TargetableMeshes", XWAU_RULES_CPP, value, sizeof value);
@@ -299,7 +299,7 @@ static bool read_targetable(const char* game, const char* model, XwauModel* out,
 	if (!Xwau_Tokenize(value, XWAU_RULES_CPP, &tokens))
 		return false;
 	uint32_t members[8] = { 0 };
-	bool     any        = false;
+	bool any = false;
 	for (size_t t = 0; t < tokens.count; ++t) {
 		long long mesh;
 		/* XWAU fails on a token that isn't a number, and a negative mesh
@@ -351,7 +351,7 @@ bool XwauModel_MeshLines(const XwauLines* lines, XwauMeshLine** out, size_t* cou
 	/* The callers pass a label and a section name, which aren't used. */
 	(void)label;
 	(void)where;
-	*out   = NULL;
+	*out = NULL;
 	*count = 0;
 	for (size_t i = 0; i < lines->count; ++i) {
 		XwauLines tokens;
@@ -361,7 +361,7 @@ bool XwauModel_MeshLines(const XwauLines* lines, XwauMeshLine** out, size_t* cou
 			return false;
 		}
 		XwauMeshLine line;
-		bool         numbers = tokens.count >= 4;
+		bool numbers = tokens.count >= 4;
 		for (int k = 0; numbers && k < 4; ++k)
 			numbers = Xwau_StoiAutoInt(tokens.items[k], &line.values[k]);
 		/* XWAU fails on a value that isn't a number, and it skips a line
@@ -403,9 +403,9 @@ static bool add_articulation(XwauModel* out, const char* where, const char* grou
 	} else {
 		OptGltfComponentArticulation* a = &out->articulations[out->articulation_count++];
 		memset(a, 0, sizeof *a);
-		a->component  = (uint32_t)mesh;
-		a->angle      = (int32_t)angle;
-		a->speed      = (int32_t)speed;
+		a->component = (uint32_t)mesh;
+		a->angle = (int32_t)angle;
+		a->speed = (int32_t)speed;
 		a->speed_back = (int32_t)speed_back;
 		snprintf(a->group, sizeof a->group, "%s", group);
 		snprintf(a->behavior, sizeof a->behavior, "%s", behavior ? behavior : "");
@@ -416,9 +416,9 @@ static bool add_articulation(XwauModel* out, const char* where, const char* grou
 
 static bool add_section(const char* game, const char* model, const char* section, const char* group,
 						XwauModel* out, const char* label) {
-	XwauLines     lines;
+	XwauLines lines;
 	XwauMeshLine* mesh_lines = NULL;
-	size_t        count      = 0;
+	size_t count = 0;
 	if (!section_lines(game, model, section, &lines))
 		return false;
 	bool ok = XwauModel_MeshLines(&lines, &mesh_lines, &count, label, section);
@@ -443,18 +443,18 @@ static bool cargo_clamp_keys(const char* game, const char* model, XwauLines* key
 	if (!Xwau_FindFile(game, rel, ini, sizeof ini))
 		return true;
 	XwauLines found = { 0 };
-	FILE*     f     = fopen(ini, "rb");
-	bool      ok    = true;
+	FILE* f = fopen(ini, "rb");
+	bool ok = true;
 	if (f) {
 		char line[4096];
 		while (ok && fgets(line, sizeof line, f)) {
 			Xwau_Trim(line, XWAU_RULES_CPP);
-			const size_t len    = strlen(line);
+			const size_t len = strlen(line);
 			const size_t prefix = strlen(CARGO_CLAMPS);
 			if (len >= 2 && line[0] == '[' && line[len - 1] == ']' && len - 2 >= prefix &&
 				strncasecmp(line + 1, CARGO_CLAMPS, prefix) == 0) {
 				line[len - 1] = 0;
-				ok            = XwauLines_Add(&found, line + 1 + prefix, strlen(line + 1 + prefix));
+				ok = XwauLines_Add(&found, line + 1 + prefix, strlen(line + 1 + prefix));
 			}
 		}
 		fclose(f);
@@ -465,9 +465,9 @@ static bool cargo_clamp_keys(const char* game, const char* model, XwauLines* key
 	*strrchr(dir, '/') = 0;
 	char prefix[512];
 	snprintf(prefix, sizeof prefix, "%s%s", model, CARGO_CLAMPS);
-	size_t       entry_count = 0;
-	char** const entries     = ListDir(dir, true, &entry_count);
-	const size_t prefix_len  = strlen(prefix);
+	size_t entry_count = 0;
+	char** const entries = ListDir(dir, true, &entry_count);
+	const size_t prefix_len = strlen(prefix);
 	for (size_t i = 0; ok && i < entry_count; ++i) {
 		const size_t len = strlen(entries[i]);
 		if (len >= prefix_len + 4 && strncasecmp(entries[i], prefix, prefix_len) == 0 &&
@@ -493,8 +493,8 @@ static bool cargo_clamp_keys(const char* game, const char* model, XwauLines* key
 static const struct {
 	const char* setting;
 	const char* key;
-	long long   fallback;
-	int         kind; /* 0: flag, 1: 15 × max(v, 1), 2: the value */
+	long long fallback;
+	int kind; /* 0: flag, 1: 15 × max(v, 1), 2: the value */
 } kSettings[] = {
 	{ "sfoils.close_in_hyperspace", "CloseSFoilsInHyperspace", 0, 0 },
 	{ "step_ticks", "SFoilsAnimationSpeed", 15, 1 },
@@ -518,7 +518,7 @@ static bool read_rotations(const char* game, const XwauMissions* missions, const
 	for (size_t i = 0; ok && i < SECTION_COUNT; ++i)
 		ok = add_section(game, model, kSections[i].section, kSections[i].group, out, label);
 	XwauLines keys = { 0 };
-	ok             = ok && cargo_clamp_keys(game, model, &keys);
+	ok = ok && cargo_clamp_keys(game, model, &keys);
 	for (size_t i = 0; ok && i < keys.count; ++i) {
 		char section[512], group[512];
 		snprintf(section, sizeof section, "%s%s", CARGO_CLAMPS, keys.items[i]);
@@ -529,20 +529,20 @@ static bool read_rotations(const char* game, const XwauMissions* missions, const
 
 	/* The lines of Pilot: behaviors 0 to 2 move the crew, and 3 to 5 the
 	   parts of a hangar droid. */
-	XwauLines     lines;
+	XwauLines lines;
 	XwauMeshLine* mesh_lines = NULL;
-	size_t        count      = 0;
-	bool          has_crew   = false;
+	size_t count = 0;
+	bool has_crew = false;
 	if (ok && (ok = section_lines(game, model, "Pilot", &lines))) {
 		/* The droid hooks give a model the stock droid parts only when it
 		   has no Pilot lines at all. */
 		out->has_pilot_lines = lines.count != 0;
-		ok                   = XwauModel_MeshLines(&lines, &mesh_lines, &count, label, "Pilot");
+		ok = XwauModel_MeshLines(&lines, &mesh_lines, &count, label, "Pilot");
 		XwauLines_Free(&lines);
 	}
 	for (size_t i = 0; ok && i < count; ++i) {
 		const long long behavior = mesh_lines[i].values[3];
-		bool            added;
+		bool added;
 		if (behavior >= 3 && behavior <= 5) {
 			/* The droid hooks don't use the angle and the speed. */
 			ok = add_articulation(out, "Pilot", "hangar_droid", mesh_lines[i].values[0], 0, 0, 0,
@@ -590,7 +590,7 @@ static bool read_rotations(const char* game, const XwauMissions* missions, const
 bool XwauModel_AddStockDroidParts(XwauModel* out, int object_type, const char* label) {
 	/* The droid parts of GetDefaultPilotMeshes in hook_pilot. */
 	static const struct {
-		int         object_type, component;
+		int object_type, component;
 		const char* behavior;
 	} kParts[] = { { 311, 3, "nod" }, { 312, 1, "swing" }, { 312, 2, "spin" } };
 

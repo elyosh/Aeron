@@ -31,8 +31,8 @@ extern const double PHASE_ASYMMETRY[PHASE_FUNCTIONS];
 typedef struct TableAxes {
 	double temperature_offset, temperature_top, flames_top, density_top;
 	/* 1: the albedo's density axis is relative to the asset's densest voxel; 0: to the frame's */
-	int    density_over_asset;
-	int    glow_albedo;        /* 1: the glow is multiplied by the albedo (effect_bake pack refuses this) */
+	int density_over_asset;
+	int glow_albedo;           /* 1: the glow is multiplied by the albedo (effect_bake pack refuses this) */
 	double glow_m[GLOW_BLURS]; /* blur radius of each glow, in metres */
 	double alphas[3];          /* extinction factor of the light, per channel */
 } TableAxes;

@@ -51,7 +51,7 @@ typedef struct AeronDebugWindowDesc {
 	AeronDebugWindowFn draw;
 	/* Optional: called once when the window closes. */
 	AeronDebugWindowFn closed;
-	void*              user;
+	void* user;
 	/* The window's size the first time it opens, in points at 100% display
 	 * scaling. 0 fits the window to its contents on that axis. */
 	float width;
@@ -92,7 +92,7 @@ void Aeron_DebugImage(struct AeronTexture* texture, float width, float height);
 /* Shows and hides the overlay. The game chooses the key that toggles it. */
 void Aeron_DebugUiToggle(void);
 void Aeron_DebugUiSetVisible(int visible);
-int  Aeron_DebugUiVisible(void);
+int Aeron_DebugUiVisible(void);
 
 #else /* !AERON_DEBUG_UI — inline no-op stubs */
 

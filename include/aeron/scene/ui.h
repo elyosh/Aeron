@@ -101,9 +101,9 @@ typedef struct AeronUiTheme {
 	float text_mip_bias;
 
 	/* Effects. */
-	int   widget_gradient; /* nonzero: widget_bg -> widget_bg_low */
-	int   title_gradient;  /* nonzero: title_bar -> title_bar_low */
-	float shadow_soft_px;  /* window drop-shadow blur; 0 disables */
+	int widget_gradient;  /* nonzero: widget_bg -> widget_bg_low */
+	int title_gradient;   /* nonzero: title_bar -> title_bar_low */
+	float shadow_soft_px; /* window drop-shadow blur; 0 disables */
 
 	/* Interaction timing (seconds). */
 	float repeat_delay_s;
@@ -135,14 +135,14 @@ int AeronUi_ThemeLoadYaml(AeronUiTheme* out, AeronVfs* vfs, AeronVfsRoot root, c
 typedef struct AeronUiFontSet {
 	const AeronFontAtlas* regular;
 	const AeronFontAtlas* title;
-	float                 regular_tracking_atlas;
-	float                 title_tracking_atlas;
+	float regular_tracking_atlas;
+	float title_tracking_atlas;
 } AeronUiFontSet;
 
 /* UI interaction sounds — the game owns audio; the toolkit reports
  * events through the optional callback. */
 typedef enum AeronUiSound {
-	AERON_UI_SOUND_FOCUS  = 0, /* focus moved */
+	AERON_UI_SOUND_FOCUS = 0,  /* focus moved */
 	AERON_UI_SOUND_ACCEPT = 1, /* button/toggle activated */
 	AERON_UI_SOUND_ADJUST = 2, /* slider/selector value changed */
 	AERON_UI_SOUND_CANCEL = 3,
@@ -151,22 +151,22 @@ typedef enum AeronUiSound {
 typedef void (*AeronUiSoundFn)(AeronUiSound sound, void* user);
 
 typedef struct AeronUiDesc {
-	int            max_widgets;     /* per frame; 0 = 256 */
-	int            draw_record_cap; /* internal draw list; 0 = 8192 */
-	AeronUiSoundFn sound_fn;        /* optional */
-	void*          sound_user;
+	int max_widgets;         /* per frame; 0 = 256 */
+	int draw_record_cap;     /* internal draw list; 0 = 8192 */
+	AeronUiSoundFn sound_fn; /* optional */
+	void* sound_user;
 } AeronUiDesc;
 
 AeronUiContext* AeronUi_Create(const AeronUiDesc* desc); /* NULL on failure */
-void            AeronUi_Destroy(AeronUiContext* ctx);
+void AeronUi_Destroy(AeronUiContext* ctx);
 
-void                AeronUi_SetTheme(AeronUiContext* ctx, const AeronUiTheme* theme); /* copied */
-const AeronUiTheme* AeronUi_GetTheme(const AeronUiContext* ctx); /* context-owned; NULL for NULL ctx */
-void                AeronUi_SetFonts(AeronUiContext* ctx, const AeronUiFontSet* fonts);
+void AeronUi_SetTheme(AeronUiContext* ctx, const AeronUiTheme* theme); /* copied */
+const AeronUiTheme* AeronUi_GetTheme(const AeronUiContext* ctx);       /* context-owned; NULL for NULL ctx */
+void AeronUi_SetFonts(AeronUiContext* ctx, const AeronUiFontSet* fonts);
 
 typedef struct AeronUiFrameDesc {
 	const AeronInputSnapshot* input; /* required */
-	float                     dt_seconds;
+	float dt_seconds;
 	/* Output dimensions in pixels. Zero = query the engine content rect
 	 * (the normal game path); explicit values support offline tests. */
 	int output_w, output_h;
@@ -181,7 +181,7 @@ typedef struct AeronUiOutput {
 	int cancel_pressed; /* unconsumed cancel — pop the game screen */
 } AeronUiOutput;
 
-void          AeronUi_BeginFrame(AeronUiContext* ctx, const AeronUiFrameDesc* frame);
+void AeronUi_BeginFrame(AeronUiContext* ctx, const AeronUiFrameDesc* frame);
 AeronUiOutput AeronUi_EndFrame(AeronUiContext* ctx);
 
 /* Renders this frame's UI as a presentation layer above everything the
@@ -201,13 +201,13 @@ typedef struct AeronUiWindowDesc {
 	float width_ref;    /* reference px @1080p; 0 = theme default */
 	float height_ref;   /* 0 = auto-size to content (one-frame settle) */
 	float x_ref, y_ref; /* top-left when `centered` is zero */
-	int   centered;
-	int   flags;
+	int centered;
+	int flags;
 } AeronUiWindowDesc;
 
 /* Nonzero when the window is visible and its body should be declared.
  * Every open window captures input for the frame. */
-int  AeronUi_BeginWindow(AeronUiContext* ctx, const char* title, const AeronUiWindowDesc* desc);
+int AeronUi_BeginWindow(AeronUiContext* ctx, const char* title, const AeronUiWindowDesc* desc);
 void AeronUi_EndWindow(AeronUiContext* ctx);
 
 /* Remaining body height from the next row to the bottom padding, in
@@ -224,19 +224,19 @@ void AeronUi_EndColumns(AeronUiContext* ctx);
 /* Focusable tab strip + page: `*active` is the game-owned page index.
  * Left/Right changes the focused strip; Q/E and shoulder buttons are global
  * shortcuts. Body declared between Begin/End belongs to the active page. */
-int  AeronUi_BeginTabBar(AeronUiContext* ctx, const char* id, const char* const* titles, int count,
-						 int* active);
+int AeronUi_BeginTabBar(AeronUiContext* ctx, const char* id, const char* const* titles, int count,
+						int* active);
 void AeronUi_EndTabBar(AeronUiContext* ctx);
 
 /* Fixed-height scrollable region. Focus navigation auto-scrolls the
  * focused widget into view; the wheel and scrollbar also scroll. */
-int  AeronUi_BeginScroll(AeronUiContext* ctx, const char* id, float height_ref);
+int AeronUi_BeginScroll(AeronUiContext* ctx, const char* id, float height_ref);
 void AeronUi_EndScroll(AeronUiContext* ctx);
 
 /* Modal dialog over the current screen: dims the backdrop, confines
  * focus, swallows outside clicks. Returns nonzero while *open. Cancel
  * closes it (sets *open = 0). */
-int  AeronUi_BeginModal(AeronUiContext* ctx, const char* title, int* open, const AeronUiWindowDesc* desc);
+int AeronUi_BeginModal(AeronUiContext* ctx, const char* title, int* open, const AeronUiWindowDesc* desc);
 void AeronUi_EndModal(AeronUiContext* ctx);
 
 /* Disambiguates identical labels in loops (per-row controls lists). */
@@ -254,8 +254,8 @@ void AeronUi_Error(AeronUiContext* ctx, const char* text); /* accent, word-wrapp
 /* Measures AeronUi_Help without advancing layout. `width_ref` is reference
  * pixels; zero uses the active column/window width. */
 float AeronUi_MeasureHelpHeight(AeronUiContext* ctx, const char* text, float width_ref);
-void  AeronUi_Separator(AeronUiContext* ctx);
-void  AeronUi_Spacer(AeronUiContext* ctx, float height_ref);
+void AeronUi_Separator(AeronUiContext* ctx);
+void AeronUi_Spacer(AeronUiContext* ctx, float height_ref);
 
 int AeronUi_Button(AeronUiContext* ctx, const char* label);
 /* Disabled buttons remain visible but do not participate in focus or input. */
@@ -276,13 +276,13 @@ int AeronUi_SegmentedSelector(AeronUiContext* ctx, const char* id, int* index, c
 							  int count);
 
 typedef enum AeronUiInputTextFlags {
-	AERON_UI_INPUT_TEXT_NONE      = 0,
+	AERON_UI_INPUT_TEXT_NONE = 0,
 	AERON_UI_INPUT_TEXT_READ_ONLY = 1u << 0,
 } AeronUiInputTextFlags;
 
 typedef enum AeronUiInputTextResult {
-	AERON_UI_INPUT_TEXT_UNCHANGED        = 0,
-	AERON_UI_INPUT_TEXT_CHANGED          = 1u << 0,
+	AERON_UI_INPUT_TEXT_UNCHANGED = 0,
+	AERON_UI_INPUT_TEXT_CHANGED = 1u << 0,
 	AERON_UI_INPUT_TEXT_ACTION_ACTIVATED = 1u << 1,
 } AeronUiInputTextResult;
 
@@ -293,8 +293,8 @@ uint32_t AeronUi_InputTextWithAction(AeronUiContext* ctx, const char* label, cha
 									 uint32_t flags, const char* action_label);
 
 typedef enum AeronUiListItemFlags {
-	AERON_UI_LIST_ITEM_NONE      = 0,
-	AERON_UI_LIST_ITEM_DISABLED  = 1u << 0,
+	AERON_UI_LIST_ITEM_NONE = 0,
+	AERON_UI_LIST_ITEM_DISABLED = 1u << 0,
 	AERON_UI_LIST_ITEM_DIRECTORY = 1u << 1,
 	/* Drawn dim like a disabled item, but it can still be selected. */
 	AERON_UI_LIST_ITEM_DIMMED = 1u << 2,
@@ -304,15 +304,15 @@ typedef enum AeronUiListItemFlags {
 } AeronUiListItemFlags;
 
 typedef struct AeronUiListItem {
-	uint64_t    id;
+	uint64_t id;
 	const char* label;
 	const char* detail;
-	uint32_t    flags;
+	uint32_t flags;
 } AeronUiListItem;
 
 typedef enum AeronUiListResult {
-	AERON_UI_LIST_NONE      = 0,
-	AERON_UI_LIST_CHANGED   = 1u << 0,
+	AERON_UI_LIST_NONE = 0,
+	AERON_UI_LIST_CHANGED = 1u << 0,
 	AERON_UI_LIST_ACTIVATED = 1u << 1,
 } AeronUiListResult;
 
@@ -340,16 +340,16 @@ typedef enum AeronUiControllerCaptureMode {
 } AeronUiControllerCaptureMode;
 
 typedef struct AeronUiControllerCaptureDesc {
-	uint32_t                     instance_id;
+	uint32_t instance_id;
 	AeronUiControllerCaptureMode mode;
 } AeronUiControllerCaptureDesc;
 
 typedef struct AeronUiControllerInput {
-	uint32_t            instance_id;
+	uint32_t instance_id;
 	AeronControllerKind controller_kind;
 
 	union {
-		int                          axis;
+		int axis;
 		AeronControllerDigitalSource digital;
 	} value;
 } AeronUiControllerInput;
@@ -364,10 +364,10 @@ typedef enum AeronUiControllerCaptureResult {
 /* Captures one source from a specific connected controller instance. An
  * instance id of zero renders a disabled row. */
 AeronUiControllerCaptureResult AeronUi_ControllerCapture(AeronUiContext* ctx, const char* label,
-														 const char*                         display,
+														 const char* display,
 														 const AeronUiControllerCaptureDesc* desc,
-														 AeronUiControllerInput*             out);
-void                           AeronUi_CancelControllerCapture(AeronUiContext* ctx);
+														 AeronUiControllerInput* out);
+void AeronUi_CancelControllerCapture(AeronUiContext* ctx);
 
 typedef enum AeronUiKeyboardCaptureResult {
 	AERON_UI_KEYBOARD_CAPTURE_NONE = 0,
@@ -379,7 +379,7 @@ typedef enum AeronUiKeyboardCaptureResult {
 /* Escape cancels. Modifier keys alone are captured on release. */
 AeronUiKeyboardCaptureResult AeronUi_KeyboardCapture(AeronUiContext* ctx, const char* label,
 													 const char* display, AeronKeyChord* out);
-void                         AeronUi_CancelKeyboardCapture(AeronUiContext* ctx);
+void AeronUi_CancelKeyboardCapture(AeronUiContext* ctx);
 /* Includes ownership of the completion/cancellation frame. */
 int AeronUi_KeyboardCaptureActive(const AeronUiContext* ctx);
 /* Whether a text field is being edited: typed characters go to it. */

@@ -6,42 +6,42 @@
 #include <string.h>
 
 enum {
-	NODE_GROUP           = 0,
-	NODE_FACE_DATA       = 1,
-	NODE_MESH_VERTICES   = 3,
-	NODE_NODE_REFERENCE  = 7,
-	NODE_VERTEX_NORMALS  = 11,
-	NODE_TEXTURE_COORDS  = 13,
-	NODE_TEXTURE         = 20,
-	NODE_FACE_GROUPING   = 21,
-	NODE_HARDPOINT       = 22,
-	NODE_ROTATION_SCALE  = 23,
+	NODE_GROUP = 0,
+	NODE_FACE_DATA = 1,
+	NODE_MESH_VERTICES = 3,
+	NODE_NODE_REFERENCE = 7,
+	NODE_VERTEX_NORMALS = 11,
+	NODE_TEXTURE_COORDS = 13,
+	NODE_TEXTURE = 20,
+	NODE_FACE_GROUPING = 21,
+	NODE_HARDPOINT = 22,
+	NODE_ROTATION_SCALE = 23,
 	NODE_MESH_DESCRIPTOR = 25,
-	NODE_TEXTURE_ALPHA   = 26,
-	NODE_ENGINE_GLOW     = 28,
+	NODE_TEXTURE_ALPHA = 26,
+	NODE_ENGINE_GLOW = 28,
 };
 
 enum { NODE_HEADER_BYTES = 24, CONTAINER_BYTES = 14, TEXTURE_HEADER_BYTES = 24 };
 
 typedef struct write_node {
-	int32_t      type;
-	char*        name;
+	int32_t type;
+	char* name;
 	opt_wnode_t* children;
-	uint32_t     child_count;
-	int32_t      param1;
-	uint8_t*     payload;
-	uint32_t     payload_size;
-	uint32_t     palette_offset; /* texture: palette position inside the payload */
-	uint32_t     offset;         /* node header offset after layout */
-	bool         placed;
+	uint32_t child_count;
+	int32_t param1;
+	uint8_t* payload;
+	uint32_t payload_size;
+	uint32_t palette_offset; /* texture: palette position inside the payload */
+	uint32_t offset;         /* node header offset after layout */
+	bool placed;
 } write_node;
 
 struct opt_writer {
 	opt_write_profile_t profile;
-	write_node*         nodes;
-	uint32_t            count;
-	uint32_t            capacity;
-	bool                failed;
+	write_node* nodes;
+	uint32_t count;
+	uint32_t capacity;
+	bool failed;
 };
 
 /* ===== Little-endian encoding ======================================== */
@@ -94,19 +94,19 @@ static opt_wnode_t add_node(opt_writer_t* writer, int32_t type, const char* name
 		goto fail;
 	if (writer->count == writer->capacity) {
 		const uint32_t capacity = writer->capacity ? writer->capacity * 2 : 64;
-		write_node*    grown    = realloc(writer->nodes, (size_t)capacity * sizeof *grown);
+		write_node* grown = realloc(writer->nodes, (size_t)capacity * sizeof *grown);
 		if (!grown)
 			goto fail;
-		writer->nodes    = grown;
+		writer->nodes = grown;
 		writer->capacity = capacity;
 	}
 	write_node* node = &writer->nodes[writer->count];
 	memset(node, 0, sizeof *node);
-	node->type         = type;
-	node->param1       = param1;
-	node->payload      = payload;
+	node->type = type;
+	node->param1 = param1;
+	node->payload = payload;
 	node->payload_size = payload_size;
-	node->child_count  = (uint32_t)child_count;
+	node->child_count = (uint32_t)child_count;
 	if (name) {
 		node->name = malloc(strlen(name) + 1);
 		if (!node->name)
@@ -151,8 +151,8 @@ static opt_wnode_t vector_node(opt_writer_t* writer, int32_t type, const float* 
 							   int width) {
 	if (count < 0 || (count && !values) || (size_t)count > (size_t)INT32_MAX / ((size_t)width * 4))
 		return node_failed(writer);
-	const size_t size    = (size_t)count * (size_t)width * 4;
-	uint8_t*     payload = payload_alloc(writer, size);
+	const size_t size = (size_t)count * (size_t)width * 4;
+	uint8_t* payload = payload_alloc(writer, size);
 	if (!payload)
 		return 0;
 	for (size_t index = 0; index < (size_t)count * (size_t)width; ++index)
@@ -193,8 +193,8 @@ opt_wnode_t opt_w_rot_scale(opt_writer_t* writer, const AeronOptRotScale* rot_sc
 	if (!payload)
 		return node_failed(writer);
 	uint8_t* cursor = put_vec3(payload, rot_scale->pivot);
-	cursor          = put_vec3(cursor, rot_scale->rotation_axis);
-	cursor          = put_vec3(cursor, rot_scale->direction_axis);
+	cursor = put_vec3(cursor, rot_scale->rotation_axis);
+	cursor = put_vec3(cursor, rot_scale->direction_axis);
 	put_vec3(cursor, rot_scale->up_axis);
 	return add_node(writer, NODE_ROTATION_SCALE, NULL, NULL, 0, 1, payload, 48);
 }
@@ -216,9 +216,9 @@ opt_wnode_t opt_w_engine_glow(opt_writer_t* writer, const AeronOptEngineGlow* gl
 	put_u32(payload + 4, glow->core_color);
 	put_u32(payload + 8, glow->outer_color);
 	uint8_t* cursor = put_vec3(payload + 12, glow->dimensions);
-	cursor          = put_vec3(cursor, glow->position);
-	cursor          = put_vec3(cursor, glow->look);
-	cursor          = put_vec3(cursor, glow->up);
+	cursor = put_vec3(cursor, glow->position);
+	cursor = put_vec3(cursor, glow->look);
+	cursor = put_vec3(cursor, glow->up);
 	put_vec3(cursor, glow->right);
 	return add_node(writer, NODE_ENGINE_GLOW, NULL, NULL, 0, 1, payload, 72);
 }
@@ -251,10 +251,10 @@ opt_wnode_t opt_w_texture(opt_writer_t* writer, const char* name, int width, int
 		return node_failed(writer);
 	/* In V2, a 4096-byte 8-bit shade table comes before the RGB565 rows. It
 	 * is filled with 0xCD, as the original tools wrote it. */
-	const uint32_t prefix  = writer->profile == OPT_WRITE_PROFILE_V2 ? 4096u : 0u;
+	const uint32_t prefix = writer->profile == OPT_WRITE_PROFILE_V2 ? 4096u : 0u;
 	const uint32_t palette = prefix + 16u * 256u * 2u;
-	const uint32_t size    = TEXTURE_HEADER_BYTES + (uint32_t)chain_bytes + palette;
-	uint8_t*       payload = payload_alloc(writer, size);
+	const uint32_t size = TEXTURE_HEADER_BYTES + (uint32_t)chain_bytes + palette;
+	uint8_t* payload = payload_alloc(writer, size);
 	if (!payload)
 		return 0;
 	put_u32(payload, 0); /* palette address, set at finish */
@@ -267,7 +267,7 @@ opt_wnode_t opt_w_texture(opt_writer_t* writer, const char* name, int width, int
 	uint8_t* block = payload + TEXTURE_HEADER_BYTES + chain_bytes;
 	memset(block, 0xCD, prefix);
 	for (uint32_t entry = 0; entry < 16u * 256u; ++entry) {
-		block[prefix + entry * 2]     = (uint8_t)rgb565_16x256[entry];
+		block[prefix + entry * 2] = (uint8_t)rgb565_16x256[entry];
 		block[prefix + entry * 2 + 1] = (uint8_t)(rgb565_16x256[entry] >> 8);
 	}
 	const opt_wnode_t node =
@@ -280,8 +280,8 @@ opt_wnode_t opt_w_texture(opt_writer_t* writer, const char* name, int width, int
 opt_wnode_t opt_w_node_ref(opt_writer_t* writer, const char* name) {
 	if (!name)
 		return node_failed(writer);
-	const size_t length  = strlen(name) + 1;
-	uint8_t*     payload = payload_alloc(writer, length);
+	const size_t length = strlen(name) + 1;
+	uint8_t* payload = payload_alloc(writer, length);
 	if (!payload)
 		return 0;
 	memcpy(payload, name, length);
@@ -333,7 +333,7 @@ int opt_writer_finish(opt_writer_t* writer, const opt_wnode_t* roots, int root_c
 	if (writer->failed)
 		return fail(error, error_size, "OPT writer node construction failed");
 	for (uint32_t index = 0; index < writer->count; ++index) {
-		const int32_t type          = writer->nodes[index].type;
+		const int32_t type = writer->nodes[index].type;
 		writer->nodes[index].placed = false;
 		if (writer->profile == OPT_WRITE_PROFILE_V2 &&
 			(type == NODE_ENGINE_GLOW || type == NODE_TEXTURE_ALPHA))
@@ -358,11 +358,11 @@ int opt_writer_finish(opt_writer_t* writer, const opt_wnode_t* roots, int root_c
 		const write_node* node = &writer->nodes[index];
 		if (!node->placed)
 			continue;
-		uint8_t*       at          = out + node->offset;
-		const uint32_t name_bytes  = node->name ? (uint32_t)strlen(node->name) + 1 : 0;
-		const uint32_t names_at    = node->offset + NODE_HEADER_BYTES;
+		uint8_t* at = out + node->offset;
+		const uint32_t name_bytes = node->name ? (uint32_t)strlen(node->name) + 1 : 0;
+		const uint32_t names_at = node->offset + NODE_HEADER_BYTES;
 		const uint32_t children_at = names_at + name_bytes;
-		const uint32_t payload_at  = children_at + node->child_count * 4;
+		const uint32_t payload_at = children_at + node->child_count * 4;
 		put_u32(at, node->name ? OPT_WRITE_BASE_ADDRESS + names_at : 0);
 		put_u32(at + 4, (uint32_t)node->type);
 		put_u32(at + 8, node->child_count);
@@ -383,7 +383,7 @@ int opt_writer_finish(opt_writer_t* writer, const opt_wnode_t* roots, int root_c
 		if (node->type == NODE_TEXTURE)
 			put_u32(out + payload_at, OPT_WRITE_BASE_ADDRESS + payload_at + node->palette_offset);
 	}
-	*payload      = out;
+	*payload = out;
 	*payload_size = (int)cursor;
 	return 1;
 }

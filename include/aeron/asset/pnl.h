@@ -9,7 +9,7 @@ typedef AeronIndexedFrame AeronPnlBitmap;
 
 typedef struct AeronPnlList {
 	AeronByteSpan* bitmaps;
-	uint32_t       count;
+	uint32_t count;
 } AeronPnlList;
 
 /* List views borrow the input. Clean EOF can shorten declared_count. */

@@ -15,13 +15,13 @@ bool Aeron_ImageBuildCoverageRgba8(const uint8_t* rgba, int width, int height, A
 	if (!rgba || !out || width <= 0 || height <= 0 || width > UINT16_MAX || height > UINT16_MAX)
 		return false;
 	const int columns = (width + 3) / 4;
-	const int rows    = (height + 3) / 4;
+	const int rows = (height + 3) / 4;
 	if ((size_t)width > SIZE_MAX / 4 / (size_t)height ||
 		(size_t)columns > SIZE_MAX / sizeof(AeronImageCoverageRect) / (size_t)rows)
 		return false;
-	const size_t            cell_count = (size_t)columns * (size_t)rows;
-	uint8_t*                cells      = calloc(cell_count, 1);
-	AeronImageCoverageRect* rects      = calloc(cell_count, sizeof *rects);
+	const size_t cell_count = (size_t)columns * (size_t)rows;
+	uint8_t* cells = calloc(cell_count, 1);
+	AeronImageCoverageRect* rects = calloc(cell_count, sizeof *rects);
 	if (!cells || !rects) {
 		free(cells);
 		free(rects);
@@ -55,18 +55,18 @@ bool Aeron_ImageBuildCoverageRgba8(const uint8_t* rgba, int width, int height, A
 			for (int row = 0; row < run_height; ++row)
 				memset(cells + (size_t)(y + row) * (size_t)columns + (size_t)x, 0, (size_t)run_width);
 			rects[count++] = (AeronImageCoverageRect) {
-				.x      = (int32_t)(x * 4),
-				.y      = (int32_t)(y * 4),
-				.width  = (int32_t)((x * 4 + run_width * 4 > width) ? width - x * 4 : run_width * 4),
+				.x = (int32_t)(x * 4),
+				.y = (int32_t)(y * 4),
+				.width = (int32_t)((x * 4 + run_width * 4 > width) ? width - x * 4 : run_width * 4),
 				.height = (int32_t)((y * 4 + run_height * 4 > height) ? height - y * 4 : run_height * 4),
 			};
 			x += run_width;
 		}
 	}
 	free(cells);
-	out->rects  = rects;
-	out->count  = count;
-	out->width  = (uint16_t)width;
+	out->rects = rects;
+	out->count = count;
+	out->width = (uint16_t)width;
 	out->height = (uint16_t)height;
 	return true;
 }

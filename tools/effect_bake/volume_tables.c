@@ -9,7 +9,7 @@
 #include "tool_text.h"
 
 const double SHADOW_STRENGTH[SHADOW_STRENGTHS] = { 0.0625, 0.125, 0.25, 0.5, 1.0, 2.0 };
-const double PHASE_ASYMMETRY[PHASE_FUNCTIONS]  = { -0.3, 0.0, 0.3, 0.6 };
+const double PHASE_ASYMMETRY[PHASE_FUNCTIONS] = { -0.3, 0.0, 0.3, 0.6 };
 
 int read_table_axes(const char* dir, TableAxes* axes) {
 	char path[1024];
@@ -18,11 +18,11 @@ int read_table_axes(const char* dir, TableAxes* axes) {
 	if (!json)
 		return 0;
 	axes->temperature_offset = json_number_at(json, "temperature_offset", 0);
-	axes->temperature_top    = json_number_at(json, "temperature_top", 0);
-	axes->flames_top         = json_number_at(json, "flames_top", 0);
-	axes->density_top        = json_number_at(json, "density_top", 0);
+	axes->temperature_top = json_number_at(json, "temperature_top", 0);
+	axes->flames_top = json_number_at(json, "flames_top", 0);
+	axes->density_top = json_number_at(json, "density_top", 0);
 	axes->density_over_asset = strstr(json, "\"asset\"") != NULL;
-	axes->glow_albedo        = json_number_at(json, "glow_albedo", 0) == 1;
+	axes->glow_albedo = json_number_at(json, "glow_albedo", 0) == 1;
 	for (int b = 0; b < GLOW_BLURS; ++b)
 		axes->glow_m[b] = json_number_at(json, "glow_m", b);
 	free(json);
@@ -47,8 +47,8 @@ double density_coordinate(double density) { return fmin(fmax(density, 0.0), 1.0)
 
 void bilinear_cells(double u, double v, int nu, int nv, int cell[4], double weight[4]) {
 	int iu = (int)floor(u), iv = (int)floor(v);
-	iu              = iu > nu - 2 ? nu - 2 : iu;
-	iv              = iv > nv - 2 ? nv - 2 : iv;
+	iu = iu > nu - 2 ? nu - 2 : iu;
+	iv = iv > nv - 2 ? nv - 2 : iv;
 	const double fu = u - iu, fv = v - iv;
 	cell[0] = iu * nv + iv, weight[0] = (1 - fu) * (1 - fv);
 	cell[1] = (iu + 1) * nv + iv, weight[1] = fu * (1 - fv);

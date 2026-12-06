@@ -29,79 +29,79 @@ static const char* const kChannelName[CH_COUNT] = { "base", "emissive", "mr" };
 /* A skin on one material: the image of each channel (-1: none). */
 typedef struct MaterialSkin {
 	char* name;
-	int   image[CH_COUNT];
+	int image[CH_COUNT];
 	float emissive_strength; /* < 0: not given */
 } MaterialSkin;
 
 typedef struct SkinLayer {
 	char* skin;
-	int   opacity;
+	int opacity;
 } SkinLayer;
 
 typedef struct SkinVariant {
-	char*      name;
-	int        own;   /* index of the file's variant of the same name, or -1 */
-	int        base;  /* variant index of the base, -1 for none */
-	int        index; /* index of the variant in the cooked file */
+	char* name;
+	int own;   /* index of the file's variant of the same name, or -1 */
+	int base;  /* variant index of the base, -1 for none */
+	int index; /* index of the variant in the cooked file */
 	SkinLayer* layers;
-	size_t     layer_count;
+	size_t layer_count;
 } SkinVariant;
 
 /* ---- Composites ------------------------------------------------------ */
 
 typedef struct LayerSource {
-	int   image;    /* the layer's image for the channel */
-	int   coverage; /* its base color image: alpha is the coverage */
-	int   opacity;
+	int image;    /* the layer's image for the channel */
+	int coverage; /* its base color image: alpha is the coverage */
+	int opacity;
 	float scale; /* emissive: its strength over the composite's */
 } LayerSource;
 
 typedef struct CompositeImage {
-	int          channel;
-	int          own_image; /* -1: the uniform own_value */
-	uint8_t      own_value[4];
-	float        own_scale;
+	int channel;
+	int own_image; /* -1: the uniform own_value */
+	uint8_t own_value[4];
+	float own_scale;
 	LayerSource* layers;
-	size_t       layer_count;
-	char*        label;
-	uint8_t*     rgba;
-	int          w, h;
-	bool         done, failed;
+	size_t layer_count;
+	char* label;
+	uint8_t* rgba;
+	int w, h;
+	bool done, failed;
 } CompositeImage;
 
 typedef struct LoadedImage {
-	int      image;
+	int image;
 	uint8_t* rgba;
-	int      w, h;
-	bool     owned; /* read from a file, not borrowed from the image source */
+	int w, h;
+	bool owned; /* read from a file, not borrowed from the image source */
 } LoadedImage;
 
 typedef struct CompositeMaterial {
-	int   material; /* the source material */
-	char* key;      /* its layers, as skin:opacity,... */
-	int   index;    /* the composite material */
+	int material; /* the source material */
+	char* key;    /* its layers, as skin:opacity,... */
+	int index;    /* the composite material */
 } CompositeMaterial;
 
 struct SkinLayers {
-	char*                       gltf_path;
+	char* gltf_path;
 	AeronGltfCookUriImageSource images; /* NULL: the PNG files next to gltf_path */
-	void*                       images_context;
-	bool                        verbose;
-	char**                      uris; /* the file's image URIs, by image index */
-	size_t                      uri_count;
+	void* images_context;
+	bool verbose;
+	char** uris; /* the file's image URIs, by image index */
+	size_t uri_count;
 
 	CompositeImage* composites;
-	size_t          composite_count;
-	LoadedImage**   loaded; /* each allocated alone, so that pointers to them stay valid */
-	size_t          loaded_count;
-	double          seconds;
-	size_t          material_count; /* composite materials */
-	size_t          variant_count;
+	size_t composite_count;
+	LoadedImage** loaded; /* each allocated alone, so that pointers to them stay valid */
+	size_t loaded_count;
+	double seconds;
+	size_t material_count; /* composite materials */
+	size_t variant_count;
 };
 
 static char* dup_string(const char* s) {
-	const size_t n    = strlen(s) + 1;
-	char*        copy = (char*)malloc(n);
+	const size_t n = strlen(s) + 1;
+	char* copy = (char*)malloc(n);
 	if (copy)
 		memcpy(copy, s, n);
 	return copy;
@@ -110,11 +110,11 @@ static char* dup_string(const char* s) {
 static bool grow(void** items, size_t count, size_t* capacity, size_t size) {
 	if (count < *capacity)
 		return true;
-	const size_t cap   = *capacity ? *capacity * 2 : 8;
-	void*        grown = realloc(*items, cap * size);
+	const size_t cap = *capacity ? *capacity * 2 : 8;
+	void* grown = realloc(*items, cap * size);
 	if (!grown)
 		return false;
-	*items    = grown;
+	*items = grown;
 	*capacity = cap;
 	return true;
 }
@@ -141,7 +141,7 @@ static cJSON* get_or_add_array(cJSON* parent, const char* key) {
 __attribute__((format(printf, 1, 2)))
 #endif
 static bool fail(const char* format, ...) {
-	char    message[1024];
+	char message[1024];
 	va_list args;
 	va_start(args, format);
 	vsnprintf(message, sizeof message, format, args);
@@ -167,7 +167,7 @@ static bool valid_skin_name(const char* name) {
 static int texture_image(const cJSON* document, const cJSON* info) {
 	if (!info)
 		return -1;
-	const cJSON* index    = get(info, "index");
+	const cJSON* index = get(info, "index");
 	const cJSON* textures = get(document, "textures");
 	if (!cJSON_IsNumber(index) || index->valueint < 0 || index->valueint >= cJSON_GetArraySize(textures))
 		return -2;
@@ -185,9 +185,9 @@ static cJSON* flight_model(cJSON* object) {
 /* The model root: the default scene's first node. */
 static cJSON* model_root(cJSON* document) {
 	const cJSON* scene_index = get(document, "scene");
-	const int    s           = cJSON_IsNumber(scene_index) ? scene_index->valueint : 0;
-	const cJSON* nodes       = get(cJSON_GetArrayItem(get(document, "scenes"), s), "nodes");
-	const cJSON* first       = cJSON_GetArrayItem(nodes, 0);
+	const int s = cJSON_IsNumber(scene_index) ? scene_index->valueint : 0;
+	const cJSON* nodes = get(cJSON_GetArrayItem(get(document, "scenes"), s), "nodes");
+	const cJSON* first = cJSON_GetArrayItem(nodes, 0);
 	return cJSON_IsNumber(first) ? cJSON_GetArrayItem(get(document, "nodes"), first->valueint) : NULL;
 }
 
@@ -204,12 +204,12 @@ bool SkinLayers_Present(const cJSON* document) {
 
 typedef struct Inputs {
 	MaterialSkin** skins; /* per material */
-	size_t*        skin_count;
-	size_t         material_count;
-	SkinVariant*   variants;
-	size_t         variant_count;
-	char**         khr_names;
-	size_t         khr_count;
+	size_t* skin_count;
+	size_t material_count;
+	SkinVariant* variants;
+	size_t variant_count;
+	char** khr_names;
+	size_t khr_count;
 } Inputs;
 
 static void inputs_free(Inputs* in) {
@@ -244,9 +244,9 @@ static const char* material_name(const cJSON* document, size_t m) {
 
 static bool read_material_skins(const cJSON* document, Inputs* in) {
 	const cJSON* materials = get(document, "materials");
-	in->material_count     = (size_t)cJSON_GetArraySize(materials);
-	in->skins              = (MaterialSkin**)calloc(in->material_count + 1, sizeof *in->skins);
-	in->skin_count         = (size_t*)calloc(in->material_count + 1, sizeof *in->skin_count);
+	in->material_count = (size_t)cJSON_GetArraySize(materials);
+	in->skins = (MaterialSkin**)calloc(in->material_count + 1, sizeof *in->skins);
+	in->skin_count = (size_t*)calloc(in->material_count + 1, sizeof *in->skin_count);
 	if (!in->skins || !in->skin_count)
 		return fail("out of memory");
 	for (size_t m = 0; m < in->material_count; ++m) {
@@ -256,25 +256,25 @@ static bool read_material_skins(const cJSON* document, Inputs* in) {
 		if (!cJSON_IsObject(skins))
 			return fail("material '%s': skins is not an object", material_name(document, m));
 		const size_t count = (size_t)cJSON_GetArraySize(skins);
-		in->skins[m]       = (MaterialSkin*)calloc(count + 1, sizeof *in->skins[m]);
+		in->skins[m] = (MaterialSkin*)calloc(count + 1, sizeof *in->skins[m]);
 		if (!in->skins[m])
 			return fail("out of memory");
 		const cJSON* skin;
 		cJSON_ArrayForEach(skin, skins) {
 			MaterialSkin* out = &in->skins[m][in->skin_count[m]++];
-			out->name         = dup_string(skin->string);
+			out->name = dup_string(skin->string);
 			if (!out->name)
 				return fail("out of memory");
 			if (!valid_skin_name(skin->string))
 				return fail("material '%s': invalid skin name '%s'", material_name(document, m),
 							skin->string);
-			out->image[CH_BASE]     = texture_image(document, get(skin, "baseColorTexture"));
+			out->image[CH_BASE] = texture_image(document, get(skin, "baseColorTexture"));
 			out->image[CH_EMISSIVE] = texture_image(document, get(skin, "emissiveTexture"));
-			out->image[CH_MR]       = texture_image(document, get(skin, "metallicRoughnessTexture"));
+			out->image[CH_MR] = texture_image(document, get(skin, "metallicRoughnessTexture"));
 			if (out->image[CH_BASE] < 0 || out->image[CH_EMISSIVE] == -2 || out->image[CH_MR] == -2)
 				return fail("material '%s', skin '%s': missing or invalid texture",
 							material_name(document, m), skin->string);
-			const cJSON* strength  = get(skin, "emissiveStrength");
+			const cJSON* strength = get(skin, "emissiveStrength");
 			out->emissive_strength = cJSON_IsNumber(strength) ? (float)strength->valuedouble : -1.0f;
 			if (strength && (!cJSON_IsNumber(strength) || strength->valuedouble < 0.0))
 				return fail("material '%s', skin '%s': emissiveStrength is a number >= 0",
@@ -293,13 +293,13 @@ static int variant_index(const Inputs* in, const char* name) {
 
 static bool read_variants(cJSON* document, Inputs* in) {
 	const cJSON* khr = get(get(get(document, "extensions"), "KHR_materials_variants"), "variants");
-	in->khr_count    = (size_t)cJSON_GetArraySize(khr);
-	in->khr_names    = (char**)calloc(in->khr_count + 1, sizeof *in->khr_names);
+	in->khr_count = (size_t)cJSON_GetArraySize(khr);
+	in->khr_names = (char**)calloc(in->khr_count + 1, sizeof *in->khr_names);
 	if (!in->khr_names)
 		return fail("out of memory");
 	for (size_t v = 0; v < in->khr_count; ++v) {
 		const cJSON* name = get(cJSON_GetArrayItem(khr, (int)v), "name");
-		in->khr_names[v]  = cJSON_IsString(name) ? name->valuestring : "";
+		in->khr_names[v] = cJSON_IsString(name) ? name->valuestring : "";
 	}
 	const cJSON* list = get(flight_model(model_root(document)), "skinVariants");
 	if (!list)
@@ -307,15 +307,15 @@ static bool read_variants(cJSON* document, Inputs* in) {
 	if (!cJSON_IsArray(list))
 		return fail("skinVariants is not a list");
 	in->variant_count = (size_t)cJSON_GetArraySize(list);
-	in->variants      = (SkinVariant*)calloc(in->variant_count + 1, sizeof *in->variants);
+	in->variants = (SkinVariant*)calloc(in->variant_count + 1, sizeof *in->variants);
 	if (!in->variants)
 		return fail("out of memory");
 	for (size_t v = 0; v < in->variant_count; ++v) {
-		const cJSON* item   = cJSON_GetArrayItem(list, (int)v);
-		const cJSON* name   = get(item, "name");
-		const cJSON* base   = get(item, "base");
+		const cJSON* item = cJSON_GetArrayItem(list, (int)v);
+		const cJSON* name = get(item, "name");
+		const cJSON* base = get(item, "base");
 		const cJSON* layers = get(item, "layers");
-		SkinVariant* out    = &in->variants[v];
+		SkinVariant* out = &in->variants[v];
 		if (!cJSON_IsString(name) || !name->valuestring[0])
 			return fail("a skin variant has no name");
 		out->name = dup_string(name->valuestring);
@@ -342,12 +342,12 @@ static bool read_variants(cJSON* document, Inputs* in) {
 		if (!out->layers)
 			return fail("out of memory");
 		for (size_t l = 0; l < out->layer_count; ++l) {
-			const cJSON* layer   = cJSON_GetArrayItem(layers, (int)l);
-			const cJSON* skin    = get(layer, "skin");
+			const cJSON* layer = cJSON_GetArrayItem(layers, (int)l);
+			const cJSON* skin = get(layer, "skin");
 			const cJSON* opacity = get(layer, "opacity");
 			if (!cJSON_IsString(skin))
 				return fail("skin variant '%s': a layer has no skin", out->name);
-			out->layers[l].skin    = dup_string(skin->valuestring);
+			out->layers[l].skin = dup_string(skin->valuestring);
 			out->layers[l].opacity = opacity ? opacity->valueint : 100;
 			if (!out->layers[l].skin)
 				return fail("out of memory");
@@ -397,23 +397,23 @@ static float number_or(const cJSON* item, float fallback) {
 /* ---- Expansion ------------------------------------------------------- */
 
 typedef struct Expansion {
-	cJSON*             document;
-	Inputs*            in;
-	SkinLayers*        out;
+	cJSON* document;
+	Inputs* in;
+	SkinLayers* out;
 	CompositeMaterial* materials;
-	size_t             material_count, material_capacity;
-	size_t             composite_capacity;
-	bool               uses_strength;
+	size_t material_count, material_capacity;
+	size_t composite_capacity;
+	bool uses_strength;
 } Expansion;
 
 /* Adds an image with a composite URI, and a texture of it. Returns the
  * texture index, or -1. */
 static int add_composite_texture(Expansion* x, size_t composite, const char* name, const cJSON* sampler) {
-	cJSON* images   = get_or_add_array(x->document, "images");
+	cJSON* images = get_or_add_array(x->document, "images");
 	cJSON* textures = get_or_add_array(x->document, "textures");
-	cJSON* image    = cJSON_CreateObject();
-	cJSON* texture  = cJSON_CreateObject();
-	char   uri[64];
+	cJSON* image = cJSON_CreateObject();
+	cJSON* texture = cJSON_CreateObject();
+	char uri[64];
 	snprintf(uri, sizeof uri, COMPOSITE_SCHEME "%zu", composite);
 	if (!images || !textures || !image || !texture || !cJSON_AddStringToObject(image, "uri", uri) ||
 		!cJSON_AddStringToObject(image, "name", name) ||
@@ -440,7 +440,7 @@ static cJSON* composite_reference(const cJSON* own, const cJSON* base, int textu
 		cJSON_DeleteItemFromObjectCaseSensitive(info, "scale");
 		cJSON_DeleteItemFromObjectCaseSensitive(info, "strength");
 	} else {
-		info                   = cJSON_CreateObject();
+		info = cJSON_CreateObject();
 		const cJSON* tex_coord = get(base, "texCoord");
 		const cJSON* transform = get(get(base, "extensions"), "KHR_texture_transform");
 		if (info && tex_coord)
@@ -471,26 +471,26 @@ static bool composite_channel(Expansion* x, cJSON* mat, size_t m, const Material
 	if (!with)
 		return true;
 
-	cJSON*       pbr       = get_or_add_object(mat, "pbrMetallicRoughness");
+	cJSON* pbr = get_or_add_object(mat, "pbrMetallicRoughness");
 	const cJSON* base_info = get(pbr, "baseColorTexture");
-	cJSON*       own_info  = (cJSON*)(ch == CH_BASE       ? base_info
-									  : ch == CH_EMISSIVE ? get(mat, "emissiveTexture")
-														  : get(pbr, "metallicRoughnessTexture"));
-	const int    own_image = texture_image(x->document, own_info);
+	cJSON* own_info = (cJSON*)(ch == CH_BASE       ? base_info
+							   : ch == CH_EMISSIVE ? get(mat, "emissiveTexture")
+												   : get(pbr, "metallicRoughnessTexture"));
+	const int own_image = texture_image(x->document, own_info);
 	if (own_image == -2)
 		return fail("material '%s': invalid %s texture", material_name(x->document, m), kChannelName[ch]);
 
 	if (!grow((void**)&x->out->composites, x->out->composite_count, &x->composite_capacity,
 			  sizeof *x->out->composites))
 		return fail("out of memory");
-	const size_t    index = x->out->composite_count;
-	CompositeImage* c     = &x->out->composites[index];
+	const size_t index = x->out->composite_count;
+	CompositeImage* c = &x->out->composites[index];
 	memset(c, 0, sizeof *c);
-	c->channel   = ch;
+	c->channel = ch;
 	c->own_image = own_image;
 	c->own_scale = 1.0f;
-	c->layers    = (LayerSource*)calloc(with, sizeof *c->layers);
-	c->label     = (char*)malloc(strlen(name) + 16);
+	c->layers = (LayerSource*)calloc(with, sizeof *c->layers);
+	c->label = (char*)malloc(strlen(name) + 16);
 	if (!c->layers || !c->label)
 		return fail("out of memory");
 	snprintf(c->label, strlen(name) + 16, "%s %s", name, kChannelName[ch]);
@@ -515,9 +515,9 @@ static bool composite_channel(Expansion* x, cJSON* mat, size_t m, const Material
 
 	/* Emissive strength: the material's, else the first emissive layer's,
 	 * else 1. Sources with another strength are scaled to it. */
-	float       strength     = 1.0f;
-	cJSON*      strength_ext = (cJSON*)get(get(mat, "extensions"), "KHR_materials_emissive_strength");
-	const bool  own_has      = strength_ext != NULL;
+	float strength = 1.0f;
+	cJSON* strength_ext = (cJSON*)get(get(mat, "extensions"), "KHR_materials_emissive_strength");
+	const bool own_has = strength_ext != NULL;
 	const float own_strength = own_has ? number_or(get(strength_ext, "emissiveStrength"), 1.0f) : 1.0f;
 	if (ch == CH_EMISSIVE) {
 		strength = own_strength;
@@ -533,10 +533,10 @@ static bool composite_channel(Expansion* x, cJSON* mat, size_t m, const Material
 		if (skins[l]->image[ch] < 0)
 			continue;
 		LayerSource* s = &c->layers[c->layer_count++];
-		s->image       = skins[l]->image[ch];
-		s->coverage    = skins[l]->image[CH_BASE];
-		s->opacity     = chain[l].opacity;
-		s->scale       = 1.0f;
+		s->image = skins[l]->image[ch];
+		s->coverage = skins[l]->image[CH_BASE];
+		s->opacity = chain[l].opacity;
+		s->scale = 1.0f;
 		if (ch == CH_EMISSIVE && strength > 0.0f) {
 			const float layer =
 				skins[l]->emissive_strength >= 0.0f ? skins[l]->emissive_strength : own_strength;
@@ -556,8 +556,8 @@ static bool composite_channel(Expansion* x, cJSON* mat, size_t m, const Material
 		if (!base_info)
 			cJSON_AddItemToObject(pbr, "baseColorTexture", info);
 		if (own_image < 0) {
-			cJSON*      factor = (cJSON*)get(pbr, "baseColorFactor");
-			const float alpha  = number_or(cJSON_GetArrayItem(factor, 3), 1.0f);
+			cJSON* factor = (cJSON*)get(pbr, "baseColorFactor");
+			const float alpha = number_or(cJSON_GetArrayItem(factor, 3), 1.0f);
 			cJSON_DeleteItemFromObjectCaseSensitive(pbr, "baseColorFactor");
 			const double rgba[4] = { 1.0, 1.0, 1.0, alpha };
 			cJSON_AddItemToObject(pbr, "baseColorFactor", cJSON_CreateDoubleArray(rgba, 4));
@@ -612,10 +612,10 @@ static int composite_material(Expansion* x, size_t m, const SkinLayer* chain, si
 			return x->materials[i].index;
 		}
 
-	cJSON*       materials = (cJSON*)get(x->document, "materials");
-	cJSON*       mat       = cJSON_Duplicate(cJSON_GetArrayItem(materials, (int)m), true);
-	const size_t number    = x->material_count;
-	char         name[384];
+	cJSON* materials = (cJSON*)get(x->document, "materials");
+	cJSON* mat = cJSON_Duplicate(cJSON_GetArrayItem(materials, (int)m), true);
+	const size_t number = x->material_count;
+	char name[384];
 	snprintf(name, sizeof name, "%s_skin%03zu", material_name(x->document, m), number);
 	const MaterialSkin** skins = (const MaterialSkin**)calloc(count, sizeof *skins);
 	bool ok = mat && skins &&
@@ -627,7 +627,7 @@ static int composite_material(Expansion* x, size_t m, const SkinLayer* chain, si
 		cJSON_AddStringToObject(mat, "name", name);
 		/* The composite has no skins of its own. */
 		cJSON* extensions = (cJSON*)get(mat, "extensions");
-		cJSON* own        = flight_model(mat);
+		cJSON* own = flight_model(mat);
 		cJSON_DeleteItemFromObjectCaseSensitive(own, "skins");
 		if (own && !own->child)
 			cJSON_DeleteItemFromObjectCaseSensitive(extensions, "AERON_flight_model");
@@ -644,9 +644,9 @@ static int composite_material(Expansion* x, size_t m, const SkinLayer* chain, si
 	}
 	cJSON_AddItemToArray(materials, mat);
 	CompositeMaterial* entry = &x->materials[x->material_count++];
-	entry->material          = (int)m;
-	entry->key               = key;
-	entry->index             = cJSON_GetArraySize(materials) - 1;
+	entry->material = (int)m;
+	entry->key = key;
+	entry->index = cJSON_GetArraySize(materials) - 1;
 	return entry->index;
 }
 
@@ -703,8 +703,8 @@ static int mapped_material(const cJSON* primitive, int variant) {
 }
 
 static bool expand(Expansion* x) {
-	Inputs*      in        = x->in;
-	cJSON*       document  = x->document;
+	Inputs* in = x->in;
+	cJSON* document = x->document;
 	const size_t khr_count = in->khr_count;
 
 	/* The variants: the file's, then the skin variants that are not one of
@@ -727,8 +727,8 @@ static bool expand(Expansion* x) {
 		}
 		cJSON_AddItemToArray(variants, item);
 	}
-	cJSON* used  = get_or_add_array(document, "extensionsUsed");
-	bool   found = false;
+	cJSON* used = get_or_add_array(document, "extensionsUsed");
+	bool found = false;
 	if (!used)
 		return fail("out of memory");
 	const cJSON* name;
@@ -744,10 +744,10 @@ static bool expand(Expansion* x) {
 	 * materials are looked up in the file's mappings before any mapping
 	 * changes. */
 	SkinLayer* chain = NULL;
-	size_t     most  = 1;
+	size_t most = 1;
 	for (size_t v = 0; v < in->variant_count; ++v)
 		most = in->variants[v].layer_count > most ? in->variants[v].layer_count : most;
-	chain   = (SkinLayer*)calloc(most, sizeof *chain);
+	chain = (SkinLayer*)calloc(most, sizeof *chain);
 	int* to = (int*)calloc(in->variant_count + 1, sizeof *to);
 	if (!chain || !to) {
 		free(chain);
@@ -764,8 +764,8 @@ static bool expand(Expansion* x) {
 				continue;
 			const size_t m = (size_t)material->valueint;
 			for (size_t v = 0; v < in->variant_count; ++v) {
-				const SkinVariant* sv    = &in->variants[v];
-				size_t             count = 0;
+				const SkinVariant* sv = &in->variants[v];
+				size_t count = 0;
 				for (size_t l = 0; l < sv->layer_count; ++l)
 					if (material_skin(in, m, sv->layers[l].skin))
 						chain[count++] = sv->layers[l];
@@ -819,34 +819,34 @@ static bool expand(Expansion* x) {
 			cJSON_AddItemToArray(used, cJSON_CreateString("KHR_materials_emissive_strength"));
 	}
 	x->out->material_count = x->material_count;
-	x->out->variant_count  = in->variant_count;
+	x->out->variant_count = in->variant_count;
 	return true;
 }
 
 SkinLayers* SkinLayers_Expand(cJSON* document, const char* gltf_path,
 							  AeronGltfCookUriImageSource image_source, void* images_context, bool verbose) {
 	SkinLayers* out = (SkinLayers*)calloc(1, sizeof *out);
-	Inputs      in  = { 0 };
+	Inputs in = { 0 };
 	if (!out || !(out->gltf_path = dup_string(gltf_path))) {
 		free(out);
 		fail("out of memory");
 		return NULL;
 	}
-	out->verbose        = verbose;
-	out->images         = image_source;
+	out->verbose = verbose;
+	out->images = image_source;
 	out->images_context = images_context;
 	/* The URIs of the file's images, before composites are added. */
 	const cJSON* images = get(document, "images");
-	out->uri_count      = (size_t)cJSON_GetArraySize(images);
-	out->uris           = (char**)calloc(out->uri_count + 1, sizeof *out->uris);
-	bool ok             = out->uris != NULL;
+	out->uri_count = (size_t)cJSON_GetArraySize(images);
+	out->uris = (char**)calloc(out->uri_count + 1, sizeof *out->uris);
+	bool ok = out->uris != NULL;
 	for (size_t i = 0; ok && i < out->uri_count; ++i) {
 		const cJSON* uri = get(cJSON_GetArrayItem(images, (int)i), "uri");
 		if (cJSON_IsString(uri))
 			ok = (out->uris[i] = dup_string(uri->valuestring)) != NULL;
 	}
 	Expansion x = { .document = document, .in = &in, .out = out };
-	ok          = ok && read_material_skins(document, &in) && read_variants(document, &in) && expand(&x);
+	ok = ok && read_material_skins(document, &in) && read_variants(document, &in) && expand(&x);
 	for (size_t i = 0; i < x.material_count; ++i)
 		free(x.materials[i].key);
 	free(x.materials);
@@ -885,8 +885,8 @@ static const LoadedImage* load_image(SkinLayers* s, int image) {
 			return NULL;
 		}
 		img.rgba = (uint8_t*)view.rgba;
-		img.w    = view.width;
-		img.h    = view.height;
+		img.w = view.width;
+		img.h = view.height;
 	} else {
 		char path[2048], err[256];
 		resolve_relative(path, sizeof path, s->gltf_path, s->uris[image]);
@@ -896,7 +896,7 @@ static const LoadedImage* load_image(SkinLayers* s, int image) {
 		}
 	}
 	LoadedImage** grown = (LoadedImage**)realloc(s->loaded, (s->loaded_count + 1) * sizeof *grown);
-	LoadedImage*  item  = (LoadedImage*)malloc(sizeof *item);
+	LoadedImage* item = (LoadedImage*)malloc(sizeof *item);
 	if (grown)
 		s->loaded = grown;
 	if (!grown || !item) {
@@ -905,7 +905,7 @@ static const LoadedImage* load_image(SkinLayers* s, int image) {
 			free(img.rgba);
 		return NULL;
 	}
-	*item                        = img;
+	*item = img;
 	s->loaded[s->loaded_count++] = item;
 	return item;
 }
@@ -922,9 +922,9 @@ static bool composite(SkinLayers* s, CompositeImage* c) {
 		return true;
 	if (c->failed)
 		return false;
-	c->failed                = true;
-	const clock_t      start = clock();
-	const LoadedImage* own   = c->own_image >= 0 ? load_image(s, c->own_image) : NULL;
+	c->failed = true;
+	const clock_t start = clock();
+	const LoadedImage* own = c->own_image >= 0 ? load_image(s, c->own_image) : NULL;
 	if (c->own_image >= 0 && !own)
 		return false;
 	int w = own ? own->w : 0, h = own ? own->h : 0;
@@ -944,7 +944,7 @@ static bool composite(SkinLayers* s, CompositeImage* c) {
 		}
 	}
 	const size_t n = (size_t)w * (size_t)h;
-	c->rgba        = (uint8_t*)malloc(n * 4 + 1);
+	c->rgba = (uint8_t*)malloc(n * 4 + 1);
 	if (!c->rgba)
 		return false;
 	for (size_t i = 0; i < n; ++i) {
@@ -961,9 +961,9 @@ static bool composite(SkinLayers* s, CompositeImage* c) {
 				d[k] = scale_srgb(d[k], c->own_scale);
 	}
 	for (size_t l = 0; l < c->layer_count; ++l) {
-		const LayerSource* src   = &c->layers[l];
-		const uint8_t*     layer = load_image(s, src->image)->rgba;
-		const uint8_t*     cover = load_image(s, src->coverage)->rgba;
+		const LayerSource* src = &c->layers[l];
+		const uint8_t* layer = load_image(s, src->image)->rgba;
+		const uint8_t* cover = load_image(s, src->coverage)->rgba;
 		for (size_t i = 0; i < n; ++i) {
 			const int a = ((int)cover[i * 4 + 3] * src->opacity + 50) / 100;
 			if (!a)
@@ -976,9 +976,9 @@ static bool composite(SkinLayers* s, CompositeImage* c) {
 			}
 		}
 	}
-	c->w      = w;
-	c->h      = h;
-	c->done   = true;
+	c->w = w;
+	c->h = h;
+	c->done = true;
 	c->failed = false;
 	s->seconds += (double)(clock() - start) / CLOCKS_PER_SEC;
 	return true;
@@ -987,7 +987,7 @@ static bool composite(SkinLayers* s, CompositeImage* c) {
 static long composite_index(const char* uri) {
 	if (!uri || strncmp(uri, COMPOSITE_SCHEME, strlen(COMPOSITE_SCHEME)) != 0)
 		return -1;
-	char*      end   = NULL;
+	char* end = NULL;
 	const long index = strtol(uri + strlen(COMPOSITE_SCHEME), &end, 10);
 	return end && !*end ? index : -1;
 }
@@ -999,8 +999,8 @@ bool SkinLayers_ImageProvider(void* context, const struct cgltf_image* image, Ae
 	if (c >= 0) {
 		if ((size_t)c >= s->composite_count || !composite(s, &s->composites[c]))
 			return false;
-		out->rgba   = s->composites[c].rgba;
-		out->width  = s->composites[c].w;
+		out->rgba = s->composites[c].rgba;
+		out->width = s->composites[c].w;
 		out->height = s->composites[c].h;
 		return true;
 	}
@@ -1009,8 +1009,8 @@ bool SkinLayers_ImageProvider(void* context, const struct cgltf_image* image, Ae
 			const LoadedImage* img = load_image(s, (int)i);
 			if (!img)
 				return false;
-			out->rgba   = img->rgba;
-			out->width  = img->w;
+			out->rgba = img->rgba;
+			out->width = img->w;
 			out->height = img->h;
 			return true;
 		}
@@ -1021,35 +1021,35 @@ bool SkinLayers_ImageProvider(void* context, const struct cgltf_image* image, Ae
 
 bool SkinLayers_ImageSize(void* context, const struct cgltf_image* image, int* width, int* height) {
 	SkinLayers* s = (SkinLayers*)context;
-	const long  c = composite_index(image->uri);
+	const long c = composite_index(image->uri);
 	if (c >= 0) {
 		if ((size_t)c >= s->composite_count)
 			return false;
 		/* The size composite() gives: its own image's, else its first
 		   layer's. */
 		const CompositeImage* composite_image = &s->composites[c];
-		const LoadedImage*    sized           = NULL;
+		const LoadedImage* sized = NULL;
 		if (composite_image->own_image >= 0)
 			sized = load_image(s, composite_image->own_image);
 		else if (composite_image->layer_count)
 			sized = load_image(s, composite_image->layers[0].image);
 		if (!sized)
 			return false;
-		*width  = sized->w;
+		*width = sized->w;
 		*height = sized->h;
 		return true;
 	}
 	AeronGltfCookImageView view;
 	if (!SkinLayers_ImageProvider(context, image, &view))
 		return false;
-	*width  = view.width;
+	*width = view.width;
 	*height = view.height;
 	return true;
 }
 
 void SkinLayers_ImageRelease(void* context, const struct cgltf_image* image) {
 	SkinLayers* s = (SkinLayers*)context;
-	const long  c = composite_index(image->uri);
+	const long c = composite_index(image->uri);
 	if (c < 0 || (size_t)c >= s->composite_count)
 		return;
 	CompositeImage* composite_image = &s->composites[c];

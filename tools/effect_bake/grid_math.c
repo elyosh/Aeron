@@ -12,10 +12,10 @@
 /* Blur along one axis of the cube, from src to dst. */
 typedef struct AxisBlur {
 	const float* src;
-	float*       dst;
-	int          n, axis, radius;
+	float* dst;
+	int n, axis, radius;
 	const float* kernel;
-	float*       lines; /* per thread: one line with its mirrored ends, n + 2 radius floats */
+	float* lines; /* per thread: one line with its mirrored ends, n + 2 radius floats */
 } AxisBlur;
 
 /* Blurs one line of the cube; `item` is the line's position on the two other axes. The line is first copied
@@ -23,20 +23,20 @@ typedef struct AxisBlur {
  * A line of zeros stays zero. */
 static void blur_line(void* context, int item, int thread) {
 	const AxisBlur* blur = context;
-	const int       n = blur->n, radius = blur->radius;
-	const size_t    stride = blur->axis == 0 ? (size_t)n * n : blur->axis == 1 ? (size_t)n : 1;
-	const int       a = item / n, b = item % n;
-	const size_t    first = blur->axis == 0   ? (size_t)a * n + b
-							: blur->axis == 1 ? (size_t)a * n * n + b
-											  : ((size_t)a * n + b) * n;
-	float*          line  = blur->lines + (size_t)thread * (n + 2 * radius);
-	int             any   = 0;
+	const int n = blur->n, radius = blur->radius;
+	const size_t stride = blur->axis == 0 ? (size_t)n * n : blur->axis == 1 ? (size_t)n : 1;
+	const int a = item / n, b = item % n;
+	const size_t first = blur->axis == 0   ? (size_t)a * n + b
+						 : blur->axis == 1 ? (size_t)a * n * n + b
+										   : ((size_t)a * n + b) * n;
+	float* line = blur->lines + (size_t)thread * (n + 2 * radius);
+	int any = 0;
 	for (int i = -radius; i < n + radius; ++i) {
 		int mirrored = i;
 		while (mirrored < 0 || mirrored >= n)
 			mirrored = mirrored < 0 ? -mirrored - 1 : 2 * n - mirrored - 1;
 		const float value = blur->src[first + (size_t)mirrored * stride];
-		line[i + radius]  = value;
+		line[i + radius] = value;
 		any |= value != 0.0f;
 	}
 	if (!any) {
@@ -46,7 +46,7 @@ static void blur_line(void* context, int item, int thread) {
 	}
 	for (int i = 0; i < n; ++i) {
 		const float* taps = line + i;
-		float        sum  = 0.0f;
+		float sum = 0.0f;
 		for (int k = 0; k <= 2 * radius; ++k)
 			sum += blur->kernel[k] * taps[k];
 		blur->dst[first + (size_t)i * stride] = sum;
@@ -56,21 +56,21 @@ static void blur_line(void* context, int item, int thread) {
 /* Blurs at full resolution, one axis after another. */
 static float* gaussian_cube_exact(const float* grid, int n, double sigma) {
 	const int radius = (int)(4.0 * sigma + 0.5);
-	float*    kernel = malloc(sizeof(float) * (2 * radius + 1));
-	double    sum    = 0;
+	float* kernel = malloc(sizeof(float) * (2 * radius + 1));
+	double sum = 0;
 	for (int k = -radius; k <= radius; ++k)
 		sum += exp(-0.5 * k * k / (sigma * sigma));
 	for (int k = -radius; k <= radius; ++k)
 		kernel[k + radius] = (float)(exp(-0.5 * k * k / (sigma * sigma)) / sum);
 	const size_t count = (size_t)n * n * n;
-	float *      a = malloc(count * sizeof(float)), *b = malloc(count * sizeof(float));
-	float*       lines = malloc(sizeof(float) * (size_t)MAX_THREADS * (n + 2 * radius));
-	const float* in    = grid;
-	float*       out   = a;
+	float *a = malloc(count * sizeof(float)), *b = malloc(count * sizeof(float));
+	float* lines = malloc(sizeof(float) * (size_t)MAX_THREADS * (n + 2 * radius));
+	const float* in = grid;
+	float* out = a;
 	for (int axis = 0; axis < 3; ++axis) {
 		AxisBlur blur = { in, out, n, axis, radius, kernel, lines };
 		parallel_for(n * n, blur_line, &blur);
-		in  = out;
+		in = out;
 		out = out == a ? b : a;
 	}
 	free(lines);
@@ -82,16 +82,16 @@ static float* gaussian_cube_exact(const float* grid, int n, double sigma) {
 /* Resampling by `factor` between a fine n^3 grid and a coarse one. */
 typedef struct Rescale {
 	const float* src;
-	float*       dst;
-	int          n, factor;
+	float* dst;
+	int n, factor;
 } Rescale;
 
 /* Averages each coarse voxel of one slab over its factor^3 fine voxels. */
 static void average_slab(void* context, int coarse_x, int thread) {
 	(void)thread;
 	const Rescale* r = context;
-	const int      n = r->n, f = r->factor, m = n / f;
-	const float    share = 1.0f / (float)(f * f * f);
+	const int n = r->n, f = r->factor, m = n / f;
+	const float share = 1.0f / (float)(f * f * f);
 	for (int x = coarse_x * f; x < (coarse_x + 1) * f; ++x)
 		for (int y = 0; y < n; ++y)
 			for (int z = 0; z < n; ++z)
@@ -104,10 +104,10 @@ static void average_slab(void* context, int coarse_x, int thread) {
 static void interpolate_slab(void* context, int x, int thread) {
 	(void)thread;
 	const Rescale* r = context;
-	const int      n = r->n, f = r->factor, m = n / f;
+	const int n = r->n, f = r->factor, m = n / f;
 	for (int y = 0; y < n; ++y)
 		for (int z = 0; z < n; ++z) {
-			Trilinear    t;
+			Trilinear t;
 			const double at[3] = { fmin(fmax((x - 0.5 * (f - 1)) / f, 0.0), m - 1.0),
 								   fmin(fmax((y - 0.5 * (f - 1)) / f, 0.0), m - 1.0),
 								   fmin(fmax((z - 0.5 * (f - 1)) / f, 0.0), m - 1.0) };
@@ -128,16 +128,16 @@ float* gaussian_cube(const float* grid, int n, double sigma) {
 		factor *= 2;
 	if (factor == 1)
 		return gaussian_cube_exact(grid, n, sigma);
-	const int    m = n / factor;
+	const int m = n / factor;
 	const double coarse =
 		sqrt(fmax(sigma * sigma - (factor * factor - 1) / 12.0 - factor * factor / 6.0, 0.25)) / factor;
-	float*  small = calloc((size_t)m * m * m, sizeof(float));
-	Rescale down  = { grid, small, n, factor };
+	float* small = calloc((size_t)m * m * m, sizeof(float));
+	Rescale down = { grid, small, n, factor };
 	parallel_for(m, average_slab, &down);
 	float* blurred = gaussian_cube_exact(small, m, coarse);
 	free(small);
-	float*  out = malloc(sizeof(float) * (size_t)n * n * n);
-	Rescale up  = { blurred, out, n, factor };
+	float* out = malloc(sizeof(float) * (size_t)n * n * n);
+	Rescale up = { blurred, out, n, factor };
 	parallel_for(n, interpolate_slab, &up);
 	free(blurred);
 	return out;
@@ -233,9 +233,9 @@ void direction_weights(const double (*direction)[3], int count, double* weight) 
 		weight[d] = 0;
 	for (int i = 0; i < samples; ++i) {
 		const double z = 1 - (2 * i + 1.0) / samples, r = sqrt(1 - z * z), angle = i * 2.399963229728653;
-		const double p[3]    = { r * cos(angle), r * sin(angle), z };
-		int          closest = 0;
-		double       best    = -2;
+		const double p[3] = { r * cos(angle), r * sin(angle), z };
+		int closest = 0;
+		double best = -2;
 		for (int d = 0; d < count; ++d) {
 			const double dot = p[0] * direction[d][0] + p[1] * direction[d][1] + p[2] * direction[d][2];
 			if (dot > best)

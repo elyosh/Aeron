@@ -24,8 +24,8 @@ extern "C" {
 #include <stdint.h>
 
 typedef struct {
-	int      left, top; /* origin in classic coords */
-	int      width, height;
+	int left, top; /* origin in classic coords */
+	int width, height;
 	uint8_t* pixels; /* width*height bytes (palette indices) */
 } Image8;
 

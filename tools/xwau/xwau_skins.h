@@ -52,10 +52,10 @@ typedef struct XwauSkinLayer {
 } XwauSkinLayer;
 
 typedef struct XwauSkinVariant {
-	const char*          name;
-	uint32_t             state; /* asset state of primitives without any of its skins */
+	const char* name;
+	uint32_t state; /* asset state of primitives without any of its skins */
 	const XwauSkinLayer* layers;
-	size_t               layer_count;
+	size_t layer_count;
 } XwauSkinVariant;
 
 typedef struct XwauSkinVariants {
@@ -63,23 +63,23 @@ typedef struct XwauSkinVariants {
 	 * for that OPT texture. It has the size of the texture and its rows are
 	 * in OPT order. rgba is NULL when the skin has no image for it. */
 	const OptGltfImageView* images;
-	size_t                  skin_count;
-	const XwauSkinVariant*  variants;
-	size_t                  variant_count;
+	size_t skin_count;
+	const XwauSkinVariant* variants;
+	size_t variant_count;
 	/* Variant name for each markings value, or NULL when it has no skin. */
 	const char* const* default_markings;
-	size_t             markings_count;
+	size_t markings_count;
 } XwauSkinVariants;
 
 typedef struct XwauSkins {
-	XwauSkinVariants  skins; /* points into the arrays below */
-	char**            skin_names;
+	XwauSkinVariants skins; /* points into the arrays below */
+	char** skin_names;
 	OptGltfImageView* images; /* skin_count * texture_count; rgba owned */
-	size_t            image_count;
-	XwauSkinVariant*  variants;
-	char**            variant_names;
-	XwauSkinLayer*    layers;
-	char**            markings;
+	size_t image_count;
+	XwauSkinVariant* variants;
+	char** variant_names;
+	XwauSkinLayer* layers;
+	char** markings;
 } XwauSkins;
 
 /* Resolves the skins of `model` (the OPT's name without extension). When
@@ -98,7 +98,7 @@ int XwauSkins_StateCount(const opt_file_t* opt);
 typedef struct XwauSkinSet {
 	char** names; /* lower case; "" is for the files directly in Skins/<Opt> */
 	size_t count;
-	bool   exists; /* the game has FlightModels/Skins/<Opt> */
+	bool exists; /* the game has FlightModels/Skins/<Opt> */
 } XwauSkinSet;
 
 bool XwauSkins_Names(const char* game, const char* model, XwauSkinSet* out);
@@ -111,7 +111,7 @@ void XwauSkins_FreeNames(XwauSkinSet* set);
  * it shows no skin, with state `state`. */
 typedef struct XwauMarkings {
 	bool skinned;
-	int  state;
+	int state;
 	char list[1024];
 } XwauMarkings;
 

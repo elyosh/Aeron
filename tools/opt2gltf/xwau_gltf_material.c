@@ -107,7 +107,7 @@ float XwauGltf_EmissiveStrength(const XwauGltfMaterial* xm) {
  * Negative values, from a saturation above 1, become 0. */
 static void xwau_laser_colour(float c[3]) {
 	const float epsilon = 1e-10f;
-	float       p[4], q[4];
+	float p[4], q[4];
 	if (c[1] < c[2]) {
 		p[0] = c[2], p[1] = c[1], p[2] = -1.0f, p[3] = 2.0f / 3.0f;
 	} else {
@@ -119,9 +119,9 @@ static void xwau_laser_colour(float c[3]) {
 		q[0] = c[0], q[1] = p[1], q[2] = p[2], q[3] = p[0];
 	}
 	const float chroma = q[0] - fminf(q[3], q[1]);
-	const float h      = fabsf((q[3] - q[1]) / (6.0f * chroma + epsilon) + q[2]);
-	const float s      = chroma / (q[0] + epsilon) * 1.5f;
-	const float v      = q[0] * 2.0f;
+	const float h = fabsf((q[3] - q[1]) / (6.0f * chroma + epsilon) + q[2]);
+	const float s = chroma / (q[0] + epsilon) * 1.5f;
+	const float v = q[0] * 2.0f;
 	const float hue[3] = { clamp01f(fabsf(h * 6.0f - 3.0f) - 1.0f), clamp01f(2.0f - fabsf(h * 6.0f - 2.0f)),
 						   clamp01f(2.0f - fabsf(h * 6.0f - 4.0f)) };
 	for (int k = 0; k < 3; ++k)
@@ -233,37 +233,37 @@ void XwauGltf_AnimBase(uint8_t** colour, uint32_t w, uint32_t h, const XwauGltfA
  * alpha, the illumination and the format. */
 bool XwauGltf_BakeRgba(const opt_texture_t* t, const XwauGltfMaterial* xm, uint8_t* rgba, XwauBaked* out) {
 	memset(out, 0, sizeof *out);
-	out->base                = rgba;
-	const size_t n           = (size_t)t->width * (size_t)t->height;
-	const bool   bpp32       = t->bytes_per_texel == 4;
-	const bool   transparent = t->alpha != NULL;
+	out->base = rgba;
+	const size_t n = (size_t)t->width * (size_t)t->height;
+	const bool bpp32 = t->bytes_per_texel == 4;
+	const bool transparent = t->alpha != NULL;
 	/* A shadeless transparent texture (cockpit glass) returns before the
 	   illumination branch (XwaD3dPixelShader.hlsl:80). A transparent `lit`
 	   texture is treated the same way, because the `lit` override cleared
 	   its Shadeless flag. A laser returns before it too, but a warhead
 	   doesn't. */
-	const bool  has_illum = xm->projectile
-								? xm->projectile == XWAU_GLTF_WARHEAD && XwauGltf_TextureHasIllum(t)
-								: XwauGltf_TextureHasIllum(t) && !(transparent && (xm->shadeless || xm->lit));
-	const bool  glass     = transparent && !xm->projectile && !xm->lit && !xm->shadeless &&
-							!xm->alpha_isnt_glass && !xm->alpha_to_bloom && !has_illum;
-	const float metallic  = xm->projectile ? 0.0f : xwau_metallic(xm->metallic);
+	const bool has_illum = xm->projectile
+							   ? xm->projectile == XWAU_GLTF_WARHEAD && XwauGltf_TextureHasIllum(t)
+							   : XwauGltf_TextureHasIllum(t) && !(transparent && (xm->shadeless || xm->lit));
+	const bool glass = transparent && !xm->projectile && !xm->lit && !xm->shadeless &&
+					   !xm->alpha_isnt_glass && !xm->alpha_to_bloom && !has_illum;
+	const float metallic = xm->projectile ? 0.0f : xwau_metallic(xm->metallic);
 	const float roughness = xm->projectile ? 1.0f : xwau_roughness(xm->glossiness);
 	const float glass_rough = XWAU_GLASS_ROUGHNESS;
-	const float shadeless   = XwauGltf_Unlit(xm);
+	const float shadeless = XwauGltf_Unlit(xm);
 
 	out->transparent = transparent;
-	out->emissive    = (uint8_t*)malloc(n * 4);
+	out->emissive = (uint8_t*)malloc(n * 4);
 	out->metal_rough = (uint8_t*)malloc(n * 4);
 	if (!out->emissive || !out->metal_rough) {
 		XwauGltf_BakedFree(out);
 		return false;
 	}
-	bool  any_emissive = false, any_glass = false, uniform = true;
+	bool any_emissive = false, any_glass = false, uniform = true;
 	float first_rough = 0.0f, first_metal = 0.0f;
 	for (size_t i = 0; i < n; ++i) {
-		uint8_t* px   = &out->base[i * 4];
-		float    c[3] = { px[0] / 255.0f, px[1] / 255.0f, px[2] / 255.0f };
+		uint8_t* px = &out->base[i * 4];
+		float c[3] = { px[0] / 255.0f, px[1] / 255.0f, px[2] / 255.0f };
 		if (xm->projectile == XWAU_GLTF_LASER)
 			xwau_laser_colour(c);
 		const float a = px[3] / 255.0f;
@@ -272,18 +272,18 @@ bool XwauGltf_BakeRgba(const opt_texture_t* t, const XwauGltfMaterial* xm, uint8
 		if (has_illum)
 			illum = bpp32 ? (t->illum ? t->illum[i] : 0)
 						  : (xwau_palette_lit(t->palette, t->pixels[i]) ? 0x7F : 0);
-		const float v  = fmaxf(c[0], fmaxf(c[1], c[2]));
-		const float w  = illum ? (transparent ? 1.0f : smoothstepf(0.75f, 0.85f, v)) *
-									 smoothstepf(0.2f, 0.9f, 5.0f * illum / 255.0f)
-							   : 0.0f;
+		const float v = fmaxf(c[0], fmaxf(c[1], c[2]));
+		const float w = illum ? (transparent ? 1.0f : smoothstepf(0.75f, 0.85f, v)) *
+									smoothstepf(0.2f, 0.9f, 5.0f * illum / 255.0f)
+							  : 0.0f;
 		const float gl = glass ? 1.0f - smoothstepf(0.95f, 1.0f, a) : 0.0f;
-		const float s  = lerpf(shadeless * (1.0f - gl), 1.0f, w);
+		const float s = lerpf(shadeless * (1.0f - gl), 1.0f, w);
 
 		const float luma =
 			0.299f * c[0] * c[0] + 0.587f * c[1] * c[1] + 0.114f * c[2] * c[2]; /* on the decoded color */
 		const float blackish = smoothstepf(0.1f, 0.0f, fmaxf(luma, xm->specular_val));
-		const float rough    = lerpf(lerpf(roughness, 1.0f, blackish), glass_rough, gl);
-		const float metal    = metallic * (1.0f - fmaxf(gl, w));
+		const float rough = lerpf(lerpf(roughness, 1.0f, blackish), glass_rough, gl);
+		const float metal = metallic * (1.0f - fmaxf(gl, w));
 
 		/* A projectile is fully unlit. Its emission is the light each texel
 		   gives, in linear values (xwau_projectile_range): for a transparent
@@ -295,21 +295,21 @@ bool XwauGltf_BakeRgba(const opt_texture_t* t, const XwauGltfMaterial* xm, uint8
 		uint8_t* e = &out->emissive[i * 4];
 		for (int k = 0; k < 3; ++k) {
 			const float glow = c[k] * (1.0f + (XWAU_GLTF_ILLUM_GAIN - 1.0f) * w) * s;
-			e[k]  = xm->projectile ? unorm8(linear_to_srgb(xwau_linear(glow) * (transparent ? a * a : 1.0f) /
-														   xwau_projectile_range(xm->projectile)))
-								   : unorm8(glow / XWAU_GLTF_ILLUM_GAIN);
+			e[k] = xm->projectile ? unorm8(linear_to_srgb(xwau_linear(glow) * (transparent ? a * a : 1.0f) /
+														  xwau_projectile_range(xm->projectile)))
+								  : unorm8(glow / XWAU_GLTF_ILLUM_GAIN);
 			px[k] = unorm8(c[k] * (1.0f - s));
 		}
-		e[3]  = 255;
+		e[3] = 255;
 		px[3] = transparent ? unorm8(glass ? lerpf(a * a, a, 1.0f - gl) : a) : 255;
 		any_emissive |= s > 0.0f;
 		any_glass |= gl > 0.0f;
 
 		uint8_t* mr = &out->metal_rough[i * 4];
-		mr[0]       = 255;
-		mr[1]       = unorm8(rough);
-		mr[2]       = unorm8(metal);
-		mr[3]       = 255;
+		mr[0] = 255;
+		mr[1] = unorm8(rough);
+		mr[2] = unorm8(metal);
+		mr[3] = 255;
 		if (i == 0) {
 			first_rough = rough;
 			first_metal = metal;
@@ -321,7 +321,7 @@ bool XwauGltf_BakeRgba(const opt_texture_t* t, const XwauGltfMaterial* xm, uint8
 		free(out->emissive);
 		out->emissive = NULL;
 	}
-	out->metallic  = first_metal;
+	out->metallic = first_metal;
 	out->roughness = first_rough;
 	if (uniform) {
 		free(out->metal_rough);
@@ -346,9 +346,9 @@ bool XwauGltf_BakeRgba(const opt_texture_t* t, const XwauGltfMaterial* xm, uint8
 			return false;
 		}
 		for (size_t i = 0; i < n; ++i) {
-			uint8_t*    px    = &out->base[i * 4];
-			const float c     = px[3] / 255.0f;
-			uint8_t     clear = 0;
+			uint8_t* px = &out->base[i * 4];
+			const float c = px[3] / 255.0f;
+			uint8_t clear = 0;
 			if (px[3] < 255) {
 				float colour[3];
 				for (int k = 0; k < 3; ++k)
@@ -362,7 +362,7 @@ bool XwauGltf_BakeRgba(const opt_texture_t* t, const XwauGltfMaterial* xm, uint8
 			out->transmission[i * 4 + 0] = out->transmission[i * 4 + 1] = out->transmission[i * 4 + 2] =
 				clear;
 			out->transmission[i * 4 + 3] = 255;
-			px[3]                        = 255;
+			px[3] = 255;
 		}
 		out->specular_color = 1.0f;
 	}
@@ -374,18 +374,18 @@ bool XwauGltf_BakeRgba(const opt_texture_t* t, const XwauGltfMaterial* xm, uint8
  * n' = normalize(lerp((0,0,1), n, k)). The output is RGB encoded as 0..1,
  * with A = 255. */
 static uint8_t* xwau_bake_normal(const OptGltfImageView* map, float k) {
-	const size_t n   = (size_t)map->width * (size_t)map->height;
-	uint8_t*     out = (uint8_t*)malloc(n * 4);
+	const size_t n = (size_t)map->width * (size_t)map->height;
+	uint8_t* out = (uint8_t*)malloc(n * 4);
 	if (!out)
 		return NULL;
 	for (size_t i = 0; i < n; ++i) {
-		const uint8_t* s     = &map->rgba[i * 4];
-		double         v[3]  = { s[0] / 127.5 - 1.0, s[1] / 127.5 - 1.0, s[2] / 127.5 - 1.0 };
-		double         len   = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-		double         nv[3] = { 0.0, 0.0, 1.0 };
+		const uint8_t* s = &map->rgba[i * 4];
+		double v[3] = { s[0] / 127.5 - 1.0, s[1] / 127.5 - 1.0, s[2] / 127.5 - 1.0 };
+		double len = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+		double nv[3] = { 0.0, 0.0, 1.0 };
 		if (len > 1e-6) {
 			const double b[3] = { k * v[0] / len, k * v[1] / len, (1.0 - k) + k * v[2] / len };
-			const double bl   = sqrt(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]);
+			const double bl = sqrt(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]);
 			if (bl > 1e-6) {
 				for (int c = 0; c < 3; ++c)
 					nv[c] = b[c] / bl;
@@ -401,22 +401,22 @@ static uint8_t* xwau_bake_normal(const OptGltfImageView* map, float k) {
 /* ===== The materials ================================================== */
 
 struct XwauGltfBakeState {
-	XwauBaked*     baked;   /* per texture */
-	uint8_t**      normals; /* per texture: the normal map it bakes, or NULL */
-	char**         strings; /* image names and files */
-	size_t         string_count;
+	XwauBaked* baked;  /* per texture */
+	uint8_t** normals; /* per texture: the normal map it bakes, or NULL */
+	char** strings;    /* image names and files */
+	size_t string_count;
 	XwauGltfSkins* skins;
 };
 
 /* Prints `format` into a new string that `s` keeps. Returns NULL when out of
  * memory. */
 static const char* keep(struct XwauGltfBakeState* s, const char* format, ...) {
-	char    text[512];
+	char text[512];
 	va_list args;
 	va_start(args, format);
 	vsnprintf(text, sizeof text, format, args);
 	va_end(args);
-	char*  copy = StrDup(text);
+	char* copy = StrDup(text);
 	char** slot = copy ? ARRAY_PUSH(s->strings, s->string_count) : NULL;
 	if (!slot) {
 		free(copy);
@@ -442,29 +442,29 @@ static void xwau_lava_base(XwauBaked* baked) {
 	free(baked->emissive);
 	free(baked->metal_rough);
 	free(baked->transmission);
-	baked->emissive       = NULL;
-	baked->metal_rough    = NULL;
-	baked->transmission   = NULL;
-	baked->metallic       = 0.0f;
-	baked->roughness      = 1.0f;
+	baked->emissive = NULL;
+	baked->metal_rough = NULL;
+	baked->transmission = NULL;
+	baked->metallic = 0.0f;
+	baked->roughness = 1.0f;
 	baked->specular_color = 0.0f;
-	baked->transparent    = false;
+	baked->transparent = false;
 }
 
 /* Builds the given material of texture `i` from its bake. */
 static bool texture_material(struct XwauGltfBakeState* s, const opt_file_t* opt, const char* basename,
 							 int32_t i, const XwauGltfMaterial* materials, const int32_t* normal_owner,
 							 const XwauGltfAnim* anims, OptGltfMaterial* m) {
-	const opt_texture_t* t     = &opt->textures[i];
-	const XwauBaked*     baked = &s->baked[i];
+	const opt_texture_t* t = &opt->textures[i];
+	const XwauBaked* baked = &s->baked[i];
 	if (!baked->base)
 		return true; /* no pixels: use the stock material */
 	/* XWAU materials are keyed by texture name, so keep that name. */
-	m->name            = t->name[0] ? t->name : NULL;
-	m->base.view       = (OptGltfImageView) { baked->base, (uint32_t)t->width, (uint32_t)t->height };
+	m->name = t->name[0] ? t->name : NULL;
+	m->base.view = (OptGltfImageView) { baked->base, (uint32_t)t->width, (uint32_t)t->height };
 	m->alpha_from_base = baked->transparent;
 	m->base_color[0] = m->base_color[1] = m->base_color[2] = 1.0f;
-	bool ok                                                = true;
+	bool ok = true;
 	if (baked->emissive) {
 		ok &= texture_image(s, basename, i, "emissive", baked->emissive, t, &m->emissive);
 		m->emissive_factor[0] = m->emissive_factor[1] = m->emissive_factor[2] = 1.0f;
@@ -474,7 +474,7 @@ static bool texture_material(struct XwauGltfBakeState* s, const opt_file_t* opt,
 		ok &= texture_image(s, basename, i, "mr", baked->metal_rough, t, &m->metallic_roughness);
 		m->metallic = m->roughness = 1.0f;
 	} else {
-		m->metallic  = baked->metallic;
+		m->metallic = baked->metallic;
 		m->roughness = baked->roughness;
 	}
 	if (baked->transmission)
@@ -489,13 +489,13 @@ static bool texture_material(struct XwauGltfBakeState* s, const opt_file_t* opt,
 				 (int)lroundf(o->nm_intensity * 1000.0f));
 		ok &= m->normal.name && m->normal.file;
 	}
-	m->specular       = true;
+	m->specular = true;
 	m->specular_color = baked->specular_color;
 	if (anims && anims[i].lava)
 		m->base_color[0] = m->base_color[1] = m->base_color[2] = 0.0f;
-	m->json     = anims ? anims[i].json : NULL;
+	m->json = anims ? anims[i].json : NULL;
 	m->tangents = anims && anims[i].normal_detail;
-	m->tags[0]  = materials[i].surface_tag;
+	m->tags[0] = materials[i].surface_tag;
 	/* XWAU's hook_d3dinfos_textures drops the light maps of a disabled craft.
 	 * Without Ambient, the emission of a material that isn't unlit comes only
 	 * from its illumination, its illumination frames and its skins'
@@ -511,13 +511,13 @@ bool XwauGltf_Bake(const opt_file_t* opt, const char* basename, const XwauGltfMa
 				   const XwauGltfMaterial* untextured, const XwauGltfAnim* anims,
 				   const OptGltfScreen* screens, const struct XwauSkins* skins, XwauGltfMaterials* out) {
 	memset(out, 0, sizeof *out);
-	const size_t              count = opt->texture_count ? (size_t)opt->texture_count : 1;
-	struct XwauGltfBakeState* s     = (struct XwauGltfBakeState*)calloc(1, sizeof *s);
-	int32_t*                  owner = (int32_t*)malloc(count * sizeof *owner);
-	out->state                      = s;
-	out->textures                   = (OptGltfMaterial*)calloc(count, sizeof *out->textures);
+	const size_t count = opt->texture_count ? (size_t)opt->texture_count : 1;
+	struct XwauGltfBakeState* s = (struct XwauGltfBakeState*)calloc(1, sizeof *s);
+	int32_t* owner = (int32_t*)malloc(count * sizeof *owner);
+	out->state = s;
+	out->textures = (OptGltfMaterial*)calloc(count, sizeof *out->textures);
 	if (s) {
-		s->baked   = (XwauBaked*)calloc(count, sizeof *s->baked);
+		s->baked = (XwauBaked*)calloc(count, sizeof *s->baked);
 		s->normals = (uint8_t**)calloc(count, sizeof *s->normals);
 	}
 	bool ok = s && owner && out->textures && s->baked && s->normals;
@@ -529,9 +529,9 @@ bool XwauGltf_Bake(const opt_file_t* opt, const char* basename, const XwauGltfMa
 	 * map. */
 	const int base_shade = opt_palette_base_shade(opt);
 	for (int32_t i = 0; ok && i < opt->texture_count; ++i) {
-		const opt_texture_t* t      = &opt->textures[i];
-		const XwauGltfAnim*  a      = anims ? &anims[i] : NULL;
-		uint8_t*             colour = NULL;
+		const opt_texture_t* t = &opt->textures[i];
+		const XwauGltfAnim* a = anims ? &anims[i] : NULL;
+		uint8_t* colour = NULL;
 		if (!xwau_bake_texture(t, base_shade, &materials[i], &s->baked[i],
 							   a && a->anim_base ? &colour : NULL)) {
 			Report(NULL, "out of memory (xwau bake)");
@@ -570,24 +570,24 @@ bool XwauGltf_Bake(const opt_file_t* opt, const char* basename, const XwauGltfMa
 	/* Untextured faces are grey, split by the unlit weight of the material. */
 	const float unlit = XwauGltf_Unlit(untextured);
 	for (int channel = 0; ok && channel < 3; ++channel) {
-		const float grey                    = 0.6f;
+		const float grey = 0.6f;
 		out->untextured.base_color[channel] = grey * (1.0f - unlit);
 		out->untextured.emissive_factor[channel] =
 			grey * unlit /
 			(untextured->projectile ? xwau_projectile_range(untextured->projectile) : XWAU_GLTF_ILLUM_GAIN);
 	}
 	out->untextured.emissive_strength = unlit > 0.0f ? XwauGltf_EmissiveStrength(untextured) : 0.0f;
-	out->untextured.metallic          = untextured->projectile ? 0.0f : xwau_metallic(untextured->metallic);
+	out->untextured.metallic = untextured->projectile ? 0.0f : xwau_metallic(untextured->metallic);
 	out->untextured.roughness = untextured->projectile ? 1.0f : xwau_roughness(untextured->glossiness);
-	out->untextured.specular  = true;
-	out->untextured.tags[0]   = untextured->surface_tag;
+	out->untextured.specular = true;
+	out->untextured.tags[0] = untextured->surface_tag;
 	out->untextured.specular_color =
 		untextured->projectile ? 0.0f : xwau_specular_color(untextured->intensity);
 
 	if (ok && skins && skins->skins.variant_count) {
 		s->skins = XwauGltfSkins_Build(opt, basename, &skins->skins, (const char* const*)skins->skin_names,
 									   screens, base_shade, materials, anims, s->baked);
-		ok       = s->skins != NULL;
+		ok = s->skins != NULL;
 		if (ok)
 			out->variants = *XwauGltfSkins_Variants(s->skins);
 		for (int32_t i = 0; ok && i < opt->texture_count; ++i) {

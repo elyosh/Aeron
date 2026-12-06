@@ -7,8 +7,8 @@
  * the emitter. This fixture bypasses mesh lighting and MSAA deliberately. */
 static const struct {
 	const char* label;
-	float       rgb[3];
-	float       width, height;
+	float rgb[3];
+	float width, height;
 } targets[] = { { "white_0_8", { .8f, .8f, .8f }, .035f, .035f },
 				{ "white_1_0", { 1, 1, 1 }, .035f, .035f },
 				{ "white_1_15", { 1.15f, 1.15f, 1.15f }, .035f, .035f },
@@ -32,7 +32,7 @@ typedef struct CoverageSpan {
 
 static int coverage_spans(float start, float length, CoverageSpan spans[3]) {
 	float first = floorf(start), end = start + length, last = floorf(end);
-	int   count    = 0;
+	int count = 0;
 	spans[count++] = (CoverageSpan) { first, 1, fminf(end, first + 1) - start };
 	if (last > first + 1)
 		spans[count++] = (CoverageSpan) { first + 1, last - first - 1, 1 };
@@ -43,7 +43,7 @@ static int coverage_spans(float start, float length, CoverageSpan spans[3]) {
 
 static void add_emitter(AeronDrawList2D* draws, float x, float y, float w, float h, const float rgb[3]) {
 	CoverageSpan xs[3], ys[3];
-	int          nx = coverage_spans(x, w, xs), ny = coverage_spans(y, h, ys);
+	int nx = coverage_spans(x, w, xs), ny = coverage_spans(y, h, ys);
 	/* Exact box coverage keeps subpixel emitters' input energy stable across
 	 * resolutions. Coverage is resolved before the production bright pass. */
 	for (int j = 0; j < ny; ++j) {
@@ -58,9 +58,9 @@ static void add_emitter(AeronDrawList2D* draws, float x, float y, float w, float
 
 int BloomChart_Create(Fixture* f) {
 	f->chart_rt =
-		Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) { .width      = f->config.width,
-															.height     = f->config.height,
-															.format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
+		Aeron_CreateRenderTarget(&(AeronRenderTargetDesc) { .width = f->config.width,
+															.height = f->config.height,
+															.format = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
 															.debug_name = "capture.bloom.chart" });
 	f->chart_draws = AeronDrawList_Create(12 * 9);
 	if (!f->chart_rt || !f->chart_draws) {
@@ -71,7 +71,7 @@ int BloomChart_Create(Fixture* f) {
 }
 
 AeronRenderTarget* BloomChart_Record(Fixture* f, AeronCommandBuffer* cmd) {
-	const int   width = f->config.width, height = f->config.height;
+	const int width = f->config.width, height = f->config.height;
 	const float black[4] = { 0, 0, 0, 1 };
 	AeronDrawList_Begin(f->chart_draws, f->chart_rt, width, height, AERON_DRAWLIST2D_CLEAR, black);
 	for (int i = 0; i < (int)(sizeof targets / sizeof targets[0]); ++i) {

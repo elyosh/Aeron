@@ -92,7 +92,7 @@ bool IsDir(const char* path);
  * file system's order, or sorted by name when `sorted` is true. Returns NULL
  * with *count 0 when the folder cannot be read. */
 char** ListDir(const char* dir, bool sorted, size_t* count);
-void   FreeList(char** names, size_t count);
+void FreeList(char** names, size_t count);
 
 /* Creates folder `path` and any missing parents. Returns true when the folder
  * exists afterwards. */
@@ -127,9 +127,9 @@ bool ArrayGrow(void** items, size_t count, size_t size);
  * until something is added. When an allocation fails, `failed` is set, the
  * text is freed, and later additions are ignored. Free `text` with free(). */
 typedef struct TextBuffer {
-	char*  text;
+	char* text;
 	size_t length, capacity;
-	bool   failed;
+	bool failed;
 } TextBuffer;
 
 UTIL_PRINTF(2, 3) void TextAppend(TextBuffer* buffer, const char* format, ...);

@@ -35,8 +35,8 @@ typedef enum XwauDatEncoding {
 } XwauDatEncoding;
 
 typedef struct XwauDatImage {
-	uint32_t        width;
-	uint32_t        height;
+	uint32_t width;
+	uint32_t height;
 	XwauDatEncoding encoding;
 	/* width*height R,G,B,A texels, with rows in file order (the first row is at
 	 * UV v = 0). For BC5, R and G are the stored channels, B is 0 and A is 255. */

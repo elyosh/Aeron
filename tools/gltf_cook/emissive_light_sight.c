@@ -15,12 +15,12 @@
 
 typedef struct SightJob {
 	const EmissiveTracer* tracer;
-	const float*          normals; /* per triangle: the sum of its vertex normals */
-	float                 heads[MAX_HEADS][3];
-	uint32_t              head_count;
+	const float* normals; /* per triangle: the sum of its vertex normals */
+	float heads[MAX_HEADS][3];
+	uint32_t head_count;
 	/* The first chunk of rays of each head, and the chunk count. */
-	uint32_t      chunk_first[MAX_HEADS + 1];
-	uint32_t      part_count;
+	uint32_t chunk_first[MAX_HEADS + 1];
+	uint32_t part_count;
 	volatile int* seen;
 	/* Per chunk of the eye's rays: the rays whose first hit, with every part
 	 * shown, is a front face. */
@@ -30,13 +30,13 @@ typedef struct SightJob {
 /* Direction i of n, spread evenly over the sphere (a Fibonacci sphere). */
 static void sphere_direction(uint32_t i, uint32_t n, float out[3]) {
 	const double golden_angle = 2.39996322972865332;
-	const double two_pi       = 6.28318530717958648;
-	const double z            = 1.0 - 2.0 * ((double)i + 0.5) / (double)n;
-	const double r            = sqrt(fmax(0.0, 1.0 - z * z));
-	const double phi          = fmod(golden_angle * (double)i, two_pi);
-	out[0]                    = (float)(r * cos(phi));
-	out[1]                    = (float)(r * sin(phi));
-	out[2]                    = (float)z;
+	const double two_pi = 6.28318530717958648;
+	const double z = 1.0 - 2.0 * ((double)i + 0.5) / (double)n;
+	const double r = sqrt(fmax(0.0, 1.0 - z * z));
+	const double phi = fmod(golden_angle * (double)i, two_pi);
+	out[0] = (float)(r * cos(phi));
+	out[1] = (float)(r * sin(phi));
+	out[2] = (float)z;
 }
 
 static bool front_face(const SightJob* job, const EmissiveHit* hit, const float direction[3]) {
@@ -53,17 +53,17 @@ static void mark(const SightJob* job, const EmissiveHit* hit, const float direct
 }
 
 static void sight_chunk(void* context, int index) {
-	const SightJob* job   = context;
-	const uint32_t  chunk = (uint32_t)index;
-	uint32_t        head  = 0;
+	const SightJob* job = context;
+	const uint32_t chunk = (uint32_t)index;
+	uint32_t head = 0;
 	while (chunk >= job->chunk_first[head + 1])
 		++head;
-	const uint32_t rays  = head == 0 ? EYE_RAYS : HEAD_RAYS;
+	const uint32_t rays = head == 0 ? EYE_RAYS : HEAD_RAYS;
 	const uint32_t first = (chunk - job->chunk_first[head]) * CHUNK_RAYS;
-	const uint32_t end   = first + CHUNK_RAYS < rays ? first + CHUNK_RAYS : rays;
-	uint32_t       front = 0;
+	const uint32_t end = first + CHUNK_RAYS < rays ? first + CHUNK_RAYS : rays;
+	uint32_t front = 0;
 	for (uint32_t i = first; i < end; ++i) {
-		float       direction[3];
+		float direction[3];
 		EmissiveHit hit, part_hits[EMISSIVE_TRACE_MAX_PARTS];
 		sphere_direction(i, rays, direction);
 		emissive_trace_sight(job->tracer, job->heads[head], direction, &hit, part_hits);
@@ -90,13 +90,13 @@ bool emissive_sight_test(const AeronGltfModel* model, const EmissiveTracer* trac
 						 int jobs, EmissiveSight* out) {
 	memset(out, 0, sizeof *out);
 	const uint32_t triangle_count = model->index_count / 3;
-	const uint32_t eye_chunks     = (EYE_RAYS + CHUNK_RAYS - 1) / CHUNK_RAYS;
-	const uint32_t head_chunks    = (HEAD_RAYS + CHUNK_RAYS - 1) / CHUNK_RAYS;
-	SightJob       job            = { .tracer = tracer, .part_count = emissive_trace_part_count(tracer) };
-	float*         normals        = malloc((size_t)triangle_count * 3 * sizeof *normals);
-	job.seen                      = calloc(triangle_count, sizeof *job.seen);
-	job.eye_front                 = calloc(eye_chunks, sizeof *job.eye_front);
-	out->seen                     = calloc(triangle_count, 1);
+	const uint32_t eye_chunks = (EYE_RAYS + CHUNK_RAYS - 1) / CHUNK_RAYS;
+	const uint32_t head_chunks = (HEAD_RAYS + CHUNK_RAYS - 1) / CHUNK_RAYS;
+	SightJob job = { .tracer = tracer, .part_count = emissive_trace_part_count(tracer) };
+	float* normals = malloc((size_t)triangle_count * 3 * sizeof *normals);
+	job.seen = calloc(triangle_count, sizeof *job.seen);
+	job.eye_front = calloc(eye_chunks, sizeof *job.eye_front);
+	out->seen = calloc(triangle_count, 1);
 	if (!normals || !job.seen || !job.eye_front || !out->seen) {
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] emissive light: out of memory");
 		free(normals);
@@ -147,7 +147,7 @@ bool emissive_sight_test(const AeronGltfModel* model, const EmissiveTracer* trac
 	for (uint32_t t = 0; t < triangle_count; ++t)
 		out->seen[t] = job.seen[t] ? 1 : 0;
 	out->head_positions = job.head_count;
-	out->surface_share  = (double)front / (double)EYE_RAYS;
+	out->surface_share = (double)front / (double)EYE_RAYS;
 	free(normals);
 	free((void*)job.seen);
 	free(job.eye_front);

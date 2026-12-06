@@ -24,27 +24,27 @@ enum { TRACE_SOLID, TRACE_MASKED, TRACE_PASS };
 #define ALPHA_LEVEL_WIDTH 1024
 
 typedef struct TraceTriangle {
-	float    a[3], ab[3], ac[3];
+	float a[3], ab[3], ac[3];
 	uint32_t triangle;
-	uint8_t  kind;
-	uint8_t  part;
+	uint8_t kind;
+	uint8_t part;
 	uint16_t reserved;
 } TraceTriangle;
 
 typedef struct AlphaPage {
 	uint8_t* alpha;
-	int      width, height;
+	int width, height;
 } AlphaPage;
 
 struct EmissiveTracer {
 	const AeronGltfModel* model;
-	AeronFaceBvh*         bvh; /* in leaf order */
-	TraceTriangle*        triangles;
-	uint32_t              part_count;
+	AeronFaceBvh* bvh; /* in leaf order */
+	TraceTriangle* triangles;
+	uint32_t part_count;
 	/* The base colour pages, decoded for the alpha test of masked
 	 * materials. Pages that no masked material uses stay NULL. */
 	AlphaPage* pages;
-	uint32_t   page_count;
+	uint32_t page_count;
 };
 
 static float dot3(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -71,9 +71,9 @@ static bool material_masked_texture(const AeronGltfMaterial* m) {
 /* Decodes the alpha of one page. Returns 1 when done, 0 when the page can't
  * be read and -1 when out of memory. */
 static int decode_alpha_page(Ktx2* ktx2, int level, int page, AlphaPage* out) {
-	const Ktx2Level          l      = ktx2_level_face(ktx2, level, page);
+	const Ktx2Level l = ktx2_level_face(ktx2, level, page);
 	const AeronTextureFormat format = ktx2_format(ktx2);
-	const bool               bc7 =
+	const bool bc7 =
 		format == AERON_TEXTURE_FORMAT_BC7_RGBA_SRGB || format == AERON_TEXTURE_FORMAT_BC7_RGBA_UNORM;
 	const int w = l.width, h = l.height;
 	if (!l.data || w <= 0 || h <= 0)
@@ -85,7 +85,7 @@ static int decode_alpha_page(Ktx2* ktx2, int level, int page, AlphaPage* out) {
 	out->alpha = malloc((size_t)w * (size_t)h);
 	if (!out->alpha)
 		return -1;
-	out->width  = w;
+	out->width = w;
 	out->height = h;
 	if (!bc7) {
 		for (size_t k = 0; k < (size_t)w * (size_t)h; ++k)
@@ -108,9 +108,9 @@ static int decode_alpha_page(Ktx2* ktx2, int level, int page, AlphaPage* out) {
 /* Decodes the pages that masked materials use. When a page can't be read,
  * its materials count as solid. Returns false when out of memory. */
 static bool decode_alpha_pages(EmissiveTracer* tracer) {
-	const AeronGltfModel*       model  = tracer->model;
+	const AeronGltfModel* model = tracer->model;
 	const AeronGltfChannelKtx2* source = &model->channels[AERON_GLTF_CHANNEL_BASE_COLOR];
-	bool                        any    = false;
+	bool any = false;
 	for (uint32_t m = 0; m < model->material_count; ++m)
 		any = any || material_masked_texture(&model->materials[m]);
 	if (!any)
@@ -131,15 +131,15 @@ static bool decode_alpha_pages(EmissiveTracer* tracer) {
 	while (level + 1 < ktx2_level_count(ktx2) && ktx2_level(ktx2, level).width > ALPHA_LEVEL_WIDTH)
 		++level;
 	tracer->page_count = ktx2_layer_count(ktx2) > 0 ? (uint32_t)ktx2_layer_count(ktx2) : 1u;
-	tracer->pages      = calloc(tracer->page_count, sizeof *tracer->pages);
-	uint8_t* tried     = calloc(tracer->page_count, 1);
-	bool     ok        = tracer->pages && tried;
+	tracer->pages = calloc(tracer->page_count, sizeof *tracer->pages);
+	uint8_t* tried = calloc(tracer->page_count, 1);
+	bool ok = tracer->pages && tried;
 	for (uint32_t m = 0; ok && m < model->material_count; ++m) {
 		const AeronGltfMaterial* material = &model->materials[m];
-		const uint32_t           page     = material->atlas_page[AERON_GLTF_CHANNEL_BASE_COLOR];
+		const uint32_t page = material->atlas_page[AERON_GLTF_CHANNEL_BASE_COLOR];
 		if (!material_masked_texture(material) || page >= tracer->page_count || tried[page])
 			continue;
-		tried[page]       = 1;
+		tried[page] = 1;
 		const int decoded = decode_alpha_page(ktx2, level, (int)page, &tracer->pages[page]);
 		if (decoded == 0)
 			ToolLog_Write(
@@ -158,28 +158,28 @@ static bool decode_alpha_pages(EmissiveTracer* tracer) {
  * is at least its alphaCutoff. The texel is found the way the shader samples
  * the atlas (offset + frac(uv) * scale), at the nearest texel. */
 static bool masked_solid(const EmissiveTracer* tracer, uint32_t triangle, float u, float v) {
-	const AeronGltfModel* model    = tracer->model;
-	const uint32_t        material = triangle_material(model, triangle);
+	const AeronGltfModel* model = tracer->model;
+	const uint32_t material = triangle_material(model, triangle);
 	if (material == AERON_GLTF_NO_MATERIAL)
 		return true;
-	const AeronGltfMaterial* m     = &model->materials[material];
-	float                    alpha = m->base_color_factor[3];
-	const uint32_t           page  = m->atlas_page[AERON_GLTF_CHANNEL_BASE_COLOR];
+	const AeronGltfMaterial* m = &model->materials[material];
+	float alpha = m->base_color_factor[3];
+	const uint32_t page = m->atlas_page[AERON_GLTF_CHANNEL_BASE_COLOR];
 	if (material_masked_texture(m) && page < tracer->page_count && tracer->pages[page].alpha) {
-		const AlphaPage*       p  = &tracer->pages[page];
+		const AlphaPage* p = &tracer->pages[page];
 		const AeronGltfVertex* c0 = &model->vertices[model->indices[3 * (size_t)triangle]];
 		const AeronGltfVertex* c1 = &model->vertices[model->indices[3 * (size_t)triangle + 1]];
 		const AeronGltfVertex* c2 = &model->vertices[model->indices[3 * (size_t)triangle + 2]];
-		const float            w  = 1.0f - u - v;
-		const float            s  = w * c0->uv[0] + u * c1->uv[0] + v * c2->uv[0];
-		const float            t  = w * c0->uv[1] + u * c1->uv[1] + v * c2->uv[1];
-		const float*           x  = m->uv_xform[AERON_GLTF_CHANNEL_BASE_COLOR];
-		const float            ax = x[0] + (s - floorf(s)) * x[2];
-		const float            ay = x[1] + (t - floorf(t)) * x[3];
-		int                    tx = (int)(ax * (float)p->width);
-		int                    ty = (int)(ay * (float)p->height);
-		tx                        = tx < 0 ? 0 : tx >= p->width ? p->width - 1 : tx;
-		ty                        = ty < 0 ? 0 : ty >= p->height ? p->height - 1 : ty;
+		const float w = 1.0f - u - v;
+		const float s = w * c0->uv[0] + u * c1->uv[0] + v * c2->uv[0];
+		const float t = w * c0->uv[1] + u * c1->uv[1] + v * c2->uv[1];
+		const float* x = m->uv_xform[AERON_GLTF_CHANNEL_BASE_COLOR];
+		const float ax = x[0] + (s - floorf(s)) * x[2];
+		const float ay = x[1] + (t - floorf(t)) * x[3];
+		int tx = (int)(ax * (float)p->width);
+		int ty = (int)(ay * (float)p->height);
+		tx = tx < 0 ? 0 : tx >= p->width ? p->width - 1 : tx;
+		ty = ty < 0 ? 0 : ty >= p->height ? p->height - 1 : ty;
 		alpha *= (float)p->alpha[(size_t)ty * (size_t)p->width + (size_t)tx] / 255.0f;
 	}
 	return !(alpha < m->alpha_cutoff);
@@ -189,20 +189,20 @@ static int tree_depth(const AeronFaceBvh* bvh, uint32_t node) {
 	const AeronFaceBvhNode* n = &bvh->nodes[node];
 	if (n->count)
 		return 1;
-	const int left  = tree_depth(bvh, n->first_or_child);
+	const int left = tree_depth(bvh, n->first_or_child);
 	const int right = tree_depth(bvh, n->first_or_child + 1);
 	return 1 + (left > right ? left : right);
 }
 
 EmissiveTracer* emissive_trace_create(const AeronGltfModel* model, const AeronFaceBvh* bvh,
 									  const uint8_t* parts) {
-	const uint32_t  triangle_count = model->index_count / 3;
-	EmissiveTracer* tracer         = calloc(1, sizeof *tracer);
-	bool            too_deep       = false;
+	const uint32_t triangle_count = model->index_count / 3;
+	EmissiveTracer* tracer = calloc(1, sizeof *tracer);
+	bool too_deep = false;
 	if (!tracer)
 		goto fail;
-	tracer->model     = model;
-	tracer->bvh       = AeronFaceBvh_Clone(bvh);
+	tracer->model = model;
+	tracer->bvh = AeronFaceBvh_Clone(bvh);
 	tracer->triangles = malloc((size_t)triangle_count * sizeof *tracer->triangles);
 	if (!tracer->bvh || !tracer->triangles)
 		goto fail;
@@ -213,24 +213,24 @@ EmissiveTracer* emissive_trace_create(const AeronGltfModel* model, const AeronFa
 	}
 	for (uint32_t k = 0; k < triangle_count; ++k) {
 		TraceTriangle* t = &tracer->triangles[k];
-		const float*   a = model->vertices[model->indices[3 * (size_t)k]].pos;
-		const float*   b = model->vertices[model->indices[3 * (size_t)k + 1]].pos;
-		const float*   c = model->vertices[model->indices[3 * (size_t)k + 2]].pos;
+		const float* a = model->vertices[model->indices[3 * (size_t)k]].pos;
+		const float* b = model->vertices[model->indices[3 * (size_t)k + 1]].pos;
+		const float* c = model->vertices[model->indices[3 * (size_t)k + 2]].pos;
 		for (int i = 0; i < 3; ++i) {
-			t->a[i]  = a[i];
+			t->a[i] = a[i];
 			t->ab[i] = b[i] - a[i];
 			t->ac[i] = c[i] - a[i];
 		}
-		const uint32_t           material = triangle_material(model, k);
-		const AeronGltfAlphaMode mode     = material == AERON_GLTF_NO_MATERIAL
-												? AERON_GLTF_ALPHA_OPAQUE
-												: model->materials[material].alpha_mode;
-		t->triangle                       = k;
-		t->kind                           = mode == AERON_GLTF_ALPHA_BLEND  ? TRACE_PASS
-											: mode == AERON_GLTF_ALPHA_MASK ? TRACE_MASKED
-																			: TRACE_SOLID;
-		t->part                           = parts ? parts[k] : (uint8_t)EMISSIVE_TRACE_NO_PART;
-		t->reserved                       = 0;
+		const uint32_t material = triangle_material(model, k);
+		const AeronGltfAlphaMode mode = material == AERON_GLTF_NO_MATERIAL
+											? AERON_GLTF_ALPHA_OPAQUE
+											: model->materials[material].alpha_mode;
+		t->triangle = k;
+		t->kind = mode == AERON_GLTF_ALPHA_BLEND  ? TRACE_PASS
+				  : mode == AERON_GLTF_ALPHA_MASK ? TRACE_MASKED
+												  : TRACE_SOLID;
+		t->part = parts ? parts[k] : (uint8_t)EMISSIVE_TRACE_NO_PART;
+		t->reserved = 0;
 		if (t->part != EMISSIVE_TRACE_NO_PART && t->part + 1u > tracer->part_count)
 			tracer->part_count = t->part + 1u;
 	}
@@ -264,9 +264,9 @@ typedef struct Ray {
 
 static void ray_init(Ray* ray, const float origin[3], const float direction[3]) {
 	for (int i = 0; i < 3; ++i) {
-		ray->origin[i]    = origin[i];
+		ray->origin[i] = origin[i];
 		ray->direction[i] = direction[i];
-		ray->inverse[i]   = 1.0f / direction[i];
+		ray->inverse[i] = 1.0f / direction[i];
 	}
 }
 
@@ -280,8 +280,8 @@ static bool ray_box(const Ray* ray, const AeronFaceBvhNode* node, float max_dist
 		float b = (node->max[i] - ray->origin[i]) * ray->inverse[i];
 		if (a > b) {
 			const float swap = a;
-			a                = b;
-			b                = swap;
+			a = b;
+			b = swap;
 		}
 		b *= 1.0000003576f;
 		if (a > near)
@@ -303,7 +303,7 @@ static bool ray_triangle(const Ray* ray, const TraceTriangle* t, float* distance
 	if (fabsf(determinant) < 1e-20f)
 		return false;
 	const float from_a[3] = { ray->origin[0] - t->a[0], ray->origin[1] - t->a[1], ray->origin[2] - t->a[2] };
-	const float weight_b  = dot3(from_a, p) / determinant;
+	const float weight_b = dot3(from_a, p) / determinant;
 	if (weight_b < 0.0f || weight_b > 1.0f)
 		return false;
 	cross3(from_a, t->ab, q);
@@ -311,8 +311,8 @@ static bool ray_triangle(const Ray* ray, const TraceTriangle* t, float* distance
 	if (weight_c < 0.0f || weight_b + weight_c > 1.0f)
 		return false;
 	*distance = dot3(t->ac, q) / determinant;
-	*u        = weight_b;
-	*v        = weight_c;
+	*u = weight_b;
+	*v = weight_c;
 	return true;
 }
 
@@ -328,13 +328,13 @@ static bool closer(float distance, uint32_t triangle, const EmissiveHit* best) {
 static void push_children(const AeronFaceBvh* bvh, const Ray* ray, const AeronFaceBvhNode* node,
 						  float max_distance, uint32_t* stack, int* depth) {
 	const uint32_t left = node->first_or_child, right = left + 1;
-	float          left_enter = 0.0f, right_enter = 0.0f;
-	const bool     left_hit  = ray_box(ray, &bvh->nodes[left], max_distance, &left_enter);
-	const bool     right_hit = ray_box(ray, &bvh->nodes[right], max_distance, &right_enter);
+	float left_enter = 0.0f, right_enter = 0.0f;
+	const bool left_hit = ray_box(ray, &bvh->nodes[left], max_distance, &left_enter);
+	const bool right_hit = ray_box(ray, &bvh->nodes[right], max_distance, &right_enter);
 	if (left_hit && right_hit) {
 		const bool left_first = left_enter <= right_enter;
-		stack[(*depth)++]     = left_first ? right : left;
-		stack[(*depth)++]     = left_first ? left : right;
+		stack[(*depth)++] = left_first ? right : left;
+		stack[(*depth)++] = left_first ? left : right;
 	} else if (left_hit) {
 		stack[(*depth)++] = left;
 	} else if (right_hit) {
@@ -345,14 +345,14 @@ static void push_children(const AeronFaceBvh* bvh, const Ray* ray, const AeronFa
 bool emissive_trace_closest(const EmissiveTracer* tracer, const float origin[3], const float direction[3],
 							float max_distance, uint32_t shown_parts, EmissiveHit* hit) {
 	const AeronFaceBvh* bvh = tracer->bvh;
-	Ray                 ray;
+	Ray ray;
 	ray_init(&ray, origin, direction);
 	hit->triangle = EMISSIVE_TRACE_NO_HIT;
 	hit->distance = max_distance;
 	hit->u = hit->v = 0.0f;
 	uint32_t stack[TRACE_STACK];
-	int      depth = 0;
-	float    enter = 0.0f;
+	int depth = 0;
+	float enter = 0.0f;
 	if (ray_box(&ray, &bvh->nodes[0], max_distance, &enter))
 		stack[depth++] = 0;
 	while (depth) {
@@ -365,7 +365,7 @@ bool emissive_trace_closest(const EmissiveTracer* tracer, const float origin[3],
 		}
 		for (uint32_t k = node->first_or_child; k < node->first_or_child + node->count; ++k) {
 			const TraceTriangle* t = &tracer->triangles[k];
-			float                distance, u, v;
+			float distance, u, v;
 			if (t->kind == TRACE_PASS ||
 				(t->part != EMISSIVE_TRACE_NO_PART && !(shown_parts & (1u << t->part))) ||
 				!ray_triangle(&ray, t, &distance, &u, &v) || !(distance > 0.0f) ||
@@ -380,16 +380,16 @@ bool emissive_trace_closest(const EmissiveTracer* tracer, const float origin[3],
 
 void emissive_trace_sight(const EmissiveTracer* tracer, const float origin[3], const float direction[3],
 						  EmissiveHit* hit, EmissiveHit part_hits[EMISSIVE_TRACE_MAX_PARTS]) {
-	const AeronFaceBvh* bvh  = tracer->bvh;
-	const EmissiveHit   none = { EMISSIVE_TRACE_NO_HIT, INFINITY, 0.0f, 0.0f };
-	Ray                 ray;
+	const AeronFaceBvh* bvh = tracer->bvh;
+	const EmissiveHit none = { EMISSIVE_TRACE_NO_HIT, INFINITY, 0.0f, 0.0f };
+	Ray ray;
 	ray_init(&ray, origin, direction);
 	*hit = none;
 	for (uint32_t p = 0; p < tracer->part_count; ++p)
 		part_hits[p] = none;
 	uint32_t stack[TRACE_STACK];
-	int      depth = 0;
-	float    enter = 0.0f;
+	int depth = 0;
+	float enter = 0.0f;
 	if (ray_box(&ray, &bvh->nodes[0], INFINITY, &enter))
 		stack[depth++] = 0;
 	while (depth) {
@@ -402,7 +402,7 @@ void emissive_trace_sight(const EmissiveTracer* tracer, const float origin[3], c
 		}
 		for (uint32_t k = node->first_or_child; k < node->first_or_child + node->count; ++k) {
 			const TraceTriangle* t = &tracer->triangles[k];
-			float                distance, u, v;
+			float distance, u, v;
 			if (t->kind == TRACE_PASS || !ray_triangle(&ray, t, &distance, &u, &v) || !(distance > 0.0f))
 				continue;
 			EmissiveHit* best = t->part == EMISSIVE_TRACE_NO_PART ? hit : &part_hits[t->part];

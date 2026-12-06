@@ -12,7 +12,7 @@
 #define UI_CONTROLLER_CAPTURE_AXIS_END 29491
 
 static const AeronControllerSnapshot* capture_find_controller(const AeronUiContext* ctx,
-															  uint32_t              instance_id) {
+															  uint32_t instance_id) {
 	for (int slot = 0; slot < AERON_CONTROLLER_MAX; ++slot) {
 		const AeronControllerSnapshot* controller = &ctx->input->controllers[slot];
 		if (controller->connected && controller->instance_id == instance_id)
@@ -43,11 +43,11 @@ static int capture_start(AeronUiContext* ctx, AeronUiId id, const AeronUiControl
 		return 0;
 	UiControllerCaptureState* state = &ctx->controller_capture;
 	memset(state, 0, sizeof *state);
-	state->id              = id;
-	state->instance_id     = controller->instance_id;
+	state->id = id;
+	state->instance_id = controller->instance_id;
 	state->controller_kind = controller->kind;
-	state->mode            = desc->mode;
-	const int axis_count   = capture_axis_count(controller);
+	state->mode = desc->mode;
+	const int axis_count = capture_axis_count(controller);
 	for (int axis = 0; axis < axis_count; ++axis)
 		state->axis_baseline[axis] = capture_axis_value(controller, axis);
 	if (controller->kind == AERON_CONTROLLER_KIND_JOYSTICK) {
@@ -59,10 +59,10 @@ static int capture_start(AeronUiContext* ctx, AeronUiId id, const AeronUiControl
 	return 1;
 }
 
-static int capture_analog_axis(const AeronControllerSnapshot*  controller,
+static int capture_analog_axis(const AeronControllerSnapshot* controller,
 							   const UiControllerCaptureState* state, AeronUiControllerInput* out) {
-	int       best_axis  = -1;
-	int       best_delta = 0;
+	int best_axis = -1;
+	int best_delta = 0;
 	const int axis_count = capture_axis_count(controller);
 	for (int axis = 0; axis < axis_count; ++axis) {
 		if (!capture_axis_available(controller, axis))
@@ -70,13 +70,13 @@ static int capture_analog_axis(const AeronControllerSnapshot*  controller,
 		const int delta = abs((int)capture_axis_value(controller, axis) - (int)state->axis_baseline[axis]);
 		if (delta > best_delta) {
 			best_delta = delta;
-			best_axis  = axis;
+			best_axis = axis;
 		}
 	}
 	if (best_axis < 0 || best_delta < UI_CONTROLLER_CAPTURE_AXIS_DELTA)
 		return 0;
 	out->controller_kind = controller->kind;
-	out->value.axis      = best_axis;
+	out->value.axis = best_axis;
 	return 1;
 }
 
@@ -87,8 +87,8 @@ static int capture_button(const AeronControllerSnapshot* controller, AeronUiCont
 			if (!(pressed & (1u << button)))
 				continue;
 			out->controller_kind = controller->kind;
-			out->value.digital   = (AeronControllerDigitalSource) { AERON_CONTROLLER_DIGITAL_BUTTON,
-																	(uint8_t)button, 0, 0.5f, 0 };
+			out->value.digital = (AeronControllerDigitalSource) { AERON_CONTROLLER_DIGITAL_BUTTON,
+																  (uint8_t)button, 0, 0.5f, 0 };
 			return 1;
 		}
 	} else {
@@ -99,8 +99,8 @@ static int capture_button(const AeronControllerSnapshot* controller, AeronUiCont
 			if (!Aeron_ControllerButtonBit(controller->raw_pressed_buttons, button))
 				continue;
 			out->controller_kind = controller->kind;
-			out->value.digital   = (AeronControllerDigitalSource) { AERON_CONTROLLER_DIGITAL_BUTTON,
-																	(uint8_t)button, 0, 0.5f, 0 };
+			out->value.digital = (AeronControllerDigitalSource) { AERON_CONTROLLER_DIGITAL_BUTTON,
+																  (uint8_t)button, 0, 0.5f, 0 };
 			return 1;
 		}
 	}
@@ -112,25 +112,25 @@ static int capture_button(const AeronControllerSnapshot* controller, AeronUiCont
  * that end. Other axes are measured from the center, in the direction they
  * moved. Gamepad axes are never full range: SDL centers the sticks and
  * starts the triggers at 0. */
-static int capture_digital_axis(const AeronControllerSnapshot*  controller,
+static int capture_digital_axis(const AeronControllerSnapshot* controller,
 								const UiControllerCaptureState* state, AeronUiControllerInput* out) {
-	int       best_axis       = -1;
-	int       best_delta      = 0;
-	int       best_positive   = 0;
-	int       best_full_range = 0;
-	const int axis_count      = capture_axis_count(controller);
+	int best_axis = -1;
+	int best_delta = 0;
+	int best_positive = 0;
+	int best_full_range = 0;
+	const int axis_count = capture_axis_count(controller);
 	for (int axis = 0; axis < axis_count; ++axis) {
 		if (!capture_axis_available(controller, axis))
 			continue;
-		const int value      = capture_axis_value(controller, axis);
-		const int baseline   = state->axis_baseline[axis];
-		const int delta      = abs(value - baseline);
+		const int value = capture_axis_value(controller, axis);
+		const int baseline = state->axis_baseline[axis];
+		const int delta = abs(value - baseline);
 		const int full_range = controller->kind == AERON_CONTROLLER_KIND_JOYSTICK &&
 							   abs(baseline) >= UI_CONTROLLER_CAPTURE_AXIS_END;
 		if ((full_range || abs(value) >= UI_CONTROLLER_CAPTURE_AXIS_HALF) && delta > best_delta) {
-			best_axis       = axis;
-			best_delta      = delta;
-			best_positive   = full_range ? baseline < 0 : value >= 0;
+			best_axis = axis;
+			best_delta = delta;
+			best_positive = full_range ? baseline < 0 : value >= 0;
 			best_full_range = full_range;
 		}
 	}
@@ -150,7 +150,7 @@ static int capture_hat(const AeronControllerSnapshot* controller, UiControllerCa
 		return 0;
 	static const uint8_t directions[] = { AERON_CONTROLLER_HAT_UP, AERON_CONTROLLER_HAT_RIGHT,
 										  AERON_CONTROLLER_HAT_DOWN, AERON_CONTROLLER_HAT_LEFT };
-	const int            count =
+	const int count =
 		controller->hat_count < AERON_CONTROLLER_HAT_MAX ? controller->hat_count : AERON_CONTROLLER_HAT_MAX;
 	for (int hat = 0; hat < count; ++hat) {
 		const uint8_t value = controller->raw_hats[hat];
@@ -178,23 +178,23 @@ void AeronUi_CancelControllerCapture(AeronUiContext* ctx) {
 }
 
 AeronUiControllerCaptureResult AeronUi_ControllerCapture(AeronUiContext* ctx, const char* label,
-														 const char*                         display,
+														 const char* display,
 														 const AeronUiControllerCaptureDesc* desc,
-														 AeronUiControllerInput*             out) {
+														 AeronUiControllerInput* out) {
 	UiRect row;
 	if (!ctx || !ctx->frame_active || !desc || !out ||
 		!ui_layout_row(ctx, ui_ref(ctx, ctx->theme.row_height), &row))
 		return AERON_UI_CONTROLLER_CAPTURE_NONE;
-	const AeronUiId           id     = ui_make_id(ctx, label);
-	const UiLayout*           top    = ui_layout_top(ctx);
-	const AeronRectI*         clip   = top && top->clip.width > 0 ? &top->clip : NULL;
-	UiControllerCaptureState* state  = &ctx->controller_capture;
-	const int                 active = state->id == id;
+	const AeronUiId id = ui_make_id(ctx, label);
+	const UiLayout* top = ui_layout_top(ctx);
+	const AeronRectI* clip = top && top->clip.width > 0 ? &top->clip : NULL;
+	UiControllerCaptureState* state = &ctx->controller_capture;
+	const int active = state->id == id;
 	const int enabled = desc->instance_id != 0 && capture_find_controller(ctx, desc->instance_id) != NULL;
 	AeronUiControllerCaptureResult result = AERON_UI_CONTROLLER_CAPTURE_NONE;
 
 	if (active) {
-		ctx->controller_capture_frame             = 1;
+		ctx->controller_capture_frame = 1;
 		const AeronControllerSnapshot* controller = capture_find_controller(ctx, state->instance_id);
 		state->elapsed += ctx->dt;
 		if (desc->instance_id != state->instance_id || desc->mode != state->mode || !controller ||
@@ -217,13 +217,13 @@ AeronUiControllerCaptureResult AeronUi_ControllerCapture(AeronUiContext* ctx, co
 			}
 		}
 		memset(ctx->nav, 0, sizeof ctx->nav);
-		ctx->nav_accept      = 0;
-		ctx->nav_cancel      = 0;
+		ctx->nav_accept = 0;
+		ctx->nav_cancel = 0;
 		ctx->cancel_consumed = 1;
 		ui_record_widget(ctx, id, &row, 1);
 	} else if (enabled && !ui_capture_active(ctx) && ui_widget_behavior(ctx, id, &row, 1)) {
 		if (capture_start(ctx, id, desc)) {
-			result                        = AERON_UI_CONTROLLER_CAPTURE_STARTED;
+			result = AERON_UI_CONTROLLER_CAPTURE_STARTED;
 			ctx->controller_capture_frame = 1;
 			ui_play_sound(ctx, AERON_UI_SOUND_ACCEPT);
 		}
@@ -235,12 +235,12 @@ AeronUiControllerCaptureResult AeronUi_ControllerCapture(AeronUiContext* ctx, co
 	if (ui_is_focused(ctx, id) && !active_now)
 		ui_draw_row_focus_bg(ctx, &row, clip);
 	const UiRect control = ui_form_row_split(ctx, label, &row, clip);
-	const int    hot     = enabled && ctx->hot_id == id;
+	const int hot = enabled && ctx->hot_id == id;
 	ui_draw_surface(ctx, &control, active_now || hot ? ctx->theme.widget_bg_hot : ctx->theme.widget_bg,
 					ctx->theme.widget_bg_low, ctx->theme.widget_gradient && !active_now,
 					active_now ? ctx->theme.focus_outline : ctx->theme.widget_border,
 					ctx->theme.widget_border_px, 1, clip);
-	char        prompt[64];
+	char prompt[64];
 	const char* shown = display ? display : "-";
 	if (active_now) {
 		const float remaining =

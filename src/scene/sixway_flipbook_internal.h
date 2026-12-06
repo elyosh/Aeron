@@ -19,8 +19,8 @@ enum { MAP_LIGHT, MAP_SHARES, MAP_FIRE, MAP_SHAPE, MAP_FLOW, MAP_COUNT };
 
 typedef struct SixFrame {
 	float time, smoke_m;
-	/* the crop: its page (-1 without smoke), its rectangle there (x, y, width, height), where it starts in the
-	 * picture; its flow to the next frame, the same at a quarter of the size (page -1: none) */
+	/* the crop: its page (-1 without smoke), its rectangle there (x, y, width, height), where it starts in
+	 * the picture; its flow to the next frame, the same at a quarter of the size (page -1: none) */
 	int page, rect[4], at[2];
 	int flow_page, flow_rect[4], flow_at[2];
 	/* the fire's own crop, where it shows (page -1: none) */
@@ -28,7 +28,7 @@ typedef struct SixFrame {
 	/* the cells its step to the next frame draws: its first rectangle in the asset's cells and how many */
 	uint32_t cell_first, cell_count;
 	/* the box around those cells, in cells: x0, y0, x1, y1, the ends excluded */
-	int   cell_box[4];
+	int cell_box[4];
 	float light[3];
 } SixFrame;
 
@@ -45,22 +45,22 @@ struct AeronSixwayFlipbook {
 	float brightness;
 	/* the cells' rectangles (NAME_cells.bin), for the vertex shader, and a cell's width in pixels */
 	AeronBuffer* cells;
-	int          cell_size;
-	float        picture_m, box_m, duration, flow_range;
-	SixFrame*    frame;
+	int cell_size;
+	float picture_m, box_m, duration, flow_range;
+	SixFrame* frame;
 	/* the pool that holds its pages, which owns it, and its index there */
 	const struct AeronFlipbookPool* pool;
-	int                             pool_index;
-	int                        has_light;
-	float                      light_peak, fire_peak;
-	AeronColourTreatment       treatment;
+	int pool_index;
+	int has_light;
+	float light_peak, fire_peak;
+	AeronColourTreatment treatment;
 	AeronColourTreatmentTables treatment_tables;
 };
 
 /* A moment of a flipbook: frame A blended toward frame B, `s` of the way. B is A's next frame, reached along
  * A's flow, except in the step that wraps a loop: there `flow` is 0 and the frames are cross-faded. */
 typedef struct SixMoment {
-	int   a, b, flow;
+	int a, b, flow;
 	float s;
 } SixMoment;
 
@@ -71,10 +71,10 @@ typedef struct SixMoment {
  * pictures. */
 typedef struct SixTimes {
 	const float* first;
-	size_t       stride;
-	int          frames;
-	float        duration;
-	int          hold;
+	size_t stride;
+	int frames;
+	float duration;
+	int hold;
 } SixTimes;
 
 /* A six-way flipbook's frames. */
@@ -97,10 +97,10 @@ int AeronSixwayInternal_Loop(const SixTimes* times, const AeronSixwayFlipbookLoo
  * map's KTX2 file (MAP_*); for a flat flipbook, map_paths[0] gets its colour file and map_paths[MAP_FLOW]
  * its flow file ("" without flows). NULL on failure, with the reason logged. */
 AeronSixwayFlipbook* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, const char* yaml_path,
-												 AeronCommandBuffer* cmd, char map_paths[MAP_COUNT][512]);
-/* Opens map `map`'s KTX2 file `path` of flipbook `a` and checks it against the flipbook's description: its format
- * for that map, and its pages' size, count and levels. NULL on failure, with the reason logged; else the caller
- * closes it (ktx2_close) and frees *bytes. */
+											  AeronCommandBuffer* cmd, char map_paths[MAP_COUNT][512]);
+/* Opens map `map`'s KTX2 file `path` of flipbook `a` and checks it against the flipbook's description: its
+ * format for that map, and its pages' size, count and levels. NULL on failure, with the reason logged; else
+ * the caller closes it (ktx2_close) and frees *bytes. */
 Ktx2* AeronSixwayInternal_OpenMap(AeronVfs* vfs, AeronVfsRoot root, const char* path, int map,
 								  const AeronSixwayFlipbook* a, uint8_t** bytes);
 /* Frees flipbook `a`. */

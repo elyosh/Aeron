@@ -38,7 +38,7 @@ void AeronDx5_ResetPresentationState(void);
 /* Modern flight presentation policy. Suppression applies only to render-target
  * surfaces; CPU DirectDraw surfaces used by frontends continue normally. */
 void AeronDx5_SetClassicFlightRenderingSuppressed(int suppressed);
-int  AeronDx5_IsClassicFlightRenderingSuppressed(void);
+int AeronDx5_IsClassicFlightRenderingSuppressed(void);
 
 /* Marks the recovered per-frame flight render: 1 before it, 0 after it.
  * While classic rendering is suppressed, that frame is never shown, so a
@@ -79,12 +79,12 @@ void AeronDx5_Shutdown(void);
 /* --- WinMM CD audio ------------------------------------------------------ */
 
 typedef struct AeronWinmmCdAudioDesc {
-	AeronVfs*    vfs;
+	AeronVfs* vfs;
 	AeronVfsRoot root;
-	const char*  directory;
+	const char* directory;
 } AeronWinmmCdAudioDesc;
 
-int  AeronWinmm_ConfigureCdAudio(const AeronWinmmCdAudioDesc* desc);
+int AeronWinmm_ConfigureCdAudio(const AeronWinmmCdAudioDesc* desc);
 void AeronWinmm_Shutdown(void);
 
 /* --- WinMM joystick source ------------------------------------------------
@@ -94,11 +94,11 @@ void AeronWinmm_Shutdown(void);
  * joyGet* shim consumes it. */
 
 typedef struct AeronWinmmJoystickState {
-	uint32_t    axes[4]; /* X, Y, Z, R positions in 0..65535. */
-	uint32_t    buttons; /* Bit i = button i+1 down. */
-	uint32_t    button_count;
-	int         pov_direction; /* -1 centered, otherwise up/right/down/left = 0..3. */
-	int         has_pov;
+	uint32_t axes[4]; /* X, Y, Z, R positions in 0..65535. */
+	uint32_t buttons; /* Bit i = button i+1 down. */
+	uint32_t button_count;
+	int pov_direction; /* -1 centered, otherwise up/right/down/left = 0..3. */
+	int has_pov;
 	const char* name; /* Device name for JOYCAPSA.szPname; may be NULL. */
 } AeronWinmmJoystickState;
 
@@ -140,7 +140,7 @@ void AeronCompat_Update(int input_suppressed);
 /* Host-thread per-key filter, using AeronKey values. Enabling also removes
  * queued events for this key from every live keyboard device. */
 void AeronCompat_SetKeySuppressed(int key, int suppressed);
-int  AeronCompat_IsKeySuppressed(int key);
+int AeronCompat_IsKeySuppressed(int key);
 
 #ifdef __cplusplus
 }

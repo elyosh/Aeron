@@ -38,8 +38,8 @@ static int ray_to_row(const float row[3][4], const float origin[3], const float 
 	for (int axis = 0; axis < 3; axis++) {
 		/* The inverse's rows are the cross products' components. */
 		const float column[3] = { inverse[0][axis], inverse[1][axis], inverse[2][axis] };
-		out_origin[axis]      = dot3(column, moved) / determinant;
-		out_direction[axis]   = dot3(column, direction) / determinant;
+		out_origin[axis] = dot3(column, moved) / determinant;
+		out_direction[axis] = dot3(column, direction) / determinant;
 	}
 	return 1;
 }
@@ -48,7 +48,7 @@ static int ray_to_row(const float row[3][4], const float origin[3], const float 
 static void ray_slabs(const float origin[3], const float direction[3], float max_distance,
 					  AeronFaceBvhSlab slabs[3]) {
 	const float length = sqrtf(dot3(direction, direction));
-	float       along[3], side[3], up[3];
+	float along[3], side[3], up[3];
 	for (int axis = 0; axis < 3; axis++)
 		along[axis] = direction[axis] / length;
 	/* Any axis that isn't near the ray gives the two directions across it. */
@@ -74,13 +74,13 @@ static int ray_triangle(const float origin[3], const float direction[3], const f
 						const float c[3], float* distance, float* u, float* v) {
 	const float ab[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
 	const float ac[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
-	float       p[3], q[3];
+	float p[3], q[3];
 	cross3(direction, ac, p);
 	const float determinant = dot3(ab, p);
 	if (fabsf(determinant) < 1e-20f)
 		return 0;
 	const float from_a[3] = { origin[0] - a[0], origin[1] - a[1], origin[2] - a[2] };
-	const float weight_b  = dot3(from_a, p) / determinant;
+	const float weight_b = dot3(from_a, p) / determinant;
 	if (weight_b < 0.0f || weight_b > 1.0f)
 		return 0;
 	cross3(from_a, ab, q);
@@ -88,22 +88,22 @@ static int ray_triangle(const float origin[3], const float direction[3], const f
 	if (weight_c < 0.0f || weight_b + weight_c > 1.0f)
 		return 0;
 	*distance = dot3(ac, q) / determinant;
-	*u        = weight_b;
-	*v        = weight_c;
+	*u = weight_b;
+	*v = weight_c;
 	return 1;
 }
 
 /* The mesh table rows for one query: which rows share a transform, and which
  * are hidden. */
 typedef struct PickRows {
-	uint32_t        rows;
-	uint32_t        table_rows;
+	uint32_t rows;
+	uint32_t table_rows;
 	const uint32_t* materials; /* each primitive's material for the instance's variant */
-	int             use_tree;
+	int use_tree;
 	/* The rows that share a transform are tested together: `group` gives each
 	 * row the first row with its transform. Most rows have the identity. */
 	uint16_t group[AERON_MAX_MESH_COMPONENTS];
-	uint8_t  hidden[AERON_MAX_MESH_COMPONENTS];
+	uint8_t hidden[AERON_MAX_MESH_COMPONENTS];
 } PickRows;
 
 static void pick_rows(const AeronSceneMesh* mesh, const AeronSceneMeshTable* table, uint32_t variant,
@@ -114,18 +114,18 @@ static void pick_rows(const AeronSceneMesh* mesh, const AeronSceneMeshTable* tab
 						  ? table->component_count
 						  : AERON_MAX_MESH_COMPONENTS;
 	/* An index past the last variant index uses the last. */
-	const uint32_t variant_rows  = mesh->variant_rows ? mesh->variant_rows : 1u;
+	const uint32_t variant_rows = mesh->variant_rows ? mesh->variant_rows : 1u;
 	const uint32_t variant_index = variant < variant_rows ? variant : variant_rows - 1u;
-	out->materials               = mesh->cpu_prim_materials + (size_t)variant_index * mesh->total_prim_count;
-	out->use_tree                = mesh->render_bvh && mesh->render_bvh->face_count == triangle_count;
+	out->materials = mesh->cpu_prim_materials + (size_t)variant_index * mesh->total_prim_count;
+	out->use_tree = mesh->render_bvh && mesh->render_bvh->face_count == triangle_count;
 	for (uint32_t row = 0; row < out->rows; row++) {
-		const uint32_t table_row    = row < out->table_rows ? row : out->table_rows - 1u;
-		out->hidden[row]            = table && table->visibility_packed[table_row >> 2][table_row & 3] < 0.5f;
-		out->group[row]             = (uint16_t)row;
+		const uint32_t table_row = row < out->table_rows ? row : out->table_rows - 1u;
+		out->hidden[row] = table && table->visibility_packed[table_row >> 2][table_row & 3] < 0.5f;
+		out->group[row] = (uint16_t)row;
 		const float (*transform)[4] = table ? table->rows[table_row] : kIdentityRow;
 		for (uint32_t earlier = 0; earlier < row; earlier++) {
 			const uint32_t earlier_row = earlier < out->table_rows ? earlier : out->table_rows - 1u;
-			const float (*other)[4]    = table ? table->rows[earlier_row] : kIdentityRow;
+			const float (*other)[4] = table ? table->rows[earlier_row] : kIdentityRow;
 			if (out->group[earlier] == earlier && memcmp(transform, other, sizeof kIdentityRow) == 0) {
 				out->group[row] = (uint16_t)earlier;
 				break;
@@ -145,7 +145,7 @@ static const float (*pick_row_transform(const AeronSceneMeshTable* table, const 
 static uint32_t pick_triangle_material(const AeronSceneMesh* mesh, const PickRows* rows, uint32_t leader,
 									   uint32_t hidden_tag_groups, uint32_t triangle) {
 	const uint32_t* corner = &mesh->cpu_indices[3u * triangle];
-	const int       row    = (int)floorf(mesh->cpu_vertices[corner[0]].component + 0.5f);
+	const int row = (int)floorf(mesh->cpu_vertices[corner[0]].component + 0.5f);
 	if (row < 0 || row >= (int)rows->rows || rows->group[row] != leader || rows->hidden[row])
 		return AERON_GLTF_NO_MATERIAL;
 	const uint32_t primitive = mesh->cpu_prims[corner[0]];
@@ -162,8 +162,8 @@ static uint32_t pick_triangle_material(const AeronSceneMesh* mesh, const PickRow
 static void pick_finish(const AeronSceneMesh* mesh, const PickRows* rows, uint32_t triangle, float u, float v,
 						AeronSceneMeshPick* out) {
 	const uint32_t* corner = &mesh->cpu_indices[3u * triangle];
-	out->material          = rows->materials[mesh->cpu_prims[corner[0]]];
-	out->button            = -1;
+	out->material = rows->materials[mesh->cpu_prims[corner[0]]];
+	out->button = -1;
 	for (int axis = 0; axis < 2; axis++) {
 		const float value = (1.0f - u - v) * mesh->cpu_uvs[corner[0]][axis] +
 							u * mesh->cpu_uvs[corner[1]][axis] + v * mesh->cpu_uvs[corner[2]][axis];
@@ -173,7 +173,7 @@ static void pick_finish(const AeronSceneMesh* mesh, const PickRows* rows, uint32
 		out->uv[axis] = value >= 0.0f && value <= 1.0f ? value : value - floorf(value);
 	}
 	const AeronSceneMeshPickMaterial* material = &mesh->cpu_materials[out->material];
-	out->has_buttons                           = material->button_count > 0;
+	out->has_buttons = material->button_count > 0;
 	for (uint32_t b = 0; b < material->button_count; b++) {
 		const AeronGltfButton* button = &mesh->buttons[material->button_first + b];
 		if (out->uv[0] >= button->rect[0] && out->uv[0] <= button->rect[2] && out->uv[1] >= button->rect[1] &&
@@ -197,12 +197,12 @@ int AeronSceneMesh_Pick(const AeronSceneMesh* mesh, const AeronSceneMeshTable* t
 	if (!pick_ready(mesh) || !out || !(dot3(direction, direction) > 0.0f) || !(max_distance > 0.0f))
 		return 0;
 	const uint32_t triangle_count = mesh->index_count / 3u;
-	PickRows       rows;
+	PickRows rows;
 	pick_rows(mesh, table, variant, &rows);
 
-	float    best          = max_distance;
+	float best = max_distance;
 	uint32_t best_triangle = UINT32_MAX;
-	float    best_u = 0.0f, best_v = 0.0f;
+	float best_u = 0.0f, best_v = 0.0f;
 	for (uint32_t leader = 0; leader < rows.rows; leader++) {
 		if (rows.group[leader] != leader)
 			continue;
@@ -210,14 +210,14 @@ int AeronSceneMesh_Pick(const AeronSceneMesh* mesh, const AeronSceneMeshTable* t
 		if (!ray_to_row(pick_row_transform(table, &rows, leader), origin, direction, local_origin,
 						local_direction))
 			continue;
-		const uint32_t* candidates      = NULL;
-		uint32_t        candidate_count = triangle_count;
+		const uint32_t* candidates = NULL;
+		uint32_t candidate_count = triangle_count;
 		if (rows.use_tree) {
 			AeronFaceBvhSlab slabs[3];
 			ray_slabs(local_origin, local_direction, best, slabs);
 			const uint32_t count = AeronFaceBvh_CollectSlabs(mesh->render_bvh, slabs, 3, &scratch);
 			if (count != UINT32_MAX) {
-				candidates      = scratch.indices;
+				candidates = scratch.indices;
 				candidate_count = count;
 			}
 		}
@@ -228,15 +228,15 @@ int AeronSceneMesh_Pick(const AeronSceneMesh* mesh, const AeronSceneMeshTable* t
 			if (material == AERON_GLTF_NO_MATERIAL || mesh->cpu_materials[material].see_through)
 				continue;
 			const uint32_t* corner = &mesh->cpu_indices[3u * triangle];
-			float           distance, u, v;
+			float distance, u, v;
 			if (ray_triangle(local_origin, local_direction, mesh->cpu_vertices[corner[0]].pos,
 							 mesh->cpu_vertices[corner[1]].pos, mesh->cpu_vertices[corner[2]].pos, &distance,
 							 &u, &v) &&
 				distance >= 0.0f && distance < best) {
-				best          = distance;
+				best = distance;
 				best_triangle = triangle;
-				best_u        = u;
-				best_v        = v;
+				best_u = u;
+				best_v = v;
 			}
 		}
 	}
@@ -264,10 +264,10 @@ static int point_to_row(const float row[3][4], const float point[3], float out[3
 	if (!(fabsf(determinant) > 1e-12f))
 		return 0;
 	const float moved[3] = { point[0] - row[0][3], point[1] - row[1][3], point[2] - row[2][3] };
-	float       size     = 0.0f;
+	float size = 0.0f;
 	for (int axis = 0; axis < 3; axis++) {
 		const float column[3] = { inverse[0][axis], inverse[1][axis], inverse[2][axis] };
-		out[axis]             = dot3(column, moved) / determinant;
+		out[axis] = dot3(column, moved) / determinant;
 		size += dot3(column, column);
 	}
 	*inverse_size = sqrtf(size) / fabsf(determinant);
@@ -310,8 +310,8 @@ static void nearest_on_triangle(const float p[3], const float a[3], const float 
 	const float va = d3 * d6 - d5 * d4;
 	if (va <= 0.0f && d4 - d3 >= 0.0f && d5 - d6 >= 0.0f) {
 		const float w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-		*u            = 1.0f - w;
-		*v            = w;
+		*u = 1.0f - w;
+		*v = w;
 		return;
 	}
 	const float sum = va + vb + vc;
@@ -329,12 +329,12 @@ int AeronSceneMesh_Nearest(const AeronSceneMesh* mesh, const AeronSceneMeshTable
 	if (!pick_ready(mesh) || !out || !(max_distance > 0.0f))
 		return 0;
 	const uint32_t triangle_count = mesh->index_count / 3u;
-	PickRows       rows;
+	PickRows rows;
 	pick_rows(mesh, table, variant, &rows);
 
-	float    best          = max_distance;
+	float best = max_distance;
 	uint32_t best_triangle = UINT32_MAX;
-	float    best_u = 0.0f, best_v = 0.0f, best_point[3] = { 0.0f, 0.0f, 0.0f };
+	float best_u = 0.0f, best_v = 0.0f, best_point[3] = { 0.0f, 0.0f, 0.0f };
 	for (uint32_t leader = 0; leader < rows.rows; leader++) {
 		if (rows.group[leader] != leader)
 			continue;
@@ -342,18 +342,18 @@ int AeronSceneMesh_Nearest(const AeronSceneMesh* mesh, const AeronSceneMeshTable
 		float local[3], inverse_size;
 		if (!point_to_row(transform, point, local, &inverse_size))
 			continue;
-		const uint32_t* candidates      = NULL;
-		uint32_t        candidate_count = triangle_count;
+		const uint32_t* candidates = NULL;
+		uint32_t candidate_count = triangle_count;
 		if (rows.use_tree) {
 			/* A box in the row's frame that holds every point within `best`
 			 * of the query point. */
-			const float      reach    = best * inverse_size;
+			const float reach = best * inverse_size;
 			AeronFaceBvhSlab slabs[3] = { { { 1.0f, 0.0f, 0.0f }, local[0] - reach, local[0] + reach },
 										  { { 0.0f, 1.0f, 0.0f }, local[1] - reach, local[1] + reach },
 										  { { 0.0f, 0.0f, 1.0f }, local[2] - reach, local[2] + reach } };
-			const uint32_t   count    = AeronFaceBvh_CollectSlabs(mesh->render_bvh, slabs, 3, &scratch);
+			const uint32_t count = AeronFaceBvh_CollectSlabs(mesh->render_bvh, slabs, 3, &scratch);
 			if (count != UINT32_MAX) {
-				candidates      = scratch.indices;
+				candidates = scratch.indices;
 				candidate_count = count;
 			}
 		}
@@ -364,10 +364,10 @@ int AeronSceneMesh_Nearest(const AeronSceneMesh* mesh, const AeronSceneMeshTable
 			if (material == AERON_GLTF_NO_MATERIAL || !mesh->cpu_materials[material].button_count)
 				continue;
 			const uint32_t* corner = &mesh->cpu_indices[3u * triangle];
-			const float*    a      = mesh->cpu_vertices[corner[0]].pos;
-			const float*    b      = mesh->cpu_vertices[corner[1]].pos;
-			const float*    cc     = mesh->cpu_vertices[corner[2]].pos;
-			float           u, v, at[3], moved[3];
+			const float* a = mesh->cpu_vertices[corner[0]].pos;
+			const float* b = mesh->cpu_vertices[corner[1]].pos;
+			const float* cc = mesh->cpu_vertices[corner[2]].pos;
+			float u, v, at[3], moved[3];
 			nearest_on_triangle(local, a, b, cc, &u, &v);
 			for (int axis = 0; axis < 3; axis++)
 				at[axis] = a[axis] + u * (b[axis] - a[axis]) + v * (cc[axis] - a[axis]);
@@ -378,10 +378,10 @@ int AeronSceneMesh_Nearest(const AeronSceneMesh* mesh, const AeronSceneMeshTable
 							  transform[axis][2] * at[2] + transform[axis][3] - point[axis];
 			const float distance = sqrtf(dot3(moved, moved));
 			if (distance < best) {
-				best          = distance;
+				best = distance;
 				best_triangle = triangle;
-				best_u        = u;
-				best_v        = v;
+				best_u = u;
+				best_v = v;
 				for (int axis = 0; axis < 3; axis++)
 					best_point[axis] = point[axis] + moved[axis];
 			}

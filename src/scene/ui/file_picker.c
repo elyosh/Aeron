@@ -19,9 +19,9 @@ static float picker_help_advance(AeronUiContext* ui, const char* text, float wid
 }
 
 static float picker_trailing_height(const AeronUiFilePicker* picker, AeronUiContext* ui, float width) {
-	const float row    = ui->theme.row_height;
-	const float gap    = ui->theme.item_spacing;
-	float       height = 0.0f;
+	const float row = ui->theme.row_height;
+	const float gap = ui->theme.item_spacing;
+	float height = 0.0f;
 	if (picker->filter_count > 1)
 		height += row + gap;
 	height += row + gap; /* hidden-files toggle */
@@ -44,27 +44,27 @@ static AeronUiWindowDesc picker_window_desc(AeronUiFilePicker* picker, AeronUiCo
 		picker->window.width_ref > 0.0f && picker->window.height_ref > 0.0f) {
 		return picker->window;
 	}
-	const float scale               = ui->scale > 0.0f ? ui->scale : 1.0f;
-	const float viewport_width_ref  = (float)ui->out_w / scale;
+	const float scale = ui->scale > 0.0f ? ui->scale : 1.0f;
+	const float viewport_width_ref = (float)ui->out_w / scale;
 	const float viewport_height_ref = (float)ui->out_h / scale;
 	const float horizontal_margin =
 		fminf(PICKER_VIEWPORT_MARGIN_REF, fmaxf(0.0f, (viewport_width_ref - 1.0f) * 0.5f));
 	const float vertical_margin =
 		fminf(PICKER_VIEWPORT_MARGIN_REF, fmaxf(0.0f, (viewport_height_ref - 1.0f) * 0.5f));
-	const float width_ref      = fminf(PICKER_MAX_WIDTH_REF, viewport_width_ref - horizontal_margin * 2.0f);
-	const float content_width  = fmaxf(1.0f, width_ref - ui->theme.window_pad * 2.0f);
-	const float row            = ui->theme.row_height;
-	const float gap            = ui->theme.item_spacing;
+	const float width_ref = fminf(PICKER_MAX_WIDTH_REF, viewport_width_ref - horizontal_margin * 2.0f);
+	const float content_width = fmaxf(1.0f, width_ref - ui->theme.window_pad * 2.0f);
+	const float row = ui->theme.row_height;
+	const float gap = ui->theme.item_spacing;
 	const float content_height = picker_help_advance(ui, picker->instructions, content_width) +
 								 (row + gap) * 2.0f + row * PICKER_DESIRED_VISIBLE_ROWS + gap +
 								 picker_trailing_height(picker, ui, content_width);
 	const float desired_height_ref = ui->theme.title_height + ui->theme.window_pad * 2.0f + content_height;
-	picker->window                 = (AeronUiWindowDesc) {
-		.width_ref  = width_ref,
+	picker->window = (AeronUiWindowDesc) {
+		.width_ref = width_ref,
 		.height_ref = fminf(desired_height_ref, viewport_height_ref - vertical_margin * 2.0f),
-		.centered   = 1,
+		.centered = 1,
 	};
-	picker->layout_output_width  = ui->out_w;
+	picker->layout_output_width = ui->out_w;
 	picker->layout_output_height = ui->out_h;
 	return picker->window;
 }
@@ -87,9 +87,9 @@ static void picker_copy_error(char* destination, size_t capacity, const char* me
 static void picker_clear_visible(AeronUiFilePicker* picker) {
 	SDL_free(picker->visible);
 	SDL_free(picker->visible_indices);
-	picker->visible          = NULL;
-	picker->visible_indices  = NULL;
-	picker->visible_count    = 0;
+	picker->visible = NULL;
+	picker->visible_indices = NULL;
+	picker->visible_count = 0;
 	picker->selected_visible = SIZE_MAX;
 }
 
@@ -107,9 +107,9 @@ static void picker_clear_descriptor(AeronUiFilePicker* picker) {
 	SDL_free(picker->filters);
 	SDL_free(picker->filter_labels);
 	picker->title = picker->instructions = picker->accept_label = picker->cancel_label = NULL;
-	picker->filters                                                                    = NULL;
-	picker->filter_labels                                                              = NULL;
-	picker->filter_count                                                               = 0;
+	picker->filters = NULL;
+	picker->filter_labels = NULL;
+	picker->filter_count = 0;
 }
 
 static void picker_clear_locations(AeronUiFilePicker* picker) {
@@ -119,9 +119,9 @@ static void picker_clear_locations(AeronUiFilePicker* picker) {
 	}
 	SDL_free(picker->locations);
 	SDL_free(picker->location_items);
-	picker->locations         = NULL;
-	picker->location_items    = NULL;
-	picker->location_count    = 0;
+	picker->locations = NULL;
+	picker->location_items = NULL;
+	picker->location_count = 0;
 	picker->selected_location = SIZE_MAX;
 }
 
@@ -143,9 +143,9 @@ static int picker_worker_main(void* user) {
 			SDL_UnlockMutex(picker->mutex);
 			return 0;
 		}
-		char*          path       = picker->requested_path;
+		char* path = picker->requested_path;
 		const uint64_t generation = picker->request_generation;
-		picker->requested_path    = NULL;
+		picker->requested_path = NULL;
 		SDL_UnlockMutex(picker->mutex);
 
 		PickerFsResult* result = picker_fs_enumerate(path, generation);
@@ -154,7 +154,7 @@ static int picker_worker_main(void* user) {
 		SDL_LockMutex(picker->mutex);
 		if (result && generation == picker->request_generation && !picker->stopping) {
 			picker_fs_result_free(picker->completed);
-			picker->completed     = result;
+			picker->completed = result;
 			picker->worker_failed = 0;
 		} else if (!result && generation == picker->request_generation && !picker->stopping) {
 			picker->worker_failed = 1;
@@ -183,7 +183,7 @@ static int picker_request(AeronUiFilePicker* picker, const char* path, int clear
 	picker->requested_path = normalized;
 	picker->request_generation++;
 	picker->worker_failed = 0;
-	picker->loading       = 1;
+	picker->loading = 1;
 	SDL_SignalCondition(picker->condition);
 	SDL_UnlockMutex(picker->mutex);
 	if (clear_error)
@@ -197,7 +197,7 @@ int picker_extension_matches(const char* name, const char* extension) {
 	while (*extension == '.' || *extension == '*')
 		extension++;
 	const size_t name_length = strlen(name);
-	const size_t ext_length  = strlen(extension);
+	const size_t ext_length = strlen(extension);
 	if (!ext_length || name_length <= ext_length || name[name_length - ext_length - 1] != '.')
 		return 0;
 	return SDL_strcasecmp(name + name_length - ext_length, extension) == 0;
@@ -221,7 +221,7 @@ static int picker_rebuild_visible(AeronUiFilePicker* picker, uint64_t restore_id
 	if (!picker->current || picker->current->count == 0)
 		return 1;
 	AeronUiListItem* visible = (AeronUiListItem*)SDL_calloc(picker->current->count, sizeof *visible);
-	size_t*          indices = (size_t*)SDL_malloc(picker->current->count * sizeof *indices);
+	size_t* indices = (size_t*)SDL_malloc(picker->current->count * sizeof *indices);
 	if (!visible || !indices) {
 		SDL_free(visible);
 		SDL_free(indices);
@@ -233,18 +233,18 @@ static int picker_rebuild_visible(AeronUiFilePicker* picker, uint64_t restore_id
 		PickerFsEntry* entry = &picker->current->entries[i];
 		if (!picker_entry_visible(picker, entry))
 			continue;
-		const size_t out    = picker->visible_count++;
-		visible[out].id     = entry->id;
-		visible[out].label  = entry->name;
+		const size_t out = picker->visible_count++;
+		visible[out].id = entry->id;
+		visible[out].label = entry->name;
 		visible[out].detail = entry->detail;
-		visible[out].flags  = entry->is_directory ? AERON_UI_LIST_ITEM_DIRECTORY : AERON_UI_LIST_ITEM_NONE;
+		visible[out].flags = entry->is_directory ? AERON_UI_LIST_ITEM_DIRECTORY : AERON_UI_LIST_ITEM_NONE;
 		if (picker->mode == AERON_UI_FILE_PICKER_SELECT_DIRECTORY && !entry->is_directory)
 			visible[out].flags |= AERON_UI_LIST_ITEM_DISABLED;
 		indices[out] = i;
 		if (restore_id && entry->id == restore_id)
 			picker->selected_visible = out;
 	}
-	picker->visible         = visible;
+	picker->visible = visible;
 	picker->visible_indices = indices;
 	return 1;
 }
@@ -257,10 +257,10 @@ static uint64_t picker_selected_id(const AeronUiFilePicker* picker) {
 
 static void picker_take_completed(AeronUiFilePicker* picker) {
 	SDL_LockMutex(picker->mutex);
-	PickerFsResult* result  = picker->completed;
-	picker->completed       = NULL;
+	PickerFsResult* result = picker->completed;
+	picker->completed = NULL;
 	const int worker_failed = picker->worker_failed;
-	picker->worker_failed   = 0;
+	picker->worker_failed = 0;
 	SDL_UnlockMutex(picker->mutex);
 	if (worker_failed) {
 		picker->loading = 0;
@@ -284,7 +284,7 @@ static void picker_take_completed(AeronUiFilePicker* picker) {
 	picker->current = result;
 	SDL_snprintf(picker->location_text, sizeof picker->location_text, "%s", result->path);
 	picker->parent_path[0] = '\0';
-	char* parent           = picker_path_parent(result->path);
+	char* parent = picker_path_parent(result->path);
 	if (parent && strcmp(parent, result->path) != 0)
 		SDL_snprintf(picker->parent_path, sizeof picker->parent_path, "%s", parent);
 	SDL_free(parent);
@@ -309,9 +309,9 @@ static int picker_add_location(AeronUiFilePicker* picker, const char* label, con
 		SDL_free(normalized);
 		return 0;
 	}
-	const size_t     count     = picker->location_count + 1;
-	PickerLocation*  locations = (PickerLocation*)SDL_realloc(picker->locations, count * sizeof *locations);
-	AeronUiListItem* items     = (AeronUiListItem*)SDL_realloc(picker->location_items, count * sizeof *items);
+	const size_t count = picker->location_count + 1;
+	PickerLocation* locations = (PickerLocation*)SDL_realloc(picker->locations, count * sizeof *locations);
+	AeronUiListItem* items = (AeronUiListItem*)SDL_realloc(picker->location_items, count * sizeof *items);
 	if (!locations || !items) {
 		if (locations)
 			picker->locations = locations;
@@ -321,11 +321,11 @@ static int picker_add_location(AeronUiFilePicker* picker, const char* label, con
 		SDL_free(normalized);
 		return 0;
 	}
-	picker->locations                              = locations;
-	picker->location_items                         = items;
-	PickerLocation* location                       = &picker->locations[picker->location_count];
-	location->label                                = owned_label;
-	location->path                                 = normalized;
+	picker->locations = locations;
+	picker->location_items = items;
+	PickerLocation* location = &picker->locations[picker->location_count];
+	location->label = owned_label;
+	location->path = normalized;
 	picker->location_items[picker->location_count] = (AeronUiListItem) {
 		.id = (uint64_t)count, .label = location->label, .detail = NULL, .flags = AERON_UI_LIST_ITEM_DIRECTORY
 	};
@@ -336,7 +336,7 @@ static int picker_add_location(AeronUiFilePicker* picker, const char* label, con
 static int picker_build_locations(AeronUiFilePicker* picker) {
 	static const struct {
 		const char* label;
-		SDL_Folder  folder;
+		SDL_Folder folder;
 	} folders[] = { { "Home", SDL_FOLDER_HOME },
 					{ "Desktop", SDL_FOLDER_DESKTOP },
 					{ "Documents", SDL_FOLDER_DOCUMENTS },
@@ -349,11 +349,11 @@ static int picker_build_locations(AeronUiFilePicker* picker) {
 	}
 	const char* home = SDL_GetUserFolder(SDL_FOLDER_HOME);
 	if (home) {
-		char* root   = picker_path_normalize(home, NULL);
+		char* root = picker_path_normalize(home, NULL);
 		char* parent = root ? picker_path_parent(root) : NULL;
 		while (root && parent && strcmp(root, parent) != 0) {
 			SDL_free(root);
-			root   = parent;
+			root = parent;
 			parent = picker_path_parent(root);
 		}
 		SDL_free(parent);
@@ -377,7 +377,7 @@ static int picker_build_locations(AeronUiFilePicker* picker) {
 }
 
 static int picker_copy_descriptor(AeronUiFilePicker* picker, const AeronUiFilePickerDesc* desc) {
-	picker->title        = SDL_strdup(desc->title && desc->title[0] ? desc->title : "SELECT LOCATION");
+	picker->title = SDL_strdup(desc->title && desc->title[0] ? desc->title : "SELECT LOCATION");
 	picker->instructions = SDL_strdup(desc->instructions ? desc->instructions : "");
 	picker->accept_label =
 		SDL_strdup(desc->accept_label && desc->accept_label[0] ? desc->accept_label : "Select");
@@ -387,15 +387,15 @@ static int picker_copy_descriptor(AeronUiFilePicker* picker, const AeronUiFilePi
 		return 0;
 	if (!desc->filter_count)
 		return 1;
-	picker->filters       = (PickerOwnedFilter*)SDL_calloc(desc->filter_count, sizeof *picker->filters);
+	picker->filters = (PickerOwnedFilter*)SDL_calloc(desc->filter_count, sizeof *picker->filters);
 	picker->filter_labels = (const char**)SDL_calloc(desc->filter_count, sizeof *picker->filter_labels);
 	if (!picker->filters || !picker->filter_labels)
 		return 0;
 	picker->filter_count = desc->filter_count;
 	for (size_t i = 0; i < desc->filter_count; i++) {
 		const AeronUiFileFilter* source = &desc->filters[i];
-		PickerOwnedFilter*       target = &picker->filters[i];
-		target->label           = SDL_strdup(source->label && source->label[0] ? source->label : "Files");
+		PickerOwnedFilter* target = &picker->filters[i];
+		target->label = SDL_strdup(source->label && source->label[0] ? source->label : "Files");
 		target->extension_count = source->extension_count;
 		if (!target->label || (source->extension_count && !source->extensions))
 			return 0;
@@ -418,9 +418,9 @@ AeronUiFilePicker* AeronUiFilePicker_Create(void) {
 	AeronUiFilePicker* picker = (AeronUiFilePicker*)SDL_calloc(1, sizeof *picker);
 	if (!picker)
 		return NULL;
-	picker->mutex             = SDL_CreateMutex();
-	picker->condition         = SDL_CreateCondition();
-	picker->selected_visible  = SIZE_MAX;
+	picker->mutex = SDL_CreateMutex();
+	picker->condition = SDL_CreateCondition();
+	picker->selected_visible = SIZE_MAX;
 	picker->selected_location = SIZE_MAX;
 	if (!picker->mutex || !picker->condition) {
 		AeronUiFilePicker_Destroy(picker);
@@ -458,17 +458,17 @@ int AeronUiFilePicker_Open(AeronUiFilePicker* picker, const AeronUiFilePickerDes
 		picker_copy_error(error, error_capacity, "Invalid file picker options.");
 		return 0;
 	}
-	picker->open                 = 0;
-	picker->loading              = 0;
-	picker->terminal             = AERON_UI_FILE_PICKER_NONE;
-	picker->layout_output_width  = 0;
+	picker->open = 0;
+	picker->loading = 0;
+	picker->terminal = AERON_UI_FILE_PICKER_NONE;
+	picker->layout_output_width = 0;
 	picker->layout_output_height = 0;
-	picker->window               = (AeronUiWindowDesc) { 0 };
+	picker->window = (AeronUiWindowDesc) { 0 };
 	SDL_LockMutex(picker->mutex);
 	SDL_free(picker->requested_path);
 	picker->requested_path = NULL;
 	picker_fs_result_free(picker->completed);
-	picker->completed     = NULL;
+	picker->completed = NULL;
 	picker->worker_failed = 0;
 	picker->request_generation++;
 	SDL_UnlockMutex(picker->mutex);
@@ -477,14 +477,14 @@ int AeronUiFilePicker_Open(AeronUiFilePicker* picker, const AeronUiFilePickerDes
 	picker_clear_history(picker);
 	picker_clear_visible(picker);
 	picker_fs_result_free(picker->current);
-	picker->current         = NULL;
-	picker->mode            = desc->mode;
-	picker->show_hidden     = desc->show_hidden != 0;
-	picker->accept_fn       = desc->accept_fn;
-	picker->accept_user     = desc->accept_user;
-	picker->active_filter   = 0;
+	picker->current = NULL;
+	picker->mode = desc->mode;
+	picker->show_hidden = desc->show_hidden != 0;
+	picker->accept_fn = desc->accept_fn;
+	picker->accept_user = desc->accept_user;
+	picker->active_filter = 0;
 	picker->inline_error[0] = '\0';
-	picker->parent_path[0]  = '\0';
+	picker->parent_path[0] = '\0';
 	if (!picker_copy_descriptor(picker, desc) || !picker_build_locations(picker)) {
 		picker_copy_error(error, error_capacity, "Not enough memory to open the file picker.");
 		picker_clear_descriptor(picker);
@@ -498,16 +498,16 @@ int AeronUiFilePicker_Open(AeronUiFilePicker* picker, const AeronUiFilePickerDes
 			return 0;
 		}
 	}
-	const char* initial    = desc->initial_path && desc->initial_path[0] ? desc->initial_path
-							 : picker->last_parent_path[0]               ? picker->last_parent_path
-																		 : SDL_GetUserFolder(SDL_FOLDER_HOME);
-	char*       normalized = picker_path_normalize(initial ? initial : ".", NULL);
+	const char* initial = desc->initial_path && desc->initial_path[0] ? desc->initial_path
+						  : picker->last_parent_path[0]               ? picker->last_parent_path
+																	  : SDL_GetUserFolder(SDL_FOLDER_HOME);
+	char* normalized = picker_path_normalize(initial ? initial : ".", NULL);
 	if (!normalized || strlen(normalized) >= sizeof picker->location_text) {
 		SDL_free(normalized);
 		picker_copy_error(error, error_capacity, "Could not open this folder. Choose another location.");
 		return 0;
 	}
-	picker->history[0]    = SDL_strdup(normalized);
+	picker->history[0] = SDL_strdup(normalized);
 	picker->history_count = picker->history[0] ? 1 : 0;
 	picker->history_index = 0;
 	if (!picker->history_count) {
@@ -527,7 +527,7 @@ int AeronUiFilePicker_IsOpen(const AeronUiFilePicker* picker) { return picker &&
 
 void AeronUiFilePicker_Cancel(AeronUiFilePicker* picker) {
 	if (picker && picker->open) {
-		picker->open     = 0;
+		picker->open = 0;
 		picker->terminal = AERON_UI_FILE_PICKER_CANCELLED;
 	}
 }
@@ -553,7 +553,7 @@ static int picker_history_push(AeronUiFilePicker* picker, const char* path) {
 			picker->history_index--;
 	}
 	picker->history[picker->history_count++] = normalized;
-	picker->history_index                    = picker->history_count - 1;
+	picker->history_index = picker->history_count - 1;
 	return picker_request(picker, normalized, 1);
 }
 
@@ -606,15 +606,15 @@ AeronUiFilePickerResult AeronUiFilePicker_Draw(AeronUiFilePicker* picker, AeronU
 	}
 	if (picker->terminal != AERON_UI_FILE_PICKER_NONE) {
 		const AeronUiFilePickerResult terminal = picker->terminal;
-		picker->terminal                       = AERON_UI_FILE_PICKER_NONE;
+		picker->terminal = AERON_UI_FILE_PICKER_NONE;
 		return terminal;
 	}
 	if (!picker->open)
 		return AERON_UI_FILE_PICKER_NONE;
 	picker_take_completed(picker);
 
-	int                     modal_open = picker->open;
-	const AeronUiWindowDesc window     = picker_window_desc(picker, ui);
+	int modal_open = picker->open;
+	const AeronUiWindowDesc window = picker_window_desc(picker, ui);
 	if (!AeronUi_BeginModal(ui, picker->title, &modal_open, &window)) {
 		if (picker->open && !modal_open) {
 			picker->open = 0;
@@ -660,7 +660,7 @@ AeronUiFilePickerResult AeronUiFilePicker_Draw(AeronUiFilePicker* picker, AeronU
 	AeronUi_EndColumns(ui);
 
 	const UiLayout* picker_layout = ui_layout_top(ui);
-	const float     sidebar_width_ref =
+	const float sidebar_width_ref =
 		picker_layout && ui->scale > 0.0f
 			? fminf(PICKER_SIDEBAR_WIDTH_REF, fmaxf(0.0f, picker_layout->w / ui->scale * 0.4f))
 			: PICKER_SIDEBAR_WIDTH_REF;
@@ -672,7 +672,7 @@ AeronUiFilePickerResult AeronUiFilePicker_Draw(AeronUiFilePicker* picker, AeronU
 	if ((location_result & AERON_UI_LIST_ACTIVATED) && picker->selected_location < picker->location_count)
 		picker_history_push(picker, picker->locations[picker->selected_location].path);
 	AeronUi_NextColumn(ui);
-	size_t   loading_selection = SIZE_MAX;
+	size_t loading_selection = SIZE_MAX;
 	uint32_t list_result =
 		AeronUi_ListBox(ui, "Files and folders##picker", picker->loading ? NULL : picker->visible,
 						picker->loading ? 0 : picker->visible_count,
@@ -702,7 +702,7 @@ AeronUiFilePickerResult AeronUiFilePicker_Draw(AeronUiFilePicker* picker, AeronU
 	else if (picker->current && picker->visible_count == 0)
 		AeronUi_Help(ui, "This folder is empty.");
 	const char* candidate = picker_candidate(picker);
-	char        selected_label[PICKER_PATH_CAPACITY + 16];
+	char selected_label[PICKER_PATH_CAPACITY + 16];
 	SDL_snprintf(selected_label, sizeof selected_label, "Selected: %s", candidate ? candidate : "None");
 	AeronUi_Label(ui, selected_label);
 	if (picker->inline_error[0])

@@ -33,12 +33,12 @@
 
 /* Mirrors scene_planar_reflection_resolve.comp.hlsl. */
 typedef struct ResolveUniform {
-	float   z_row[4];    /* clip to the model z of the mirrored point, before the divide */
-	float   w_row[4];    /* clip to its w */
-	float   viewport[4]; /* the mirrored view's viewport, half-resolution texels */
-	float   plane[4];    /* x: the plane's model z */
-	int32_t dims[4];     /* each half's width and the height (padded), the drawn width and height */
-	int32_t region[4];   /* the texels to write: x0, y0, x1, y1 (left half) */
+	float z_row[4];    /* clip to the model z of the mirrored point, before the divide */
+	float w_row[4];    /* clip to its w */
+	float viewport[4]; /* the mirrored view's viewport, half-resolution texels */
+	float plane[4];    /* x: the plane's model z */
+	int32_t dims[4];   /* each half's width and the height (padded), the drawn width and height */
+	int32_t region[4]; /* the texels to write: x0, y0, x1, y1 (left half) */
 } ResolveUniform;
 
 static int align_up(int v, int a) { return (v + a - 1) / a * a; }
@@ -63,8 +63,8 @@ static const AeronFlightReflectionPlane* plane_definition(const AeronScene3D* s)
 
 /* The plane n.p = h in scene units, from the model's z = `height`. */
 static int world_plane(const AeronSceneProbeSet* set, float height, float n[3], float* h) {
-	const float* row    = &set->world_to_model[8];
-	const float  length = sqrtf(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
+	const float* row = &set->world_to_model[8];
+	const float length = sqrtf(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
 	if (!(length > 0.0f)) {
 		return 0;
 	}
@@ -87,10 +87,10 @@ static void release_targets(AeronScenePlanarReflection* p) {
 	Aeron_DestroyRenderTarget(p->color);
 	Aeron_DestroyDepthTarget(p->depth);
 	Aeron_DestroyTexture(p->image);
-	p->color  = NULL;
-	p->depth  = NULL;
-	p->image  = NULL;
-	p->width  = 0;
+	p->color = NULL;
+	p->depth = NULL;
+	p->image = NULL;
+	p->width = 0;
 	p->height = 0;
 }
 
@@ -112,10 +112,10 @@ AeronSampler* AeronScenePlanarReflection_Sampler(AeronScene3D* s) {
 			.min_filter = AERON_FILTER_LINEAR,
 			.mag_filter = AERON_FILTER_LINEAR,
 			.mip_filter = AERON_FILTER_LINEAR,
-			.address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.address_w  = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.max_lod    = (float)(PLANAR_MIPS - 1),
+			.address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.address_v = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.address_w = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.max_lod = (float)(PLANAR_MIPS - 1),
 		});
 	}
 	return p->sampler;
@@ -137,10 +137,10 @@ void AeronScenePlanarReflection_LightingFields(const AeronScene3D* s, int set, i
 	memset(eye, 0, 4 * sizeof(float));
 	memcpy(screen, p->screen, sizeof p->screen);
 	if (d) {
-		rect[0]   = d->center[0];
-		rect[1]   = d->center[1];
-		rect[2]   = 0.5f * d->size[0];
-		rect[3]   = 0.5f * d->size[1];
+		rect[0] = d->center[0];
+		rect[1] = d->center[1];
+		rect[2] = 0.5f * d->size[0];
+		rect[3] = 0.5f * d->size[1];
 		params[0] = d->center[2];
 		params[1] = d->distance;
 		params[2] = receiver && p->active ? 1.0f : 0.0f;
@@ -154,36 +154,36 @@ void AeronScenePlanarReflection_LightingFields(const AeronScene3D* s, int set, i
 
 static int ensure_targets(AeronScene3D* s) {
 	AeronScenePlanarReflection* p = &s->planar_reflection;
-	const int                   w = (s->render_w + 1) / 2;
-	const int                   h = (s->render_h + 1) / 2;
+	const int w = (s->render_w + 1) / 2;
+	const int h = (s->render_h + 1) / 2;
 	if (p->color && p->width == w && p->height == h) {
 		return 1;
 	}
 	release_targets(p);
-	const int half   = align_up(w, PLANAR_ALIGN);
+	const int half = align_up(w, PLANAR_ALIGN);
 	const int height = align_up(h, PLANAR_ALIGN);
 	p->color =
 		AeronSceneInternal_CreateColorRt(AERON_TEXTURE_FORMAT_RGBA16_FLOAT, w, h, "scene.planar_color");
 	p->depth = Aeron_CreateDepthTarget(&(AeronDepthTargetDesc) {
-		.width      = w,
-		.height     = h,
-		.format     = AERON_TEXTURE_FORMAT_D32_FLOAT,
-		.sampled    = 1,
+		.width = w,
+		.height = h,
+		.format = AERON_TEXTURE_FORMAT_D32_FLOAT,
+		.sampled = 1,
 		.debug_name = "scene.planar_depth",
 	});
 	p->image = Aeron_CreateTexture(&(AeronTextureDesc) {
-		.width      = 2 * half,
-		.height     = height,
-		.mip_count  = PLANAR_MIPS,
-		.format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
-		.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
+		.width = 2 * half,
+		.height = height,
+		.mip_count = PLANAR_MIPS,
+		.format = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
+		.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
 		.debug_name = "scene.planar_reflection",
 	});
 	if (!p->color || !p->depth || !p->image) {
 		release_targets(p);
 		return 0;
 	}
-	p->width  = w;
+	p->width = w;
 	p->height = h;
 	return 1;
 }
@@ -191,13 +191,13 @@ static int ensure_targets(AeronScene3D* s) {
 static int ensure_pipelines(AeronScenePlanarReflection* p) {
 	if (!p->resolve) {
 		p->resolve = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
-			.name                            = "scene_planar_reflection_resolve.comp",
-			.sampler_count                   = 2,
+			.name = "scene_planar_reflection_resolve.comp",
+			.sampler_count = 2,
 			.readwrite_storage_texture_count = PLANAR_MIPS,
-			.uniform_buffer_count            = 1,
-			.thread_count_x                  = PLANAR_THREADS,
-			.thread_count_y                  = PLANAR_THREADS,
-			.thread_count_z                  = 1,
+			.uniform_buffer_count = 1,
+			.thread_count_x = PLANAR_THREADS,
+			.thread_count_y = PLANAR_THREADS,
+			.thread_count_z = 1,
 		});
 	}
 	return p->resolve != NULL;
@@ -217,31 +217,31 @@ static int grow_screen(const float view_proj[16], const float w[3], const AeronR
 	float clip[4];
 	for (int r = 0; r < 4; ++r) {
 		const float* v = &view_proj[r * 4];
-		clip[r]        = v[0] * w[0] + v[1] * w[1] + v[2] * w[2] + v[3];
+		clip[r] = v[0] * w[0] + v[1] * w[1] + v[2] * w[2] + v[3];
 	}
 	if (clip[3] <= 1.0e-4f) {
 		return 0;
 	}
 	const float x = (clip[0] / clip[3] * 0.5f + 0.5f) * (float)viewport->width + (float)viewport->x;
 	const float y = (0.5f - clip[1] / clip[3] * 0.5f) * (float)viewport->height + (float)viewport->y;
-	lo[0]         = fminf(lo[0], x);
-	lo[1]         = fminf(lo[1], y);
-	hi[0]         = fmaxf(hi[0], x);
-	hi[1]         = fmaxf(hi[1], y);
+	lo[0] = fminf(lo[0], x);
+	lo[1] = fminf(lo[1], y);
+	hi[0] = fmaxf(hi[0], x);
+	hi[1] = fmaxf(hi[1], y);
 	return 1;
 }
 
 void AeronScenePlanarReflection_Render(AeronScene3D* s, AeronCommandBuffer* cmd) {
-	AeronScenePlanarReflection* p       = &s->planar_reflection;
-	p->active                           = 0;
-	p->drawing                          = 0;
-	p->order_count                      = 0;
+	AeronScenePlanarReflection* p = &s->planar_reflection;
+	p->active = 0;
+	p->drawing = 0;
+	p->order_count = 0;
 	const AeronFlightReflectionPlane* d = s->planar_reflection_enabled ? plane_definition(s) : NULL;
 	if (!d || p->failed) {
 		return;
 	}
 	const AeronSceneProbeSet* set = &s->probe_sets[0];
-	float                     n[3], h, m2w[16];
+	float n[3], h, m2w[16];
 	if (!world_plane(set, d->center[2], n, &h) || !model_to_world(set, m2w)) {
 		return;
 	}
@@ -270,14 +270,14 @@ void AeronScenePlanarReflection_Render(AeronScene3D* s, AeronCommandBuffer* cmd)
 	 * place. */
 	const AeronRectI viewport = { s->camera.viewport.x / 2, s->camera.viewport.y / 2,
 								  (s->camera.viewport.width + 1) / 2, (s->camera.viewport.height + 1) / 2 };
-	float            planes[5][4];
+	float planes[5][4];
 	AeronSceneInternal_FrustumPlanes(p->view_proj, viewport.width, viewport.height, planes);
-	float              cover_lo[2] = { FLT_MAX, FLT_MAX }, cover_hi[2] = { -FLT_MAX, -FLT_MAX };
-	int                in_view    = 1;
+	float cover_lo[2] = { FLT_MAX, FLT_MAX }, cover_hi[2] = { -FLT_MAX, -FLT_MAX };
+	int in_view = 1;
 	static const float axes[3][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } };
 	for (int i = 0; i < s->instance_count; ++i) {
 		const AeronSceneMeshInstance* in = &s->instances[i];
-		AeronSceneInstanceBox         box;
+		AeronSceneInstanceBox box;
 		if (!in->mesh || !in->mesh->vbo || in->probe_set_owner != 0 ||
 			!AeronSceneInternal_InstanceBox(in, axes[0], axes[1], axes[2], &box) ||
 			AeronSceneInternal_InstanceProbeSet(s, in) != 0) {
@@ -299,13 +299,13 @@ void AeronScenePlanarReflection_Render(AeronScene3D* s, AeronCommandBuffer* cmd)
 		}
 		/* Its colour draws take the set's light even off the main view. */
 		s->prepared_instances[i].probe_set = 0;
-		p->order[p->order_count++]         = (uint16_t)i;
+		p->order[p->order_count++] = (uint16_t)i;
 		/* Where its reflection can show. */
 		for (int c = 0; c < 8 && in_view; ++c) {
 			const float corner[3] = { box.center[0] + ((c & 1) ? box.half[0] : -box.half[0]),
 									  box.center[1] + ((c & 2) ? box.half[1] : -box.half[1]),
 									  box.center[2] + ((c & 4) ? box.half[2] : -box.half[2]) };
-			in_view               = grow_screen(p->view_proj, corner, &viewport, cover_lo, cover_hi);
+			in_view = grow_screen(p->view_proj, corner, &viewport, cover_lo, cover_hi);
 		}
 	}
 	if (p->order_count == 0) {
@@ -314,7 +314,7 @@ void AeronScenePlanarReflection_Render(AeronScene3D* s, AeronCommandBuffer* cmd)
 	/* ... within the plane's area. A point behind the camera takes the
 	 * whole view. */
 	float floor_lo[2] = { FLT_MAX, FLT_MAX }, floor_hi[2] = { -FLT_MAX, -FLT_MAX };
-	int   floor_in_view = 1;
+	int floor_in_view = 1;
 	for (int c = 0; c < 4 && floor_in_view; ++c) {
 		const float model[3] = {
 			d->center[0] + ((c & 1) ? 0.5f : -0.5f) * d->size[0],
@@ -354,16 +354,16 @@ void AeronScenePlanarReflection_Render(AeronScene3D* s, AeronCommandBuffer* cmd)
 	/* The mirrored view. Its winding is reversed: the instances cull their
 	 * other faces. */
 	AeronRenderPass* pass = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-		.color_target      = p->color,
-		.depth_target      = p->depth,
-		.viewport          = viewport,
-		.scissor           = scissor,
-		.clear_color       = 1,
-		.clear_color_rgba  = { 0.0f, 0.0f, 0.0f, 0.0f },
-		.clear_depth       = 1,
+		.color_target = p->color,
+		.depth_target = p->depth,
+		.viewport = viewport,
+		.scissor = scissor,
+		.clear_color = 1,
+		.clear_color_rgba = { 0.0f, 0.0f, 0.0f, 0.0f },
+		.clear_depth = 1,
 		.clear_depth_value = 0.0f,
-		.command_buffer    = cmd,
-		.debug_label       = "Planar reflection",
+		.command_buffer = cmd,
+		.debug_label = "Planar reflection",
 	});
 	if (!pass) {
 		disable(p, "its render pass failed");
@@ -373,16 +373,16 @@ void AeronScenePlanarReflection_Render(AeronScene3D* s, AeronCommandBuffer* cmd)
 	p->drawing = 1;
 	for (int k = 0; k < p->order_count; ++k) {
 		AeronSceneMeshInstance* in = &s->instances[p->order[k]];
-		in->cull_mode              = in->cull_mode == AERON_CULL_BACK    ? AERON_CULL_FRONT
-									 : in->cull_mode == AERON_CULL_FRONT ? AERON_CULL_BACK
-																		 : in->cull_mode;
+		in->cull_mode = in->cull_mode == AERON_CULL_BACK    ? AERON_CULL_FRONT
+						: in->cull_mode == AERON_CULL_FRONT ? AERON_CULL_BACK
+															: in->cull_mode;
 	}
 	const int drawn = AeronScenePbr_DrawInstances(s, cmd, pass, AERON_PBR_PIPE_PLANAR, 0, 0, NULL);
 	for (int k = 0; k < p->order_count; ++k) {
 		AeronSceneMeshInstance* in = &s->instances[p->order[k]];
-		in->cull_mode              = in->cull_mode == AERON_CULL_BACK    ? AERON_CULL_FRONT
-									 : in->cull_mode == AERON_CULL_FRONT ? AERON_CULL_BACK
-																		 : in->cull_mode;
+		in->cull_mode = in->cull_mode == AERON_CULL_BACK    ? AERON_CULL_FRONT
+						: in->cull_mode == AERON_CULL_FRONT ? AERON_CULL_BACK
+															: in->cull_mode;
 	}
 	p->drawing = 0;
 	Aeron_EndRenderPass(pass);
@@ -393,9 +393,9 @@ void AeronScenePlanarReflection_Render(AeronScene3D* s, AeronCommandBuffer* cmd)
 
 	/* Colour x coverage and coverage, then the reflected point's height x
 	 * coverage and coverage, side by side; then their mips. */
-	const int      half   = align_up(p->width, PLANAR_ALIGN);
-	const int      height = align_up(p->height, PLANAR_ALIGN);
-	float          inverse[16];
+	const int half = align_up(p->width, PLANAR_ALIGN);
+	const int height = align_up(p->height, PLANAR_ALIGN);
+	float inverse[16];
 	ResolveUniform u = { 0 };
 	if (!AeronSceneInternal_Mat4Invert(inverse, p->view_proj)) {
 		return;
@@ -410,18 +410,18 @@ void AeronScenePlanarReflection_Render(AeronScene3D* s, AeronCommandBuffer* cmd)
 	u.viewport[1] = (float)viewport.y;
 	u.viewport[2] = (float)viewport.width;
 	u.viewport[3] = (float)viewport.height;
-	u.plane[0]    = d->center[2];
-	u.dims[0]     = half;
-	u.dims[1]     = height;
-	u.dims[2]     = p->width;
-	u.dims[3]     = p->height;
+	u.plane[0] = d->center[2];
+	u.dims[0] = half;
+	u.dims[1] = height;
+	u.dims[2] = p->width;
+	u.dims[3] = p->height;
 	/* What the floor reads, on the coarsest level's lattice. */
 	int region[4] = { scissor.x - PLANAR_REACH, scissor.y - PLANAR_REACH,
 					  scissor.x + scissor.width + PLANAR_REACH, scissor.y + scissor.height + PLANAR_REACH };
 	for (int k = 0; k < 4; ++k) {
 		const int limit = k & 1 ? height : half;
-		region[k]       = k < 2 ? region[k] / PLANAR_ALIGN * PLANAR_ALIGN : align_up(region[k], PLANAR_ALIGN);
-		region[k]       = region[k] < 0 ? 0 : region[k] > limit ? limit : region[k];
+		region[k] = k < 2 ? region[k] / PLANAR_ALIGN * PLANAR_ALIGN : align_up(region[k], PLANAR_ALIGN);
+		region[k] = region[k] < 0 ? 0 : region[k] > limit ? limit : region[k];
 	}
 	memcpy(u.region, region, sizeof region);
 	p->screen[0] = lo[0] - PLANAR_READ;
@@ -438,10 +438,10 @@ void AeronScenePlanarReflection_Render(AeronScene3D* s, AeronCommandBuffer* cmd)
 		levels[level] = (AeronComputeTextureBinding) { p->image, (uint32_t)level, 0, 0 };
 	}
 	AeronComputePass* resolve = Aeron_BeginComputePass(&(AeronComputePassDesc) {
-		.command_buffer      = cmd,
-		.write_textures      = levels,
+		.command_buffer = cmd,
+		.write_textures = levels,
 		.write_texture_count = PLANAR_MIPS,
-		.debug_label         = "Planar reflection resolve",
+		.debug_label = "Planar reflection resolve",
 	});
 	if (!resolve) {
 		disable(p, "its compute pass failed");

@@ -20,7 +20,7 @@ bool write_png_rgba_atomic(const char* path, int width, int height, const uint8_
 		return false;
 	}
 	char tmp[1100];
-	int  n = snprintf(tmp, sizeof tmp, "%s.tmp", path);
+	int n = snprintf(tmp, sizeof tmp, "%s.tmp", path);
 	if (n < 0 || n >= (int)sizeof tmp) {
 		if (err && errsz)
 			snprintf(err, errsz, "path too long");

@@ -9,18 +9,18 @@
 #include <string.h>
 
 enum {
-	ISO_LOGICAL_SECTOR_SIZE  = 2048,
-	ISO_RAW_SECTOR_SIZE      = 2352,
-	ISO_RAW_PAYLOAD_OFFSET   = 16,
-	ISO_READ_BATCH_SECTORS   = 16,
-	ISO_MAX_ENTRIES          = 8192,
-	ISO_MAX_DIRECTORY_BYTES  = 32 * 1024 * 1024,
-	ISO_MAX_DIRECTORY_DEPTH  = 32,
+	ISO_LOGICAL_SECTOR_SIZE = 2048,
+	ISO_RAW_SECTOR_SIZE = 2352,
+	ISO_RAW_PAYLOAD_OFFSET = 16,
+	ISO_READ_BATCH_SECTORS = 16,
+	ISO_MAX_ENTRIES = 8192,
+	ISO_MAX_DIRECTORY_BYTES = 32 * 1024 * 1024,
+	ISO_MAX_DIRECTORY_DEPTH = 32,
 	ISO_MAX_DESCRIPTOR_BYTES = 64 * 1024
 };
 
 typedef struct AeronIsoSource {
-	char     image_path[AERON_MAX_PATH];
+	char image_path[AERON_MAX_PATH];
 	uint64_t image_size;
 	uint64_t track_offset;
 	uint32_t physical_sector_size;
@@ -28,32 +28,32 @@ typedef struct AeronIsoSource {
 } AeronIsoSource;
 
 typedef struct AeronIsoEntry {
-	char*    path;
+	char* path;
 	uint32_t extent;
 	uint32_t size;
-	int      is_directory;
+	int is_directory;
 } AeronIsoEntry;
 
 struct AeronIso9660 {
 	AeronIsoSource source;
 	AeronIsoEntry* entries;
-	size_t         entry_count;
-	size_t         entry_capacity;
-	uint32_t       volume_sectors;
-	uint32_t*      visited_directories;
-	size_t         visited_count;
-	size_t         visited_capacity;
+	size_t entry_count;
+	size_t entry_capacity;
+	uint32_t volume_sectors;
+	uint32_t* visited_directories;
+	size_t visited_count;
+	size_t visited_capacity;
 };
 
 typedef struct AeronIsoFile {
 	AeronIsoSource source;
-	SDL_IOStream*  image;
-	uint64_t       logical_offset;
-	uint64_t       size;
-	uint64_t       position;
-	uint8_t*       scratch;
-	uint64_t       cached_first_sector;
-	size_t         cached_sector_count;
+	SDL_IOStream* image;
+	uint64_t logical_offset;
+	uint64_t size;
+	uint64_t position;
+	uint8_t* scratch;
+	uint64_t cached_first_sector;
+	size_t cached_sector_count;
 } AeronIsoFile;
 
 static uint16_t iso_le16(const uint8_t* value) {
@@ -97,13 +97,13 @@ static int iso_read_logical(const AeronIsoSource* source, SDL_IOStream* stream, 
 	 * sector header and its error-correction tail. */
 	while (size != 0) {
 		const uint64_t sector = offset / ISO_LOGICAL_SECTOR_SIZE;
-		const size_t   inside = (size_t)(offset % ISO_LOGICAL_SECTOR_SIZE);
+		const size_t inside = (size_t)(offset % ISO_LOGICAL_SECTOR_SIZE);
 		if (inside == 0 && size >= ISO_LOGICAL_SECTOR_SIZE && scratch) {
 			size_t sectors = size / ISO_LOGICAL_SECTOR_SIZE;
 			if (sectors > ISO_READ_BATCH_SECTORS)
 				sectors = ISO_READ_BATCH_SECTORS;
-			const size_t   physical_size = sectors * ISO_RAW_SECTOR_SIZE;
-			const uint64_t physical      = source->track_offset + sector * ISO_RAW_SECTOR_SIZE;
+			const size_t physical_size = sectors * ISO_RAW_SECTOR_SIZE;
+			const uint64_t physical = source->track_offset + sector * ISO_RAW_SECTOR_SIZE;
 			if (physical > source->image_size || physical_size > source->image_size - physical ||
 				!iso_seek_and_read(stream, physical, scratch, physical_size))
 				return 0;
@@ -119,8 +119,8 @@ static int iso_read_logical(const AeronIsoSource* source, SDL_IOStream* stream, 
 			continue;
 		}
 
-		const size_t   available = ISO_LOGICAL_SECTOR_SIZE - inside;
-		const size_t   chunk     = size < available ? size : available;
+		const size_t available = ISO_LOGICAL_SECTOR_SIZE - inside;
+		const size_t chunk = size < available ? size : available;
 		const uint64_t physical =
 			source->track_offset + sector * ISO_RAW_SECTOR_SIZE + ISO_RAW_PAYLOAD_OFFSET + inside;
 		if (physical > source->image_size || chunk > source->image_size - physical ||
@@ -158,8 +158,8 @@ static int iso_read_small_file(const char* path, uint8_t** out_data, size_t* out
 		return 0;
 	}
 	data[size] = 0;
-	*out_data  = data;
-	*out_size  = (size_t)size;
+	*out_data = data;
+	*out_size = (size_t)size;
 	return 1;
 }
 
@@ -174,7 +174,7 @@ static char* iso_trim_line(char* line) {
 
 static int iso_join_descriptor_file(const char* descriptor, const char* filename, char* destination,
 									size_t capacity) {
-	const char* slash     = strrchr(descriptor, '/');
+	const char* slash = strrchr(descriptor, '/');
 	const char* backslash = strrchr(descriptor, '\\');
 	if (backslash && (!slash || backslash > slash))
 		slash = backslash;
@@ -184,7 +184,7 @@ static int iso_join_descriptor_file(const char* descriptor, const char* filename
 		return 0;
 	}
 	const size_t prefix = slash ? (size_t)(slash - descriptor + 1) : 0;
-	const int    length = SDL_snprintf(destination, capacity, "%.*s%s", (int)prefix, descriptor, filename);
+	const int length = SDL_snprintf(destination, capacity, "%.*s%s", (int)prefix, descriptor, filename);
 	if (length < 0 || (size_t)length >= capacity) {
 		SDL_SetError("disc image path is too long");
 		return 0;
@@ -193,21 +193,21 @@ static int iso_join_descriptor_file(const char* descriptor, const char* filename
 }
 
 static int iso_parse_descriptor(const char* descriptor, AeronIsoSource* source) {
-	uint8_t* bytes                      = NULL;
-	size_t   size                       = 0;
-	char     image_name[AERON_MAX_PATH] = { 0 };
-	char     mode[32]                   = { 0 };
-	unsigned index_minutes              = 0;
-	unsigned index_seconds              = 0;
-	unsigned index_frames               = 0;
-	int      file_count                 = 0;
-	int      track_count                = 0;
-	int      have_index                 = 0;
+	uint8_t* bytes = NULL;
+	size_t size = 0;
+	char image_name[AERON_MAX_PATH] = { 0 };
+	char mode[32] = { 0 };
+	unsigned index_minutes = 0;
+	unsigned index_seconds = 0;
+	unsigned index_frames = 0;
+	int file_count = 0;
+	int track_count = 0;
+	int have_index = 0;
 	if (!iso_read_small_file(descriptor, &bytes, &size))
 		return 0;
 
 	char* cursor = (char*)bytes;
-	char* limit  = (char*)bytes + size;
+	char* limit = (char*)bytes + size;
 	while (cursor < limit) {
 		char* line = cursor;
 		while (cursor < limit && *cursor != '\n' && *cursor != '\r')
@@ -216,10 +216,10 @@ static int iso_parse_descriptor(const char* descriptor, AeronIsoSource* source) 
 			*cursor++ = '\0';
 		while (cursor < limit && (*cursor == '\n' || *cursor == '\r'))
 			++cursor;
-		line                     = iso_trim_line(line);
+		line = iso_trim_line(line);
 		const size_t line_length = strlen(line);
 		if (line_length > 4 && SDL_strncasecmp(line, "FILE", 4) == 0 && isspace((unsigned char)line[4])) {
-			char* quote     = strchr(line + 4, '"');
+			char* quote = strchr(line + 4, '"');
 			char* end_quote = quote ? strchr(quote + 1, '"') : NULL;
 			if (!quote || !end_quote || (size_t)(end_quote - quote - 1) >= sizeof image_name) {
 				SDL_SetError("disc descriptor has an invalid FILE statement");
@@ -253,10 +253,10 @@ static int iso_parse_descriptor(const char* descriptor, AeronIsoSource* source) 
 	}
 	if (SDL_strcasecmp(mode, "MODE1/2352") == 0) {
 		source->physical_sector_size = ISO_RAW_SECTOR_SIZE;
-		source->payload_offset       = ISO_RAW_PAYLOAD_OFFSET;
+		source->payload_offset = ISO_RAW_PAYLOAD_OFFSET;
 	} else if (SDL_strcasecmp(mode, "MODE1/2048") == 0) {
 		source->physical_sector_size = ISO_LOGICAL_SECTOR_SIZE;
-		source->payload_offset       = 0;
+		source->payload_offset = 0;
 	} else {
 		SDL_SetError("disc descriptor track is not MODE1/2048 or MODE1/2352");
 		goto fail;
@@ -264,7 +264,7 @@ static int iso_parse_descriptor(const char* descriptor, AeronIsoSource* source) 
 	if (!iso_join_descriptor_file(descriptor, image_name, source->image_path, sizeof source->image_path))
 		goto fail;
 	const uint64_t index_sector = ((uint64_t)index_minutes * 60u + index_seconds) * 75u + index_frames;
-	source->track_offset        = index_sector * source->physical_sector_size;
+	source->track_offset = index_sector * source->physical_sector_size;
 	SDL_free(bytes);
 	return 1;
 
@@ -306,7 +306,7 @@ static int iso_open_source(const char* path, AeronIsoSource* source, SDL_IOStrea
 }
 
 static int iso_probe_layout(AeronIsoSource* source, SDL_IOStream* stream) {
-	uint8_t        descriptor[7];
+	uint8_t descriptor[7];
 	const uint32_t layouts[][2] = {
 		{ ISO_LOGICAL_SECTOR_SIZE, 0 },
 		{ ISO_RAW_SECTOR_SIZE, ISO_RAW_PAYLOAD_OFFSET },
@@ -328,7 +328,7 @@ static int iso_probe_layout(AeronIsoSource* source, SDL_IOStream* stream) {
 			iso_seek_and_read(stream, offset, descriptor, sizeof descriptor) && descriptor[0] == 1 &&
 			memcmp(descriptor + 1, "CD001", 5) == 0 && descriptor[6] == 1) {
 			source->physical_sector_size = layouts[index][0];
-			source->payload_offset       = layouts[index][1];
+			source->payload_offset = layouts[index][1];
 			return 1;
 		}
 	}
@@ -337,7 +337,7 @@ static int iso_probe_layout(AeronIsoSource* source, SDL_IOStream* stream) {
 }
 
 static int iso_normalize_path(const char* path, char* destination, size_t capacity) {
-	size_t      length = 0;
+	size_t length = 0;
 	const char* cursor = path;
 	if (!path || !destination || capacity == 0)
 		return 0;
@@ -375,20 +375,20 @@ static int iso_add_entry(AeronIso9660* iso, const char* path, uint32_t extent, u
 		return 0;
 	}
 	if (iso->entry_count == iso->entry_capacity) {
-		size_t         capacity = iso->entry_capacity ? iso->entry_capacity * 2u : 256u;
-		AeronIsoEntry* grown    = (AeronIsoEntry*)SDL_realloc(iso->entries, capacity * sizeof *grown);
+		size_t capacity = iso->entry_capacity ? iso->entry_capacity * 2u : 256u;
+		AeronIsoEntry* grown = (AeronIsoEntry*)SDL_realloc(iso->entries, capacity * sizeof *grown);
 		if (!grown)
 			return 0;
-		iso->entries        = grown;
+		iso->entries = grown;
 		iso->entry_capacity = capacity;
 	}
 	char* copy = SDL_strdup(path);
 	if (!copy)
 		return 0;
 	iso->entries[iso->entry_count++] = (AeronIsoEntry) {
-		.path         = copy,
-		.extent       = extent,
-		.size         = size,
+		.path = copy,
+		.extent = extent,
+		.size = size,
 		.is_directory = is_directory,
 	};
 	return 1;
@@ -402,12 +402,12 @@ static int iso_mark_directory_visited(AeronIso9660* iso, uint32_t extent) {
 		}
 	}
 	if (iso->visited_count == iso->visited_capacity) {
-		size_t    capacity = iso->visited_capacity ? iso->visited_capacity * 2u : 64u;
-		uint32_t* grown    = (uint32_t*)SDL_realloc(iso->visited_directories, capacity * sizeof *grown);
+		size_t capacity = iso->visited_capacity ? iso->visited_capacity * 2u : 64u;
+		uint32_t* grown = (uint32_t*)SDL_realloc(iso->visited_directories, capacity * sizeof *grown);
 		if (!grown)
 			return 0;
 		iso->visited_directories = grown;
-		iso->visited_capacity    = capacity;
+		iso->visited_capacity = capacity;
 	}
 	iso->visited_directories[iso->visited_count++] = extent;
 	return 1;
@@ -423,7 +423,7 @@ static int iso_record_values(const uint8_t* record, size_t record_size, uint32_t
 		iso_le32(record + 10) != iso_be32(record + 14))
 		return 0;
 	*extent = iso_le32(record + 2);
-	*size   = iso_le32(record + 10);
+	*size = iso_le32(record + 10);
 	return 1;
 }
 
@@ -433,7 +433,7 @@ static int iso_entry_name(const uint8_t* record, size_t record_size, char* name,
 		return 0;
 	memcpy(name, record + 33, name_length);
 	name[name_length] = '\0';
-	char* version     = strchr(name, ';');
+	char* version = strchr(name, ';');
 	if (version)
 		*version = '\0';
 	const size_t length = strlen(name);
@@ -453,7 +453,7 @@ static int iso_parse_directory(AeronIso9660* iso, SDL_IOStream* stream, const ch
 	if (depth > ISO_MAX_DIRECTORY_DEPTH || directory_size == 0 || directory_size > ISO_MAX_DIRECTORY_BYTES ||
 		!iso_extent_valid(iso, extent, directory_size) || !iso_mark_directory_visited(iso, extent))
 		return 0;
-	uint8_t* data    = (uint8_t*)SDL_malloc(directory_size);
+	uint8_t* data = (uint8_t*)SDL_malloc(directory_size);
 	uint8_t* scratch = (uint8_t*)SDL_malloc(ISO_READ_BATCH_SECTORS * ISO_RAW_SECTOR_SIZE);
 	if (!data || !scratch ||
 		!iso_read_logical(&iso->source, stream, (uint64_t)extent * ISO_LOGICAL_SECTOR_SIZE, data,
@@ -496,8 +496,8 @@ static int iso_parse_directory(AeronIso9660* iso, SDL_IOStream* stream, const ch
 		}
 		uint32_t child_extent;
 		uint32_t child_size;
-		char     name[256];
-		char     path[AERON_MAX_PATH];
+		char name[256];
+		char path[AERON_MAX_PATH];
 		if (!iso_record_values(record, record_size, &child_extent, &child_size) ||
 			!iso_entry_name(record, record_size, name, sizeof name) ||
 			!iso_extent_valid(iso, child_extent, child_size)) {
@@ -524,16 +524,16 @@ static int iso_parse_directory(AeronIso9660* iso, SDL_IOStream* stream, const ch
 }
 
 static int iso_compare_entries(const void* left, const void* right) {
-	const AeronIsoEntry* a      = (const AeronIsoEntry*)left;
-	const AeronIsoEntry* b      = (const AeronIsoEntry*)right;
-	const int            folded = SDL_strcasecmp(a->path, b->path);
+	const AeronIsoEntry* a = (const AeronIsoEntry*)left;
+	const AeronIsoEntry* b = (const AeronIsoEntry*)right;
+	const int folded = SDL_strcasecmp(a->path, b->path);
 	return folded != 0 ? folded : strcmp(a->path, b->path);
 }
 
 static int iso_parse_volume(AeronIso9660* iso, SDL_IOStream* stream) {
 	uint8_t descriptor[ISO_LOGICAL_SECTOR_SIZE];
 	uint8_t scratch[ISO_READ_BATCH_SECTORS * ISO_RAW_SECTOR_SIZE];
-	int     found_primary = 0;
+	int found_primary = 0;
 	for (uint32_t sector = 16; sector < 80; ++sector) {
 		if (!iso_read_logical(&iso->source, stream, (uint64_t)sector * ISO_LOGICAL_SECTOR_SIZE, descriptor,
 							  sizeof descriptor, scratch))
@@ -562,8 +562,8 @@ static int iso_parse_volume(AeronIso9660* iso, SDL_IOStream* stream) {
 		SDL_SetError("ISO9660 volume extends beyond the disc image");
 		return 0;
 	}
-	uint32_t     root_extent;
-	uint32_t     root_size;
+	uint32_t root_extent;
+	uint32_t root_size;
 	const size_t root_record_size = descriptor[156];
 	if (!iso_record_values(descriptor + 156, root_record_size, &root_extent, &root_size) ||
 		!iso_extent_valid(iso, root_extent, root_size) ||
@@ -586,7 +586,7 @@ AeronIso9660* AeronIso9660_Open(const char* source_path) {
 		SDL_SetError("disc image path is empty");
 		return NULL;
 	}
-	AeronIso9660* iso    = (AeronIso9660*)SDL_calloc(1, sizeof *iso);
+	AeronIso9660* iso = (AeronIso9660*)SDL_calloc(1, sizeof *iso);
 	SDL_IOStream* stream = NULL;
 	if (!iso || !iso_open_source(source_path, &iso->source, &stream) ||
 		!iso_probe_layout(&iso->source, stream) || !iso_parse_volume(iso, stream)) {
@@ -601,8 +601,8 @@ AeronIso9660* AeronIso9660_Open(const char* source_path) {
 	}
 	SDL_free(iso->visited_directories);
 	iso->visited_directories = NULL;
-	iso->visited_count       = 0;
-	iso->visited_capacity    = 0;
+	iso->visited_count = 0;
+	iso->visited_capacity = 0;
 	return iso;
 }
 
@@ -620,7 +620,7 @@ static const AeronIsoEntry* iso_find_entry(const AeronIso9660* iso, const char* 
 	char normalized[AERON_MAX_PATH];
 	if (!iso || !iso_normalize_path(path, normalized, sizeof normalized))
 		return NULL;
-	size_t low  = 0;
+	size_t low = 0;
 	size_t high = iso->entry_count;
 	while (low < high) {
 		const size_t middle = low + (high - low) / 2u;
@@ -680,7 +680,7 @@ static int iso_file_read_raw(AeronIsoFile* file, uint64_t offset, void* destinat
 	 * Cache a short physical-sector window per file handle. */
 	while (size != 0) {
 		const uint64_t sector = offset / ISO_LOGICAL_SECTOR_SIZE;
-		const size_t   inside = (size_t)(offset % ISO_LOGICAL_SECTOR_SIZE);
+		const size_t inside = (size_t)(offset % ISO_LOGICAL_SECTOR_SIZE);
 		if (file->cached_sector_count == 0 || sector < file->cached_first_sector ||
 			sector - file->cached_first_sector >= file->cached_sector_count) {
 			const uint64_t total_sectors =
@@ -690,8 +690,8 @@ static int iso_file_read_raw(AeronIsoFile* file, uint64_t offset, void* destinat
 			size_t sectors = (size_t)(total_sectors - sector);
 			if (sectors > ISO_READ_BATCH_SECTORS)
 				sectors = ISO_READ_BATCH_SECTORS;
-			const uint64_t physical      = file->source.track_offset + sector * ISO_RAW_SECTOR_SIZE;
-			const size_t   physical_size = sectors * ISO_RAW_SECTOR_SIZE;
+			const uint64_t physical = file->source.track_offset + sector * ISO_RAW_SECTOR_SIZE;
+			const size_t physical_size = sectors * ISO_RAW_SECTOR_SIZE;
 			if (!iso_seek_and_read(file->image, physical, file->scratch, physical_size))
 				return 0;
 			file->cached_first_sector = sector;
@@ -717,8 +717,8 @@ static size_t SDLCALL iso_file_read(void* userdata, void* destination, size_t si
 		return 0;
 	}
 	const uint64_t available = file->size - file->position;
-	const size_t   count     = available < size ? (size_t)available : size;
-	const uint64_t offset    = file->logical_offset + file->position;
+	const size_t count = available < size ? (size_t)available : size;
+	const uint64_t offset = file->logical_offset + file->position;
 	const int read_ok = file->source.physical_sector_size == ISO_RAW_SECTOR_SIZE
 							? iso_file_read_raw(file, offset, destination, count)
 							: iso_read_logical(&file->source, file->image, offset, destination, count, NULL);
@@ -750,10 +750,10 @@ SDL_IOStream* AeronIso9660_OpenFile(const AeronIso9660* iso, const char* path, i
 	AeronIsoFile* file = (AeronIsoFile*)SDL_calloc(1, sizeof *file);
 	if (!file)
 		return NULL;
-	file->source         = iso->source;
+	file->source = iso->source;
 	file->logical_offset = (uint64_t)entry->extent * ISO_LOGICAL_SECTOR_SIZE;
-	file->size           = entry->size;
-	file->image          = SDL_IOFromFile(file->source.image_path, "rb");
+	file->size = entry->size;
+	file->image = SDL_IOFromFile(file->source.image_path, "rb");
 	if (file->source.physical_sector_size == ISO_RAW_SECTOR_SIZE)
 		file->scratch = (uint8_t*)SDL_malloc(ISO_READ_BATCH_SECTORS * ISO_RAW_SECTOR_SIZE);
 	if (!file->image || (file->source.physical_sector_size == ISO_RAW_SECTOR_SIZE && !file->scratch)) {
@@ -762,10 +762,10 @@ SDL_IOStream* AeronIso9660_OpenFile(const AeronIso9660* iso, const char* path, i
 	}
 	SDL_IOStreamInterface interface;
 	SDL_INIT_INTERFACE(&interface);
-	interface.size       = iso_file_size;
-	interface.seek       = iso_file_seek;
-	interface.read       = iso_file_read;
-	interface.close      = iso_file_close;
+	interface.size = iso_file_size;
+	interface.seek = iso_file_seek;
+	interface.read = iso_file_read;
+	interface.close = iso_file_close;
 	SDL_IOStream* stream = SDL_OpenIO(&interface, file);
 	if (!stream)
 		iso_file_close(file);
@@ -780,9 +780,9 @@ int AeronIso9660_Stat(const AeronIso9660* iso, const char* path, int case_insens
 	const AeronIsoEntry* entry = iso_find_entry(iso, path, case_insensitive);
 	if (!entry)
 		return 0;
-	out_info->exists       = 1;
+	out_info->exists = 1;
 	out_info->is_directory = entry->is_directory;
-	out_info->size         = entry->size;
+	out_info->size = entry->size;
 	return 1;
 }
 
@@ -822,10 +822,10 @@ int AeronIso9660_Glob(const AeronIso9660* iso, const char* directory, const char
 	const AeronIsoEntry* parent = iso_find_entry(iso, directory, root_case_insensitive);
 	if (!parent || !parent->is_directory)
 		return 0;
-	const size_t prefix_length          = parent->path[0] ? strlen(parent->path) + 1u : 0;
-	const int    match_case_insensitive = (flags & AERON_VFS_GLOB_CASE_INSENSITIVE) != 0;
-	int          want_files             = (flags & AERON_VFS_GLOB_FILES) != 0;
-	int          want_directories       = (flags & AERON_VFS_GLOB_DIRECTORIES) != 0;
+	const size_t prefix_length = parent->path[0] ? strlen(parent->path) + 1u : 0;
+	const int match_case_insensitive = (flags & AERON_VFS_GLOB_CASE_INSENSITIVE) != 0;
+	int want_files = (flags & AERON_VFS_GLOB_FILES) != 0;
+	int want_directories = (flags & AERON_VFS_GLOB_DIRECTORIES) != 0;
 	if (!want_files && !want_directories)
 		want_files = want_directories = 1;
 
@@ -841,8 +841,8 @@ int AeronIso9660_Glob(const AeronIso9660* iso, const char* directory, const char
 			(entry->is_directory ? !want_directories : !want_files))
 			continue;
 		const AeronVfsEntry public_entry = {
-			.name         = name,
-			.size         = entry->size,
+			.name = name,
+			.size = entry->size,
 			.is_directory = entry->is_directory,
 		};
 		if (!callback(userdata, &public_entry))

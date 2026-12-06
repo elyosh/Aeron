@@ -62,10 +62,10 @@ static const char* const g_listNames[2] = { "Spacecraft0.LST", "Equipment0.LST" 
 
 typedef struct Image {
 	const uint8_t* data;
-	size_t         size;
-	uint32_t       base;
-	size_t         sectionTable;
-	unsigned       sectionCount;
+	size_t size;
+	uint32_t base;
+	size_t sectionTable;
+	unsigned sectionCount;
 } Image;
 
 static uint32_t read_u32(const uint8_t* p) {
@@ -81,11 +81,11 @@ static bool image_open(const uint8_t* data, size_t size, Image* image) {
 	if (pe > size - 24 || memcmp(data + pe, "PE\0\0", 4) != 0)
 		return false;
 	const unsigned optional_size = read_u16(data + pe + 20);
-	image->data                  = data;
-	image->size                  = size;
-	image->sectionCount          = read_u16(data + pe + 6);
-	image->sectionTable          = pe + 24 + optional_size;
-	image->base                  = optional_size >= 32 ? read_u32(data + pe + 24 + 28) : IMAGE_BASE;
+	image->data = data;
+	image->size = size;
+	image->sectionCount = read_u16(data + pe + 6);
+	image->sectionTable = pe + 24 + optional_size;
+	image->base = optional_size >= 32 ? read_u32(data + pe + 24 + 28) : IMAGE_BASE;
 	return image->sectionTable + 40 * (size_t)image->sectionCount <= size;
 }
 
@@ -96,10 +96,10 @@ static const uint8_t* image_at(const Image* image, uint32_t address, size_t size
 		return NULL;
 	const uint32_t rva = address - image->base;
 	for (unsigned i = 0; i < image->sectionCount; ++i) {
-		const uint8_t* section  = image->data + image->sectionTable + 40 * (size_t)i;
-		const uint32_t start    = read_u32(section + 12);
+		const uint8_t* section = image->data + image->sectionTable + 40 * (size_t)i;
+		const uint32_t start = read_u32(section + 12);
 		const uint32_t raw_size = read_u32(section + 16);
-		const uint32_t raw      = read_u32(section + 20);
+		const uint32_t raw = read_u32(section + 20);
 		if (rva >= start && rva - start + size <= raw_size &&
 			(size_t)raw + (rva - start) + size <= image->size)
 			return image->data + raw + (rva - start);
@@ -108,9 +108,9 @@ static const uint8_t* image_at(const Image* image, uint32_t address, size_t size
 }
 
 struct XwauGameExe {
-	char     path[1100];
+	char path[1100];
 	uint8_t* data;
-	Image    image;
+	Image image;
 };
 
 XwauGameExe* XwauGameExe_Load(const char* root) {
@@ -159,7 +159,7 @@ static bool read_values(const XwauGameExe* exe, uint32_t address, size_t size, s
 bool XwauGameExe_ReadProjectiles(const XwauGameExe* exe, XwauProjectileTables* out) {
 	enum { N = XWAU_GAME_PROJECTILE_TYPES, H = XWAU_GAME_HOMING_RATES };
 
-	uint32_t   v[12][H];
+	uint32_t v[12][H];
 	const bool ok = read_values(exe, 0x5B64B8u, 4, N, v[0]) && read_values(exe, 0x5B6528u, 2, N, v[1]) &&
 					read_values(exe, 0x5B6560u, 2, N, v[2]) && read_values(exe, 0x5B6598u, 2, N, v[3]) &&
 					read_values(exe, 0x5B65D0u, 2, N, v[4]) && read_values(exe, 0x5B6608u, 1, N, v[5]) &&
@@ -169,19 +169,19 @@ bool XwauGameExe_ReadProjectiles(const XwauGameExe* exe, XwauProjectileTables* o
 	if (!ok)
 		return false;
 	for (int i = 0; i < N; ++i) {
-		out->damage[i]             = (int32_t)v[0][i];
-		out->speed[i]              = (uint16_t)v[1][i];
-		out->lifetime_seconds[i]   = (uint16_t)v[2][i];
+		out->damage[i] = (int32_t)v[0][i];
+		out->speed[i] = (uint16_t)v[1][i];
+		out->lifetime_seconds[i] = (uint16_t)v[2][i];
 		out->lifetime_fractions[i] = (uint16_t)v[3][i];
-		out->launch_offset[i]      = (int16_t)(uint16_t)v[4][i];
-		out->warhead_class[i]      = (uint8_t)v[5][i];
-		out->score[i]              = (uint16_t)v[6][i];
-		out->side[i]               = (uint8_t)v[7][i];
-		out->side_model[i]         = (uint16_t)v[8][i];
-		out->homing_profile[i]     = (uint8_t)v[9][i];
+		out->launch_offset[i] = (int16_t)(uint16_t)v[4][i];
+		out->warhead_class[i] = (uint8_t)v[5][i];
+		out->score[i] = (uint16_t)v[6][i];
+		out->side[i] = (uint8_t)v[7][i];
+		out->side_model[i] = (uint16_t)v[8][i];
+		out->homing_profile[i] = (uint8_t)v[9][i];
 	}
 	for (int i = 0; i < H; ++i) {
-		out->homing_turn_rates[i]  = (uint16_t)v[10][i];
+		out->homing_turn_rates[i] = (uint16_t)v[10][i];
 		out->homing_speed_rates[i] = (uint16_t)v[11][i];
 	}
 	return true;
@@ -194,15 +194,15 @@ bool XwauGameExe_ReadProjectiles(const XwauGameExe* exe, XwauProjectileTables* o
    file's name, in lower case, without the folder and the extension. */
 static bool read_list(const char* path, char*** rows, size_t* count) {
 	size_t size = 0;
-	char*  data = ReadWholeFile(path, &size);
-	*rows       = NULL;
-	*count      = 0;
+	char* data = ReadWholeFile(path, &size);
+	*rows = NULL;
+	*count = 0;
 	if (!data)
 		return false;
 	bool ok = true;
 	for (char* line = data; ok && line < data + size;) {
 		size_t length = strcspn(line, "\r\n");
-		char*  next   = line + length;
+		char* next = line + length;
 		while (next < data + size && (*next == '\r' || *next == '\n'))
 			++next;
 		line[length] = '\0';
@@ -212,8 +212,8 @@ static bool read_list(const char* path, char*** rows, size_t* count) {
 				if (*c == '\\' || *c == '/')
 					base = c + 1;
 			const char* dot = strrchr(base, '.');
-			char**      row = ARRAY_PUSH(*rows, *count);
-			ok              = row && (*row = StrNDup(base, dot ? (size_t)(dot - base) : strlen(base)));
+			char** row = ARRAY_PUSH(*rows, *count);
+			ok = row && (*row = StrNDup(base, dot ? (size_t)(dot - base) : strlen(base)));
 			if (ok)
 				LowerInPlace(*row);
 		}
@@ -262,7 +262,7 @@ static bool read_sound_switch(const Image* image, const char* exe, int index, Xw
 		if (tables->soundCases[index][i] + 1u > cases)
 			cases = tables->soundCases[index][i] + 1u;
 	tables->soundJumpSize[index] = 4 * (size_t)cases;
-	tables->soundJumps[index]    = malloc(tables->soundJumpSize[index]);
+	tables->soundJumps[index] = malloc(tables->soundJumpSize[index]);
 	return tables->soundJumps[index] && read_table(image, exe, read_u32(jump + 3), tables->soundJumps[index],
 												   tables->soundJumpSize[index]);
 }
@@ -285,7 +285,7 @@ XwauGameTables* XwauGameTables_Load(const char* root) {
 
 XwauGameTables* XwauGameTables_CreateStock(const char* flight_models) {
 	XwauGameTables* tables = calloc(1, sizeof *tables);
-	bool            ok     = tables != NULL;
+	bool ok = tables != NULL;
 	for (int s = 0; ok && s < XWAU_GAME_SOUND_SWITCHES; ++s) {
 		memcpy(tables->soundCases[s], g_stockSoundCases[s], XWAU_GAME_SOUND_CASES);
 		/* A switch's jump table has an entry for each of its cases. */
@@ -294,8 +294,8 @@ XwauGameTables* XwauGameTables_CreateStock(const char* flight_models) {
 			if (g_stockSoundCases[s][i] + 1u > cases)
 				cases = g_stockSoundCases[s][i] + 1u;
 		tables->soundJumpSize[s] = 4 * (size_t)cases;
-		tables->soundJumps[s]    = malloc(tables->soundJumpSize[s]);
-		ok                       = tables->soundJumps[s] != NULL;
+		tables->soundJumps[s] = malloc(tables->soundJumpSize[s]);
+		ok = tables->soundJumps[s] != NULL;
 		for (unsigned i = 0; ok && i < cases; ++i)
 			for (int b = 0; b < 4; ++b)
 				tables->soundJumps[s][4 * i + b] = (uint8_t)(g_stockSoundJumps[s][i] >> (8 * b));
@@ -316,13 +316,13 @@ static XwauGameTables* load_files(XwauGameExe* exe, const char* flight_models) {
 		XwauGameExe_Free(exe);
 		return NULL;
 	}
-	tables->exe        = exe;
+	tables->exe = exe;
 	const Image* image = &exe->image;
-	const char*  path  = exe->path;
-	uint8_t      craft[2 * XWAU_GAME_CRAFT_TYPES];
-	bool         ok = read_table(image, path, OBJECT_TYPE_TABLE, tables->types, sizeof tables->types) &&
-					  read_table(image, path, RECORD_TABLE, tables->records, sizeof tables->records) &&
-					  read_table(image, path, CRAFT_TYPE_TABLE, craft, sizeof craft);
+	const char* path = exe->path;
+	uint8_t craft[2 * XWAU_GAME_CRAFT_TYPES];
+	bool ok = read_table(image, path, OBJECT_TYPE_TABLE, tables->types, sizeof tables->types) &&
+			  read_table(image, path, RECORD_TABLE, tables->records, sizeof tables->records) &&
+			  read_table(image, path, CRAFT_TYPE_TABLE, craft, sizeof craft);
 	for (int i = 0; ok && i < XWAU_GAME_SOUND_SWITCHES; ++i)
 		ok = read_sound_switch(image, path, i, tables);
 	if (ok)

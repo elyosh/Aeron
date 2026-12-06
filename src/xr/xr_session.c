@@ -35,12 +35,12 @@ int AeronXr_PrepareDevice(char* error, size_t error_size) {
 	const uint8_t* has = g_xr.runtime.has;
 	/* The controller models need the two render model extensions together.
 	 * Their structures hold an XrUuidEXT, so XR_EXT_uuid goes with them. */
-	const int models     = has[AERON_XR_EXT_UUID] && has[AERON_XR_EXT_RENDER_MODEL] &&
-						   has[AERON_XR_EXT_INTERACTION_RENDER_MODEL];
+	const int models = has[AERON_XR_EXT_UUID] && has[AERON_XR_EXT_RENDER_MODEL] &&
+					   has[AERON_XR_EXT_INTERACTION_RENDER_MODEL];
 	g_xr.extension_count = 0;
 	for (int i = 0; i < AERON_XR_EXT_COUNT; i++) {
-		const int is_model        = i == AERON_XR_EXT_UUID || i == AERON_XR_EXT_RENDER_MODEL ||
-									i == AERON_XR_EXT_INTERACTION_RENDER_MODEL;
+		const int is_model = i == AERON_XR_EXT_UUID || i == AERON_XR_EXT_RENDER_MODEL ||
+							 i == AERON_XR_EXT_INTERACTION_RENDER_MODEL;
 		g_xr.extension_enabled[i] = has[i] && (!is_model || models);
 		if (g_xr.extension_enabled[i])
 			g_xr.extensions[g_xr.extension_count++] = AeronXr_ExtensionName((AeronXrExtension)i);
@@ -49,7 +49,7 @@ int AeronXr_PrepareDevice(char* error, size_t error_size) {
 }
 
 int AeronXr_SetDeviceProperties(SDL_PropertiesID properties) {
-	g_xr.instance  = XR_NULL_HANDLE;
+	g_xr.instance = XR_NULL_HANDLE;
 	g_xr.system_id = XR_NULL_SYSTEM_ID;
 	return SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_XR_ENABLE_BOOLEAN, true) &&
 		   SDL_SetPointerProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_XR_INSTANCE_POINTER,
@@ -66,8 +66,8 @@ int AeronXr_SetDeviceProperties(SDL_PropertiesID properties) {
 /* Adds a blend mode's name to `list`. A mode from an extension is written
  * as its number. */
 static void xr_append_blend_mode(char* list, size_t list_size, XrEnvironmentBlendMode mode) {
-	const size_t used      = SDL_strlen(list);
-	const char*  separator = used ? ", " : "";
+	const size_t used = SDL_strlen(list);
+	const char* separator = used ? ", " : "";
 	switch (mode) {
 		case XR_ENVIRONMENT_BLEND_MODE_OPAQUE:
 			SDL_snprintf(list + used, list_size - used, "%sopaque", separator);
@@ -87,13 +87,13 @@ static void xr_append_blend_mode(char* list, size_t list_size, XrEnvironmentBlen
 /* Picks the blend mode and logs it with the runtime's list. */
 static void xr_choose_blend_mode(void) {
 	AeronXrBlendModes blend;
-	char              error[256];
+	char error[256];
 	if (!AeronXr_ReadBlendModes(&g_xr.fn, g_xr.instance, g_xr.system_id, &blend, error, sizeof error))
 		Aeron_LogWarn("aeron.xr", "%s; using the opaque blend mode", error);
 	g_xr.blend_mode = blend.chosen;
 
 	char listed[128] = "";
-	char chosen[32]  = "";
+	char chosen[32] = "";
 	for (uint32_t i = 0; i < blend.count; i++)
 		xr_append_blend_mode(listed, sizeof listed, blend.modes[i]);
 	xr_append_blend_mode(chosen, sizeof chosen, blend.chosen);
@@ -104,7 +104,7 @@ static void xr_choose_blend_mode(void) {
 /* Reads the size of the eye images from the stereo view configuration. */
 static int xr_read_view_configuration(char* error, size_t error_size) {
 	XrViewConfigurationType types[8];
-	uint32_t                type_count = 0;
+	uint32_t type_count = 0;
 	XrResult result = g_xr.fn.xrEnumerateViewConfigurations(g_xr.instance, g_xr.system_id,
 															SDL_arraysize(types), &type_count, types);
 	if (XR_FAILED(result)) {
@@ -120,7 +120,7 @@ static int xr_read_view_configuration(char* error, size_t error_size) {
 	}
 
 	XrViewConfigurationView views[2];
-	uint32_t                view_count = 0;
+	uint32_t view_count = 0;
 	for (int i = 0; i < 2; i++) {
 		SDL_zero(views[i]);
 		views[i].type = XR_TYPE_VIEW_CONFIGURATION_VIEW;
@@ -131,9 +131,9 @@ static int xr_read_view_configuration(char* error, size_t error_size) {
 		AeronXr_ResultError(error, error_size, "could not read the stereo views", result);
 		return 0;
 	}
-	g_xr.view_width  = (int)SDL_max(views[0].recommendedImageRectWidth, views[1].recommendedImageRectWidth);
+	g_xr.view_width = (int)SDL_max(views[0].recommendedImageRectWidth, views[1].recommendedImageRectWidth);
 	g_xr.view_height = (int)SDL_max(views[0].recommendedImageRectHeight, views[1].recommendedImageRectHeight);
-	g_xr.view_max_width  = (int)SDL_min(views[0].maxImageRectWidth, views[1].maxImageRectWidth);
+	g_xr.view_max_width = (int)SDL_min(views[0].maxImageRectWidth, views[1].maxImageRectWidth);
 	g_xr.view_max_height = (int)SDL_min(views[0].maxImageRectHeight, views[1].maxImageRectHeight);
 	if (g_xr.view_width <= 0 || g_xr.view_height <= 0) {
 		SDL_snprintf(error, error_size, "the runtime gave no size for the eye images");
@@ -148,8 +148,8 @@ static int xr_read_view_configuration(char* error, size_t error_size) {
 static int xr_create_space(XrReferenceSpaceType type, XrPosef pose, XrSpace* out, char* error,
 						   size_t error_size) {
 	const XrReferenceSpaceCreateInfo info = {
-		.type                 = XR_TYPE_REFERENCE_SPACE_CREATE_INFO,
-		.referenceSpaceType   = type,
+		.type = XR_TYPE_REFERENCE_SPACE_CREATE_INFO,
+		.referenceSpaceType = type,
 		.poseInReferenceSpace = pose,
 	};
 	const XrResult result = g_xr.fn.xrCreateReferenceSpace(g_xr.machine.session, &info, out);
@@ -164,7 +164,7 @@ static int xr_create_space(XrReferenceSpaceType type, XrPosef pose, XrSpace* out
 /* Picks the format of the eye images from the runtime's list, which is in
  * its order of preference. */
 static int xr_pick_color_format(SDL_GPUDevice* device, char* error, size_t error_size) {
-	int                   count   = 0;
+	int count = 0;
 	SDL_GPUTextureFormat* formats = SDL_GetGPUXRSwapchainFormats(device, g_xr.machine.session, &count);
 	if (!formats) {
 		SDL_snprintf(error, error_size, "could not list the eye image formats: %s", SDL_GetError());
@@ -186,7 +186,7 @@ static int xr_pick_color_format(SDL_GPUDevice* device, char* error, size_t error
 
 static void xr_log_runtime(void) {
 	XrInstanceProperties instance = { .type = XR_TYPE_INSTANCE_PROPERTIES };
-	XrSystemProperties   system   = { .type = XR_TYPE_SYSTEM_PROPERTIES };
+	XrSystemProperties system = { .type = XR_TYPE_SYSTEM_PROPERTIES };
 	if (XR_FAILED(g_xr.fn.xrGetInstanceProperties(g_xr.instance, &instance)))
 		SDL_strlcpy(instance.runtimeName, "unknown", sizeof instance.runtimeName);
 	if (XR_FAILED(g_xr.fn.xrGetSystemProperties(g_xr.instance, g_xr.system_id, &system)))
@@ -199,9 +199,9 @@ static void xr_log_runtime(void) {
 	 * the layers. AERON_XR_COMPOSITE_SCREEN=1 or 0 in the environment forces
 	 * the way around it on or off, to test it. */
 	const char* composite_override = SDL_getenv("AERON_XR_COMPOSITE_SCREEN");
-	g_xr.composite                 = composite_override && composite_override[0]
-										 ? composite_override[0] != '0'
-										 : SDL_strncasecmp(instance.runtimeName, "SteamVR", 7) == 0;
+	g_xr.composite = composite_override && composite_override[0]
+						 ? composite_override[0] != '0'
+						 : SDL_strncasecmp(instance.runtimeName, "SteamVR", 7) == 0;
 	if (g_xr.composite)
 		Aeron_LogInfo("aeron.xr",
 					  "the virtual screen is drawn into the eye images while a hand is shown: this "
@@ -230,7 +230,7 @@ int AeronXr_DeviceCreated(SDL_GPUDevice* device, char* error, size_t error_size)
 		return 0;
 
 	const XrSessionCreateInfo session_info = { .type = XR_TYPE_SESSION_CREATE_INFO };
-	XrResult                  result = SDL_CreateGPUXRSession(device, &session_info, &g_xr.machine.session);
+	XrResult result = SDL_CreateGPUXRSession(device, &session_info, &g_xr.machine.session);
 	if (XR_FAILED(result)) {
 		g_xr.machine.session = XR_NULL_HANDLE;
 		AeronXr_ResultError(error, error_size, "could not create the OpenXR session", result);
@@ -258,7 +258,7 @@ int AeronXr_DeviceCreated(SDL_GPUDevice* device, char* error, size_t error_size)
 
 void AeronXr_DeviceCreateFailed(void) {
 	/* SDL destroys the instance it created when the device creation fails. */
-	g_xr.instance  = XR_NULL_HANDLE;
+	g_xr.instance = XR_NULL_HANDLE;
 	g_xr.system_id = XR_NULL_SYSTEM_ID;
 }
 
@@ -282,8 +282,8 @@ void AeronXr_DestroySession(SDL_GPUDevice* device) {
 		}
 		g_xr.fn.xrDestroySession(g_xr.machine.session);
 	}
-	g_xr.rig_space   = XR_NULL_HANDLE;
-	g_xr.view_space  = XR_NULL_HANDLE;
+	g_xr.rig_space = XR_NULL_HANDLE;
+	g_xr.view_space = XR_NULL_HANDLE;
 	g_xr.local_space = XR_NULL_HANDLE;
 	SDL_zero(g_xr.machine);
 }
@@ -291,9 +291,9 @@ void AeronXr_DestroySession(SDL_GPUDevice* device) {
 void AeronXr_Fail(const char* message) {
 	if (g_xr.failed)
 		return;
-	g_xr.failed          = 1;
-	g_xr.frame_waited    = 0;
-	g_xr.frame_open      = 0;
+	g_xr.failed = 1;
+	g_xr.frame_waited = 0;
+	g_xr.frame_open = 0;
 	g_xr.machine.running = 0;
 	Aeron_LogError("aeron.xr", "%s", message);
 	Aeron_OnXrSessionRunningChanged(0);
@@ -306,9 +306,9 @@ void AeronXr_PollEvents(void) {
 	const int was_running = g_xr.machine.running;
 	const int was_focused = g_xr.machine.focused;
 	for (;;) {
-		XrEventDataBuffer event  = { .type = XR_TYPE_EVENT_DATA_BUFFER };
-		const XrResult    result = g_xr.fn.xrPollEvent(g_xr.instance, &event);
-		char              error[256];
+		XrEventDataBuffer event = { .type = XR_TYPE_EVENT_DATA_BUFFER };
+		const XrResult result = g_xr.fn.xrPollEvent(g_xr.instance, &event);
+		char error[256];
 		if (result == XR_EVENT_UNAVAILABLE)
 			break;
 		if (XR_FAILED(result)) {
@@ -331,14 +331,14 @@ void AeronXr_PollEvents(void) {
 		Aeron_LogInfo("aeron.xr", "the VR session %s", g_xr.machine.running ? "started" : "stopped");
 		/* A frame that was open when the session stopped is gone with it. */
 		if (!g_xr.machine.running) {
-			g_xr.frame_waited    = 0;
-			g_xr.frame_open      = 0;
-			g_xr.views_begun     = 0;
+			g_xr.frame_waited = 0;
+			g_xr.frame_open = 0;
+			g_xr.views_begun = 0;
 			g_xr.views_submitted = 0;
-			g_xr.views_over      = 0;
-			g_xr.panel_begun     = 0;
-			g_xr.composited      = 0;
-			g_xr.screen_visible  = 0;
+			g_xr.views_over = 0;
+			g_xr.panel_begun = 0;
+			g_xr.composited = 0;
+			g_xr.screen_visible = 0;
 			AeronXr_ReleaseImages();
 		} else {
 			g_xr.recenter_pending = 1;

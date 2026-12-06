@@ -6,15 +6,15 @@
 #include <string.h>
 
 struct AeronSurface {
-	SDL_Surface*      surface;
-	AeronPixelFormat  format;
-	uint32_t          flags;
-	uint32_t          generation;
-	int               locked;
-	int               color_key_enabled;
-	uint32_t          color_key;
+	SDL_Surface* surface;
+	AeronPixelFormat format;
+	uint32_t flags;
+	uint32_t generation;
+	int locked;
+	int color_key_enabled;
+	uint32_t color_key;
 	AeronPaletteEntry palette[256];
-	int               palette_set;
+	int palette_set;
 };
 
 static SDL_PixelFormat AeronSurface_ToSdlFormat(AeronPixelFormat format) {
@@ -79,8 +79,8 @@ static int AeronSurface_SetSdlColorKey(AeronSurface* surface, int enabled, uint3
 
 int AeronSurface_Create(int width, int height, AeronPixelFormat format, uint32_t flags,
 						AeronSurface** out_surface) {
-	AeronSurface*   surface;
-	SDL_Surface*    sdl_surface;
+	AeronSurface* surface;
+	SDL_Surface* sdl_surface;
 	SDL_PixelFormat sdl_format;
 
 	if (!out_surface) {
@@ -88,7 +88,7 @@ int AeronSurface_Create(int width, int height, AeronPixelFormat format, uint32_t
 	}
 
 	*out_surface = NULL;
-	sdl_format   = AeronSurface_ToSdlFormat(format);
+	sdl_format = AeronSurface_ToSdlFormat(format);
 	if (width <= 0 || height <= 0 || sdl_format == SDL_PIXELFORMAT_UNKNOWN) {
 		return 0;
 	}
@@ -104,10 +104,10 @@ int AeronSurface_Create(int width, int height, AeronPixelFormat format, uint32_t
 		return 0;
 	}
 
-	surface->surface           = sdl_surface;
-	surface->format            = format;
-	surface->flags             = flags;
-	surface->generation        = 1;
+	surface->surface = sdl_surface;
+	surface->format = format;
+	surface->flags = flags;
+	surface->generation = 1;
 	surface->color_key_enabled = (flags & AERON_SURFACE_COLOR_KEY) != 0;
 	if (surface->color_key_enabled && !AeronSurface_SetSdlColorKey(surface, 1, surface->color_key)) {
 		SDL_DestroySurface(sdl_surface);
@@ -192,14 +192,14 @@ int AeronSurface_Blit(AeronSurface* dst, int dst_x, int dst_y, const AeronSurfac
 					  const AeronSurfaceRect* src_rect, uint32_t flags) {
 	SDL_Rect sdl_src_rect;
 	SDL_Rect sdl_dst_rect;
-	int      use_color_key;
-	int      restore_color_key;
+	int use_color_key;
+	int restore_color_key;
 
 	if (!dst || !src) {
 		return 0;
 	}
 
-	use_color_key     = (flags & AERON_SURFACE_BLIT_COLOR_KEY) != 0 && src->color_key_enabled;
+	use_color_key = (flags & AERON_SURFACE_BLIT_COLOR_KEY) != 0 && src->color_key_enabled;
 	restore_color_key = src->color_key_enabled != use_color_key;
 	if (restore_color_key &&
 		!AeronSurface_SetSdlColorKey((AeronSurface*)src, use_color_key, src->color_key)) {
@@ -241,7 +241,7 @@ int AeronSurface_SetColorKey(AeronSurface* surface, int enabled, uint32_t pixel_
 	}
 
 	surface->color_key_enabled = enabled != 0;
-	surface->color_key         = pixel_value;
+	surface->color_key = pixel_value;
 	if (enabled) {
 		surface->flags |= AERON_SURFACE_COLOR_KEY;
 	} else {
@@ -257,7 +257,7 @@ uint32_t AeronSurface_GetColorKey(const AeronSurface* surface) { return surface 
 
 int AeronSurface_SetPalette(AeronSurface* surface, const AeronPaletteEntry* palette, uint32_t count) {
 	SDL_Color colors[256];
-	uint32_t  i;
+	uint32_t i;
 
 	if (!surface || !palette || count > 256u || surface->format != AERON_PIXEL_FORMAT_INDEX8) {
 		return 0;
@@ -292,15 +292,15 @@ int AeronSurface_GetFrameView(const AeronSurface* surface, AeronPixelFrameView* 
 		return 0;
 	}
 
-	out_view->pixels      = surface->surface->pixels;
-	out_view->width       = surface->surface->w;
-	out_view->height      = surface->surface->h;
-	out_view->pitch       = surface->surface->pitch;
-	out_view->bpp         = AeronSurface_BppForFormat(surface->format);
-	out_view->format      = surface->format;
+	out_view->pixels = surface->surface->pixels;
+	out_view->width = surface->surface->w;
+	out_view->height = surface->surface->h;
+	out_view->pitch = surface->surface->pitch;
+	out_view->bpp = AeronSurface_BppForFormat(surface->format);
+	out_view->format = surface->format;
 	out_view->color_space = AERON_COLOR_SPACE_SRGB;
-	out_view->palette     = surface->palette_set ? surface->palette : NULL;
-	out_view->generation  = surface->generation;
+	out_view->palette = surface->palette_set ? surface->palette : NULL;
+	out_view->generation = surface->generation;
 	return 1;
 }
 

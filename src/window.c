@@ -18,12 +18,12 @@ static int Aeron_CalculateAspectWidth(int height, int aspect_width, int aspect_h
 
 int Aeron_WindowInit(const AeronConfig* config) {
 	const char* title;
-	int         width;
-	int         height;
+	int width;
+	int height;
 
-	title                     = config && config->window_title ? config->window_title : "Aeron";
-	width                     = config && config->window_width > 0 ? config->window_width : 0;
-	height                    = config && config->window_height > 0 ? config->window_height : 0;
+	title = config && config->window_title ? config->window_title : "Aeron";
+	width = config && config->window_width > 0 ? config->window_width : 0;
+	height = config && config->window_height > 0 ? config->window_height : 0;
 	g_aeron.presentation_mode = config ? config->presentation_mode : AERON_PRESENTATION_STRETCH;
 	if (g_aeron.presentation_mode != AERON_PRESENTATION_ASPECT_FIT) {
 		g_aeron.presentation_mode = AERON_PRESENTATION_STRETCH;
@@ -33,28 +33,28 @@ int Aeron_WindowInit(const AeronConfig* config) {
 	 * the primary display's usable area (excludes menu bar / taskbar),
 	 * locked to the logical aspect ratio. Falls back to 640x480. */
 	if (width <= 0 || height <= 0) {
-		SDL_Rect      bounds;
-		SDL_DisplayID display   = SDL_GetPrimaryDisplay();
-		int           logical_w = config && config->logical_width > 0 ? config->logical_width : 640;
-		int           logical_h = config && config->logical_height > 0 ? config->logical_height : 480;
+		SDL_Rect bounds;
+		SDL_DisplayID display = SDL_GetPrimaryDisplay();
+		int logical_w = config && config->logical_width > 0 ? config->logical_width : 640;
+		int logical_h = config && config->logical_height > 0 ? config->logical_height : 480;
 
 		if (display != 0 && SDL_GetDisplayUsableBounds(display, &bounds) && bounds.w > 0 && bounds.h > 0) {
 			int target_h = (bounds.h * 9) / 10;
 			int target_w = (int)(((int64_t)target_h * logical_w) / logical_h);
-			int max_w    = (bounds.w * 9) / 10;
+			int max_w = (bounds.w * 9) / 10;
 			if (target_w > max_w) {
 				target_w = max_w;
 				target_h = (int)(((int64_t)target_w * logical_h) / logical_w);
 			}
-			width  = target_w & ~1;
+			width = target_w & ~1;
 			height = target_h & ~1;
 		} else {
-			width  = 640;
+			width = 640;
 			height = 480;
 		}
 	}
 
-	g_aeron.logical_width  = config && config->logical_width > 0 ? config->logical_width : width;
+	g_aeron.logical_width = config && config->logical_width > 0 ? config->logical_width : width;
 	g_aeron.logical_height = config && config->logical_height > 0 ? config->logical_height : height;
 
 	/* HIGH_PIXEL_DENSITY: on Retina / HiDPI displays the window size is
@@ -118,7 +118,7 @@ int Aeron_SetLogicalSize(int width, int height) {
 		return 0;
 	}
 
-	g_aeron.logical_width  = width;
+	g_aeron.logical_width = width;
 	g_aeron.logical_height = height;
 	Aeron_UpdatePresentationPixelSize();
 	return 1;
@@ -135,7 +135,7 @@ int Aeron_GetLogicalSize(int* width, int* height) {
 }
 
 int Aeron_GetWindowSize(int* width, int* height) {
-	int window_width  = 0;
+	int window_width = 0;
 	int window_height = 0;
 
 	if (!g_aeron.window || !SDL_GetWindowSize(g_aeron.window, &window_width, &window_height)) {
@@ -152,7 +152,7 @@ int Aeron_GetWindowSize(int* width, int* height) {
 
 static int Aeron_ApplyWindowAspectRatio(void) {
 	Uint64 flags;
-	float  ratio;
+	float ratio;
 
 	if (!g_aeron.window || g_aeron.window_aspect_width <= 0 || g_aeron.window_aspect_height <= 0) {
 		return 0;
@@ -163,7 +163,7 @@ static int Aeron_ApplyWindowAspectRatio(void) {
 		return 1;
 	}
 
-	ratio                         = (float)g_aeron.window_aspect_width / (float)g_aeron.window_aspect_height;
+	ratio = (float)g_aeron.window_aspect_width / (float)g_aeron.window_aspect_height;
 	g_aeron.window_aspect_pending = 0;
 	if (!SDL_SetWindowAspectRatio(g_aeron.window, ratio, ratio)) {
 		Aeron_LogWarn("aeron", "SDL_SetWindowAspectRatio failed: %s", SDL_GetError());
@@ -176,8 +176,8 @@ int Aeron_SetWindowAspectRatio(int aspect_width, int aspect_height) {
 	if (!g_aeron.window || aspect_width <= 0 || aspect_height <= 0) {
 		return 0;
 	}
-	g_aeron.window_aspect_width   = aspect_width;
-	g_aeron.window_aspect_height  = aspect_height;
+	g_aeron.window_aspect_width = aspect_width;
+	g_aeron.window_aspect_height = aspect_height;
 	g_aeron.window_aspect_pending = 1;
 	return Aeron_ApplyWindowAspectRatio();
 }
@@ -189,13 +189,13 @@ void Aeron_ApplyPendingWindowAspectRatio(void) {
 }
 
 int Aeron_ResizeWindowToAspect(int aspect_width, int aspect_height) {
-	SDL_Rect      bounds;
+	SDL_Rect bounds;
 	SDL_DisplayID display;
-	Uint64        flags;
-	int           current_width;
-	int           current_height;
-	int           target_width;
-	int           target_height;
+	Uint64 flags;
+	int current_width;
+	int current_height;
+	int target_width;
+	int target_height;
 
 	if (!g_aeron.window || aspect_width <= 0 || aspect_height <= 0) {
 		return 0;
@@ -222,7 +222,7 @@ int Aeron_ResizeWindowToAspect(int aspect_width, int aspect_height) {
 			return 0;
 		}
 		if (target_width > bounds.w) {
-			target_width  = bounds.w;
+			target_width = bounds.w;
 			target_height = (int)(((int64_t)target_width * aspect_height + aspect_width / 2) / aspect_width);
 		}
 	}
@@ -252,15 +252,15 @@ static int Aeron_FindDisplayRow(SDL_DisplayID display, SDL_Rect* out) {
 	if (!SDL_GetDisplayBounds(display, &row)) {
 		return 0;
 	}
-	int            display_count = 0;
-	SDL_DisplayID* displays      = SDL_GetDisplays(&display_count);
+	int display_count = 0;
+	SDL_DisplayID* displays = SDL_GetDisplays(&display_count);
 	if (!displays) {
 		return 0;
 	}
-	const SDL_DisplayMode* mode    = SDL_GetDesktopDisplayMode(display);
-	const float            density = mode ? mode->pixel_density : 1.0f;
-	int                    count   = 1;
-	int                    same    = 1;
+	const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(display);
+	const float density = mode ? mode->pixel_density : 1.0f;
+	int count = 1;
+	int same = 1;
 	/* Each pass adds the displays that touch the row's left or right edge. */
 	for (int grown = 1; grown;) {
 		grown = 0;
@@ -294,7 +294,7 @@ static void Aeron_LeaveSpan(void) {
 		return;
 	}
 	g_aeron.window_spanned = 0;
-	const SDL_Rect* rect   = &g_aeron.window_rect_before_span;
+	const SDL_Rect* rect = &g_aeron.window_rect_before_span;
 	SDL_SetWindowBordered(g_aeron.window, true);
 	SDL_SetWindowResizable(g_aeron.window, true);
 	SDL_SetWindowSize(g_aeron.window, rect->w, rect->h);
@@ -305,9 +305,9 @@ static void Aeron_LeaveSpan(void) {
 
 /* Returns zero when the window doesn't span its row of displays afterwards. */
 static int Aeron_EnterSpan(void) {
-	SDL_Rect            row;
+	SDL_Rect row;
 	const SDL_DisplayID display = SDL_GetDisplayForWindow(g_aeron.window);
-	const int           count   = display ? Aeron_FindDisplayRow(display, &row) : 0;
+	const int count = display ? Aeron_FindDisplayRow(display, &row) : 0;
 	if (count == 0) {
 		Aeron_LogWarn("aeron", "the window can't span the displays: they differ in pixel density");
 		return 0;
@@ -366,7 +366,7 @@ int Aeron_SetWindowMode(AeronWindowMode mode) {
 	}
 	Aeron_LeaveSpan();
 	const int fullscreen = mode == AERON_WINDOW_FULLSCREEN;
-	const int current    = (SDL_GetWindowFlags(g_aeron.window) & SDL_WINDOW_FULLSCREEN) != 0;
+	const int current = (SDL_GetWindowFlags(g_aeron.window) & SDL_WINDOW_FULLSCREEN) != 0;
 	if (current != fullscreen && !SDL_SetWindowFullscreen(g_aeron.window, fullscreen)) {
 		Aeron_LogWarn("aeron", "SDL_SetWindowFullscreen failed: %s", SDL_GetError());
 		return 0;
@@ -397,22 +397,22 @@ int Aeron_GetWindowDisplayRects(AeronRectI* out, int capacity) {
 		return 0;
 	}
 	SDL_Rect window;
-	int      pixel_width  = 0;
-	int      pixel_height = 0;
+	int pixel_width = 0;
+	int pixel_height = 0;
 	SDL_GetWindowPosition(g_aeron.window, &window.x, &window.y);
 	SDL_GetWindowSize(g_aeron.window, &window.w, &window.h);
 	if (!SDL_GetWindowSizeInPixels(g_aeron.window, &pixel_width, &pixel_height) || window.w <= 0 ||
 		window.h <= 0) {
 		return 0;
 	}
-	int            display_count = 0;
-	SDL_DisplayID* displays      = SDL_GetDisplays(&display_count);
+	int display_count = 0;
+	SDL_DisplayID* displays = SDL_GetDisplays(&display_count);
 	if (!displays) {
 		return 0;
 	}
 	const double scale_x = (double)pixel_width / window.w;
 	const double scale_y = (double)pixel_height / window.h;
-	int          count   = 0;
+	int count = 0;
 	for (int i = 0; i < display_count && count < capacity; ++i) {
 		SDL_Rect bounds;
 		SDL_Rect shown;
@@ -420,9 +420,9 @@ int Aeron_GetWindowDisplayRects(AeronRectI* out, int capacity) {
 			!SDL_GetRectIntersection(&bounds, &window, &shown)) {
 			continue;
 		}
-		const int left   = (int)lround((shown.x - window.x) * scale_x);
-		const int top    = (int)lround((shown.y - window.y) * scale_y);
-		const int right  = (int)lround((shown.x + shown.w - window.x) * scale_x);
+		const int left = (int)lround((shown.x - window.x) * scale_x);
+		const int top = (int)lround((shown.y - window.y) * scale_y);
+		const int right = (int)lround((shown.x + shown.w - window.x) * scale_x);
 		const int bottom = (int)lround((shown.y + shown.h - window.y) * scale_y);
 		/* Keep the rectangles sorted by their left edge. */
 		int at = count++;
@@ -451,8 +451,8 @@ void Aeron_RaiseWindow(void) {
 
 void Aeron_UpdatePresentationPixelSize(void) {
 	SDL_Rect content_rect = { 0 };
-	int      pixel_width  = 0;
-	int      pixel_height = 0;
+	int pixel_width = 0;
+	int pixel_height = 0;
 
 	if (g_aeron.xr_screen_texture) {
 		/* With VR, the layers are drawn into the virtual screen. */
@@ -465,7 +465,7 @@ void Aeron_UpdatePresentationPixelSize(void) {
 		content_rect.h != g_aeron.presentation_pixel_height) {
 		Aeron_ResetPacing();
 	}
-	g_aeron.presentation_pixel_width  = content_rect.w;
+	g_aeron.presentation_pixel_width = content_rect.w;
 	g_aeron.presentation_pixel_height = content_rect.h;
 }
 
@@ -489,10 +489,10 @@ int Aeron_SetHostCursorVisible(int visible) {
 
 int Aeron_WarpMouseLogical(int x, int y) {
 	SDL_Rect content_rect;
-	int      window_width;
-	int      window_height;
-	int      raw_x;
-	int      raw_y;
+	int window_width;
+	int window_height;
+	int raw_x;
+	int raw_y;
 
 	if (!g_aeron.window || g_aeron.logical_width <= 0 || g_aeron.logical_height <= 0) {
 		return 0;
@@ -514,15 +514,15 @@ int Aeron_WarpMouseLogical(int x, int y) {
 	raw_y = content_rect.y + (int)(((int64_t)y * content_rect.h) / g_aeron.logical_height);
 	SDL_WarpMouseInWindow(g_aeron.window, (float)raw_x, (float)raw_y);
 
-	g_aeron.input.window_width         = window_width;
-	g_aeron.input.window_height        = window_height;
-	g_aeron.input.mouse.raw_x          = raw_x;
-	g_aeron.input.mouse.raw_y          = raw_y;
-	g_aeron.input.mouse.x              = x;
-	g_aeron.input.mouse.y              = y;
+	g_aeron.input.window_width = window_width;
+	g_aeron.input.window_height = window_height;
+	g_aeron.input.mouse.raw_x = raw_x;
+	g_aeron.input.mouse.raw_y = raw_y;
+	g_aeron.input.mouse.x = x;
+	g_aeron.input.mouse.y = y;
 	g_aeron.input.mouse.inside_content = 1;
-	g_aeron.input.mouse.relative_x     = 0;
-	g_aeron.input.mouse.relative_y     = 0;
+	g_aeron.input.mouse.relative_x = 0;
+	g_aeron.input.mouse.relative_y = 0;
 	return 1;
 }
 
@@ -564,7 +564,7 @@ void Aeron_ComputePresentationRect(int container_width, int container_height, SD
 		return;
 	}
 
-	content_width  = container_width;
+	content_width = container_width;
 	content_height = container_height;
 	if (g_aeron.presentation_mode == AERON_PRESENTATION_ASPECT_FIT) {
 		if (content_width * g_aeron.logical_height > content_height * g_aeron.logical_width) {

@@ -95,28 +95,28 @@ static const char* const dc_region_names[] = {
 
 /* One uv_coords line as LoadDCUVCoords stores it. */
 typedef struct DcCoord {
-	int      source;
-	float    dst[4];
+	int source;
+	float dst[4];
 	uint32_t bg, highlight, lock; /* 0xRRGGBB | flags << 24 */
 } DcCoord;
 
 typedef struct DcSection {
-	char    name[128];
-	char    cover[128];
-	bool    hologram, noisy, transparent, always_visible;
-	int     coord_count;
+	char name[128];
+	char cover[128];
+	bool hologram, noisy, transparent, always_visible;
+	int coord_count;
 	DcCoord coords[DC_MAX_COORDS];
-	int     erase_count;
-	int     erase[DC_MAX_COORDS];
+	int erase_count;
+	int erase[DC_MAX_COORDS];
 } DcSection;
 
 struct XwauDynamicCockpitCover {
-	char         key[1100]; /* resolved path + group + image */
-	char         name[160]; /* <datbase>_<group>_<image> */
+	char key[1100]; /* resolved path + group + image */
+	char name[160]; /* <datbase>_<group>_<image> */
 	XwauDatImage image;
-	uint8_t*     base;
-	uint8_t*     emissive; /* NULL when no texel is lit */
-	bool         ok;
+	uint8_t* base;
+	uint8_t* emissive; /* NULL when no texel is lit */
+	bool ok;
 };
 
 static int lookup_name(const char* const* names, size_t count, const char* name) {
@@ -147,7 +147,7 @@ static void load_uv_coords(DcSection* section, const char* buf, float width, flo
 	s++;
 	while (*s == ' ' || *s == '\t')
 		s++;
-	char      slot_name[50];
+	char slot_name[50];
 	const int len = read_name_from_line(s, slot_name);
 	if (len == 0)
 		return;
@@ -156,9 +156,9 @@ static void load_uv_coords(DcSection* section, const char* buf, float width, flo
 	if (source < 0)
 		return;
 	s += len + 1;
-	float        x0, y0, x1, y1, intensity = 1.0f;
+	float x0, y0, x1, y1, intensity = 1.0f;
 	unsigned int color = 0x121233u, highlight = 0, lock = 0;
-	int          text_layer = 1, obj_layer = 1, bloom = 0;
+	int text_layer = 1, obj_layer = 1, bloom = 0;
 	const int res = sscanf(s, "%f, %f, %f, %f; 0x%x; %f; %d; %d; 0x%x; 0x%x; %d", &x0, &y0, &x1, &y1, &color,
 						   &intensity, &text_layer, &obj_layer, &highlight, &lock, &bloom);
 	if (res < 4)
@@ -180,21 +180,21 @@ static void load_uv_coords(DcSection* section, const char* buf, float width, flo
 		lock = color;
 	if (res >= 11)
 		bits = bloom ? (bits | 0x10u) : (bits & 0xE7u);
-	DcCoord* c   = &section->coords[section->coord_count++];
-	c->source    = source;
-	c->dst[0]    = x0 / width;
-	c->dst[1]    = y0 / height;
-	c->dst[2]    = x1 / width;
-	c->dst[3]    = y1 / height;
-	c->bg        = color | (bits << 24);
+	DcCoord* c = &section->coords[section->coord_count++];
+	c->source = source;
+	c->dst[0] = x0 / width;
+	c->dst[1] = y0 / height;
+	c->dst[2] = x1 / width;
+	c->dst[3] = y1 / height;
+	c->bg = color | (bits << 24);
 	c->highlight = highlight | (bits << 24);
-	c->lock      = lock | (bits << 24);
+	c->lock = lock | (bits << 24);
 }
 
 /* LoadGeneric3DCoords. */
 static bool load_3d(const char* buf, float out[3]) {
 	const char* s = strchr(buf, '=');
-	float       v[3];
+	float v[3];
 	if (!s || sscanf(s + 1, "%f, %f, %f", &v[0], &v[1], &v[2]) < 3)
 		return false;
 	memcpy(out, v, sizeof v);
@@ -216,8 +216,8 @@ static void color_to_linear(uint32_t color, float out[3]) {
  * 20% brighter. It shows no HUD, so its base alpha is 1. */
 static bool bake_cover(XwauDynamicCockpitCover* cover) {
 	const size_t n = (size_t)cover->image.width * cover->image.height;
-	cover->base    = (uint8_t*)malloc(n * 4);
-	uint8_t* glow  = (uint8_t*)calloc(n * 4, 1);
+	cover->base = (uint8_t*)malloc(n * 4);
+	uint8_t* glow = (uint8_t*)calloc(n * 4, 1);
 	if (!cover->base || !glow) {
 		free(glow);
 		return false;
@@ -225,19 +225,19 @@ static bool bake_cover(XwauDynamicCockpitCover* cover) {
 	bool lit = false;
 	for (size_t i = 0; i < n; ++i) {
 		const uint8_t* p = &cover->image.rgba[i * 4];
-		uint8_t*       b = &cover->base[i * 4];
-		const float    a = p[3] / 255.0f;
-		uint8_t        v = p[0] > p[1] ? p[0] : p[1];
-		v                = v > p[2] ? v : p[2];
+		uint8_t* b = &cover->base[i * 4];
+		const float a = p[3] / 255.0f;
+		uint8_t v = p[0] > p[1] ? p[0] : p[1];
+		v = v > p[2] ? v : p[2];
 		if ((v / 255.0f) * a >= 0.8f) {
 			b[0] = b[1] = b[2] = 0;
-			b[3]               = 255;
+			b[3] = 255;
 			for (int k = 0; k < 3; ++k) {
 				const float bright = p[k] * 1.2f;
-				glow[i * 4 + k]    = (uint8_t)(bright > 255.0f ? 255.0f : bright + 0.5f);
+				glow[i * 4 + k] = (uint8_t)(bright > 255.0f ? 255.0f : bright + 0.5f);
 			}
 			glow[i * 4 + 3] = 255;
-			lit             = true;
+			lit = true;
 		} else {
 			for (int k = 0; k < 3; ++k)
 				b[k] = (uint8_t)(p[k] * a + 0.5f);
@@ -276,12 +276,12 @@ static const XwauDynamicCockpitCover* load_cover(XwauDynamicCockpit* dc, const c
 	char* group_sep = NULL;
 	if (image_sep) {
 		*image_sep = 0;
-		group_sep  = strrchr(spec, '-');
+		group_sep = strrchr(spec, '-');
 	}
 	if (!group_sep)
 		return NULL;
-	*group_sep         = 0;
-	const int    group = atoi(group_sep + 1), image = atoi(image_sep + 1);
+	*group_sep = 0;
+	const int group = atoi(group_sep + 1), image = atoi(image_sep + 1);
 	const size_t spec_len = strlen(spec);
 	if (spec_len < 4 || strcasecmp(spec + spec_len - 4, ".dat") != 0) {
 		ReportUnsupported("cover_texture images that aren't in a DAT file");
@@ -295,8 +295,8 @@ static const XwauDynamicCockpitCover* load_cover(XwauDynamicCockpit* dc, const c
 	for (size_t i = 0; i < dc->cover_count; ++i)
 		if (strcmp(dc->covers[i]->key, key) == 0)
 			return dc->covers[i]->ok ? dc->covers[i] : NULL;
-	XwauDynamicCockpitCover*  cover = (XwauDynamicCockpitCover*)calloc(1, sizeof *cover);
-	XwauDynamicCockpitCover** slot  = cover ? ARRAY_PUSH(dc->covers, dc->cover_count) : NULL;
+	XwauDynamicCockpitCover* cover = (XwauDynamicCockpitCover*)calloc(1, sizeof *cover);
+	XwauDynamicCockpitCover** slot = cover ? ARRAY_PUSH(dc->covers, dc->cover_count) : NULL;
 	if (!slot) {
 		free(cover);
 		return NULL;
@@ -304,7 +304,7 @@ static const XwauDynamicCockpitCover* load_cover(XwauDynamicCockpit* dc, const c
 	*slot = cover;
 	snprintf(cover->key, sizeof cover->key, "%s", key);
 	const char* base = strrchr(path, '/');
-	char        stem[128];
+	char stem[128];
 	snprintf(stem, sizeof stem, "%s", base ? base + 1 : path);
 	char* dot = strrchr(stem, '.');
 	if (dot)
@@ -373,7 +373,7 @@ bool XwauDynamicCockpit_Load(const char* dc_path, const opt_file_t* opt, const c
 		return false;
 	}
 	DcSection* sections = (DcSection*)calloc(DC_MAX_SECTIONS, sizeof *sections);
-	out->texture_count  = opt->texture_count;
+	out->texture_count = opt->texture_count;
 	out->screens =
 		(OptGltfScreen*)calloc(opt->texture_count ? (size_t)opt->texture_count : 1, sizeof *out->screens);
 	if (!sections || !out->screens) {
@@ -384,12 +384,12 @@ bool XwauDynamicCockpit_Load(const char* dc_path, const opt_file_t* opt, const c
 	}
 
 	/* ---- Parse (LoadIndividualDCParams) ---------------------------- */
-	int        section_count = 0;
-	DcSection* current       = NULL;
-	float      cover_width = 1.0f, cover_height = 1.0f;
-	bool       render_throttle   = false;
-	float      throttle_color[3] = { 0.0f, 0.0f, 1.0f }; /* g_DCThrottleColor */
-	char       buf[256], param[128], svalue[128];
+	int section_count = 0;
+	DcSection* current = NULL;
+	float cover_width = 1.0f, cover_height = 1.0f;
+	bool render_throttle = false;
+	float throttle_color[3] = { 0.0f, 0.0f, 1.0f }; /* g_DCThrottleColor */
+	char buf[256], param[128], svalue[128];
 	while (fgets(buf, sizeof buf, f)) {
 		if (buf[0] == ';' || buf[0] == '#' || !buf[0])
 			continue;
@@ -465,33 +465,33 @@ bool XwauDynamicCockpit_Load(const char* dc_path, const opt_file_t* opt, const c
 	int bound = 0, rects = 0, holograms = 0;
 	for (int si = 0; si < section_count; ++si) {
 		const DcSection* section = &sections[si];
-		char             opt_name[128];
+		char opt_name[128];
 		snprintf(opt_name, sizeof opt_name, "%s", section->name);
 		char* comma = strchr(opt_name, ',');
 		if (!comma)
 			continue;
-		*comma                  = 0;
-		const char*  texture    = comma + 1;
-		const char*  opt_ext    = strrchr(opt_name, '.');
-		const size_t stem_len   = opt_ext ? (size_t)(opt_ext - opt_name) : strlen(opt_name);
-		const bool   same_model = strlen(basename) == stem_len &&
-								  strncasecmp(opt_name, basename, stem_len) == 0 &&
-								  (!opt_ext || strcasecmp(opt_ext, ".opt") == 0);
-		int32_t      ti         = -1;
+		*comma = 0;
+		const char* texture = comma + 1;
+		const char* opt_ext = strrchr(opt_name, '.');
+		const size_t stem_len = opt_ext ? (size_t)(opt_ext - opt_name) : strlen(opt_name);
+		const bool same_model = strlen(basename) == stem_len &&
+								strncasecmp(opt_name, basename, stem_len) == 0 &&
+								(!opt_ext || strcasecmp(opt_ext, ".opt") == 0);
+		int32_t ti = -1;
 		for (int32_t i = 0; same_model && i < opt->texture_count && ti < 0; ++i)
 			if (strcasecmp(opt->textures[i].name, texture) == 0)
 				ti = i;
 		OptGltfScreen* screen = ti >= 0 ? &out->screens[ti] : NULL;
 		if (!screen || screen->present)
 			continue;
-		screen->present        = true;
-		screen->transparent    = section->transparent;
+		screen->present = true;
+		screen->transparent = section->transparent;
 		screen->always_visible = section->always_visible;
-		screen->hologram       = section->hologram;
-		screen->noisy          = section->noisy;
+		screen->hologram = section->hologram;
+		screen->noisy = section->noisy;
 		for (int e = 0; e < section->erase_count; ++e) {
-			const char* area  = XwauNames_Name(&names->hud_areas, section->erase[e]);
-			bool        known = false;
+			const char* area = XwauNames_Name(&names->hud_areas, section->erase[e]);
+			bool known = false;
 			for (uint32_t h = 0; h < screen->hide_count; ++h)
 				known |= strcmp(screen->hide[h], area ? area : "") == 0;
 			if (!area)
@@ -501,21 +501,21 @@ bool XwauDynamicCockpit_Load(const char* dc_path, const opt_file_t* opt, const c
 				screen->hide[screen->hide_count++] = area;
 		}
 		for (int c = 0; c < section->coord_count; ++c) {
-			const DcCoord* coord  = &section->coords[c];
-			const char*    source = XwauNames_Name(&names->screen_sources, coord->source);
+			const DcCoord* coord = &section->coords[c];
+			const char* source = XwauNames_Name(&names->screen_sources, coord->source);
 			if (!source) {
 				ReportFatal(label, "section [%s] uses source %s, which the game has no name for",
 							section->name, dc_source_names[coord->source]);
 				continue;
 			}
-			OptGltfScreenRect* r    = &screen->rects[screen->rect_count++];
-			const uint32_t     bits = coord->bg >> 24;
-			r->source               = source;
+			OptGltfScreenRect* r = &screen->rects[screen->rect_count++];
+			const uint32_t bits = coord->bg >> 24;
+			r->source = source;
 			memcpy(r->dst, coord->dst, sizeof r->dst);
 			color_to_linear(coord->bg, r->bg);
 			color_to_linear(coord->highlight, r->highlight);
 			color_to_linear(coord->lock, r->lock);
-			r->gain   = (float)((bits & 3u) + 1u) * ((bits & 0x10u) ? 2.0f : 1.0f);
+			r->gain = (float)((bits & 3u) + 1u) * ((bits & 0x10u) ? 2.0f : 1.0f);
 			r->layers = ((bits & 0x08u) ? OPT_GLTF_SCREEN_LAYER_GRAPHICS : 0u) |
 						((bits & 0x04u) ? OPT_GLTF_SCREEN_LAYER_TEXT : 0u);
 			if (render_throttle && coord->source == DC_THROTTLE_BAR_SOURCE) {
@@ -549,7 +549,7 @@ bool XwauDynamicCockpit_Load(const char* dc_path, const opt_file_t* opt, const c
 	/* ---- Hologram offset ------------------------------------------- */
 	if (holograms > 0) {
 		const size_t len = strlen(basename);
-		char         craft[256], relative[300], path[1024];
+		char craft[256], relative[300], path[1024];
 		snprintf(craft, sizeof craft, "%.*s", (int)(len > 7 ? len - 7 : 0), basename);
 		if (PathFormat(relative, sizeof relative, "FlightModels/%s.ini", craft) &&
 			find(find_context, relative, path, sizeof path) &&
@@ -573,11 +573,11 @@ bool XwauDynamicCockpit_ApplyHologramOffset(opt_file_t* opt, const XwauDynamicCo
 		if (m->lod_count < 1)
 			continue;
 		const int32_t original = m->vertex_count;
-		int32_t*      moved    = NULL; /* original vertex -> its moved copy */
+		int32_t* moved = NULL; /* original vertex -> its moved copy */
 		for (int32_t g = 0; g < m->lods[0].group_count; ++g) {
-			opt_face_group_t* grp      = &m->lods[0].groups[g];
-			const int         states   = (grp->state_count > 1 && grp->state_textures) ? grp->state_count : 1;
-			bool              hologram = false;
+			opt_face_group_t* grp = &m->lods[0].groups[g];
+			const int states = (grp->state_count > 1 && grp->state_textures) ? grp->state_count : 1;
+			bool hologram = false;
 			for (int s = 0; s < states && !hologram; ++s) {
 				const int32_t ti = s == 0 ? grp->texture_index : grp->state_textures[s];
 				hologram =

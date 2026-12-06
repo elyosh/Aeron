@@ -25,8 +25,8 @@ enum {
 };
 
 typedef struct AeronSceneTonemapSettings {
-	int   tonemap_operator;
-	int   agx_look;
+	int tonemap_operator;
+	int agx_look;
 	float agx_eotf_exponent;
 	float agx_punchy_power;
 	float agx_punchy_saturation;
@@ -42,38 +42,38 @@ typedef struct AeronSceneTonemapSettings {
 	float aces_pre_exposure;
 } AeronSceneTonemapSettings;
 
-int  AeronScenePresent_TonemapOp(void);
+int AeronScenePresent_TonemapOp(void);
 void AeronScenePresent_SetTonemapOp(int op);
 void AeronScenePresent_ToggleTonemapOp(void);
 
-int  AeronScenePresent_AgxLook(void);
+int AeronScenePresent_AgxLook(void);
 void AeronScenePresent_SetAgxLook(int look);
 
 /* Punchy-look ASC-CDL controls. Power defaults to 1.1 and is clamped to
  * [0.5, 2.0]; saturation defaults to 1.3 and is clamped to [0.0, 2.0]. */
 float AeronScenePresent_AgxPunchyPower(void);
-void  AeronScenePresent_SetAgxPunchyPower(float v);
+void AeronScenePresent_SetAgxPunchyPower(float v);
 float AeronScenePresent_AgxPunchySaturation(void);
-void  AeronScenePresent_SetAgxPunchySaturation(float v);
+void AeronScenePresent_SetAgxPunchySaturation(float v);
 /* Punchy saturation of very bright pixels, clamped to [0.0, 3.0]; default
  * 2.5. The ramp runs from `start` to `end` EV of scene luminance, -2 to 2 by
  * default; `end` is kept above `start`. */
 float AeronScenePresent_AgxHighlightSaturation(void);
-void  AeronScenePresent_SetAgxHighlightSaturation(float v);
-void  AeronScenePresent_AgxHighlightRange(float* start, float* end);
-void  AeronScenePresent_SetAgxHighlightRange(float start, float end);
+void AeronScenePresent_SetAgxHighlightSaturation(float v);
+void AeronScenePresent_AgxHighlightRange(float* start, float* end);
+void AeronScenePresent_SetAgxHighlightRange(float start, float end);
 /* How much of the brightest pixels keeps its hue, clamped to [0.0, 1.0];
  * default 0.6. */
 float AeronScenePresent_AgxHighlightHue(void);
-void  AeronScenePresent_SetAgxHighlightHue(float v);
+void AeronScenePresent_SetAgxHighlightHue(float v);
 
 /* Parametric AgX tail exponent, clamped to [1.8, 2.6]; default 2.2. */
 float AeronScenePresent_EotfExponent(void);
-void  AeronScenePresent_SetEotfExponent(float v);
+void AeronScenePresent_SetEotfExponent(float v);
 
 /* ACES pre-exposure, clamped to [1.0, 3.0]; default 1.6. */
 float AeronScenePresent_AcesExposure(void);
-void  AeronScenePresent_SetAcesExposure(float v);
+void AeronScenePresent_SetAcesExposure(float v);
 
 /* Apply a complete validated renderer configuration. Individual setters
  * remain available for interactive debug tools. */
@@ -87,7 +87,7 @@ void AeronScenePresent_ApplySettings(const AeronSceneTonemapSettings* settings);
 #define AERON_SCENE_UNIT_EXPOSURE_EV100 9.152707f
 float AeronScenePresent_ExposureFromEv100(float ev100);
 
-int  AeronScenePresent_BloomKernel(void);
+int AeronScenePresent_BloomKernel(void);
 void AeronScenePresent_SetBloomKernel(int mode);
 
 /* The tonemap/present chain: SDR + HDR fragment variants prebuilt
@@ -130,15 +130,15 @@ typedef struct AeronScenePresentDebug {
 	/* AERON_SCENE_PRESENT_METER_WEIGHT: the scene's depth and the meter's
 	 * settings (AeronScene_GetMeterDebug). */
 	AeronTexture* depth;
-	float         near_depth; /* geometry with a greater depth is near */
-	float         edge_weight;
-	float         sky_weight;
-	float         near_weight;
-	int           max_channel;
+	float near_depth; /* geometry with a greater depth is near */
+	float edge_weight;
+	float sky_weight;
+	float near_weight;
+	int max_channel;
 } AeronScenePresentDebug;
 
 AeronScenePresentChain* AeronScenePresentChain_Create(AeronTextureFormat target_format);
-void                    AeronScenePresentChain_Destroy(AeronScenePresentChain* chain);
+void AeronScenePresentChain_Destroy(AeronScenePresentChain* chain);
 
 /* The debug view the chain draws from now on; NULL draws the image. */
 void AeronScenePresentChain_SetDebug(AeronScenePresentChain* chain, const AeronScenePresentDebug* debug);

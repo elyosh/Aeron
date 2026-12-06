@@ -25,8 +25,8 @@ typedef struct FoundPath {
 	char* path;
 } FoundPath;
 
-static FoundPath*      g_found;
-static size_t          g_found_cap, g_found_count;
+static FoundPath* g_found;
+static size_t g_found_cap, g_found_count;
 static pthread_mutex_t g_found_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 static size_t found_hash(const char* key) {
@@ -56,8 +56,8 @@ static bool found_get(const char* key, char* out, size_t cap) {
 
 static void found_put_locked(const char* key, const char* path) {
 	if (g_found_count * 2 >= g_found_cap) {
-		const size_t cap   = g_found_cap ? g_found_cap * 2 : 1024;
-		FoundPath*   table = (FoundPath*)calloc(cap, sizeof *table);
+		const size_t cap = g_found_cap ? g_found_cap * 2 : 1024;
+		FoundPath* table = (FoundPath*)calloc(cap, sizeof *table);
 		if (!table)
 			return;
 		for (size_t i = 0; i < g_found_cap; ++i) {
@@ -69,7 +69,7 @@ static void found_put_locked(const char* key, const char* path) {
 			table[j] = g_found[i];
 		}
 		free(g_found);
-		g_found     = table;
+		g_found = table;
 		g_found_cap = cap;
 	}
 	size_t i = found_hash(key) & (g_found_cap - 1);
@@ -103,37 +103,37 @@ static void found_put(const char* key, const char* path) {
  * lookup finds the same name as a scan of the folder. A folder that can't be
  * opened has no names. */
 typedef struct CachedFolder {
-	char*  path;
+	char* path;
 	char** names;
 	size_t count;
-	bool   opened;
+	bool opened;
 } CachedFolder;
 
 typedef struct FolderEntry {
-	char*  name;
+	char* name;
 	size_t order;
 } FolderEntry;
 
-static bool            g_folder_cache;
-static CachedFolder*   g_folders;
-static size_t          g_folder_cap, g_folder_count;
+static bool g_folder_cache;
+static CachedFolder* g_folders;
+static size_t g_folder_cap, g_folder_count;
 static pthread_mutex_t g_folder_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 /* A file that Xwau_FileHasText read while the folder cache is on, such as a
  * hook DLL. The import looks for many texts in the same DLLs. */
 typedef struct CachedFile {
-	char*  path;
-	char*  data;
+	char* path;
+	char* data;
 	size_t size;
 } CachedFile;
 
 static CachedFile* g_files;
-static size_t      g_file_count;
+static size_t g_file_count;
 
 static int compare_folder_entries(const void* a, const void* b) {
-	const FolderEntry* ea    = (const FolderEntry*)a;
-	const FolderEntry* eb    = (const FolderEntry*)b;
-	const int          order = strcasecmp(ea->name, eb->name);
+	const FolderEntry* ea = (const FolderEntry*)a;
+	const FolderEntry* eb = (const FolderEntry*)b;
+	const int order = strcasecmp(ea->name, eb->name);
 	return order ? order : (ea->order > eb->order) - (ea->order < eb->order);
 }
 
@@ -142,9 +142,9 @@ static void read_folder(CachedFolder* folder) {
 	DIR* d = opendir(folder->path);
 	if (!d)
 		return;
-	folder->opened      = true;
-	FolderEntry*   list = NULL;
-	size_t         cap = 0, count = 0;
+	folder->opened = true;
+	FolderEntry* list = NULL;
+	size_t cap = 0, count = 0;
 	struct dirent* de;
 	while ((de = readdir(d))) {
 		if (count == cap) {
@@ -152,7 +152,7 @@ static void read_folder(CachedFolder* folder) {
 			if (!grown)
 				break;
 			list = grown;
-			cap  = cap ? cap * 2 : 64;
+			cap = cap ? cap * 2 : 64;
 		}
 		if (!(list[count].name = strdup(de->d_name)))
 			break;
@@ -176,7 +176,7 @@ static void read_folder(CachedFolder* folder) {
  * Returns NULL when out of memory. The caller must hold `g_folder_mutex`. */
 static CachedFolder* cached_folder_locked(const char* path) {
 	if (g_folder_count * 2 >= g_folder_cap) {
-		const size_t  cap   = g_folder_cap ? g_folder_cap * 2 : 256;
+		const size_t cap = g_folder_cap ? g_folder_cap * 2 : 256;
 		CachedFolder* table = (CachedFolder*)calloc(cap, sizeof *table);
 		if (!table)
 			return NULL;
@@ -189,7 +189,7 @@ static CachedFolder* cached_folder_locked(const char* path) {
 			table[j] = g_folders[i];
 		}
 		free(g_folders);
-		g_folders    = table;
+		g_folders = table;
 		g_folder_cap = cap;
 	}
 	size_t i = found_hash(path) & (g_folder_cap - 1);
@@ -210,7 +210,7 @@ static CachedFolder* cached_folder_locked(const char* path) {
 static int find_in_cached_folder(const char* path, const char* name, char* out, size_t cap) {
 	pthread_mutex_lock(&g_folder_mutex);
 	const CachedFolder* folder = cached_folder_locked(path);
-	int                 found  = folder ? 0 : -1;
+	int found = folder ? 0 : -1;
 	if (folder && folder->opened) {
 		size_t low = 0, high = folder->count;
 		while (low < high) {
@@ -238,14 +238,14 @@ void Xwau_SetFolderCache(bool on) {
 			free(g_folders[i].path);
 		}
 		free(g_folders);
-		g_folders    = NULL;
+		g_folders = NULL;
 		g_folder_cap = g_folder_count = 0;
 		for (size_t i = 0; i < g_file_count; ++i) {
 			free(g_files[i].path);
 			free(g_files[i].data);
 		}
 		free(g_files);
-		g_files      = NULL;
+		g_files = NULL;
 		g_file_count = 0;
 	}
 	pthread_mutex_unlock(&g_folder_mutex);
@@ -267,7 +267,7 @@ static bool resolve(const char* base, const char* rel, char* out, size_t cap) {
 		if (!*part)
 			continue;
 		if (g_folder_cache) {
-			char      name[1024];
+			char name[1024];
 			const int found = find_in_cached_folder(out, part, name, sizeof name);
 			if (found == 0)
 				return false;
@@ -282,7 +282,7 @@ static bool resolve(const char* base, const char* rel, char* out, size_t cap) {
 		if (!PathFormat(key, sizeof key, "%s/%s", out, part))
 			return false;
 		LowerInPlace(key + strlen(out) + 1);
-		char        known[1024];
+		char known[1024];
 		struct stat st;
 		if (found_get(key, known, sizeof known) && stat(known, &st) == 0) {
 			if (!PathFormat(out, cap, "%s", known))
@@ -292,13 +292,13 @@ static bool resolve(const char* base, const char* rel, char* out, size_t cap) {
 		DIR* d = opendir(out);
 		if (!d)
 			return false;
-		bool           found = false, fits = true;
+		bool found = false, fits = true;
 		struct dirent* de;
 		while (!found && (de = readdir(d))) {
 			if (strcasecmp(de->d_name, part) == 0) {
 				const size_t len = strlen(out);
-				fits             = PathFormat(out + len, cap - len, "/%s", de->d_name);
-				found            = true;
+				fits = PathFormat(out + len, cap - len, "/%s", de->d_name);
+				found = true;
 			}
 		}
 		closedir(d);
@@ -338,13 +338,13 @@ bool Xwau_FileHasText(const char* path, const char* text) {
 			}
 		}
 	}
-	size_t     size  = 0;
-	char*      data  = ReadWholeFile(path, &size);
+	size_t size = 0;
+	char* data = ReadWholeFile(path, &size);
 	const bool found = has_text(data, size, text);
-	char*      copy  = g_folder_cache ? StrDup(path) : NULL;
+	char* copy = g_folder_cache ? StrDup(path) : NULL;
 	if (copy && ArrayGrow((void**)&g_files, g_file_count, sizeof *g_files)) {
 		g_files[g_file_count++] = (CachedFile) { copy, data, size };
-		data                    = NULL;
+		data = NULL;
 	} else {
 		free(copy);
 	}
@@ -394,7 +394,7 @@ char* Xwau_Trim(char* s, XwauRules rules) {
 }
 
 bool XwauLines_Add(XwauLines* lines, const char* text, size_t len) {
-	char*  copy = StrNDup(text, len);
+	char* copy = StrNDup(text, len);
 	char** slot = copy ? ARRAY_PUSH(lines->items, lines->count) : NULL;
 	if (!slot) {
 		free(copy);
@@ -407,11 +407,11 @@ bool XwauLines_Add(XwauLines* lines, const char* text, size_t len) {
 bool XwauLines_Read(const char* path, const char* section, XwauRules rules, XwauLines* out) {
 	memset(out, 0, sizeof *out);
 	size_t size = 0;
-	char*  text = path ? ReadWholeFile(path, &size) : NULL;
+	char* text = path ? ReadWholeFile(path, &size) : NULL;
 	if (!text)
 		return true;
 	bool reading = !section[0];
-	bool ok      = true;
+	bool ok = true;
 	for (size_t at = 0; ok && at <= size;) {
 		/* The line ends at '\n' (C++), or "\r\n", '\r' or '\n' (C#). */
 		size_t end = at;
@@ -434,7 +434,7 @@ bool XwauLines_Read(const char* path, const char* section, XwauRules rules, Xwau
 		if (len && line[0] != '#' && line[0] != ';' && strncmp(line, "//", 2) != 0) {
 			if (line[0] == '[' && line[len - 1] == ']') {
 				line[len - 1] = 0;
-				reading       = Xwau_SameName(line + 1, section);
+				reading = Xwau_SameName(line + 1, section);
 			} else if (reading) {
 				ok = XwauLines_Add(out, line, len);
 			}
@@ -568,7 +568,7 @@ static void report_bad_value(const XwauSection* section, const char* key, const 
 }
 
 XwauValue XwauLines_Int(const XwauLines* lines, XwauRules rules, const char* key, long long* out) {
-	char      text[256];
+	char text[256];
 	long long value;
 	XwauLines_Value(lines, key, rules, text, sizeof text);
 	if (!text[0])
@@ -596,7 +596,7 @@ long long XwauSection_IntOr(const XwauSection* section, const char* key, long lo
 }
 
 XwauValue XwauSection_Float(const XwauSection* section, const char* key, float* out) {
-	char  text[256];
+	char text[256];
 	float value;
 	XwauSection_Text(section, key, text, sizeof text);
 	if (!text[0])
@@ -638,7 +638,7 @@ void XwauSection_ReportUnknownKeys(const XwauSection* section, const char* const
 			known = Xwau_SameName(key, keys[k]);
 		for (size_t k = 0; prefixes && prefixes[k] && !known; ++k) {
 			const size_t length = strlen(prefixes[k]);
-			known               = strncasecmp(key, prefixes[k], length) == 0 && key[length];
+			known = strncasecmp(key, prefixes[k], length) == 0 && key[length];
 		}
 		if (!known)
 			Report(section->source, "%s isn't a key that the hook reads, so it is ignored", key);
@@ -650,7 +650,7 @@ bool Xwau_ModelKey(const char* path, char* out, size_t cap) {
 	for (const char* c = path; *c; ++c)
 		if (*c == '\\' || *c == '/')
 			base = c + 1;
-	const char*  dot = strrchr(base, '.');
+	const char* dot = strrchr(base, '.');
 	const size_t len = dot ? (size_t)(dot - base) : strlen(base);
 	if (!len || len >= cap)
 		return false;
@@ -724,7 +724,7 @@ bool Xwau_Tokenize(const char* value, XwauRules rules, XwauLines* out) {
 	bool ok = true;
 	if (copy[0]) {
 		for (char* at = copy;;) {
-			char*      sep  = strpbrk(at, ",;");
+			char* sep = strpbrk(at, ",;");
 			const bool last = !sep;
 			if (sep)
 				*sep = 0;
@@ -774,7 +774,7 @@ static int digit_value(char c) {
  * the int range. */
 static bool digits(const char* text, int base, long long* out) {
 	long long value = 0;
-	int       count = 0;
+	int count = 0;
 	for (; digit_value(*text) < base; ++text, ++count)
 		if (value < (1LL << 40))
 			value = value * base + digit_value(*text);
@@ -796,7 +796,7 @@ bool Xwau_Stoi(const char* text, long long* out) {
 
 bool Xwau_StoiAuto(const char* text, long long* out) {
 	const int sign = sign_of(&text);
-	int       base = 10;
+	int base = 10;
 	if (text[0] == '0' && (text[1] == 'x' || text[1] == 'X') && digit_value(text[2]) < 16) {
 		base = 16;
 		text += 2;
@@ -820,8 +820,8 @@ bool Xwau_StoiAutoInt(const char* text, long long* out) {
 
 bool Xwau_Stof(const char* text, float* out) {
 	char* end = NULL;
-	errno     = 0;
-	*out      = strtof(text, &end);
+	errno = 0;
+	*out = strtof(text, &end);
 	return end != text && errno != ERANGE;
 }
 
@@ -841,10 +841,10 @@ bool Xwau_DatNames(const char* written, char* rel, size_t rel_cap, char* library
 		return false;
 	for (char* p = rel; *p; ++p)
 		*p = *p == '\\' ? '/' : (char)tolower((unsigned char)*p);
-	const char*  base = strrchr(rel, '/');
-	const char*  name = base ? base + 1 : rel;
-	const char*  dot  = strrchr(name, '.');
-	const size_t len  = dot ? (size_t)(dot - name) : strlen(name);
+	const char* base = strrchr(rel, '/');
+	const char* name = base ? base + 1 : rel;
+	const char* dot = strrchr(name, '.');
+	const size_t len = dot ? (size_t)(dot - name) : strlen(name);
 	return PathFormat(library, lib_cap, "%.*s", (int)len, name);
 }
 
@@ -880,9 +880,9 @@ bool Xwau_ReadSettingNumbers(const char* text, int count, double* out) {
 }
 
 bool Xwau_ReadSettings(const char* game, const char* name, XwauSettingFn fn, void* data) {
-	char   path[1024];
+	char path[1024];
 	size_t size = 0;
-	char*  text = Xwau_FindFile(game, name, path, sizeof path) ? ReadWholeFile(path, &size) : NULL;
+	char* text = Xwau_FindFile(game, name, path, sizeof path) ? ReadWholeFile(path, &size) : NULL;
 	if (!text)
 		return false;
 	for (char* line = text; *line;) {
@@ -894,12 +894,12 @@ bool Xwau_ReadSettings(const char* game, const char* name, XwauSettingFn fn, voi
 		while (isspace((unsigned char)*start))
 			++start;
 		char key[128];
-		int  key_length = 0;
+		int key_length = 0;
 		while (start[key_length] && !isspace((unsigned char)start[key_length]) &&
 			   key_length + 1 < (int)sizeof key)
 			++key_length;
 		memcpy(key, start, (size_t)key_length);
-		key[key_length]   = 0;
+		key[key_length] = 0;
 		const char* value = start + key_length;
 		while (isspace((unsigned char)*value))
 			++value;

@@ -17,8 +17,8 @@ bool AeronLfd_Parse(const void* data, size_t size, AeronLfd* out, AeronDecodeErr
 		memset(out, 0, sizeof *out);
 	if (!bytes || !out || size < 16 || size > AERON_DECODE_MAX_ENTRY_SIZE)
 		return decode_error(error, 20, "invalid LFD size");
-	size_t   offset = 0;
-	uint32_t count  = 0;
+	size_t offset = 0;
+	uint32_t count = 0;
 	while (offset < size) {
 		if (size - offset < 16)
 			return decode_error(error, 21, "truncated LFD entry header");
@@ -39,12 +39,12 @@ bool AeronLfd_Parse(const void* data, size_t size, AeronLfd* out, AeronDecodeErr
 			AERON_LFD_FOURCC(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
 		memcpy(entry->name, bytes + offset + 4, 8);
 		entry->name[8] = '\0';
-		entry->size    = decode_u32(bytes + offset + 12);
-		entry->data    = bytes + offset + 16;
+		entry->size = decode_u32(bytes + offset + 12);
+		entry->data = bytes + offset + 16;
 		offset += 16 + entry->size;
 	}
 	out->entries = entries;
-	out->count   = count;
+	out->count = count;
 	return true;
 }
 

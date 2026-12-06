@@ -25,7 +25,7 @@ typedef struct ProjectModel {
 } ProjectModel;
 
 typedef struct ProjectCook {
-	ProjectModel*               models;
+	ProjectModel* models;
 	const AeronGltfCookOptions* options;
 } ProjectCook;
 
@@ -43,9 +43,9 @@ static bool format_path(char* out, const char* format, ...) {
  * surface_effects.yaml, which an older project calls effects.yaml. Returns
  * the number of failures. */
 static int build_effect_libraries(const char* project, const char* effects_out, int* built) {
-	char   sources[PROJECT_PATH_MAX], library[PROJECT_PATH_MAX], target[PROJECT_PATH_MAX];
-	char** names    = NULL;
-	int    failures = 0;
+	char sources[PROJECT_PATH_MAX], library[PROJECT_PATH_MAX], target[PROJECT_PATH_MAX];
+	char** names = NULL;
+	int failures = 0;
 	if (!format_path(sources, "%s/effects", project) || !ProjectFiles_IsFolder(sources))
 		return 0;
 	const int count = ProjectFiles_ListFolders(sources, &names);
@@ -77,7 +77,7 @@ static int build_effect_libraries(const char* project, const char* effects_out, 
 /* Whether `dir` holds the probes bake that the add-on writes. */
 static bool has_probes_bake(const char* dir) {
 	static const char* const files[] = { "bake.json", "probes.ktx2", "grid.ktx2" };
-	char                     path[PROJECT_PATH_MAX];
+	char path[PROJECT_PATH_MAX];
 	for (size_t i = 0; i < sizeof files / sizeof files[0]; ++i)
 		if (!format_path(path, "%s/%s", dir, files[i]) || !ProjectFiles_IsFile(path))
 			return false;
@@ -87,9 +87,9 @@ static bool has_probes_bake(const char* dir) {
 /* Lists the models of <project>/models that have their .gltf, or only `only`.
  * Returns NULL when the folder can't be read or memory runs out. */
 static ProjectModel* list_models(const ProjectBuildOptions* o, const char* models_out, int* count) {
-	char   models_dir[PROJECT_PATH_MAX];
+	char models_dir[PROJECT_PATH_MAX];
 	char** names = NULL;
-	*count       = 0;
+	*count = 0;
 	if (!format_path(models_dir, "%s/models", o->project))
 		return NULL;
 	if (!ProjectFiles_IsFolder(models_dir))
@@ -102,7 +102,7 @@ static ProjectModel* list_models(const ProjectBuildOptions* o, const char* model
 	ProjectModel* models = (ProjectModel*)calloc(listed > 0 ? (size_t)listed : 1, sizeof *models);
 	for (int i = 0; models && i < listed; ++i) {
 		ProjectModel* model = &models[*count];
-		char          dir[PROJECT_PATH_MAX];
+		char dir[PROJECT_PATH_MAX];
 		if ((o->only && strcmp(names[i], o->only) != 0) || !format_path(dir, "%s/%s", models_dir, names[i]) ||
 			!format_path(model->gltf, "%s/%s.gltf", dir, names[i]) || !ProjectFiles_IsFile(model->gltf) ||
 			!format_path(model->glb, "%s/%s.glb", models_out, names[i]) ||
@@ -117,10 +117,10 @@ static ProjectModel* list_models(const ProjectBuildOptions* o, const char* model
 }
 
 static void cook_one_model(void* context, int index) {
-	ProjectCook*  cook  = (ProjectCook*)context;
+	ProjectCook* cook = (ProjectCook*)context;
 	ProjectModel* model = &cook->models[index];
-	model->cooked       = aeron_gltf_cook_model(model->gltf, model->glb, cook->options,
-												model->probes[0] ? model->probes : NULL);
+	model->cooked = aeron_gltf_cook_model(model->gltf, model->glb, cook->options,
+										  model->probes[0] ? model->probes : NULL);
 }
 
 bool ProjectBuild_Run(const ProjectBuildOptions* o) {
@@ -139,9 +139,9 @@ bool ProjectBuild_Run(const ProjectBuildOptions* o) {
 	/* The libraries are always built, because the cook checks the materials
 	   against them. A library whose inputs haven't changed is left as it is. */
 	int libraries = 0;
-	int failures  = build_effect_libraries(o->project, effects_out, &libraries);
+	int failures = build_effect_libraries(o->project, effects_out, &libraries);
 
-	int           count  = 0;
+	int count = 0;
 	ProjectModel* models = list_models(o, models_out, &count);
 	if (!models)
 		return false;
@@ -159,7 +159,7 @@ bool ProjectBuild_Run(const ProjectBuildOptions* o) {
 		else
 			++failures;
 	}
-	const int jobs    = o->jobs < 1 ? 1 : o->jobs;
+	const int jobs = o->jobs < 1 ? 1 : o->jobs;
 	const int threads = ProjectFiles_HardwareThreads() / jobs;
 	bc7_codec_set_max_threads((unsigned)(threads > 1 ? threads : 1));
 	ProjectCook cook = { models, &o->cook };

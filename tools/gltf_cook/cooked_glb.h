@@ -14,10 +14,10 @@
 #include <stdint.h>
 
 typedef struct Glb {
-	cJSON*   json;
+	cJSON* json;
 	uint8_t* bin;
-	size_t   bin_size;
-	size_t   bin_capacity;
+	size_t bin_size;
+	size_t bin_capacity;
 } Glb;
 
 /* Reads a GLB. The binary chunk is copied. On failure, free it with

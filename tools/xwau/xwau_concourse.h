@@ -31,9 +31,9 @@
 
 /* A mission's front planet. An image of -1 means that it isn't set. */
 typedef struct XwauFrontPlanet {
-	int  image;
+	int image;
 	bool has_position;
-	int  position[2]; /* in design pixels */
+	int position[2]; /* in design pixels */
 } XwauFrontPlanet;
 
 /* Reads the front planet of mission `base` (such as "Missions/1b7m2w") in

@@ -63,17 +63,17 @@ static const int CAMERA_RIGHT_AXIS[CAMERAS] = { 0, 1, 1 }, CAMERA_RIGHT_SIGN[CAM
 /* For each six-way response (+X, -X, +Y, -Y, +Z, -Z): the world axis the light comes from (0 +x, 1 -x, 2 +y,
  * 3 -y, 4 +z, 5 -z), the angle whose weights it uses (0 side, 1 front-lit, 2 backlit), and the front
  * picture's Six Point channel (index into CAMERA_CHANNELS). */
-static const int    RESPONSE_LIGHT_AXIS[6] = { 0, 1, 4, 5, 3, 2 }, RESPONSE_ANGLE[6] = { 0, 0, 0, 0, 1, 2 };
-static const int    RESPONSE_SIX_POINT[6] = { 7, 10, 9, 11, 13, 12 };
-static const double LUMINANCE[3]          = { 0.2126, 0.7152, 0.0722 };
+static const int RESPONSE_LIGHT_AXIS[6] = { 0, 1, 4, 5, 3, 2 }, RESPONSE_ANGLE[6] = { 0, 0, 0, 0, 1, 2 };
+static const int RESPONSE_SIX_POINT[6] = { 7, 10, 9, 11, 13, 12 };
+static const double LUMINANCE[3] = { 0.2126, 0.7152, 0.0722 };
 
 /* Camera channels. The front camera reads all 14; the side cameras read the first 9, or 8 without Albedo. */
 enum {
-	CHANNEL_EMISSIVE    = 0,
-	CHANNEL_RENDER_ALL  = 3,
-	CHANNEL_ALPHA       = 6,
+	CHANNEL_EMISSIVE = 0,
+	CHANNEL_RENDER_ALL = 3,
+	CHANNEL_ALPHA = 6,
 	CHANNEL_SIX_POINT_X = 7,
-	CHANNEL_ALBEDO      = 8
+	CHANNEL_ALBEDO = 8
 };
 
 static const char* const CAMERA_CHANNELS[14] = { "Emissive + Scattering.R",
@@ -98,20 +98,20 @@ static const char* const CAMERA_CHANNELS[14] = { "Emissive + Scattering.R",
  * line's arithmetic and order of operations are the same as when processed alone. */
 
 typedef struct GridPass {
-	int          n, axis;
+	int n, axis;
 	const float* kernel;
-	int          radius;
-	double       amount;
-	float *      in, *out;
-	float*       planes; /* blur_yz_plane: a plane of n^2 floats per thread */
+	int radius;
+	double amount;
+	float *in, *out;
+	float* planes; /* blur_yz_plane: a plane of n^2 floats per thread */
 } GridPass;
 
 /* Blurs plane x (all y and z) along pass->axis, with taps from -radius to radius clipped to the grid. */
 static void blur_plane(void* context, int x, int thread) {
 	(void)thread;
 	const GridPass* pass = context;
-	const int       n = pass->n, radius = pass->radius;
-	double          sums[2048];
+	const int n = pass->n, radius = pass->radius;
+	double sums[2048];
 	for (int y = 0; y < n; ++y) {
 		float* out = pass->out + grid_index(n, x, y, 0);
 		if (pass->axis == 2) {
@@ -131,8 +131,8 @@ static void blur_plane(void* context, int x, int thread) {
 			const int xx = pass->axis == 0 ? x + k : x, yy = pass->axis == 1 ? y + k : y;
 			if (xx < 0 || xx >= n || yy < 0 || yy >= n)
 				continue;
-			const float* row    = pass->in + grid_index(n, xx, yy, 0);
-			const float  weight = pass->kernel[k + radius];
+			const float* row = pass->in + grid_index(n, xx, yy, 0);
+			const float weight = pass->kernel[k + radius];
 			for (int z = 0; z < n; ++z)
 				sums[z] += weight * row[z];
 		}
@@ -145,18 +145,18 @@ static void blur_plane(void* context, int x, int thread) {
  * blur_plane along y into another grid, then along z back. */
 static void blur_yz_plane(void* context, int x, int thread) {
 	const GridPass* pass = context;
-	const int       n = pass->n, radius = pass->radius;
-	float*          values  = pass->out + grid_index(n, x, 0, 0);
-	float*          along_y = pass->planes + (size_t)thread * n * n;
-	double          sums[2048];
+	const int n = pass->n, radius = pass->radius;
+	float* values = pass->out + grid_index(n, x, 0, 0);
+	float* along_y = pass->planes + (size_t)thread * n * n;
+	double sums[2048];
 	for (int y = 0; y < n; ++y) {
 		for (int z = 0; z < n; ++z)
 			sums[z] = 0;
 		for (int k = -radius; k <= radius; ++k) {
 			if (y + k < 0 || y + k >= n)
 				continue;
-			const float* row    = values + (size_t)(y + k) * n;
-			const float  weight = pass->kernel[k + radius];
+			const float* row = values + (size_t)(y + k) * n;
+			const float weight = pass->kernel[k + radius];
 			for (int z = 0; z < n; ++z)
 				sums[z] += weight * row[z];
 		}
@@ -165,7 +165,7 @@ static void blur_yz_plane(void* context, int x, int thread) {
 	}
 	for (int y = 0; y < n; ++y) {
 		const float* line = along_y + (size_t)y * n;
-		float*       out  = values + (size_t)y * n;
+		float* out = values + (size_t)y * n;
 		for (int z = 0; z < n; ++z) {
 			double sum = 0;
 			for (int k = -radius; k <= radius; ++k)
@@ -181,10 +181,10 @@ static void blur_yz_plane(void* context, int x, int thread) {
  * 0. */
 static void sharpen_plane(void* context, int x, int thread) {
 	(void)thread;
-	const GridPass* pass    = context;
-	const size_t    nn      = (size_t)pass->n * pass->n;
-	float*          density = pass->out + (size_t)x * nn;
-	const float*    blurred = pass->in + (size_t)x * nn;
+	const GridPass* pass = context;
+	const size_t nn = (size_t)pass->n * pass->n;
+	float* density = pass->out + (size_t)x * nn;
+	const float* blurred = pass->in + (size_t)x * nn;
 	for (size_t q = 0; q < nn; ++q)
 		density[q] = fmaxf(0.0f, (float)(density[q] + pass->amount * (density[q] - blurred[q])));
 }
@@ -195,9 +195,9 @@ static void sharpen_plane(void* context, int x, int thread) {
 static void sharpen_grid(float* density, int n, double amount, double sigma, float* b, float* planes) {
 	if (!(amount > 0))
 		return;
-	float     kernel[64];
+	float kernel[64];
 	const int radius = (int)ceil(3 * sigma);
-	double    sum    = 0;
+	double sum = 0;
 	for (int k = -radius; k <= radius; ++k)
 		sum += kernel[k + radius] = (float)exp(-0.5 * k * k / (sigma * sigma));
 	for (int k = 0; k <= 2 * radius; ++k)
@@ -214,10 +214,10 @@ static void sharpen_grid(float* density, int n, double amount, double sigma, flo
  * order. Bit z % 64 of word `row * words + z / 64` is set when voxel `row * n + z` has smoke. word_start is
  * the number of voxels with smoke before each word's first voxel. */
 typedef struct SmokeIndex {
-	int       n, words; /* words per row of n voxels */
+	int n, words; /* words per row of n voxels */
 	uint64_t* mask;
 	uint32_t* word_start;
-	size_t    count;
+	size_t count;
 } SmokeIndex;
 
 static inline int popcount64(uint64_t v) {
@@ -251,31 +251,31 @@ static inline size_t smoke_row_end(const SmokeIndex* smoke, size_t row) {
  * (+x, -x, +y, -y, +z, -z) and the two ambient terms, in the order of `smoke`: the views only read them where
  * there's smoke, which is at most a few percent of the grid. */
 typedef struct VoxelTerms {
-	float*            extinction;
-	float *           depth[6], *around[2];
+	float* extinction;
+	float *depth[6], *around[2];
 	const SmokeIndex* smoke;
 } VoxelTerms;
 
 /* Marks the voxels with smoke in plane x, and counts them in word_start. */
 typedef struct SmokePass {
 	const float* extinction;
-	SmokeIndex*  smoke;
+	SmokeIndex* smoke;
 } SmokePass;
 
 static void smoke_plane(void* context, int x, int thread) {
 	(void)thread;
-	const SmokePass* pass  = context;
-	SmokeIndex*      smoke = pass->smoke;
-	const int        n     = smoke->n;
+	const SmokePass* pass = context;
+	SmokeIndex* smoke = pass->smoke;
+	const int n = smoke->n;
 	for (int y = 0; y < n; ++y) {
-		const size_t row   = (size_t)x * n + y;
-		const float* line  = pass->extinction + row * n;
-		uint64_t*    words = smoke->mask + row * smoke->words;
+		const size_t row = (size_t)x * n + y;
+		const float* line = pass->extinction + row * n;
+		uint64_t* words = smoke->mask + row * smoke->words;
 		for (int w = 0; w < smoke->words; ++w) {
 			uint64_t bits = 0;
 			for (int z = w * 64; z < n && z < w * 64 + 64; ++z)
 				bits |= (uint64_t)(line[z] != 0.0f) << (z & 63);
-			words[w]                                  = bits;
+			words[w] = bits;
 			smoke->word_start[row * smoke->words + w] = (uint32_t)popcount64(bits);
 		}
 	}
@@ -285,11 +285,11 @@ static void smoke_plane(void* context, int x, int thread) {
 static int index_smoke(const float* extinction, SmokeIndex* smoke) {
 	SmokePass pass = { extinction, smoke };
 	parallel_for(smoke->n, smoke_plane, &pass);
-	size_t       count = 0;
+	size_t count = 0;
 	const size_t words = (size_t)smoke->n * smoke->n * smoke->words;
 	for (size_t w = 0; w < words; ++w) {
 		const uint32_t in_word = smoke->word_start[w];
-		smoke->word_start[w]   = (uint32_t)count;
+		smoke->word_start[w] = (uint32_t)count;
 		count += in_word;
 		if (count > UINT32_MAX) {
 			fprintf(stderr, "the grid has too many voxels with smoke (over %u)\n", UINT32_MAX);
@@ -301,9 +301,9 @@ static int index_smoke(const float* extinction, SmokeIndex* smoke) {
 }
 
 typedef struct DepthPass {
-	int               n, axis, toward_end; /* toward_end: 1 toward the axis's end, -1 toward its start */
-	const float*      extinction;
-	float *           depth, *around[2];
+	int n, axis, toward_end; /* toward_end: 1 toward the axis's end, -1 toward its start */
+	const float* extinction;
+	float *depth, *around[2];
 	const SmokeIndex* smoke;
 	/* 1 for the first axis, whose shares write the ambient terms instead of adding to them */
 	int first;
@@ -314,7 +314,7 @@ typedef struct DepthPass {
 static void store_depth(const DepthPass* pass, size_t at, float depth) {
 	pass->depth[at] = depth;
 	for (int m = 0; m < 2; ++m) {
-		const float share   = (float)((depth != 0.0f ? exp(-AROUND_STRENGTHS[m] * depth) : 1.0) / 6.0);
+		const float share = (float)((depth != 0.0f ? exp(-AROUND_STRENGTHS[m] * depth) : 1.0) / 6.0);
 		pass->around[m][at] = pass->first ? share : pass->around[m][at] + share;
 	}
 }
@@ -326,17 +326,17 @@ static void store_depth(const DepthPass* pass, size_t at, float depth) {
  * terms' arrays, or in reverse, so the place only needs counting up or down. */
 static void depth_plane(void* context, int item, int thread) {
 	(void)thread;
-	const DepthPass*  pass  = context;
+	const DepthPass* pass = context;
 	const SmokeIndex* smoke = pass->smoke;
-	const int         n     = pass->n;
-	const float*      in    = pass->extinction;
+	const int n = pass->n;
+	const float* in = pass->extinction;
 	if (pass->axis == 2) {
 		for (int y = 0; y < n; ++y) {
 			const size_t row = (size_t)item * n + y;
-			size_t       at  = pass->toward_end > 0 ? smoke_row_end(smoke, row) : smoke_row_start(smoke, row);
-			double       sum = 0;
+			size_t at = pass->toward_end > 0 ? smoke_row_end(smoke, row) : smoke_row_start(smoke, row);
+			double sum = 0;
 			for (int s = 0; s < n; ++s) {
-				const int    z = pass->toward_end > 0 ? n - 1 - s : s;
+				const int z = pass->toward_end > 0 ? n - 1 - s : s;
 				const size_t q = row * n + z;
 				if (in[q] != 0.0f) {
 					if (pass->toward_end > 0)
@@ -354,9 +354,9 @@ static void depth_plane(void* context, int item, int thread) {
 	for (int z = 0; z < n; ++z)
 		sums[z] = 0;
 	for (int s = 0; s < n; ++s) {
-		const int    i   = pass->toward_end > 0 ? n - 1 - s : s;
+		const int i = pass->toward_end > 0 ? n - 1 - s : s;
 		const size_t row = pass->axis == 0 ? (size_t)i * n + item : (size_t)item * n + i;
-		size_t       at  = smoke_row_start(smoke, row);
+		size_t at = smoke_row_start(smoke, row);
 		for (int z = 0; z < n; ++z) {
 			const size_t q = row * n + z;
 			if (in[q] != 0.0f)
@@ -368,14 +368,14 @@ static void depth_plane(void* context, int item, int thread) {
 
 typedef struct ExtinctionPass {
 	float* grid; /* the density, turned into the extinction in place */
-	int    n;
+	int n;
 	double k, voxel;
 } ExtinctionPass;
 
 static void extinction_plane(void* context, int x, int thread) {
 	(void)thread;
 	const ExtinctionPass* pass = context;
-	const size_t          nn   = (size_t)pass->n * pass->n;
+	const size_t nn = (size_t)pass->n * pass->n;
 	for (size_t q = (size_t)x * nn; q < (size_t)(x + 1) * nn; ++q)
 		pass->grid[q] = (float)(pass->k * pass->grid[q] * pass->voxel);
 }
@@ -383,13 +383,13 @@ static void extinction_plane(void* context, int x, int thread) {
 /* ---- Views: marches along grid lines ---- */
 
 typedef struct LightMarch {
-	int        n, camera;
+	int n, camera;
 	VoxelTerms terms;
-	double     origin_y, voxel;
-	float*     out;
+	double origin_y, voxel;
+	float* out;
 	/* the front view also sums the velocity: the velocity grid (3 values per voxel), and n^2 x 3 columns */
 	const VdbDense* velocity;
-	float*          motion;
+	float* motion;
 } LightMarch;
 
 /* Returns the place of voxel q's terms. The voxel must have smoke. */
@@ -407,19 +407,19 @@ static inline double velocity_at(const VdbDense* velocity, size_t q, int c) {
 static void camera_column(void* context, int item, int thread) {
 	(void)thread;
 	const LightMarch* march = context;
-	const int         n = march->n, right = item / n, z = item % n;
-	double            sums[CAMERA_TERMS] = { 0 }, through = 1;
+	const int n = march->n, right = item / n, z = item % n;
+	double sums[CAMERA_TERMS] = { 0 }, through = 1;
 	for (int s = 0; s < n; ++s) {
-		const size_t q       = march->camera == CAMERA_FRONT   ? grid_index(n, right, s, z)
-							   : march->camera == CAMERA_RIGHT ? grid_index(n, n - 1 - s, right, z)
-															   : grid_index(n, s, right, z);
+		const size_t q = march->camera == CAMERA_FRONT   ? grid_index(n, right, s, z)
+						 : march->camera == CAMERA_RIGHT ? grid_index(n, n - 1 - s, right, z)
+														 : grid_index(n, s, right, z);
 		/* an empty voxel shows nothing: skip its exp */
-		const float  extinction = march->terms.extinction[q];
+		const float extinction = march->terms.extinction[q];
 		const double opacity = extinction != 0.0f ? 1.0 - exp(-extinction) : 0.0, shown = through * opacity;
 		if (shown > 0) {
 			/* shadow strengths: one exp, squared for each stronger one */
-			const size_t at     = terms_at(march, q);
-			double       shadow = exp(-WEAKEST_SHADOW * march->terms.depth[0][at]);
+			const size_t at = terms_at(march, q);
+			double shadow = exp(-WEAKEST_SHADOW * march->terms.depth[0][at]);
 			for (int k = 0; k < 6; ++k, shadow *= shadow)
 				sums[k] += shown * shadow;
 			sums[6] += shown * march->terms.around[0][at], sums[7] += shown * march->terms.around[1][at];
@@ -440,10 +440,10 @@ static void camera_column(void* context, int item, int thread) {
 static void front_column(void* context, int item, int thread) {
 	(void)thread;
 	const LightMarch* march = context;
-	const int         n = march->n, x = item / n, z = item % n;
-	double            sums[FRONT_TERMS] = { 0 }, through = 1, depth = 0, motion[3] = { 0, 0, 0 };
+	const int n = march->n, x = item / n, z = item % n;
+	double sums[FRONT_TERMS] = { 0 }, through = 1, depth = 0, motion[3] = { 0, 0, 0 };
 	for (int s = 0; s < n; ++s) {
-		const size_t q          = grid_index(n, x, s, z);
+		const size_t q = grid_index(n, x, s, z);
 		const double extinction = march->terms.extinction[q],
 					 opacity = extinction != 0.0 ? 1.0 - exp(-extinction) : 0.0, shown = through * opacity;
 		depth += extinction;
@@ -483,16 +483,16 @@ static void front_column(void* context, int item, int thread) {
  * over `width` metres, centred at (centre_right, centre_up), with `samples`^2 samples per pixel. */
 typedef struct ColumnResample {
 	const float* columns;
-	int          n, channels, right_sign, size, samples;
-	double       width, centre_right, centre_up, origin_right, origin_up, voxel;
-	float*       out; /* size x size x channels */
+	int n, channels, right_sign, size, samples;
+	double width, centre_right, centre_up, origin_right, origin_up, voxel;
+	float* out; /* size x size x channels */
 } ColumnResample;
 
 static void resample_columns_row(void* context, int py, int thread) {
 	(void)thread;
 	const ColumnResample* r = context;
-	const int             n = r->n, channels = r->channels, samples = r->samples, fine = r->size * samples;
-	double                sums[64];
+	const int n = r->n, channels = r->channels, samples = r->samples, fine = r->size * samples;
+	double sums[64];
 	for (int px = 0; px < r->size; ++px) {
 		for (int c = 0; c < channels; ++c)
 			sums[c] = 0;
@@ -506,7 +506,7 @@ static void resample_columns_row(void* context, int py, int thread) {
 					 r->centre_right - r->origin_right) /
 					r->voxel;
 				const int up0 = (int)floor(up), right0 = (int)floor(right);
-				double    up_weights[4], right_weights[4];
+				double up_weights[4], right_weights[4];
 				catmull_rom_weights(up - up0, up_weights), catmull_rom_weights(right - right0, right_weights);
 				for (int a = 0; a < 4; ++a) {
 					const int column_right = right0 - 1 + a;
@@ -534,16 +534,16 @@ static void resample_columns_row(void* context, int py, int thread) {
  * origin, with `samples`^2 samples per pixel. */
 typedef struct PictureResample {
 	const float* picture;
-	int          channels, size, samples;
-	double       width, centre_x, centre_z, half;
-	float*       out;
+	int channels, size, samples;
+	double width, centre_x, centre_z, half;
+	float* out;
 } PictureResample;
 
 static void resample_picture_row(void* context, int py, int thread) {
 	(void)thread;
-	const PictureResample* r        = context;
-	const int              channels = r->channels, samples = r->samples, fine = r->size * samples;
-	double                 sums[16];
+	const PictureResample* r = context;
+	const int channels = r->channels, samples = r->samples, fine = r->size * samples;
+	double sums[16];
 	for (int px = 0; px < r->size; ++px) {
 		for (int c = 0; c < channels; ++c)
 			sums[c] = 0;
@@ -555,14 +555,14 @@ static void resample_picture_row(void* context, int py, int thread) {
 					(x - r->centre_x) / r->width * PICTURE_SIZE + PICTURE_SIZE / 2.0 - 0.5;
 				const double picture_y =
 					PICTURE_SIZE / 2.0 - (z - r->centre_z) / r->width * PICTURE_SIZE - 0.5;
-				const int    x0 = (int)floor(picture_x), y0 = (int)floor(picture_y);
+				const int x0 = (int)floor(picture_x), y0 = (int)floor(picture_y);
 				const double fx = picture_x - x0, fy = picture_y - y0;
 				for (int k = 0; k < 4; ++k) {
 					const int xx = x0 + (k & 1), yy = y0 + (k >> 1);
 					if (xx < 0 || yy < 0 || xx >= PICTURE_SIZE || yy >= PICTURE_SIZE)
 						continue;
 					const double weight = ((k & 1) ? fx : 1 - fx) * ((k >> 1) ? fy : 1 - fy);
-					const float* pixel  = r->picture + ((size_t)yy * PICTURE_SIZE + xx) * channels;
+					const float* pixel = r->picture + ((size_t)yy * PICTURE_SIZE + xx) * channels;
 					for (int c = 0; c < channels; ++c)
 						sums[c] += weight * pixel[c];
 				}
@@ -576,7 +576,7 @@ static void resample_picture_row(void* context, int py, int thread) {
 /* Box-filters a PICTURE_SIZE^2 x channels picture down to size x size. Returns the malloc'd result. */
 static float* shrink_picture(const float* picture, int channels, int size) {
 	const int step = PICTURE_SIZE / size;
-	float*    out  = calloc((size_t)size * size * channels, sizeof(float));
+	float* out = calloc((size_t)size * size * channels, sizeof(float));
 	for (int y = 0; y < PICTURE_SIZE; ++y)
 		for (int x = 0; x < PICTURE_SIZE; ++x)
 			for (int c = 0; c < channels; ++c)
@@ -594,7 +594,7 @@ static float* shrink_picture(const float* picture, int channels, int size) {
 static int solve_passive(const double* G, const double* h, int m, const int* passive, double* z,
 						 int* passive_index) {
 	double A[MAX_TERMS * MAX_TERMS], b[MAX_TERMS];
-	int    k = 0;
+	int k = 0;
 	for (int i = 0; i < m; ++i)
 		if (passive[i])
 			passive_index[k++] = i;
@@ -636,7 +636,7 @@ static int solve_passive(const double* G, const double* h, int m, const int* pas
 }
 
 static void solve_nonnegative(const double* G, const double* h, int m, double* x) {
-	int    passive[MAX_TERMS] = { 0 };
+	int passive[MAX_TERMS] = { 0 };
 	double z[MAX_TERMS], gradient[MAX_TERMS];
 	for (int i = 0; i < m; ++i)
 		x[i] = 0;
@@ -655,9 +655,9 @@ static void solve_nonnegative(const double* G, const double* h, int m, double* x
 			break;
 		passive[best] = 1;
 		for (int inner = 0; inner < 3 * m + 10; ++inner) {
-			int       passive_index[MAX_TERMS];
-			const int k        = solve_passive(G, h, m, passive, z, passive_index);
-			int       positive = 1;
+			int passive_index[MAX_TERMS];
+			const int k = solve_passive(G, h, m, passive, z, passive_index);
+			int positive = 1;
 			for (int i = 0; i < k; ++i)
 				if (z[passive_index[i]] <= 0)
 					positive = 0;
@@ -690,12 +690,12 @@ static void solve_nonnegative(const double* G, const double* h, int m, double* x
 /* Channels per pixel of a solve picture at SOLVE_SIZE: the camera terms, then fire (RGB), light (RGB), alpha,
  * Six Point for +X, and albedo divided by alpha. */
 enum {
-	SOLVE_FIRE      = CAMERA_TERMS,
-	SOLVE_LIGHT     = CAMERA_TERMS + 3,
-	SOLVE_ALPHA     = CAMERA_TERMS + 6,
+	SOLVE_FIRE = CAMERA_TERMS,
+	SOLVE_LIGHT = CAMERA_TERMS + 3,
+	SOLVE_ALPHA = CAMERA_TERMS + 6,
 	SOLVE_SIX_POINT = CAMERA_TERMS + 7,
-	SOLVE_ALBEDO    = CAMERA_TERMS + 8,
-	SOLVE_CHANNELS  = CAMERA_TERMS + 9
+	SOLVE_ALBEDO = CAMERA_TERMS + 8,
+	SOLVE_CHANNELS = CAMERA_TERMS + 9
 };
 
 /* Normal equations of one angle. */
@@ -718,8 +718,8 @@ static double luminance_of(const float* rgb) {
 /* Computes the median light of the pixels with smoke. Returns 0 if fewer than 200 pixels have smoke. */
 static int angle_median_light(const float* picture, AngleEquations* equations) {
 	const size_t pixels = (size_t)SOLVE_SIZE * SOLVE_SIZE;
-	double*      lights = malloc(sizeof(double) * pixels);
-	size_t       lit    = 0;
+	double* lights = malloc(sizeof(double) * pixels);
+	size_t lit = 0;
 	for (size_t q = 0; q < pixels; ++q) {
 		const float* p = picture + q * SOLVE_CHANNELS;
 		if (p[SOLVE_ALPHA] > 0.05f)
@@ -744,8 +744,8 @@ static int angle_equations(const float* picture, double albedo_scale, AngleEquat
 	if (!angle_median_light(picture, equations))
 		return 0;
 	const double median = equations->median_light;
-	const int    m      = LIGHT_TERMS;
-	double       row[MAX_TERMS], tint_sum[3] = { 0, 0, 0 }, tint_light = 0;
+	const int m = LIGHT_TERMS;
+	double row[MAX_TERMS], tint_sum[3] = { 0, 0, 0 }, tint_light = 0;
 	for (size_t q = 0; q < (size_t)SOLVE_SIZE * SOLVE_SIZE; ++q) {
 		const float* p = picture + q * SOLVE_CHANNELS;
 		if (p[SOLVE_ALPHA] <= 0.05f)
@@ -783,15 +783,15 @@ static int angle_equations(const float* picture, double albedo_scale, AngleEquat
 static void angle_errors(const float* picture, const AngleEquations* equations, const double* brightness,
 						 const double (*colour)[LIGHT_TERMS], double* error, double* colour_error) {
 	const double median = equations->median_light, albedo_scale = equations->albedo_scale;
-	double       missed = 0, total = 0, colour_gap = 0;
-	size_t       coloured = 0;
+	double missed = 0, total = 0, colour_gap = 0;
+	size_t coloured = 0;
 	for (size_t q = 0; q < (size_t)SOLVE_SIZE * SOLVE_SIZE; ++q) {
 		const float* p = picture + q * SOLVE_CHANNELS;
 		if (p[SOLVE_ALPHA] <= 0.05f)
 			continue;
 		const double fire = luminance_of(p + SOLVE_FIRE), light = luminance_of(p + SOLVE_LIGHT);
 		const double albedo = p[SOLVE_ALBEDO] / albedo_scale;
-		double       model = 0, model_rgb[3] = { 0, 0, 0 };
+		double model = 0, model_rgb[3] = { 0, 0, 0 };
 		for (int j = 0; j < LIGHT_TERMS; ++j) {
 			const double term = (j < CAMERA_TERMS ? p[j] : p[SOLVE_SIX_POINT]) * albedo;
 			model += brightness[j] * term;
@@ -806,7 +806,7 @@ static void angle_errors(const float* picture, const AngleEquations* equations, 
 								 fabs(model_rgb[2] / model_light - p[SOLVE_LIGHT + 2] / light)),
 				++coloured;
 	}
-	*error        = total > 0 ? missed / total : 0;
+	*error = total > 0 ? missed / total : 0;
 	*colour_error = coloured ? colour_gap / coloured : 0;
 }
 
@@ -836,22 +836,22 @@ static void solve_angle(const AngleEquations* equations, double brightness[LIGHT
  * with smoke and their terms, and the pictures. Allocating them for every frame costs the time to release
  * the memory and clear it again. The extinction is the frame's density grid. */
 struct SixwayLightBuffers {
-	int        n, pixels, threads;
-	float*     scratch; /* n^3, for sharpening */
-	float*     planes;  /* threads x n^2, for sharpening */
+	int n, pixels, threads;
+	float* scratch; /* n^3, for sharpening */
+	float* planes;  /* threads x n^2, for sharpening */
 	SmokeIndex smoke;
-	float*     terms_values;   /* the terms' arrays, 8 x capacity */
-	size_t     terms_capacity; /* voxels with smoke that the terms' arrays hold */
+	float* terms_values;   /* the terms' arrays, 8 x capacity */
+	size_t terms_capacity; /* voxels with smoke that the terms' arrays hold */
 	VoxelTerms terms;
-	float*     motion;         /* n^2 x 3: velocity columns of the front view */
-	float*     columns;        /* n^2 x FRONT_TERMS: view columns */
-	float*     front_sums;     /* n^2: density summed along the front view */
-	float*     front_columns;  /* PICTURE_SIZE^2: those sums resampled at the front camera's pixels */
-	float*     solve_picture;  /* PICTURE_SIZE^2 x SOLVE_CHANNELS */
-	float*     camera_terms;   /* PICTURE_SIZE^2 x CAMERA_TERMS */
-	float*     front_passes;   /* PICTURE_SIZE^2 x 11: front camera fire, alpha, albedo and Six Point */
-	float*     front_view;     /* pixels^2 x FRONT_TERMS */
-	float*     front_resample; /* pixels^2 x 11 */
+	float* motion;         /* n^2 x 3: velocity columns of the front view */
+	float* columns;        /* n^2 x FRONT_TERMS: view columns */
+	float* front_sums;     /* n^2: density summed along the front view */
+	float* front_columns;  /* PICTURE_SIZE^2: those sums resampled at the front camera's pixels */
+	float* solve_picture;  /* PICTURE_SIZE^2 x SOLVE_CHANNELS */
+	float* camera_terms;   /* PICTURE_SIZE^2 x CAMERA_TERMS */
+	float* front_passes;   /* PICTURE_SIZE^2 x 11: front camera fire, alpha, albedo and Six Point */
+	float* front_view;     /* pixels^2 x FRONT_TERMS */
+	float* front_resample; /* pixels^2 x 11 */
 };
 
 static void free_buffers(SixwayLightBuffers* b) {
@@ -870,26 +870,26 @@ static SixwayLightBuffers* buffers_for(SixwayLight* light, int n, int pixels) {
 	if (b && b->n == n && b->pixels == pixels && b->threads == g_threads)
 		return b;
 	free_buffers(b);
-	b                    = calloc(1, sizeof *b);
+	b = calloc(1, sizeof *b);
 	const size_t grid = (size_t)n * n * n, picture = (size_t)PICTURE_SIZE * PICTURE_SIZE * sizeof(float);
 	b->n = n, b->pixels = pixels, b->threads = g_threads;
-	b->scratch          = malloc(grid * sizeof(float));
-	b->planes           = malloc(sizeof(float) * (size_t)g_threads * n * n);
-	b->smoke.n          = n;
-	b->smoke.words      = (n + 63) / 64;
-	b->smoke.mask       = malloc(sizeof(uint64_t) * (size_t)n * n * b->smoke.words);
+	b->scratch = malloc(grid * sizeof(float));
+	b->planes = malloc(sizeof(float) * (size_t)g_threads * n * n);
+	b->smoke.n = n;
+	b->smoke.words = (n + 63) / 64;
+	b->smoke.mask = malloc(sizeof(uint64_t) * (size_t)n * n * b->smoke.words);
 	b->smoke.word_start = malloc(sizeof(uint32_t) * (size_t)n * n * b->smoke.words);
-	b->terms.smoke      = &b->smoke;
-	b->motion           = malloc(sizeof(float) * (size_t)n * n * 3);
-	b->columns        = malloc(sizeof(float) * (size_t)n * n * FRONT_TERMS);
-	b->front_sums     = malloc(sizeof(float) * (size_t)n * n);
-	b->front_columns  = malloc(picture);
-	b->solve_picture  = malloc(picture * SOLVE_CHANNELS);
-	b->camera_terms   = malloc(picture * CAMERA_TERMS);
-	b->front_passes   = malloc(picture * 11);
-	b->front_view     = malloc(sizeof(float) * (size_t)pixels * pixels * FRONT_TERMS);
+	b->terms.smoke = &b->smoke;
+	b->motion = malloc(sizeof(float) * (size_t)n * n * 3);
+	b->columns = malloc(sizeof(float) * (size_t)n * n * FRONT_TERMS);
+	b->front_sums = malloc(sizeof(float) * (size_t)n * n);
+	b->front_columns = malloc(picture);
+	b->solve_picture = malloc(picture * SOLVE_CHANNELS);
+	b->camera_terms = malloc(picture * CAMERA_TERMS);
+	b->front_passes = malloc(picture * 11);
+	b->front_view = malloc(sizeof(float) * (size_t)pixels * pixels * FRONT_TERMS);
 	b->front_resample = malloc(sizeof(float) * (size_t)pixels * pixels * 11);
-	light->buffers    = b;
+	light->buffers = b;
 	return b;
 }
 
@@ -904,7 +904,7 @@ static int voxel_terms(float* density, int n, double voxel, double k, SixwayLigh
 		/* room for a little more, so that a slowly growing explosion doesn't grow them every frame */
 		const size_t capacity = b->smoke.count + b->smoke.count / 8;
 		free(b->terms_values);
-		b->terms_values   = malloc(sizeof(float) * 8 * capacity);
+		b->terms_values = malloc(sizeof(float) * 8 * capacity);
 		b->terms_capacity = b->terms_values ? capacity : 0;
 		if (!b->terms_values) {
 			fprintf(stderr, "out of memory for the terms of %zu voxels with smoke\n", b->smoke.count);
@@ -939,24 +939,24 @@ void sixway_light_free(SixwayLight* light) {
 
 typedef struct CameraPictures {
 	const SixwayExport* export;
-	int                 frame;
-	float*              channel[CAMERAS][14];
-	int                 has_albedo[CAMERAS], ok[CAMERAS];
-	char                err[CAMERAS][512];
+	int frame;
+	float* channel[CAMERAS][14];
+	int has_albedo[CAMERAS], ok[CAMERAS];
+	char err[CAMERAS][512];
 } CameraPictures;
 
 static void read_camera(void* context, int camera, int thread) {
 	(void)thread;
 	CameraPictures* pictures = context;
-	char            path[1200];
-	int             width = 0, height = 0;
+	char path[1200];
+	int width = 0, height = 0;
 	snprintf(path, sizeof path, "%s/%s/%s%d.exr", pictures->export->dir, CAMERA_FOLDERS[camera],
 			 pictures->export->prefix, pictures->frame);
-	const int wanted             = camera == CAMERA_FRONT ? 14 : 9;
-	float**   out                = pictures->channel[camera];
-	char*     err                = pictures->err[camera];
-	int       ok                 = exr_read_channels(path, wanted, CAMERA_CHANNELS, &width, &height, out, err,
-													 sizeof pictures->err[camera]);
+	const int wanted = camera == CAMERA_FRONT ? 14 : 9;
+	float** out = pictures->channel[camera];
+	char* err = pictures->err[camera];
+	int ok = exr_read_channels(path, wanted, CAMERA_CHANNELS, &width, &height, out, err,
+							   sizeof pictures->err[camera]);
 	pictures->has_albedo[camera] = ok;
 	if (!ok && camera != CAMERA_FRONT) /* side camera without Albedo */
 		ok = exr_read_channels(path, 8, CAMERA_CHANNELS, &width, &height, out, err,
@@ -1000,7 +1000,7 @@ int sixway_albedo_scales(const SixwayExport* export, const int* frames, int coun
 			light->has_albedo[camera] = pictures.has_albedo[camera];
 			if (!light->has_albedo[camera])
 				continue;
-			const float *alpha  = pictures.channel[camera][CHANNEL_ALPHA],
+			const float *alpha = pictures.channel[camera][CHANNEL_ALPHA],
 						*albedo = pictures.channel[camera][CHANNEL_ALBEDO];
 			for (size_t q = 0; q < (size_t)PICTURE_SIZE * PICTURE_SIZE; ++q)
 				if (alpha[q] > 0.05f)
@@ -1051,18 +1051,18 @@ static int smoke_at_edge(const CameraPictures* pictures) {
  * (out). */
 typedef struct FrontColumns {
 	const float* density;
-	int          n;
-	double       voxel;
-	float*       sums;
-	double       width, centre[2], origin[2]; /* picture width and centre, and grid origin, along x and z */
-	float*       out;
+	int n;
+	double voxel;
+	float* sums;
+	double width, centre[2], origin[2]; /* picture width and centre, and grid origin, along x and z */
+	float* out;
 } FrontColumns;
 
 static void sum_front_plane(void* context, int x, int thread) {
 	(void)thread;
 	const FrontColumns* front = context;
-	const int           n     = front->n;
-	float*              sums  = front->sums + (size_t)x * n;
+	const int n = front->n;
+	float* sums = front->sums + (size_t)x * n;
 	for (int y = 0; y < n; ++y)
 		for (int z = 0; z < n; ++z)
 			sums[z] += front->density[grid_index(n, x, y, z)] * (float)front->voxel;
@@ -1071,8 +1071,8 @@ static void sum_front_plane(void* context, int x, int thread) {
 static void front_columns_row(void* context, int py, int thread) {
 	(void)thread;
 	const FrontColumns* front = context;
-	const int           n     = front->n;
-	const double        width = front->width, voxel = front->voxel;
+	const int n = front->n;
+	const double width = front->width, voxel = front->voxel;
 	for (int px = 0; px < PICTURE_SIZE; ++px) {
 		const double gx =
 			(((px + 0.5) - PICTURE_SIZE / 2.0) * width / PICTURE_SIZE + front->centre[0] - front->origin[0]) /
@@ -1080,9 +1080,9 @@ static void front_columns_row(void* context, int py, int thread) {
 		const double gz =
 			((PICTURE_SIZE / 2.0 - (py + 0.5)) * width / PICTURE_SIZE + front->centre[1] - front->origin[1]) /
 			voxel;
-		const int    x0 = (int)floor(gx), z0 = (int)floor(gz);
+		const int x0 = (int)floor(gx), z0 = (int)floor(gz);
 		const double fx = gx - x0, fz = gz - z0;
-		double       value = 0;
+		double value = 0;
 		for (int k = 0; k < 4; ++k) {
 			const int xx = x0 + (k & 1), zz = z0 + (k >> 1);
 			if (xx >= 0 && zz >= 0 && xx < n && zz < n)
@@ -1133,15 +1133,15 @@ static void measure_extinction(const SixwayGrid* grid, const SixwayCalibration* 
 static void camera_solve_picture(const CameraPictures* pictures, int camera, const LightMarch* march,
 								 const SixwayGrid* grid, const SixwayCalibration* calibration,
 								 SixwayLightBuffers* buffers) {
-	const int      n          = grid->n;
-	const int      right_axis = CAMERA_RIGHT_AXIS[camera];
-	ColumnResample resample   = { buffers->columns,       n,
-								  CAMERA_TERMS,           CAMERA_RIGHT_SIGN[camera],
-								  PICTURE_SIZE,           1,
-								  calibration->width,     calibration->centre[right_axis],
-								  calibration->centre[2], grid->origin[right_axis],
-								  grid->origin[2],        grid->voxel,
-								  buffers->camera_terms };
+	const int n = grid->n;
+	const int right_axis = CAMERA_RIGHT_AXIS[camera];
+	ColumnResample resample = { buffers->columns,       n,
+								CAMERA_TERMS,           CAMERA_RIGHT_SIGN[camera],
+								PICTURE_SIZE,           1,
+								calibration->width,     calibration->centre[right_axis],
+								calibration->centre[2], grid->origin[right_axis],
+								grid->origin[2],        grid->voxel,
+								buffers->camera_terms };
 	parallel_for(n * n, camera_column, (void*)march);
 	parallel_for(PICTURE_SIZE, resample_columns_row, &resample);
 	float* const* channel = pictures->channel[camera];
@@ -1150,7 +1150,7 @@ static void camera_solve_picture(const CameraPictures* pictures, int camera, con
 		for (int j = 0; j < CAMERA_TERMS; ++j)
 			out[j] = buffers->camera_terms[q * CAMERA_TERMS + j];
 		for (int c = 0; c < 3; ++c) {
-			out[SOLVE_FIRE + c]  = channel[CHANNEL_EMISSIVE + c][q];
+			out[SOLVE_FIRE + c] = channel[CHANNEL_EMISSIVE + c][q];
 			out[SOLVE_LIGHT + c] = channel[CHANNEL_RENDER_ALL + c][q] - channel[CHANNEL_EMISSIVE + c][q];
 		}
 		out[SOLVE_ALPHA] = channel[CHANNEL_ALPHA][q], out[SOLVE_SIX_POINT] = channel[CHANNEL_SIX_POINT_X][q];
@@ -1168,7 +1168,7 @@ static void solve_cameras(const CameraPictures* pictures, LightMarch* march, con
 	for (int camera = 0; camera < CAMERAS; ++camera) {
 		march->camera = camera, march->out = buffers->columns;
 		camera_solve_picture(pictures, camera, march, grid, calibration, buffers);
-		float*         picture = shrink_picture(buffers->solve_picture, SOLVE_CHANNELS, SOLVE_SIZE);
+		float* picture = shrink_picture(buffers->solve_picture, SOLVE_CHANNELS, SOLVE_SIZE);
 		AngleEquations equations;
 		if (angle_equations(picture, light->albedo_scale[camera], &equations)) {
 			solve_angle(&equations, light->brightness[camera], light->colour[camera]);
@@ -1196,8 +1196,8 @@ static void front_passes(const CameraPictures* pictures, const SixwayCalibration
 		for (int r = 0; r < 6; ++r)
 			out[5 + r] = channel[RESPONSE_SIX_POINT[r]][q];
 	}
-	const double    pixel_m  = 2 * flipbook->half / flipbook->pixels;
-	const int       samples  = (int)fmax(1.0, ceil(pixel_m / (calibration->width / PICTURE_SIZE)));
+	const double pixel_m = 2 * flipbook->half / flipbook->pixels;
+	const int samples = (int)fmax(1.0, ceil(pixel_m / (calibration->width / PICTURE_SIZE)));
 	PictureResample resample = { buffers->front_passes,  11,
 								 flipbook->pixels,       samples,
 								 calibration->width,     calibration->centre[0],
@@ -1211,8 +1211,8 @@ static void front_view(LightMarch* march, const SixwayGrid* grid, const SixwayPi
 					   SixwayLightBuffers* buffers) {
 	march->out = buffers->columns, march->motion = buffers->motion;
 	parallel_for(grid->n * grid->n, front_column, march);
-	const double   pixel_m  = 2 * flipbook->half / flipbook->pixels;
-	const int      samples  = (int)fmax(1.0, ceil(pixel_m / grid->voxel));
+	const double pixel_m = 2 * flipbook->half / flipbook->pixels;
+	const int samples = (int)fmax(1.0, ceil(pixel_m / grid->voxel));
 	ColumnResample resample = { buffers->columns,
 								grid->n,
 								FRONT_TERMS,
@@ -1238,7 +1238,7 @@ static void pixel_maps(const float* view, const float* passes, const SixwayLight
 	const double alpha = passes[3], smoke_brightness = alpha > 1e-3 ? passes[4] / alpha : 0.0;
 	maps[MAP_FIRE] = passes[0], maps[MAP_FIRE + 1] = passes[1], maps[MAP_FIRE + 2] = passes[2];
 	for (int r = 0; r < 6; ++r) {
-		const int    angle = RESPONSE_ANGLE[r];
+		const int angle = RESPONSE_ANGLE[r];
 		const double albedo =
 			smoke_brightness / light->albedo_scale[light->has_albedo[angle] ? angle : CAMERA_FRONT];
 		double brightness = 0, rgb[3] = { 0, 0, 0 };
@@ -1259,12 +1259,12 @@ static void pixel_maps(const float* view, const float* passes, const SixwayLight
 	}
 	maps[MAP_ALBEDO] = passes[4], maps[MAP_ALPHA] = (float)alpha;
 	maps[MAP_DEPTH_START] = maps[MAP_DEPTH_END] = 0.0f;
-	const double weight                         = view[FRONT_MOMENTS];
+	const double weight = view[FRONT_MOMENTS];
 	if (weight > 1e-4) {
 		/* depth range of a uniform slab with the same mean and spread of optical depth, as in the volume
 		 * march */
-		const double mean     = view[FRONT_MOMENTS + 1] / weight;
-		const double half     = sqrt(fmax(view[FRONT_MOMENTS + 2] / weight - mean * mean, 0.0)) * 1.7320508;
+		const double mean = view[FRONT_MOMENTS + 1] / weight;
+		const double half = sqrt(fmax(view[FRONT_MOMENTS + 2] / weight - mean * mean, 0.0)) * 1.7320508;
 		maps[MAP_DEPTH_START] = (float)(mean + half), maps[MAP_DEPTH_END] = (float)(mean - half);
 	}
 }
@@ -1274,7 +1274,7 @@ int sixway_light_frame(const SixwayExport* export, const SixwayCalibration* cali
 					   const SixwayPictures* flipbook, float* maps, float* front_velocity, double cast[3],
 					   SixwayFrameReport* report) {
 	memset(report, 0, sizeof *report);
-	const int           n       = grid->n;
+	const int n = grid->n;
 	SixwayLightBuffers* buffers = buffers_for(light, n, flipbook->pixels);
 	sharpen_grid(grid->density, n, calibration->sharpening, 0.5, buffers->scratch, buffers->planes);
 	CameraPictures pictures;
@@ -1323,7 +1323,7 @@ int sixway_light_frame(const SixwayExport* export, const SixwayCalibration* cali
 				   light_scale, maps + p * MAP_CHANNELS);
 	/* cast light: the fire summed over the front picture, times the pixel area */
 	cast[0] = cast[1] = cast[2] = 0;
-	const double area           = (calibration->width / PICTURE_SIZE) * (calibration->width / PICTURE_SIZE);
+	const double area = (calibration->width / PICTURE_SIZE) * (calibration->width / PICTURE_SIZE);
 	for (size_t q = 0; q < (size_t)PICTURE_SIZE * PICTURE_SIZE; ++q)
 		for (int c = 0; c < 3; ++c)
 			cast[c] += pictures.channel[CAMERA_FRONT][CHANNEL_EMISSIVE + c][q] * area;

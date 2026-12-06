@@ -22,7 +22,7 @@ static pthread_once_t g_png_settings_once = PTHREAD_ONCE_INIT;
 
 static void set_png_settings(void) {
 	stbi_write_png_compression_level = 2;
-	stbi_write_force_png_filter      = 0;
+	stbi_write_force_png_filter = 0;
 }
 
 bool OptGltf_WriteFiles(const OptGltfDocument* document, const char* out_dir, const char* basename) {
@@ -30,8 +30,8 @@ bool OptGltf_WriteFiles(const OptGltfDocument* document, const char* out_dir, co
 		return false;
 	/* Add no separator when out_dir already ends with one. */
 	const size_t len = strlen(out_dir);
-	const char*  sep = len && out_dir[len - 1] == '/' ? "" : "/";
-	char         tex_dir[1024];
+	const char* sep = len && out_dir[len - 1] == '/' ? "" : "/";
+	char tex_dir[1024];
 	if (!PathFormat(tex_dir, sizeof tex_dir, "%s%stextures", out_dir, sep) || !MakeDirs(tex_dir))
 		return false;
 
@@ -39,7 +39,7 @@ bool OptGltf_WriteFiles(const OptGltfDocument* document, const char* out_dir, co
 	const cgltf_data* data = OptGltf_Data((OptGltfDocument*)document);
 	for (size_t i = 0; i < data->images_count; ++i) {
 		const cgltf_image* image = &data->images[i];
-		OptGltfImageView   pixels;
+		OptGltfImageView pixels;
 		if (!image->uri || !OptGltf_ImageView(document, image, &pixels))
 			continue;
 		char png_path[1024];
@@ -48,9 +48,9 @@ bool OptGltf_WriteFiles(const OptGltfDocument* document, const char* out_dir, co
 		/* Images may be in folders under textures/ (skins/<skin>/). */
 		char* slash = strrchr(png_path, '/');
 		if (slash && slash > png_path) {
-			*slash        = 0;
+			*slash = 0;
 			const bool ok = MakeDirs(png_path);
-			*slash        = '/';
+			*slash = '/';
 			if (!ok)
 				return false;
 		}
@@ -64,9 +64,9 @@ bool OptGltf_WriteFiles(const OptGltfDocument* document, const char* out_dir, co
 		!PathFormat(bin_path, sizeof bin_path, "%s%s%s.bin", out_dir, sep, basename))
 		return false;
 
-	size_t     json_size = 0;
-	char*      json      = OptGltf_Json(document, &json_size);
-	const bool written   = json && WriteWholeFile(gltf_path, json, json_size);
+	size_t json_size = 0;
+	char* json = OptGltf_Json(document, &json_size);
+	const bool written = json && WriteWholeFile(gltf_path, json, json_size);
 	free(json);
 	if (!written)
 		return false;
@@ -94,10 +94,10 @@ static void report_detail(void* label, bool warning, const char* message) {
 }
 
 char* OptGltf_Json(const OptGltfDocument* document, size_t* size) {
-	const cgltf_data* data     = OptGltf_Data((OptGltfDocument*)document);
-	cgltf_options     options  = { 0 };
-	const cgltf_size  expected = cgltf_write(&options, NULL, 0, data);
-	char*             json     = expected ? (char*)malloc(expected) : NULL;
+	const cgltf_data* data = OptGltf_Data((OptGltfDocument*)document);
+	cgltf_options options = { 0 };
+	const cgltf_size expected = cgltf_write(&options, NULL, 0, data);
+	char* json = expected ? (char*)malloc(expected) : NULL;
 	/* The count includes the 0 byte that ends the text. */
 	const cgltf_size written = json ? cgltf_write(&options, json, expected, data) : 0;
 	if (!written || written > expected) {
@@ -111,9 +111,9 @@ char* OptGltf_Json(const OptGltfDocument* document, size_t* size) {
 bool OptGltf_Build(const opt_file_t* opt, const char* basename, const OptGltfBuildOptions* options,
 				   const char* label, OptGltfDocument** document) {
 	OptGltfBuildOptions reported = *options;
-	reported.log                 = report_detail;
-	reported.log_context         = (void*)label;
-	opt_error_t error            = { { 0 } };
+	reported.log = report_detail;
+	reported.log_context = (void*)label;
+	opt_error_t error = { { 0 } };
 	if (OptGltf_BuildMemory(opt, basename, &reported, document, &error))
 		return true;
 	if (error.msg[0])

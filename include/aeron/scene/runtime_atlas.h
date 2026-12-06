@@ -14,26 +14,26 @@ extern "C" {
 
 typedef struct AeronRuntimeAtlasFrame {
 	const uint8_t* rgba;
-	int            width, height;
-	int32_t        id;
-	int            anchor_x, anchor_y;
+	int width, height;
+	int32_t id;
+	int anchor_x, anchor_y;
 } AeronRuntimeAtlasFrame;
 
 typedef struct AeronRuntimeAtlasOptions {
-	AeronTextureFormat  format;
-	AeronColorSpace     color_space;
+	AeronTextureFormat format;
+	AeronColorSpace color_space;
 	AeronImageAlphaMode alpha_mode;
-	bool                generate_mips;
-	const char*         debug_name;
+	bool generate_mips;
+	const char* debug_name;
 } AeronRuntimeAtlasOptions;
 
 typedef struct AeronRuntimeAtlasPage {
 	AeronTexture* texture;
-	int           width, height;
+	int width, height;
 } AeronRuntimeAtlasPage;
 
 typedef struct AeronRuntimeAtlas {
-	AeronSpriteAtlas       layout;
+	AeronSpriteAtlas layout;
 	AeronRuntimeAtlasPage* pages;
 } AeronRuntimeAtlas;
 

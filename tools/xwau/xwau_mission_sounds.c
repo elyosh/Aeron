@@ -33,7 +33,7 @@ static bool hangar_voice(const char* game, const char* stock_game, const char* f
 		snprintf(name, sizeof name, "wave\\%s", lines.items[i]);
 		/* The game's reader ends the name at the first space or tab. */
 		name[strcspn(name, " \t\r\n")] = '\0';
-		found                          = strchr(name, '/') && same_path(name, from);
+		found = strchr(name, '/') && same_path(name, from);
 	}
 	XwauLines_Free(&lines);
 	return found;
@@ -47,7 +47,7 @@ bool XwauMissionSounds_Read(const char* game, const char* stock_game, const char
 	if (!Xwau_FindFile(game, "hook_engine_sound.dll", path, sizeof path))
 		return true;
 	XwauSection section;
-	bool        ok = XwauSection_ReadMission(game, base, "Sounds", XWAU_RULES_CPP, &section);
+	bool ok = XwauSection_ReadMission(game, base, "Sounds", XWAU_RULES_CPP, &section);
 	for (size_t i = 0; ok && i < section.lines.count; ++i) {
 		/* XWAU ignores a line that isn't a "from = to" line, and the first
 		   line for a path wins, even when that line is left out. */
@@ -75,7 +75,7 @@ bool XwauMissionSounds_Read(const char* game, const char* stock_game, const char
 			break;
 		}
 		item->from = StrDup(from);
-		item->to   = StrDup(to);
+		item->to = StrDup(to);
 		snprintf(item->to_path, sizeof item->to_path, "%s", found);
 		ok = item->from && item->to;
 	}

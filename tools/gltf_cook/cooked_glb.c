@@ -39,7 +39,7 @@ bool glb_parse(const uint8_t* bytes, size_t size, Glb* glb) {
 		if (!glb->bin)
 			return false;
 		memcpy(glb->bin, bytes + at + 8, bin_size);
-		glb->bin_size     = bin_size;
+		glb->bin_size = bin_size;
 		glb->bin_capacity = bin_size;
 	}
 	return true;
@@ -60,7 +60,7 @@ bool glb_append_view(Glb* glb, const uint8_t* bytes, size_t size, uint32_t* view
 		uint8_t* grown = realloc(glb->bin, capacity);
 		if (!grown)
 			return false;
-		glb->bin          = grown;
+		glb->bin = grown;
 		glb->bin_capacity = capacity;
 	}
 	memset(glb->bin + glb->bin_size, 0, offset - glb->bin_size);
@@ -68,7 +68,7 @@ bool glb_append_view(Glb* glb, const uint8_t* bytes, size_t size, uint32_t* view
 	glb->bin_size = offset + size;
 
 	cJSON* buffers = cJSON_GetObjectItemCaseSensitive(glb->json, "buffers");
-	cJSON* views   = cJSON_GetObjectItemCaseSensitive(glb->json, "bufferViews");
+	cJSON* views = cJSON_GetObjectItemCaseSensitive(glb->json, "bufferViews");
 	if (!buffers) {
 		buffers = cJSON_AddArrayToObject(glb->json, "buffers");
 		cJSON_AddItemToArray(buffers, cJSON_CreateObject());
@@ -76,7 +76,7 @@ bool glb_append_view(Glb* glb, const uint8_t* bytes, size_t size, uint32_t* view
 	if (!views)
 		views = cJSON_AddArrayToObject(glb->json, "bufferViews");
 	cJSON* buffer = cJSON_GetArrayItem(buffers, 0);
-	cJSON* view   = cJSON_CreateObject();
+	cJSON* view = cJSON_CreateObject();
 	if (!buffer || !view || cJSON_GetObjectItemCaseSensitive(buffer, "uri"))
 		return false;
 	cJSON_DeleteItemFromObjectCaseSensitive(buffer, "byteLength");
@@ -93,11 +93,11 @@ bool glb_serialize(const Glb* glb, uint8_t** out, size_t* out_size) {
 	char* json = cJSON_PrintUnformatted(glb->json);
 	if (!json)
 		return false;
-	const size_t json_size   = strlen(json);
+	const size_t json_size = strlen(json);
 	const size_t json_padded = (json_size + 3) & ~(size_t)3;
-	const size_t bin_padded  = (glb->bin_size + 3) & ~(size_t)3;
-	const size_t total       = 12 + 8 + json_padded + (glb->bin ? 8 + bin_padded : 0);
-	uint8_t*     bytes       = malloc(total);
+	const size_t bin_padded = (glb->bin_size + 3) & ~(size_t)3;
+	const size_t total = 12 + 8 + json_padded + (glb->bin ? 8 + bin_padded : 0);
+	uint8_t* bytes = malloc(total);
 	if (!bytes || total > UINT32_MAX) {
 		free(json);
 		free(bytes);
@@ -118,7 +118,7 @@ bool glb_serialize(const Glb* glb, uint8_t** out, size_t* out_size) {
 		memcpy(chunk + 8, glb->bin, glb->bin_size);
 		memset(chunk + 8 + glb->bin_size, 0, bin_padded - glb->bin_size);
 	}
-	*out      = bytes;
+	*out = bytes;
 	*out_size = total;
 	return true;
 }
@@ -136,17 +136,17 @@ cJSON* glb_cooked_extension(cJSON* json, int node_index) {
 
 bool glb_flight_hierarchy(cJSON* json, int* root, int** components, int* component_count) {
 	const cJSON* scene_value = cJSON_GetObjectItemCaseSensitive(json, "scene");
-	const int    scene       = cJSON_IsNumber(scene_value) ? scene_value->valueint : 0;
-	cJSON*       scene_nodes = cJSON_GetObjectItemCaseSensitive(
+	const int scene = cJSON_IsNumber(scene_value) ? scene_value->valueint : 0;
+	cJSON* scene_nodes = cJSON_GetObjectItemCaseSensitive(
 		cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(json, "scenes"), scene), "nodes");
 	const cJSON* root_value = cJSON_GetArrayItem(scene_nodes, 0);
 	if (!cJSON_IsNumber(root_value))
 		return false;
-	*root           = root_value->valueint;
+	*root = root_value->valueint;
 	cJSON* children = cJSON_GetObjectItemCaseSensitive(
 		cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(json, "nodes"), *root), "children");
 	*component_count = cJSON_GetArraySize(children);
-	*components      = malloc((size_t)(*component_count ? *component_count : 1) * sizeof **components);
+	*components = malloc((size_t)(*component_count ? *component_count : 1) * sizeof **components);
 	if (!*components)
 		return false;
 	for (int index = 0; index < *component_count; ++index) {
@@ -186,10 +186,10 @@ bool glb_load_uncooked(const uint8_t* bytes, size_t size, AeronFlightModel* mode
 	if (!Aeron_FlightModelBuildSemanticsMemory(bytes, size, "cooked GLB", model))
 		return false;
 	cgltf_options options = { 0 };
-	cgltf_data*   data    = NULL;
-	bool          ok      = cgltf_parse(&options, bytes, size, &data) == cgltf_result_success &&
-							cgltf_load_buffers(&options, data, NULL) == cgltf_result_success &&
-							Aeron_GltfMeshBuildData(data, "cooked GLB", &model->render);
+	cgltf_data* data = NULL;
+	bool ok = cgltf_parse(&options, bytes, size, &data) == cgltf_result_success &&
+			  cgltf_load_buffers(&options, data, NULL) == cgltf_result_success &&
+			  Aeron_GltfMeshBuildData(data, "cooked GLB", &model->render);
 	cgltf_free(data);
 	if (!ok)
 		Aeron_FlightModelFree(model);

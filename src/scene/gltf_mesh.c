@@ -44,8 +44,8 @@
 
 /* Host-provided logs (SDL3's SDL_Log and SDL_LogVerbose; standalone tools
  * stub them). SDL's application log category is 0. */
-extern void      SDL_Log(const char* fmt, ...);
-extern void      SDL_LogVerbose(int category, const char* fmt, ...);
+extern void SDL_Log(const char* fmt, ...);
+extern void SDL_LogVerbose(int category, const char* fmt, ...);
 static const int k_log_category_application = 0;
 
 /* glTF +Y up / +Z front to Aeron +X right / -Y forward / +Z up. */
@@ -70,9 +70,9 @@ static void transform_point(const float matrix[16], const float in[3], float out
 }
 
 static void transform_direction(const float matrix[16], const float in[3], float out[3]) {
-	out[0]             = matrix[0] * in[0] + matrix[4] * in[1] + matrix[8] * in[2];
-	out[1]             = matrix[1] * in[0] + matrix[5] * in[1] + matrix[9] * in[2];
-	out[2]             = matrix[2] * in[0] + matrix[6] * in[1] + matrix[10] * in[2];
+	out[0] = matrix[0] * in[0] + matrix[4] * in[1] + matrix[8] * in[2];
+	out[1] = matrix[1] * in[0] + matrix[5] * in[1] + matrix[9] * in[2];
+	out[2] = matrix[2] * in[0] + matrix[6] * in[1] + matrix[10] * in[2];
 	const float length = sqrtf(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]);
 	if (length > 1.0e-9f) {
 		out[0] /= length;
@@ -131,9 +131,9 @@ static cJSON* flight_model_object(const cgltf_extension* extensions, cgltf_size 
 }
 
 static bool is_control(const cgltf_node* node) {
-	cJSON*       object = flight_model_object(node->extensions, node->extensions_count);
-	const cJSON* role   = cJSON_GetObjectItemCaseSensitive(object, "role");
-	const bool   found  = cJSON_IsString(role) && strcmp(role->valuestring, "control") == 0;
+	cJSON* object = flight_model_object(node->extensions, node->extensions_count);
+	const cJSON* role = cJSON_GetObjectItemCaseSensitive(object, "role");
+	const bool found = cJSON_IsString(role) && strcmp(role->valuestring, "control") == 0;
 	cJSON_Delete(object);
 	return found;
 }
@@ -166,8 +166,8 @@ uint32_t Aeron_GltfControlNodes(const cgltf_data* data, const cgltf_node** nodes
  * The model root's AERON_flight_model `markings`: [variant name or null,
  * ...], at most 256 entries. */
 static char* copy_string(const char* s) {
-	const size_t n    = strlen(s) + 1;
-	char*        copy = (char*)malloc(n);
+	const size_t n = strlen(s) + 1;
+	char* copy = (char*)malloc(n);
 	if (copy)
 		memcpy(copy, s, n);
 	return copy;
@@ -183,18 +183,18 @@ static uint32_t variant_by_name(const AeronGltfModel* out, const char* name) {
 /* Reads the model root's markings list into `out->markings`. */
 static bool read_markings(const cgltf_data* data, const char* source_label, AeronGltfModel* out) {
 	const cgltf_node* root = data->scene && data->scene->nodes_count ? data->scene->nodes[0] : NULL;
-	const char*       json = NULL;
+	const char* json = NULL;
 	for (cgltf_size e = 0; root && e < root->extensions_count; e++)
 		if (root->extensions[e].name && root->extensions[e].data &&
 			strcmp(root->extensions[e].name, AERON_FLIGHT_MODEL_EXTENSION) == 0)
 			json = root->extensions[e].data;
-	cJSON*         extension = json ? cJSON_Parse(json) : NULL;
-	const cJSON*   markings  = cJSON_GetObjectItemCaseSensitive(extension, "markings");
-	bool           ok        = !markings || (cJSON_IsArray(markings) && cJSON_GetArraySize(markings) <= 256);
-	const uint32_t count     = ok && markings ? (uint32_t)cJSON_GetArraySize(markings) : 0u;
+	cJSON* extension = json ? cJSON_Parse(json) : NULL;
+	const cJSON* markings = cJSON_GetObjectItemCaseSensitive(extension, "markings");
+	bool ok = !markings || (cJSON_IsArray(markings) && cJSON_GetArraySize(markings) <= 256);
+	const uint32_t count = ok && markings ? (uint32_t)cJSON_GetArraySize(markings) : 0u;
 	if (ok && count) {
-		out->markings      = (uint32_t*)malloc(count * sizeof *out->markings);
-		ok                 = out->markings != NULL;
+		out->markings = (uint32_t*)malloc(count * sizeof *out->markings);
+		ok = out->markings != NULL;
 		const cJSON* entry = NULL;
 		cJSON_ArrayForEach(entry, markings) {
 			if (!ok)
@@ -220,7 +220,7 @@ static bool read_markings(const cgltf_data* data, const char* source_label, Aero
 }
 
 static bool read_variants(const cgltf_data* data, const char* source_label, AeronGltfModel* out) {
-	out->variant_count   = (uint32_t)data->variants_count;
+	out->variant_count = (uint32_t)data->variants_count;
 	out->variant_columns = out->variant_count + 1u;
 	if (out->variant_count) {
 		out->variant_names = (char**)calloc(out->variant_count, sizeof *out->variant_names);
@@ -274,23 +274,23 @@ typedef struct AtlasTexture {
 /* Reads the image, page and mip limit of `texture`. Returns false when it
  * has no valid AERON_flight_model_cooked object. */
 static bool read_atlas_texture(const cgltf_data* data, const cgltf_texture* texture, AtlasTexture* out) {
-	cJSON*       object  = texture ? extension_object(texture->extensions, texture->extensions_count,
-													  AERON_FLIGHT_MODEL_COOKED_EXTENSION)
-								   : NULL;
-	const cJSON* source  = cJSON_GetObjectItemCaseSensitive(object, "source");
-	const cJSON* layer   = cJSON_GetObjectItemCaseSensitive(object, "layer");
+	cJSON* object = texture ? extension_object(texture->extensions, texture->extensions_count,
+											   AERON_FLIGHT_MODEL_COOKED_EXTENSION)
+							: NULL;
+	const cJSON* source = cJSON_GetObjectItemCaseSensitive(object, "source");
+	const cJSON* layer = cJSON_GetObjectItemCaseSensitive(object, "layer");
 	const cJSON* max_lod = cJSON_GetObjectItemCaseSensitive(object, "maxLod");
-	const bool   ok      = cJSON_IsNumber(source) && source->valuedouble >= 0.0 &&
-						   source->valuedouble < (double)data->images_count &&
-						   source->valuedouble == floor(source->valuedouble) && cJSON_IsNumber(layer) &&
-						   layer->valuedouble >= 0.0 && layer->valuedouble <= AERON_GLTF_ATLAS_MAX_PAGE &&
-						   layer->valuedouble == floor(layer->valuedouble) &&
-						   (!max_lod || (cJSON_IsNumber(max_lod) && max_lod->valuedouble >= 0.0 &&
-										 max_lod->valuedouble < AERON_GLTF_ATLAS_UNCLAMPED_LOD &&
-										 max_lod->valuedouble == floor(max_lod->valuedouble)));
+	const bool ok = cJSON_IsNumber(source) && source->valuedouble >= 0.0 &&
+					source->valuedouble < (double)data->images_count &&
+					source->valuedouble == floor(source->valuedouble) && cJSON_IsNumber(layer) &&
+					layer->valuedouble >= 0.0 && layer->valuedouble <= AERON_GLTF_ATLAS_MAX_PAGE &&
+					layer->valuedouble == floor(layer->valuedouble) &&
+					(!max_lod || (cJSON_IsNumber(max_lod) && max_lod->valuedouble >= 0.0 &&
+								  max_lod->valuedouble < AERON_GLTF_ATLAS_UNCLAMPED_LOD &&
+								  max_lod->valuedouble == floor(max_lod->valuedouble)));
 	if (ok) {
-		out->image   = (uint32_t)source->valuedouble;
-		out->layer   = (uint32_t)layer->valuedouble;
+		out->image = (uint32_t)source->valuedouble;
+		out->layer = (uint32_t)layer->valuedouble;
 		out->max_lod = max_lod ? (uint32_t)max_lod->valuedouble : AERON_GLTF_ATLAS_UNCLAMPED_LOD;
 	}
 	cJSON_Delete(object);
@@ -315,14 +315,14 @@ static bool copy_image_ktx2(const cgltf_image* image, AeronGltfChannelKtx2* out,
 		return false;
 	memcpy(out->data, src, view->size);
 	out->size = view->size;
-	*layers   = count ? count : 1u;
+	*layers = count ? count : 1u;
 	return true;
 }
 
 /* Per image: its channel (-1 when no material references it) and the first
  * page it takes among its channel's (core, then groups). */
 typedef struct AtlasImages {
-	int32_t*  channel;
+	int32_t* channel;
 	uint32_t* page_base;
 } AtlasImages;
 
@@ -338,7 +338,7 @@ static bool mark_atlas_images(const cgltf_data* data, const cgltf_material* m, A
 							  uint8_t* uses, size_t variant, bool is_own, const char* source_label) {
 	for (int c = 0; m && c < AERON_GLTF_CHANNEL_COUNT; c++) {
 		const cgltf_texture_view* tv = material_channel_view(m, c);
-		AtlasTexture              texture;
+		AtlasTexture texture;
 		if (!tv || !tv->texture)
 			continue;
 		if (!read_atlas_texture(data, tv->texture, &texture)) {
@@ -364,13 +364,13 @@ static bool mark_atlas_images(const cgltf_data* data, const cgltf_material* m, A
  * images the materials reference. */
 static bool read_atlases(const cgltf_data* data, const char* source_label, AeronGltfModel* out,
 						 AtlasImages* atlas) {
-	const size_t images   = data->images_count ? data->images_count : 1;
+	const size_t images = data->images_count ? data->images_count : 1;
 	const size_t variants = data->variants_count;
-	atlas->channel        = (int32_t*)malloc(images * sizeof *atlas->channel);
-	atlas->page_base      = (uint32_t*)calloc(images, sizeof *atlas->page_base);
-	bool*    own          = (bool*)calloc(images, sizeof *own);
-	uint8_t* uses         = (uint8_t*)calloc(images * (variants ? variants : 1), 1);
-	bool     ok           = atlas->channel && atlas->page_base && own && uses;
+	atlas->channel = (int32_t*)malloc(images * sizeof *atlas->channel);
+	atlas->page_base = (uint32_t*)calloc(images, sizeof *atlas->page_base);
+	bool* own = (bool*)calloc(images, sizeof *own);
+	uint8_t* uses = (uint8_t*)calloc(images * (variants ? variants : 1), 1);
+	bool ok = atlas->channel && atlas->page_base && own && uses;
 	for (size_t i = 0; ok && i < data->images_count; i++)
 		atlas->channel[i] = -1;
 	for (size_t mi = 0; ok && mi < data->meshes_count; mi++) {
@@ -415,12 +415,12 @@ static bool read_atlases(const cgltf_data* data, const char* source_label, Aeron
 			ok = false;
 			break;
 		}
-		out->groups              = grown;
+		out->groups = grown;
 		AeronGltfVariantGroup* g = &out->groups[out->group_count];
 		memset(g, 0, sizeof *g);
-		g->channel  = (uint32_t)c;
+		g->channel = (uint32_t)c;
 		g->variants = (uint32_t*)malloc((variants ? variants : 1) * sizeof *g->variants);
-		ok          = g->variants && copy_image_ktx2(&data->images[i], &g->ktx2, &g->layers);
+		ok = g->variants && copy_image_ktx2(&data->images[i], &g->ktx2, &g->layers);
 		out->group_count++;
 		for (size_t v = 0; ok && v < variants; v++)
 			if (uses[i * variants + v])
@@ -442,27 +442,27 @@ static bool read_material(const cgltf_data* data, const AtlasImages* atlas, cons
 	out->base_color_factor[1] = 1.0f;
 	out->base_color_factor[2] = 1.0f;
 	out->base_color_factor[3] = 1.0f;
-	out->emissive_factor[0]   = 0.0f;
-	out->emissive_factor[1]   = 0.0f;
-	out->emissive_factor[2]   = 0.0f;
-	out->emissive_strength    = 1.0f;
-	out->metallic_factor      = 0.0f;
-	out->roughness_factor     = 1.0f;
-	out->double_sided         = 0u;
-	out->alpha_mode           = AERON_GLTF_ALPHA_OPAQUE;
-	out->alpha_cutoff         = 0.5f;
+	out->emissive_factor[0] = 0.0f;
+	out->emissive_factor[1] = 0.0f;
+	out->emissive_factor[2] = 0.0f;
+	out->emissive_strength = 1.0f;
+	out->metallic_factor = 0.0f;
+	out->roughness_factor = 1.0f;
+	out->double_sided = 0u;
+	out->alpha_mode = AERON_GLTF_ALPHA_OPAQUE;
+	out->alpha_cutoff = 0.5f;
 	/* uv_xform sentinel zero = "channel not authored" — FS falls back
 	 * to factor. Overwritten below for channels that do bind. */
 	memset(out->uv_xform, 0, sizeof out->uv_xform);
 	for (int c = 0; c < AERON_GLTF_CHANNEL_COUNT; c++) {
-		out->atlas_page[c]    = 0;
+		out->atlas_page[c] = 0;
 		out->atlas_max_lod[c] = AERON_GLTF_ATLAS_UNCLAMPED_LOD;
 	}
-	out->specular_factor          = 1.0f;
+	out->specular_factor = 1.0f;
 	out->specular_color_factor[0] = 1.0f;
 	out->specular_color_factor[1] = 1.0f;
 	out->specular_color_factor[2] = 1.0f;
-	out->transmission_factor      = 0.0f;
+	out->transmission_factor = 0.0f;
 
 	if (!m)
 		return true;
@@ -475,7 +475,7 @@ static bool read_material(const cgltf_data* data, const AtlasImages* atlas, cons
 		case cgltf_alpha_mode_mask:
 			if (!isfinite(m->alpha_cutoff) || m->alpha_cutoff < 0.0f || m->alpha_cutoff > 1.0f)
 				return false;
-			out->alpha_mode   = AERON_GLTF_ALPHA_MASK;
+			out->alpha_mode = AERON_GLTF_ALPHA_MASK;
 			out->alpha_cutoff = m->alpha_cutoff;
 			break;
 		case cgltf_alpha_mode_blend:
@@ -487,7 +487,7 @@ static bool read_material(const cgltf_data* data, const AtlasImages* atlas, cons
 	if (m->has_pbr_metallic_roughness) {
 		const cgltf_pbr_metallic_roughness* pbr = &m->pbr_metallic_roughness;
 		memcpy(out->base_color_factor, pbr->base_color_factor, sizeof out->base_color_factor);
-		out->metallic_factor  = pbr->metallic_factor;
+		out->metallic_factor = pbr->metallic_factor;
 		out->roughness_factor = pbr->roughness_factor;
 	}
 	out->emissive_factor[0] = m->emissive_factor[0];
@@ -532,7 +532,7 @@ static bool read_material(const cgltf_data* data, const AtlasImages* atlas, cons
 			memset(out->uv_xform[c], 0, sizeof out->uv_xform[c]);
 			continue;
 		}
-		out->atlas_page[c]    = atlas->page_base[texture.image] + texture.layer;
+		out->atlas_page[c] = atlas->page_base[texture.image] + texture.layer;
 		out->atlas_max_lod[c] = texture.max_lod;
 	}
 	return true;
@@ -569,7 +569,7 @@ static bool json_copy_screen_name(const cJSON* value, char out[AERON_GLTF_SCREEN
 static bool read_screen_rect(const cJSON* json, AeronGltfScreenRect* r) {
 	memset(r, 0, sizeof *r);
 	const cJSON* gain = cJSON_GetObjectItemCaseSensitive(json, "gain");
-	r->source         = AERON_GLTF_SCREEN_MAX_SOURCES;
+	r->source = AERON_GLTF_SCREEN_MAX_SOURCES;
 	if (!json_copy_screen_name(cJSON_GetObjectItemCaseSensitive(json, "source"), r->source_name) ||
 		!Aeron_FlightNameMask(AERON_FLIGHT_SCREEN_LAYERS, cJSON_GetObjectItemCaseSensitive(json, "layers"),
 							  &r->layers) ||
@@ -595,15 +595,15 @@ static bool read_screen(const cJSON* screen, AeronGltfModel* model, uint32_t* re
 	if (!screen)
 		return true;
 	const cJSON* rects = cJSON_GetObjectItemCaseSensitive(screen, "rects");
-	const cJSON* hide  = cJSON_GetObjectItemCaseSensitive(screen, "hide");
-	const int    count = cJSON_IsArray(rects) ? cJSON_GetArraySize(rects) : -1;
+	const cJSON* hide = cJSON_GetObjectItemCaseSensitive(screen, "hide");
+	const int count = cJSON_IsArray(rects) ? cJSON_GetArraySize(rects) : -1;
 	if (!cJSON_IsObject(screen) || (hide && !cJSON_IsArray(hide)) || count < 0 ||
 		count > (int)AERON_GLTF_SCREEN_MAX_RECTS_PER_MATERIAL) {
 		SDL_Log("[flight_gltf] '%s' material %u: malformed screen ignored", source_label, material_index);
 		return true;
 	}
-	char         hide_names[AERON_GLTF_SCREEN_MAX_HIDE_NAMES][AERON_GLTF_SCREEN_NAME_MAX];
-	uint32_t     hide_count = 0;
+	char hide_names[AERON_GLTF_SCREEN_MAX_HIDE_NAMES][AERON_GLTF_SCREEN_NAME_MAX];
+	uint32_t hide_count = 0;
 	const cJSON* area;
 	cJSON_ArrayForEach(area, hide) {
 		if (hide_count == (uint32_t)AERON_GLTF_SCREEN_MAX_HIDE_NAMES ||
@@ -625,7 +625,7 @@ static bool read_screen(const cJSON* screen, AeronGltfModel* model, uint32_t* re
 		if (!grown)
 			return false;
 		model->screen_rects = grown;
-		*rect_capacity      = capacity;
+		*rect_capacity = capacity;
 	}
 	const uint32_t first = model->screen_rect_count;
 	for (int i = 0; i < count; i++) {
@@ -690,12 +690,12 @@ static bool read_buttons(const cJSON* buttons, AeronGltfModel* model, AeronGltfM
 																		   sizeof *model->buttons);
 	if (!grown)
 		return false;
-	model->buttons       = grown;
+	model->buttons = grown;
 	const uint32_t first = model->button_count;
 	for (int i = 0; i < count; i++) {
-		const cJSON*     json   = cJSON_GetArrayItem(buttons, i);
-		const cJSON*     action = cJSON_GetObjectItemCaseSensitive(json, "action");
-		const cJSON*     label  = cJSON_GetObjectItemCaseSensitive(json, "label");
+		const cJSON* json = cJSON_GetArrayItem(buttons, i);
+		const cJSON* action = cJSON_GetObjectItemCaseSensitive(json, "action");
+		const cJSON* label = cJSON_GetObjectItemCaseSensitive(json, "label");
 		AeronGltfButton* button = &model->buttons[first + (uint32_t)i];
 		memset(button, 0, sizeof *button);
 		if (!json_floats(cJSON_GetObjectItemCaseSensitive(json, "rect"), button->rect, 4) ||
@@ -710,9 +710,9 @@ static bool read_buttons(const cJSON* buttons, AeronGltfModel* model, AeronGltfM
 		/* The corners can be given in any order. */
 		for (int axis = 0; axis < 2; axis++) {
 			if (button->rect[axis] > button->rect[axis + 2]) {
-				const float low        = button->rect[axis + 2];
+				const float low = button->rect[axis + 2];
 				button->rect[axis + 2] = button->rect[axis];
-				button->rect[axis]     = low;
+				button->rect[axis] = low;
 			}
 		}
 		button->material = material_index;
@@ -793,7 +793,7 @@ static bool grow(void** items, uint32_t* capacity, uint32_t needed, size_t size)
 	void* grown = realloc(*items, (size_t)cap * size);
 	if (!grown)
 		return false;
-	*items    = grown;
+	*items = grown;
 	*capacity = cap;
 	return true;
 }
@@ -801,15 +801,15 @@ static bool grow(void** items, uint32_t* capacity, uint32_t needed, size_t size)
 /* One flipbook appended to the model; false when malformed. Frames are
  * kept only with the flipbook. */
 static bool read_flipbook(const cJSON* json, AeronGltfModel* model, FlipbookCapacity* cap, bool* oom) {
-	const cJSON*             frames   = cJSON_GetObjectItemCaseSensitive(json, "frames");
-	const cJSON*             library  = cJSON_GetObjectItemCaseSensitive(json, "library");
-	const cJSON*             strength = cJSON_GetObjectItemCaseSensitive(json, "emissiveStrength");
-	const cJSON*             unlit    = cJSON_GetObjectItemCaseSensitive(json, "unlit");
-	const cJSON*             blend    = cJSON_GetObjectItemCaseSensitive(json, "blendFrames");
+	const cJSON* frames = cJSON_GetObjectItemCaseSensitive(json, "frames");
+	const cJSON* library = cJSON_GetObjectItemCaseSensitive(json, "library");
+	const cJSON* strength = cJSON_GetObjectItemCaseSensitive(json, "emissiveStrength");
+	const cJSON* unlit = cJSON_GetObjectItemCaseSensitive(json, "unlit");
+	const cJSON* blend = cJSON_GetObjectItemCaseSensitive(json, "blendFrames");
 	static const char* const layers[] = { "baseColor", "emissive" }; /* AERON_ANIM_LAYER_* */
-	static const char* const modes[]  = { "loop", "once" };
-	AeronGltfFlipbook        fb       = { 0 };
-	const int                count    = cJSON_IsArray(frames) ? cJSON_GetArraySize(frames) : -1;
+	static const char* const modes[] = { "loop", "once" };
+	AeronGltfFlipbook fb = { 0 };
+	const int count = cJSON_IsArray(frames) ? cJSON_GetArraySize(frames) : -1;
 	if (!json_string_index(json, "state", kAnimStates, AERON_ANIM_STATE_ALWAYS + 1, &fb.state) ||
 		!json_string_index(json, "layer", layers, 2, &fb.layer) ||
 		!json_string_index(json, "mode", modes, 2, &fb.mode) || count < 0 || count > 0xFFFF ||
@@ -832,11 +832,11 @@ static bool read_flipbook(const cJSON* json, AeronGltfModel* model, FlipbookCapa
 		fb.blend_frames = cJSON_IsTrue(blend);
 	}
 	for (int i = 0; i < count; i++) {
-		const cJSON* frame    = cJSON_GetArrayItem(frames, i);
-		const cJSON* key      = cJSON_GetArrayItem(frame, 0);
-		const cJSON* seconds  = cJSON_GetArrayItem(frame, 1);
+		const cJSON* frame = cJSON_GetArrayItem(frames, i);
+		const cJSON* key = cJSON_GetArrayItem(frame, 0);
+		const cJSON* seconds = cJSON_GetArrayItem(frame, 1);
 		const cJSON* strength = cJSON_GetArrayItem(frame, 2);
-		const int    size     = cJSON_GetArraySize(frame);
+		const int size = cJSON_GetArraySize(frame);
 		if ((size != 2 && size != 3) || !cJSON_IsString(key) || !cJSON_IsNumber(seconds) ||
 			!isfinite(seconds->valuedouble) || seconds->valuedouble < 0.0 ||
 			(strength &&
@@ -851,16 +851,16 @@ static bool read_flipbook(const cJSON* json, AeronGltfModel* model, FlipbookCapa
 		return false;
 	}
 	fb.frame_first = model->flipbook_frame_count;
-	fb.library     = count > 0 ? copy_string(library->valuestring) : NULL;
+	fb.library = count > 0 ? copy_string(library->valuestring) : NULL;
 	if (count > 0 && !fb.library) {
 		*oom = true;
 		return false;
 	}
 	for (int i = 0; i < count; i++) {
-		const cJSON*            frame = cJSON_GetArrayItem(frames, i);
-		AeronGltfFlipbookFrame* out   = &model->flipbook_frames[model->flipbook_frame_count];
-		out->key                      = copy_string(cJSON_GetArrayItem(frame, 0)->valuestring);
-		out->seconds                  = (float)cJSON_GetArrayItem(frame, 1)->valuedouble;
+		const cJSON* frame = cJSON_GetArrayItem(frames, i);
+		AeronGltfFlipbookFrame* out = &model->flipbook_frames[model->flipbook_frame_count];
+		out->key = copy_string(cJSON_GetArrayItem(frame, 0)->valuestring);
+		out->seconds = (float)cJSON_GetArrayItem(frame, 1)->valuedouble;
 		out->strength =
 			cJSON_GetArraySize(frame) == 3 ? (float)cJSON_GetArrayItem(frame, 2)->valuedouble : 1.0f;
 		if (!out->key) {
@@ -886,12 +886,12 @@ static void free_damage(AeronGltfDamage* d) {
 static bool read_damage_alternative(const cJSON* json, const char* library, AeronGltfDamage* out, bool* oom) {
 	memset(out, 0, sizeof *out);
 	const cJSON* stages = cJSON_GetObjectItemCaseSensitive(json, "stages");
-	const cJSON* scale  = cJSON_GetObjectItemCaseSensitive(json, "scale");
+	const cJSON* scale = cJSON_GetObjectItemCaseSensitive(json, "scale");
 	const cJSON* offset = cJSON_GetObjectItemCaseSensitive(json, "offset");
 	if (!cJSON_IsArray(stages) || cJSON_GetArraySize(stages) != 3)
 		return false;
 	out->library = copy_string(library);
-	*oom         = !out->library;
+	*oom = !out->library;
 	for (int s = 0; !*oom && s < 3; s++) {
 		const cJSON* stage = cJSON_GetArrayItem(stages, s);
 		if (cJSON_IsNull(stage))
@@ -899,7 +899,7 @@ static bool read_damage_alternative(const cJSON* json, const char* library, Aero
 		if (!cJSON_IsString(stage))
 			return false;
 		out->stages[s] = copy_string(stage->valuestring);
-		*oom           = !out->stages[s];
+		*oom = !out->stages[s];
 	}
 	if (*oom)
 		return false;
@@ -937,7 +937,7 @@ static bool damage_group_number(const cJSON* value, AeronGltfModel* model, uint3
 	if (model->damage_group_count > 0xFFFu)
 		return false;
 	char** grown = (char**)realloc(model->damage_groups, (model->damage_group_count + 1) * sizeof *grown);
-	char*  copy  = grown ? (char*)malloc(strlen(value->valuestring) + 1) : NULL;
+	char* copy = grown ? (char*)malloc(strlen(value->valuestring) + 1) : NULL;
 	if (grown)
 		model->damage_groups = grown;
 	if (!copy) {
@@ -945,7 +945,7 @@ static bool damage_group_number(const cJSON* value, AeronGltfModel* model, uint3
 		return false;
 	}
 	strcpy(copy, value->valuestring);
-	*out                                              = model->damage_group_count;
+	*out = model->damage_group_count;
 	model->damage_groups[model->damage_group_count++] = copy;
 	return true;
 }
@@ -957,12 +957,12 @@ static bool read_damage(const cJSON* damage, AeronGltfModel* model, FlipbookCapa
 	if (!damage)
 		return true;
 	const cJSON* library = cJSON_GetObjectItemCaseSensitive(damage, "library");
-	const cJSON* alts    = cJSON_GetObjectItemCaseSensitive(damage, "alternatives");
-	const int    count   = cJSON_IsArray(alts) ? cJSON_GetArraySize(alts) : -1;
-	const cJSON* placed  = cJSON_GetObjectItemCaseSensitive(damage, "placement");
-	uint32_t     choice = 0, placement = 0;
-	bool         oom = false;
-	bool         valid =
+	const cJSON* alts = cJSON_GetObjectItemCaseSensitive(damage, "alternatives");
+	const int count = cJSON_IsArray(alts) ? cJSON_GetArraySize(alts) : -1;
+	const cJSON* placed = cJSON_GetObjectItemCaseSensitive(damage, "placement");
+	uint32_t choice = 0, placement = 0;
+	bool oom = false;
+	bool valid =
 		cJSON_IsString(library) && count > 0 && count <= 0xFFFF &&
 		damage_group_number(cJSON_GetObjectItemCaseSensitive(damage, "choice"), model, &choice, &oom) &&
 		(!placed ? (placement = choice, true) : damage_group_number(placed, model, &placement, &oom));
@@ -988,9 +988,9 @@ static bool read_damage(const cJSON* damage, AeronGltfModel* model, FlipbookCapa
 		SDL_Log("[flight_gltf] '%s' material %u: malformed damage ignored", source_label, material_index);
 		return true;
 	}
-	out->damage_first     = first;
-	out->damage_count     = (uint32_t)count;
-	out->damage_choice    = choice;
+	out->damage_first = first;
+	out->damage_count = (uint32_t)count;
+	out->damage_choice = choice;
 	out->damage_placement = placement;
 	return true;
 }
@@ -1006,11 +1006,11 @@ static void free_detail(AeronGltfDetail* d) {
 static bool read_detail(const cJSON* json, AeronGltfDetail* out, bool* oom) {
 	static const char* const blends[] = { "multiply", "overlay", "screen", "replace",
 										  "normal" }; /* AERON_ANIM_DETAIL_* */
-	const cJSON*             library  = cJSON_GetObjectItemCaseSensitive(json, "library");
-	const cJSON*             image    = cJSON_GetObjectItemCaseSensitive(json, "image");
-	const cJSON*             strength = cJSON_GetObjectItemCaseSensitive(json, "strength");
-	const cJSON*             scale    = cJSON_GetObjectItemCaseSensitive(json, "uvScale");
-	const cJSON*             fade     = cJSON_GetObjectItemCaseSensitive(json, "fadeDistance");
+	const cJSON* library = cJSON_GetObjectItemCaseSensitive(json, "library");
+	const cJSON* image = cJSON_GetObjectItemCaseSensitive(json, "image");
+	const cJSON* strength = cJSON_GetObjectItemCaseSensitive(json, "strength");
+	const cJSON* scale = cJSON_GetObjectItemCaseSensitive(json, "uvScale");
+	const cJSON* fade = cJSON_GetObjectItemCaseSensitive(json, "fadeDistance");
 	memset(out, 0, sizeof *out);
 	out->strength = 1.0f;
 	out->uv_scale = 1.0f;
@@ -1033,8 +1033,8 @@ static bool read_detail(const cJSON* json, AeronGltfDetail* out, bool* oom) {
 		out->fade_distance = (float)fade->valuedouble;
 	}
 	out->library = copy_string(library->valuestring);
-	out->image   = copy_string(image->valuestring);
-	*oom         = !out->library || !out->image;
+	out->image = copy_string(image->valuestring);
+	*oom = !out->library || !out->image;
 	return !*oom;
 }
 
@@ -1045,9 +1045,9 @@ static bool read_details(const cJSON* details, AeronGltfModel* model, FlipbookCa
 						 AeronGltfMaterial* out, const char* source_label, uint32_t material_index) {
 	if (!details)
 		return true;
-	const int      count = cJSON_IsArray(details) ? cJSON_GetArraySize(details) : -1;
-	bool           oom   = false;
-	bool           valid = count >= 0 && count <= (int)AERON_ANIM_DETAIL_MAX;
+	const int count = cJSON_IsArray(details) ? cJSON_GetArraySize(details) : -1;
+	bool oom = false;
+	bool valid = count >= 0 && count <= (int)AERON_ANIM_DETAIL_MAX;
 	const uint32_t first = model->detail_count;
 	if (valid &&
 		!grow((void**)&model->details, &cap->details, first + (uint32_t)count, sizeof *model->details))
@@ -1076,8 +1076,8 @@ static bool read_details(const cJSON* details, AeronGltfModel* model, FlipbookCa
  * reported and ignored. */
 static uint32_t energy_mask(const cJSON* energy, const char* source_label, const char* owner) {
 	static const char* const names[] = { "shields", "tractor", "jamming" };
-	uint32_t                 mask    = 0;
-	const cJSON*             item;
+	uint32_t mask = 0;
+	const cJSON* item;
 	cJSON_ArrayForEach(item, energy) {
 		uint32_t e = 0;
 		while (e < 3 && !(cJSON_IsString(item) && strcmp(item->valuestring, names[e]) == 0))
@@ -1093,10 +1093,10 @@ static uint32_t energy_mask(const cJSON* energy, const char* source_label, const
 /* The model root's `energy`, the default of materials without their own:
  * its bits in *mask, false when the model gives none. */
 static bool read_energy_default(const cgltf_data* data, const char* source_label, uint32_t* mask) {
-	const cgltf_node* root   = data->scene && data->scene->nodes_count ? data->scene->nodes[0] : NULL;
-	cJSON*            object = root ? flight_model_object(root->extensions, root->extensions_count) : NULL;
-	const cJSON*      energy = cJSON_GetObjectItemCaseSensitive(object, "energy");
-	*mask                    = energy ? energy_mask(energy, source_label, "model root") : 0u;
+	const cgltf_node* root = data->scene && data->scene->nodes_count ? data->scene->nodes[0] : NULL;
+	cJSON* object = root ? flight_model_object(root->extensions, root->extensions_count) : NULL;
+	const cJSON* energy = cJSON_GetObjectItemCaseSensitive(object, "energy");
+	*mask = energy ? energy_mask(energy, source_label, "model root") : 0u;
 	cJSON_Delete(object);
 	return energy != NULL;
 }
@@ -1107,10 +1107,10 @@ static bool read_animation(const cJSON* books, AeronGltfModel* model, FlipbookCa
 						   AeronGltfMaterial* out, const char* source_label, uint32_t material_index) {
 	if (!books)
 		return true;
-	const int      count      = cJSON_IsArray(books) ? cJSON_GetArraySize(books) : -1;
-	bool           valid      = count >= 0;
+	const int count = cJSON_IsArray(books) ? cJSON_GetArraySize(books) : -1;
+	bool valid = count >= 0;
 	const uint32_t first_book = model->flipbook_count, first_frame = model->flipbook_frame_count;
-	bool           oom = false;
+	bool oom = false;
 	for (int i = 0; valid && i < count; i++)
 		valid = read_flipbook(cJSON_GetArrayItem(books, i), model, cap, &oom);
 	if (!valid) {
@@ -1118,7 +1118,7 @@ static bool read_animation(const cJSON* books, AeronGltfModel* model, FlipbookCa
 			free(model->flipbooks[b].library);
 		for (uint32_t f = first_frame; f < model->flipbook_frame_count; f++)
 			free(model->flipbook_frames[f].key);
-		model->flipbook_count       = first_book;
+		model->flipbook_count = first_book;
 		model->flipbook_frame_count = first_frame;
 		if (oom)
 			return false;
@@ -1194,7 +1194,7 @@ static bool append_primitive_vertices(const cgltf_primitive* p, const cgltf_node
 									  uint32_t* indices, uint32_t* voff_io, uint32_t* ioff_io) {
 	const cgltf_accessor* pos = prim_attr(p, cgltf_attribute_type_position);
 	const cgltf_accessor* nrm = prim_attr(p, cgltf_attribute_type_normal);
-	const cgltf_accessor* uv  = prim_attr(p, cgltf_attribute_type_texcoord);
+	const cgltf_accessor* uv = prim_attr(p, cgltf_attribute_type_texcoord);
 	const cgltf_accessor* tan = prim_attr(p, cgltf_attribute_type_tangent);
 	const cgltf_accessor* idx = p->indices;
 	if (!pos || p->type != cgltf_primitive_type_triangles)
@@ -1202,15 +1202,15 @@ static bool append_primitive_vertices(const cgltf_primitive* p, const cgltf_node
 
 	uint32_t vcount = (uint32_t)pos->count;
 	uint32_t icount = idx ? (uint32_t)idx->count : vcount;
-	uint32_t voff   = *voff_io;
-	uint32_t ioff   = *ioff_io;
+	uint32_t voff = *voff_io;
+	uint32_t ioff = *ioff_io;
 
-	float*    positions = (float*)malloc((size_t)vcount * 3 * sizeof(float));
-	float*    normals   = (float*)calloc(vcount, 3 * sizeof(float));
-	float*    uvs       = (float*)calloc(vcount, 2 * sizeof(float));
-	float*    tangents  = (float*)calloc(vcount, 4 * sizeof(float));
-	uint8_t*  used      = (uint8_t*)malloc(vcount ? vcount : 1u);
-	uint32_t* remap     = (uint32_t*)malloc(sizeof(uint32_t) * (vcount ? vcount : 1u));
+	float* positions = (float*)malloc((size_t)vcount * 3 * sizeof(float));
+	float* normals = (float*)calloc(vcount, 3 * sizeof(float));
+	float* uvs = (float*)calloc(vcount, 2 * sizeof(float));
+	float* tangents = (float*)calloc(vcount, 4 * sizeof(float));
+	uint8_t* used = (uint8_t*)malloc(vcount ? vcount : 1u);
+	uint32_t* remap = (uint32_t*)malloc(sizeof(uint32_t) * (vcount ? vcount : 1u));
 	if (!positions || !normals || !uvs || !tangents || !used || !remap) {
 		free(positions);
 		free(normals);
@@ -1245,7 +1245,7 @@ static bool append_primitive_vertices(const cgltf_primitive* p, const cgltf_node
 		if (remap[i] == UINT32_MAX)
 			continue;
 		AeronGltfVertex* v = &verts[voff + remap[i]];
-		float            transformed[3];
+		float transformed[3];
 		transform_point(matrix, &positions[i * 3], transformed);
 		gltf_to_aeron3(transformed, v->pos);
 		transform_direction(matrix, &normals[i * 3], transformed);
@@ -1253,10 +1253,10 @@ static bool append_primitive_vertices(const cgltf_primitive* p, const cgltf_node
 		transform_direction(matrix, &tangents[i * 4], transformed);
 		const float tangent[4] = { transformed[0], transformed[1], transformed[2], tangents[i * 4 + 3] };
 		gltf_to_aeron_tangent(tangent, v->tangent);
-		v->uv[0]     = uvs[i * 2 + 0];
-		v->uv[1]     = uvs[i * 2 + 1];
+		v->uv[0] = uvs[i * 2 + 0];
+		v->uv[1] = uvs[i * 2 + 1];
 		v->component = (float)component_index;
-		v->prim_id   = prim_id;
+		v->prim_id = prim_id;
 	}
 	free(positions);
 	free(normals);
@@ -1267,11 +1267,11 @@ static bool append_primitive_vertices(const cgltf_primitive* p, const cgltf_node
 	/* Indices — biased to the primitive's range inside the ship's
 	 * merged buffer. */
 	uint32_t* dst_idx = indices + ioff;
-	bool      valid   = true;
+	bool valid = true;
 	for (uint32_t i = 0; i < icount; i++) {
 		const cgltf_size raw = idx ? cgltf_accessor_read_index(idx, i) : i;
-		valid                = valid && raw < vcount;
-		dst_idx[i]           = valid ? remap[raw] + voff : voff;
+		valid = valid && raw < vcount;
+		dst_idx[i] = valid ? remap[raw] + voff : voff;
 	}
 	free(remap);
 	if (!valid)
@@ -1295,7 +1295,7 @@ bool Aeron_GltfMeshBuildData(const cgltf_data* data, const char* source_label, A
 
 	typedef struct NodePlan {
 		const cgltf_node* node;
-		uint16_t          opt_mi;
+		uint16_t opt_mi;
 	} NodePlan;
 
 	NodePlan* plans = NULL;
@@ -1305,7 +1305,7 @@ bool Aeron_GltfMeshBuildData(const cgltf_data* data, const char* source_label, A
 	if (!read_variants(data, source_label, out) || !read_atlases(data, source_label, out, &atlas) ||
 		!Aeron_FlightTagGroupsBuild(data, source_label, &out->tag_groups))
 		goto cleanup;
-	uint32_t   energy_default     = 0;
+	uint32_t energy_default = 0;
 	const bool has_energy_default = read_energy_default(data, source_label, &energy_default);
 
 	/* ---- Materials (factors + per-channel UV transform) ----------- */
@@ -1318,9 +1318,9 @@ bool Aeron_GltfMeshBuildData(const cgltf_data* data, const char* source_label, A
 		out->materials = (AeronGltfMaterial*)calloc(data->materials_count, sizeof *out->materials);
 		if (!out->materials)
 			goto cleanup;
-		out->material_count                   = (uint32_t)data->materials_count;
-		uint32_t         screen_rect_capacity = 0;
-		FlipbookCapacity flipbook_capacity    = { 0 };
+		out->material_count = (uint32_t)data->materials_count;
+		uint32_t screen_rect_capacity = 0;
+		FlipbookCapacity flipbook_capacity = { 0 };
 		for (uint32_t i = 0; i < out->material_count; i++) {
 			const cgltf_material* m = &data->materials[i];
 			if (!read_material(data, &atlas, m, &out->materials[i])) {
@@ -1328,9 +1328,9 @@ bool Aeron_GltfMeshBuildData(const cgltf_data* data, const char* source_label, A
 						i);
 				goto cleanup;
 			}
-			cJSON*       object = flight_model_object(m->extensions, m->extensions_count);
+			cJSON* object = flight_model_object(m->extensions, m->extensions_count);
 			const cJSON* energy = cJSON_GetObjectItemCaseSensitive(object, "energy");
-			char         owner[32];
+			char owner[32];
 			snprintf(owner, sizeof owner, "material %u", i);
 			out->materials[i].energy_mask = energy ? energy_mask(energy, source_label, owner)
 												   : (has_energy_default ? energy_default : 0u);
@@ -1384,26 +1384,26 @@ bool Aeron_GltfMeshBuildData(const cgltf_data* data, const char* source_label, A
 	uint32_t plan_count = 0;
 
 	for (cgltf_size i = 0; i < root->children_count + control_count; i++) {
-		const bool        control = i >= root->children_count;
-		const cgltf_node* n       = control ? control_nodes[i - root->children_count] : root->children[i];
-		const uint16_t    component_index = (uint16_t)i;
+		const bool control = i >= root->children_count;
+		const cgltf_node* n = control ? control_nodes[i - root->children_count] : root->children[i];
+		const uint16_t component_index = (uint16_t)i;
 		if (control && !n->mesh)
 			continue;
 		if (!n->mesh)
 			goto cleanup;
 
 		NodePlan* plan = &plans[plan_count++];
-		plan->node     = n;
-		plan->opt_mi   = component_index;
+		plan->node = n;
+		plan->opt_mi = component_index;
 
 		for (cgltf_size pi = 0; pi < n->mesh->primitives_count; pi++) {
-			const cgltf_primitive* p   = &n->mesh->primitives[pi];
-			const cgltf_accessor*  pos = prim_attr(p, cgltf_attribute_type_position);
-			const cgltf_accessor*  idx = p->indices;
+			const cgltf_primitive* p = &n->mesh->primitives[pi];
+			const cgltf_accessor* pos = prim_attr(p, cgltf_attribute_type_position);
+			const cgltf_accessor* idx = p->indices;
 			if (!pos || p->type != cgltf_primitive_type_triangles)
 				goto cleanup;
 			const cgltf_size prim_i = idx ? idx->count : pos->count;
-			uint8_t*         used   = (uint8_t*)malloc(pos->count ? pos->count : 1u);
+			uint8_t* used = (uint8_t*)malloc(pos->count ? pos->count : 1u);
 			if (!used)
 				goto cleanup;
 			const uint32_t prim_v = primitive_used_vertices(p, pos, used);
@@ -1420,11 +1420,11 @@ bool Aeron_GltfMeshBuildData(const cgltf_data* data, const char* source_label, A
 
 	if (total_v > 0 && total_i > 0) {
 		out->vertices = (AeronGltfVertex*)calloc(total_v, sizeof *out->vertices);
-		out->indices  = (uint32_t*)calloc(total_i, sizeof *out->indices);
+		out->indices = (uint32_t*)calloc(total_i, sizeof *out->indices);
 		if (!out->vertices || !out->indices)
 			goto cleanup;
 		out->vertex_count = total_v;
-		out->index_count  = total_i;
+		out->index_count = total_i;
 	}
 	out->total_prim_count = total_prims;
 	if (total_prims > 0) {
@@ -1439,11 +1439,11 @@ bool Aeron_GltfMeshBuildData(const cgltf_data* data, const char* source_label, A
 	/* ---- Pass 2: decode + interleave + populate variant table. ---- */
 	uint32_t voff = 0, ioff = 0, prim_id = 0;
 	for (uint32_t pi = 0; pi < plan_count; pi++) {
-		const NodePlan*   plan = &plans[pi];
+		const NodePlan* plan = &plans[pi];
 		const cgltf_mesh* mesh = plan->node->mesh;
 		for (cgltf_size si = 0; si < mesh->primitives_count; si++) {
-			const cgltf_primitive* p   = &mesh->primitives[si];
-			const cgltf_accessor*  pos = prim_attr(p, cgltf_attribute_type_position);
+			const cgltf_primitive* p = &mesh->primitives[si];
+			const cgltf_accessor* pos = prim_attr(p, cgltf_attribute_type_position);
 			if (!pos)
 				goto cleanup;
 			if (!append_primitive_vertices(p, plan->node, plan->opt_mi, prim_id, out->vertices, out->indices,
@@ -1492,17 +1492,17 @@ bool Aeron_GltfMeshBuildData(const cgltf_data* data, const char* source_label, A
 	/* ---- Partition indices: OPAQUE, MASK, BLEND, each with its screens
 	 * last, stable within each class. Primitive alpha class is invariant
 	 * across variants above. ---- */
-	out->opaque_index_count        = 0;
-	out->mask_index_offset         = 0;
-	out->mask_index_count          = 0;
-	out->blend_index_offset        = 0;
-	out->blend_index_count         = 0;
+	out->opaque_index_count = 0;
+	out->mask_index_offset = 0;
+	out->mask_index_count = 0;
+	out->blend_index_offset = 0;
+	out->blend_index_count = 0;
 	out->opaque_screen_index_count = 0;
-	out->mask_screen_index_count   = 0;
-	out->blend_screen_index_count  = 0;
+	out->mask_screen_index_count = 0;
+	out->blend_screen_index_count = 0;
 	if (out->index_count > 0) {
-		uint32_t* sorted      = (uint32_t*)malloc((size_t)out->index_count * sizeof *sorted);
-		uint8_t*  prim_screen = (uint8_t*)malloc(out->total_prim_count ? out->total_prim_count : 1u);
+		uint32_t* sorted = (uint32_t*)malloc((size_t)out->index_count * sizeof *sorted);
+		uint8_t* prim_screen = (uint8_t*)malloc(out->total_prim_count ? out->total_prim_count : 1u);
 		if (!sorted || !prim_screen) {
 			free(sorted);
 			free(prim_screen);
@@ -1514,7 +1514,7 @@ bool Aeron_GltfMeshBuildData(const cgltf_data* data, const char* source_label, A
 		/* screen: 0 = no screen material, 1 = screen. */
 		static const struct {
 			AeronGltfAlphaMode mode;
-			int                screen;
+			int screen;
 		} classes[] = {
 			{ AERON_GLTF_ALPHA_OPAQUE, 0 }, { AERON_GLTF_ALPHA_OPAQUE, 1 }, { AERON_GLTF_ALPHA_MASK, 0 },
 			{ AERON_GLTF_ALPHA_MASK, 1 },   { AERON_GLTF_ALPHA_BLEND, 0 },  { AERON_GLTF_ALPHA_BLEND, 1 },
@@ -1538,15 +1538,15 @@ bool Aeron_GltfMeshBuildData(const cgltf_data* data, const char* source_label, A
 			}
 		}
 		free(prim_screen);
-		starts[CLASS_COUNT]            = w;
-		out->opaque_index_count        = starts[2];
+		starts[CLASS_COUNT] = w;
+		out->opaque_index_count = starts[2];
 		out->opaque_screen_index_count = starts[2] - starts[1];
-		out->mask_index_offset         = starts[2];
-		out->mask_index_count          = starts[4] - starts[2];
-		out->mask_screen_index_count   = starts[4] - starts[3];
-		out->blend_index_offset        = starts[4];
-		out->blend_index_count         = starts[6] - starts[4];
-		out->blend_screen_index_count  = starts[6] - starts[5];
+		out->mask_index_offset = starts[2];
+		out->mask_index_count = starts[4] - starts[2];
+		out->mask_screen_index_count = starts[4] - starts[3];
+		out->blend_index_offset = starts[4];
+		out->blend_index_count = starts[6] - starts[4];
+		out->blend_screen_index_count = starts[6] - starts[5];
 		if (w != out->index_count) {
 			free(sorted);
 			SDL_Log("[flight_gltf] '%s' index partition retained %u of %u indices", source_label, w,

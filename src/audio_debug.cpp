@@ -33,7 +33,7 @@ void draw_window(void* user) {
 	ImGui::SetItemTooltip("Far sounds lose their high frequencies.");
 	if (headphones != info.headphones || air != (info.air_absorption > 0.0f)) {
 		AeronAudioSpatialSettings settings = {};
-		settings.mode           = headphones ? AERON_AUDIO_OUTPUT_HEADPHONES : AERON_AUDIO_OUTPUT_SPEAKERS;
+		settings.mode = headphones ? AERON_AUDIO_OUTPUT_HEADPHONES : AERON_AUDIO_OUTPUT_SPEAKERS;
 		settings.air_absorption = air ? 1.0f : 0.0f;
 		Aeron_AudioSetSpatialSettings(&settings);
 	}
@@ -55,10 +55,10 @@ extern "C" void Aeron_AudioRegisterDebugTool(void) {
 	static bool registered = false;
 	if (!registered) {
 		AeronDebugWindowDesc desc = {};
-		desc.menu                 = "Audio";
-		desc.title                = "Audio";
-		desc.draw                 = draw_window;
-		desc.width                = 380.0f;
+		desc.menu = "Audio";
+		desc.title = "Audio";
+		desc.draw = draw_window;
+		desc.width = 380.0f;
 		Aeron_DebugAddWindow(&desc);
 		registered = true;
 	}

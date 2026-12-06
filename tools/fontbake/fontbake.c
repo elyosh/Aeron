@@ -50,8 +50,8 @@ static void usage(const char* argv0) {
  * malformed input so every option shares one error path. */
 static int parse_int(const char* s, const char* flag, long min, long max) {
 	char* end = NULL;
-	errno     = 0;
-	long v    = strtol(s, &end, 10);
+	errno = 0;
+	long v = strtol(s, &end, 10);
 	if (errno != 0 || end == s || *end != '\0' || v < min || v > max) {
 		fprintf(stderr, "fontbake: invalid value for %s: '%s' (expected %ld..%ld)\n", flag, s, min, max);
 		exit(2);
@@ -99,9 +99,9 @@ int main(int argc, char** argv) {
 
 	FontAtlasParams params = {
 		.first_char = 32,
-		.num_chars  = 95, /* printable ASCII 32..126 */
-		.cell_h     = FONTBAKE_DEFAULT_CELL_H,
-		.baseline   = -1,
+		.num_chars = 95, /* printable ASCII 32..126 */
+		.cell_h = FONTBAKE_DEFAULT_CELL_H,
+		.baseline = -1,
 	};
 	/* The per-glyph LSB override interprets 0 as "ink flush left", not
 	 * "no override" — natural placement needs an explicit -1 fill. */
@@ -111,7 +111,7 @@ int main(int argc, char** argv) {
 	/* Every accepted option consumes one value; the help and error paths
 	 * return, so the loop always steps by two. */
 	for (int i = 3; i < argc; i += 2) {
-		const char* arg   = argv[i];
+		const char* arg = argv[i];
 		const char* value = (i + 1 < argc) ? argv[i + 1] : NULL;
 		if (strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0) {
 			usage(argv[0]);
@@ -147,7 +147,7 @@ int main(int argc, char** argv) {
 		}
 	}
 
-	size_t   ttf_size = 0;
+	size_t ttf_size = 0;
 	uint8_t* ttf_data = read_file(ttf_path, &ttf_size);
 	if (!ttf_data) {
 		fprintf(stderr, "fontbake: cannot read '%s'\n", ttf_path);
@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
 	}
 
 	FontAtlasResult result;
-	char            err[512];
+	char err[512];
 	if (!font_atlas_build(ttf_data, ttf_size, &params, &result, err, sizeof err)) {
 		fprintf(stderr, "fontbake: build failed: %s\n", err);
 		free(ttf_data);

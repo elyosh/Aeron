@@ -27,8 +27,8 @@ void Aeron_BlendRampInit(AeronBlendRamp* s) {
 	 * effective-target gate in the main loop still forces alpha→0 when
 	 * no bundle is bound or an FMV stream is deferring, so this only
 	 * takes effect for scenes that actually have a remaster. */
-	s->alpha       = 1.0f;
-	s->target      = 1.0f;
+	s->alpha = 1.0f;
+	s->target = 1.0f;
 	s->tau_seconds = 0.32f;
 }
 

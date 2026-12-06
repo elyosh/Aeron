@@ -31,14 +31,14 @@ bool AeronProbeCells_Build(const AeronFlightProbeLayout* d, AeronProbeCells* out
 
 	/* Computes the influence boxes, their union, and the probe order by
 	 * volume, smallest first (equal volumes keep index order). */
-	float    lo[AERON_FLIGHT_MAX_PROBES][3], hi[AERON_FLIGHT_MAX_PROBES][3], max[3];
+	float lo[AERON_FLIGHT_MAX_PROBES][3], hi[AERON_FLIGHT_MAX_PROBES][3], max[3];
 	uint32_t order[AERON_FLIGHT_MAX_PROBES];
 	for (uint32_t i = 0; i < d->probe_count; ++i) {
 		for (int a = 0; a < 3; ++a) {
-			lo[i][a]    = d->probes[i].center[a] - 0.5f * d->probes[i].size[a];
-			hi[i][a]    = d->probes[i].center[a] + 0.5f * d->probes[i].size[a];
+			lo[i][a] = d->probes[i].center[a] - 0.5f * d->probes[i].size[a];
+			hi[i][a] = d->probes[i].center[a] + 0.5f * d->probes[i].size[a];
 			out->min[a] = i == 0 ? lo[i][a] : fminf(out->min[a], lo[i][a]);
-			max[a]      = i == 0 ? hi[i][a] : fmaxf(max[a], hi[i][a]);
+			max[a] = i == 0 ? hi[i][a] : fmaxf(max[a], hi[i][a]);
 		}
 		uint32_t at = i;
 		for (; at > 0 && probe_volume(&d->probes[order[at - 1]]) > probe_volume(&d->probes[i]); --at)
@@ -46,13 +46,13 @@ bool AeronProbeCells_Build(const AeronFlightProbeLayout* d, AeronProbeCells* out
 		order[at] = i;
 	}
 	const float largest = fmaxf(max[0] - out->min[0], fmaxf(max[1] - out->min[1], max[2] - out->min[2]));
-	out->cell_size      = fmaxf(AERON_PROBE_CELL_MIN_SIZE, largest / AERON_PROBE_CELL_MAX_AXIS);
-	size_t cell_count   = 1;
+	out->cell_size = fmaxf(AERON_PROBE_CELL_MIN_SIZE, largest / AERON_PROBE_CELL_MAX_AXIS);
+	size_t cell_count = 1;
 	for (int a = 0; a < 3; ++a) {
 		const float cells = ceilf((max[a] - out->min[a]) / out->cell_size);
-		out->dims[a]      = cells < 1.0f                        ? 1u
-							: cells > AERON_PROBE_CELL_MAX_AXIS ? AERON_PROBE_CELL_MAX_AXIS
-																: (uint32_t)cells;
+		out->dims[a] = cells < 1.0f                        ? 1u
+					   : cells > AERON_PROBE_CELL_MAX_AXIS ? AERON_PROBE_CELL_MAX_AXIS
+														   : (uint32_t)cells;
 		cell_count *= out->dims[a];
 	}
 	out->words = calloc(cell_count, sizeof *out->words);
@@ -63,7 +63,7 @@ bool AeronProbeCells_Build(const AeronFlightProbeLayout* d, AeronProbeCells* out
 		for (uint32_t y = 0; y < out->dims[1]; ++y)
 			for (uint32_t x = 0; x < out->dims[0]; ++x) {
 				const uint32_t cell[3] = { x, y, z };
-				float          cell_lo[3], cell_hi[3];
+				float cell_lo[3], cell_hi[3];
 				for (int a = 0; a < 3; ++a) {
 					cell_lo[a] = out->min[a] + (float)cell[a] * out->cell_size;
 					cell_hi[a] = cell_lo[a] + out->cell_size;
@@ -103,7 +103,7 @@ static AeronTexture* upload_grid(AeronCommandBuffer* cmd, const Ktx2Level* level
 								 const char* name) {
 	const size_t texel = 4u * sizeof(uint16_t);
 	const size_t slice = (size_t)r[0] * r[1] * texel;
-	uint8_t*     data  = (uint8_t*)malloc(slice * 6u * r[2]);
+	uint8_t* data = (uint8_t*)malloc(slice * 6u * r[2]);
 	if (!data)
 		return NULL;
 	for (uint32_t f = 0; f < 6; ++f)
@@ -112,19 +112,19 @@ static AeronTexture* upload_grid(AeronCommandBuffer* cmd, const Ktx2Level* level
 				for (uint32_t x = 0; x < r[0]; ++x)
 					memcpy(data + slice * (f * r[2] + z) + ((size_t)y * r[0] + x) * texel,
 						   level->data + (((size_t)(y + r[1] * z) * 6u * r[0]) + 6u * x + f) * texel, texel);
-	const AeronTextureDesc desc = { .width  = (int)r[0],
+	const AeronTextureDesc desc = { .width = (int)r[0],
 									.height = (int)r[1],
 									.format = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
-									.usage  = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
-									.depth  = (int)(6u * r[2]),
+									.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+									.depth = (int)(6u * r[2]),
 									.debug_name = name };
-	AeronTexture*          texture      = Aeron_CreateTexture(&desc);
-	const AeronTextureUploadDesc upload = { .texture  = texture,
-											.width    = (int)r[0],
-											.height   = (int)r[1],
+	AeronTexture* texture = Aeron_CreateTexture(&desc);
+	const AeronTextureUploadDesc upload = { .texture = texture,
+											.width = (int)r[0],
+											.height = (int)r[1],
 											.raw_data = data,
 											.raw_size = (uint32_t)(slice * 6u * r[2]),
-											.depth    = (int)(6u * r[2]) };
+											.depth = (int)(6u * r[2]) };
 	if (texture && !Aeron_UploadTextureDataCmd(cmd, &upload)) {
 		Aeron_DestroyTexture(texture);
 		texture = NULL;
@@ -135,7 +135,7 @@ static AeronTexture* upload_grid(AeronCommandBuffer* cmd, const Ktx2Level* level
 
 static float half_to_float(uint16_t h) {
 	const uint32_t sign = (uint32_t)(h & 0x8000u) << 16, exponent = (h >> 10) & 0x1Fu, mantissa = h & 0x3FFu;
-	uint32_t       bits;
+	uint32_t bits;
 	if (exponent == 0) {
 		const float value = ldexpf((float)mantissa, -24);
 		return sign ? -value : value;
@@ -153,34 +153,34 @@ static float half_to_float(uint16_t h) {
  * whose centre does not get the full grid weight. */
 static void probe_capture_light(const AeronFlightProbeLayout* def, const Ktx2Level* level, float out[][8]) {
 	memset(out, 0, sizeof(float[8]) * def->probe_count);
-	const uint16_t*    texels       = (const uint16_t*)level->data;
-	const uint32_t*    r            = def->grid_resolution;
+	const uint16_t* texels = (const uint16_t*)level->data;
+	const uint32_t* r = def->grid_resolution;
 	static const float luminance[3] = { 0.2126f, 0.7152f, 0.0722f };
 	for (uint32_t k = 0; k < def->probe_count; ++k) {
 		/* Texel coordinates, with point i at i + 0.5. The shader's grid
 		 * weight is 1 from -0.5 to r + 0.5. Then clamped point coordinates. */
 		float g[3];
-		bool  inside = true;
+		bool inside = true;
 		for (int a = 0; a < 3; ++a) {
 			const float s = ((float)r[a] + 1.0f) / def->grid_size[a];
 			g[a] = (def->probes[k].center[a] - def->grid_center[a]) * s + 0.5f * ((float)r[a] + 1.0f) - 0.5f;
 			inside = inside && g[a] >= -0.5f && g[a] <= (float)r[a] + 0.5f;
-			g[a]   = fminf(fmaxf(g[a] - 0.5f, 0.0f), (float)r[a] - 1.0f);
+			g[a] = fminf(fmaxf(g[a] - 0.5f, 0.0f), (float)r[a] - 1.0f);
 		}
 		if (!inside)
 			continue;
 		uint32_t i0[3], i1[3];
-		float    t[3];
+		float t[3];
 		for (int a = 0; a < 3; ++a) {
 			i0[a] = (uint32_t)g[a];
 			i1[a] = i0[a] + 1u < r[a] ? i0[a] + 1u : i0[a];
-			t[a]  = g[a] - (float)i0[a];
+			t[a] = g[a] - (float)i0[a];
 		}
 		for (int corner = 0; corner < 8; ++corner) {
 			const uint32_t x = corner & 1 ? i1[0] : i0[0], y = corner & 2 ? i1[1] : i0[1],
 						   z = corner & 4 ? i1[2] : i0[2];
-			const float    w = (corner & 1 ? t[0] : 1.0f - t[0]) * (corner & 2 ? t[1] : 1.0f - t[1]) *
-							   (corner & 4 ? t[2] : 1.0f - t[2]);
+			const float w = (corner & 1 ? t[0] : 1.0f - t[0]) * (corner & 2 ? t[1] : 1.0f - t[1]) *
+							(corner & 4 ? t[2] : 1.0f - t[2]);
 			for (int f = 0; f < 6; ++f) {
 				/* Face f of point (x, y, z) is texel 6 x + f of row y + ry z. */
 				const uint16_t* texel = texels + (((size_t)(y + r[1] * z) * 6u * r[0]) + 6u * x + f) * 4u;
@@ -201,41 +201,41 @@ static AeronBuffer* build_probe_buffer(AeronCommandBuffer* cmd, const AeronFligh
 	const size_t elements =
 		AERON_PROBE_BUFFER_HEADER + AERON_PROBE_BUFFER_RECORD * def->probe_count + (cell_count + 3u) / 4u;
 	const uint32_t bytes = (uint32_t)(elements * 16u);
-	uint32_t*      words = (uint32_t*)calloc(elements, 16u);
+	uint32_t* words = (uint32_t*)calloc(elements, 16u);
 	if (!words)
 		return NULL;
 	float* f = (float*)words; /* same memory as `words`, for the float fields */
 	for (int a = 0; a < 3; ++a) {
-		f[a]         = cells->min[a];
+		f[a] = cells->min[a];
 		words[4 + a] = cells->dims[a];
 	}
-	f[3]     = 1.0f / cells->cell_size;
+	f[3] = 1.0f / cells->cell_size;
 	words[7] = def->probe_count;
 	float capture[AERON_FLIGHT_MAX_PROBES][8];
 	probe_capture_light(def, grid, capture);
 	for (uint32_t k = 0; k < def->probe_count; ++k) {
 		const AeronFlightProbe* p = &def->probes[k];
-		uint32_t* record          = words + 4u * (AERON_PROBE_BUFFER_HEADER + AERON_PROBE_BUFFER_RECORD * k);
-		float*    r               = (float*)record;
+		uint32_t* record = words + 4u * (AERON_PROBE_BUFFER_HEADER + AERON_PROBE_BUFFER_RECORD * k);
+		float* r = (float*)record;
 		for (int a = 0; a < 3; ++a) {
-			r[a]      = p->center[a];
-			r[4 + a]  = 2.0f / p->size[a];
-			r[8 + a]  = 0.5f * p->parallax_size[a];
+			r[a] = p->center[a];
+			r[4 + a] = 2.0f / p->size[a];
+			r[8 + a] = 0.5f * p->parallax_size[a];
 			r[12 + a] = p->parallax_center[a];
 		}
 		memcpy(r + 16, capture[k], sizeof capture[k]); /* elements 4 and 5 */
-		r[3]       = 1.0f / p->falloff;
-		record[7]  = k;
+		r[3] = 1.0f / p->falloff;
+		record[7] = k;
 		record[11] = (p->shape == AERON_FLIGHT_PROBE_ELLIPSOID ? 1u : 0u) |
 					 (p->parallax_shape == AERON_FLIGHT_PROBE_ELLIPSOID ? 2u : 0u);
 	}
 	memcpy(words + 4u * (AERON_PROBE_BUFFER_HEADER + AERON_PROBE_BUFFER_RECORD * def->probe_count),
 		   cells->words, cell_count * sizeof *cells->words);
 	AeronBuffer* buffer = Aeron_CreateBuffer(&(AeronBufferDesc) {
-		.size         = bytes,
-		.usage        = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
+		.size = bytes,
+		.usage = AERON_BUFFER_USAGE_STORAGE | AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
 		.memory_usage = AERON_MEMORY_USAGE_GPU_ONLY,
-		.debug_name   = "scene.probe_set",
+		.debug_name = "scene.probe_set",
 	});
 	if (buffer && !Aeron_UploadBufferDataCmd(cmd, buffer, 0, words, bytes)) {
 		Aeron_DestroyBuffer(buffer);
@@ -254,11 +254,11 @@ AeronProbeSet* AeronProbeSet_Create(AeronCommandBuffer* cmd, const AeronFlightPr
 		name = "model";
 	char label[128];
 	snprintf(label, sizeof label, "%s.probes", name);
-	AeronProbeSet*  set   = (AeronProbeSet*)calloc(1, sizeof *set);
-	Ktx2*           cubes = ktx2_open_mem(probes->cubes, probes->cubes_size, label);
-	Ktx2*           grid  = ktx2_open_mem(probes->grid, probes->grid_size, label);
+	AeronProbeSet* set = (AeronProbeSet*)calloc(1, sizeof *set);
+	Ktx2* cubes = ktx2_open_mem(probes->cubes, probes->cubes_size, label);
+	Ktx2* grid = ktx2_open_mem(probes->grid, probes->grid_size, label);
 	AeronProbeCells cells;
-	const char*     failure = NULL;
+	const char* failure = NULL;
 	memset(&cells, 0, sizeof cells);
 	if (!set || !AeronProbeCells_Build(&probes->layout, &cells)) {
 		failure = "out of memory";
@@ -269,28 +269,28 @@ AeronProbeSet* AeronProbeSet_Create(AeronCommandBuffer* cmd, const AeronFlightPr
 											 AERON_TEXTURE_USAGE_SAMPLED)) {
 		failure = "the device cannot sample the image formats";
 	} else {
-		const Ktx2Level level        = ktx2_level(grid, 0);
-		uint32_t        buffer_bytes = 0;
-		set->layout                  = probes->layout;
-		set->has_reflection_plane    = reflection_plane != NULL;
+		const Ktx2Level level = ktx2_level(grid, 0);
+		uint32_t buffer_bytes = 0;
+		set->layout = probes->layout;
+		set->has_reflection_plane = reflection_plane != NULL;
 		if (reflection_plane)
 			set->reflection_plane = *reflection_plane;
-		set->cubes          = Aeron_ImageUploadKtx2(cmd, cubes, label);
-		set->grid           = upload_grid(cmd, &level, probes->layout.grid_resolution, label);
-		set->buffer         = build_probe_buffer(cmd, &probes->layout, &cells, &level, &buffer_bytes);
-		set->sampler        = Aeron_CreateSampler(&(AeronSamplerDesc) {
+		set->cubes = Aeron_ImageUploadKtx2(cmd, cubes, label);
+		set->grid = upload_grid(cmd, &level, probes->layout.grid_resolution, label);
+		set->buffer = build_probe_buffer(cmd, &probes->layout, &cells, &level, &buffer_bytes);
+		set->sampler = Aeron_CreateSampler(&(AeronSamplerDesc) {
 			.min_filter = AERON_FILTER_LINEAR,
 			.mag_filter = AERON_FILTER_LINEAR,
 			.mip_filter = AERON_FILTER_LINEAR,
-			.address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.address_w  = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.max_lod    = 1000.0f,
+			.address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.address_v = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.address_w = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.max_lod = 1000.0f,
 		});
-		set->mip_count      = (uint32_t)ktx2_level_count(cubes);
+		set->mip_count = (uint32_t)ktx2_level_count(cubes);
 		set->overflow_cells = cells.overflow_cells;
-		const uint32_t* r   = probes->layout.grid_resolution;
-		set->bytes          = (uint64_t)r[0] * r[1] * 6u * r[2] * 8u + buffer_bytes;
+		const uint32_t* r = probes->layout.grid_resolution;
+		set->bytes = (uint64_t)r[0] * r[1] * 6u * r[2] * 8u + buffer_bytes;
 		for (int i = 0; i < ktx2_level_count(cubes); ++i)
 			set->bytes += ktx2_level(cubes, i).size;
 		if (!set->cubes || !set->grid || !set->buffer || !set->sampler)
@@ -311,13 +311,13 @@ AeronProbeSet* AeronProbeSet_Create(AeronCommandBuffer* cmd, const AeronFlightPr
 	const AeronFlightProbeLayout* d = &set->layout;
 	for (int a = 0; a < 3; ++a) {
 		/* The grid light reaches one point spacing beyond the grid box. */
-		const float reach  = d->grid_size[a] * (0.5f + 1.0f / (float)(d->grid_resolution[a] + 1u));
+		const float reach = d->grid_size[a] * (0.5f + 1.0f / (float)(d->grid_resolution[a] + 1u));
 		set->bounds_min[a] = d->grid_center[a] - reach;
 		set->bounds_max[a] = d->grid_center[a] + reach;
 		for (uint32_t k = 0; k < d->probe_count; ++k) {
 			const AeronFlightProbe* p = &d->probes[k];
-			set->bounds_min[a]        = fminf(set->bounds_min[a], p->center[a] - 0.5f * p->size[a]);
-			set->bounds_max[a]        = fmaxf(set->bounds_max[a], p->center[a] + 0.5f * p->size[a]);
+			set->bounds_min[a] = fminf(set->bounds_min[a], p->center[a] - 0.5f * p->size[a]);
+			set->bounds_max[a] = fmaxf(set->bounds_max[a], p->center[a] + 0.5f * p->size[a]);
 		}
 	}
 	return set;

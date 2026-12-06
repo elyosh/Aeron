@@ -11,7 +11,7 @@
  * different scopes stay distinct. */
 static uint32_t ui_fnv1a(uint32_t seed, const void* data, size_t size) {
 	const uint8_t* bytes = (const uint8_t*)data;
-	uint32_t       hash  = seed;
+	uint32_t hash = seed;
 	for (size_t i = 0; i < size; i++) {
 		hash ^= bytes[i];
 		hash *= 16777619u;
@@ -48,7 +48,7 @@ int ui_label_text_len(const char* label) {
 
 UiStateSlot* ui_state(AeronUiContext* ctx, AeronUiId id) {
 	const uint32_t start = id % AERON_UI_STATE_SLOTS;
-	UiStateSlot*   best  = NULL;
+	UiStateSlot* best = NULL;
 
 	for (uint32_t probe = 0; probe < 8; probe++) {
 		UiStateSlot* slot = &ctx->state[(start + probe) % AERON_UI_STATE_SLOTS];
@@ -69,9 +69,9 @@ UiStateSlot* ui_state(AeronUiContext* ctx, AeronUiId id) {
 	if (!best) {
 		return NULL;
 	}
-	best->id    = id;
-	best->v0    = 0.0f;
-	best->v1    = 0.0f;
+	best->id = id;
+	best->v0 = 0.0f;
+	best->v1 = 0.0f;
 	best->frame = ctx->frame_id;
 	return best;
 }
@@ -104,17 +104,17 @@ AeronUiContext* AeronUi_Create(const AeronUiDesc* desc) {
 	const int record_cap =
 		desc && desc->draw_record_cap > 0 ? desc->draw_record_cap : AERON_UI_DEFAULT_RECORDS;
 
-	ctx->max_widgets  = max_widgets;
-	ctx->sound_fn     = desc ? desc->sound_fn : NULL;
-	ctx->sound_user   = desc ? desc->sound_user : NULL;
-	ctx->widgets      = (UiWidgetRec*)calloc((size_t)max_widgets, sizeof *ctx->widgets);
+	ctx->max_widgets = max_widgets;
+	ctx->sound_fn = desc ? desc->sound_fn : NULL;
+	ctx->sound_user = desc ? desc->sound_user : NULL;
+	ctx->widgets = (UiWidgetRec*)calloc((size_t)max_widgets, sizeof *ctx->widgets);
 	ctx->prev_widgets = (UiWidgetRec*)calloc((size_t)max_widgets, sizeof *ctx->prev_widgets);
-	ctx->list         = AeronDrawList_Create(record_cap);
+	ctx->list = AeronDrawList_Create(record_cap);
 	if (!ctx->widgets || !ctx->prev_widgets || !ctx->list) {
 		AeronUi_Destroy(ctx);
 		return NULL;
 	}
-	ctx->theme    = *AeronUi_DefaultTheme();
+	ctx->theme = *AeronUi_DefaultTheme();
 	ctx->frame_id = 1;
 	return ctx;
 }
@@ -151,20 +151,20 @@ void AeronUi_SetFonts(AeronUiContext* ctx, const AeronUiFontSet* fonts) {
  * through unmapped. */
 static void ui_update_mouse(AeronUiContext* ctx) {
 	const AeronMouseSnapshot* mouse = &ctx->input->mouse;
-	int                       logical_w, logical_h;
-	float                     x = (float)mouse->x;
-	float                     y = (float)mouse->y;
+	int logical_w, logical_h;
+	float x = (float)mouse->x;
+	float y = (float)mouse->y;
 
 	if (Aeron_GetLogicalSize(&logical_w, &logical_h)) {
 		x = x * (float)ctx->out_w / (float)logical_w;
 		y = y * (float)ctx->out_h / (float)logical_h;
 	}
 	ctx->mouse_present = mouse->inside_content;
-	ctx->mouse_moved   = fabsf(x - ctx->last_mouse_x) > 0.5f || fabsf(y - ctx->last_mouse_y) > 0.5f;
-	ctx->last_mouse_x  = x;
-	ctx->last_mouse_y  = y;
-	ctx->mouse_x       = x;
-	ctx->mouse_y       = y;
+	ctx->mouse_moved = fabsf(x - ctx->last_mouse_x) > 0.5f || fabsf(y - ctx->last_mouse_y) > 0.5f;
+	ctx->last_mouse_x = x;
+	ctx->last_mouse_y = y;
+	ctx->mouse_x = x;
+	ctx->mouse_y = y;
 }
 
 void AeronUi_BeginFrame(AeronUiContext* ctx, const AeronUiFrameDesc* frame) {
@@ -175,24 +175,24 @@ void AeronUi_BeginFrame(AeronUiContext* ctx, const AeronUiFrameDesc* frame) {
 		return;
 	}
 	ctx->frame_active = 1;
-	ctx->input        = frame->input;
-	ctx->dt           = frame->dt_seconds > 0.0f ? frame->dt_seconds : 0.0f;
+	ctx->input = frame->input;
+	ctx->dt = frame->dt_seconds > 0.0f ? frame->dt_seconds : 0.0f;
 
 	/* Output space: explicit (offline tests) or the engine content rect. */
 	if (frame->output_w > 0 && frame->output_h > 0) {
-		ctx->out_w        = frame->output_w;
-		ctx->out_h        = frame->output_h;
+		ctx->out_w = frame->output_w;
+		ctx->out_h = frame->output_h;
 		ctx->content_rect = (AeronRectI) { 0, 0, ctx->out_w, ctx->out_h };
-		ctx->direct_path  = 0;
-		ctx->offline      = 1;
+		ctx->direct_path = 0;
+		ctx->offline = 1;
 	} else {
 		if (!Aeron_GetContentPixelRect(&ctx->content_rect)) {
 			ctx->content_rect = (AeronRectI) { 0, 0, 1920, 1080 };
 		}
-		ctx->out_w       = ctx->content_rect.width;
-		ctx->out_h       = ctx->content_rect.height;
+		ctx->out_w = ctx->content_rect.width;
+		ctx->out_h = ctx->content_rect.height;
 		ctx->direct_path = Aeron_CanRenderDirectToSwapchain(ctx->out_w, ctx->out_h);
-		ctx->offline     = 0;
+		ctx->offline = 0;
 	}
 	ctx->scale = (float)ctx->out_h / AERON_UI_REFERENCE_H;
 	if (ctx->scale <= 0.0f) {
@@ -200,27 +200,27 @@ void AeronUi_BeginFrame(AeronUiContext* ctx, const AeronUiFrameDesc* frame) {
 	}
 
 	/* Swap the widget index double buffer. */
-	UiWidgetRec* swap      = ctx->prev_widgets;
-	ctx->prev_widgets      = ctx->widgets;
+	UiWidgetRec* swap = ctx->prev_widgets;
+	ctx->prev_widgets = ctx->widgets;
 	ctx->prev_widget_count = ctx->widget_count;
-	ctx->widgets           = swap;
-	ctx->widget_count      = 0;
-	ctx->widget_dropped    = 0;
+	ctx->widgets = swap;
+	ctx->widget_count = 0;
+	ctx->widget_dropped = 0;
 
 	/* Per-frame declaration state. */
-	ctx->id_stack_depth           = 0;
-	ctx->layout_depth             = 0;
-	ctx->window_depth             = 0;
-	ctx->next_col_run             = 0;
-	ctx->scope_depth              = 0;
-	ctx->modal_open_id            = 0;
-	ctx->hot_id                   = 0;
-	ctx->any_window               = 0;
-	ctx->cancel_consumed          = 0;
-	ctx->value_changed            = 0;
-	ctx->scroll_count             = 0;
+	ctx->id_stack_depth = 0;
+	ctx->layout_depth = 0;
+	ctx->window_depth = 0;
+	ctx->next_col_run = 0;
+	ctx->scope_depth = 0;
+	ctx->modal_open_id = 0;
+	ctx->hot_id = 0;
+	ctx->any_window = 0;
+	ctx->cancel_consumed = 0;
+	ctx->value_changed = 0;
+	ctx->scroll_count = 0;
 	ctx->controller_capture_frame = ctx->controller_capture.id != 0;
-	ctx->keyboard_capture_frame   = ctx->keyboard_capture.id != 0;
+	ctx->keyboard_capture_frame = ctx->keyboard_capture.id != 0;
 
 	/* Open fade: restart when the UI was absent last frame. */
 	if (ctx->theme.open_fade_s > 0.0f) {
@@ -263,16 +263,16 @@ AeronUiOutput AeronUi_EndFrame(AeronUiContext* ctx) {
 	ui_resolve_navigation(ctx);
 
 	out.wants_keyboard = ctx->any_window;
-	out.wants_mouse    = ctx->any_window;
-	out.wants_gamepad  = ctx->any_window;
-	out.capture_all    = ctx->controller_capture_frame || ctx->keyboard_capture_frame;
+	out.wants_mouse = ctx->any_window;
+	out.wants_gamepad = ctx->any_window;
+	out.capture_all = ctx->controller_capture_frame || ctx->keyboard_capture_frame;
 	if (ctx->any_window && ctx->nav_cancel > 0 && !ctx->cancel_consumed) {
 		out.cancel_pressed = 1;
 		ui_play_sound(ctx, AERON_UI_SOUND_CANCEL);
 	}
 
 	ctx->any_window_prev = ctx->any_window;
-	ctx->frame_active    = 0;
+	ctx->frame_active = 0;
 	ctx->frame_id++;
 	return out;
 }

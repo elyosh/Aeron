@@ -11,17 +11,17 @@
 #define XWAU_MAT_LINE_MAX 3000
 
 typedef struct XwauMatEntry {
-	char          name[XWAU_MAT_NAME_MAX];
+	char name[XWAU_MAT_NAME_MAX];
 	XwauMatParams params;
-	int           section; /* index into XwauMatFile.sections */
+	int section; /* index into XwauMatFile.sections */
 } XwauMatEntry;
 
 /* The sequences of one section. */
 typedef struct XwauMatSection {
 	XwauSequence* items;
-	size_t        count;
-	int           order;     /* 0 for [Default], otherwise the 1-based order of the section */
-	char          name[256]; /* the names in the header, joined with ", " */
+	size_t count;
+	int order;      /* 0 for [Default], otherwise the 1-based order of the section */
+	char name[256]; /* the names in the header, joined with ", " */
 } XwauMatSection;
 
 /* The most surface tags a file can have; a model reads at most 32. */
@@ -30,33 +30,33 @@ typedef struct XwauMatSection {
 struct XwauMatFile {
 	/* The materials that name the file's surface tags (XwauMat_SurfaceRuleAt). */
 	const XwauMatParams* surfaces[XWAU_MAT_SURFACES_MAX];
-	size_t               surface_count;
-	XwauMatParams        slot0;
-	int                  slot0_section; /* -1 without a [Default] section */
-	XwauMatEntry*        entries;
-	size_t               count;
-	size_t               cap;
-	XwauMatSection*      sections;
-	size_t               section_count;
+	size_t surface_count;
+	XwauMatParams slot0;
+	int slot0_section; /* -1 without a [Default] section */
+	XwauMatEntry* entries;
+	size_t count;
+	size_t cap;
+	XwauMatSection* sections;
+	size_t section_count;
 };
 
 void XwauMat_CodeDefaults(XwauMatParams* out) {
 	memset(out, 0, sizeof *out);
-	out->metallic           = 0.30f; /* DEFAULT_METALLIC */
-	out->intensity          = 0.25f; /* DEFAULT_SPEC_INT */
-	out->glossiness         = 0.02f; /* DEFAULT_GLOSSINESS */
-	out->nm_intensity       = 0.5f;
-	out->specular_val       = 0.0f; /* DEFAULT_SPEC_VALUE */
-	out->light_uv[0]        = 0.1f;
-	out->light_uv[1]        = 0.5f;
-	out->joystick_max_yaw   = 10.0f;
+	out->metallic = 0.30f;   /* DEFAULT_METALLIC */
+	out->intensity = 0.25f;  /* DEFAULT_SPEC_INT */
+	out->glossiness = 0.02f; /* DEFAULT_GLOSSINESS */
+	out->nm_intensity = 0.5f;
+	out->specular_val = 0.0f; /* DEFAULT_SPEC_VALUE */
+	out->light_uv[0] = 0.1f;
+	out->light_uv[1] = 0.5f;
+	out->joystick_max_yaw = 10.0f;
 	out->joystick_max_pitch = -10.0f;
-	out->lava_speed         = 1.0f;
-	out->lava_size          = 1.0f;
-	out->lava_color[0]      = 1.0f;
-	out->lava_color[1]      = 0.35f;
-	out->lava_color[2]      = 0.05f;
-	out->lava_tiling        = true;
+	out->lava_speed = 1.0f;
+	out->lava_size = 1.0f;
+	out->lava_color[0] = 1.0f;
+	out->lava_color[1] = 0.35f;
+	out->lava_color[2] = 0.05f;
+	out->lava_tiling = true;
 }
 
 static int ascii_casecmp(const char* a, const char* b) {
@@ -107,7 +107,7 @@ static int scan_key_line(const char* line, char* param, size_t param_cap, char* 
  * values it doesn't read are kept. */
 static void read_point(const char* line, float out[3]) {
 	const char* equals = strchr(line, '=');
-	float       xyz[3] = { out[0], out[1], out[2] };
+	float xyz[3] = { out[0], out[1], out[2] };
 	if (equals && sscanf(equals + 1, "%f, %f, %f", &xyz[0], &xyz[1], &xyz[2]) > 0)
 		memcpy(out, xyz, sizeof xyz);
 }
@@ -140,7 +140,7 @@ static bool read_lever_line(const char* param, const char* line, float f, XwauMa
 	for (int kind = 0; kind < 2; ++kind) {
 		for (int axis = 0; axis < 3; ++axis) {
 			if (ascii_casecmp(param, kRotations[kind][axis]) == 0) {
-				m->lever      = kind == 0 ? XWAU_LEVER_THROTTLE : XWAU_LEVER_HYPERSPACE;
+				m->lever = kind == 0 ? XWAU_LEVER_THROTTLE : XWAU_LEVER_HYPERSPACE;
 				m->lever_axis = axis;
 				read_point(line, m->lever_root);
 				return true;
@@ -158,8 +158,8 @@ static bool read_lever_line(const char* param, const char* line, float f, XwauMa
 
 /* The greeble keys of ReadMaterialLine. Returns false for another key. */
 static bool read_greeble_line(const char* param, const char* value, float f, XwauMatParams* m) {
-	static const char* const kKeys[5]  = { "GreebleTex", "GreebleBlendMode", "GreebleMix", "GreebleScale",
-										   "GreebleDistance" };
+	static const char* const kKeys[5] = { "GreebleTex", "GreebleBlendMode", "GreebleMix", "GreebleScale",
+										  "GreebleDistance" };
 	static const char* const kBlends[] = {
 		"MULTIPLY", "OVERLAY", "SCREEN", "REPLACE", "NORMAL_MAP", "UV_DISP", "UV_DISP_AND_NORMAL_MAP"
 	};
@@ -243,7 +243,7 @@ static bool read_material_line(const char* line, XwauMatParams* m) {
 	else if (ascii_casecmp(param, "Light") == 0) {
 		/* LoadLightColor reads the three numbers after the '='. */
 		const char* equals = strchr(line, '=');
-		float       rgb[3];
+		float rgb[3];
 		if (equals && sscanf(equals + 1, "%f, %f, %f", &rgb[0], &rgb[1], &rgb[2]) == 3) {
 			m->has_light = true;
 			memcpy(m->light, rgb, sizeof rgb);
@@ -252,14 +252,14 @@ static bool read_material_line(const char* line, XwauMatParams* m) {
 		/* LoadUVCoord reads the two numbers after the '='. With fewer, it
 		 * stores values it never read, so this keeps the previous ones. */
 		const char* equals = strchr(line, '=');
-		float       uv[2];
+		float uv[2];
 		if (equals && sscanf(equals + 1, "%f, %f", &uv[0], &uv[1]) == 2)
 			memcpy(m->light_uv, uv, sizeof uv);
 	} else if (ascii_casecmp(param, "light_falloff") == 0) {
 		m->light_falloff = f;
 	} else if (ascii_casecmp(param, "light_angle") == 0) {
 		m->has_light_angle = true;
-		m->light_angle     = f;
+		m->light_angle = f;
 	} else if (ascii_casecmp(param, "SkipWhenDisabled") == 0) {
 		m->skip_when_disabled = f != 0.0f;
 	} else if (ascii_casecmp(param, "DisplayIfSpeedGE") == 0) {
@@ -280,7 +280,7 @@ static bool read_material_line(const char* line, XwauMatParams* m) {
 		m->lava_tiling = f != 0.0f;
 	} else if (ascii_casecmp(param, "LavaColor") == 0) {
 		const char* equals = strchr(line, '=');
-		float       rgb[3];
+		float rgb[3];
 		if (equals && sscanf(equals + 1, "%f, %f, %f", &rgb[0], &rgb[1], &rgb[2]) == 3)
 			memcpy(m->lava_color, rgb, sizeof rgb);
 	} else {
@@ -486,9 +486,9 @@ static void parse_event(const char* s, XwauSequence* q) {
 	size_t n = 0;
 	while (*s && !isspace((unsigned char)*s) && n + 1 < sizeof token)
 		token[n++] = *s++;
-	token[n]         = 0;
-	q->event[0]      = 0;
-	q->instance      = false;
+	token[n] = 0;
+	q->event[0] = 0;
+	q->instance = false;
 	q->event_unknown = n > 0;
 	for (size_t i = 0; i < sizeof kGameEvents / sizeof kGameEvents[0]; ++i) {
 		if (ascii_casecmp(token, kGameEvents[i]) == 0) {
@@ -501,7 +501,7 @@ static void parse_event(const char* s, XwauSequence* q) {
 		if (ascii_casecmp(token, kInstanceEvents[i]) == 0) {
 			if (i)
 				snprintf(q->event, sizeof q->event, "%s", kInstanceEvents[i]);
-			q->instance      = true;
+			q->instance = true;
 			q->event_unknown = false;
 		}
 	}
@@ -544,14 +544,14 @@ static char* parse_modifiers(char* s, XwauSequence* q) {
 			s = t;
 		} else if (stristr_m(s, "FIXED_LOC")) {
 			q->loc = XWAU_SEQ_LOC_FIXED;
-			t      = s;
+			t = s;
 			if (!skip_to(&t, ','))
 				return NULL;
 			t++;
 			s = t;
 		} else if (stristr_m(s, "RAND_LOC")) {
 			q->loc = XWAU_SEQ_LOC_INSIDE;
-			t      = s;
+			t = s;
 			while (*t && *t != ',' && *t != '=')
 				t++;
 			if (!*t)
@@ -564,7 +564,7 @@ static char* parse_modifiers(char* s, XwauSequence* q) {
 						return NULL;
 					t++;
 				}
-				*t         = 0;
+				*t = 0;
 				float v[4] = { 0, 0, 0, 0 };
 				sscanf(s, "%f, %f, %f, %f", &v[0], &v[1], &v[2], &v[3]);
 				memcpy(q->loc_range, v, sizeof v);
@@ -584,7 +584,7 @@ static char* parse_modifiers(char* s, XwauSequence* q) {
 			*t = 0;
 			t++;
 			q->rand_scale = false;
-			s             = t;
+			s = t;
 		} else if (stristr_m(s, "RAND_SCALE")) {
 			t = s;
 			if (!skip_to(&t, '='))
@@ -596,12 +596,12 @@ static char* parse_modifiers(char* s, XwauSequence* q) {
 					return NULL;
 				t++;
 			}
-			*t      = 0;
+			*t = 0;
 			float a = 1, b = 1;
 			sscanf(s, "%f, %f", &a, &b);
 			q->rand_scale = true;
-			q->scale[0]   = a;
-			q->scale[1]   = b;
+			q->scale[0] = a;
+			q->scale[1] = b;
 			t++;
 			s = t;
 		} else {
@@ -694,8 +694,8 @@ static bool parse_listed(const char* line, XwauSequence* q) {
 		char* t = s;
 		if (!skip_to(&t, '}'))
 			return false;
-		*t        = 0;
-		int   raw = 0;
+		*t = 0;
+		int raw = 0;
 		float rgb[3];
 		if (sscanf(s, "%d, [%f, %f, %f]", &raw, &rgb[0], &rgb[1], &rgb[2]) >= 4) {
 			q->alpha_mode = raw == 1 || raw == 2 ? raw : 0;
@@ -708,7 +708,7 @@ static bool parse_listed(const char* line, XwauSequence* q) {
 		s = t + 1;
 		SKIP_SPACES(s);
 	}
-	int   prev_group = -1, prev_image = -1;
+	int prev_group = -1, prev_image = -1;
 	float prev_seconds = 0.0f, prev_intensity = 1.0f;
 	/* As in XWAU, a frame without a readable intensity uses the previous one. */
 	float intensity = 1.0f;
@@ -746,7 +746,7 @@ static bool parse_listed(const char* line, XwauSequence* q) {
 		} else if (image != prev_image && prev_image >= 0) {
 			/* InterpolateTexSequence: adds the images after the previous image up
 			 * to this one, in the group of the previous image. */
-			const int   step = image > prev_image ? 1 : -1;
+			const int step = image > prev_image ? 1 : -1;
 			const float size = (float)(image - prev_image);
 			for (int cur = prev_image + step;; cur += step) {
 				const float sec =
@@ -759,9 +759,9 @@ static bool parse_listed(const char* line, XwauSequence* q) {
 					break;
 			}
 		}
-		prev_group     = group;
-		prev_image     = image;
-		prev_seconds   = seconds;
+		prev_group = group;
+		prev_image = image;
+		prev_seconds = seconds;
 		prev_intensity = intensity;
 		if (!*t)
 			break;
@@ -802,14 +802,14 @@ static bool parse_frames(const char* line, XwauSequence* q) {
 		return false;
 	first_token(token, path, sizeof path);
 	SKIP_SPACES(s);
-	float     fps = 30.0f, intensity = 0.0f, rgb[3] = { 1, 1, 1 }, aspect = 1.0f, ofs[2] = { 0, 0 };
-	int       lightmap = 0, raw_alpha = 0, clamp = 0;
+	float fps = 30.0f, intensity = 0.0f, rgb[3] = { 1, 1, 1 }, aspect = 1.0f, ofs[2] = { 0, 0 };
+	int lightmap = 0, raw_alpha = 0, clamp = 0;
 	const int n = sscanf(s, "%f, %d, %f, %d; [%f, %f, %f], %f, %f, %f, %d", &fps, &lightmap, &intensity,
 						 &raw_alpha, &rgb[0], &rgb[1], &rgb[2], &aspect, &ofs[0], &ofs[1], &clamp);
 	/* All frames of the group use this intensity. */
-	q->intensity  = intensity;
-	q->fps        = fps;
-	q->layer      = lightmap ? XWAU_SEQ_ILLUMINATION : XWAU_SEQ_COLOUR;
+	q->intensity = intensity;
+	q->fps = fps;
+	q->layer = lightmap ? XWAU_SEQ_ILLUMINATION : XWAU_SEQ_COLOUR;
 	q->alpha_mode = n >= 4 && (raw_alpha == 1 || raw_alpha == 2) ? raw_alpha : 0;
 	if (n >= 7)
 		memcpy(q->tint, rgb, sizeof rgb);
@@ -830,17 +830,17 @@ static bool parse_frames(const char* line, XwauSequence* q) {
 	split[4] = 0;
 	if (!PathFormat(q->dat, sizeof q->dat, "%s", path))
 		return false;
-	const char* gi   = split + 5;
+	const char* gi = split + 5;
 	const char* dash = strrchr(gi, '-');
-	q->group_frames  = true;
-	q->group         = atoi(gi);
-	q->image         = dash && dash > gi ? atoi(dash + 1) : -1;
+	q->group_frames = true;
+	q->group = atoi(gi);
+	q->image = dash && dash > gi ? atoi(dash + 1) : -1;
 	return true;
 }
 
 static void sequence_free(XwauSequence* q) {
 	free(q->frames);
-	q->frames      = NULL;
+	q->frames = NULL;
 	q->frame_count = 0;
 }
 
@@ -867,20 +867,20 @@ static bool read_sequence_line(const char* param, const char* line, XwauMatSecti
 	memset(&q, 0, sizeof q);
 	for (size_t i = 0; param[i] && i + 1 < sizeof q.key; ++i)
 		q.key[i] = (char)tolower((unsigned char)param[i]);
-	q.mode    = stristr_c(param, "_rand")   ? XWAU_SEQ_RANDOM
-				: stristr_c(param, "_once") ? XWAU_SEQ_ONCE
-											: XWAU_SEQ_LOOP;
-	q.layer   = ascii_casecmp(param, "lightmap_seq") == 0 || ascii_casecmp(param, "lightmap_rand") == 0
-					? XWAU_SEQ_ILLUMINATION
-					: XWAU_SEQ_COLOUR;
+	q.mode = stristr_c(param, "_rand")   ? XWAU_SEQ_RANDOM
+			 : stristr_c(param, "_once") ? XWAU_SEQ_ONCE
+										 : XWAU_SEQ_LOOP;
+	q.layer = ascii_casecmp(param, "lightmap_seq") == 0 || ascii_casecmp(param, "lightmap_rand") == 0
+				  ? XWAU_SEQ_ILLUMINATION
+				  : XWAU_SEQ_COLOUR;
 	q.tint[0] = q.tint[1] = q.tint[2] = 1.0f;
-	q.aspect                          = 1.0f;
+	q.aspect = 1.0f;
 	q.scale[0] = q.scale[1] = 1.0f;
-	q.loc                   = XWAU_SEQ_LOC_RANGE;
+	q.loc = XWAU_SEQ_LOC_RANGE;
 	q.loc_range[0] = q.loc_range[1] = -0.2f;
 	q.loc_range[2] = q.loc_range[3] = 0.2f;
-	q.image                         = -1;
-	q.section                       = section->order;
+	q.image = -1;
+	q.section = section->order;
 	if (listed)
 		parse_listed(line, &q);
 	else
@@ -901,12 +901,12 @@ static bool read_sequence_line(const char* param, const char* line, XwauMatSecti
 
 static bool push_entry(XwauMatFile* file, const char* name, const XwauMatParams* params) {
 	if (file->count == file->cap) {
-		size_t        cap   = file->cap ? file->cap * 2 : 32;
+		size_t cap = file->cap ? file->cap * 2 : 32;
 		XwauMatEntry* grown = (XwauMatEntry*)realloc(file->entries, cap * sizeof *grown);
 		if (!grown)
 			return false;
 		file->entries = grown;
-		file->cap     = cap;
+		file->cap = cap;
 	}
 	XwauMatEntry* e = &file->entries[file->count++];
 	snprintf(e->name, sizeof e->name, "%s", name);
@@ -928,7 +928,7 @@ static bool save_section(XwauMatFile* file, char (*names)[XWAU_MAT_NAME_MAX], si
 		ReportUnsupported("a .mat section that changes the greebles it gets from [Default]");
 	for (size_t i = 0; i < name_count; ++i) {
 		if (ascii_casecmp(names[i], "default") == 0) {
-			file->slot0         = *cur;
+			file->slot0 = *cur;
 			file->slot0_section = section;
 		} else if (!push_entry(file, names[i], cur)) {
 			return false;
@@ -948,7 +948,7 @@ static int open_section(XwauMatFile* file, char (*names)[XWAU_MAT_NAME_MAX], siz
 	bool is_default = false;
 	for (size_t i = 0; i < name_count; ++i)
 		is_default |= ascii_casecmp(names[i], "default") == 0;
-	section->order   = is_default ? 0 : (*next_order)++;
+	section->order = is_default ? 0 : (*next_order)++;
 	section->name[0] = 0;
 	for (size_t i = 0; i < name_count; ++i) {
 		const size_t length = strlen(section->name);
@@ -962,7 +962,7 @@ static int open_section(XwauMatFile* file, char (*names)[XWAU_MAT_NAME_MAX], siz
  * name longer than XWAU_MAT_NAME_MAX - 1, make the import fail. */
 static size_t parse_section_names(const char* line, char (*names)[XWAU_MAT_NAME_MAX], size_t cap,
 								  const char* path) {
-	size_t      count = 0;
+	size_t count = 0;
 	const char* start = line + 1;
 	while (*start && *start != ']') {
 		const char* end = start;
@@ -1006,7 +1006,7 @@ static void tag_from_name(const char* name, char* out, size_t cap) {
 	size_t n = 0;
 	for (; name[n] && n + 1 < cap; ++n) {
 		const char c = (char)tolower((unsigned char)name[n]);
-		out[n]       = ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_') ? c : '_';
+		out[n] = ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_') ? c : '_';
 	}
 	out[n] = 0;
 	if (!n)
@@ -1036,8 +1036,8 @@ static const XwauMatParams* surface_by_tag(const XwauMatFile* file, const char* 
 static void name_surface(XwauMatFile* file, const char* name, XwauMatParams* m, const char* path) {
 	if (!XwauMat_HasSurfaceRules(m))
 		return;
-	char        candidate[sizeof m->surface_tag];
-	char        own[sizeof m->surface_tag];
+	char candidate[sizeof m->surface_tag];
+	char own[sizeof m->surface_tag];
 	const char* role = role_tag(name);
 	tag_from_name(name, own, sizeof own);
 	for (int attempt = 0;; ++attempt) {
@@ -1075,20 +1075,20 @@ XwauMatFile* XwauMat_Load(const char* path, const XwauMatParams* global) {
 		fclose(f);
 		return NULL;
 	}
-	file->slot0         = *global;
+	file->slot0 = *global;
 	file->slot0_section = -1;
 
 	enum { MAX_SECTION_NAMES = 256 };
 
 	int next_order = 1;
-	int section    = -1;
+	int section = -1;
 
-	char          names[MAX_SECTION_NAMES][XWAU_MAT_NAME_MAX];
-	size_t        name_count = 0;
-	bool          saved      = true; /* lines before the first section are dropped */
-	XwauMatParams cur        = file->slot0;
-	char          line[XWAU_MAT_LINE_MAX];
-	bool          ok = true;
+	char names[MAX_SECTION_NAMES][XWAU_MAT_NAME_MAX];
+	size_t name_count = 0;
+	bool saved = true; /* lines before the first section are dropped */
+	XwauMatParams cur = file->slot0;
+	char line[XWAU_MAT_LINE_MAX];
+	bool ok = true;
 	while (ok && fgets(line, sizeof line, f)) {
 		if (line[0] == ';' || line[0] == '#')
 			continue;
@@ -1099,10 +1099,10 @@ XwauMatFile* XwauMat_Load(const char* path, const XwauMatParams* global) {
 			if (!saved)
 				ok = save_section(file, names, name_count, &cur, section);
 			name_count = parse_section_names(line, names, MAX_SECTION_NAMES, path);
-			cur        = file->slot0;
-			saved      = false;
-			section    = ok ? open_section(file, names, name_count, &next_order) : -1;
-			ok         = ok && section >= 0;
+			cur = file->slot0;
+			saved = false;
+			section = ok ? open_section(file, names, name_count, &next_order) : -1;
+			ok = ok && section >= 0;
 		} else {
 			const bool known = read_material_line(line, &cur) || listed_key(param) || frames_key(param);
 			if (!saved && !known)
@@ -1135,9 +1135,9 @@ static const char* find_skin_suffix(const char* s) {
 }
 
 static const XwauMatEntry* find_entry(const XwauMatFile* file, const char* texture_name) {
-	char        name[XWAU_MAT_NAME_MAX];
+	char name[XWAU_MAT_NAME_MAX];
 	const char* skin = find_skin_suffix(texture_name);
-	size_t      len  = skin ? (size_t)(skin - texture_name) : strlen(texture_name);
+	size_t len = skin ? (size_t)(skin - texture_name) : strlen(texture_name);
 	if (len >= sizeof name)
 		len = sizeof name - 1;
 	memcpy(name, texture_name, len);
@@ -1160,8 +1160,8 @@ static void section_sequences(const XwauMatFile* file, int section, XwauMatSeque
 	memset(out, 0, sizeof *out);
 	if (section < 0)
 		return;
-	out->items   = file->sections[section].items;
-	out->count   = file->sections[section].count;
+	out->items = file->sections[section].items;
+	out->count = file->sections[section].count;
 	out->section = file->sections[section].order;
 }
 

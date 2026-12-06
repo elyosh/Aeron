@@ -79,7 +79,7 @@
 
 typedef struct AeronAudioLimiterEntry {
 	uint64_t frame;
-	float    gain;
+	float gain;
 } AeronAudioLimiterEntry;
 
 /* The state of the limiter. Only the code that mixes and stages chunks uses
@@ -91,27 +91,27 @@ typedef struct AeronAudioLimiter {
 	/* The smallest gain needed over the window, as a queue of increasing
 	   gains: a ring of `count` entries from `head`. */
 	AeronAudioLimiterEntry window[AERON_AUDIO_LIMITER_WINDOW];
-	int                    head;
-	int                    count;
+	int head;
+	int count;
 	/* The last AERON_AUDIO_LIMITER_BOX window minimums, and their sum. */
-	float  box[AERON_AUDIO_LIMITER_BOX];
+	float box[AERON_AUDIO_LIMITER_BOX];
 	double box_sum;
-	float  gain;    /* after the release */
-	float  release; /* per-frame recovery toward the averaged gain */
+	float gain;    /* after the release */
+	float release; /* per-frame recovery toward the averaged gain */
 } AeronAudioLimiter;
 
 typedef struct AeronClipData {
-	int16_t*       pcm; /* interleaved S16, channels = channels */
-	size_t         frames;
-	int            rate;
-	int            channels;
-	int            refcount;        /* voices and jobs currently referencing the clip */
-	int            job_refs;        /* jobs mixing the clip now, outside the mixer mutex */
-	int            pending_destroy; /* destroy requested while still referenced */
-	int            mutable_pcm;
+	int16_t* pcm; /* interleaved S16, channels = channels */
+	size_t frames;
+	int rate;
+	int channels;
+	int refcount;        /* voices and jobs currently referencing the clip */
+	int job_refs;        /* jobs mixing the clip now, outside the mixer mutex */
+	int pending_destroy; /* destroy requested while still referenced */
+	int mutable_pcm;
 	AeronPcmFormat format;
-	int            in_use;
-	uint16_t       gen;
+	int in_use;
+	uint16_t gen;
 } AeronClipData;
 
 /* What mixing changes in a voice: its position, its gain ramps and its filter
@@ -126,8 +126,8 @@ typedef struct AeronVoiceMixState {
 	float gain_now[AERON_AUDIO_MAX_CHANNELS];
 	float gain_target[AERON_AUDIO_MAX_CHANNELS];
 	float gain_step[AERON_AUDIO_MAX_CHANNELS];
-	int   ramp_frames;
-	int   gains_set;
+	int ramp_frames;
+	int gains_set;
 	float lowpass_state; /* the rear low-pass of a positional voice, on its mono signal */
 	float shelf_z[2];    /* the air absorption filter's state (transposed direct form II) */
 	/* Set once the voice's HRTF state is in use. It is cleared when the
@@ -140,22 +140,22 @@ typedef struct AeronVoiceMixState {
 } AeronVoiceMixState;
 
 typedef struct AeronVoiceSlot {
-	int                in_use;
-	uint64_t           gen;
-	AeronClip          clip;
+	int in_use;
+	uint64_t gen;
+	AeronClip clip;
 	AeronVoiceMixState state;
-	size_t             start_frame;
-	uint64_t           mixed_until; /* output frame immediately after this voice's last sample */
-	int                draining;
-	float              gain;
-	float              pan;   /* 2D pan [-1..1], used when !is3d */
-	float              pitch; /* playback-rate ratio */
-	int                loop;
-	int                is3d;
+	size_t start_frame;
+	uint64_t mixed_until; /* output frame immediately after this voice's last sample */
+	int draining;
+	float gain;
+	float pan;   /* 2D pan [-1..1], used when !is3d */
+	float pitch; /* playback-rate ratio */
+	int loop;
+	int is3d;
 	AeronAudioSource3D source;
 	/* A source change made inside a 3D batch, applied at its end. */
 	AeronAudioSource3D staged_source;
-	int                staged;
+	int staged;
 	/* 1 + the index of the job mixing this voice now, or 0. A seek during the
 	   job clears it, so the job's position isn't written back. */
 	int job;
@@ -167,7 +167,7 @@ typedef struct AeronVoiceSlot {
  *   - the rear low-pass, a one-pole filter whose coefficient is 1 when it is
  *     off. */
 typedef struct AeronVoiceFilters {
-	int   shelf;
+	int shelf;
 	float b0, b1, b2, a1, a2;
 	float lowpass;
 } AeronVoiceFilters;
@@ -177,60 +177,60 @@ typedef struct AeronVoiceFilters {
  * voice's state, and the callback writes that back under the mutex, if the
  * voice still exists. */
 typedef struct AeronVoiceJob {
-	AeronVoice     voice;
-	int            slot;
+	AeronVoice voice;
+	int slot;
 	AeronClipData* clip; /* holds a reference, and counts in job_refs */
 	/* What the job mixes with. They don't change while it runs. */
-	double            start_pos;
-	double            step;
+	double start_pos;
+	double step;
 	AeronVoiceFilters filters;
-	int               loop;
-	int               frames;
-	int               skip_silent;
+	int loop;
+	int frames;
+	int skip_silent;
 	/* With HRTF: the data set (the job counts in hrtf_jobs while it uses
 	   it), the voice's direction, and whether its HRTF filtering starts from
 	   silence in this chunk. */
 	const AeronHrtf* hrtf;
-	float            azimuth;
-	float            elevation;
-	int              hrtf_start;
+	float azimuth;
+	float elevation;
+	int hrtf_start;
 	/* The voice's state, which the job changes, and the frames it mixed. */
 	AeronVoiceMixState state;
-	int                mixed;
+	int mixed;
 } AeronVoiceJob;
 
 typedef struct AeronAudioStreamSlot {
-	int      in_use;
+	int in_use;
 	uint16_t gen;
 	uint8_t* pcm;
-	size_t   capacity_frames;
-	int      rate;
-	int      channels;
-	int      bits;
-	int      block_align;
-	float    gain;
-	int      playing;
+	size_t capacity_frames;
+	int rate;
+	int channels;
+	int bits;
+	int block_align;
+	float gain;
+	int playing;
 	uint64_t write_frame;
-	double   read_position;
-	double   submitted_frames;
-	double   audible_frames;
+	double read_position;
+	double submitted_frames;
+	double audible_frames;
 	uint64_t audible_updated_ns;
 	uint64_t underruns;
 } AeronAudioStreamSlot;
 
 typedef struct AeronAudioSystem {
-	int               initialized;
-	SDL_AudioStream*  device; /* output device stream */
+	int initialized;
+	SDL_AudioStream* device; /* output device stream */
 	SDL_AudioDeviceID device_id;
-	int               device_buffer_input_frames;
-	int               device_paused;
-	uint64_t          device_paused_ns;
-	SDL_Mutex*        lock;
-	SDL_Condition*    stream_space_available;
-	SDL_Condition*    jobs_done; /* signalled when jobs release their clips and the HRTF data set */
-	int               clip_writers_waiting;
-	int               hrtf_waiting;
-	uint64_t          submitted_frames; /* includes silence mixed after a voice ends */
+	int device_buffer_input_frames;
+	int device_paused;
+	uint64_t device_paused_ns;
+	SDL_Mutex* lock;
+	SDL_Condition* stream_space_available;
+	SDL_Condition* jobs_done; /* signalled when jobs release their clips and the HRTF data set */
+	int clip_writers_waiting;
+	int hrtf_waiting;
+	uint64_t submitted_frames; /* includes silence mixed after a voice ends */
 	/* The output frames heard, as of the end of the last callback. Calls that
 	   don't take the SDL stream lock use it. */
 	uint64_t played_snapshot;
@@ -238,51 +238,51 @@ typedef struct AeronAudioSystem {
 	   in progress, and the average and peak of the last full second. */
 	uint64_t load_mix_ticks;
 	uint64_t load_frames;
-	float    load_window_peak;
-	float    load_average;
-	float    load_peak;
+	float load_window_peak;
+	float load_average;
+	float load_peak;
 
-	AeronClipData        clips[AERON_AUDIO_MAX_CLIPS];
-	AeronVoiceSlot       voices[AERON_AUDIO_MAX_VOICES];
+	AeronClipData clips[AERON_AUDIO_MAX_CLIPS];
+	AeronVoiceSlot voices[AERON_AUDIO_MAX_VOICES];
 	AeronAudioStreamSlot streams[AERON_AUDIO_MAX_STREAMS];
 
-	float              master_gain;
+	float master_gain;
 	AeronAudioListener listener;
-	int                has_listener;
+	int has_listener;
 	/* 3D batches: the nesting depth, and a listener change made inside one. */
-	int                batch_depth;
+	int batch_depth;
 	AeronAudioListener staged_listener;
-	int                listener_staged;
-	float              distance_factor;
-	float              air_absorption; /* 0 = off, 1 = physical */
-	float              rolloff_factor;
-	float              doppler_factor;
+	int listener_staged;
+	float distance_factor;
+	float air_absorption; /* 0 = off, 1 = physical */
+	float rolloff_factor;
+	float doppler_factor;
 
 	int out_channels; /* of the device stream */
 	/* The channel count of the device itself, read before the output opened
 	   it, or 0 if unknown. See Aeron_AudioOpenDevice. */
-	int               device_channels;
+	int device_channels;
 	AeronAudioLimiter limiter;
 
-	AeronVoiceJob     jobs[AERON_AUDIO_MAX_VOICES];
+	AeronVoiceJob jobs[AERON_AUDIO_MAX_VOICES];
 	AeronAudioJobHook job_hook;
-	void*             job_hook_user;
+	void* job_hook_user;
 	/* For tests: turns off the skipping of silent voices, and counts the
 	   voice chunks that were skipped. See Aeron_AudioSetSilentSkip. */
-	int      silent_skip_off;
+	int silent_skip_off;
 	uint64_t silent_skips;
 
 	/* Headphone output: the output mode, the HRTF data set, and the number of
 	   jobs using that data set. Aeron_AudioInstallHrtf waits until no job
 	   uses it before replacing it. */
 	AeronAudioOutputMode output_mode;
-	AeronHrtf*           hrtf;
-	int                  hrtf_jobs;
+	AeronHrtf* hrtf;
+	int hrtf_jobs;
 	/* The HRTF state of each voice slot, and the work buffers of one job.
 	   Only the mixing code uses them, so they need no lock. */
 	AeronHrtfVoice hrtf_voices[AERON_AUDIO_MAX_VOICES];
-	float          hrtf_input[AERON_HRTF_HISTORY + AERON_AUDIO_MIX_CHUNK];
-	float          hrtf_scratch[(AERON_AUDIO_MIX_CHUNK + AERON_HRTF_MAX_TAPS) * 2];
+	float hrtf_input[AERON_HRTF_HISTORY + AERON_AUDIO_MIX_CHUNK];
+	float hrtf_scratch[(AERON_AUDIO_MIX_CHUNK + AERON_HRTF_MAX_TAPS) * 2];
 
 	float mix[AERON_AUDIO_MIX_CHUNK * AERON_AUDIO_MAX_CHANNELS];   /* S16 scale */
 	float stage[AERON_AUDIO_MIX_CHUNK * AERON_AUDIO_MAX_CHANNELS]; /* F32, [-1, 1] */
@@ -423,8 +423,8 @@ static float Aeron_AudioNormalize(float v[3]) {
 /* Equal-power panning for positional audio. */
 static void Aeron_AudioEqualPowerPanGains(float gain, float pan, float* out_l, float* out_r) {
 	float angle = (pan + 1.0f) * 0.25f * 3.14159265358979323846f;
-	*out_l      = cosf(angle) * gain;
-	*out_r      = sinf(angle) * gain;
+	*out_l = cosf(angle) * gain;
+	*out_r = sinf(angle) * gain;
 }
 
 /* Amplitude-preserving balance for non-positional audio. At the centre both
@@ -450,11 +450,11 @@ static void Aeron_AudioBalanceGains(float gain, float balance, float* out_l, flo
  * of the mono signal, and the direction is in radians: the azimuth is
  * positive to the right, and the elevation positive upwards. */
 typedef struct AeronVoiceMixTargets {
-	float             gain[AERON_AUDIO_MAX_CHANNELS];
+	float gain[AERON_AUDIO_MAX_CHANNELS];
 	AeronVoiceFilters filters;
-	int               hrtf;
-	float             azimuth;
-	float             elevation;
+	int hrtf;
+	float azimuth;
+	float elevation;
 } AeronVoiceMixTargets;
 
 /* The unit vector from the listener to a positional voice, and its distance.
@@ -464,27 +464,27 @@ static int Aeron_AudioVoiceDirection(const AeronVoiceSlot* voice, float to_src[3
 		return 0;
 	}
 	const AeronAudioSource3D* source = &voice->source;
-	to_src[0]                        = source->pos[0] - g_audio.listener.pos[0];
-	to_src[1]                        = source->pos[1] - g_audio.listener.pos[1];
-	to_src[2]                        = source->pos[2] - g_audio.listener.pos[2];
-	*dist                            = Aeron_AudioNormalize(to_src);
+	to_src[0] = source->pos[0] - g_audio.listener.pos[0];
+	to_src[1] = source->pos[1] - g_audio.listener.pos[1];
+	to_src[2] = source->pos[2] - g_audio.listener.pos[2];
+	*dist = Aeron_AudioNormalize(to_src);
 	return 1;
 }
 
 /* The playback step: the clip's rate and the pitch, and the doppler shift
  * along the line from the source to the listener. Doesn't change the voice. */
 static double Aeron_AudioVoiceStep(const AeronVoiceSlot* voice, const AeronClipData* clip) {
-	float  base_step = ((float)clip->rate / (float)AERON_AUDIO_DEVICE_RATE) * voice->pitch;
-	double step      = base_step;
-	float  to_src[3];
-	float  dist;
+	float base_step = ((float)clip->rate / (float)AERON_AUDIO_DEVICE_RATE) * voice->pitch;
+	double step = base_step;
+	float to_src[3];
+	float dist;
 
 	if (g_audio.doppler_factor > 0.0f && Aeron_AudioVoiceDirection(voice, to_src, &dist)) {
 		float sl[3] = { -to_src[0], -to_src[1], -to_src[2] }; /* source -> listener (unit) */
-		float vls   = Aeron_AudioDot(g_audio.listener.vel, sl) * g_audio.distance_factor;
-		float vss   = Aeron_AudioDot(voice->source.vel, sl) * g_audio.distance_factor;
-		float num   = AERON_AUDIO_SOUND_SPEED - g_audio.doppler_factor * vls;
-		float den   = AERON_AUDIO_SOUND_SPEED - g_audio.doppler_factor * vss;
+		float vls = Aeron_AudioDot(g_audio.listener.vel, sl) * g_audio.distance_factor;
+		float vss = Aeron_AudioDot(voice->source.vel, sl) * g_audio.distance_factor;
+		float num = AERON_AUDIO_SOUND_SPEED - g_audio.doppler_factor * vls;
+		float den = AERON_AUDIO_SOUND_SPEED - g_audio.doppler_factor * vss;
 		if (den > 1.0f && num > 1.0f) {
 			float ratio = num / den;
 			if (ratio < 0.5f) {
@@ -517,26 +517,26 @@ static void Aeron_AudioAirShelf(float dist, float min_dist, AeronVoiceFilters* f
 		return;
 	}
 	float gain = powf(AERON_AUDIO_AIR_GAIN_PER_METRE, absorb);
-	gain       = gain > 0.001f ? gain : 0.001f;
+	gain = gain > 0.001f ? gain : 0.001f;
 
 	/* A slope of 1 makes 1/Q = sqrt((gain + 1/gain)(1/slope - 1) + 2) = sqrt(2). */
 	const float w0 =
 		2.0f * 3.14159265358979323846f * AERON_AUDIO_AIR_REFERENCE_HZ / (float)AERON_AUDIO_DEVICE_RATE;
-	const float cos_w          = cosf(w0);
-	const float alpha          = sinf(w0) / 2.0f * sqrtf(2.0f);
+	const float cos_w = cosf(w0);
+	const float alpha = sinf(w0) / 2.0f * sqrtf(2.0f);
 	const float two_sqrt_alpha = 2.0f * sqrtf(gain) * alpha;
-	const float b0             = gain * ((gain + 1.0f) + (gain - 1.0f) * cos_w + two_sqrt_alpha);
-	const float b1             = -2.0f * gain * ((gain - 1.0f) + (gain + 1.0f) * cos_w);
-	const float b2             = gain * ((gain + 1.0f) + (gain - 1.0f) * cos_w - two_sqrt_alpha);
-	const float a0             = (gain + 1.0f) - (gain - 1.0f) * cos_w + two_sqrt_alpha;
-	const float a1             = 2.0f * ((gain - 1.0f) - (gain + 1.0f) * cos_w);
-	const float a2             = (gain + 1.0f) - (gain - 1.0f) * cos_w - two_sqrt_alpha;
-	filters->shelf             = 1;
-	filters->b0                = b0 / a0;
-	filters->b1                = b1 / a0;
-	filters->b2                = b2 / a0;
-	filters->a1                = a1 / a0;
-	filters->a2                = a2 / a0;
+	const float b0 = gain * ((gain + 1.0f) + (gain - 1.0f) * cos_w + two_sqrt_alpha);
+	const float b1 = -2.0f * gain * ((gain - 1.0f) + (gain + 1.0f) * cos_w);
+	const float b2 = gain * ((gain + 1.0f) + (gain - 1.0f) * cos_w - two_sqrt_alpha);
+	const float a0 = (gain + 1.0f) - (gain - 1.0f) * cos_w + two_sqrt_alpha;
+	const float a1 = 2.0f * ((gain - 1.0f) - (gain + 1.0f) * cos_w);
+	const float a2 = (gain + 1.0f) - (gain - 1.0f) * cos_w - two_sqrt_alpha;
+	filters->shelf = 1;
+	filters->b0 = b0 / a0;
+	filters->b1 = b1 / a0;
+	filters->b2 = b2 / a0;
+	filters->a1 = a1 / a0;
+	filters->a2 = a2 / a0;
 }
 
 /* The main speakers of the 5.1 and 7.1 outputs, in order of angle, with
@@ -544,8 +544,8 @@ static void Aeron_AudioAirShelf(float dist, float min_dist, AeronVoiceFilters* f
  * in degrees, positive to the right. The LFE channel gets no positional
  * sound. */
 typedef struct AeronSpeakerLayout {
-	int   count;
-	int   channel[7];
+	int count;
+	int channel[7];
 	float angle[7];
 } AeronSpeakerLayout;
 
@@ -565,17 +565,17 @@ static const AeronSpeakerLayout g_speakers_71 = { 7,
  * radians, positive to the right; `sin_elevation` is in [-1, 1]. */
 static void Aeron_AudioSurroundGains(int channels, float azimuth, float sin_elevation, float gain,
 									 float* out) {
-	const AeronSpeakerLayout* layout  = channels == 8 ? &g_speakers_71 : &g_speakers_51;
-	const float               deg     = 3.14159265358979323846f / 180.0f;
-	const float               theta   = azimuth / deg;
-	float                     pair[7] = { 0 };
+	const AeronSpeakerLayout* layout = channels == 8 ? &g_speakers_71 : &g_speakers_51;
+	const float deg = 3.14159265358979323846f / 180.0f;
+	const float theta = azimuth / deg;
+	float pair[7] = { 0 };
 
 	for (int i = 0; i < layout->count; ++i) {
 		const int last = i == layout->count - 1;
 		const int next = last ? 0 : i + 1;
-		float     a    = layout->angle[i];
-		float     b    = layout->angle[next] + (last ? 360.0f : 0.0f);
-		float     t    = theta;
+		float a = layout->angle[i];
+		float b = layout->angle[next] + (last ? 360.0f : 0.0f);
+		float t = theta;
 		if (last && t < layout->angle[0]) {
 			t += 360.0f;
 		}
@@ -585,13 +585,13 @@ static void Aeron_AudioSurroundGains(int channels, float azimuth, float sin_elev
 		/* Weights that make the sum of the two speaker directions point at
 		   the source, scaled so that the total power is 1. */
 		const float span = sinf((b - a) * deg);
-		float       g1   = sinf((b - t) * deg) / span;
-		float       g2   = sinf((t - a) * deg) / span;
-		g1               = g1 > 0.0f ? g1 : 0.0f;
-		g2               = g2 > 0.0f ? g2 : 0.0f;
+		float g1 = sinf((b - t) * deg) / span;
+		float g2 = sinf((t - a) * deg) / span;
+		g1 = g1 > 0.0f ? g1 : 0.0f;
+		g2 = g2 > 0.0f ? g2 : 0.0f;
 		const float norm = sqrtf(g1 * g1 + g2 * g2);
-		pair[i]          = g1 / norm;
-		pair[next]       = g2 / norm;
+		pair[i] = g1 / norm;
+		pair[next] = g2 / norm;
 		break;
 	}
 
@@ -611,9 +611,9 @@ static void Aeron_AudioVoiceMixTargets(const AeronVoiceSlot* voice, int hrtf, Ae
 	memset(out->gain, 0, sizeof out->gain);
 	memset(&out->filters, 0, sizeof out->filters);
 	out->filters.lowpass = 1.0f;
-	out->hrtf            = 0;
-	out->azimuth         = 0.0f;
-	out->elevation       = 0.0f;
+	out->hrtf = 0;
+	out->azimuth = 0.0f;
+	out->elevation = 0.0f;
 	if (!voice->is3d) {
 		Aeron_AudioBalanceGains(voice->gain, voice->pan, &out->gain[0], &out->gain[1]);
 		return;
@@ -628,9 +628,9 @@ static void Aeron_AudioVoiceMixTargets(const AeronVoiceSlot* voice, int hrtf, Ae
 	/* Inverse-distance attenuation (DirectSound3D / OpenAL model). The
 	 * distances and the min and max distances use the same units, so the
 	 * distance factor doesn't change it. */
-	float atten    = 1.0f;
+	float atten = 1.0f;
 	float min_dist = source->min_dist > 0.0f ? source->min_dist : 1.0f;
-	float clamped  = dist;
+	float clamped = dist;
 	if (source->max_dist > 0.0f && clamped > source->max_dist) {
 		clamped = source->max_dist;
 	}
@@ -652,7 +652,7 @@ static void Aeron_AudioVoiceMixTargets(const AeronVoiceSlot* voice, int hrtf, Ae
 
 	/* Azimuth pan from the listener basis (right = front x top). */
 	float front[3] = { g_audio.listener.front[0], g_audio.listener.front[1], g_audio.listener.front[2] };
-	float top[3]   = { g_audio.listener.top[0], g_audio.listener.top[1], g_audio.listener.top[2] };
+	float top[3] = { g_audio.listener.top[0], g_audio.listener.top[1], g_audio.listener.top[2] };
 	float right[3];
 	Aeron_AudioNormalize(front);
 	Aeron_AudioNormalize(top);
@@ -665,9 +665,9 @@ static void Aeron_AudioVoiceMixTargets(const AeronVoiceSlot* voice, int hrtf, Ae
 	if (hrtf) {
 		out->hrtf = 1;
 		if (dist >= 1e-3f) {
-			float y        = Aeron_AudioDot(to_src, top);
-			y              = y > 1.0f ? 1.0f : y < -1.0f ? -1.0f : y;
-			out->azimuth   = atan2f(Aeron_AudioDot(to_src, right), Aeron_AudioDot(to_src, front));
+			float y = Aeron_AudioDot(to_src, top);
+			y = y > 1.0f ? 1.0f : y < -1.0f ? -1.0f : y;
+			out->azimuth = atan2f(Aeron_AudioDot(to_src, right), Aeron_AudioDot(to_src, front));
 			out->elevation = asinf(y);
 		}
 		out->gain[0] = out->gain[1] = voice->gain * atten * AERON_AUDIO_HRTF_GAIN;
@@ -678,7 +678,7 @@ static void Aeron_AudioVoiceMixTargets(const AeronVoiceSlot* voice, int hrtf, Ae
 	   there is no rear cue either. */
 	if (g_audio.out_channels > 2) {
 		float y = dist >= 1e-3f ? Aeron_AudioDot(to_src, top) : 0.0f;
-		y       = y > 1.0f ? 1.0f : y < -1.0f ? -1.0f : y;
+		y = y > 1.0f ? 1.0f : y < -1.0f ? -1.0f : y;
 		const float azimuth =
 			dist >= 1e-3f ? atan2f(Aeron_AudioDot(to_src, right), Aeron_AudioDot(to_src, front)) : 0.0f;
 		Aeron_AudioSurroundGains(g_audio.out_channels, azimuth, y, voice->gain * atten, out->gain);
@@ -704,8 +704,8 @@ static void Aeron_AudioVoiceMixTargets(const AeronVoiceSlot* voice, int hrtf, Ae
 		atten *= 1.0f - (1.0f - AERON_AUDIO_REAR_GAIN) * behind;
 		/* The coefficient goes from 1 (no filter) at the side to the rear
 		   cutoff right behind, so the filter starts without a jump. */
-		float rear           = 1.0f - expf(-2.0f * 3.14159265358979323846f * AERON_AUDIO_REAR_CUTOFF_HZ /
-										   (float)AERON_AUDIO_DEVICE_RATE);
+		float rear = 1.0f - expf(-2.0f * 3.14159265358979323846f * AERON_AUDIO_REAR_CUTOFF_HZ /
+								 (float)AERON_AUDIO_DEVICE_RATE);
 		out->filters.lowpass = 1.0f - (1.0f - rear) * behind;
 	}
 	Aeron_AudioEqualPowerPanGains(voice->gain * atten, pan, &out->gain[0], &out->gain[1]);
@@ -718,11 +718,11 @@ static void Aeron_AudioVoiceMixTargets(const AeronVoiceSlot* voice, int hrtf, Ae
 static void Aeron_AudioVoiceSetGainTargets(AeronVoiceMixState* voice, const float* target, int channels) {
 	if (!voice->gains_set) {
 		for (int c = 0; c < channels; ++c) {
-			voice->gain_now[c]    = target[c];
+			voice->gain_now[c] = target[c];
 			voice->gain_target[c] = target[c];
 		}
 		voice->ramp_frames = 0;
-		voice->gains_set   = 1;
+		voice->gains_set = 1;
 		return;
 	}
 	int same = 1;
@@ -735,7 +735,7 @@ static void Aeron_AudioVoiceSetGainTargets(AeronVoiceMixState* voice, const floa
 	int ramp = 0;
 	for (int c = 0; c < channels; ++c) {
 		voice->gain_target[c] = target[c];
-		voice->gain_step[c]   = (target[c] - voice->gain_now[c]) / (float)AERON_AUDIO_RAMP_FRAMES;
+		voice->gain_step[c] = (target[c] - voice->gain_now[c]) / (float)AERON_AUDIO_RAMP_FRAMES;
 		if (fabsf(voice->gain_step[c]) > FLT_EPSILON) {
 			ramp = 1;
 		}
@@ -753,7 +753,7 @@ static void Aeron_AudioVoiceSetGainTargets(AeronVoiceMixState* voice, const floa
 /* The four source frames around a clip position, and their weights. */
 typedef struct AeronClipTaps {
 	size_t frame[4];
-	float  weight[4];
+	float weight[4];
 } AeronClipTaps;
 
 /* 4-point cubic Lagrange interpolation, OpenAL Soft's default resampler (its
@@ -764,25 +764,25 @@ typedef struct AeronClipTaps {
  * frame count. */
 static void Aeron_AudioClipTapsAt(const AeronClipData* clip, double pos, int loop, AeronClipTaps* taps) {
 	const size_t frames = clip->frames;
-	const size_t n      = (size_t)pos;
-	const float  mu     = (float)(pos - (double)n);
-	const float  mu2    = mu * mu;
-	const float  mu3    = mu2 * mu;
+	const size_t n = (size_t)pos;
+	const float mu = (float)(pos - (double)n);
+	const float mu2 = mu * mu;
+	const float mu3 = mu2 * mu;
 
-	size_t next  = n + 1;
+	size_t next = n + 1;
 	size_t after = n + 2;
 	if (loop) {
 		taps->frame[0] = n > 0 ? n - 1 : frames - 1;
-		next           = next < frames ? next : next - frames;
-		after          = next + 1 < frames ? next + 1 : next + 1 - frames;
+		next = next < frames ? next : next - frames;
+		after = next + 1 < frames ? next + 1 : next + 1 - frames;
 	} else {
 		taps->frame[0] = n > 0 ? n - 1 : 0;
-		next           = next < frames ? next : frames - 1;
-		after          = after < frames ? after : frames - 1;
+		next = next < frames ? next : frames - 1;
+		after = after < frames ? after : frames - 1;
 	}
-	taps->frame[1]  = n;
-	taps->frame[2]  = next;
-	taps->frame[3]  = after;
+	taps->frame[1] = n;
+	taps->frame[2] = next;
+	taps->frame[3] = after;
 	taps->weight[0] = -mu / 3.0f + mu2 / 2.0f - mu3 / 6.0f;
 	taps->weight[1] = 1.0f - mu / 2.0f - mu2 + mu3 / 2.0f;
 	taps->weight[2] = mu + mu2 / 2.0f - mu3 / 2.0f;
@@ -802,7 +802,7 @@ static float Aeron_AudioClipMono(const AeronClipData* clip, const AeronClipTaps*
 
 static float Aeron_AudioClipSample(const AeronClipData* clip, const AeronClipTaps* taps, int channel) {
 	const int16_t* p = clip->pcm;
-	const size_t   c = (size_t)clip->channels;
+	const size_t c = (size_t)clip->channels;
 	return taps->weight[0] * (float)p[taps->frame[0] * c + (size_t)channel] +
 		   taps->weight[1] * (float)p[taps->frame[1] * c + (size_t)channel] +
 		   taps->weight[2] * (float)p[taps->frame[2] * c + (size_t)channel] +
@@ -822,7 +822,7 @@ static int Aeron_AudioRenderVoice(const AeronClipData* clip, AeronVoiceMixState*
 								  const AeronVoiceFilters* filters, int loop, int positional, float* mono_out,
 								  int channels, int frames) {
 	const float lowpass = filters->lowpass;
-	int         mixed   = 0;
+	int mixed = 0;
 	/* Without the shelf, its state is that of a filter that passes the
 	   signal unchanged: zeros. */
 	if (!filters->shelf) {
@@ -836,14 +836,14 @@ static int Aeron_AudioRenderVoice(const AeronClipData* clip, AeronVoiceMixState*
 				break;
 			}
 		}
-		float         left, right;
+		float left, right;
 		AeronClipTaps taps;
 		Aeron_AudioClipTapsAt(clip, state->pos, loop, &taps);
 		if (positional) {
 			float mono = Aeron_AudioClipMono(clip, &taps);
 			if (filters->shelf) {
-				const float x     = mono;
-				mono              = x * filters->b0 + state->shelf_z[0];
+				const float x = mono;
+				mono = x * filters->b0 + state->shelf_z[0];
 				state->shelf_z[0] = x * filters->b1 - mono * filters->a1 + state->shelf_z[1];
 				state->shelf_z[1] = x * filters->b2 - mono * filters->a2;
 			}
@@ -854,8 +854,8 @@ static int Aeron_AudioRenderVoice(const AeronClipData* clip, AeronVoiceMixState*
 				mono = state->lowpass_state + lowpass * (mono - state->lowpass_state);
 			}
 			state->lowpass_state = mono;
-			left                 = mono * state->gain_now[0];
-			right                = mono * state->gain_now[1];
+			left = mono * state->gain_now[0];
+			right = mono * state->gain_now[1];
 			if (mono_out) {
 				mono_out[mixed] = left;
 			} else if (channels > 2) {
@@ -865,12 +865,12 @@ static int Aeron_AudioRenderVoice(const AeronClipData* clip, AeronVoiceMixState*
 				}
 			}
 		} else if (clip->channels >= 2) {
-			left  = Aeron_AudioClipSample(clip, &taps, 0) * state->gain_now[0];
+			left = Aeron_AudioClipSample(clip, &taps, 0) * state->gain_now[0];
 			right = Aeron_AudioClipSample(clip, &taps, 1) * state->gain_now[1];
 		} else {
 			float mono = Aeron_AudioClipSample(clip, &taps, 0);
-			left       = mono * state->gain_now[0];
-			right      = mono * state->gain_now[1];
+			left = mono * state->gain_now[0];
+			right = mono * state->gain_now[1];
 		}
 		/* The ramp ends exactly on its target. */
 		if (state->ramp_frames > 0) {
@@ -918,8 +918,8 @@ static int Aeron_AudioVoiceSilent(const AeronVoiceMixState* state, int channels)
  * the number of frames that would have been mixed. */
 static int Aeron_AudioSkipVoice(const AeronClipData* clip, AeronVoiceMixState* state, double step, int loop,
 								int positional, int frames) {
-	double last  = -1.0;
-	int    mixed = 0;
+	double last = -1.0;
+	int mixed = 0;
 	for (; mixed < frames; ++mixed) {
 		if (state->pos >= (double)clip->frames) {
 			if (loop) {
@@ -955,7 +955,7 @@ static void Aeron_AudioCountSilence(AeronVoiceMixState* state, int silent, int f
  * a voice that doesn't loop and reaches the end of its clip. */
 static size_t Aeron_AudioJobEndPosition(const AeronVoiceJob* job) {
 	const double frames = (double)job->clip->frames;
-	double       pos    = job->start_pos;
+	double pos = job->start_pos;
 	for (int i = 0; i < job->frames; ++i) {
 		if (pos >= frames) {
 			if (!job->loop) {
@@ -999,7 +999,7 @@ static void Aeron_AudioStreamUpdateAudibleLocked(AeronAudioStreamSlot* stream, u
 		now_ns <= stream->audible_updated_ns) {
 		return;
 	}
-	elapsed_frames   = (double)(now_ns - stream->audible_updated_ns) * (double)stream->rate / 1000000000.0;
+	elapsed_frames = (double)(now_ns - stream->audible_updated_ns) * (double)stream->rate / 1000000000.0;
 	available_frames = stream->submitted_frames - stream->audible_frames;
 	if (available_frames < 0.0) {
 		available_frames = 0.0;
@@ -1023,16 +1023,16 @@ static float Aeron_AudioSampleStream(const AeronAudioStreamSlot* stream, uint64_
 
 static void Aeron_AudioMixStream(AeronAudioStreamSlot* stream, int frames) {
 	const double old_position = stream->read_position;
-	const double step         = (double)stream->rate / (double)AERON_AUDIO_DEVICE_RATE;
-	int          mixed        = 0;
+	const double step = (double)stream->rate / (double)AERON_AUDIO_DEVICE_RATE;
+	int mixed = 0;
 
 	Aeron_AudioStreamUpdateAudibleLocked(stream, SDL_GetTicksNS());
 	for (int i = 0; i < frames; ++i) {
 		uint64_t i0;
 		uint64_t i1;
-		float    fraction;
-		float    left;
-		float    right;
+		float fraction;
+		float left;
+		float right;
 
 		if (stream->read_position >= (double)stream->write_frame) {
 			break;
@@ -1049,8 +1049,8 @@ static void Aeron_AudioMixStream(AeronAudioStreamSlot* stream, int frames) {
 			const float l1 = Aeron_AudioSampleStream(stream, i1, 0);
 			const float r0 = Aeron_AudioSampleStream(stream, i0, 1);
 			const float r1 = Aeron_AudioSampleStream(stream, i1, 1);
-			left           = l0 + (l1 - l0) * fraction;
-			right          = r0 + (r1 - r0) * fraction;
+			left = l0 + (l1 - l0) * fraction;
+			right = r0 + (r1 - r0) * fraction;
 		} else {
 			const float s0 = Aeron_AudioSampleStream(stream, i0, 0);
 			const float s1 = Aeron_AudioSampleStream(stream, i1, 0);
@@ -1082,7 +1082,7 @@ static void Aeron_AudioLimiterReset(AeronAudioLimiter* limiter) {
 		limiter->box[i] = 1.0f;
 	}
 	limiter->box_sum = AERON_AUDIO_LIMITER_BOX;
-	limiter->gain    = 1.0f;
+	limiter->gain = 1.0f;
 	limiter->release =
 		(float)(1.0 - exp(-1.0 / (AERON_AUDIO_LIMITER_RELEASE_SECONDS * (double)AERON_AUDIO_DEVICE_RATE)));
 }
@@ -1125,16 +1125,16 @@ static void Aeron_AudioLimitFrame(AeronAudioLimiter* limiter, float* frame, int 
 		--limiter->count;
 	}
 	{
-		const int back              = (limiter->head + limiter->count) % AERON_AUDIO_LIMITER_WINDOW;
+		const int back = (limiter->head + limiter->count) % AERON_AUDIO_LIMITER_WINDOW;
 		limiter->window[back].frame = t;
-		limiter->window[back].gain  = needed;
+		limiter->window[back].gain = needed;
 		++limiter->count;
 	}
 	const float smallest = limiter->window[limiter->head].gain;
 
 	float* box_slot = &limiter->box[t % AERON_AUDIO_LIMITER_BOX];
 	limiter->box_sum += (double)smallest - (double)*box_slot;
-	*box_slot            = smallest;
+	*box_slot = smallest;
 	const float averaged = (float)(limiter->box_sum / AERON_AUDIO_LIMITER_BOX);
 	if (averaged < limiter->gain) {
 		limiter->gain = averaged;
@@ -1146,10 +1146,10 @@ static void Aeron_AudioLimitFrame(AeronAudioLimiter* limiter, float* frame, int 
 	   clamp only catches rounding. */
 	float* delayed = &limiter->delay[(t % AERON_AUDIO_LIMITER_LOOKAHEAD) * AERON_AUDIO_MAX_CHANNELS];
 	for (int c = 0; c < channels; ++c) {
-		const float in  = frame[c];
-		float       out = delayed[c] * limiter->gain;
-		frame[c]        = out > 1.0f ? 1.0f : out < -1.0f ? -1.0f : out;
-		delayed[c]      = in;
+		const float in = frame[c];
+		float out = delayed[c] * limiter->gain;
+		frame[c] = out > 1.0f ? 1.0f : out < -1.0f ? -1.0f : out;
+		delayed[c] = in;
 	}
 }
 
@@ -1168,7 +1168,7 @@ static void Aeron_AudioLimitFrame(AeronAudioLimiter* limiter, float* frame, int 
  *     comes back into range sounds the same.
  */
 static void Aeron_AudioRunJob(AeronVoiceJob* job, int channels) {
-	const int silent   = Aeron_AudioVoiceSilent(&job->state, channels);
+	const int silent = Aeron_AudioVoiceSilent(&job->state, channels);
 	const int filtered = job->filters.shelf || job->filters.lowpass != 1.0f;
 	if (!job->hrtf) {
 		if (silent && job->skip_silent && !filtered) {
@@ -1198,7 +1198,7 @@ static void Aeron_AudioRunJob(AeronVoiceJob* job, int channels) {
 		return;
 	}
 	float* input = g_audio.hrtf_input;
-	float* mono  = input + AERON_HRTF_HISTORY;
+	float* mono = input + AERON_HRTF_HISTORY;
 	job->mixed = Aeron_AudioRenderVoice(job->clip, &job->state, job->step, &job->filters, job->loop, 1, mono,
 										channels, job->frames);
 	/* After the end of a clip, the filter keeps ringing to the end of the
@@ -1214,7 +1214,7 @@ static void Aeron_AudioRunJob(AeronVoiceJob* job, int channels) {
 static void Aeron_AudioVoiceMixedLocked(AeronVoiceSlot* voice, const AeronClipData* clip,
 										uint64_t chunk_start, int mixed) {
 	voice->mixed_until = chunk_start + (uint64_t)mixed;
-	voice->draining    = !voice->loop && voice->state.pos >= (double)clip->frames;
+	voice->draining = !voice->loop && voice->state.pos >= (double)clip->frames;
 }
 
 /* --- recording ------------------------------------------------------------ */
@@ -1226,19 +1226,19 @@ static void Aeron_AudioVoiceMixedLocked(AeronVoiceSlot* voice, const AeronClipDa
 #define AERON_AUDIO_RECORD_SECONDS 8
 
 static struct {
-	SDL_Mutex*    lock;
+	SDL_Mutex* lock;
 	SDL_AtomicInt active;
-	float*        ring;    /* capacity frames of `channels` floats */
-	float*        scratch; /* what a flush writes, outside the lock */
-	size_t        capacity;
-	uint64_t      written; /* frames the mixer put in the ring */
-	uint64_t      flushed; /* frames taken out of it */
-	uint64_t      dropped;
-	int           channels;
-	AeronFile*    file;
-	uint64_t      file_frames;
-	int           failed;
-	char          path[512];
+	float* ring;    /* capacity frames of `channels` floats */
+	float* scratch; /* what a flush writes, outside the lock */
+	size_t capacity;
+	uint64_t written; /* frames the mixer put in the ring */
+	uint64_t flushed; /* frames taken out of it */
+	uint64_t dropped;
+	int channels;
+	AeronFile* file;
+	uint64_t file_frames;
+	int failed;
+	char path[512];
 } g_record;
 
 /* Called by the code that mixes, after the limiter. */
@@ -1275,10 +1275,10 @@ static void Aeron_AudioRecordHeader(uint8_t header[80], int channels, uint64_t f
 	static const uint8_t float_guid[16] = { 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00,
 											0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71 };
 	/* FL FR, then FC LFE BL BR, then SL SR: SDL's channel order. */
-	const uint32_t mask       = channels == 8 ? 0x63Fu : channels == 6 ? 0x3Fu : 0x3u;
-	const uint32_t block      = (uint32_t)channels * 4u;
+	const uint32_t mask = channels == 8 ? 0x63Fu : channels == 6 ? 0x3Fu : 0x3u;
+	const uint32_t block = (uint32_t)channels * 4u;
 	const uint64_t data_bytes = frames * block;
-	const uint32_t data       = data_bytes > 0xFFFFFFFFu - 72u ? 0xFFFFFFFFu - 72u : (uint32_t)data_bytes;
+	const uint32_t data = data_bytes > 0xFFFFFFFFu - 72u ? 0xFFFFFFFFu - 72u : (uint32_t)data_bytes;
 
 	memset(header, 0, 80);
 	memcpy(header, "RIFF", 4);
@@ -1318,8 +1318,8 @@ void Aeron_AudioRecordFlush(void) {
 	SDL_UnlockMutex(g_record.lock);
 
 	/* WAV samples are little-endian; so is every platform OpenXWA builds for. */
-	const size_t bytes   = count * (size_t)g_record.channels * sizeof(float);
-	size_t       written = 0;
+	const size_t bytes = count * (size_t)g_record.channels * sizeof(float);
+	size_t written = 0;
 	if (count && !g_record.failed &&
 		(!AeronVfs_Write(g_record.file, g_record.scratch, bytes, &written) || written != bytes)) {
 		Aeron_LogError("aeron.audio", "could not write the audio recording %s", g_record.path);
@@ -1330,7 +1330,7 @@ void Aeron_AudioRecordFlush(void) {
 
 int Aeron_AudioRecordStart(AeronVfs* vfs, AeronVfsRoot root, const char* path) {
 	uint8_t header[80];
-	size_t  written = 0;
+	size_t written = 0;
 
 	if (!g_audio.initialized || !vfs || !path || !path[0] || g_record.file) {
 		return 0;
@@ -1342,16 +1342,16 @@ int Aeron_AudioRecordStart(AeronVfs* vfs, AeronVfsRoot root, const char* path) {
 		}
 	}
 	const int channels = g_audio.out_channels;
-	g_record.capacity  = (size_t)AERON_AUDIO_RECORD_SECONDS * AERON_AUDIO_DEVICE_RATE;
-	g_record.ring      = (float*)SDL_malloc(g_record.capacity * (size_t)channels * sizeof(float));
-	g_record.scratch   = (float*)SDL_malloc(g_record.capacity * (size_t)channels * sizeof(float));
+	g_record.capacity = (size_t)AERON_AUDIO_RECORD_SECONDS * AERON_AUDIO_DEVICE_RATE;
+	g_record.ring = (float*)SDL_malloc(g_record.capacity * (size_t)channels * sizeof(float));
+	g_record.scratch = (float*)SDL_malloc(g_record.capacity * (size_t)channels * sizeof(float));
 	if (!g_record.ring || !g_record.scratch ||
 		!AeronVfs_Open(vfs, root, path, AERON_VFS_WRITE, &g_record.file)) {
 		Aeron_LogError("aeron.audio", "could not start the audio recording %s", path);
 		SDL_free(g_record.ring);
 		SDL_free(g_record.scratch);
 		g_record.ring = g_record.scratch = NULL;
-		g_record.file                    = NULL;
+		g_record.file = NULL;
 		return 0;
 	}
 	snprintf(g_record.path, sizeof g_record.path, "%s", path);
@@ -1360,10 +1360,10 @@ int Aeron_AudioRecordStart(AeronVfs* vfs, AeronVfsRoot root, const char* path) {
 		!AeronVfs_Write(g_record.file, header, sizeof header, &written) || written != sizeof header;
 
 	SDL_LockMutex(g_record.lock);
-	g_record.channels    = channels;
-	g_record.written     = 0;
-	g_record.flushed     = 0;
-	g_record.dropped     = 0;
+	g_record.channels = channels;
+	g_record.written = 0;
+	g_record.flushed = 0;
+	g_record.dropped = 0;
 	g_record.file_frames = 0;
 	SDL_UnlockMutex(g_record.lock);
 	SDL_SetAtomicInt(&g_record.active, 1);
@@ -1374,7 +1374,7 @@ int Aeron_AudioRecordStart(AeronVfs* vfs, AeronVfsRoot root, const char* path) {
 
 int Aeron_AudioRecordStop(void) {
 	uint8_t header[80];
-	size_t  written = 0;
+	size_t written = 0;
 
 	if (!g_record.file) {
 		return 0;
@@ -1425,12 +1425,12 @@ static void Aeron_AudioMixChunk(int frames) {
 	const int channels = g_audio.out_channels;
 	memset(g_audio.mix, 0, (size_t)frames * (size_t)channels * sizeof(float));
 
-	const uint64_t played      = Aeron_AudioPlayedOutputFramesLocked();
+	const uint64_t played = Aeron_AudioPlayedOutputFramesLocked();
 	const uint64_t chunk_start = g_audio.submitted_frames;
 	g_audio.submitted_frames += (uint64_t)frames;
 
 	const AeronHrtf* hrtf = g_audio.output_mode == AERON_AUDIO_OUTPUT_HEADPHONES ? g_audio.hrtf : NULL;
-	int              jobs = 0;
+	int jobs = 0;
 	for (int v = 0; v < AERON_AUDIO_MAX_VOICES; ++v) {
 		AeronVoiceSlot* voice = &g_audio.voices[v];
 		if (!voice->in_use) {
@@ -1464,24 +1464,24 @@ static void Aeron_AudioMixChunk(int frames) {
 			Aeron_AudioVoiceMixedLocked(voice, clip, chunk_start, mixed);
 			continue;
 		}
-		AeronVoiceJob* job  = &g_audio.jobs[jobs++];
-		job->voice          = (voice->gen << 16) | (uint16_t)v;
-		job->clip           = clip;
-		job->start_pos      = voice->state.pos;
-		job->step           = step;
-		job->filters        = targets.filters;
-		job->loop           = voice->loop;
-		job->frames         = frames;
-		job->skip_silent    = !g_audio.silent_skip_off;
-		job->slot           = v;
-		job->hrtf           = targets.hrtf ? hrtf : NULL;
-		job->azimuth        = targets.azimuth;
-		job->elevation      = targets.elevation;
-		job->hrtf_start     = !voice->state.hrtf_set;
-		job->state          = voice->state;
+		AeronVoiceJob* job = &g_audio.jobs[jobs++];
+		job->voice = (voice->gen << 16) | (uint16_t)v;
+		job->clip = clip;
+		job->start_pos = voice->state.pos;
+		job->step = step;
+		job->filters = targets.filters;
+		job->loop = voice->loop;
+		job->frames = frames;
+		job->skip_silent = !g_audio.silent_skip_off;
+		job->slot = v;
+		job->hrtf = targets.hrtf ? hrtf : NULL;
+		job->azimuth = targets.azimuth;
+		job->elevation = targets.elevation;
+		job->hrtf_start = !voice->state.hrtf_set;
+		job->state = voice->state;
 		job->state.hrtf_set = targets.hrtf;
-		job->mixed          = 0;
-		voice->job          = jobs;
+		job->mixed = 0;
+		voice->job = jobs;
 		g_audio.hrtf_jobs += targets.hrtf;
 		Aeron_AudioClipAddRef(clip);
 		++clip->job_refs;
@@ -1494,9 +1494,9 @@ static void Aeron_AudioMixChunk(int frames) {
 		}
 	}
 
-	const float             scale     = g_audio.master_gain / 32768.0f;
-	const AeronAudioJobHook hook      = g_audio.job_hook;
-	void* const             hook_user = g_audio.job_hook_user;
+	const float scale = g_audio.master_gain / 32768.0f;
+	const AeronAudioJobHook hook = g_audio.job_hook;
+	void* const hook_user = g_audio.job_hook_user;
 	SDL_UnlockMutex(g_audio.lock);
 
 	if (hook) {
@@ -1512,7 +1512,7 @@ static void Aeron_AudioMixChunk(int frames) {
 	if (jobs > 0) {
 		SDL_LockMutex(g_audio.lock);
 		for (int j = 0; j < jobs; ++j) {
-			AeronVoiceJob*  job   = &g_audio.jobs[j];
+			AeronVoiceJob* job = &g_audio.jobs[j];
 			AeronVoiceSlot* voice = Aeron_AudioResolveVoice(job->voice);
 			/* A voice stopped during the job is gone, and its slot may hold a
 			   new voice: the handle tells them apart. After a seek, the
@@ -1523,10 +1523,10 @@ static void Aeron_AudioMixChunk(int frames) {
 					voice->state = job->state;
 					Aeron_AudioVoiceMixedLocked(voice, job->clip, chunk_start, job->mixed);
 				} else {
-					const double pos      = voice->state.pos;
+					const double pos = voice->state.pos;
 					const double advanced = voice->state.advanced;
-					voice->state          = job->state;
-					voice->state.pos      = pos;
+					voice->state = job->state;
+					voice->state.pos = pos;
 					voice->state.advanced = advanced;
 				}
 				voice->job = 0;
@@ -1567,7 +1567,7 @@ static void Aeron_AudioCountMixLoad(uint64_t ticks, int frames) {
 		return;
 	}
 	const double ticks_per_frame = (double)SDL_GetPerformanceFrequency() / AERON_AUDIO_DEVICE_RATE;
-	const float  load            = (float)((double)ticks / ((double)frames * ticks_per_frame));
+	const float load = (float)((double)ticks / ((double)frames * ticks_per_frame));
 	SDL_LockMutex(g_audio.lock);
 	g_audio.load_mix_ticks += ticks;
 	g_audio.load_frames += (uint64_t)frames;
@@ -1575,9 +1575,9 @@ static void Aeron_AudioCountMixLoad(uint64_t ticks, int frames) {
 	if (g_audio.load_frames >= AERON_AUDIO_DEVICE_RATE) {
 		g_audio.load_average =
 			(float)((double)g_audio.load_mix_ticks / ((double)g_audio.load_frames * ticks_per_frame));
-		g_audio.load_peak        = g_audio.load_window_peak;
-		g_audio.load_mix_ticks   = 0;
-		g_audio.load_frames      = 0;
+		g_audio.load_peak = g_audio.load_window_peak;
+		g_audio.load_mix_ticks = 0;
+		g_audio.load_frames = 0;
 		g_audio.load_window_peak = 0.0f;
 	}
 	SDL_UnlockMutex(g_audio.lock);
@@ -1589,12 +1589,12 @@ void Aeron_AudioGetDebugInfo(AeronAudioDebugInfo* info) {
 		return;
 	}
 	SDL_LockMutex(g_audio.lock);
-	info->out_channels    = g_audio.out_channels;
+	info->out_channels = g_audio.out_channels;
 	info->device_channels = g_audio.device_channels;
-	info->headphones      = g_audio.output_mode == AERON_AUDIO_OUTPUT_HEADPHONES;
-	info->air_absorption  = g_audio.air_absorption;
+	info->headphones = g_audio.output_mode == AERON_AUDIO_OUTPUT_HEADPHONES;
+	info->air_absorption = g_audio.air_absorption;
 	if (g_audio.hrtf) {
-		info->hrtf_taps      = Aeron_HrtfTaps(g_audio.hrtf);
+		info->hrtf_taps = Aeron_HrtfTaps(g_audio.hrtf);
 		info->hrtf_responses = Aeron_HrtfResponses(g_audio.hrtf);
 	}
 	for (int i = 0; i < AERON_AUDIO_MAX_VOICES; ++i) {
@@ -1602,7 +1602,7 @@ void Aeron_AudioGetDebugInfo(AeronAudioDebugInfo* info) {
 		info->positional_voices += g_audio.voices[i].in_use && g_audio.voices[i].is3d;
 	}
 	info->mix_load_average = g_audio.load_average;
-	info->mix_load_peak    = g_audio.load_peak;
+	info->mix_load_peak = g_audio.load_peak;
 	SDL_UnlockMutex(g_audio.lock);
 }
 
@@ -1611,10 +1611,10 @@ static void SDLCALL Aeron_AudioCallback(void* userdata, SDL_AudioStream* stream,
 	(void)userdata;
 	(void)total_amount;
 
-	const uint64_t start            = SDL_GetPerformanceCounter();
-	const int      frame_bytes      = g_audio.out_channels * (int)sizeof(float);
-	const int      frames           = additional_amount / frame_bytes;
-	int            frames_remaining = frames;
+	const uint64_t start = SDL_GetPerformanceCounter();
+	const int frame_bytes = g_audio.out_channels * (int)sizeof(float);
+	const int frames = additional_amount / frame_bytes;
+	int frames_remaining = frames;
 	while (frames_remaining > 0) {
 		int chunk = frames_remaining < AERON_AUDIO_MIX_CHUNK ? frames_remaining : AERON_AUDIO_MIX_CHUNK;
 		Aeron_AudioMixChunk(chunk);
@@ -1648,7 +1648,7 @@ void Aeron_AudioSetJobHook(AeronAudioJobHook hook, void* user) {
 		return;
 	}
 	SDL_LockMutex(g_audio.lock);
-	g_audio.job_hook      = hook;
+	g_audio.job_hook = hook;
 	g_audio.job_hook_user = user;
 	SDL_UnlockMutex(g_audio.lock);
 }
@@ -1688,11 +1688,11 @@ int Aeron_AudioClipWritersWaiting(void) {
  * stream condition. */
 static int Aeron_AudioInitMixer(void) {
 	memset(&g_audio, 0, sizeof(g_audio));
-	g_audio.master_gain     = 1.0f;
+	g_audio.master_gain = 1.0f;
 	g_audio.distance_factor = 1.0f;
-	g_audio.rolloff_factor  = 1.0f;
-	g_audio.doppler_factor  = 1.0f;
-	g_audio.out_channels    = AERON_AUDIO_DEFAULT_CHANNELS;
+	g_audio.rolloff_factor = 1.0f;
+	g_audio.doppler_factor = 1.0f;
+	g_audio.out_channels = AERON_AUDIO_DEFAULT_CHANNELS;
 	Aeron_AudioLimiterReset(&g_audio.limiter);
 
 	g_audio.lock = SDL_CreateMutex();
@@ -1701,13 +1701,13 @@ static int Aeron_AudioInitMixer(void) {
 		return 0;
 	}
 	g_audio.stream_space_available = SDL_CreateCondition();
-	g_audio.jobs_done              = SDL_CreateCondition();
+	g_audio.jobs_done = SDL_CreateCondition();
 	if (!g_audio.stream_space_available || !g_audio.jobs_done) {
 		Aeron_LogError("aeron.audio", "SDL_CreateCondition failed: %s", SDL_GetError());
 		SDL_DestroyCondition(g_audio.stream_space_available);
 		SDL_DestroyCondition(g_audio.jobs_done);
 		g_audio.stream_space_available = NULL;
-		g_audio.jobs_done              = NULL;
+		g_audio.jobs_done = NULL;
 		SDL_DestroyMutex(g_audio.lock);
 		g_audio.lock = NULL;
 		return 0;
@@ -1729,7 +1729,7 @@ int Aeron_AudioInitHeadless(void) {
  * the stream isn't running. */
 static void Aeron_AudioReadDeviceFormatLocked(void) {
 	SDL_AudioSpec actual;
-	int           sample_frames = 0;
+	int sample_frames = 0;
 
 	g_audio.device_buffer_input_frames = 0;
 	if (g_audio.device_id && SDL_GetAudioDeviceFormat(g_audio.device_id, &actual, &sample_frames)) {
@@ -1742,7 +1742,7 @@ static void Aeron_AudioReadDeviceFormatLocked(void) {
 
 static void Aeron_AudioLogDevice(const char* what) {
 	const char* device_name = g_audio.device_id ? SDL_GetAudioDeviceName(g_audio.device_id) : NULL;
-	const char* driver      = SDL_GetCurrentAudioDriver();
+	const char* driver = SDL_GetCurrentAudioDriver();
 	Aeron_LogInfo("aeron.audio",
 				  "audio device '%s' %s with %s: %d Hz, %d ch F32 (the device has %d ch), buffer=%d frames",
 				  device_name ? device_name : "unknown", what, driver ? driver : "unknown",
@@ -1756,7 +1756,7 @@ static void Aeron_AudioLogDevice(const char* what) {
  * spec). */
 static int Aeron_AudioDriverKnowsChannels(void) {
 	static const char* const unknown[] = { "directsound", "alsa", "sndio", "disk", "dummy" };
-	const char*              driver    = SDL_GetCurrentAudioDriver();
+	const char* driver = SDL_GetCurrentAudioDriver();
 	if (!driver) {
 		return 0;
 	}
@@ -1779,9 +1779,9 @@ static int Aeron_AudioDriverKnowsChannels(void) {
 static int Aeron_AudioOpenDevice(int channels) {
 	SDL_AudioSpec spec;
 	SDL_AudioSpec native;
-	spec.format   = SDL_AUDIO_F32;
+	spec.format = SDL_AUDIO_F32;
 	spec.channels = channels;
-	spec.freq     = AERON_AUDIO_DEVICE_RATE;
+	spec.freq = AERON_AUDIO_DEVICE_RATE;
 
 	g_audio.device_channels = 0;
 	if (Aeron_AudioDriverKnowsChannels() &&
@@ -1796,8 +1796,8 @@ static int Aeron_AudioOpenDevice(int channels) {
 					   SDL_GetError());
 		return 0;
 	}
-	g_audio.device       = device;
-	g_audio.device_id    = SDL_GetAudioStreamDevice(device);
+	g_audio.device = device;
+	g_audio.device_id = SDL_GetAudioStreamDevice(device);
 	g_audio.out_channels = channels;
 	Aeron_AudioLimiterReset(&g_audio.limiter);
 	Aeron_AudioReadDeviceFormatLocked();
@@ -1812,7 +1812,7 @@ int Aeron_AudioInit(void) {
 		SDL_DestroyCondition(g_audio.stream_space_available);
 		SDL_DestroyCondition(g_audio.jobs_done);
 		g_audio.stream_space_available = NULL;
-		g_audio.jobs_done              = NULL;
+		g_audio.jobs_done = NULL;
 		SDL_DestroyMutex(g_audio.lock);
 		g_audio.lock = NULL;
 		return 0;
@@ -1859,9 +1859,9 @@ int Aeron_AudioSetOutputChannels(int channels) {
 
 	const int previous = g_audio.out_channels;
 	SDL_DestroyAudioStream(g_audio.device);
-	g_audio.device    = NULL;
+	g_audio.device = NULL;
 	g_audio.device_id = 0;
-	int opened        = Aeron_AudioOpenDevice(channels);
+	int opened = Aeron_AudioOpenDevice(channels);
 	if (!opened && !Aeron_AudioOpenDevice(previous)) {
 		/* Without a device, the mixer would act as a headless one. */
 		Aeron_LogError("aeron.audio", "the audio device could not be opened again; continuing without sound");
@@ -1919,7 +1919,7 @@ void Aeron_AudioSetPaused(int paused) {
 				Aeron_AudioStreamUpdateAudibleLocked(stream, now_ns);
 			}
 		}
-		g_audio.device_paused    = 1;
+		g_audio.device_paused = 1;
 		g_audio.device_paused_ns = now_ns;
 		SDL_UnlockMutex(g_audio.lock);
 		return;
@@ -1937,14 +1937,14 @@ void Aeron_AudioSetPaused(int paused) {
 			stream->audible_updated_ns += now_ns - g_audio.device_paused_ns;
 		}
 	}
-	g_audio.device_paused    = 0;
+	g_audio.device_paused = 0;
 	g_audio.device_paused_ns = 0;
 	SDL_UnlockMutex(g_audio.lock);
 
 	if (!SDL_ResumeAudioStreamDevice(g_audio.device)) {
 		Aeron_LogError("aeron.audio", "SDL_ResumeAudioStreamDevice failed: %s", SDL_GetError());
 		SDL_LockMutex(g_audio.lock);
-		g_audio.device_paused    = 1;
+		g_audio.device_paused = 1;
 		g_audio.device_paused_ns = now_ns;
 		SDL_UnlockMutex(g_audio.lock);
 	}
@@ -1969,15 +1969,15 @@ void Aeron_AudioShutdown(void) {
 	void* clip_pcm[AERON_AUDIO_MAX_CLIPS];
 	void* stream_pcm[AERON_AUDIO_MAX_STREAMS];
 	for (int c = 0; c < AERON_AUDIO_MAX_CLIPS; ++c) {
-		clip_pcm[c]             = g_audio.clips[c].in_use ? g_audio.clips[c].pcm : NULL;
+		clip_pcm[c] = g_audio.clips[c].in_use ? g_audio.clips[c].pcm : NULL;
 		g_audio.clips[c].in_use = 0;
-		g_audio.clips[c].pcm    = NULL;
+		g_audio.clips[c].pcm = NULL;
 	}
 	for (int s = 0; s < AERON_AUDIO_MAX_STREAMS; ++s) {
-		stream_pcm[s]              = g_audio.streams[s].in_use ? g_audio.streams[s].pcm : NULL;
-		g_audio.streams[s].in_use  = 0;
+		stream_pcm[s] = g_audio.streams[s].in_use ? g_audio.streams[s].pcm : NULL;
+		g_audio.streams[s].in_use = 0;
 		g_audio.streams[s].playing = 0;
-		g_audio.streams[s].pcm     = NULL;
+		g_audio.streams[s].pcm = NULL;
 	}
 	SDL_UnlockMutex(g_audio.lock);
 
@@ -1996,7 +1996,7 @@ void Aeron_AudioShutdown(void) {
 	Aeron_HrtfFree(g_audio.hrtf);
 	g_audio.hrtf = NULL;
 	SDL_DestroyMutex(g_audio.lock);
-	g_audio.lock        = NULL;
+	g_audio.lock = NULL;
 	g_audio.initialized = 0;
 }
 
@@ -2011,8 +2011,8 @@ static AeronClip Aeron_AudioCreateClip(const void* pcm, size_t frame_count, int 
 		return 0;
 	}
 
-	size_t   sample_count = frame_count * (size_t)channels;
-	int16_t* converted    = (int16_t*)SDL_malloc(sample_count * sizeof(int16_t));
+	size_t sample_count = frame_count * (size_t)channels;
+	int16_t* converted = (int16_t*)SDL_malloc(sample_count * sizeof(int16_t));
 	if (!converted) {
 		return 0;
 	}
@@ -2032,15 +2032,15 @@ static AeronClip Aeron_AudioCreateClip(const void* pcm, size_t frame_count, int 
 	for (int i = 0; i < AERON_AUDIO_MAX_CLIPS; ++i) {
 		AeronClipData* data = &g_audio.clips[i];
 		if (!data->in_use) {
-			data->pcm             = converted;
-			data->frames          = frame_count;
-			data->rate            = sample_rate;
-			data->channels        = channels;
-			data->refcount        = 0;
+			data->pcm = converted;
+			data->frames = frame_count;
+			data->rate = sample_rate;
+			data->channels = channels;
+			data->refcount = 0;
 			data->pending_destroy = 0;
-			data->mutable_pcm     = mutable_pcm;
-			data->format          = fmt;
-			data->in_use          = 1;
+			data->mutable_pcm = mutable_pcm;
+			data->format = fmt;
+			data->in_use = 1;
 			if (data->gen == 0) {
 				data->gen = 1;
 			}
@@ -2100,7 +2100,7 @@ int Aeron_AudioClipWrite(AeronClip clip, const AeronPcmWrite* writes, size_t cou
 			memcpy((uint8_t*)data->pcm + writes[i].offset, writes[i].pcm, writes[i].bytes);
 		} else {
 			const uint8_t* src = (const uint8_t*)writes[i].pcm;
-			int16_t*       dst = data->pcm + writes[i].offset;
+			int16_t* dst = data->pcm + writes[i].offset;
 			for (size_t j = 0; j < writes[i].bytes; ++j) {
 				dst[j] = (int16_t)(((int)src[j] - 128) * 256);
 			}
@@ -2136,9 +2136,9 @@ static AeronVoice Aeron_AudioStartVoice(AeronClip clip, float gain, float pan, f
 	}
 	SDL_LockMutex(g_audio.lock);
 
-	uint64_t       played = g_audio.played_snapshot;
-	AeronVoice     result = 0;
-	AeronClipData* data   = Aeron_AudioResolveClip(clip);
+	uint64_t played = g_audio.played_snapshot;
+	AeronVoice result = 0;
+	AeronClipData* data = Aeron_AudioResolveClip(clip);
 	if (data && !data->pending_destroy && frame < data->frames) {
 		for (int i = 0; i < AERON_AUDIO_MAX_VOICES; ++i) {
 			AeronVoiceSlot* voice = &g_audio.voices[i];
@@ -2146,17 +2146,17 @@ static AeronVoice Aeron_AudioStartVoice(AeronClip clip, float gain, float pan, f
 				Aeron_AudioFreeVoiceLocked(voice);
 			}
 			if (!voice->in_use) {
-				voice->in_use      = 1;
-				voice->clip        = clip;
-				voice->state.pos   = (double)frame;
+				voice->in_use = 1;
+				voice->clip = clip;
+				voice->state.pos = (double)frame;
 				voice->start_frame = frame;
 				voice->mixed_until = g_audio.submitted_frames;
-				voice->draining    = 0;
-				voice->gain        = gain;
-				voice->pan         = pan;
-				voice->pitch       = pitch > 0.0f ? pitch : 1.0f;
-				voice->loop        = loop;
-				voice->is3d        = source != NULL;
+				voice->draining = 0;
+				voice->gain = gain;
+				voice->pan = pan;
+				voice->pitch = pitch > 0.0f ? pitch : 1.0f;
+				voice->loop = loop;
+				voice->is3d = source != NULL;
 				if (source) {
 					voice->source = *source;
 				}
@@ -2203,10 +2203,10 @@ static AeronVoiceSlot* Aeron_AudioResolvePlayingVoiceLocked(AeronVoice voice, ui
 
 static size_t Aeron_AudioVoiceCursorLocked(const AeronVoiceSlot* voice, const AeronClipData* clip,
 										   uint64_t played) {
-	const double step    = Aeron_AudioVoiceStep(voice, clip);
-	uint64_t     pending = voice->mixed_until > played ? voice->mixed_until - played : 0;
-	double       heard   = voice->state.advanced - (double)pending * step;
-	double       frame   = (double)voice->start_frame + (heard > 0.0 ? heard : 0.0);
+	const double step = Aeron_AudioVoiceStep(voice, clip);
+	uint64_t pending = voice->mixed_until > played ? voice->mixed_until - played : 0;
+	double heard = voice->state.advanced - (double)pending * step;
+	double frame = (double)voice->start_frame + (heard > 0.0 ? heard : 0.0);
 	if (voice->loop) {
 		return (size_t)fmod(frame, (double)clip->frames);
 	}
@@ -2221,9 +2221,9 @@ int Aeron_AudioVoiceGetCursors(AeronVoice voice, size_t* play, size_t* write) {
 	if (!Aeron_AudioLockOutput()) {
 		return 0;
 	}
-	uint64_t        played = Aeron_AudioPlayedOutputFramesLocked();
-	AeronVoiceSlot* slot   = Aeron_AudioResolvePlayingVoiceLocked(voice, played);
-	AeronClipData*  clip   = slot ? Aeron_AudioResolveClip(slot->clip) : NULL;
+	uint64_t played = Aeron_AudioPlayedOutputFramesLocked();
+	AeronVoiceSlot* slot = Aeron_AudioResolvePlayingVoiceLocked(voice, played);
+	AeronClipData* clip = slot ? Aeron_AudioResolveClip(slot->clip) : NULL;
 	if (clip) {
 		if (play)
 			*play = Aeron_AudioVoiceCursorLocked(slot, clip, played);
@@ -2244,16 +2244,16 @@ int Aeron_AudioVoiceSetPosition(AeronVoice voice, size_t frame) {
 		return 0;
 	}
 	SDL_LockMutex(g_audio.lock);
-	AeronVoiceSlot* slot  = Aeron_AudioResolvePlayingVoiceLocked(voice, g_audio.played_snapshot);
-	AeronClipData*  clip  = slot ? Aeron_AudioResolveClip(slot->clip) : NULL;
-	int             valid = clip && frame < clip->frames;
+	AeronVoiceSlot* slot = Aeron_AudioResolvePlayingVoiceLocked(voice, g_audio.played_snapshot);
+	AeronClipData* clip = slot ? Aeron_AudioResolveClip(slot->clip) : NULL;
+	int valid = clip && frame < clip->frames;
 	if (valid) {
-		slot->state.pos      = (double)frame;
+		slot->state.pos = (double)frame;
 		slot->state.advanced = 0.0;
-		slot->start_frame    = frame;
-		slot->mixed_until    = g_audio.submitted_frames;
-		slot->draining       = 0;
-		slot->job            = 0;
+		slot->start_frame = frame;
+		slot->mixed_until = g_audio.submitted_frames;
+		slot->draining = 0;
+		slot->job = 0;
 	}
 	SDL_UnlockMutex(g_audio.lock);
 	return valid;
@@ -2322,7 +2322,7 @@ void Aeron_AudioVoiceSet3DSource(AeronVoice voice, const AeronAudioSource3D* sou
 	if (slot) {
 		if (g_audio.batch_depth > 0) {
 			slot->staged_source = *source;
-			slot->staged        = 1;
+			slot->staged = 1;
 		} else {
 			slot->source = *source;
 			slot->staged = 0;
@@ -2374,8 +2374,8 @@ void Aeron_AudioSetListener(const AeronAudioListener* listener) {
 		g_audio.staged_listener = *listener;
 		g_audio.listener_staged = 1;
 	} else {
-		g_audio.listener        = *listener;
-		g_audio.has_listener    = 1;
+		g_audio.listener = *listener;
+		g_audio.has_listener = 1;
 		g_audio.listener_staged = 0;
 	}
 	SDL_UnlockMutex(g_audio.lock);
@@ -2406,8 +2406,8 @@ void Aeron_Audio3DEndBatch(void) {
 			}
 		}
 		if (g_audio.listener_staged) {
-			g_audio.listener        = g_audio.staged_listener;
-			g_audio.has_listener    = 1;
+			g_audio.listener = g_audio.staged_listener;
+			g_audio.has_listener = 1;
 			g_audio.listener_staged = 0;
 		}
 	}
@@ -2420,8 +2420,8 @@ void Aeron_AudioSetDistanceModel(float distance_factor, float rolloff_factor, fl
 	}
 	SDL_LockMutex(g_audio.lock);
 	g_audio.distance_factor = distance_factor > 0.0f ? distance_factor : 1.0f;
-	g_audio.rolloff_factor  = rolloff_factor >= 0.0f ? rolloff_factor : 1.0f;
-	g_audio.doppler_factor  = doppler_factor >= 0.0f ? doppler_factor : 0.0f;
+	g_audio.rolloff_factor = rolloff_factor >= 0.0f ? rolloff_factor : 1.0f;
+	g_audio.doppler_factor = doppler_factor >= 0.0f ? doppler_factor : 0.0f;
 	SDL_UnlockMutex(g_audio.lock);
 }
 
@@ -2438,7 +2438,7 @@ static void Aeron_AudioInstallHrtf(AeronHrtf* hrtf) {
 		--g_audio.hrtf_waiting;
 	}
 	AeronHrtf* old = g_audio.hrtf;
-	g_audio.hrtf   = hrtf;
+	g_audio.hrtf = hrtf;
 	for (int i = 0; i < AERON_AUDIO_MAX_VOICES; ++i) {
 		g_audio.voices[i].state.hrtf_set = 0;
 	}
@@ -2471,9 +2471,9 @@ int Aeron_AudioLoadHrtf(AeronVfsRoot root, const char* path, char* error, size_t
 	if (!path) {
 		return Aeron_AudioLoadHrtfData(NULL, 0, error, error_size);
 	}
-	uint8_t*  data = NULL;
-	size_t    size = 0;
-	AeronVfs* vfs  = Aeron_GetVfs();
+	uint8_t* data = NULL;
+	size_t size = 0;
+	AeronVfs* vfs = Aeron_GetVfs();
 	if (!vfs || !AeronVfs_ReadAll(vfs, root, path, 16u * 1024u * 1024u, &data, &size)) {
 		if (error && error_size) {
 			snprintf(error, error_size, "could not read %s", path);
@@ -2482,7 +2482,7 @@ int Aeron_AudioLoadHrtf(AeronVfsRoot root, const char* path, char* error, size_t
 		return 0;
 	}
 	char message[192];
-	int  loaded = Aeron_AudioLoadHrtfData(data, size, message, sizeof message);
+	int loaded = Aeron_AudioLoadHrtfData(data, size, message, sizeof message);
 	free(data);
 	if (loaded) {
 		Aeron_LogInfo("aeron.audio", "loaded the HRTF data set %s", path);
@@ -2502,9 +2502,9 @@ void Aeron_AudioSetSpatialSettings(const AeronAudioSpatialSettings* settings) {
 	const AeronAudioOutputMode mode = settings->mode == AERON_AUDIO_OUTPUT_HEADPHONES
 										  ? AERON_AUDIO_OUTPUT_HEADPHONES
 										  : AERON_AUDIO_OUTPUT_SPEAKERS;
-	const float                air  = settings->air_absorption > 0.0f && settings->air_absorption < 100.0f
-										  ? settings->air_absorption
-										  : 0.0f;
+	const float air = settings->air_absorption > 0.0f && settings->air_absorption < 100.0f
+						  ? settings->air_absorption
+						  : 0.0f;
 	SDL_LockMutex(g_audio.lock);
 	const int need_hrtf = mode == AERON_AUDIO_OUTPUT_HEADPHONES && !g_audio.hrtf;
 	SDL_UnlockMutex(g_audio.lock);
@@ -2515,7 +2515,7 @@ void Aeron_AudioSetSpatialSettings(const AeronAudioSpatialSettings* settings) {
 		}
 	}
 	SDL_LockMutex(g_audio.lock);
-	g_audio.output_mode    = mode;
+	g_audio.output_mode = mode;
 	g_audio.air_absorption = air;
 	SDL_UnlockMutex(g_audio.lock);
 }
@@ -2524,17 +2524,17 @@ void Aeron_AudioSetSpatialSettings(const AeronAudioSpatialSettings* settings) {
 
 AeronAudioStream Aeron_AudioStreamOpen(int rate, int channels, AeronPcmFormat format, size_t capacity_frames,
 									   float gain) {
-	size_t           bytes;
-	uint8_t*         storage;
+	size_t bytes;
+	uint8_t* storage;
 	AeronAudioStream result = 0;
-	const int        bits   = format == AERON_PCM_U8 ? 8 : format == AERON_PCM_S16 ? 16 : 0;
+	const int bits = format == AERON_PCM_U8 ? 8 : format == AERON_PCM_S16 ? 16 : 0;
 
 	if (!g_audio.initialized || rate <= 0 || (channels != 1 && channels != 2) || bits == 0 ||
 		capacity_frames == 0 || capacity_frames > SIZE_MAX / ((size_t)channels * (size_t)(bits / 8))) {
 		return 0;
 	}
 
-	bytes   = capacity_frames * (size_t)channels * (size_t)(bits / 8);
+	bytes = capacity_frames * (size_t)channels * (size_t)(bits / 8);
 	storage = (uint8_t*)SDL_malloc(bytes);
 	if (!storage) {
 		return 0;
@@ -2545,21 +2545,21 @@ AeronAudioStream Aeron_AudioStreamOpen(int rate, int channels, AeronPcmFormat fo
 	for (int i = 0; i < AERON_AUDIO_MAX_STREAMS; ++i) {
 		AeronAudioStreamSlot* slot = &g_audio.streams[i];
 		if (!slot->in_use) {
-			slot->in_use             = 1;
-			slot->pcm                = storage;
-			slot->capacity_frames    = capacity_frames;
-			slot->rate               = rate;
-			slot->channels           = channels;
-			slot->bits               = bits;
-			slot->block_align        = channels * (bits / 8);
-			slot->gain               = gain < 0.0f ? 0.0f : gain;
-			slot->playing            = 0;
-			slot->write_frame        = 0;
-			slot->read_position      = 0.0;
-			slot->submitted_frames   = 0.0;
-			slot->audible_frames     = 0.0;
+			slot->in_use = 1;
+			slot->pcm = storage;
+			slot->capacity_frames = capacity_frames;
+			slot->rate = rate;
+			slot->channels = channels;
+			slot->bits = bits;
+			slot->block_align = channels * (bits / 8);
+			slot->gain = gain < 0.0f ? 0.0f : gain;
+			slot->playing = 0;
+			slot->write_frame = 0;
+			slot->read_position = 0.0;
+			slot->submitted_frames = 0.0;
+			slot->audible_frames = 0.0;
 			slot->audible_updated_ns = 0;
-			slot->underruns          = 0;
+			slot->underruns = 0;
 			if (slot->gen == 0) {
 				slot->gen = 1;
 			}
@@ -2577,10 +2577,10 @@ AeronAudioStream Aeron_AudioStreamOpen(int rate, int channels, AeronPcmFormat fo
 
 size_t Aeron_AudioStreamWrite(AeronAudioStream stream, const void* pcm, size_t frame_count) {
 	AeronAudioStreamSlot* slot;
-	size_t                queued;
-	size_t                writable;
-	size_t                first;
-	size_t                frame_bytes;
+	size_t queued;
+	size_t writable;
+	size_t first;
+	size_t frame_bytes;
 
 	if (!g_audio.initialized || !pcm || frame_count == 0) {
 		return 0;
@@ -2592,13 +2592,13 @@ size_t Aeron_AudioStreamWrite(AeronAudioStream stream, const void* pcm, size_t f
 		SDL_UnlockMutex(g_audio.lock);
 		return 0;
 	}
-	queued   = Aeron_AudioStreamQueuedFramesLocked(slot);
+	queued = Aeron_AudioStreamQueuedFramesLocked(slot);
 	writable = slot->capacity_frames - queued;
 	if (frame_count < writable) {
 		writable = frame_count;
 	}
 	frame_bytes = (size_t)slot->block_align;
-	first       = slot->capacity_frames - (size_t)(slot->write_frame % slot->capacity_frames);
+	first = slot->capacity_frames - (size_t)(slot->write_frame % slot->capacity_frames);
 	if (first > writable) {
 		first = writable;
 	}
@@ -2622,7 +2622,7 @@ int Aeron_AudioStreamWaitWritable(AeronAudioStream stream, size_t required_frame
 	SDL_LockMutex(g_audio.lock);
 	for (;;) {
 		AeronAudioStreamSlot* slot = Aeron_AudioResolveStream(stream);
-		size_t                writable;
+		size_t writable;
 		if (!slot || required_frames > slot->capacity_frames) {
 			break;
 		}
@@ -2684,16 +2684,16 @@ size_t Aeron_AudioStreamCapacityFrames(AeronAudioStream stream) {
 
 int Aeron_AudioStreamEnsureCapacity(AeronAudioStream stream, size_t minimum_capacity_frames) {
 	AeronAudioStreamSlot* slot;
-	uint8_t*              new_storage;
-	uint8_t*              old_storage = NULL;
-	size_t                frame_bytes;
-	size_t                bytes;
-	size_t                queued;
-	size_t                first;
-	size_t                read_frame;
-	int                   channels;
-	int                   bits;
-	int                   result = 0;
+	uint8_t* new_storage;
+	uint8_t* old_storage = NULL;
+	size_t frame_bytes;
+	size_t bytes;
+	size_t queued;
+	size_t first;
+	size_t read_frame;
+	int channels;
+	int bits;
+	int result = 0;
 
 	if (!g_audio.initialized || minimum_capacity_frames == 0) {
 		return 0;
@@ -2716,14 +2716,14 @@ int Aeron_AudioStreamEnsureCapacity(AeronAudioStream stream, size_t minimum_capa
 		return 0;
 	}
 	channels = slot->channels;
-	bits     = slot->bits;
+	bits = slot->bits;
 	SDL_UnlockMutex(g_audio.lock);
 
 	frame_bytes = (size_t)channels * (size_t)(bits / 8);
 	if (frame_bytes == 0 || minimum_capacity_frames > SIZE_MAX / frame_bytes) {
 		return 0;
 	}
-	bytes       = minimum_capacity_frames * frame_bytes;
+	bytes = minimum_capacity_frames * frame_bytes;
 	new_storage = (uint8_t*)SDL_malloc(bytes);
 	if (!new_storage) {
 		return 0;
@@ -2744,9 +2744,9 @@ int Aeron_AudioStreamEnsureCapacity(AeronAudioStream stream, size_t minimum_capa
 		return 1;
 	}
 
-	queued     = Aeron_AudioStreamQueuedFramesLocked(slot);
+	queued = Aeron_AudioStreamQueuedFramesLocked(slot);
 	read_frame = (size_t)floor(slot->read_position);
-	first      = slot->capacity_frames - read_frame % slot->capacity_frames;
+	first = slot->capacity_frames - read_frame % slot->capacity_frames;
 	if (first > queued) {
 		first = queued;
 	}
@@ -2755,11 +2755,11 @@ int Aeron_AudioStreamEnsureCapacity(AeronAudioStream stream, size_t minimum_capa
 		memcpy(new_storage + first * frame_bytes, slot->pcm, (queued - first) * frame_bytes);
 	}
 
-	old_storage           = slot->pcm;
-	slot->pcm             = new_storage;
+	old_storage = slot->pcm;
+	slot->pcm = new_storage;
 	slot->capacity_frames = minimum_capacity_frames;
-	slot->read_position   = 0.0;
-	slot->write_frame     = queued;
+	slot->read_position = 0.0;
+	slot->write_frame = queued;
 	SDL_BroadcastCondition(g_audio.stream_space_available);
 	result = 1;
 	SDL_UnlockMutex(g_audio.lock);
@@ -2781,8 +2781,8 @@ void Aeron_AudioStreamPlay(AeronAudioStream stream) {
 				((uint64_t)g_audio.device_buffer_input_frames + AERON_AUDIO_LIMITER_LOOKAHEAD) * 1000000000u /
 				AERON_AUDIO_DEVICE_RATE;
 			const uint64_t baseline_ns = g_audio.device_paused ? g_audio.device_paused_ns : SDL_GetTicksNS();
-			slot->playing              = 1;
-			slot->audible_updated_ns   = baseline_ns + latency_ns;
+			slot->playing = 1;
+			slot->audible_updated_ns = baseline_ns + latency_ns;
 		}
 	}
 	SDL_UnlockMutex(g_audio.lock);
@@ -2809,12 +2809,12 @@ void Aeron_AudioStreamFlush(AeronAudioStream stream) {
 	SDL_LockMutex(g_audio.lock);
 	AeronAudioStreamSlot* slot = Aeron_AudioResolveStream(stream);
 	if (slot) {
-		slot->write_frame        = 0;
-		slot->read_position      = 0.0;
-		slot->submitted_frames   = 0.0;
-		slot->audible_frames     = 0.0;
+		slot->write_frame = 0;
+		slot->read_position = 0.0;
+		slot->submitted_frames = 0.0;
+		slot->audible_frames = 0.0;
 		slot->audible_updated_ns = 0;
-		slot->underruns          = 0;
+		slot->underruns = 0;
 		SDL_BroadcastCondition(g_audio.stream_space_available);
 	}
 	SDL_UnlockMutex(g_audio.lock);
@@ -2901,7 +2901,7 @@ void Aeron_AudioStreamClose(AeronAudioStream stream) {
 	AeronAudioStreamSlot* slot = Aeron_AudioResolveStream(stream);
 	if (slot) {
 		const uint16_t gen = Aeron_AudioNextGen(slot->gen);
-		storage            = slot->pcm;
+		storage = slot->pcm;
 		memset(slot, 0, sizeof(*slot));
 		slot->gen = gen;
 		SDL_BroadcastCondition(g_audio.stream_space_available);

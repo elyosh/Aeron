@@ -37,58 +37,58 @@ extern "C" {
 
 /* --- Node types (the int32 stored at offset 4 of every node) -------------- */
 typedef enum {
-	OPT_NODE_NULL                = -1,
-	OPT_NODE_GROUP               = 0,
-	OPT_NODE_FACE_DATA           = 1,
-	OPT_NODE_MESH_VERTICES       = 3,
-	OPT_NODE_NODE_REFERENCE      = 7,
-	OPT_NODE_VERTEX_NORMALS      = 11,
+	OPT_NODE_NULL = -1,
+	OPT_NODE_GROUP = 0,
+	OPT_NODE_FACE_DATA = 1,
+	OPT_NODE_MESH_VERTICES = 3,
+	OPT_NODE_NODE_REFERENCE = 7,
+	OPT_NODE_VERTEX_NORMALS = 11,
 	OPT_NODE_TEXTURE_COORDINATES = 13,
-	OPT_NODE_TEXTURE             = 20,
-	OPT_NODE_FACE_GROUPING       = 21,
-	OPT_NODE_HARDPOINT           = 22,
-	OPT_NODE_ROTATION_SCALE      = 23,
-	OPT_NODE_NODE_SWITCH         = 24,
-	OPT_NODE_MESH_DESCRIPTOR     = 25,
+	OPT_NODE_TEXTURE = 20,
+	OPT_NODE_FACE_GROUPING = 21,
+	OPT_NODE_HARDPOINT = 22,
+	OPT_NODE_ROTATION_SCALE = 23,
+	OPT_NODE_NODE_SWITCH = 24,
+	OPT_NODE_MESH_DESCRIPTOR = 25,
 	/* XWA only (version 5). The 1998 family does not use them. */
 	OPT_NODE_TEXTURE_ALPHA = 26,
-	OPT_NODE_ENGINE_GLOW   = 28,
+	OPT_NODE_ENGINE_GLOW = 28,
 } opt_node_type_t;
 
 /* MeshDescriptor.meshType. The engine animates the OPT_MT_ROTARY_* types. */
 typedef enum {
-	OPT_MT_DEFAULT             = 0,
-	OPT_MT_MAIN_HULL           = 1,
-	OPT_MT_WING                = 2,
-	OPT_MT_FUSELAGE            = 3,
-	OPT_MT_GUN_TURRET          = 4,
-	OPT_MT_SMALL_GUN           = 5,
-	OPT_MT_ENGINE              = 6,
-	OPT_MT_BRIDGE              = 7,
-	OPT_MT_SHIELD_GEN          = 8,
-	OPT_MT_ENERGY_GEN          = 9,
-	OPT_MT_LAUNCHER            = 10,
-	OPT_MT_COMM_SYS            = 11,
-	OPT_MT_BEAM_SYS            = 12,
-	OPT_MT_COMMAND_BEAM        = 13,
-	OPT_MT_DOCKING_PLAT        = 14,
-	OPT_MT_LANDING_PLAT        = 15,
-	OPT_MT_HANGAR              = 16,
-	OPT_MT_CARGO_POD           = 17,
-	OPT_MT_MISC_HULL           = 18,
-	OPT_MT_ANTENNA             = 19,
-	OPT_MT_ROTARY_WING         = 20,
-	OPT_MT_ROTARY_GUN_TURRET   = 21,
-	OPT_MT_ROTARY_LAUNCHER     = 22,
-	OPT_MT_ROTARY_COMM_SYS     = 23,
-	OPT_MT_ROTARY_BEAM_SYS     = 24,
+	OPT_MT_DEFAULT = 0,
+	OPT_MT_MAIN_HULL = 1,
+	OPT_MT_WING = 2,
+	OPT_MT_FUSELAGE = 3,
+	OPT_MT_GUN_TURRET = 4,
+	OPT_MT_SMALL_GUN = 5,
+	OPT_MT_ENGINE = 6,
+	OPT_MT_BRIDGE = 7,
+	OPT_MT_SHIELD_GEN = 8,
+	OPT_MT_ENERGY_GEN = 9,
+	OPT_MT_LAUNCHER = 10,
+	OPT_MT_COMM_SYS = 11,
+	OPT_MT_BEAM_SYS = 12,
+	OPT_MT_COMMAND_BEAM = 13,
+	OPT_MT_DOCKING_PLAT = 14,
+	OPT_MT_LANDING_PLAT = 15,
+	OPT_MT_HANGAR = 16,
+	OPT_MT_CARGO_POD = 17,
+	OPT_MT_MISC_HULL = 18,
+	OPT_MT_ANTENNA = 19,
+	OPT_MT_ROTARY_WING = 20,
+	OPT_MT_ROTARY_GUN_TURRET = 21,
+	OPT_MT_ROTARY_LAUNCHER = 22,
+	OPT_MT_ROTARY_COMM_SYS = 23,
+	OPT_MT_ROTARY_BEAM_SYS = 24,
 	OPT_MT_ROTARY_COMMAND_BEAM = 25,
-	OPT_MT_HATCH               = 26,
-	OPT_MT_CUSTOM              = 27,
-	OPT_MT_WEAPON_SYS_1        = 28,
-	OPT_MT_WEAPON_SYS_2        = 29,
-	OPT_MT_POWER_REGENERATOR   = 30,
-	OPT_MT_REACTOR             = 31,
+	OPT_MT_HATCH = 26,
+	OPT_MT_CUSTOM = 27,
+	OPT_MT_WEAPON_SYS_1 = 28,
+	OPT_MT_WEAPON_SYS_2 = 29,
+	OPT_MT_POWER_REGENERATOR = 30,
+	OPT_MT_REACTOR = 31,
 } opt_mesh_type_t;
 
 /* --- Vector types --------------------------------------------------------- */
@@ -109,10 +109,10 @@ typedef struct {
  * the FaceData. Rendering does not need it, but it is kept.
  */
 typedef struct {
-	int32_t    verts[4];
-	int32_t    edges[4];
-	int32_t    uvs[4];
-	int32_t    normals[4];
+	int32_t verts[4];
+	int32_t edges[4];
+	int32_t uvs[4];
+	int32_t normals[4];
 	opt_vec3_t face_normal;
 	opt_vec3_t tex_direction;
 	opt_vec3_t tex_magnitude;
@@ -133,23 +133,23 @@ typedef struct {
  * state_textures is NULL, so use texture_index.
  */
 typedef struct {
-	int32_t     texture_index;  /* state 0; -1 if untextured */
-	int32_t     state_count;    /* number of NodeSwitch variants (1 = none) */
-	int32_t*    state_textures; /* NULL if state_count == 1, otherwise state_count indices */
-	int32_t     edges_count;
-	int32_t     face_count;
+	int32_t texture_index;   /* state 0; -1 if untextured */
+	int32_t state_count;     /* number of NodeSwitch variants (1 = none) */
+	int32_t* state_textures; /* NULL if state_count == 1, otherwise state_count indices */
+	int32_t edges_count;
+	int32_t face_count;
 	opt_face_t* faces;
 } opt_face_group_t;
 
 /* One LOD of a mesh. distance_threshold is compared with the camera distance. */
 typedef struct {
-	float             distance_threshold;
-	int32_t           group_count;
+	float distance_threshold;
+	int32_t group_count;
 	opt_face_group_t* groups;
 } opt_lod_t;
 
 typedef struct {
-	uint32_t   type; /* an index in AERON_FLIGHT_HARDPOINT_TYPES */
+	uint32_t type; /* an index in AERON_FLIGHT_HARDPOINT_TYPES */
 	opt_vec3_t pos;
 } opt_hardpoint_t;
 
@@ -159,9 +159,9 @@ typedef struct {
  * form the local frame of the glow.
  */
 typedef struct {
-	int32_t    is_disabled;
-	uint32_t   core_color;  /* 0xAARRGGBB */
-	uint32_t   outer_color; /* 0xAARRGGBB */
+	int32_t is_disabled;
+	uint32_t core_color;  /* 0xAARRGGBB */
+	uint32_t outer_color; /* 0xAARRGGBB */
 	opt_vec3_t dimensions;
 	opt_vec3_t position;
 	opt_vec3_t look_axis;
@@ -179,18 +179,18 @@ typedef struct {
 
 typedef struct {
 	opt_mesh_type_t mesh_type;
-	int32_t         explosion_type;
-	opt_vec3_t      span;
-	opt_vec3_t      center;
-	opt_vec3_t      bbox_min;
-	opt_vec3_t      bbox_max;
+	int32_t explosion_type;
+	opt_vec3_t span;
+	opt_vec3_t center;
+	opt_vec3_t bbox_min;
+	opt_vec3_t bbox_max;
 	/* Target point used by the AI and the T key to target components.
 	 * target_id tells the points apart (for example Engine 1 and Engine 2).
 	 * target is the model-space position that the AI and the lock-on aim
 	 * at. About 42% of 1998-format meshes set non-zero values here. The
 	 * layout is the same as the MeshDescriptor of the XWA reader (72 bytes
 	 * in total). */
-	int32_t    target_id;
+	int32_t target_id;
 	opt_vec3_t target;
 } opt_mesh_descriptor_t;
 
@@ -264,13 +264,13 @@ typedef struct {
 #define OPT_TEXTURE_32BPP_FLAG_ILLUM 4
 
 typedef struct {
-	char     name[OPT_TEXTURE_NAME_MAX];
-	int32_t  width;
-	int32_t  height;
-	int32_t  bytes_per_texel; /* 1 (palette index) or 4 (B,G,R,A) */
-	int32_t  mip_count;
-	int32_t  mip_chain_bytes; /* total bytes in pixels[] across all levels */
-	uint8_t* pixels;          /* full mip chain, base level first */
+	char name[OPT_TEXTURE_NAME_MAX];
+	int32_t width;
+	int32_t height;
+	int32_t bytes_per_texel; /* 1 (palette index) or 4 (B,G,R,A) */
+	int32_t mip_count;
+	int32_t mip_chain_bytes; /* total bytes in pixels[] across all levels */
+	uint8_t* pixels;         /* full mip chain, base level first */
 	/*
 	 * Alpha of each pixel (0 = transparent, 255 = opaque). NULL when the
 	 * texture has no alpha, which makes it opaque. It has 1 byte per pixel
@@ -291,9 +291,9 @@ typedef struct {
 	 * textures, illumination is derived from the palette.
 	 */
 	uint8_t* illum;
-	uint8_t  flag_alpha; /* 32bpp flag byte [2] != 0 */
-	uint8_t  flag_illum; /* 32bpp flag byte [4] != 0 */
-	uint8_t  palette[OPT_PALETTE_BYTES];
+	uint8_t flag_alpha; /* 32bpp flag byte [2] != 0 */
+	uint8_t flag_illum; /* 32bpp flag byte [4] != 0 */
+	uint8_t palette[OPT_PALETTE_BYTES];
 	/* Version 1 only: the original 4096-byte shade table followed by the
 	 * RGB565 palette, kept for opt_upgrade_v1_memory. */
 	uint8_t* native_shade_table;
@@ -302,36 +302,36 @@ typedef struct {
 /* --- Mesh ----------------------------------------------------------------- */
 typedef struct {
 	opt_mesh_descriptor_t descriptor;
-	int                   has_descriptor;
-	opt_rotation_scale_t  rotation_scale;
-	int                   has_rotation_scale;
+	int has_descriptor;
+	opt_rotation_scale_t rotation_scale;
+	int has_rotation_scale;
 
-	int32_t     vertex_count;
+	int32_t vertex_count;
 	opt_vec3_t* vertices;
 
-	int32_t     normal_count;
+	int32_t normal_count;
 	opt_vec3_t* normals;
 
-	int32_t     uv_count;
+	int32_t uv_count;
 	opt_vec2_t* uvs;
 
-	int32_t          hardpoint_count;
+	int32_t hardpoint_count;
 	opt_hardpoint_t* hardpoints;
 
-	int32_t            engine_glow_count;
+	int32_t engine_glow_count;
 	opt_engine_glow_t* engine_glows;
 
-	int32_t    lod_count;
+	int32_t lod_count;
 	opt_lod_t* lods;
 } opt_mesh_t;
 
 typedef struct {
 	int32_t version; /* 2 for TIE98/XvT/BoP, 5 for XWA */
 
-	int32_t     mesh_count;
+	int32_t mesh_count;
 	opt_mesh_t* meshes;
 
-	int32_t        texture_count;
+	int32_t texture_count;
 	opt_texture_t* textures;
 
 	/* The number of NodeSwitch states past OPT_MAX_NODE_SWITCH_STATES. XWA
@@ -347,7 +347,7 @@ typedef struct {
 
 opt_file_t* opt_load_file(const char* path, opt_error_t* err);
 opt_file_t* opt_load_memory(const void* data, size_t size, opt_error_t* err);
-void        opt_free(opt_file_t* opt);
+void opt_free(opt_file_t* opt);
 
 /* Rebuild a version-1 TIE98 OPT as a self-contained version-2 image. */
 int opt_upgrade_v1_memory(const void* source, size_t source_size, uint8_t** output, size_t* output_size,

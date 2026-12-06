@@ -35,10 +35,10 @@ extern "C" {
  * write_ktx2_bc7_mips. The caller owns the data; the writer only
  * reads from it during the call. */
 typedef struct {
-	int            width;
-	int            height;
+	int width;
+	int height;
 	const uint8_t* data;
-	size_t         size; /* bytes; must match the format's block math */
+	size_t size; /* bytes; must match the format's block math */
 } Ktx2WriteLevel;
 
 /* Optional zstd supercompression. When `zstd` is true the per-level
@@ -57,7 +57,7 @@ typedef struct {
  * level. Returns false (and keeps the level) outside 1..ZSTD_maxCLevel. */
 #define KTX2_ZSTD_LEVEL_DEFAULT 9
 bool ktx2_set_zstd_level(int level);
-int  ktx2_zstd_level(void);
+int ktx2_zstd_level(void);
 
 /* Transfer-function tag — picks between the _UNORM and _SRGB variants
  * of the chosen Vulkan format. Every 2D writer needs the same choice:
@@ -67,7 +67,7 @@ int  ktx2_zstd_level(void);
  * KTX2_TF_LINEAR. */
 typedef enum {
 	KTX2_TF_LINEAR = 0,
-	KTX2_TF_SRGB   = 1,
+	KTX2_TF_SRGB = 1,
 } Ktx2TransferFn;
 
 /* Stored RGB/alpha association. Most legacy image users use PMA; glTF
@@ -77,8 +77,8 @@ typedef enum {
  * layers: an additive colour and a multiplier). */
 typedef enum {
 	KTX2_ALPHA_PREMULTIPLIED = 0,
-	KTX2_ALPHA_STRAIGHT      = 1,
-	KTX2_ALPHA_INDEPENDENT   = 2,
+	KTX2_ALPHA_STRAIGHT = 1,
+	KTX2_ALPHA_INDEPENDENT = 2,
 } Ktx2AlphaEncoding;
 
 /* Returns whether a generated BC5, BC6H or BC7 mip chain gets another level
@@ -126,16 +126,16 @@ bool write_ktx2_bc7_mips(const char* path, const Ktx2WriteLevel* levels, int lev
  * Mirrors write_ktx2_rgba_with_generated_mips for the BC7 path. */
 typedef enum {
 	KTX2_BC7_QUALITY_FAST = 0,
-	KTX2_BC7_QUALITY_MED  = 1,
+	KTX2_BC7_QUALITY_MED = 1,
 	KTX2_BC7_QUALITY_UBER = 2,
 } Ktx2Bc7Quality;
 
 bool write_ktx2_bc7_with_generated_mips(const char* path, int base_w, int base_h, const uint8_t* base_rgba,
 										Ktx2Bc7Quality quality, Ktx2TransferFn tf, bool zstd);
 
-/* The same for an image that is already premultiplied: its colour is stored as given, not multiplied by its alpha
- * again. With KTX2_TF_SRGB, each byte is the sRGB encoding of the premultiplied linear colour, so colour can be
- * brighter than alpha allows in straight form (light from thin smoke). */
+/* The same for an image that is already premultiplied: its colour is stored as given, not multiplied by its
+ * alpha again. With KTX2_TF_SRGB, each byte is the sRGB encoding of the premultiplied linear colour, so
+ * colour can be brighter than alpha allows in straight form (light from thin smoke). */
 bool write_ktx2_bc7_premultiplied_with_generated_mips(const char* path, int base_w, int base_h,
 													  const uint8_t* base_rgba, Ktx2Bc7Quality quality,
 													  Ktx2TransferFn tf, bool zstd);
@@ -242,7 +242,7 @@ bool write_ktx2_bc7_cubemap_with_generated_mips(const char* path, int face_size,
  * with the encoder. */
 typedef enum {
 	KTX2_BC6H_QUALITY_FAST = 0,
-	KTX2_BC6H_QUALITY_MED  = 1,
+	KTX2_BC6H_QUALITY_MED = 1,
 	KTX2_BC6H_QUALITY_UBER = 2,
 } Ktx2Bc6hQuality;
 

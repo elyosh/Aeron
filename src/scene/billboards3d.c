@@ -33,15 +33,15 @@ void AeronScene_AddBillboard(AeronScene3D* s, const AeronSceneBillboardDesc* d) 
 		return;
 	}
 	if (s->bb_count >= s->bb_capacity) {
-		const int            capacity = s->bb_capacity ? s->bb_capacity * 2 : 2048;
-		AeronSceneBb3dEntry* entries  = realloc(s->bb_entries, (size_t)capacity * sizeof *entries);
+		const int capacity = s->bb_capacity ? s->bb_capacity * 2 : 2048;
+		AeronSceneBb3dEntry* entries = realloc(s->bb_entries, (size_t)capacity * sizeof *entries);
 		if (entries) {
 			s->bb_entries = entries;
 		}
 		void* verts =
 			entries ? realloc(s->bb_verts, (size_t)capacity * BB3D_VERTS_PER_ENTRY * sizeof(Bb3dVert)) : NULL;
 		if (verts) {
-			s->bb_verts    = verts;
+			s->bb_verts = verts;
 			s->bb_capacity = capacity;
 		}
 	}
@@ -54,10 +54,10 @@ void AeronScene_AddBillboard(AeronScene3D* s, const AeronSceneBillboardDesc* d) 
 	}
 	AeronSceneBb3dEntry* e = &s->bb_entries[s->bb_count++];
 	/* A star has no texture, so it never joins a textured run. */
-	e->texture    = star ? NULL : d->texture;
-	e->blend      = (uint8_t)d->blend;
-	e->stage      = (uint8_t)d->stage;
-	e->view_mask  = d->view_mask;
+	e->texture = star ? NULL : d->texture;
+	e->blend = (uint8_t)d->blend;
+	e->stage = (uint8_t)d->stage;
+	e->view_mask = d->view_mask;
 	e->depth_bias = d->depth_bias_view;
 	memcpy(e->corners, d->corners, sizeof e->corners);
 	memcpy(e->uv, d->uv, sizeof e->uv);
@@ -84,8 +84,8 @@ void AeronScene_AddBillboard(AeronScene3D* s, const AeronSceneBillboardDesc* d) 
 	}
 	e->shader = star ? AERON_SCENE_BILLBOARD_SHADER_STAR : AERON_SCENE_BILLBOARD_SHADER_TEXTURE;
 	memcpy(e->star, d->star.tint, sizeof d->star.tint);
-	e->star[3]  = d->star.time;
-	e->star[4]  = d->star.core_radiance;
+	e->star[3] = d->star.time;
+	e->star[4] = d->star.core_radiance;
 	e->has_prev = d->prev_corners != NULL;
 	if (e->has_prev) {
 		memcpy(e->prev_corners, d->prev_corners, sizeof e->prev_corners);
@@ -98,89 +98,89 @@ void AeronScene_AddBillboard(AeronScene3D* s, const AeronSceneBillboardDesc* d) 
 static AeronGraphicsPipeline* bb3d_pipeline(struct AeronScene3D* s, AeronShader* vs, AeronShader* ps,
 											int velocity_targets, int blend) {
 	AeronVertexAttributeDesc attrs[5] = {
-		{ .location    = 0,
+		{ .location = 0,
 		  .buffer_slot = 0,
-		  .format      = AERON_VERTEX_FORMAT_FLOAT3,
-		  .offset      = (uint32_t)offsetof(Bb3dVert, pos) },
-		{ .location    = 1,
+		  .format = AERON_VERTEX_FORMAT_FLOAT3,
+		  .offset = (uint32_t)offsetof(Bb3dVert, pos) },
+		{ .location = 1,
 		  .buffer_slot = 0,
-		  .format      = AERON_VERTEX_FORMAT_FLOAT2,
-		  .offset      = (uint32_t)offsetof(Bb3dVert, uv) },
-		{ .location    = 2,
+		  .format = AERON_VERTEX_FORMAT_FLOAT2,
+		  .offset = (uint32_t)offsetof(Bb3dVert, uv) },
+		{ .location = 2,
 		  .buffer_slot = 0,
-		  .format      = AERON_VERTEX_FORMAT_FLOAT4,
-		  .offset      = (uint32_t)offsetof(Bb3dVert, color) },
-		{ .location    = 3,
+		  .format = AERON_VERTEX_FORMAT_FLOAT4,
+		  .offset = (uint32_t)offsetof(Bb3dVert, color) },
+		{ .location = 3,
 		  .buffer_slot = 0,
-		  .format      = AERON_VERTEX_FORMAT_FLOAT,
-		  .offset      = (uint32_t)offsetof(Bb3dVert, bias) },
-		{ .location    = 4,
+		  .format = AERON_VERTEX_FORMAT_FLOAT,
+		  .offset = (uint32_t)offsetof(Bb3dVert, bias) },
+		{ .location = 4,
 		  .buffer_slot = 0,
-		  .format      = AERON_VERTEX_FORMAT_FLOAT3,
-		  .offset      = (uint32_t)offsetof(Bb3dVert, prev) },
+		  .format = AERON_VERTEX_FORMAT_FLOAT3,
+		  .offset = (uint32_t)offsetof(Bb3dVert, prev) },
 	};
 	AeronVertexBufferLayoutDesc vbd = { .slot = 0, .stride = (uint32_t)sizeof(Bb3dVert) };
 
 	AeronColorTargetStateDesc cts[3] = { 0 };
-	uint32_t                  num_targets;
+	uint32_t num_targets;
 	if (velocity_targets) {
 		/* Temporal adds a masked depth-export target after normal + velocity. */
-		cts[0].format                        = AERON_TEXTURE_FORMAT_R16G16_SNORM;
+		cts[0].format = AERON_TEXTURE_FORMAT_R16G16_SNORM;
 		cts[0].blend.color_write_mask_enable = 1;
-		cts[0].blend.color_write_mask        = 0x0;
-		cts[1].format                        = AERON_TEXTURE_FORMAT_R16G16_FLOAT;
+		cts[0].blend.color_write_mask = 0x0;
+		cts[1].format = AERON_TEXTURE_FORMAT_R16G16_FLOAT;
 		if (velocity_targets == 3) {
-			cts[2].format                        = AERON_TEXTURE_FORMAT_R32_FLOAT;
+			cts[2].format = AERON_TEXTURE_FORMAT_R32_FLOAT;
 			cts[2].blend.color_write_mask_enable = 1;
-			cts[2].blend.color_write_mask        = 0x0;
+			cts[2].blend.color_write_mask = 0x0;
 		}
 		num_targets = (uint32_t)velocity_targets;
 	} else {
 		cts[0].format = s->color_format;
 		if (blend == AERON_SCENE_BILLBOARD_BLEND_ADDITIVE) {
-			cts[0].blend = (AeronBlendStateDesc) { .enabled   = 1,
+			cts[0].blend = (AeronBlendStateDesc) { .enabled = 1,
 												   .src_color = AERON_BLEND_ONE,
 												   .dst_color = AERON_BLEND_ONE,
-												   .color_op  = AERON_BLEND_OP_ADD,
+												   .color_op = AERON_BLEND_OP_ADD,
 												   .src_alpha = AERON_BLEND_ZERO,
 												   .dst_alpha = AERON_BLEND_ONE,
-												   .alpha_op  = AERON_BLEND_OP_ADD };
+												   .alpha_op = AERON_BLEND_OP_ADD };
 		} else if (blend == AERON_SCENE_BILLBOARD_BLEND_PMA) {
-			cts[0].blend = (AeronBlendStateDesc) { .enabled   = 1,
+			cts[0].blend = (AeronBlendStateDesc) { .enabled = 1,
 												   .src_color = AERON_BLEND_ONE,
 												   .dst_color = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
-												   .color_op  = AERON_BLEND_OP_ADD,
+												   .color_op = AERON_BLEND_OP_ADD,
 												   .src_alpha = AERON_BLEND_ONE,
 												   .dst_alpha = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
-												   .alpha_op  = AERON_BLEND_OP_ADD };
+												   .alpha_op = AERON_BLEND_OP_ADD };
 		} else {
-			cts[0].blend = (AeronBlendStateDesc) { .enabled   = 1,
+			cts[0].blend = (AeronBlendStateDesc) { .enabled = 1,
 												   .src_color = AERON_BLEND_SRC_ALPHA,
 												   .dst_color = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
-												   .color_op  = AERON_BLEND_OP_ADD,
+												   .color_op = AERON_BLEND_OP_ADD,
 												   .src_alpha = AERON_BLEND_ONE,
 												   .dst_alpha = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
-												   .alpha_op  = AERON_BLEND_OP_ADD };
+												   .alpha_op = AERON_BLEND_OP_ADD };
 		}
 		num_targets = 1;
 	}
 
 	return Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
-		.vertex_shader       = vs,
-		.fragment_shader     = ps,
-		.primitive_type      = AERON_PRIMITIVE_TRIANGLES,
-		.cull_mode           = AERON_CULL_NONE,
-		.vertex_buffers      = &vbd,
+		.vertex_shader = vs,
+		.fragment_shader = ps,
+		.primitive_type = AERON_PRIMITIVE_TRIANGLES,
+		.cull_mode = AERON_CULL_NONE,
+		.vertex_buffers = &vbd,
 		.vertex_buffer_count = 1,
-		.attributes          = attrs,
-		.attribute_count     = 5,
-		.depth_format        = AERON_TEXTURE_FORMAT_D32_FLOAT,
+		.attributes = attrs,
+		.attribute_count = 5,
+		.depth_format = AERON_TEXTURE_FORMAT_D32_FLOAT,
 		/* Reversed-Z test against scene depth, never write — the flat
 		 * per-quad depth (see the VS) mirrors classic sprite sorting. */
-		.depth              = { .depth_test = 1, .depth_write = 0, .compare = AERON_COMPARE_GREATER_EQUAL },
+		.depth = { .depth_test = 1, .depth_write = 0, .compare = AERON_COMPARE_GREATER_EQUAL },
 		.color_target_count = num_targets,
-		.color_targets      = cts,
-		.sample_count       = velocity_targets ? AERON_SAMPLE_COUNT_1 : s->sample_count,
+		.color_targets = cts,
+		.sample_count = velocity_targets ? AERON_SAMPLE_COUNT_1 : s->sample_count,
 	});
 }
 
@@ -190,69 +190,69 @@ static AeronGraphicsPipeline* bb3d_pipeline(struct AeronScene3D* s, AeronShader*
  * billboard FS. */
 static AeronGraphicsPipeline* bb3d_lens_pipeline(struct AeronScene3D* s, int blend) {
 	AeronVertexAttributeDesc attrs[5] = {
-		{ .location    = 0,
+		{ .location = 0,
 		  .buffer_slot = 0,
-		  .format      = AERON_VERTEX_FORMAT_FLOAT3,
-		  .offset      = (uint32_t)offsetof(Bb3dVert, pos) },
-		{ .location    = 1,
+		  .format = AERON_VERTEX_FORMAT_FLOAT3,
+		  .offset = (uint32_t)offsetof(Bb3dVert, pos) },
+		{ .location = 1,
 		  .buffer_slot = 0,
-		  .format      = AERON_VERTEX_FORMAT_FLOAT2,
-		  .offset      = (uint32_t)offsetof(Bb3dVert, uv) },
-		{ .location    = 2,
+		  .format = AERON_VERTEX_FORMAT_FLOAT2,
+		  .offset = (uint32_t)offsetof(Bb3dVert, uv) },
+		{ .location = 2,
 		  .buffer_slot = 0,
-		  .format      = AERON_VERTEX_FORMAT_FLOAT4,
-		  .offset      = (uint32_t)offsetof(Bb3dVert, color) },
-		{ .location    = 3,
+		  .format = AERON_VERTEX_FORMAT_FLOAT4,
+		  .offset = (uint32_t)offsetof(Bb3dVert, color) },
+		{ .location = 3,
 		  .buffer_slot = 0,
-		  .format      = AERON_VERTEX_FORMAT_FLOAT,
-		  .offset      = (uint32_t)offsetof(Bb3dVert, bias) },
-		{ .location    = 4,
+		  .format = AERON_VERTEX_FORMAT_FLOAT,
+		  .offset = (uint32_t)offsetof(Bb3dVert, bias) },
+		{ .location = 4,
 		  .buffer_slot = 0,
-		  .format      = AERON_VERTEX_FORMAT_FLOAT3,
-		  .offset      = (uint32_t)offsetof(Bb3dVert, prev) },
+		  .format = AERON_VERTEX_FORMAT_FLOAT3,
+		  .offset = (uint32_t)offsetof(Bb3dVert, prev) },
 	};
 	AeronVertexBufferLayoutDesc vbd = { .slot = 0, .stride = (uint32_t)sizeof(Bb3dVert) };
 
 	AeronColorTargetStateDesc cts[1] = { 0 };
-	cts[0].format                    = s->color_format;
+	cts[0].format = s->color_format;
 	if (blend == AERON_SCENE_BILLBOARD_BLEND_ADDITIVE) {
-		cts[0].blend = (AeronBlendStateDesc) { .enabled   = 1,
+		cts[0].blend = (AeronBlendStateDesc) { .enabled = 1,
 											   .src_color = AERON_BLEND_ONE,
 											   .dst_color = AERON_BLEND_ONE,
-											   .color_op  = AERON_BLEND_OP_ADD,
+											   .color_op = AERON_BLEND_OP_ADD,
 											   .src_alpha = AERON_BLEND_ZERO,
 											   .dst_alpha = AERON_BLEND_ONE,
-											   .alpha_op  = AERON_BLEND_OP_ADD };
+											   .alpha_op = AERON_BLEND_OP_ADD };
 	} else if (blend == AERON_SCENE_BILLBOARD_BLEND_PMA) {
-		cts[0].blend = (AeronBlendStateDesc) { .enabled   = 1,
+		cts[0].blend = (AeronBlendStateDesc) { .enabled = 1,
 											   .src_color = AERON_BLEND_ONE,
 											   .dst_color = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
-											   .color_op  = AERON_BLEND_OP_ADD,
+											   .color_op = AERON_BLEND_OP_ADD,
 											   .src_alpha = AERON_BLEND_ONE,
 											   .dst_alpha = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
-											   .alpha_op  = AERON_BLEND_OP_ADD };
+											   .alpha_op = AERON_BLEND_OP_ADD };
 	} else {
-		cts[0].blend = (AeronBlendStateDesc) { .enabled   = 1,
+		cts[0].blend = (AeronBlendStateDesc) { .enabled = 1,
 											   .src_color = AERON_BLEND_SRC_ALPHA,
 											   .dst_color = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
-											   .color_op  = AERON_BLEND_OP_ADD,
+											   .color_op = AERON_BLEND_OP_ADD,
 											   .src_alpha = AERON_BLEND_ONE,
 											   .dst_alpha = AERON_BLEND_ONE_MINUS_SRC_ALPHA,
-											   .alpha_op  = AERON_BLEND_OP_ADD };
+											   .alpha_op = AERON_BLEND_OP_ADD };
 	}
 
 	return Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
-		.vertex_shader       = s->bb_lens_vs,
-		.fragment_shader     = s->bb_lens_fs,
-		.primitive_type      = AERON_PRIMITIVE_TRIANGLES,
-		.cull_mode           = AERON_CULL_NONE,
-		.vertex_buffers      = &vbd,
+		.vertex_shader = s->bb_lens_vs,
+		.fragment_shader = s->bb_lens_fs,
+		.primitive_type = AERON_PRIMITIVE_TRIANGLES,
+		.cull_mode = AERON_CULL_NONE,
+		.vertex_buffers = &vbd,
 		.vertex_buffer_count = 1,
-		.attributes          = attrs,
-		.attribute_count     = 5,
-		.depth_format        = AERON_TEXTURE_FORMAT_UNKNOWN,
-		.color_target_count  = 1,
-		.color_targets       = cts,
+		.attributes = attrs,
+		.attribute_count = 5,
+		.depth_format = AERON_TEXTURE_FORMAT_UNKNOWN,
+		.color_target_count = 1,
+		.color_targets = cts,
 	});
 }
 
@@ -267,15 +267,15 @@ static int bb3d_lens_ensure(struct AeronScene3D* s) {
 	s->bb_lens_vs = AeronSceneInternal_CompileFogShader("scene_billboard3d_lens.vert",
 														AERON_SHADER_STAGE_VERTEX, 0, 1, 0, 1);
 	s->bb_lens_fs =
-		AeronSceneInternal_CompileFogShader("scene_billboard3d_lens.frag", AERON_SHADER_STAGE_FRAGMENT, 2, 1, 0, 
-											AERON_SCENE_EFFECTS_OPACITY_SLOTS);
+		AeronSceneInternal_CompileFogShader("scene_billboard3d_lens.frag", AERON_SHADER_STAGE_FRAGMENT, 2, 1,
+											0, AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	s->bb_depth_sampler = Aeron_CreateSampler(&(AeronSamplerDesc) {
 		.min_filter = AERON_FILTER_NEAREST,
 		.mag_filter = AERON_FILTER_NEAREST,
 		.mip_filter = AERON_FILTER_NEAREST,
-		.address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
-		.address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
-		.address_w  = AERON_ADDRESS_CLAMP_TO_EDGE,
+		.address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
+		.address_v = AERON_ADDRESS_CLAMP_TO_EDGE,
+		.address_w = AERON_ADDRESS_CLAMP_TO_EDGE,
 	});
 	if (!s->bb_lens_vs || !s->bb_lens_fs || !s->bb_depth_sampler) {
 		Aeron_LogError("aeron.scene", "billboard3d lens shader/sampler creation failed");
@@ -300,9 +300,8 @@ int AeronSceneBb3d_Ensure(struct AeronScene3D* s) {
 	s->bb_tried = 1;
 	s->bb_vs =
 		AeronSceneInternal_CompileFogShader("scene_billboard3d.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0, 1);
-	s->bb_fs =
-		AeronSceneInternal_CompileFogShader("scene_billboard3d.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 1, 0, 
-											AERON_SCENE_EFFECTS_OPACITY_SLOTS);
+	s->bb_fs = AeronSceneInternal_CompileFogShader("scene_billboard3d.frag", AERON_SHADER_STAGE_FRAGMENT, 1,
+												   1, 0, AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	s->bb_vel_vs =
 		AeronSceneInternal_CompileShader("scene_billboard3d_vel.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0);
 	s->bb_vel_fs =
@@ -313,10 +312,10 @@ int AeronSceneBb3d_Ensure(struct AeronScene3D* s) {
 		.min_filter = AERON_FILTER_LINEAR,
 		.mag_filter = AERON_FILTER_LINEAR,
 		.mip_filter = AERON_FILTER_LINEAR,
-		.address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
-		.address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
-		.address_w  = AERON_ADDRESS_CLAMP_TO_EDGE,
-		.max_lod    = 1000.0f,
+		.address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
+		.address_v = AERON_ADDRESS_CLAMP_TO_EDGE,
+		.address_w = AERON_ADDRESS_CLAMP_TO_EDGE,
+		.max_lod = 1000.0f,
 	});
 	if (!s->bb_vs || !s->bb_fs || !s->bb_sampler) {
 		Aeron_LogError("aeron.scene", "billboard3d shader/sampler creation failed");
@@ -329,7 +328,7 @@ int AeronSceneBb3d_Ensure(struct AeronScene3D* s) {
 	s->bb_pipes[AERON_SCENE_BILLBOARD_BLEND_PMA] =
 		bb3d_pipeline(s, s->bb_vs, s->bb_fs, 0, AERON_SCENE_BILLBOARD_BLEND_PMA);
 	if (s->bb_vel_vs && s->bb_vel_fs) {
-		s->bb_vel_pipe          = bb3d_pipeline(s, s->bb_vel_vs, s->bb_vel_fs, 2, 0);
+		s->bb_vel_pipe = bb3d_pipeline(s, s->bb_vel_vs, s->bb_vel_fs, 2, 0);
 		s->bb_temporal_vel_pipe = bb3d_pipeline(s, s->bb_vel_vs, s->bb_vel_fs, 3, 0);
 	}
 	if (s->bb_star_fs) {
@@ -379,9 +378,9 @@ int AeronSceneBb3d_Prepare(struct AeronScene3D* s, AeronCommandBuffer* cmd) {
 	if (!AeronSceneBb3d_Ensure(s) || !s->bb_verts) {
 		return 0;
 	}
-	Bb3dVert* verts      = (Bb3dVert*)s->bb_verts;
-	s->bb_frame_verts    = 0;
-	s->bb_frame_has_vel  = 0;
+	Bb3dVert* verts = (Bb3dVert*)s->bb_verts;
+	s->bb_frame_verts = 0;
+	s->bb_frame_has_vel = 0;
 	s->bb_frame_has_lens = 0;
 	for (int i = 0; i < s->bb_count; i++) {
 		bb3d_emit(&verts[s->bb_frame_verts], &s->bb_entries[i]);
@@ -402,10 +401,10 @@ int AeronSceneBb3d_Prepare(struct AeronScene3D* s, AeronCommandBuffer* cmd) {
 		while (cap < need) {
 			cap *= 2u;
 		}
-		s->bb_vb     = Aeron_CreateBuffer(&(AeronBufferDesc) { .size         = cap,
-															   .usage        = AERON_BUFFER_USAGE_VERTEX,
-															   .memory_usage = AERON_MEMORY_USAGE_DYNAMIC,
-															   .debug_name   = "scene.billboards.vertices" });
+		s->bb_vb = Aeron_CreateBuffer(&(AeronBufferDesc) { .size = cap,
+														   .usage = AERON_BUFFER_USAGE_VERTEX,
+														   .memory_usage = AERON_MEMORY_USAGE_DYNAMIC,
+														   .debug_name = "scene.billboards.vertices" });
 		s->bb_vb_cap = s->bb_vb ? cap : 0;
 	}
 	if (!s->bb_vb || !Aeron_UploadBufferDataCmd(cmd, s->bb_vb, 0, verts, need)) {
@@ -450,12 +449,13 @@ static void bb3d_draw(struct AeronScene3D* s, AeronRenderPass* pass, int stage, 
 		u.params[1] = u.params[2] = u.params[3] = 0.0f;
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &u, sizeof u);
 	}
+
 	/* The colour pipelines' block. The fog's fade depends on the blend, so
 	 * the block is sent again with each blend's pipeline. The sky is fogged
 	 * by its own pass (scene_draw_fog_sky), so SKY billboards don't fade. */
 	struct {
-		float            view_proj[16];
-		float            params[4];
+		float view_proj[16];
+		float params[4];
 		AeronSceneFogGPU fog;
 	} u;
 
@@ -478,15 +478,15 @@ static void bb3d_draw(struct AeronScene3D* s, AeronRenderPass* pass, int stage, 
 		AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_VERTEX);
 	}
 
-	AeronTexture*          run_tex   = NULL;
-	int                    run_blend = -1;
-	uint32_t               run_first = 0, run_count = 0;
+	AeronTexture* run_tex = NULL;
+	int run_blend = -1;
+	uint32_t run_first = 0, run_count = 0;
 	AeronGraphicsPipeline* bound =
 		velocity ? (s->temporal_active ? s->bb_temporal_vel_pipe : s->bb_vel_pipe) : NULL;
 
 	for (int i = 0; i <= s->bb_count; i++) {
-		const AeronSceneBb3dEntry* e  = i < s->bb_count ? &s->bb_entries[i] : NULL;
-		const uint32_t             fv = (uint32_t)i * BB3D_VERTS_PER_ENTRY;
+		const AeronSceneBb3dEntry* e = i < s->bb_count ? &s->bb_entries[i] : NULL;
+		const uint32_t fv = (uint32_t)i * BB3D_VERTS_PER_ENTRY;
 		const int use = e && e->stage == stage && (!velocity || e->has_prev) && bb3d_in_view(s, e);
 		if (use && e->texture == run_tex && (velocity || (int)e->blend == run_blend) && run_count &&
 			fv == run_first + run_count) {
@@ -536,7 +536,7 @@ static void bb3d_draw(struct AeronScene3D* s, AeronRenderPass* pass, int stage, 
 				}
 				run_blend = (int)e->blend;
 			}
-			run_tex   = e->texture;
+			run_tex = e->texture;
 			run_first = fv;
 			run_count = BB3D_VERTS_PER_ENTRY;
 		}
@@ -564,18 +564,20 @@ void AeronSceneBb3d_DrawLens(struct AeronScene3D* s, AeronRenderPass* pass) {
 	Aeron_BindVertexBuffer(pass, 0, s->bb_vb, 0);
 
 	struct {
-		float            view_proj[16];
-		float            anchor_world[4];
+		float view_proj[16];
+		float anchor_world[4];
 		AeronSceneFogGPU fog;
 	} vu;
 
 	memcpy(vu.view_proj, s->unjittered_view_proj, sizeof vu.view_proj);
 	AeronSceneInternal_FogGPU(s, &vu.fog);
 	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_VERTEX);
+
 	struct {
-		float            params[4];
+		float params[4];
 		AeronSceneFogGPU fog; /* for the effects' opacity values */
 	} fu;
+
 	fu.params[0] = 2.0f; /* kernel radius, texels */
 	fu.params[1] = (float)s->render_w;
 	fu.params[2] = (float)s->render_h;
@@ -653,7 +655,7 @@ void AeronSceneBb3d_Release(struct AeronScene3D* s) {
 		Aeron_DestroyBuffer(s->bb_vb);
 	free(s->bb_entries);
 	free(s->bb_verts);
-	s->bb_entries  = NULL;
-	s->bb_verts    = NULL;
+	s->bb_entries = NULL;
+	s->bb_verts = NULL;
 	s->bb_capacity = 0;
 }

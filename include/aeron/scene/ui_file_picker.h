@@ -17,9 +17,9 @@ typedef enum AeronUiFilePickerMode {
 } AeronUiFilePickerMode;
 
 typedef struct AeronUiFileFilter {
-	const char*        label;
+	const char* label;
 	const char* const* extensions;
-	size_t             extension_count;
+	size_t extension_count;
 } AeronUiFileFilter;
 
 /* Called on the main thread when the user confirms a path. Returning zero
@@ -27,18 +27,18 @@ typedef struct AeronUiFileFilter {
 typedef int (*AeronUiFilePickerAcceptFn)(const char* path, void* user, char* error, size_t error_capacity);
 
 typedef struct AeronUiFilePickerDesc {
-	AeronUiFilePickerMode     mode;
-	const char*               title;
-	const char*               instructions;
-	const char*               accept_label;
-	const char*               cancel_label;
-	const char*               initial_path;
-	const char*               initial_error;
-	const AeronUiFileFilter*  filters;
-	size_t                    filter_count;
-	int                       show_hidden;
+	AeronUiFilePickerMode mode;
+	const char* title;
+	const char* instructions;
+	const char* accept_label;
+	const char* cancel_label;
+	const char* initial_path;
+	const char* initial_error;
+	const AeronUiFileFilter* filters;
+	size_t filter_count;
+	int show_hidden;
 	AeronUiFilePickerAcceptFn accept_fn;
-	void*                     accept_user;
+	void* accept_user;
 } AeronUiFilePickerDesc;
 
 typedef enum AeronUiFilePickerResult {
@@ -59,8 +59,8 @@ int AeronUiFilePicker_Open(AeronUiFilePicker* picker, const AeronUiFilePickerDes
 AeronUiFilePickerResult AeronUiFilePicker_Draw(AeronUiFilePicker* picker, AeronUiContext* ui,
 											   char* selected_path, size_t selected_capacity, char* error,
 											   size_t error_capacity);
-int                     AeronUiFilePicker_IsOpen(const AeronUiFilePicker* picker);
-void                    AeronUiFilePicker_Cancel(AeronUiFilePicker* picker);
+int AeronUiFilePicker_IsOpen(const AeronUiFilePicker* picker);
+void AeronUiFilePicker_Cancel(AeronUiFilePicker* picker);
 
 #ifdef __cplusplus
 }

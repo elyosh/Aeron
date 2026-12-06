@@ -23,13 +23,13 @@ void Aeron_RuntimeAtlasRelease(AeronRuntimeAtlas* atlas) {
 }
 
 static bool runtime_atlas_allocate(AeronRuntimeAtlas* atlas, int frame_count, int page_count) {
-	atlas->layout.frames     = calloc((size_t)frame_count, sizeof *atlas->layout.frames);
-	atlas->layout.ids        = calloc((size_t)frame_count, sizeof *atlas->layout.ids);
-	atlas->layout.pages      = calloc((size_t)frame_count, sizeof *atlas->layout.pages);
-	atlas->layout.size       = calloc((size_t)frame_count * 2, sizeof *atlas->layout.size);
-	atlas->layout.offset     = calloc((size_t)frame_count * 2, sizeof *atlas->layout.offset);
+	atlas->layout.frames = calloc((size_t)frame_count, sizeof *atlas->layout.frames);
+	atlas->layout.ids = calloc((size_t)frame_count, sizeof *atlas->layout.ids);
+	atlas->layout.pages = calloc((size_t)frame_count, sizeof *atlas->layout.pages);
+	atlas->layout.size = calloc((size_t)frame_count * 2, sizeof *atlas->layout.size);
+	atlas->layout.offset = calloc((size_t)frame_count * 2, sizeof *atlas->layout.offset);
 	atlas->layout.game_units = true;
-	atlas->pages             = calloc((size_t)page_count, sizeof *atlas->pages);
+	atlas->pages = calloc((size_t)page_count, sizeof *atlas->pages);
 	return atlas->layout.frames && atlas->layout.ids && atlas->layout.pages && atlas->layout.size &&
 		   atlas->layout.offset && atlas->pages;
 }
@@ -38,7 +38,7 @@ bool Aeron_RuntimeAtlasBuild(AeronRuntimeAtlas* out, AeronCommandBuffer* cmd,
 							 const AeronRuntimeAtlasFrame* frames, int frame_count,
 							 const AeronRuntimeAtlasOptions* options) {
 	AeronAtlasImage* images = NULL;
-	AeronCpuAtlas    cpu    = { 0 };
+	AeronCpuAtlas cpu = { 0 };
 	if (!out || !cmd || !frames || frame_count <= 0 || !options ||
 		(options->alpha_mode != AERON_IMAGE_ALPHA_STRAIGHT &&
 		 options->alpha_mode != AERON_IMAGE_ALPHA_PREMULTIPLIED))
@@ -54,23 +54,23 @@ bool Aeron_RuntimeAtlasBuild(AeronRuntimeAtlas* out, AeronCommandBuffer* cmd,
 			frame->anchor_y < INT16_MIN || frame->anchor_y > INT16_MAX)
 			goto failed;
 		images[index] = (AeronAtlasImage) {
-			.rgba   = frame->rgba,
-			.width  = frame->width,
+			.rgba = frame->rgba,
+			.width = frame->width,
 			.height = frame->height,
 		};
 	}
 	const AeronAtlasBuildOptions build_options = {
-		.gutter        = AERON_RUNTIME_ATLAS_GUTTER,
+		.gutter = AERON_RUNTIME_ATLAS_GUTTER,
 		.max_dimension = AERON_RUNTIME_ATLAS_MAX_DIMENSION,
-		.max_pages     = 0,
+		.max_pages = 0,
 	};
 	if (!Aeron_AtlasBuildRgba8(images, frame_count, &build_options, &cpu) || cpu.page_count <= 0 ||
 		!runtime_atlas_allocate(out, frame_count, cpu.page_count))
 		goto failed;
 	out->layout.frame_count = frame_count;
-	out->layout.page_count  = cpu.page_count;
-	out->layout.atlas_w     = cpu.pages[0].width;
-	out->layout.atlas_h     = cpu.pages[0].height;
+	out->layout.page_count = cpu.page_count;
+	out->layout.atlas_w = cpu.pages[0].width;
+	out->layout.atlas_h = cpu.pages[0].height;
 	for (int index = 0; index < frame_count; ++index) {
 		out->layout.frames[index] = (AeronSpriteRect) {
 			(float)images[index].x,
@@ -78,11 +78,11 @@ bool Aeron_RuntimeAtlasBuild(AeronRuntimeAtlas* out, AeronCommandBuffer* cmd,
 			(float)images[index].width,
 			(float)images[index].height,
 		};
-		out->layout.ids[index]            = frames[index].id;
-		out->layout.pages[index]          = (int16_t)images[index].page;
-		out->layout.size[index * 2]       = (float)frames[index].width;
-		out->layout.size[index * 2 + 1]   = (float)frames[index].height;
-		out->layout.offset[index * 2]     = (float)frames[index].anchor_x;
+		out->layout.ids[index] = frames[index].id;
+		out->layout.pages[index] = (int16_t)images[index].page;
+		out->layout.size[index * 2] = (float)frames[index].width;
+		out->layout.size[index * 2 + 1] = (float)frames[index].height;
+		out->layout.offset[index * 2] = (float)frames[index].anchor_x;
 		out->layout.offset[index * 2 + 1] = (float)frames[index].anchor_y;
 	}
 	for (int page = 0; page < cpu.page_count; ++page) {
@@ -92,7 +92,7 @@ bool Aeron_RuntimeAtlasBuild(AeronRuntimeAtlas* out, AeronCommandBuffer* cmd,
 									 options->alpha_mode, options->generate_mips, options->debug_name);
 		if (!out->pages[page].texture)
 			goto failed;
-		out->pages[page].width  = cpu.pages[page].width;
+		out->pages[page].width = cpu.pages[page].width;
 		out->pages[page].height = cpu.pages[page].height;
 	}
 	free(images);

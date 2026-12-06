@@ -85,7 +85,7 @@ typedef struct AeronSceneSixwaySpriteLook {
 	 * and the colour is interpolated between the stops around it. The fire
 	 * keeps its brightness. The stops' places go up from 0 to 1. The ramp
 	 * isn't used when it has 0 stops, or when the flipbook has no fire_peak. */
-	int   fire_ramp_count;
+	int fire_ramp_count;
 	float fire_ramp_at[AERON_SIXWAY_FIRE_RAMP_MAX];
 	float fire_ramp_color[AERON_SIXWAY_FIRE_RAMP_MAX][3];
 } AeronSceneSixwaySpriteLook;

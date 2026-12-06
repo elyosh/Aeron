@@ -12,14 +12,14 @@ extern "C" {
  * produced, over the last full second: on average, and in the worst
  * callback. */
 typedef struct AeronAudioDebugInfo {
-	int   out_channels;
-	int   device_channels;
-	int   headphones;
+	int out_channels;
+	int device_channels;
+	int headphones;
 	float air_absorption;
-	int   hrtf_taps;
-	int   hrtf_responses;
-	int   voices;
-	int   positional_voices;
+	int hrtf_taps;
+	int hrtf_responses;
+	int voices;
+	int positional_voices;
 	float mix_load_average;
 	float mix_load_peak;
 } AeronAudioDebugInfo;

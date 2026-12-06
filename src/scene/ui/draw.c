@@ -8,10 +8,10 @@
 
 void ui_pma(const AeronUiContext* ctx, const AeronUiColor color, float out[4]) {
 	const float a = color[3] * ctx->fade;
-	out[0]        = color[0] * a;
-	out[1]        = color[1] * a;
-	out[2]        = color[2] * a;
-	out[3]        = a;
+	out[0] = color[0] * a;
+	out[1] = color[1] * a;
+	out[2] = color[2] * a;
+	out[3] = a;
 }
 
 void ui_draw_surface(AeronUiContext* ctx, const UiRect* rect, const AeronUiColor bg,
@@ -19,12 +19,12 @@ void ui_draw_surface(AeronUiContext* ctx, const UiRect* rect, const AeronUiColor
 					 float border_px, int bevel, const AeronRectI* clip) {
 	AeronDrawList2DRRect r = { 0 };
 
-	r.dst_x     = ui_snap(rect->x);
-	r.dst_y     = ui_snap(rect->y);
-	r.dst_w     = ui_snap(rect->w);
-	r.dst_h     = ui_snap(rect->h);
+	r.dst_x = ui_snap(rect->x);
+	r.dst_y = ui_snap(rect->y);
+	r.dst_w = ui_snap(rect->w);
+	r.dst_h = ui_snap(rect->h);
 	r.radius_px = ui_ref(ctx, ctx->theme.corner_radius);
-	r.soft_px   = 1.0f;
+	r.soft_px = 1.0f;
 	ui_pma(ctx, bg, r.fill_top);
 	if (gradient && bg_low) {
 		ui_pma(ctx, bg_low, r.fill_bottom);
@@ -59,16 +59,16 @@ void ui_draw_fill(AeronUiContext* ctx, const UiRect* rect, const AeronUiColor co
 }
 
 void ui_draw_focus_outline(AeronUiContext* ctx, const UiRect* rect, const AeronRectI* clip) {
-	AeronDrawList2DRRect r      = { 0 };
-	const float          expand = fmaxf(1.0f, ui_snap(ui_ref(ctx, ctx->theme.focus_px)));
+	AeronDrawList2DRRect r = { 0 };
+	const float expand = fmaxf(1.0f, ui_snap(ui_ref(ctx, ctx->theme.focus_px)));
 
-	r.dst_x     = ui_snap(rect->x) - expand;
-	r.dst_y     = ui_snap(rect->y) - expand;
-	r.dst_w     = ui_snap(rect->w) + 2.0f * expand;
-	r.dst_h     = ui_snap(rect->h) + 2.0f * expand;
+	r.dst_x = ui_snap(rect->x) - expand;
+	r.dst_y = ui_snap(rect->y) - expand;
+	r.dst_w = ui_snap(rect->w) + 2.0f * expand;
+	r.dst_h = ui_snap(rect->h) + 2.0f * expand;
 	r.radius_px = ui_ref(ctx, ctx->theme.corner_radius) + expand;
 	r.border_px = expand;
-	r.soft_px   = 1.0f;
+	r.soft_px = 1.0f;
 	ui_pma(ctx, ctx->theme.focus_outline, r.border);
 	if (clip) {
 		r.scissor = *clip;
@@ -86,12 +86,12 @@ static AeronDrawList2DRRect ui_row_focus_rect(AeronUiContext* ctx, const UiRect*
 											  const AeronRectI* clip) {
 	AeronDrawList2DRRect r = { 0 };
 
-	r.dst_x     = ui_snap(row->x);
-	r.dst_y     = ui_snap(row->y);
-	r.dst_w     = ui_snap(row->w);
-	r.dst_h     = ui_snap(row->h);
+	r.dst_x = ui_snap(row->x);
+	r.dst_y = ui_snap(row->y);
+	r.dst_w = ui_snap(row->w);
+	r.dst_h = ui_snap(row->h);
 	r.radius_px = ui_ref(ctx, ctx->theme.corner_radius);
-	r.soft_px   = 1.0f;
+	r.soft_px = 1.0f;
 	if (clip) {
 		r.scissor = *clip;
 	}
@@ -117,18 +117,18 @@ void ui_draw_row_focus_ring(AeronUiContext* ctx, const UiRect* row, const AeronR
 }
 
 void ui_draw_shadow(AeronUiContext* ctx, const UiRect* rect, const AeronRectI* clip) {
-	AeronDrawList2DRRect r    = { 0 };
-	const float          soft = ui_ref(ctx, ctx->theme.shadow_soft_px);
+	AeronDrawList2DRRect r = { 0 };
+	const float soft = ui_ref(ctx, ctx->theme.shadow_soft_px);
 
 	if (soft <= 0.0f) {
 		return;
 	}
-	r.dst_x     = ui_snap(rect->x);
-	r.dst_y     = ui_snap(rect->y) + soft * 0.25f;
-	r.dst_w     = ui_snap(rect->w);
-	r.dst_h     = ui_snap(rect->h);
+	r.dst_x = ui_snap(rect->x);
+	r.dst_y = ui_snap(rect->y) + soft * 0.25f;
+	r.dst_w = ui_snap(rect->w);
+	r.dst_h = ui_snap(rect->h);
 	r.radius_px = ui_ref(ctx, ctx->theme.corner_radius) + soft * 0.25f;
-	r.soft_px   = soft;
+	r.soft_px = soft;
 	ui_pma(ctx, ctx->theme.window_shadow, r.fill_top);
 	memcpy(r.fill_bottom, r.fill_top, sizeof r.fill_bottom);
 	if (clip) {
@@ -145,15 +145,15 @@ static AeronTextStyle ui_text_style(const AeronUiContext* ctx, const AeronFontAt
 	if (!font || font->cell_h == 0) {
 		return style;
 	}
-	style.font        = font;
-	style.scale       = size_px / (float)font->cell_h;
+	style.font = font;
+	style.scale = size_px / (float)font->cell_h;
 	style.tracking_px = ui_font_tracking_atlas(ctx, font) * style.scale;
-	style.filter      = AERON_BLIT2D_FILTER_LINEAR;
-	style.mip_bias    = ctx->theme.text_mip_bias;
-	style.tint[0]     = color[0];
-	style.tint[1]     = color[1];
-	style.tint[2]     = color[2];
-	style.tint[3]     = color[3] * ctx->fade;
+	style.filter = AERON_BLIT2D_FILTER_LINEAR;
+	style.mip_bias = ctx->theme.text_mip_bias;
+	style.tint[0] = color[0];
+	style.tint[1] = color[1];
+	style.tint[2] = color[2];
+	style.tint[3] = color[3] * ctx->fade;
 	return style;
 }
 

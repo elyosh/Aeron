@@ -21,17 +21,17 @@
 #include <stdint.h>
 
 typedef struct CubeFaces {
-	int    size;        /* face size after resampling */
-	int    source_size; /* face size of the input */
-	int    channels;    /* 3, or 4 with alpha */
-	float* faces[6];    /* size * size * channels */
+	int size;        /* face size after resampling */
+	int source_size; /* face size of the input */
+	int channels;    /* 3, or 4 with alpha */
+	float* faces[6]; /* size * size * channels */
 } CubeFaces;
 
 /* Six sRGB RGBA8 faces in memory, in the same order and frame as the files.
  * `name` names them in messages. */
 typedef struct CubeFacePixels {
-	const char*    name;
-	int            size;
+	const char* name;
+	int size;
 	const uint8_t* rgba[6];
 } CubeFacePixels;
 

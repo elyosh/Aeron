@@ -36,35 +36,35 @@ typedef struct AeronVfsCaseDirectory AeronVfsCaseDirectory;
 struct AeronIso9660;
 
 struct AeronVfs {
-	char                   asset_root[AERON_MAX_PATH];
-	char                   resource_root[AERON_MAX_PATH];
-	char                   user_root[AERON_MAX_PATH];
-	char                   temp_root[AERON_MAX_PATH];
-	char                   mod_root[AERON_MAX_PATH];
-	uint32_t               root_options[AERON_VFS_ROOT_COUNT];
+	char asset_root[AERON_MAX_PATH];
+	char resource_root[AERON_MAX_PATH];
+	char user_root[AERON_MAX_PATH];
+	char temp_root[AERON_MAX_PATH];
+	char mod_root[AERON_MAX_PATH];
+	uint32_t root_options[AERON_VFS_ROOT_COUNT];
 	AeronVfsCaseDirectory* case_directories[AERON_VFS_ROOT_COUNT];
-	struct AeronIso9660*   iso_roots[AERON_VFS_ROOT_COUNT];
+	struct AeronIso9660* iso_roots[AERON_VFS_ROOT_COUNT];
 };
 
 struct AeronFile {
 	SDL_IOStream* stream;
-	int           eof;
-	int           error;
+	int eof;
+	int error;
 };
 
 #define AERON_MAX_RENDER_SHUTDOWN_HOOKS 8
 
 struct AeronTexture {
-	SDL_GPUTexture*    texture;
-	int                width;
-	int                height;
-	int                mip_count;
-	int                layer_count; /* cube arrays: 6 per cube */
-	int                depth;       /* 3D textures; 0 otherwise */
+	SDL_GPUTexture* texture;
+	int width;
+	int height;
+	int mip_count;
+	int layer_count; /* cube arrays: 6 per cube */
+	int depth;       /* 3D textures; 0 otherwise */
 	AeronTextureFormat format;
-	uint32_t           usage;
-	AeronSampleCount   sample_count;
-	int                owned;
+	uint32_t usage;
+	AeronSampleCount sample_count;
+	int owned;
 	/* The SDL texture belongs to someone else, such as an OpenXR swapchain.
 	 * Aeron draws into it, and never cycles, samples, reads back or releases
 	 * it. */
@@ -73,18 +73,18 @@ struct AeronTexture {
 	 * logs, and the name the texture was created with. */
 	AeronTexture* live_prev;
 	AeronTexture* live_next;
-	char          debug_name[48];
+	char debug_name[48];
 };
 
 struct AeronBuffer {
-	SDL_GPUBuffer*   buffer;
-	uint32_t         size;
-	uint32_t         usage;
+	SDL_GPUBuffer* buffer;
+	uint32_t size;
+	uint32_t usage;
 	AeronMemoryUsage memory_usage;
 };
 
 struct AeronSampler {
-	SDL_GPUSampler*  sampler;
+	SDL_GPUSampler* sampler;
 	AeronSamplerDesc desc;
 };
 
@@ -92,37 +92,37 @@ struct AeronSampler {
  * returns the existing one and counts one more user; destroying it removes
  * a user, and the last one releases it. Each kind is kept in a list. */
 struct AeronShader {
-	SDL_GPUShader*   shader;
+	SDL_GPUShader* shader;
 	AeronShaderStage stage;
-	uint32_t         sampler_count;
-	uint32_t         uniform_buffer_count;
-	uint32_t         storage_buffer_count;
-	uint32_t         storage_texture_count;
-	char*            name;
+	uint32_t sampler_count;
+	uint32_t uniform_buffer_count;
+	uint32_t storage_buffer_count;
+	uint32_t storage_texture_count;
+	char* name;
 	/* Never reused, so that a pipeline's key can't match a later shader
 	 * at the same address. */
-	uint64_t     serial;
-	uint32_t     users;
+	uint64_t serial;
+	uint32_t users;
 	AeronShader* next;
 };
 
 struct AeronGraphicsPipeline {
 	SDL_GPUGraphicsPipeline* pipeline;
 	/* The creation values as bytes, with shader serials for the shaders. */
-	uint8_t*               key;
-	size_t                 key_size;
-	uint64_t               key_hash;
-	uint32_t               users;
+	uint8_t* key;
+	size_t key_size;
+	uint64_t key_hash;
+	uint32_t users;
 	AeronGraphicsPipeline* next;
 };
 
 struct AeronComputePipeline {
 	SDL_GPUComputePipeline* pipeline;
-	uint8_t*                key;
-	size_t                  key_size;
-	uint64_t                key_hash;
-	uint32_t                users;
-	AeronComputePipeline*   next;
+	uint8_t* key;
+	size_t key_size;
+	uint64_t key_hash;
+	uint32_t users;
+	AeronComputePipeline* next;
 };
 
 struct AeronRenderTarget {
@@ -137,21 +137,21 @@ struct AeronDepthTarget {
 
 struct AeronComputePass {
 	SDL_GPUCommandBuffer* command_buffer;
-	SDL_GPUComputePass*   compute_pass;
-	AeronCommandBuffer*   external;
-	int                   debug_group_open;
+	SDL_GPUComputePass* compute_pass;
+	AeronCommandBuffer* external;
+	int debug_group_open;
 };
 
 typedef struct AeronUploadChunk {
 	SDL_GPUTransferBuffer* transfer;
-	uint32_t               capacity;
-	uint32_t               used;
+	uint32_t capacity;
+	uint32_t used;
 } AeronUploadChunk;
 
 typedef struct AeronUploadCycleState {
 	const void* resource;
-	uint8_t     kind;
-	uint8_t     cycled;
+	uint8_t kind;
+	uint8_t cycled;
 } AeronUploadCycleState;
 
 /* The most non-blocking readbacks (AeronBufferReadback) one command buffer
@@ -169,45 +169,45 @@ struct AeronReadbackSlot;
  * transfer buffer per region. Compute-pass state is embedded so pass encoding
  * does not allocate in steady state. */
 struct AeronCommandBuffer {
-	SDL_GPUCommandBuffer*  command_buffer;
-	AeronUploadChunk*      upload_chunks;
-	uint32_t               upload_chunk_count;
-	uint32_t               upload_chunk_capacity;
-	uint64_t               upload_staged_bytes;
-	uint64_t               upload_reserved_bytes;
-	uint32_t               upload_copy_count;
-	uint32_t               upload_buffer_copy_count;
-	uint32_t               upload_texture_copy_count;
-	uint32_t               upload_copy_pass_count;
-	uint32_t               largest_upload_bytes;
-	uint32_t               next_upload_chunk_size;
+	SDL_GPUCommandBuffer* command_buffer;
+	AeronUploadChunk* upload_chunks;
+	uint32_t upload_chunk_count;
+	uint32_t upload_chunk_capacity;
+	uint64_t upload_staged_bytes;
+	uint64_t upload_reserved_bytes;
+	uint32_t upload_copy_count;
+	uint32_t upload_buffer_copy_count;
+	uint32_t upload_texture_copy_count;
+	uint32_t upload_copy_pass_count;
+	uint32_t largest_upload_bytes;
+	uint32_t next_upload_chunk_size;
 	AeronUploadCycleState* upload_cycle_states;
-	uint32_t               upload_cycle_state_count;
-	uint32_t               upload_cycle_state_capacity;
+	uint32_t upload_cycle_state_count;
+	uint32_t upload_cycle_state_capacity;
 	/* The readback copies recorded on this command buffer, which wait for
 	 * its fence once it is submitted. */
 	struct AeronReadbackSlot* readback_slots[AERON_COMMAND_READBACK_MAX];
-	uint32_t                  readback_slot_count;
-	AeronComputePass          active_compute_pass;
-	int                       compute_pass_active;
-	int                       render_pass_active;
-	int                       owns_wrapper;
-	int                       immediate_upload;
-	int                       failed;
-	char                      failure_message[512];
+	uint32_t readback_slot_count;
+	AeronComputePass active_compute_pass;
+	int compute_pass_active;
+	int render_pass_active;
+	int owns_wrapper;
+	int immediate_upload;
+	int failed;
+	char failure_message[512];
 	/* The open debug groups, outermost first. */
-	char     debug_labels[AERON_COMMAND_DEBUG_DEPTH][64];
+	char debug_labels[AERON_COMMAND_DEBUG_DEPTH][64];
 	uint32_t debug_depth;
 };
 
 struct AeronRenderPass {
 	SDL_GPUCommandBuffer* command_buffer;
-	SDL_GPURenderPass*    render_pass;
-	AeronCommandBuffer*   owner;
-	float                 output_rgb_scale;
-	AeronSampleCount      sample_count;
-	AeronTextureFormat    depth_format;
-	int                   debug_group_open;
+	SDL_GPURenderPass* render_pass;
+	AeronCommandBuffer* owner;
+	float output_rgb_scale;
+	AeronSampleCount sample_count;
+	AeronTextureFormat depth_format;
+	int debug_group_open;
 	/* Attachment size, which every scissor is clamped to. A scissor that
 	 * falls entirely outside it skips draws until the next one. */
 	int width;
@@ -216,23 +216,23 @@ struct AeronRenderPass {
 };
 
 typedef struct AeronPixelLayerUpload {
-	SDL_GPUTexture*        texture;
+	SDL_GPUTexture* texture;
 	SDL_GPUTransferBuffer* transfer;
-	SDL_GPUTextureFormat   texture_format;
-	uint32_t               uploaded_generation;
-	const void*            uploaded_pixels;
-	int                    uploaded_preserve_encoded_values;
-	int                    uploaded_color_key_enabled;
-	uint32_t               uploaded_color_key;
-	const uint8_t*         uploaded_coverage;
-	uint32_t               transfer_size;
-	int                    width;
-	int                    height;
+	SDL_GPUTextureFormat texture_format;
+	uint32_t uploaded_generation;
+	const void* uploaded_pixels;
+	int uploaded_preserve_encoded_values;
+	int uploaded_color_key_enabled;
+	uint32_t uploaded_color_key;
+	const uint8_t* uploaded_coverage;
+	uint32_t transfer_size;
+	int width;
+	int height;
 } AeronPixelLayerUpload;
 
 typedef struct AeronFullscreenPipeline {
-	SDL_GPUTextureFormat     format;
-	AeronLayerBlendMode      blend_mode;
+	SDL_GPUTextureFormat format;
+	AeronLayerBlendMode blend_mode;
 	SDL_GPUGraphicsPipeline* pipeline;
 } AeronFullscreenPipeline;
 
@@ -245,24 +245,24 @@ typedef enum AeronRenderLayerKind {
 
 typedef struct AeronRenderLayer {
 	AeronRenderLayerKind kind;
-	int                  pixel_upload_index;
+	int pixel_upload_index;
 
 	union {
-		AeronPixelLayerDesc           pixel;
-		AeronTextureLayerDesc         texture;
+		AeronPixelLayerDesc pixel;
+		AeronTextureLayerDesc texture;
 		AeronSwapchainRenderLayerDesc swapchain_render;
 	} u;
 } AeronRenderLayer;
 
 typedef struct AeronControllerDevice {
-	SDL_Gamepad*   gamepad;
-	SDL_Joystick*  joystick;
+	SDL_Gamepad* gamepad;
+	SDL_Joystick* joystick;
 	SDL_JoystickID instance_id;
-	int            owns_joystick;
-	int            raw_axis_count;
-	int            raw_button_count;
-	int            raw_hat_count;
-	int            has_rumble;
+	int owns_joystick;
+	int raw_axis_count;
+	int raw_button_count;
+	int raw_hat_count;
+	int has_rumble;
 } AeronControllerDevice;
 
 typedef struct AeronSharedFence AeronSharedFence;
@@ -272,19 +272,20 @@ typedef struct AeronSharedFence AeronSharedFence;
 /* Latency pacing: the delay before the next frame reads input, and the
  * last presents it was decided from. */
 typedef struct AeronPacingState {
-	int      enabled;
+	int enabled;
 	uint32_t delay_us;
 	uint32_t hold_frames;
 	/* The app asked to wait before the frame being drawn. */
-	int      app_delayed;
+	int app_delayed;
 	uint64_t last_present_us;
 	uint32_t history_count;
 	uint32_t history_next;
 	uint64_t present_us[AERON_PACING_HISTORY];
 	uint32_t acquire_wait_us[AERON_PACING_HISTORY];
-	uint8_t  late[AERON_PACING_HISTORY];
-	uint8_t  busy[AERON_PACING_HISTORY];
-	/* Every present that was late while the GPU was still busy, since the start (Aeron_GpuLatePresentCount). */
+	uint8_t late[AERON_PACING_HISTORY];
+	uint8_t busy[AERON_PACING_HISTORY];
+	/* Every present that was late while the GPU was still busy, since the start (Aeron_GpuLatePresentCount).
+	 */
 	uint32_t gpu_late_count;
 } AeronPacingState;
 
@@ -293,19 +294,19 @@ typedef struct AeronRuntime {
 	int quit_requested;
 	int fatal_error_requested;
 	/* From the application's startup options. */
-	AeronXrMode         xr_mode;
+	AeronXrMode xr_mode;
 	AeronStartupOptions xr_options;
 	/* Why VR did not start, or empty. */
-	char                        xr_start_error[512];
-	SDL_Window*                 window;
-	SDL_GPUDevice*              gpu_device;
-	SDL_GPUShader*              fullscreen_vertex_shader;
-	SDL_GPUShader*              fullscreen_fragment_shader;
-	AeronFullscreenPipeline     fullscreen_pipelines[16];
-	int                         fullscreen_pipeline_count;
-	SDL_GPUSampler*             pixel_frame_sampler;
-	SDL_GPUSampler*             pixel_frame_nearest_sampler;
-	SDL_GPUTextureFormat        swapchain_format;
+	char xr_start_error[512];
+	SDL_Window* window;
+	SDL_GPUDevice* gpu_device;
+	SDL_GPUShader* fullscreen_vertex_shader;
+	SDL_GPUShader* fullscreen_fragment_shader;
+	AeronFullscreenPipeline fullscreen_pipelines[16];
+	int fullscreen_pipeline_count;
+	SDL_GPUSampler* pixel_frame_sampler;
+	SDL_GPUSampler* pixel_frame_nearest_sampler;
+	SDL_GPUTextureFormat swapchain_format;
 	SDL_GPUSwapchainComposition swapchain_composition;
 	/* HDR output: the mode the app asked for, the mode actually running, and
 	 * the display properties cached from the last HDR-state event. The desired
@@ -317,17 +318,17 @@ typedef struct AeronRuntime {
 	SDL_GPUPresentMode present_mode;
 	/* A VR session runs and the window can't present without waiting for
 	 * its display, so the window isn't drawn. */
-	int   window_draw_disabled;
+	int window_draw_disabled;
 	/* When the window draws its next frame in VR (Aeron_XrWindowFrameDue),
 	 * or 0 for the next frame of the headset. */
 	uint64_t xr_window_next_us;
 	/* The virtual screen: with VR, the layers are composed into this
 	 * texture instead of the window. The headset shows it as a flat screen
 	 * and the window shows a copy. NULL without VR. */
-	SDL_GPUTexture*      xr_screen_texture;
+	SDL_GPUTexture* xr_screen_texture;
 	SDL_GPUTextureFormat xr_screen_format;
-	int                  xr_screen_width;
-	int                  xr_screen_height;
+	int xr_screen_width;
+	int xr_screen_height;
 	/* The screen holds a picture, and its empty parts are transparent. */
 	int xr_screen_has_content;
 	int xr_screen_transparent;
@@ -336,12 +337,12 @@ typedef struct AeronRuntime {
 	/* The pointer drawn on the virtual screen in the headset. */
 	SDL_GPUTexture* xr_pointer_texture;
 	/* The eye mirror of this frame (Aeron_XrSubmitMirror). */
-	int                           xr_mirror_submitted;
+	int xr_mirror_submitted;
 	AeronSwapchainRenderLayerDesc xr_mirror;
 	/* The pointer is confined to this rectangle of the window. */
-	int      mouse_confined;
+	int mouse_confined;
 	SDL_Rect mouse_confine_rect;
-	int   hdr_reapply_pending;
+	int hdr_reapply_pending;
 	float hdr_headroom;
 	float hdr_sdr_white_level;
 	/* Decode gamma for display-referred sRGB layers composited into the HDR
@@ -350,46 +351,46 @@ typedef struct AeronRuntime {
 	float hdr_sdr_content_gamma;
 	/* Paper white override in nits (scRGB: 80 nits == 1.0); 0 follows the
 	 * OS SDR white level. */
-	float                 hdr_paper_white_nits;
-	AeronRenderLayer      render_layers[AERON_MAX_RENDER_LAYERS];
-	uint16_t              render_submission_generation;
+	float hdr_paper_white_nits;
+	AeronRenderLayer render_layers[AERON_MAX_RENDER_LAYERS];
+	uint16_t render_submission_generation;
 	AeronPixelLayerUpload pixel_layer_uploads[AERON_MAX_PIXEL_LAYER_UPLOADS];
 	AeronPixelLayerUpload composition_pixel_upload;
-	int                   render_layer_count;
-	int                   pixel_layer_upload_count;
+	int render_layer_count;
+	int pixel_layer_upload_count;
 	/* Upload chunks that no command buffer owns. They are mapped with cycling
 	 * when reused, so SDL picks a copy the GPU no longer reads. */
 	AeronUploadChunk upload_chunk_pool[AERON_UPLOAD_CHUNK_POOL_MAX];
-	uint32_t         upload_chunk_pool_count;
-	uint64_t         upload_chunk_pool_bytes;
-	int              logical_width;
-	int              logical_height;
-	int              window_aspect_width;
-	int              window_aspect_height;
-	int              window_aspect_pending;
+	uint32_t upload_chunk_pool_count;
+	uint64_t upload_chunk_pool_bytes;
+	int logical_width;
+	int logical_height;
+	int window_aspect_width;
+	int window_aspect_height;
+	int window_aspect_pending;
 	/* The window mode last asked for, and the window's position and size
 	 * before it spanned the displays. */
-	int                   window_mode;
-	int                   window_spanned;
-	SDL_Rect              window_rect_before_span;
-	int                   presentation_pixel_width;
-	int                   presentation_pixel_height;
-	int                   relative_mouse_enabled;
+	int window_mode;
+	int window_spanned;
+	SDL_Rect window_rect_before_span;
+	int presentation_pixel_width;
+	int presentation_pixel_height;
+	int relative_mouse_enabled;
 	AeronPresentationMode presentation_mode;
-	int                   presentation_vsync_divisor;
-	SDL_DisplayID         presentation_display_id;
-	double                display_refresh_hz;
-	uint64_t              presentation_next_frame_us;
-	float                 clear_color_rgba[4];
-	AeronInputSnapshot    input;
+	int presentation_vsync_divisor;
+	SDL_DisplayID presentation_display_id;
+	double display_refresh_hz;
+	uint64_t presentation_next_frame_us;
+	float clear_color_rgba[4];
+	AeronInputSnapshot input;
 	AeronControllerDevice controllers[AERON_CONTROLLER_MAX];
-	uint64_t              last_frame_us;
-	AeronVfs              vfs;
-	char                  org_name[128];
-	char                  app_name[128];
-	char                  shader_root[AERON_MAX_PATH];
-	char                  render_error[512];
-	AeronRenderDataStats  render_data_stats;
+	uint64_t last_frame_us;
+	AeronVfs vfs;
+	char org_name[128];
+	char app_name[128];
+	char shader_root[AERON_MAX_PATH];
+	char render_error[512];
+	AeronRenderDataStats render_data_stats;
 	/* Frames submitted for presentation. The buffer readbacks count them to
 	 * know when the GPU has finished an older command buffer. */
 	uint64_t presented_frames;
@@ -397,8 +398,8 @@ typedef struct AeronRuntime {
 	 * took and the names of the first ones (Aeron_LogFramePipelines). */
 	uint32_t frame_pipeline_count;
 	uint64_t frame_pipeline_ns;
-	char     frame_pipeline_names[192];
-	int      frames_in_flight;
+	char frame_pipeline_names[192];
+	int frames_in_flight;
 	/* SDL_QueryGPUFence gives the right answer. */
 	int fence_query_reliable;
 	/* Block-compressed uploads need regions in whole 4x4 blocks. */
@@ -408,7 +409,7 @@ typedef struct AeronRuntime {
 	/* Textures, render targets and depth targets that are not destroyed yet. */
 	AeronTexture* live_textures;
 	void (*render_shutdown_hooks[AERON_MAX_RENDER_SHUTDOWN_HOOKS])(void);
-	int          render_shutdown_hook_count;
+	int render_shutdown_hook_count;
 	SDL_SpinLock live_textures_lock;
 	/* The fence of the newest command buffer submitted since the last
 	 * present, which the present queries when its swapchain image arrives. */
@@ -419,9 +420,9 @@ typedef struct AeronRuntime {
 	AeronSharedFence* xr_frame_fences[2];
 	/* Fences that Aeron no longer needs and the GPU hasn't signaled yet. They
 	 * are released once signaled. */
-	SDL_GPUFence**   retired_fences;
-	uint32_t         retired_fence_count;
-	uint32_t         retired_fence_capacity;
+	SDL_GPUFence** retired_fences;
+	uint32_t retired_fence_count;
+	uint32_t retired_fence_capacity;
 	AeronPacingState pacing;
 } AeronRuntime;
 
@@ -441,13 +442,13 @@ void Aeron_RefreshPresentationTiming(void);
 /* Latency pacing: the present reports how long it waited for its swapchain
  * image and whether the GPU work before it was done by then. */
 void Aeron_ResetPacing(void);
-int  Aeron_PacingActive(void);
+int Aeron_PacingActive(void);
 void Aeron_NotePacingPresent(uint64_t acquire_wait_us, int gpu_done, uint64_t present_us);
 /* In VR, whether the window draws this frame of the headset. The window
  * draws no more frames than its display shows. */
 int Aeron_XrWindowFrameDue(void);
 
-int  Aeron_WindowInit(const AeronConfig* config);
+int Aeron_WindowInit(const AeronConfig* config);
 void Aeron_WindowShutdown(void);
 void Aeron_ApplyPendingWindowAspectRatio(void);
 void Aeron_UpdatePresentationPixelSize(void);
@@ -456,7 +457,7 @@ void Aeron_UpdatePresentationPixelSize(void);
 void Aeron_OnDisplaysChanged(void);
 void Aeron_ComputePresentationRect(int container_width, int container_height, SDL_Rect* rect);
 
-int  Aeron_RenderBackendInit(void);
+int Aeron_RenderBackendInit(void);
 void Aeron_RenderBackendShutdown(void);
 
 /* VR through OpenXR (src/xr). The render backend calls these around the GPU
@@ -469,9 +470,9 @@ void Aeron_RenderBackendShutdown(void);
  * AeronXr_DeviceCreated creates the session on the new device. It returns 0,
  * with the reason in `error`, when the device can't be used for VR.
  * AeronXr_DeviceCreateFailed is called instead when SDL created no device. */
-int  AeronXr_PrepareDevice(char* error, size_t error_size);
-int  AeronXr_SetDeviceProperties(SDL_PropertiesID properties);
-int  AeronXr_DeviceCreated(SDL_GPUDevice* device, char* error, size_t error_size);
+int AeronXr_PrepareDevice(char* error, size_t error_size);
+int AeronXr_SetDeviceProperties(SDL_PropertiesID properties);
+int AeronXr_DeviceCreated(SDL_GPUDevice* device, char* error, size_t error_size);
 void AeronXr_DeviceCreateFailed(void);
 /* Reads the runtime's events and runs the session: it begins the session
  * when the headset is ready and ends it when the runtime stops it.
@@ -528,12 +529,12 @@ int AeronXr_ScreenImageInfo(SDL_GPUTextureFormat* format, int* width, int* heigh
  * tangents of its field of view's four edges. Returns 0 when the eye has no
  * image in this frame. */
 typedef struct AeronXrCompositeView {
-	SDL_GPUTexture*      texture;
+	SDL_GPUTexture* texture;
 	SDL_GPUTextureFormat format;
-	int                  width, height;
-	float                position[3];
-	float                orientation[4];
-	float                tan_left, tan_right, tan_up, tan_down;
+	int width, height;
+	float position[3];
+	float orientation[4];
+	float tan_left, tan_right, tan_up, tan_down;
 } AeronXrCompositeView;
 
 int AeronXr_CompositeView(int eye, AeronXrCompositeView* out);
@@ -551,7 +552,7 @@ void AeronXr_SetComposited(void);
 void AeronXr_PresentPanel(SDL_GPUCommandBuffer* command_buffer);
 /* After SDL_DestroyGPUDevice. Also unloads the OpenXR loader. */
 void AeronXr_DestroyInstance(void);
-int  Aeron_WaitForPresentationSlot(void);
+int Aeron_WaitForPresentationSlot(void);
 
 /* Re-reads the window's HDR headroom / SDR white level and queues a
  * composition re-evaluation. Called from the event handler when the display's
@@ -561,7 +562,7 @@ void Aeron_OnOutputHdrStateChanged(void);
  * after the event pump, so the swapchain never flips mid-frame. */
 void Aeron_ApplyPendingOutputHdr(void);
 
-int  Aeron_AudioInit(void);
+int Aeron_AudioInit(void);
 void Aeron_AudioShutdown(void);
 /* SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED: rereads the device's buffer length
  * when `device_id` is the mixer's device. SDL keeps converting the mixer's
@@ -602,7 +603,7 @@ int Aeron_AudioClipWritersWaiting(void);
 /* For tests: turns the skipping of silent voices on or off (it is on by
  * default), and counts the voice chunks that were skipped. The output is the
  * same either way. */
-void     Aeron_AudioSetSilentSkip(int enabled);
+void Aeron_AudioSetSilentSkip(int enabled);
 uint64_t Aeron_AudioSilentSkips(void);
 /* Loads an HRTF data set from memory, as Aeron_AudioLoadHrtf does from a
  * file. NULL loads the built-in data set. */

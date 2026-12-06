@@ -31,18 +31,18 @@ typedef BOOL(WINAPI* AeronMiniDumpWriteDump)(HANDLE, DWORD, HANDLE, MINIDUMP_TYP
 
 static struct {
 	AeronMiniDumpWriteDump write_dump;
-	HMODULE                executable;
-	HANDLE                 request_event;
-	HANDLE                 reporter_thread;
-	DWORD                  reporter_thread_id;
-	volatile LONG          crashing;
-	EXCEPTION_POINTERS*    exception;
-	DWORD                  thread_id;
-	ULONG_PTR              stack_low;
-	ULONG_PTR              stack_high;
-	wchar_t                directory[MAX_PATH];
-	wchar_t                dump_path[MAX_PATH];
-	wchar_t                app_name[64];
+	HMODULE executable;
+	HANDLE request_event;
+	HANDLE reporter_thread;
+	DWORD reporter_thread_id;
+	volatile LONG crashing;
+	EXCEPTION_POINTERS* exception;
+	DWORD thread_id;
+	ULONG_PTR stack_low;
+	ULONG_PTR stack_high;
+	wchar_t directory[MAX_PATH];
+	wchar_t dump_path[MAX_PATH];
+	wchar_t app_name[64];
 	/* UTF-8 copies for the log: SDL's %ls conversion allocates. */
 	char directory_utf8[AERON_MAX_PATH];
 	char dump_path_utf8[AERON_MAX_PATH];
@@ -51,11 +51,11 @@ static struct {
 } s_crash;
 
 static void Aeron_CrashLog(const char* fmt, ...) {
-	char    line[1024];
-	HANDLE  log_file;
-	DWORD   written;
+	char line[1024];
+	HANDLE log_file;
+	DWORD written;
 	va_list args;
-	int     length;
+	int length;
 
 	va_start(args, fmt);
 	length = SDL_vsnprintf(line, sizeof line - 1, fmt, args);
@@ -67,7 +67,7 @@ static void Aeron_CrashLog(const char* fmt, ...) {
 		length = (int)sizeof line - 2;
 	}
 	line[length++] = '\n';
-	line[length]   = '\0';
+	line[length] = '\0';
 	OutputDebugStringA(line);
 	/* SDL's log lock may be held by the faulting thread, so write to the handle directly. */
 	log_file = (HANDLE)Aeron_LogFileNativeHandle();
@@ -114,10 +114,10 @@ static const char* Aeron_CrashExceptionName(DWORD code) {
 
 /* Formats an address as module+offset; module-relative offsets survive ASLR. */
 static void Aeron_CrashDescribeAddress(DWORD64 address, char* out, size_t capacity) {
-	HMODULE     module = NULL;
-	char        path[MAX_PATH];
+	HMODULE module = NULL;
+	char path[MAX_PATH];
 	const char* name;
-	DWORD       length;
+	DWORD length;
 
 	if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
 							   GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -139,13 +139,13 @@ static int Aeron_CrashOnStack(DWORD64 address) {
 static void Aeron_CrashLogStack(const CONTEXT* crash_context) {
 #if defined(_M_X64) || defined(__x86_64__)
 	CONTEXT context = *crash_context;
-	char    where[MAX_PATH + 64];
+	char where[MAX_PATH + 64];
 
 	for (int frame = 0; frame < AERON_CRASH_STACK_FRAMES; ++frame) {
-		DWORD64           image_base;
+		DWORD64 image_base;
 		PRUNTIME_FUNCTION function;
-		PVOID             handler_data;
-		DWORD64           establisher_frame;
+		PVOID handler_data;
+		DWORD64 establisher_frame;
 
 		Aeron_CrashDescribeAddress(context.Rip, where, sizeof where);
 		Aeron_CrashLog("crash:   #%02d %s", frame, where);
@@ -196,10 +196,10 @@ static BOOL CALLBACK Aeron_CrashDumpCallback(PVOID param, const PMINIDUMP_CALLBA
 
 static int Aeron_CrashWriteDump(void) {
 	MINIDUMP_EXCEPTION_INFORMATION dump_exception;
-	MINIDUMP_CALLBACK_INFORMATION  callback_info;
-	SYSTEMTIME                     now;
-	HANDLE                         file;
-	BOOL                           written;
+	MINIDUMP_CALLBACK_INFORMATION callback_info;
+	SYSTEMTIME now;
+	HANDLE file;
+	BOOL written;
 
 	if (!s_crash.write_dump) {
 		Aeron_CrashLog("crash: dbghelp.dll is unavailable; no minidump written");
@@ -218,12 +218,12 @@ static int Aeron_CrashWriteDump(void) {
 		Aeron_CrashLog("crash: cannot create minidump file (error %lu)", GetLastError());
 		return 0;
 	}
-	dump_exception.ThreadId          = s_crash.thread_id;
+	dump_exception.ThreadId = s_crash.thread_id;
 	dump_exception.ExceptionPointers = s_crash.exception;
-	dump_exception.ClientPointers    = FALSE;
-	callback_info.CallbackRoutine    = Aeron_CrashDumpCallback;
-	callback_info.CallbackParam      = NULL;
-	written                          = s_crash.write_dump(
+	dump_exception.ClientPointers = FALSE;
+	callback_info.CallbackRoutine = Aeron_CrashDumpCallback;
+	callback_info.CallbackParam = NULL;
+	written = s_crash.write_dump(
 		GetCurrentProcess(), GetCurrentProcessId(), file,
 		(MINIDUMP_TYPE)(MiniDumpWithDataSegs | MiniDumpWithIndirectlyReferencedMemory |
 						MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules | MiniDumpWithProcessThreadData),
@@ -240,10 +240,10 @@ static int Aeron_CrashWriteDump(void) {
 
 static void Aeron_CrashReport(void) {
 	const EXCEPTION_RECORD* record = s_crash.exception->ExceptionRecord;
-	wchar_t                 message[MAX_PATH * 2 + 256];
-	wchar_t                 folder_argument[MAX_PATH + 16];
-	char                    where[MAX_PATH + 64];
-	int                     dumped;
+	wchar_t message[MAX_PATH * 2 + 256];
+	wchar_t folder_argument[MAX_PATH + 16];
+	char where[MAX_PATH + 64];
+	int dumped;
 
 	/* Release a relative-mouse cursor clip so the player can use the dialog. */
 	ClipCursor(NULL);
@@ -338,7 +338,7 @@ static void Aeron_CrashAbortSignal(int signal_number) {
 
 void Aeron_CrashHandlerInit(const char* directory, const char* app_name, const char* app_version) {
 	HMODULE dbghelp;
-	ULONG   stack_guarantee = 64 * 1024;
+	ULONG stack_guarantee = 64 * 1024;
 
 	if (s_crash.request_event || !directory || !app_name) {
 		return;
@@ -366,7 +366,7 @@ void Aeron_CrashHandlerInit(const char* directory, const char* app_name, const c
 	if (!s_crash.write_dump) {
 		Aeron_LogWarn("aeron.crash", "dbghelp.dll is unavailable; crashes will be logged without a minidump");
 	}
-	s_crash.executable    = GetModuleHandleW(NULL);
+	s_crash.executable = GetModuleHandleW(NULL);
 	s_crash.request_event = CreateEventW(NULL, FALSE, FALSE, NULL);
 	if (s_crash.request_event) {
 		s_crash.reporter_thread =

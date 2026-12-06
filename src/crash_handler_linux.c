@@ -27,10 +27,10 @@ static const int k_crash_signals[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT 
 
 static struct {
 	SDL_AtomicInt crashing;
-	pthread_t     crashing_thread;
-	char          app_name[64];
-	char          app_version[64];
-	char          build_id[64];
+	pthread_t crashing_thread;
+	char app_name[64];
+	char app_version[64];
+	char build_id[64];
 } s_crash;
 
 static char s_crash_alt_stack[AERON_CRASH_ALT_STACK_SIZE];
@@ -48,10 +48,10 @@ static void Aeron_CrashWriteAll(int fd, const char* data, size_t length) {
 
 /* Writes to the session log and stderr. SDL_vsnprintf does not allocate for these formats. */
 static void Aeron_CrashLog(const char* fmt, ...) {
-	char    line[512];
+	char line[512];
 	va_list args;
-	int     length;
-	int     log_fd = Aeron_LogFileDescriptor();
+	int length;
+	int log_fd = Aeron_LogFileDescriptor();
 
 	va_start(args, fmt);
 	length = SDL_vsnprintf(line, sizeof line - 1, fmt, args);
@@ -101,7 +101,7 @@ static void* Aeron_CrashProgramCounter(const void* context) {
 /* Prints one module+offset line per frame, folding runs of one frame (deep recursion). */
 static void Aeron_CrashWriteFrames(int fd, void* const* frames, int count) {
 	char line[64];
-	int  length;
+	int length;
 
 	for (int index = 0; index < count;) {
 		int run = 1;
@@ -121,8 +121,8 @@ static void Aeron_CrashWriteFrames(int fd, void* const* frames, int count) {
 
 static void Aeron_CrashSignalHandler(int signal_number, siginfo_t* info, void* context) {
 	static void* frames[AERON_CRASH_STACK_FRAMES];
-	int          count;
-	int          log_fd;
+	int count;
+	int log_fd;
 
 	if (!SDL_CompareAndSwapAtomicInt(&s_crash.crashing, 0, 1)) {
 		/* The report itself faulted: die now. Any other thread waits for the
@@ -146,7 +146,7 @@ static void Aeron_CrashSignalHandler(int signal_number, siginfo_t* info, void* c
 	Aeron_CrashLog("crash: build id %s", s_crash.build_id);
 	Aeron_CrashLog("crash: call stack:");
 	/* Frame 0 is this handler; the signal trampoline and the faulting frame follow. */
-	count  = backtrace(frames, AERON_CRASH_STACK_FRAMES);
+	count = backtrace(frames, AERON_CRASH_STACK_FRAMES);
 	log_fd = Aeron_LogFileDescriptor();
 	if (log_fd >= 0) {
 		Aeron_CrashWriteFrames(log_fd, frames + 1, count - 1);
@@ -171,11 +171,11 @@ static int Aeron_CrashReadBuildId(struct dl_phdr_info* info, size_t size, void* 
 			continue;
 		}
 		note = (const unsigned char*)(uintptr_t)(info->dlpi_addr + segment->p_vaddr);
-		end  = note + segment->p_memsz;
+		end = note + segment->p_memsz;
 		while (note + sizeof(ElfW(Nhdr)) <= end) {
 			const ElfW(Nhdr)* note_header = (const ElfW(Nhdr)*)(const void*)note;
-			const unsigned char* name     = note + sizeof *note_header;
-			const unsigned char* desc     = name + ((note_header->n_namesz + 3u) & ~3u);
+			const unsigned char* name = note + sizeof *note_header;
+			const unsigned char* desc = name + ((note_header->n_namesz + 3u) & ~3u);
 
 			if (note_header->n_type == NT_GNU_BUILD_ID && note_header->n_namesz == 4 &&
 				memcmp(name, "GNU", 4) == 0) {
@@ -193,10 +193,10 @@ static int Aeron_CrashReadBuildId(struct dl_phdr_info* info, size_t size, void* 
 }
 
 void Aeron_CrashHandlerInit(const char* directory, const char* app_name, const char* app_version) {
-	static int       installed;
-	stack_t          alt_stack;
+	static int installed;
+	stack_t alt_stack;
 	struct sigaction action;
-	void*            warm_frame;
+	void* warm_frame;
 
 	(void)directory;
 	if (installed) {
@@ -210,15 +210,15 @@ void Aeron_CrashHandlerInit(const char* directory, const char* app_name, const c
 	/* The first backtrace() call loads libgcc_s, which allocates; do it now, not in the handler. */
 	backtrace(&warm_frame, 1);
 
-	alt_stack.ss_sp    = s_crash_alt_stack;
-	alt_stack.ss_size  = sizeof s_crash_alt_stack;
+	alt_stack.ss_sp = s_crash_alt_stack;
+	alt_stack.ss_size = sizeof s_crash_alt_stack;
 	alt_stack.ss_flags = 0;
 	if (sigaltstack(&alt_stack, NULL) != 0) {
 		Aeron_LogWarn("aeron.crash", "no alternate signal stack; stack overflows will not be reported");
 	}
 	memset(&action, 0, sizeof action);
 	action.sa_sigaction = Aeron_CrashSignalHandler;
-	action.sa_flags     = SA_SIGINFO | SA_ONSTACK;
+	action.sa_flags = SA_SIGINFO | SA_ONSTACK;
 	sigemptyset(&action.sa_mask);
 	for (size_t index = 0; index < SDL_arraysize(k_crash_signals); ++index) {
 		sigaction(k_crash_signals[index], &action, NULL);

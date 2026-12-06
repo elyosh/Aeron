@@ -12,29 +12,29 @@ enum { ICE_GATHER_DONE = 100, ICE_RELAY_READY };
 
 typedef struct IceDatagram {
 	unsigned size;
-	uint8_t  data[DP_MAX_DATAGRAM];
+	uint8_t data[DP_MAX_DATAGRAM];
 } IceDatagram;
 
 typedef struct IceLink {
-	DpLink                       id;
+	DpLink id;
 	AeronDplayConnectionIdentity identity;
-	uint64_t                     generation, deadline, started, gather_until;
-	juice_agent_t*               agent;
-	AeronMutex*                  mutex;
+	uint64_t generation, deadline, started, gather_until;
+	juice_agent_t* agent;
+	AeronMutex* mutex;
 	/* Callbacks touch only these queues, the overflow flags and the drop count, under mutex. */
 	IceDatagram datagrams[ICE_DATAGRAMS];
-	unsigned    read, count, event_read, event_count, dropped;
-	int         events[ICE_EVENTS], overflow, control_overflow;
+	unsigned read, count, event_read, event_count, dropped;
+	int events[ICE_EVENTS], overflow, control_overflow;
 	/* Remaining state belongs exclusively to the application thread. */
 	int host, seen, remote, published, gathered, relay_ready, connected, failed, reported, retiring, owned,
 		admitted;
 	const char* fail_reason;
-	char        local[DP_DIRECTORY_SDP];
+	char local[DP_DIRECTORY_SDP];
 } IceLink;
 
-static IceLink*               g_links[ICE_LINKS];
-static uint64_t               g_next_link;
-static unsigned               g_receive_cursor;
+static IceLink* g_links[ICE_LINKS];
+static uint64_t g_next_link;
+static unsigned g_receive_cursor;
 static DpDirectoryHostSignals g_host_signals;
 
 static void IceFail(IceLink* link, const char* reason) {
@@ -104,7 +104,7 @@ static int IceDropNewestGame(IceLink* link) {
 }
 
 static void IceReceive(juice_agent_t* agent, const char* data, size_t size, void* user) {
-	IceLink*      link = user;
+	IceLink* link = user;
 	unsigned char kind;
 	(void)agent;
 	if (size < DP_HEADER || size > DP_MAX_DATAGRAM)
@@ -123,7 +123,7 @@ static void IceReceive(juice_agent_t* agent, const char* data, size_t size, void
 			link->control_overflow = 1;
 	} else {
 		IceDatagram* packet = &link->datagrams[(link->read + link->count++) % ICE_DATAGRAMS];
-		packet->size        = (unsigned)size;
+		packet->size = (unsigned)size;
 		memcpy(packet->data, data, size);
 	}
 	Aeron_MutexUnlock(link->mutex);
@@ -152,29 +152,29 @@ static IceLink* IceCreate(const DpDirectorySignal* signal, int host) {
 		free(link);
 		return NULL;
 	}
-	link->id                   = ++g_next_link;
-	link->identity             = signal->identity;
-	link->generation           = signal->generation;
-	link->deadline             = signal->deadline_us;
-	link->started              = Aeron_NowUs();
-	link->gather_until         = link->started + 15000000;
-	link->host                 = host;
-	juice_turn_server_t turn   = { signal->ice.turn.host, signal->ice.username, signal->ice.password,
-								   signal->ice.turn.port };
-	juice_config_t      config = { 0 };
-	config.concurrency_mode    = JUICE_CONCURRENCY_MODE_POLL;
-	config.stun_server_host    = signal->ice.stun.host;
-	config.stun_server_port    = signal->ice.stun.port;
-	config.turn_servers        = &turn;
-	config.turn_servers_count  = 1;
-	config.cb_state_changed    = IceState;
-	config.cb_gathering_done   = IceGathered;
-	config.cb_candidate        = IceCandidate;
-	config.cb_recv             = IceReceive;
-	config.user_ptr            = link;
+	link->id = ++g_next_link;
+	link->identity = signal->identity;
+	link->generation = signal->generation;
+	link->deadline = signal->deadline_us;
+	link->started = Aeron_NowUs();
+	link->gather_until = link->started + 15000000;
+	link->host = host;
+	juice_turn_server_t turn = { signal->ice.turn.host, signal->ice.username, signal->ice.password,
+								 signal->ice.turn.port };
+	juice_config_t config = { 0 };
+	config.concurrency_mode = JUICE_CONCURRENCY_MODE_POLL;
+	config.stun_server_host = signal->ice.stun.host;
+	config.stun_server_port = signal->ice.stun.port;
+	config.turn_servers = &turn;
+	config.turn_servers_count = 1;
+	config.cb_state_changed = IceState;
+	config.cb_gathering_done = IceGathered;
+	config.cb_candidate = IceCandidate;
+	config.cb_recv = IceReceive;
+	config.user_ptr = link;
 	/* Aeron reports failures without libjuice's diagnostic SDP/credentials. */
 	juice_set_log_level(JUICE_LOG_LEVEL_NONE);
-	link->agent   = juice_create(&config);
+	link->agent = juice_create(&config);
 	g_links[slot] = link;
 	if (!link->agent) {
 		IceFail(link, "agent creation failed");
@@ -196,7 +196,7 @@ static IceLink* IceCreate(const DpDirectorySignal* signal, int host) {
 
 /* Summarizes an SDP candidate as "<type> IPv4|IPv6" without its address. */
 static const char* IcePath(const char* candidate, char* out, size_t size) {
-	char        address[JUICE_MAX_ADDRESS_STRING_LEN] = "", type[16] = "";
+	char address[JUICE_MAX_ADDRESS_STRING_LEN] = "", type[16] = "";
 	const char* typ = strstr(candidate, " typ ");
 	if (!typ || sscanf(candidate, "%*s %*s %*s %*s %63s", address) != 1 || sscanf(typ + 5, "%15s", type) != 1)
 		return "unknown";
@@ -205,7 +205,7 @@ static const char* IcePath(const char* candidate, char* out, size_t size) {
 }
 
 static void IceApplyEvents(IceLink* link) {
-	int      events[ICE_EVENTS];
+	int events[ICE_EVENTS];
 	unsigned count;
 	Aeron_MutexLock(link->mutex);
 	if (link->overflow)
@@ -215,7 +215,7 @@ static void IceApplyEvents(IceLink* link) {
 	count = link->event_count;
 	for (unsigned i = 0; i < count; ++i)
 		events[i] = link->events[(link->event_read + i) % ICE_EVENTS];
-	link->event_read  = (link->event_read + count) % ICE_EVENTS;
+	link->event_read = (link->event_read + count) % ICE_EVENTS;
 	link->event_count = 0;
 	Aeron_MutexUnlock(link->mutex);
 	for (unsigned i = 0; i < count; ++i) {
@@ -225,7 +225,7 @@ static void IceApplyEvents(IceLink* link) {
 			link->relay_ready = 1;
 		else if (events[i] == JUICE_STATE_CONNECTED || events[i] == JUICE_STATE_COMPLETED) {
 			if (!link->connected) {
-				char local[JUICE_MAX_CANDIDATE_SDP_STRING_LEN]  = "",
+				char local[JUICE_MAX_CANDIDATE_SDP_STRING_LEN] = "",
 					 remote[JUICE_MAX_CANDIDATE_SDP_STRING_LEN] = "";
 				char local_path[32], remote_path[32];
 				juice_get_selected_candidates(link->agent, local, sizeof(local), remote, sizeof(remote));
@@ -297,12 +297,12 @@ static void IceAdvance(IceLink* link, const DpDirectorySignal* signal) {
 			IceFail(link, "publishing the local description failed");
 			return;
 		}
-		link->published    = 1;
+		link->published = 1;
 		const char* reason = link->gathered                    ? "gathering complete"
 							 : link->relay_ready               ? "relay ready"
 							 : (link->host && link->connected) ? "connected"
 															   : "gathering deadline";
-		char        connection[37];
+		char connection[37];
 		DpDirectory_GuidText(&link->identity.connection_id, connection);
 		Aeron_LogInfo("compat.dplay.ice", "%s connection %s: queued %s after %.3f s (%s)",
 					  link->host ? "host" : "client", connection, link->host ? "answer" : "offer",
@@ -314,7 +314,7 @@ static void IceAdvance(IceLink* link, const DpDirectorySignal* signal) {
 
 void DpIce_Update(void) {
 	DpDirectorySignal join;
-	int               joining = DpDirectory_GetJoinSignal(&join);
+	int joining = DpDirectory_GetJoinSignal(&join);
 	DpDirectory_GetHostSignals(&g_host_signals);
 	for (unsigned i = 0; i < ICE_LINKS; ++i)
 		if (g_links[i]) {
@@ -377,7 +377,7 @@ unsigned DpIce_TakeDropped(DpLink id) {
 	if (!link)
 		return 0;
 	Aeron_MutexLock(link->mutex);
-	dropped       = link->dropped;
+	dropped = link->dropped;
 	link->dropped = 0;
 	Aeron_MutexUnlock(link->mutex);
 	return dropped;
@@ -385,7 +385,7 @@ unsigned DpIce_TakeDropped(DpLink id) {
 
 int DpIce_Receive(DpLink* id, void* data, unsigned* size) {
 	for (unsigned n = 0; n < ICE_LINKS; ++n) {
-		unsigned i    = g_receive_cursor++ % ICE_LINKS;
+		unsigned i = g_receive_cursor++ % ICE_LINKS;
 		IceLink* link = g_links[i];
 		if (!link || link->failed || link->retiring)
 			continue;
@@ -395,8 +395,8 @@ int DpIce_Receive(DpLink* id, void* data, unsigned* size) {
 			continue;
 		}
 		IceDatagram* packet = &link->datagrams[link->read];
-		*id                 = link->id;
-		*size               = packet->size;
+		*id = link->id;
+		*size = packet->size;
 		memcpy(data, packet->data, packet->size);
 		link->read = (link->read + 1) % ICE_DATAGRAMS;
 		--link->count;
@@ -479,9 +479,9 @@ int AeronDplay_GetConnectionInfo(DPID player, AeronDplayConnectionInfo* info) {
 		juice_get_selected_addresses(link->agent, selected.local_address, sizeof(selected.local_address),
 									 selected.remote_address, sizeof(selected.remote_address)))
 		return 0;
-	selected.local_relayed  = strstr(local, " typ relay") != NULL;
+	selected.local_relayed = strstr(local, " typ relay") != NULL;
 	selected.remote_relayed = strstr(remote, " typ relay") != NULL;
-	*info                   = selected;
+	*info = selected;
 	return 1;
 }
 

@@ -19,15 +19,15 @@ void flat_linear_from_srgb8(const uint8_t* rgba, size_t pixels, float* out) {
 /* The input samples and weights of each output sample along one axis: the average of the samples it covers
  * when shrinking, and the linear interpolation between sample centres when growing. */
 typedef struct Taps {
-	int    width; /* taps per output sample */
-	int*   first; /* each output sample's first input sample */
+	int width;  /* taps per output sample */
+	int* first; /* each output sample's first input sample */
 	float* weight;
 } Taps;
 
 static Taps make_taps(int in, int out) {
 	const double f = (double)in / out;
-	Taps         t = { f > 1 ? (int)ceil(f) + 1 : 2, malloc(sizeof(int) * (size_t)out), NULL };
-	t.weight       = calloc((size_t)out * t.width, sizeof(float));
+	Taps t = { f > 1 ? (int)ceil(f) + 1 : 2, malloc(sizeof(int) * (size_t)out), NULL };
+	t.weight = calloc((size_t)out * t.width, sizeof(float));
 	for (int o = 0; o < out; ++o) {
 		float* w = t.weight + (size_t)o * t.width;
 		if (f > 1) {
@@ -40,9 +40,9 @@ static Taps make_taps(int in, int out) {
 			}
 		} else {
 			const double x = fmin(fmax((o + 0.5) * f - 0.5, 0.0), in - 1.0);
-			t.first[o]     = (int)x;
-			w[0]           = (float)(1.0 - (x - t.first[o]));
-			w[1]           = t.first[o] + 1 < in ? (float)(x - t.first[o]) : 0.0f;
+			t.first[o] = (int)x;
+			w[0] = (float)(1.0 - (x - t.first[o]));
+			w[1] = t.first[o] + 1 < in ? (float)(x - t.first[o]) : 0.0f;
 			if (t.first[o] + 1 >= in)
 				w[0] = 1.0f;
 		}
@@ -53,11 +53,11 @@ static Taps make_taps(int in, int out) {
 /* Resizes a sw×sh picture of 4 floats per pixel to dw×dh, written into a canvas `stride` pixels wide. */
 static void resize_rgba(const float* src, int sw, int sh, float* dst, int dw, int dh, int stride) {
 	const Taps across = make_taps(sw, dw), down = make_taps(sh, dh);
-	float*     rows = calloc((size_t)dw * sh * 4, sizeof(float));
+	float* rows = calloc((size_t)dw * sh * 4, sizeof(float));
 	for (int y = 0; y < sh; ++y)
 		for (int x = 0; x < dw; ++x)
 			for (int k = 0; k < across.width; ++k) {
-				const int   i = across.first[x] + k;
+				const int i = across.first[x] + k;
 				const float w = across.weight[(size_t)x * across.width + k];
 				if (i < sw && w != 0.0f)
 					for (int c = 0; c < 4; ++c)
@@ -68,7 +68,7 @@ static void resize_rgba(const float* src, int sw, int sh, float* dst, int dw, in
 			float* o = dst + ((size_t)y * stride + x) * 4;
 			o[0] = o[1] = o[2] = o[3] = 0.0f;
 			for (int k = 0; k < down.width; ++k) {
-				const int   i = down.first[y] + k;
+				const int i = down.first[y] + k;
 				const float w = down.weight[(size_t)y * down.width + k];
 				if (i < sh && w != 0.0f)
 					for (int c = 0; c < 4; ++c)

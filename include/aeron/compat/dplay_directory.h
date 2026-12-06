@@ -9,14 +9,14 @@ extern "C" {
 #endif
 
 enum {
-	AERON_DPLAY_DIRECTORY_PROTOCOL              = 2,
-	AERON_DPLAY_DIRECTORY_MAX_ROOMS             = 256,
-	AERON_DPLAY_DIRECTORY_PAGE_SIZE             = 32,
-	AERON_DPLAY_DIRECTORY_MAX_PLAYERS           = 8,
-	AERON_DPLAY_DIRECTORY_NAME_CAPACITY         = 32,
+	AERON_DPLAY_DIRECTORY_PROTOCOL = 2,
+	AERON_DPLAY_DIRECTORY_MAX_ROOMS = 256,
+	AERON_DPLAY_DIRECTORY_PAGE_SIZE = 32,
+	AERON_DPLAY_DIRECTORY_MAX_PLAYERS = 8,
+	AERON_DPLAY_DIRECTORY_NAME_CAPACITY = 32,
 	AERON_DPLAY_DIRECTORY_MISSION_NAME_CAPACITY = 64,
-	AERON_DPLAY_DIRECTORY_VERSION_CAPACITY      = 33,
-	AERON_DPLAY_DIRECTORY_URL_CAPACITY          = 512
+	AERON_DPLAY_DIRECTORY_VERSION_CAPACITY = 33,
+	AERON_DPLAY_DIRECTORY_URL_CAPACITY = 512
 };
 
 /* Fixed arrays include their terminating NUL. Names are UTF-8; game_version
@@ -30,7 +30,7 @@ typedef struct AeronDplayDirectoryConfig {
 } AeronDplayDirectoryConfig;
 
 typedef struct AeronDplayDirectoryPlayer {
-	char    name[AERON_DPLAY_DIRECTORY_NAME_CAPACITY];
+	char name[AERON_DPLAY_DIRECTORY_NAME_CAPACITY];
 	uint8_t rating;
 } AeronDplayDirectoryPlayer;
 
@@ -38,7 +38,7 @@ typedef struct AeronDplayDirectoryMission {
 	uint8_t present;   /* 0 encodes mission:null; remaining fields are ignored. */
 	uint8_t directory; /* 0..5; interpreted by the game. */
 	int32_t id;        /* 0..INT32_MAX; interpreted by the game. */
-	char    name[AERON_DPLAY_DIRECTORY_MISSION_NAME_CAPACITY]; /* Empty encodes name:null. */
+	char name[AERON_DPLAY_DIRECTORY_MISSION_NAME_CAPACITY]; /* Empty encodes name:null. */
 } AeronDplayDirectoryMission;
 
 typedef enum AeronDplayRoomState { AERON_DPLAY_ROOM_LOBBY = 0, AERON_DPLAY_ROOM_FLIGHT } AeronDplayRoomState;
@@ -47,22 +47,22 @@ typedef enum AeronDplayRoomState { AERON_DPLAY_ROOM_LOBBY = 0, AERON_DPLAY_ROOM_
  * configured compatibility string. players counts admitted humans and selects
  * the first players entries of roster, in game roster order. */
 typedef struct AeronDplayRoomMetadata {
-	char                       name[AERON_DPLAY_DIRECTORY_NAME_CAPACITY];
-	uint8_t                    players;     /* 1..max_players */
-	uint8_t                    max_players; /* 1..8 */
-	uint8_t                    password_required;
-	uint8_t                    joinable;
-	AeronDplayRoomState        state;
+	char name[AERON_DPLAY_DIRECTORY_NAME_CAPACITY];
+	uint8_t players;     /* 1..max_players */
+	uint8_t max_players; /* 1..8 */
+	uint8_t password_required;
+	uint8_t joinable;
+	AeronDplayRoomState state;
 	AeronDplayDirectoryMission mission;
-	AeronDplayDirectoryPlayer  roster[AERON_DPLAY_DIRECTORY_MAX_PLAYERS];
+	AeronDplayDirectoryPlayer roster[AERON_DPLAY_DIRECTORY_MAX_PLAYERS];
 } AeronDplayRoomMetadata;
 
 typedef struct AeronDplayDirectoryRoom {
-	GUID                   room_id;
-	uint32_t               revision;
-	uint32_t               protocol;
-	char                   game_version[AERON_DPLAY_DIRECTORY_VERSION_CAPACITY];
-	int64_t                expires_at_unix; /* Server UTC seconds, for display; not a local deadline. */
+	GUID room_id;
+	uint32_t revision;
+	uint32_t protocol;
+	char game_version[AERON_DPLAY_DIRECTORY_VERSION_CAPACITY];
+	int64_t expires_at_unix; /* Server UTC seconds, for display; not a local deadline. */
 	AeronDplayRoomMetadata metadata;
 } AeronDplayDirectoryRoom;
 
@@ -111,16 +111,16 @@ typedef struct AeronDplayDirectoryStatus {
 } AeronDplayDirectoryStatus;
 
 typedef struct AeronDplayDirectorySnapshot {
-	GUID                      application_id;
+	GUID application_id;
 	AeronDplayDirectoryStatus refresh;
-	uint8_t                 available; /* A successful fetch exists and its latest refresh has not failed. */
-	uint32_t                room_count;
-	uint32_t                page_index; /* Zero-based local page; zero when room_count is zero. */
+	uint8_t available; /* A successful fetch exists and its latest refresh has not failed. */
+	uint32_t room_count;
+	uint32_t page_index; /* Zero-based local page; zero when room_count is zero. */
 	AeronDplayDirectoryRoom rooms[AERON_DPLAY_DIRECTORY_MAX_ROOMS]; /* UUID order. */
 } AeronDplayDirectorySnapshot;
 
 typedef struct AeronDplayJoinStatus {
-	AeronDplayDirectoryStatus    preparation;
+	AeronDplayDirectoryStatus preparation;
 	AeronDplayConnectionIdentity identity;
 	/* Aeron_NowUs() deadline covering ICE, DirectPlay Open and game admission. */
 	uint64_t deadline_us;
@@ -143,7 +143,7 @@ AeronDplayDirectoryError AeronDplayDirectory_Configure(const AeronDplayDirectory
  * The caller schedules refreshes while the browser is visible. A successful
  * reply atomically replaces rooms and clamps page_index. */
 AeronDplayDirectoryError AeronDplayDirectory_Refresh(void);
-void                     AeronDplayDirectory_GetSnapshot(AeronDplayDirectorySnapshot* snapshot);
+void AeronDplayDirectory_GetSnapshot(AeronDplayDirectorySnapshot* snapshot);
 
 /* Selects the local slice exposed by DirectPlay EnumSessions. An out-of-range
  * page returns INVALID_REQUEST; page zero is valid for an empty directory.
@@ -153,14 +153,14 @@ AeronDplayDirectoryError AeronDplayDirectory_SelectPage(uint32_t page_index);
 /* Register the UUID of the live local DirectPlay session. Starts advertisement
  * renewal and host signaling reads. Repeating with the same UUID/metadata retries
  * failed registration. Host and join preparation are mutually exclusive. */
-AeronDplayDirectoryError AeronDplayDirectory_StartHosting(const GUID*                   room_id,
+AeronDplayDirectoryError AeronDplayDirectory_StartHosting(const GUID* room_id,
 														  const AeronDplayRoomMetadata* metadata);
 
 /* Replaces the desired metadata snapshot. Aeron assigns revisions, serializes
  * writes and coalesces pending changes. Status covers publication of the latest
  * snapshot; periodic renewal and signaling continue while hosting is active. */
 AeronDplayDirectoryError AeronDplayDirectory_UpdateHost(const AeronDplayRoomMetadata* metadata);
-void                     AeronDplayDirectory_GetHostStatus(AeronDplayDirectoryStatus* status);
+void AeronDplayDirectory_GetHostStatus(AeronDplayDirectoryStatus* status);
 
 /* Stops registration/signaling and queues best-effort room deletion. Idempotent.
  * The caller also closes the DirectPlay session when leaving the game. */
@@ -172,7 +172,7 @@ void AeronDplayDirectory_StopHosting(void);
  * SUCCEEDED means ICE is ready for DirectPlay Open with this room UUID; the
  * prepared link is retained through Open and the existing game admission. */
 AeronDplayDirectoryError AeronDplayDirectory_BeginJoin(const GUID* room_id);
-void                     AeronDplayDirectory_GetJoinStatus(AeronDplayJoinStatus* status);
+void AeronDplayDirectory_GetJoinStatus(AeronDplayJoinStatus* status);
 
 /* Call after game admission or terminal rejection to delete signaling and reset
  * join status to IDLE. An admitted link belongs to DirectPlay; on rejection the

@@ -86,7 +86,7 @@ static int boldness_for_cp(const FontAtlasParams* p, int cp) {
 static int dilation_pad_for_bold(int bold_tenths) {
 	if (bold_tenths <= 0)
 		return 0;
-	int N   = bold_tenths / 10;
+	int N = bold_tenths / 10;
 	int rem = bold_tenths - N * 10;
 	return N + (rem > 0 ? 1 : 0);
 }
@@ -120,7 +120,7 @@ bool font_atlas_build(const uint8_t* ttf_data, size_t ttf_size, const FontAtlasP
 	memset(r, 0, sizeof *r);
 
 	int first_char = p->first_char > 0 ? p->first_char : 32;
-	int num_chars  = p->num_chars > 0 ? p->num_chars : 96;
+	int num_chars = p->num_chars > 0 ? p->num_chars : 96;
 	int font_index = p->font_index > 0 ? p->font_index : 0;
 
 	if (num_chars > 0xFFFF) {
@@ -156,7 +156,7 @@ bool font_atlas_build(const uint8_t* ttf_data, size_t ttf_size, const FontAtlasP
 	/* Scale derivation. cap_height takes priority — measure 'H' once
 	 * to convert atlas-px target into a font-unit scale. */
 	float scale;
-	int   cap_height_fu = 0;
+	int cap_height_fu = 0;
 	if (p->cap_height > 0) {
 		int hx0, hy0, hx1, hy1;
 		if (!stbtt_GetCodepointBox(&info, 'H', &hx0, &hy0, &hx1, &hy1)) {
@@ -195,10 +195,10 @@ bool font_atlas_build(const uint8_t* ttf_data, size_t ttf_size, const FontAtlasP
 	 * per-glyph horizontal scale so the bake loop below doesn't need
 	 * to redo the codepoint-class dispatch. */
 	typedef struct {
-		int   gidx;
-		int   adv_fu;
-		int   lsb_fu;
-		int   x0, y0, x1, y1;
+		int gidx;
+		int adv_fu;
+		int lsb_fu;
+		int x0, y0, x1, y1;
 		float scale_x;
 	} GlyphInfo;
 
@@ -208,10 +208,10 @@ bool font_atlas_build(const uint8_t* ttf_data, size_t ttf_size, const FontAtlasP
 		return false;
 	}
 
-	int max_advance_px  = 0;
+	int max_advance_px = 0;
 	int max_glyph_right = 0;
-	int max_glyph_left  = 0;
-	int missing         = 0;
+	int max_glyph_left = 0;
+	int missing = 0;
 	for (int g = 0; g < num_chars; g++) {
 		int cp = first_char + g;
 		/* Per-slot codepoint remap: fetch a different TTF glyph for
@@ -254,7 +254,7 @@ bool font_atlas_build(const uint8_t* ttf_data, size_t ttf_size, const FontAtlasP
 		 * (ceil of fractional iterations); cell sizing must reserve
 		 * that slack so the bolded ink doesn't clip. Erosion shrinks
 		 * the bbox so it never widens cell_w. */
-		int pad_g  = dilation_pad_for_bold(boldness_for_cp(p, cp));
+		int pad_g = dilation_pad_for_bold(boldness_for_cp(p, cp));
 		int eff_x1 = gi[g].x1 + pad_g;
 		int eff_x0 = gi[g].x0 - pad_g;
 		if (eff_x1 > max_glyph_right)
@@ -274,21 +274,21 @@ bool font_atlas_build(const uint8_t* ttf_data, size_t ttf_size, const FontAtlasP
 		return false;
 	}
 
-	int cols         = ATLAS_COLS;
-	int rows         = (num_chars + cols - 1) / cols;
+	int cols = ATLAS_COLS;
+	int rows = (num_chars + cols - 1) / cols;
 	int row_stride_y = cell_h + ROW_GUTTER;
-	int atlas_w      = cols * cell_w;
-	int atlas_h      = rows * row_stride_y;
+	int atlas_w = cols * cell_w;
+	int atlas_h = rows * row_stride_y;
 	if (atlas_w > 0xFFFF || atlas_h > 0xFFFF) {
 		set_err(err, err_size, "atlas exceeds 16-bit dim: %dx%d", atlas_w, atlas_h);
 		free(gi);
 		return false;
 	}
 
-	uint8_t*        rgba       = (uint8_t*)calloc((size_t)atlas_w * (size_t)atlas_h * 4u, 1);
-	FontAtlasGlyph* glyphs     = (FontAtlasGlyph*)calloc((size_t)num_chars, sizeof(FontAtlasGlyph));
-	int*            ink_widths = (int*)calloc((size_t)num_chars, sizeof(int));
-	int*            ink_lsbs   = (int*)calloc((size_t)num_chars, sizeof(int));
+	uint8_t* rgba = (uint8_t*)calloc((size_t)atlas_w * (size_t)atlas_h * 4u, 1);
+	FontAtlasGlyph* glyphs = (FontAtlasGlyph*)calloc((size_t)num_chars, sizeof(FontAtlasGlyph));
+	int* ink_widths = (int*)calloc((size_t)num_chars, sizeof(int));
+	int* ink_lsbs = (int*)calloc((size_t)num_chars, sizeof(int));
 	if (!rgba || !glyphs || !ink_widths || !ink_lsbs) {
 		set_err(err, err_size, "out of memory (atlas/glyphs)");
 		free(rgba);
@@ -303,9 +303,9 @@ bool font_atlas_build(const uint8_t* ttf_data, size_t ttf_size, const FontAtlasP
 	 * pass. Both sized to cell_w * cell_h — comfortably larger than
 	 * any single glyph's padded bitmap (gw + 2*pad, gh + 2*pad) since
 	 * cell_w/h was chosen to fit the widest glyph + dilation slack. */
-	size_t   scratch_size = (size_t)cell_w * (size_t)cell_h;
-	uint8_t* scratch      = (uint8_t*)malloc(scratch_size);
-	uint8_t* scratch2     = (uint8_t*)malloc(scratch_size);
+	size_t scratch_size = (size_t)cell_w * (size_t)cell_h;
+	uint8_t* scratch = (uint8_t*)malloc(scratch_size);
+	uint8_t* scratch2 = (uint8_t*)malloc(scratch_size);
 	if (!scratch || !scratch2) {
 		set_err(err, err_size, "out of memory (scratch)");
 		free(scratch);
@@ -321,13 +321,13 @@ bool font_atlas_build(const uint8_t* ttf_data, size_t ttf_size, const FontAtlasP
 	int oversize_x = 0, oversize_y = 0;
 
 	for (int g = 0; g < num_chars; g++) {
-		int cp          = first_char + g;
-		int gw          = gi[g].x1 - gi[g].x0;
-		int gh          = gi[g].y1 - gi[g].y0;
+		int cp = first_char + g;
+		int gw = gi[g].x1 - gi[g].x0;
+		int gh = gi[g].y1 - gi[g].y0;
 		int bold_tenths = boldness_for_cp(p, cp);
-		int pad         = dilation_pad_for_bold(bold_tenths);
-		int eff_w       = gw + 2 * pad;
-		int eff_h       = gh + 2 * pad;
+		int pad = dilation_pad_for_bold(bold_tenths);
+		int eff_w = gw + 2 * pad;
+		int eff_h = gh + 2 * pad;
 
 		/* Ink width / LSB reflect what the bake will actually produce
 		 * in the atlas: boldness padding widens the dilated ink and
@@ -347,7 +347,7 @@ bool font_atlas_build(const uint8_t* ttf_data, size_t ttf_size, const FontAtlasP
 
 		/* Always emit a metric record so consumers can index by codepoint. */
 		int advance_natural = (int)(gi[g].adv_fu * gi[g].scale_x + 0.5f);
-		int advance_baked   = advance_natural + p->tracking_atlas;
+		int advance_baked = advance_natural + p->tracking_atlas;
 		if (advance_baked < 0)
 			advance_baked = 0;
 		if (advance_baked > 0xFFFF)
@@ -420,18 +420,18 @@ bool font_atlas_build(const uint8_t* ttf_data, size_t ttf_size, const FontAtlasP
 		 * read and write the same buffer in one pass. */
 		const uint8_t* cur_scratch = scratch;
 		if (bold_tenths != 0) {
-			bool     dilate   = bold_tenths > 0;
-			int      abs_b    = bold_tenths > 0 ? bold_tenths : -bold_tenths;
-			int      N        = abs_b / 10;
-			int      frac_q   = abs_b - N * 10; /* 0..9 */
-			bool     has_frac = frac_q > 0;
-			uint8_t* src      = scratch;
-			uint8_t* dst      = scratch2;
+			bool dilate = bold_tenths > 0;
+			int abs_b = bold_tenths > 0 ? bold_tenths : -bold_tenths;
+			int N = abs_b / 10;
+			int frac_q = abs_b - N * 10; /* 0..9 */
+			bool has_frac = frac_q > 0;
+			uint8_t* src = scratch;
+			uint8_t* dst = scratch2;
 			for (int i = 0; i < N; i++) {
 				morpho_pass(src, dst, eff_w, eff_h, dilate);
 				uint8_t* tmp = src;
-				src          = dst;
-				dst          = tmp;
+				src = dst;
+				dst = tmp;
 			}
 			/* After the loop, `src` holds the N-iter result (or the
 			 * natural raster if N == 0). */
@@ -442,11 +442,11 @@ bool font_atlas_build(const uint8_t* ttf_data, size_t ttf_size, const FontAtlasP
 				 * float in the inner pixel loop. */
 				morpho_pass(src, dst, eff_w, eff_h, dilate);
 				size_t total = (size_t)eff_w * (size_t)eff_h;
-				int    w0    = 10 - frac_q;
-				int    w1    = frac_q;
+				int w0 = 10 - frac_q;
+				int w1 = frac_q;
 				for (size_t i = 0; i < total; i++) {
-					int a  = src[i];
-					int b  = dst[i];
+					int a = src[i];
+					int b = dst[i];
 					dst[i] = (uint8_t)((a * w0 + b * w1 + 5) / 10);
 				}
 				cur_scratch = dst;
@@ -482,15 +482,15 @@ bool font_atlas_build(const uint8_t* ttf_data, size_t ttf_size, const FontAtlasP
 
 		/* Copy the final padded bitmap (stride eff_w) into the atlas. */
 		for (int y = 0; y < rh; y++) {
-			int            sy   = (ry - dst_y) + y;
+			int sy = (ry - dst_y) + y;
 			const uint8_t* srow = cur_scratch + (size_t)sy * (size_t)eff_w + (size_t)(rx - dst_x);
-			uint8_t*       drow = rgba + ((size_t)(ry + y) * (size_t)atlas_w + (size_t)rx) * 4u;
+			uint8_t* drow = rgba + ((size_t)(ry + y) * (size_t)atlas_w + (size_t)rx) * 4u;
 			for (int x = 0; x < rw; x++) {
 				uint8_t a = srow[x];
-				drow[0]   = a;
-				drow[1]   = a;
-				drow[2]   = a;
-				drow[3]   = a;
+				drow[0] = a;
+				drow[1] = a;
+				drow[2] = a;
+				drow[3] = a;
 				drow += 4;
 			}
 		}
@@ -532,28 +532,28 @@ bool font_atlas_build(const uint8_t* ttf_data, size_t ttf_size, const FontAtlasP
 	}
 
 	/* Populate result. */
-	r->atlas_w           = atlas_w;
-	r->atlas_h           = atlas_h;
-	r->cell_w            = cell_w;
-	r->cell_h            = cell_h;
-	r->first_char        = first_char;
-	r->num_chars         = num_chars;
-	r->baseline          = baseline;
-	r->ascent_atlas      = (int)(asc_fu * scale + 0.5f);
-	r->descent_atlas     = (int)(-desc_fu * scale + 0.5f);
-	r->cap_height_atlas  = cap_height_fu > 0 ? (int)(cap_height_fu * scale + 0.5f) : r->ascent_atlas;
+	r->atlas_w = atlas_w;
+	r->atlas_h = atlas_h;
+	r->cell_w = cell_w;
+	r->cell_h = cell_h;
+	r->first_char = first_char;
+	r->num_chars = num_chars;
+	r->baseline = baseline;
+	r->ascent_atlas = (int)(asc_fu * scale + 0.5f);
+	r->descent_atlas = (int)(-desc_fu * scale + 0.5f);
+	r->cap_height_atlas = cap_height_fu > 0 ? (int)(cap_height_fu * scale + 0.5f) : r->ascent_atlas;
 	r->max_advance_atlas = max_advance_px;
-	r->missing_glyphs    = missing;
-	r->neg_lsb_clip_px   = max_glyph_left < 0 ? -max_glyph_left : 0;
-	r->oversize_x        = oversize_x;
-	r->oversize_y        = oversize_y;
-	r->ascender_clip_px  = r->ascent_atlas > baseline ? r->ascent_atlas - baseline : 0;
+	r->missing_glyphs = missing;
+	r->neg_lsb_clip_px = max_glyph_left < 0 ? -max_glyph_left : 0;
+	r->oversize_x = oversize_x;
+	r->oversize_y = oversize_y;
+	r->ascender_clip_px = r->ascent_atlas > baseline ? r->ascent_atlas - baseline : 0;
 	r->descender_clip_px =
 		r->descent_atlas > (cell_h - baseline) ? r->descent_atlas - (cell_h - baseline) : 0;
-	r->rgba       = rgba;
-	r->glyphs     = glyphs;
+	r->rgba = rgba;
+	r->glyphs = glyphs;
 	r->ink_widths = ink_widths;
-	r->ink_lsbs   = ink_lsbs;
+	r->ink_lsbs = ink_lsbs;
 	return true;
 }
 

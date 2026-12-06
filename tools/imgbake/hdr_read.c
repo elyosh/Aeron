@@ -30,7 +30,7 @@ bool read_hdr_rgb(const char* path, float** out_rgb, int* out_w, int* out_h, cha
 		return false;
 	}
 	/* stb applies no gamma or scale to HDR input. */
-	int    n = 0;
+	int n = 0;
 	float* p = stbi_loadf(path, out_w, out_h, &n, /*req_comp=*/3);
 	if (!p) {
 		const char* r = stbi_failure_reason();

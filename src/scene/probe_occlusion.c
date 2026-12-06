@@ -46,16 +46,16 @@
  * cell, and per axis the atlas tiles of the views from its high side (x, y)
  * and from its low side (z, w). Mirrors scene_probe_occupancy_compose's. */
 typedef struct ViewRecord {
-	float    lo[4];
-	float    hi[4];
+	float lo[4];
+	float hi[4];
 	uint32_t tiles[3][4];
 } ViewRecord;
 
 typedef struct ComposeUniform {
-	float   origin_cell[4]; /* the occupancy's low corner (model metres), cell size */
+	float origin_cell[4]; /* the occupancy's low corner (model metres), cell size */
 	int32_t region_lo[4];
 	int32_t region_size[4]; /* w: the record count */
-	float   texels[4];      /* x: view texels per metre */
+	float texels[4];        /* x: view texels per metre */
 } ComposeUniform;
 
 typedef struct DownsampleUniform {
@@ -65,12 +65,12 @@ typedef struct DownsampleUniform {
 } DownsampleUniform;
 
 typedef struct OcclusionGridUniform {
-	float    origin_cell[4]; /* the box's low corner (model metres), occupancy cell size */
+	float origin_cell[4]; /* the box's low corner (model metres), occupancy cell size */
 	uint32_t occupancy_dims[4];
 	uint32_t grid_dims[4];                                /* w: the grid cell size in metres, as float bits */
-	int32_t  region[4];                                   /* the first grid cell of this dispatch */
-	float    occluders_lo[4];                             /* the occluders' bounds (model metres); w: reach */
-	float    occluders_hi[4];                             /* w: the probe cube mip to read */
+	int32_t region[4];                                    /* the first grid cell of this dispatch */
+	float occluders_lo[4];                                /* the occluders' bounds (model metres); w: reach */
+	float occluders_hi[4];                                /* w: the probe cube mip to read */
 	float boxes[AERON_SCENE_OCCLUSION_CONE_BOXES * 2][4]; /* lo, hi pairs (model metres); lo.w: 1 when used */
 	/* What changed since the cells were built, as `boxes`: a cell none of
 	 * whose rays meets them keeps its value. None: every cell is built. */
@@ -79,24 +79,24 @@ typedef struct OcclusionGridUniform {
 
 typedef struct Crossing {
 	uint32_t column;
-	float    z;     /* occupancy cells */
-	int      enter; /* the surface faces down: going up enters the occluder */
+	float z;   /* occupancy cells */
+	int enter; /* the surface faces down: going up enters the occluder */
 } Crossing;
 
 typedef struct CrossingList {
 	Crossing* items;
-	size_t    count;
-	size_t    capacity;
+	size_t count;
+	size_t capacity;
 } CrossingList;
 
 static int crossing_push(CrossingList* list, uint32_t column, float z, int enter) {
 	if (list->count == list->capacity) {
 		const size_t capacity = list->capacity ? list->capacity * 2 : 4096;
-		Crossing*    items    = (Crossing*)realloc(list->items, capacity * sizeof *items);
+		Crossing* items = (Crossing*)realloc(list->items, capacity * sizeof *items);
 		if (!items) {
 			return 0;
 		}
-		list->items    = items;
+		list->items = items;
 		list->capacity = capacity;
 	}
 	list->items[list->count++] = (Crossing) { column, z, enter };
@@ -123,14 +123,14 @@ static uint64_t hash_bytes(uint64_t h, const void* data, size_t size) {
 
 /* The placement, articulation and visibility that decide an occluder's cells. */
 static uint64_t occluder_hash(const AeronSceneMeshInstance* in) {
-	uint64_t h                       = hash_bytes(1469598103934665603ull, &in->mesh, sizeof in->mesh);
-	h                                = hash_bytes(h, in->transform, sizeof in->transform);
+	uint64_t h = hash_bytes(1469598103934665603ull, &in->mesh, sizeof in->mesh);
+	h = hash_bytes(h, in->transform, sizeof in->transform);
 	const AeronSceneMeshTable* table = in->mesh_table;
 	if (table) {
 		const uint32_t count = table->component_count < AERON_MAX_MESH_COMPONENTS ? table->component_count
 																				  : AERON_MAX_MESH_COMPONENTS;
-		h                    = hash_bytes(h, &table->component_count, sizeof table->component_count);
-		h                    = hash_bytes(h, table->rows, count * sizeof table->rows[0]);
+		h = hash_bytes(h, &table->component_count, sizeof table->component_count);
+		h = hash_bytes(h, table->rows, count * sizeof table->rows[0]);
 		h = hash_bytes(h, table->visibility_packed, ((count + 3u) / 4u) * sizeof table->visibility_packed[0]);
 	}
 	return h;
@@ -150,7 +150,7 @@ static int occluder_bounds(const AeronSceneMeshInstance* in, const float world_t
 	float axes[3][3], scale[3];
 	for (int r = 0; r < 3; ++r) {
 		const float* row = &world_to_model[r * 4];
-		scale[r]         = sqrtf(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
+		scale[r] = sqrtf(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
 		if (!(scale[r] > 0.0f)) {
 			return 0;
 		}
@@ -190,7 +190,7 @@ static int gather_occluders(AeronScene3D* s, const AeronSceneProbeSet* set, cons
 	int count = 0;
 	for (int list = 0; list < 2; ++list) {
 		const AeronSceneMeshInstance* items = list == 0 ? s->instances : s->shadow_only;
-		const int                     n     = list == 0 ? s->instance_count : s->shadow_only_count;
+		const int n = list == 0 ? s->instance_count : s->shadow_only_count;
 		for (int i = 0; i < n; ++i) {
 			const AeronSceneMeshInstance* in = &items[i];
 			if (!in->mesh || !in->mesh->cpu_vertices || !in->mesh->cpu_indices || in->probe_set_owner == 1 ||
@@ -217,7 +217,7 @@ static int gather_occluders(AeronScene3D* s, const AeronSceneProbeSet* set, cons
 				}
 				return count;
 			}
-			out[count]       = occluder;
+			out[count] = occluder;
 			instances[count] = in;
 			++count;
 		}
@@ -234,15 +234,15 @@ static int gather_occluders(AeronScene3D* s, const AeronSceneProbeSet* set, cons
 static int voxelize(AeronSceneProbeOcclusion* o, const AeronSceneMeshInstance* in,
 					const float world_to_model[12], CrossingList* crossings, float bounds_lo[3],
 					float bounds_hi[3]) {
-	const AeronSceneMesh*      mesh  = in->mesh;
+	const AeronSceneMesh* mesh = in->mesh;
 	const AeronSceneMeshTable* table = in->mesh_table;
-	const uint32_t             table_components =
+	const uint32_t table_components =
 		table && table->component_count && table->component_count < AERON_MAX_MESH_COMPONENTS
 			? table->component_count
 			: AERON_MAX_MESH_COMPONENTS;
 	const float inv_cell = 1.0f / AERON_SCENE_OCCUPANCY_CELL;
-	const int*  dims     = o->occupancy_dims;
-	uint8_t*    cells    = o->cells;
+	const int* dims = o->occupancy_dims;
+	uint8_t* cells = o->cells;
 	/* Posed vertices in occupancy cells, and their normals' z in the model
 	 * frame (NaN position: a hidden component). */
 	float* posed = (float*)malloc((size_t)mesh->vertex_count * 4u * sizeof(float));
@@ -252,10 +252,10 @@ static int voxelize(AeronSceneProbeOcclusion* o, const AeronSceneMeshInstance* i
 	float lo[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
 	float hi[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
 	for (uint32_t v = 0; v < mesh->vertex_count; ++v) {
-		const AeronSceneMeshCpuVertex* vertex    = &mesh->cpu_vertices[v];
-		const long                     last      = (long)mesh->row_count - 1;
-		long                           component = lroundf(vertex->component);
-		component                                = component < 0 ? 0 : (component > last ? last : component);
+		const AeronSceneMeshCpuVertex* vertex = &mesh->cpu_vertices[v];
+		const long last = (long)mesh->row_count - 1;
+		long component = lroundf(vertex->component);
+		component = component < 0 ? 0 : (component > last ? last : component);
 		const uint32_t row =
 			(uint32_t)component < table_components ? (uint32_t)component : table_components - 1u;
 		float* out = &posed[v * 4u];
@@ -267,24 +267,24 @@ static int voxelize(AeronSceneProbeOcclusion* o, const AeronSceneMeshInstance* i
 		for (int r = 0; r < 3; ++r) {
 			if (table) {
 				const float* m = table->rows[row][r];
-				local[r]       = m[0] * vertex->pos[0] + m[1] * vertex->pos[1] + m[2] * vertex->pos[2] + m[3];
+				local[r] = m[0] * vertex->pos[0] + m[1] * vertex->pos[1] + m[2] * vertex->pos[2] + m[3];
 				local_normal[r] =
 					m[0] * vertex->normal[0] + m[1] * vertex->normal[1] + m[2] * vertex->normal[2];
 			} else {
-				local[r]        = vertex->pos[r];
+				local[r] = vertex->pos[r];
 				local_normal[r] = vertex->normal[r];
 			}
 		}
 		float world[3], world_normal[3], model[3];
 		for (int r = 0; r < 3; ++r) {
-			const float* m  = &in->transform[r * 4];
-			world[r]        = m[0] * local[0] + m[1] * local[1] + m[2] * local[2] + m[3];
+			const float* m = &in->transform[r * 4];
+			world[r] = m[0] * local[0] + m[1] * local[1] + m[2] * local[2] + m[3];
 			world_normal[r] = m[0] * local_normal[0] + m[1] * local_normal[1] + m[2] * local_normal[2];
 		}
 		transform_point(world_to_model, world, model);
 		for (int k = 0; k < 3; ++k) {
-			lo[k]  = fminf(lo[k], model[k]);
-			hi[k]  = fmaxf(hi[k], model[k]);
+			lo[k] = fminf(lo[k], model[k]);
+			hi[k] = fmaxf(hi[k], model[k]);
 			out[k] = (model[k] - o->origin[k]) * inv_cell;
 		}
 		out[3] = world_to_model[8] * world_normal[0] + world_to_model[9] * world_normal[1] +
@@ -304,17 +304,17 @@ static int voxelize(AeronSceneProbeOcclusion* o, const AeronSceneMeshInstance* i
 		const float facing = (p[0][3] + p[1][3] + p[2][3]) / 3.0f;
 		if (fabsf(facing) < 0.5f) {
 			/* Steep: points no farther apart than half a cell. */
-			const float e1[3]   = { p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2] };
-			const float e2[3]   = { p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2] };
+			const float e1[3] = { p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2] };
+			const float e2[3] = { p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2] };
 			const float longest = fmaxf(sqrtf(e1[0] * e1[0] + e1[1] * e1[1] + e1[2] * e1[2]),
 										sqrtf(e2[0] * e2[0] + e2[1] * e2[1] + e2[2] * e2[2]));
-			const int   steps   = (int)ceilf(longest * 2.0f) + 1;
+			const int steps = (int)ceilf(longest * 2.0f) + 1;
 			for (int i = 0; i <= steps && steps <= 4096; ++i) {
 				for (int j = 0; i + j <= steps; ++j) {
 					const float a = (float)i / (float)steps, b = (float)j / (float)steps;
-					const int   x = (int)floorf(p[0][0] + e1[0] * a + e2[0] * b);
-					const int   y = (int)floorf(p[0][1] + e1[1] * a + e2[1] * b);
-					const int   z = (int)floorf(p[0][2] + e1[2] * a + e2[2] * b);
+					const int x = (int)floorf(p[0][0] + e1[0] * a + e2[0] * b);
+					const int y = (int)floorf(p[0][1] + e1[1] * a + e2[1] * b);
+					const int z = (int)floorf(p[0][2] + e1[2] * a + e2[2] * b);
 					if (x >= 0 && y >= 0 && z >= 0 && x < dims[0] && y < dims[1] && z < dims[2]) {
 						cells[((size_t)z * dims[1] + y) * dims[0] + x] = 255;
 					}
@@ -326,36 +326,36 @@ static int voxelize(AeronSceneProbeOcclusion* o, const AeronSceneMeshInstance* i
 		}
 		/* Columns: where the column's centre meets the triangle, oriented
 		 * counter-clockwise in xy, owning its top and left edges. */
-		const float* a    = p[0];
-		const float* b    = p[1];
-		const float* c    = p[2];
-		float        area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+		const float* a = p[0];
+		const float* b = p[1];
+		const float* c = p[2];
+		float area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 		if (fabsf(area) < 1.0e-8f) {
 			continue;
 		}
 		if (area < 0.0f) {
 			const float* swap = b;
-			b                 = c;
-			c                 = swap;
-			area              = -area;
+			b = c;
+			c = swap;
+			area = -area;
 		}
 		const float* v[3] = { a, b, c };
-		const int    x0   = (int)fmaxf(ceilf(fminf(fminf(a[0], b[0]), c[0]) - 0.5f), 0.0f);
-		const int    x1   = (int)fminf(floorf(fmaxf(fmaxf(a[0], b[0]), c[0]) - 0.5f), (float)dims[0] - 1);
-		const int    y0   = (int)fmaxf(ceilf(fminf(fminf(a[1], b[1]), c[1]) - 0.5f), 0.0f);
-		const int    y1   = (int)fminf(floorf(fmaxf(fmaxf(a[1], b[1]), c[1]) - 0.5f), (float)dims[1] - 1);
+		const int x0 = (int)fmaxf(ceilf(fminf(fminf(a[0], b[0]), c[0]) - 0.5f), 0.0f);
+		const int x1 = (int)fminf(floorf(fmaxf(fmaxf(a[0], b[0]), c[0]) - 0.5f), (float)dims[0] - 1);
+		const int y0 = (int)fmaxf(ceilf(fminf(fminf(a[1], b[1]), c[1]) - 0.5f), 0.0f);
+		const int y1 = (int)fminf(floorf(fmaxf(fmaxf(a[1], b[1]), c[1]) - 0.5f), (float)dims[1] - 1);
 		for (int y = y0; y <= y1; ++y) {
 			for (int x = x0; x <= x1; ++x) {
 				const float px = (float)x + 0.5f, py = (float)y + 0.5f;
-				float       w[3];
-				int         inside = 1;
+				float w[3];
+				int inside = 1;
 				for (int e = 0; e < 3 && inside; ++e) {
 					const float* s0 = v[(e + 1) % 3];
 					const float* s1 = v[(e + 2) % 3];
-					const float  dx = s1[0] - s0[0], dy = s1[1] - s0[1];
-					const int    top_left = (dy == 0.0f && dx < 0.0f) || dy < 0.0f;
-					w[e]                  = dx * (py - s0[1]) - dy * (px - s0[0]);
-					inside                = w[e] > 0.0f || (w[e] == 0.0f && top_left);
+					const float dx = s1[0] - s0[0], dy = s1[1] - s0[1];
+					const int top_left = (dy == 0.0f && dx < 0.0f) || dy < 0.0f;
+					w[e] = dx * (py - s0[1]) - dy * (px - s0[0]);
+					inside = w[e] > 0.0f || (w[e] == 0.0f && top_left);
 				}
 				if (inside &&
 					!crossing_push(crossings, (uint32_t)(y * dims[0] + x),
@@ -372,11 +372,11 @@ static int voxelize(AeronSceneProbeOcclusion* o, const AeronSceneMeshInstance* i
 	const size_t layer = (size_t)dims[0] * dims[1];
 	for (size_t i = 0; i < crossings->count;) {
 		const uint32_t column = crossings->items[i].column;
-		int            depth  = 0;
-		float          start  = 0.0f;
+		int depth = 0;
+		float start = 0.0f;
 		for (; i < crossings->count && crossings->items[i].column == column; ++i) {
 			const Crossing* x = &crossings->items[i];
-			const int       z = (int)floorf(x->z);
+			const int z = (int)floorf(x->z);
 			if (x->enter && depth++ == 0) {
 				start = x->z;
 			} else if (!x->enter && depth > 0 && --depth == 0) {
@@ -408,16 +408,16 @@ static void release_grids(AeronSceneProbeOcclusion* o) {
 	Aeron_DestroyDepthTarget(o->views);
 	Aeron_DestroyBuffer(o->records);
 	free(o->cells);
-	o->occupancy      = NULL;
-	o->grid           = NULL;
-	o->unshaded       = NULL;
-	o->staging        = NULL;
-	o->views          = NULL;
-	o->records        = NULL;
-	o->cells          = NULL;
-	o->probes         = NULL;
+	o->occupancy = NULL;
+	o->grid = NULL;
+	o->unshaded = NULL;
+	o->staging = NULL;
+	o->views = NULL;
+	o->records = NULL;
+	o->cells = NULL;
+	o->probes = NULL;
 	o->occluder_count = 0;
-	o->valid          = 0;
+	o->valid = 0;
 }
 
 void AeronSceneProbeOcclusion_Release(AeronScene3D* s) {
@@ -440,13 +440,13 @@ AeronTexture* AeronSceneProbeOcclusion_Occupancy(AeronScene3D* s) {
 		return o->occupancy;
 	}
 	if (!o->placeholder) {
-		o->placeholder             = Aeron_CreateTexture(&(AeronTextureDesc) {
-			.width      = 1,
-			.height     = 1,
-			.depth      = 1,
-			.mip_count  = 1,
-			.format     = AERON_TEXTURE_FORMAT_R8_UNORM,
-			.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+		o->placeholder = Aeron_CreateTexture(&(AeronTextureDesc) {
+			.width = 1,
+			.height = 1,
+			.depth = 1,
+			.mip_count = 1,
+			.format = AERON_TEXTURE_FORMAT_R8_UNORM,
+			.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
 			.debug_name = "scene.probe_occlusion_placeholder",
 		});
 		static const uint8_t empty = 0;
@@ -469,10 +469,10 @@ AeronSampler* AeronSceneProbeOcclusion_Sampler(AeronScene3D* s) {
 			.min_filter = AERON_FILTER_LINEAR,
 			.mag_filter = AERON_FILTER_LINEAR,
 			.mip_filter = AERON_FILTER_LINEAR,
-			.address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.address_w  = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.max_lod    = (float)(AERON_SCENE_OCCUPANCY_MIPS - 1),
+			.address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.address_v = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.address_w = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.max_lod = (float)(AERON_SCENE_OCCUPANCY_MIPS - 1),
 		});
 	}
 	return o->sampler;
@@ -482,10 +482,10 @@ void AeronSceneProbeOcclusion_LightingFields(const AeronScene3D* s, int set, flo
 	const AeronSceneProbeOcclusion* o = &s->probe_occlusion;
 	for (int k = 0; k < 3; ++k) {
 		origin[k] = o->origin[k];
-		dims[k]   = (float)o->grid_dims[k];
+		dims[k] = (float)o->grid_dims[k];
 	}
 	origin[3] = o->active && set == 0 ? 1.0f : 0.0f;
-	dims[3]   = AERON_SCENE_OCCLUSION_GRID_CELL;
+	dims[3] = AERON_SCENE_OCCLUSION_GRID_CELL;
 }
 
 static float box_volume(const float lo[3], const float hi[3]) {
@@ -496,7 +496,7 @@ static float box_volume(const float lo[3], const float hi[3]) {
  * until AERON_SCENE_OCCLUSION_CONE_BOXES remain; their count. */
 static int merge_boxes(float (*lo)[3], float (*hi)[3], int count) {
 	while (count > AERON_SCENE_OCCLUSION_CONE_BOXES) {
-		int   best_a = 0, best_b = 1;
+		int best_a = 0, best_b = 1;
 		float best = FLT_MAX;
 		for (int a = 0; a < count; ++a) {
 			for (int b = a + 1; b < count; ++b) {
@@ -507,7 +507,7 @@ static int merge_boxes(float (*lo)[3], float (*hi)[3], int count) {
 				const float added =
 					box_volume(ulo, uhi) - box_volume(lo[a], hi[a]) - box_volume(lo[b], hi[b]);
 				if (added < best) {
-					best   = added;
+					best = added;
 					best_a = a;
 					best_b = b;
 				}
@@ -536,8 +536,8 @@ static int merged_boxes(const AeronSceneProbeOcclusion* o, float grow,
 
 void AeronSceneProbeOcclusion_OccupancyMapping(const AeronScene3D* s, float rows[3][4], float dims[4],
 											   float boxes[AERON_SCENE_OCCLUSION_CONE_BOXES * 2][4]) {
-	const AeronSceneProbeOcclusion* o        = &s->probe_occlusion;
-	const float                     inv_cell = 1.0f / AERON_SCENE_OCCUPANCY_CELL;
+	const AeronSceneProbeOcclusion* o = &s->probe_occlusion;
+	const float inv_cell = 1.0f / AERON_SCENE_OCCUPANCY_CELL;
 	for (int r = 0; r < 3; ++r) {
 		for (int c = 0; c < 4; ++c) {
 			rows[r][c] = o->world_to_model[r * 4 + c] * inv_cell;
@@ -548,15 +548,15 @@ void AeronSceneProbeOcclusion_OccupancyMapping(const AeronScene3D* s, float rows
 	dims[3] = o->active && o->occluder_count > 0 ? 1.0f : 0.0f;
 	/* In cells: a cone samples the coarsest mip's cells (16 occupancy
 	 * cells) up to one away from what they hold. */
-	float     lo[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS][3], hi[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS][3];
+	float lo[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS][3], hi[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS][3];
 	const int count =
 		merged_boxes(o, (float)(1 << (AERON_SCENE_OCCUPANCY_MIPS - 1)) * AERON_SCENE_OCCUPANCY_CELL, lo, hi);
 	for (int b = 0; b < AERON_SCENE_OCCLUSION_CONE_BOXES; ++b) {
 		for (int k = 0; k < 3; ++k) {
-			boxes[2 * b][k]     = b < count ? (lo[b][k] - o->origin[k]) * inv_cell : 0.0f;
+			boxes[2 * b][k] = b < count ? (lo[b][k] - o->origin[k]) * inv_cell : 0.0f;
 			boxes[2 * b + 1][k] = b < count ? (hi[b][k] - o->origin[k]) * inv_cell : 0.0f;
 		}
-		boxes[2 * b][3]     = b < count ? 1.0f : 0.0f;
+		boxes[2 * b][3] = b < count ? 1.0f : 0.0f;
 		boxes[2 * b + 1][3] = 0.0f;
 	}
 }
@@ -570,9 +570,9 @@ static int ensure_grids(AeronSceneProbeOcclusion* o, const AeronSceneProbeSet* s
 	release_grids(o);
 	const AeronFlightProbeLayout* d = &set->probes->layout;
 	for (int k = 0; k < 3; ++k) {
-		o->origin[k]         = d->grid_center[k] - 0.5f * d->grid_size[k];
+		o->origin[k] = d->grid_center[k] - 0.5f * d->grid_size[k];
 		o->occupancy_dims[k] = (int)ceilf(d->grid_size[k] / AERON_SCENE_OCCUPANCY_CELL);
-		o->grid_dims[k]      = (int)ceilf(d->grid_size[k] / AERON_SCENE_OCCLUSION_GRID_CELL);
+		o->grid_dims[k] = (int)ceilf(d->grid_size[k] / AERON_SCENE_OCCLUSION_GRID_CELL);
 		if (o->occupancy_dims[k] < 1 || o->occupancy_dims[k] > 2048 || o->grid_dims[k] < 1 ||
 			2 * o->grid_dims[0] > 2048) {
 			Aeron_LogWarn("aeron.scene", "probe occlusion: the grid box is too large");
@@ -580,22 +580,22 @@ static int ensure_grids(AeronSceneProbeOcclusion* o, const AeronSceneProbeSet* s
 		}
 	}
 	AeronTextureDesc occupancy = {
-		.width      = o->occupancy_dims[0],
-		.height     = o->occupancy_dims[1],
-		.depth      = o->occupancy_dims[2],
-		.mip_count  = AERON_SCENE_OCCUPANCY_MIPS,
-		.format     = AERON_TEXTURE_FORMAT_R8_UNORM,
-		.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST |
-					  AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
+		.width = o->occupancy_dims[0],
+		.height = o->occupancy_dims[1],
+		.depth = o->occupancy_dims[2],
+		.mip_count = AERON_SCENE_OCCUPANCY_MIPS,
+		.format = AERON_TEXTURE_FORMAT_R8_UNORM,
+		.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST |
+				 AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
 		.debug_name = "scene.probe_occupancy",
 	};
 	const AeronTextureDesc staging = {
-		.width      = o->occupancy_dims[0] / 2 > 0 ? o->occupancy_dims[0] / 2 : 1,
-		.height     = o->occupancy_dims[1] / 2 > 0 ? o->occupancy_dims[1] / 2 : 1,
-		.depth      = o->occupancy_dims[2] / 2 > 0 ? o->occupancy_dims[2] / 2 : 1,
-		.mip_count  = AERON_SCENE_OCCUPANCY_MIPS - 1,
-		.format     = AERON_TEXTURE_FORMAT_R8_UNORM,
-		.usage      = AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
+		.width = o->occupancy_dims[0] / 2 > 0 ? o->occupancy_dims[0] / 2 : 1,
+		.height = o->occupancy_dims[1] / 2 > 0 ? o->occupancy_dims[1] / 2 : 1,
+		.depth = o->occupancy_dims[2] / 2 > 0 ? o->occupancy_dims[2] / 2 : 1,
+		.mip_count = AERON_SCENE_OCCUPANCY_MIPS - 1,
+		.format = AERON_TEXTURE_FORMAT_R8_UNORM,
+		.usage = AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
 		.debug_name = "scene.probe_occupancy_staging",
 	};
 	/* The GPU path needs compute to write the occupancy. */
@@ -604,12 +604,12 @@ static int ensure_grids(AeronSceneProbeOcclusion* o, const AeronSceneProbeSet* s
 		occupancy.usage &= ~(uint32_t)AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE;
 	}
 	const AeronTextureDesc grid = {
-		.width      = 2 * o->grid_dims[0],
-		.height     = o->grid_dims[1],
-		.depth      = o->grid_dims[2],
-		.mip_count  = 1,
-		.format     = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
-		.usage      = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
+		.width = 2 * o->grid_dims[0],
+		.height = o->grid_dims[1],
+		.depth = o->grid_dims[2],
+		.mip_count = 1,
+		.format = AERON_TEXTURE_FORMAT_RGBA16_FLOAT,
+		.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE,
 		.debug_name = "scene.probe_occlusion_grid",
 	};
 	if (!Aeron_TextureDescSupported(&occupancy) || !Aeron_TextureDescSupported(&grid)) {
@@ -617,24 +617,24 @@ static int ensure_grids(AeronSceneProbeOcclusion* o, const AeronSceneProbeSet* s
 		return 0;
 	}
 	o->occupancy = Aeron_CreateTexture(&occupancy);
-	o->grid      = Aeron_CreateTexture(&grid);
-	o->unshaded  = Aeron_CreateTexture(&grid);
+	o->grid = Aeron_CreateTexture(&grid);
+	o->unshaded = Aeron_CreateTexture(&grid);
 	if (o->gpu) {
 		o->staging = Aeron_CreateTexture(&staging);
-		o->views   = Aeron_CreateDepthTarget(&(AeronDepthTargetDesc) {
-			.width      = VIEW_ATLAS,
-			.height     = VIEW_ATLAS,
-			.format     = AERON_TEXTURE_FORMAT_D32_FLOAT,
-			.sampled    = 1,
+		o->views = Aeron_CreateDepthTarget(&(AeronDepthTargetDesc) {
+			.width = VIEW_ATLAS,
+			.height = VIEW_ATLAS,
+			.format = AERON_TEXTURE_FORMAT_D32_FLOAT,
+			.sampled = 1,
 			.debug_name = "scene.probe_occupancy_views",
 		});
 		/* Dynamic: each build uploads to a fresh buffer, as a frame still in
 		 * flight may be reading the last build's. */
 		o->records = Aeron_CreateBuffer(&(AeronBufferDesc) {
-			.size         = AERON_SCENE_OCCLUSION_MAX_OCCLUDERS * (uint32_t)sizeof(ViewRecord),
-			.usage        = AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
+			.size = AERON_SCENE_OCCLUSION_MAX_OCCLUDERS * (uint32_t)sizeof(ViewRecord),
+			.usage = AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ,
 			.memory_usage = AERON_MEMORY_USAGE_DYNAMIC,
-			.debug_name   = "scene.probe_occupancy_views",
+			.debug_name = "scene.probe_occupancy_views",
 		});
 	} else {
 		o->cells =
@@ -655,14 +655,14 @@ static int ensure_grids(AeronSceneProbeOcclusion* o, const AeronSceneProbeSet* s
  * mip's span. */
 static int upload_occupancy(AeronSceneProbeOcclusion* o, AeronCommandBuffer* cmd, const int lo[3],
 							const int hi[3]) {
-	int      level_lo[3], level_hi[3], level_dims[3];
-	int      size[3];
+	int level_lo[3], level_hi[3], level_dims[3];
+	int size[3];
 	uint8_t* level = NULL;
 	for (int k = 0; k < 3; ++k) {
-		level_lo[k]   = lo[k];
-		level_hi[k]   = hi[k];
+		level_lo[k] = lo[k];
+		level_hi[k] = hi[k];
 		level_dims[k] = o->occupancy_dims[k];
-		size[k]       = hi[k] - lo[k];
+		size[k] = hi[k] - lo[k];
 	}
 	/* Mip 0's region, copied out of the full grid. */
 	level = (uint8_t*)malloc((size_t)size[0] * size[1] * size[2]);
@@ -680,13 +680,13 @@ static int upload_occupancy(AeronSceneProbeOcclusion* o, AeronCommandBuffer* cmd
 	}
 	for (int mip = 0; mip < AERON_SCENE_OCCUPANCY_MIPS; ++mip) {
 		if (mip > 0) {
-			int      next_lo[3], next_hi[3], next_dims[3], next_size[3];
+			int next_lo[3], next_hi[3], next_dims[3], next_size[3];
 			uint8_t* next;
 			for (int k = 0; k < 3; ++k) {
 				next_dims[k] = level_dims[k] / 2 > 0 ? level_dims[k] / 2 : 1;
-				next_lo[k]   = level_lo[k] / 2;
-				next_hi[k]   = (level_hi[k] + 1) / 2;
-				next_hi[k]   = next_hi[k] > next_dims[k] ? next_dims[k] : next_hi[k];
+				next_lo[k] = level_lo[k] / 2;
+				next_hi[k] = (level_hi[k] + 1) / 2;
+				next_hi[k] = next_hi[k] > next_dims[k] ? next_dims[k] : next_hi[k];
 				next_size[k] = next_hi[k] - next_lo[k];
 			}
 			next = (uint8_t*)malloc((size_t)next_size[0] * next_size[1] * next_size[2]);
@@ -715,24 +715,24 @@ static int upload_occupancy(AeronSceneProbeOcclusion* o, AeronCommandBuffer* cmd
 			free(level);
 			level = next;
 			for (int k = 0; k < 3; ++k) {
-				level_lo[k]   = next_lo[k];
-				level_hi[k]   = next_hi[k];
+				level_lo[k] = next_lo[k];
+				level_hi[k] = next_hi[k];
 				level_dims[k] = next_dims[k];
-				size[k]       = next_size[k];
+				size[k] = next_size[k];
 			}
 		}
 		if (size[0] > 0 && size[1] > 0 && size[2] > 0 &&
 			!Aeron_UploadTextureDataCmd(cmd, &(AeronTextureUploadDesc) {
-												 .texture   = o->occupancy,
+												 .texture = o->occupancy,
 												 .mip_level = mip,
-												 .x         = level_lo[0],
-												 .y         = level_lo[1],
-												 .z         = level_lo[2],
-												 .width     = size[0],
-												 .height    = size[1],
-												 .depth     = size[2],
-												 .raw_data  = level,
-												 .raw_size  = (uint32_t)((size_t)size[0] * size[1] * size[2]),
+												 .x = level_lo[0],
+												 .y = level_lo[1],
+												 .z = level_lo[2],
+												 .width = size[0],
+												 .height = size[1],
+												 .depth = size[2],
+												 .raw_data = level,
+												 .raw_size = (uint32_t)((size_t)size[0] * size[1] * size[2]),
 											 })) {
 			free(level);
 			return 0;
@@ -745,25 +745,25 @@ static int upload_occupancy(AeronSceneProbeOcclusion* o, AeronCommandBuffer* cmd
 static int ensure_pipeline(AeronSceneProbeOcclusion* o) {
 	if (o->gpu && !o->compose) {
 		o->compose = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
-			.name                            = "scene_probe_occupancy_compose.comp",
-			.sampler_count                   = 1,
-			.readonly_storage_buffer_count   = 1,
+			.name = "scene_probe_occupancy_compose.comp",
+			.sampler_count = 1,
+			.readonly_storage_buffer_count = 1,
 			.readwrite_storage_texture_count = 1,
-			.uniform_buffer_count            = 1,
-			.thread_count_x                  = BUILD_THREADS,
-			.thread_count_y                  = BUILD_THREADS,
-			.thread_count_z                  = BUILD_THREADS,
+			.uniform_buffer_count = 1,
+			.thread_count_x = BUILD_THREADS,
+			.thread_count_y = BUILD_THREADS,
+			.thread_count_z = BUILD_THREADS,
 		});
 	}
 	if (o->gpu && !o->downsample) {
 		o->downsample = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
-			.name                            = "scene_probe_occupancy_downsample.comp",
-			.sampler_count                   = 1,
+			.name = "scene_probe_occupancy_downsample.comp",
+			.sampler_count = 1,
 			.readwrite_storage_texture_count = 1,
-			.uniform_buffer_count            = 1,
-			.thread_count_x                  = BUILD_THREADS,
-			.thread_count_y                  = BUILD_THREADS,
-			.thread_count_z                  = BUILD_THREADS,
+			.uniform_buffer_count = 1,
+			.thread_count_x = BUILD_THREADS,
+			.thread_count_y = BUILD_THREADS,
+			.thread_count_z = BUILD_THREADS,
 		});
 	}
 	if (o->gpu && (!o->compose || !o->downsample)) {
@@ -771,14 +771,14 @@ static int ensure_pipeline(AeronSceneProbeOcclusion* o) {
 	}
 	if (!o->pipeline) {
 		o->pipeline = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
-			.name                            = "scene_probe_occlusion_grid.comp",
-			.sampler_count                   = 3,
-			.readonly_storage_buffer_count   = 1,
+			.name = "scene_probe_occlusion_grid.comp",
+			.sampler_count = 3,
+			.readonly_storage_buffer_count = 1,
 			.readwrite_storage_texture_count = 1,
-			.uniform_buffer_count            = 1,
-			.thread_count_x                  = GRID_THREADS,
-			.thread_count_y                  = GRID_THREADS,
-			.thread_count_z                  = GRID_THREADS,
+			.uniform_buffer_count = 1,
+			.thread_count_x = GRID_THREADS,
+			.thread_count_y = GRID_THREADS,
+			.thread_count_z = GRID_THREADS,
 		});
 	}
 	return o->pipeline != NULL;
@@ -789,41 +789,41 @@ static int ensure_pipeline(AeronSceneProbeOcclusion* o) {
  * without any): into `unshaded`, or with `shade_floor`, into the grid with
  * the floor darkened from `unshaded`. */
 static int build_grid(AeronScene3D* s, AeronCommandBuffer* cmd, const AeronSceneProbeSet* set,
-					  const float lo[3], const float   hi[3], const float (*change_lo)[3],
+					  const float lo[3], const float hi[3], const float (*change_lo)[3],
 					  const float (*change_hi)[3], int change_count, int shade_floor) {
-	AeronSceneProbeOcclusion* o      = &s->probe_occlusion;
-	const AeronProbeSet*      probes = set->probes;
-	OcclusionGridUniform      u      = { 0 };
-	int                       first[3], count[3];
+	AeronSceneProbeOcclusion* o = &s->probe_occlusion;
+	const AeronProbeSet* probes = set->probes;
+	OcclusionGridUniform u = { 0 };
+	int first[3], count[3];
 	for (int k = 0; k < 3; ++k) {
 		first[k] = (int)floorf((lo[k] - o->origin[k]) / AERON_SCENE_OCCLUSION_GRID_CELL);
 		first[k] = first[k] < 0 ? 0 : first[k];
 		int last = (int)ceilf((hi[k] - o->origin[k]) / AERON_SCENE_OCCLUSION_GRID_CELL);
-		last     = last > o->grid_dims[k] ? o->grid_dims[k] : last;
+		last = last > o->grid_dims[k] ? o->grid_dims[k] : last;
 		count[k] = last - first[k];
 		if (count[k] <= 0) {
 			return 1;
 		}
-		u.origin_cell[k]    = o->origin[k];
+		u.origin_cell[k] = o->origin[k];
 		u.occupancy_dims[k] = (uint32_t)o->occupancy_dims[k];
-		u.grid_dims[k]      = (uint32_t)o->grid_dims[k];
-		u.region[k]         = first[k];
-		u.occluders_lo[k]   = FLT_MAX;
-		u.occluders_hi[k]   = -FLT_MAX;
+		u.grid_dims[k] = (uint32_t)o->grid_dims[k];
+		u.region[k] = first[k];
+		u.occluders_lo[k] = FLT_MAX;
+		u.occluders_hi[k] = -FLT_MAX;
 	}
 	for (int i = 0; i < o->occluder_count; ++i) {
 		grow_box(u.occluders_lo, u.occluders_hi, o->occluders[i].lo, o->occluders[i].hi);
 	}
-	u.region[3]           = shade_floor;
+	u.region[3] = shade_floor;
 	const float grid_cell = AERON_SCENE_OCCLUSION_GRID_CELL;
 	memcpy(&u.grid_dims[3], &grid_cell, sizeof grid_cell);
-	u.origin_cell[3]  = AERON_SCENE_OCCUPANCY_CELL;
+	u.origin_cell[3] = AERON_SCENE_OCCUPANCY_CELL;
 	u.occluders_lo[3] = OCCLUSION_REACH;
 	/* A cube mip of about 8 x 8 texels a face: the light's broad layout. */
 	u.occluders_hi[3] = fmaxf((float)probes->mip_count - 4.0f, 0.0f);
 	/* The boxes holding every occupied cell: the views reach two cells past
 	 * an occluder's bounds. */
-	float     blo[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS][3], bhi[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS][3];
+	float blo[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS][3], bhi[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS][3];
 	const int boxes = merged_boxes(o, 2.0f * AERON_SCENE_OCCUPANCY_CELL, blo, bhi);
 	for (int b = 0; b < boxes; ++b) {
 		memcpy(u.boxes[2 * b], blo[b], sizeof blo[b]);
@@ -837,11 +837,11 @@ static int build_grid(AeronScene3D* s, AeronCommandBuffer* cmd, const AeronScene
 	}
 
 	AeronComputeTextureBinding output = { shade_floor ? o->grid : o->unshaded, 0, 0, 0 };
-	AeronComputePass*          pass   = Aeron_BeginComputePass(&(AeronComputePassDesc) {
-		.command_buffer      = cmd,
-		.write_textures      = &output,
+	AeronComputePass* pass = Aeron_BeginComputePass(&(AeronComputePassDesc) {
+		.command_buffer = cmd,
+		.write_textures = &output,
 		.write_texture_count = 1,
-		.debug_label         = "Probe occlusion grid",
+		.debug_label = "Probe occlusion grid",
 	});
 	if (!pass) {
 		return 0;
@@ -872,7 +872,7 @@ static void disable(AeronSceneProbeOcclusion* o, const char* why) {
 typedef struct BoxList {
 	float lo[2 * AERON_SCENE_OCCLUSION_MAX_OCCLUDERS + 1][3];
 	float hi[2 * AERON_SCENE_OCCLUSION_MAX_OCCLUDERS + 1][3];
-	int   count;
+	int count;
 } BoxList;
 
 static void box_list_add(BoxList* list, const float lo[3], const float hi[3]) {
@@ -940,8 +940,8 @@ static void box_cells(const AeronSceneProbeOcclusion* o, const float blo[3], con
  * clip, row-major, depth 1 at the side it looks from, as the shadow views. */
 static void view_matrix(const float w2m[12], const float lo[3], const float hi[3], int a, int high,
 						float out[16]) {
-	const int   u  = (a + 1) % 3;
-	const int   v  = (a + 2) % 3;
+	const int u = (a + 1) % 3;
+	const int v = (a + 2) % 3;
 	const float su = 2.0f / (hi[u] - lo[u]);
 	const float sv = 2.0f / (hi[v] - lo[v]);
 	const float sa = (high ? 1.0f : -1.0f) / (hi[a] - lo[a]);
@@ -968,7 +968,7 @@ static int shelf_place(Shelf* shelf, uint32_t w, uint32_t h, uint32_t* x, uint32
 	}
 	if (shelf->x + w > VIEW_ATLAS) {
 		shelf->y += shelf->height;
-		shelf->x      = 0;
+		shelf->x = 0;
 		shelf->height = 0;
 	}
 	if (shelf->y + h > VIEW_ATLAS) {
@@ -987,12 +987,12 @@ static int shelf_place(Shelf* shelf, uint32_t w, uint32_t h, uint32_t* x, uint32
  * through the staging texture). 0 on failure. */
 static int gpu_build(AeronScene3D* s, AeronCommandBuffer* cmd, const AeronSceneProbeSet* set,
 					 BoxList* areas) {
-	AeronSceneProbeOcclusion* o    = &s->probe_occlusion;
-	const int                 span = 1 << (AERON_SCENE_OCCUPANCY_MIPS - 1);
-	const float               cell = AERON_SCENE_OCCUPANCY_CELL;
-	const float               tpm  = (float)VIEW_TEXELS_PER_CELL / cell;
-	BoxList                   regions;
-	int                       lo[3], hi[3];
+	AeronSceneProbeOcclusion* o = &s->probe_occlusion;
+	const int span = 1 << (AERON_SCENE_OCCUPANCY_MIPS - 1);
+	const float cell = AERON_SCENE_OCCUPANCY_CELL;
+	const float tpm = (float)VIEW_TEXELS_PER_CELL / cell;
+	BoxList regions;
+	int lo[3], hi[3];
 	regions.count = 0;
 	for (int i = 0; i < areas->count; ++i) {
 		float blo[3], bhi[3];
@@ -1008,12 +1008,12 @@ static int gpu_build(AeronScene3D* s, AeronCommandBuffer* cmd, const AeronSceneP
 
 	/* The occluders reaching the areas, their views' boxes and tiles. */
 	ViewRecord records[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS];
-	uint16_t   casters[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS];
-	int        count = 0;
-	Shelf      shelf = { 0, 0, 0 };
+	uint16_t casters[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS];
+	int count = 0;
+	Shelf shelf = { 0, 0, 0 };
 	for (int i = 0; i < o->occluder_count; ++i) {
 		const AeronSceneOccluder* occluder = &o->occluders[i];
-		int                       reaches  = 0;
+		int reaches = 0;
 		for (int r = 0; r < regions.count && !reaches; ++r) {
 			reaches = boxes_overlap(occluder->lo, occluder->hi, regions.lo[r], regions.hi[r]);
 		}
@@ -1030,8 +1030,8 @@ static int gpu_build(AeronScene3D* s, AeronCommandBuffer* cmd, const AeronSceneP
 		for (int a = 0; a < 3 && placed; ++a) {
 			const uint32_t w = (uint32_t)lroundf((record->hi[(a + 1) % 3] - record->lo[(a + 1) % 3]) * tpm);
 			const uint32_t h = (uint32_t)lroundf((record->hi[(a + 2) % 3] - record->lo[(a + 2) % 3]) * tpm);
-			placed           = shelf_place(&shelf, w, h, &record->tiles[a][0], &record->tiles[a][1]) &&
-							   shelf_place(&shelf, w, h, &record->tiles[a][2], &record->tiles[a][3]);
+			placed = shelf_place(&shelf, w, h, &record->tiles[a][0], &record->tiles[a][1]) &&
+					 shelf_place(&shelf, w, h, &record->tiles[a][2], &record->tiles[a][3]);
 		}
 		if (!placed) {
 			if (!o->dropped_warned) {
@@ -1045,13 +1045,13 @@ static int gpu_build(AeronScene3D* s, AeronCommandBuffer* cmd, const AeronSceneP
 	}
 
 	AeronRenderPass* views = Aeron_BeginRenderPass(&(AeronRenderPassDesc) {
-		.depth_target      = o->views,
-		.viewport          = { 0, 0, VIEW_ATLAS, VIEW_ATLAS },
-		.scissor           = { 0, 0, VIEW_ATLAS, VIEW_ATLAS },
-		.clear_depth       = 1,
+		.depth_target = o->views,
+		.viewport = { 0, 0, VIEW_ATLAS, VIEW_ATLAS },
+		.scissor = { 0, 0, VIEW_ATLAS, VIEW_ATLAS },
+		.clear_depth = 1,
 		.clear_depth_value = 0.0f,
-		.command_buffer    = cmd,
-		.debug_label       = "Probe occupancy views",
+		.command_buffer = cmd,
+		.debug_label = "Probe occupancy views",
 	});
 	if (!views) {
 		return 0;
@@ -1063,7 +1063,7 @@ static int gpu_build(AeronScene3D* s, AeronCommandBuffer* cmd, const AeronSceneP
 			for (int side = 0; side < 2; ++side) {
 				const AeronRectI tile = { (int)records[r].tiles[a][2 * side],
 										  (int)records[r].tiles[a][2 * side + 1], w, h };
-				float            view_proj[16];
+				float view_proj[16];
 				view_matrix(set->world_to_model, records[r].lo, records[r].hi, a, side == 0, view_proj);
 				Aeron_SetViewport(views, &tile);
 				Aeron_SetScissor(views, &tile);
@@ -1081,12 +1081,12 @@ static int gpu_build(AeronScene3D* s, AeronCommandBuffer* cmd, const AeronSceneP
 	}
 
 	/* The cells of the areas. */
-	AeronComputeTextureBinding level0  = { o->occupancy, 0, 0, 0 };
-	AeronComputePass*          compose = Aeron_BeginComputePass(&(AeronComputePassDesc) {
-		.command_buffer      = cmd,
-		.write_textures      = &level0,
+	AeronComputeTextureBinding level0 = { o->occupancy, 0, 0, 0 };
+	AeronComputePass* compose = Aeron_BeginComputePass(&(AeronComputePassDesc) {
+		.command_buffer = cmd,
+		.write_textures = &level0,
 		.write_texture_count = 1,
-		.debug_label         = "Probe occupancy compose",
+		.debug_label = "Probe occupancy compose",
 	});
 	if (!compose) {
 		return 0;
@@ -1113,17 +1113,17 @@ static int gpu_build(AeronScene3D* s, AeronCommandBuffer* cmd, const AeronSceneP
 		int dims[3], source[3], region_lo[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS * 2 + 1][3],
 			region_hi[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS * 2 + 1][3];
 		for (int k = 0; k < 3; ++k) {
-			dims[k]   = o->occupancy_dims[k] >> level > 0 ? o->occupancy_dims[k] >> level : 1;
+			dims[k] = o->occupancy_dims[k] >> level > 0 ? o->occupancy_dims[k] >> level : 1;
 			source[k] = o->occupancy_dims[k] >> (level - 1) > 0 ? o->occupancy_dims[k] >> (level - 1) : 1;
 		}
 		/* A frame still in flight may be copying the last build's levels:
 		 * the first level starts on a fresh staging texture. */
-		AeronComputeTextureBinding out  = { o->staging, (uint32_t)(level - 1), 0, level == 1 };
-		AeronComputePass*          pass = Aeron_BeginComputePass(&(AeronComputePassDesc) {
-			.command_buffer      = cmd,
-			.write_textures      = &out,
+		AeronComputeTextureBinding out = { o->staging, (uint32_t)(level - 1), 0, level == 1 };
+		AeronComputePass* pass = Aeron_BeginComputePass(&(AeronComputePassDesc) {
+			.command_buffer = cmd,
+			.write_textures = &out,
 			.write_texture_count = 1,
-			.debug_label         = "Probe occupancy mip",
+			.debug_label = "Probe occupancy mip",
 		});
 		if (!pass) {
 			return 0;
@@ -1151,19 +1151,19 @@ static int gpu_build(AeronScene3D* s, AeronCommandBuffer* cmd, const AeronSceneP
 		Aeron_EndComputePass(pass);
 		for (int r = 0; r < regions.count; ++r) {
 			if (!Aeron_CopyTextureCmd(cmd, &(AeronTextureCopyDesc) {
-											   .source                = o->staging,
-											   .source_mip_level      = (uint32_t)(level - 1),
-											   .source_x              = (uint32_t)region_lo[r][0],
-											   .source_y              = (uint32_t)region_lo[r][1],
-											   .source_z              = (uint32_t)region_lo[r][2],
-											   .destination           = o->occupancy,
+											   .source = o->staging,
+											   .source_mip_level = (uint32_t)(level - 1),
+											   .source_x = (uint32_t)region_lo[r][0],
+											   .source_y = (uint32_t)region_lo[r][1],
+											   .source_z = (uint32_t)region_lo[r][2],
+											   .destination = o->occupancy,
 											   .destination_mip_level = (uint32_t)level,
-											   .destination_x         = (uint32_t)region_lo[r][0],
-											   .destination_y         = (uint32_t)region_lo[r][1],
-											   .destination_z         = (uint32_t)region_lo[r][2],
-											   .width  = (uint32_t)(region_hi[r][0] - region_lo[r][0]),
+											   .destination_x = (uint32_t)region_lo[r][0],
+											   .destination_y = (uint32_t)region_lo[r][1],
+											   .destination_z = (uint32_t)region_lo[r][2],
+											   .width = (uint32_t)(region_hi[r][0] - region_lo[r][0]),
 											   .height = (uint32_t)(region_hi[r][1] - region_lo[r][1]),
-											   .depth  = (uint32_t)(region_hi[r][2] - region_lo[r][2]),
+											   .depth = (uint32_t)(region_hi[r][2] - region_lo[r][2]),
 										   })) {
 				return 0;
 			}
@@ -1174,7 +1174,7 @@ static int gpu_build(AeronScene3D* s, AeronCommandBuffer* cmd, const AeronSceneP
 
 void AeronSceneProbeOcclusion_Update(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	AeronSceneProbeOcclusion* o = &s->probe_occlusion;
-	o->active                   = 0;
+	o->active = 0;
 	if (!s->probe_occlusion_enabled || o->failed || s->probe_set_count == 0) {
 		return;
 	}
@@ -1196,15 +1196,15 @@ void AeronSceneProbeOcclusion_Update(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		box_hi[k] = o->origin[k] + set->probes->layout.grid_size[k];
 	}
 
-	AeronSceneOccluder            current[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS];
+	AeronSceneOccluder current[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS];
 	const AeronSceneMeshInstance* instances[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS];
-	unsigned char                 changed[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS] = { 0 };
-	const int                     count = gather_occluders(s, set, box_lo, box_hi, current, instances);
+	unsigned char changed[AERON_SCENE_OCCLUSION_MAX_OCCLUDERS] = { 0 };
+	const int count = gather_occluders(s, set, box_lo, box_hi, current, instances);
 
 	/* What changed: the occluders without a match in the other list. The
 	 * removed ones' areas are cleared; the others keep their posed bounds. */
 	BoxList clears, uploads, grids;
-	clears.count    = 0;
+	clears.count = 0;
 	int any_changed = !o->valid;
 	if (!o->valid) {
 		box_list_add(&clears, box_lo, box_hi);
@@ -1232,7 +1232,7 @@ void AeronSceneProbeOcclusion_Update(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	if (!any_changed) {
 		memcpy(o->occluders, current, (size_t)count * sizeof *current);
 		o->occluder_count = count;
-		o->active         = 1;
+		o->active = 1;
 		o->frames_since_build += o->frames_since_build < REBUILD_FRAMES;
 		return;
 	}
@@ -1263,7 +1263,7 @@ void AeronSceneProbeOcclusion_Update(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		/* Clear the removed occluders' areas, on the coarsest mip's lattice,
 		 * restamp the unchanged occluders there, then stamp the changed ones. */
 		const int span = 1 << (AERON_SCENE_OCCUPANCY_MIPS - 1);
-		int       lo[3], hi[3];
+		int lo[3], hi[3];
 		uploads.count = 0;
 		for (int c = 0; c < clears.count; ++c) {
 			if (!cell_range(o, clears.lo[c], clears.hi[c], span, lo, hi)) {
@@ -1323,13 +1323,13 @@ void AeronSceneProbeOcclusion_Update(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	 * them would come out the same. */
 	float change_lo[2 * AERON_SCENE_OCCLUSION_MAX_OCCLUDERS + 1][3];
 	float change_hi[2 * AERON_SCENE_OCCLUSION_MAX_OCCLUDERS + 1][3];
-	int   change_count = 0;
+	int change_count = 0;
 	if (o->valid) {
 		const float grow = 2.0f * AERON_SCENE_OCCUPANCY_CELL;
 		for (int c = 0; c < clears.count + count; ++c) {
-			const int    cleared = c < clears.count;
-			const float* blo     = cleared ? clears.lo[c] : current[c - clears.count].lo;
-			const float* bhi     = cleared ? clears.hi[c] : current[c - clears.count].hi;
+			const int cleared = c < clears.count;
+			const float* blo = cleared ? clears.lo[c] : current[c - clears.count].lo;
+			const float* bhi = cleared ? clears.hi[c] : current[c - clears.count].hi;
 			if (!cleared && !changed[c - clears.count]) {
 				continue;
 			}
@@ -1351,6 +1351,6 @@ void AeronSceneProbeOcclusion_Update(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			}
 		}
 	}
-	o->valid  = 1;
+	o->valid = 1;
 	o->active = 1;
 }

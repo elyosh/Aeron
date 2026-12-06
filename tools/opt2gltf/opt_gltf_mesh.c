@@ -30,13 +30,13 @@ static uint32_t built_mesh_intern_vertex(BuiltMesh* bm, const GltfVertex* v) {
 			return i;
 	}
 	if (bm->vertex_count >= bm->vertex_cap) {
-		uint32_t    ncap  = bm->vertex_cap ? bm->vertex_cap * 2 : 64;
+		uint32_t ncap = bm->vertex_cap ? bm->vertex_cap * 2 : 64;
 		GltfVertex* grown = (GltfVertex*)realloc(bm->vertices, ncap * sizeof *grown);
 		if (!grown) {
 			bm->out_of_memory = true;
 			return 0;
 		}
-		bm->vertices   = grown;
+		bm->vertices = grown;
 		bm->vertex_cap = ncap;
 	}
 	bm->vertices[bm->vertex_count] = *v;
@@ -45,13 +45,13 @@ static uint32_t built_mesh_intern_vertex(BuiltMesh* bm, const GltfVertex* v) {
 
 static void built_mesh_emit_index(BuiltMesh* bm, uint32_t v) {
 	if (bm->index_count >= bm->index_cap) {
-		uint32_t  ncap  = bm->index_cap ? bm->index_cap * 2 : 128;
+		uint32_t ncap = bm->index_cap ? bm->index_cap * 2 : 128;
 		uint32_t* grown = (uint32_t*)realloc(bm->indices, ncap * sizeof *grown);
 		if (!grown) {
 			bm->out_of_memory = true;
 			return;
 		}
-		bm->indices   = grown;
+		bm->indices = grown;
 		bm->index_cap = ncap;
 	}
 	bm->indices[bm->index_count++] = v;
@@ -99,7 +99,7 @@ static float* built_mesh_build_corner_normals(const opt_mesh_t* mesh, const opt_
 		return NULL;
 
 	uint32_t* indices = malloc((size_t)triangle_count * 3 * sizeof *indices);
-	float*    normals = malloc((size_t)triangle_count * 9 * sizeof *normals);
+	float* normals = malloc((size_t)triangle_count * 9 * sizeof *normals);
 	if (!indices || !normals) {
 		free(indices);
 		free(normals);
@@ -110,9 +110,9 @@ static float* built_mesh_build_corner_normals(const opt_mesh_t* mesh, const opt_
 	for (int32_t group = 0; group < lod->group_count; ++group) {
 		const opt_face_group_t* face_group = &lod->groups[group];
 		for (int32_t face = 0; face < face_group->face_count; ++face) {
-			const opt_face_t* source              = &face_group->faces[face];
-			const int         source_corner[2][3] = { { 0, 2, 1 }, { 0, 3, 2 } };
-			const int         count               = source->verts[3] >= 0 ? 2 : 1;
+			const opt_face_t* source = &face_group->faces[face];
+			const int source_corner[2][3] = { { 0, 2, 1 }, { 0, 3, 2 } };
+			const int count = source->verts[3] >= 0 ? 2 : 1;
 			for (int item = 0; item < count; ++item, ++triangle) {
 				for (int corner = 0; corner < 3; ++corner) {
 					const int32_t vertex = source->verts[source_corner[item][corner]];
@@ -126,14 +126,14 @@ static float* built_mesh_build_corner_normals(const opt_mesh_t* mesh, const opt_
 			}
 		}
 	}
-	AeronMeshNormalsError       normals_error = { 0 };
-	const AeronMeshNormalsInput input         = {
-		.positions                 = &mesh->vertices[0].x,
-		.position_stride           = sizeof mesh->vertices[0],
-		.position_count            = (uint32_t)mesh->vertex_count,
+	AeronMeshNormalsError normals_error = { 0 };
+	const AeronMeshNormalsInput input = {
+		.positions = &mesh->vertices[0].x,
+		.position_stride = sizeof mesh->vertices[0],
+		.position_count = (uint32_t)mesh->vertex_count,
 		.triangle_position_indices = indices,
-		.triangle_count            = triangle_count,
-		.smooth_angle_degrees      = smooth_angle_degrees,
+		.triangle_count = triangle_count,
+		.smooth_angle_degrees = smooth_angle_degrees,
 	};
 	const bool built = Aeron_MeshNormalsBuildCorners(&input, normals, &normals_error);
 	free(indices);
@@ -147,9 +147,9 @@ static float* built_mesh_build_corner_normals(const opt_mesh_t* mesh, const opt_
 
 static uint32_t built_mesh_emit_corner(BuiltMesh* bm, const opt_mesh_t* m, int32_t vi, int32_t ui,
 									   const opt_vec3_t* normal, float meters_per_opt_unit) {
-	const opt_vec3_t* p  = &m->vertices[vi];
+	const opt_vec3_t* p = &m->vertices[vi];
 	const opt_vec2_t* uv = (ui >= 0 && ui < m->uv_count) ? &m->uvs[ui] : NULL;
-	GltfVertex        gv = { 0 };
+	GltfVertex gv = { 0 };
 	swap_axis_v3(p, gv.pos);
 	gv.pos[0] *= meters_per_opt_unit;
 	gv.pos[1] *= meters_per_opt_unit;
@@ -177,12 +177,12 @@ static uint32_t built_mesh_emit_corner(BuiltMesh* bm, const opt_mesh_t* m, int32
  * two-sided surface, is a different key. */
 typedef struct {
 	uint32_t v[3];
-	int32_t  group; /* -1: empty slot */
+	int32_t group; /* -1: empty slot */
 } SeenTriangle;
 
 typedef struct {
 	SeenTriangle* slots;
-	uint32_t      cap; /* a power of 2 */
+	uint32_t cap; /* a power of 2 */
 } TriangleSet;
 
 static bool triangle_set_init(TriangleSet* set, const opt_lod_t* lod) {
@@ -229,9 +229,9 @@ static void built_mesh_emit_triangle(BuiltMesh* bm, TriangleSet* seen, const opt
 	uint32_t v[3] = { a, b, c };
 	while (v[0] > v[1] || v[0] > v[2]) {
 		const uint32_t first = v[0];
-		v[0]                 = v[1];
-		v[1]                 = v[2];
-		v[2]                 = first;
+		v[0] = v[1];
+		v[1] = v[2];
+		v[2] = first;
 	}
 	SeenTriangle* slot = triangle_set_slot(seen, v);
 	if (slot->group >= 0) {
@@ -262,7 +262,7 @@ bool opt_gltf_built_mesh_from_opt(BuiltMesh* bm, const opt_mesh_t* m, float mete
 		return mesh_fail(error, "no LOD 0 triangles");
 	const opt_lod_t* lod = &m->lods[0];
 
-	bm->fg_index_start     = (uint32_t*)calloc(lod->group_count, sizeof(uint32_t));
+	bm->fg_index_start = (uint32_t*)calloc(lod->group_count, sizeof(uint32_t));
 	bm->fg_index_count_arr = (uint32_t*)calloc(lod->group_count, sizeof(uint32_t));
 	if (!bm->fg_index_start || !bm->fg_index_count_arr)
 		return mesh_fail(error, "out of memory");
@@ -294,10 +294,10 @@ bool opt_gltf_built_mesh_from_opt(BuiltMesh* bm, const opt_mesh_t* m, float mete
 	 * closest stable choice. With repair_normals false, the raw per-corner
 	 * normals are kept for diagnostics. So this remap is enabled only
 	 * together with normal sanitization, which is on by default. */
-	opt_vec3_t* classic_normals    = NULL;
-	uint8_t*    classic_normal_set = NULL;
+	opt_vec3_t* classic_normals = NULL;
+	uint8_t* classic_normal_set = NULL;
 	if (!regen && repair_normals && m->vertex_count > 0) {
-		classic_normals    = (opt_vec3_t*)calloc((size_t)m->vertex_count, sizeof *classic_normals);
+		classic_normals = (opt_vec3_t*)calloc((size_t)m->vertex_count, sizeof *classic_normals);
 		classic_normal_set = (uint8_t*)calloc((size_t)m->vertex_count, sizeof *classic_normal_set);
 		if (!classic_normals || !classic_normal_set) {
 			free(classic_normals);
@@ -318,27 +318,27 @@ bool opt_gltf_built_mesh_from_opt(BuiltMesh* bm, const opt_mesh_t* m, float mete
 		}
 		uint32_t start = bm->index_count;
 		for (int32_t fi = 0; fi < grp->face_count; ++fi) {
-			const opt_face_t* f       = &grp->faces[fi];
-			int               corners = (f->verts[3] >= 0) ? 4 : 3;
+			const opt_face_t* f = &grp->faces[fi];
+			int corners = (f->verts[3] >= 0) ? 4 : 3;
 
 			if (regen) {
 				int source_corner[2][3] = { { 0, 1, 2 }, { 0, 2, 3 } };
-				int triangle_count      = (corners == 4) ? 2 : 1;
+				int triangle_count = (corners == 4) ? 2 : 1;
 				for (int t = 0; t < triangle_count; ++t, ++smooth_face_index) {
 					uint32_t v[3] = { 0 };
-					int      ok   = 1;
+					int ok = 1;
 					for (int q = 0; q < 3; ++q) {
-						int     k  = source_corner[t][q];
+						int k = source_corner[t][q];
 						int32_t vi = f->verts[k];
 						if (vi < 0 || vi >= m->vertex_count) {
 							ok = 0;
 							break;
 						}
 						static const int normal_corner[3] = { 0, 2, 1 };
-						const float*     normal =
+						const float* normal =
 							&corner_normals[((size_t)smooth_face_index * 3 + normal_corner[q]) * 3];
 						opt_vec3_t n = { normal[0], normal[1], normal[2] };
-						v[q]         = built_mesh_emit_corner(bm, m, vi, f->uvs[k], &n, meters_per_opt_unit);
+						v[q] = built_mesh_emit_corner(bm, m, vi, f->uvs[k], &n, meters_per_opt_unit);
 					}
 					if (!ok) {
 						bm->bad_triangles++;
@@ -350,7 +350,7 @@ bool opt_gltf_built_mesh_from_opt(BuiltMesh* bm, const opt_mesh_t* m, float mete
 			}
 
 			uint32_t v[4] = { 0 };
-			int      ok   = 1;
+			int ok = 1;
 			for (int k = 0; k < corners; ++k) {
 				int32_t vi = f->verts[k];
 				int32_t ni = f->normals[k];
@@ -394,7 +394,7 @@ bool opt_gltf_built_mesh_from_opt(BuiltMesh* bm, const opt_mesh_t* m, float mete
 			if (corners == 4)
 				built_mesh_emit_triangle(bm, &seen, lod, g, v[0], v[2], v[3]);
 		}
-		bm->fg_index_start[g]     = start;
+		bm->fg_index_start[g] = start;
 		bm->fg_index_count_arr[g] = bm->index_count - start;
 		if (bm->fg_index_count_arr[g] > 0)
 			bm->fg_count++;
@@ -420,7 +420,7 @@ bool opt_gltf_built_mesh_from_opt(BuiltMesh* bm, const opt_mesh_t* m, float mete
 
 typedef struct TangentBuild {
 	const BuiltMesh* bm;
-	float*           corner_tangents; /* index_count * 4 */
+	float* corner_tangents; /* index_count * 4 */
 } TangentBuild;
 
 static const GltfVertex* tangent_corner(const SMikkTSpaceContext* ctx, int face, int vert) {
@@ -448,8 +448,8 @@ static void tangent_normal(const SMikkTSpaceContext* ctx, float out[], const int
 
 static void tangent_texcoord(const SMikkTSpaceContext* ctx, float out[], const int face, const int vert) {
 	const GltfVertex* v = tangent_corner(ctx, face, vert);
-	out[0]              = v->uv[0];
-	out[1]              = 1.0f - v->uv[1];
+	out[0] = v->uv[0];
+	out[1] = 1.0f - v->uv[1];
 }
 
 static void tangent_store(const SMikkTSpaceContext* ctx, const float tangent[], const float sign,
@@ -471,12 +471,12 @@ bool opt_gltf_generate_tangents(BuiltMesh* bm) {
 	if (!tb.corner_tangents)
 		return false;
 	SMikkTSpaceInterface iface = {
-		.m_getNumFaces          = tangent_face_count,
+		.m_getNumFaces = tangent_face_count,
 		.m_getNumVerticesOfFace = tangent_face_vertices,
-		.m_getPosition          = tangent_position,
-		.m_getNormal            = tangent_normal,
-		.m_getTexCoord          = tangent_texcoord,
-		.m_setTSpaceBasic       = tangent_store,
+		.m_getPosition = tangent_position,
+		.m_getNormal = tangent_normal,
+		.m_getTexCoord = tangent_texcoord,
+		.m_setTSpaceBasic = tangent_store,
 	};
 	SMikkTSpaceContext ctx = { &iface, &tb };
 	if (!genTangSpaceDefault(&ctx)) {
@@ -491,9 +491,9 @@ bool opt_gltf_generate_tangents(BuiltMesh* bm) {
 	}
 	free(tb.corner_tangents);
 	free(bm->vertices);
-	bm->vertices     = rebuilt.vertices;
+	bm->vertices = rebuilt.vertices;
 	bm->vertex_count = rebuilt.vertex_count;
-	bm->vertex_cap   = rebuilt.vertex_cap;
+	bm->vertex_cap = rebuilt.vertex_cap;
 	bm->has_tangents = true;
 	return !rebuilt.out_of_memory;
 }
@@ -526,11 +526,11 @@ const opt_file_t* opt_gltf_faceless_patch_apply(const opt_file_t* opt, const Opt
 		count += opt->meshes[mi].vertex_count > 0 && opt_mesh_lod0_face_count(&opt->meshes[mi]) == 0;
 	if (count == 0)
 		return opt;
-	patch->file   = *opt;
+	patch->file = *opt;
 	patch->meshes = (opt_mesh_t*)malloc((size_t)opt->mesh_count * sizeof *patch->meshes);
-	patch->lods   = (opt_lod_t*)calloc((size_t)count, sizeof *patch->lods);
+	patch->lods = (opt_lod_t*)calloc((size_t)count, sizeof *patch->lods);
 	patch->groups = (opt_face_group_t*)calloc((size_t)count, sizeof *patch->groups);
-	patch->faces  = (opt_face_t*)calloc((size_t)count, sizeof *patch->faces);
+	patch->faces = (opt_face_t*)calloc((size_t)count, sizeof *patch->faces);
 	if (!patch->meshes || !patch->lods || !patch->groups || !patch->faces) {
 		opt_gltf_faceless_patch_free(patch);
 		return NULL;
@@ -541,25 +541,25 @@ const opt_file_t* opt_gltf_faceless_patch_apply(const opt_file_t* opt, const Opt
 		opt_mesh_t* m = &patch->meshes[mi];
 		if (m->vertex_count <= 0 || opt_mesh_lod0_face_count(m) != 0)
 			continue;
-		const int32_t     last  = m->vertex_count > 1 ? 1 : 0;
-		opt_face_t*       face  = &patch->faces[next];
+		const int32_t last = m->vertex_count > 1 ? 1 : 0;
+		opt_face_t* face = &patch->faces[next];
 		opt_face_group_t* group = &patch->groups[next];
-		opt_lod_t*        lod   = &patch->lods[next];
+		opt_lod_t* lod = &patch->lods[next];
 		for (int k = 0; k < 4; ++k) {
-			face->verts[k]   = k == 0 ? 0 : k < 3 ? last : -1;
-			face->edges[k]   = -1;
-			face->uvs[k]     = -1;
+			face->verts[k] = k == 0 ? 0 : k < 3 ? last : -1;
+			face->edges[k] = -1;
+			face->uvs[k] = -1;
 			face->normals[k] = -1;
 		}
-		face->face_normal    = (opt_vec3_t) { 0.0f, 0.0f, 1.0f };
+		face->face_normal = (opt_vec3_t) { 0.0f, 0.0f, 1.0f };
 		group->texture_index = -1;
-		group->state_count   = 1;
-		group->face_count    = 1;
-		group->faces         = face;
-		lod->group_count     = 1;
-		lod->groups          = group;
-		m->lod_count         = 1;
-		m->lods              = lod;
+		group->state_count = 1;
+		group->face_count = 1;
+		group->faces = face;
+		lod->group_count = 1;
+		lod->groups = group;
+		m->lod_count = 1;
+		m->lods = lod;
 		opt_gltf_log(options, true,
 					 "mesh %d has %d vertices but no LOD 0 faces, so it is converted without faces", (int)mi,
 					 (int)m->vertex_count);

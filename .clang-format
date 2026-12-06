@@ -3,8 +3,8 @@ BasedOnStyle: LLVM
 UseTab: ForContinuationAndIndentation
 IndentWidth: 4
 TabWidth: 4
-AlignConsecutiveAssignments: true
-AlignConsecutiveDeclarations: true
+AlignConsecutiveAssignments: false
+AlignConsecutiveDeclarations: false
 BreakBeforeBraces: Attach
 SeparateDefinitionBlocks: Always
 IndentCaseLabels: true

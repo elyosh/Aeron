@@ -37,13 +37,13 @@ typedef struct AeronViewFov {
 
 typedef struct AeronRigView {
 	AeronViewPose pose;
-	AeronViewFov  fov;
+	AeronViewFov fov;
 	/* The part of the output target that the view is drawn into, in pixels. */
 	AeronRectI rect;
 } AeronRigView;
 
 typedef struct AeronViewRig {
-	int          count;
+	int count;
 	AeronRigView views[AERON_MAX_VIEWS];
 	/* The pose of the head, between the eyes. It is the identity when the
 	 * head isn't tracked. */

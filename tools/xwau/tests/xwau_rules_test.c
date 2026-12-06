@@ -51,58 +51,58 @@ static int g_failures;
 
 /* Names for the writers. Object types are named type_<n>. The other lists
    use the game's real names. */
-static char              g_objectTypeText[XWAU_GAME_OBJECT_TYPES][16];
-static const char*       g_objectTypeNames[XWAU_GAME_OBJECT_TYPES];
+static char g_objectTypeText[XWAU_GAME_OBJECT_TYPES][16];
+static const char* g_objectTypeNames[XWAU_GAME_OBJECT_TYPES];
 static const char* const kWarheads[] = { "space_bomb",         "heavy_rocket",     "missile",   "torpedo",
 										 "advanced_missile",   "advanced_torpedo", "mag_pulse", "ion_pulse",
 										 "advanced_mag_pulse", "cluster_bomb" };
-static const char* const kGenus[]    = { "fighter",  "transport", "utility", "freighter",
-										 "starship", "platform",  NULL,      "projectile" };
-static const char* const kFamily[]   = {
+static const char* const kGenus[] = { "fighter",  "transport", "utility", "freighter",
+									  "starship", "platform",  NULL,      "projectile" };
+static const char* const kFamily[] = {
 	"craft", "weapon", "object", "debris", "sprite", "explosion", "scenery"
 };
-static const char* const kFlags[]          = { "player_targetable",
-											   "ai_targetable",
-											   "nav_buoy",
-											   "hardware_only",
-											   NULL,
-											   "single_mip",
-											   NULL,
-											   "static_object",
-											   "animated_sprite",
-											   "animation_loops",
-											   "color_key_border",
-											   "float_hardpoints",
-											   "spins",
-											   "collision_face_groups",
-											   "color_key",
-											   "alpha" };
-static const char* const kCategories[]     = { "fighter",
-											   "light_transport",
-											   "utility",
-											   "container",
-											   "heavy_transport",
-											   "starship",
-											   "station",
-											   "weapon_emplacement",
-											   "mine",
-											   "satellite_buoy",
-											   "droid" };
-static const char* const kCategoryTexts[]  = { "Fighter",
-											   "Shuttle/Light Transport",
-											   "Utility Craft",
-											   "Container",
-											   "Freighter/Heavy Transport",
-											   "Starship",
-											   "Station",
-											   "Weapon emplacement",
-											   "Mine",
-											   "Satellite/Buoy",
-											   "Droid" };
-static const char* const kLaserKinds[]     = { "none",   "laser_cannon",      "ion_cannon", NULL,
-											   "turret", "long_range_turret", "slow_turret" };
+static const char* const kFlags[] = { "player_targetable",
+									  "ai_targetable",
+									  "nav_buoy",
+									  "hardware_only",
+									  NULL,
+									  "single_mip",
+									  NULL,
+									  "static_object",
+									  "animated_sprite",
+									  "animation_loops",
+									  "color_key_border",
+									  "float_hardpoints",
+									  "spins",
+									  "collision_face_groups",
+									  "color_key",
+									  "alpha" };
+static const char* const kCategories[] = { "fighter",
+										   "light_transport",
+										   "utility",
+										   "container",
+										   "heavy_transport",
+										   "starship",
+										   "station",
+										   "weapon_emplacement",
+										   "mine",
+										   "satellite_buoy",
+										   "droid" };
+static const char* const kCategoryTexts[] = { "Fighter",
+											  "Shuttle/Light Transport",
+											  "Utility Craft",
+											  "Container",
+											  "Freighter/Heavy Transport",
+											  "Starship",
+											  "Station",
+											  "Weapon emplacement",
+											  "Mine",
+											  "Satellite/Buoy",
+											  "Droid" };
+static const char* const kLaserKinds[] = { "none",   "laser_cannon",      "ion_cannon", NULL,
+										   "turret", "long_range_turret", "slow_turret" };
 static const char* const kHardpointKinds[] = { "none", "laser", "warhead" };
-static const char* const kRanks[]        = { "novice", "officer", "veteran", "ace", "top_ace", "super_ace" };
+static const char* const kRanks[] = { "novice", "officer", "veteran", "ace", "top_ace", "super_ace" };
 static const char* const kDifficulties[] = { "easy", "medium", "hard" };
 static const char* const kReticleSlots[] = { NULL,
 											 NULL,
@@ -131,34 +131,34 @@ static const char* const kWeaponGroups[] = { "rebel_laser",          "rebel_lase
 											 "imperial_laser_turbo", "ion_cannon",        "ion_cannon_turbo",
 											 "turbolaser_red",       "turbolaser_green",  "turbolaser_ion",
 											 "custom_weapon" };
-static const char* const kHudAreas[]     = {
+static const char* const kHudAreas[] = {
 	"left_sensor",       "right_sensor",      "shields",        "beam",
 	"target_and_lasers", "left_text_box",     "right_text_box", "top_left",
 	"top_right",         "text_radio_system", "text_command"
 };
-static const char*    kScreenSources[57];
-static XwauNames      g_names;
-static const uint16_t kStockHullIcons[]        = { 0, 100, 200, 300 };
-static const uint8_t  kStockHardpointKinds[40] = { 0, 1, 1, 1 };
+static const char* kScreenSources[57];
+static XwauNames g_names;
+static const uint16_t kStockHullIcons[] = { 0, 100, 200, 300 };
+static const uint8_t kStockHardpointKinds[40] = { 0, 1, 1, 1 };
 /* The stock projectile tables of the tests. The fake exe holds them too. */
 static const XwauProjectileTables kStockProjectiles = {
-	.lifetime_seconds   = { 1, 1, 1, 1, 1, 2, 40, 25, 3, 3 },
+	.lifetime_seconds = { 1, 1, 1, 1, 1, 2, 40, 25, 3, 3 },
 	.lifetime_fractions = { 0, 0x8000, 0, 0x8000, 0x8000 },
 };
 /* The stock formations of the tests are all 0, as the fake exe's are. */
-static const int16_t   kStockFormationPositions[3][XWAU_GAME_FORMATIONS * XWAU_GAME_FORMATION_SLOTS];
-static const int16_t   kStockFormationDivisors[XWAU_GAME_FORMATIONS];
+static const int16_t kStockFormationPositions[3][XWAU_GAME_FORMATIONS * XWAU_GAME_FORMATION_SLOTS];
+static const int16_t kStockFormationDivisors[XWAU_GAME_FORMATIONS];
 static XwauStockValues g_stock = {
-	.hull_icons           = kStockHullIcons,
-	.hull_icon_count      = 4,
-	.map_icons            = kStockHullIcons,
-	.map_icon_count       = 4,
-	.hardpoint_kinds      = kStockHardpointKinds,
+	.hull_icons = kStockHullIcons,
+	.hull_icon_count = 4,
+	.map_icons = kStockHullIcons,
+	.map_icon_count = 4,
+	.hardpoint_kinds = kStockHardpointKinds,
 	.hardpoint_kind_count = 40,
-	.projectiles          = &kStockProjectiles,
-	.formation_positions  = { kStockFormationPositions[0], kStockFormationPositions[1],
-							  kStockFormationPositions[2] },
-	.formation_divisors   = kStockFormationDivisors,
+	.projectiles = &kStockProjectiles,
+	.formation_positions = { kStockFormationPositions[0], kStockFormationPositions[1],
+							 kStockFormationPositions[2] },
+	.formation_divisors = kStockFormationDivisors,
 };
 
 static XwauNameList list_of(const char* const* names, size_t count) {
@@ -173,23 +173,23 @@ static void init_names(void) {
 	for (int i = 0; i < 57; ++i)
 		kScreenSources[i] = i >= 27 && i <= 29 ? NULL : "screen";
 	g_names = (XwauNames) {
-		.object_types               = { g_objectTypeNames, 0, XWAU_GAME_OBJECT_TYPES },
-		.weapon_types               = { g_objectTypeNames + 280, 280, 28 },
-		.warheads                   = { kWarheads, 1, sizeof kWarheads / sizeof kWarheads[0] },
-		.genus                      = list_of(kGenus, sizeof kGenus / sizeof kGenus[0]),
-		.family                     = list_of(kFamily, sizeof kFamily / sizeof kFamily[0]),
-		.object_type_flags          = list_of(kFlags, sizeof kFlags / sizeof kFlags[0]),
+		.object_types = { g_objectTypeNames, 0, XWAU_GAME_OBJECT_TYPES },
+		.weapon_types = { g_objectTypeNames + 280, 280, 28 },
+		.warheads = { kWarheads, 1, sizeof kWarheads / sizeof kWarheads[0] },
+		.genus = list_of(kGenus, sizeof kGenus / sizeof kGenus[0]),
+		.family = list_of(kFamily, sizeof kFamily / sizeof kFamily[0]),
+		.object_type_flags = list_of(kFlags, sizeof kFlags / sizeof kFlags[0]),
 		.settable_object_type_flags = 0x0001 | 0x0002 | 0x0004 | 0x0080 | 0x0800 | 0x1000 | 0x2000,
-		.ship_list_categories       = list_of(kCategories, sizeof kCategories / sizeof kCategories[0]),
+		.ship_list_categories = list_of(kCategories, sizeof kCategories / sizeof kCategories[0]),
 		.ship_list_category_texts = list_of(kCategoryTexts, sizeof kCategoryTexts / sizeof kCategoryTexts[0]),
-		.laser_kinds              = list_of(kLaserKinds, sizeof kLaserKinds / sizeof kLaserKinds[0]),
-		.hardpoint_kinds     = list_of(kHardpointKinds, sizeof kHardpointKinds / sizeof kHardpointKinds[0]),
-		.ranks               = list_of(kRanks, sizeof kRanks / sizeof kRanks[0]),
-		.difficulties        = list_of(kDifficulties, sizeof kDifficulties / sizeof kDifficulties[0]),
-		.reticle_slots       = list_of(kReticleSlots, sizeof kReticleSlots / sizeof kReticleSlots[0]),
+		.laser_kinds = list_of(kLaserKinds, sizeof kLaserKinds / sizeof kLaserKinds[0]),
+		.hardpoint_kinds = list_of(kHardpointKinds, sizeof kHardpointKinds / sizeof kHardpointKinds[0]),
+		.ranks = list_of(kRanks, sizeof kRanks / sizeof kRanks[0]),
+		.difficulties = list_of(kDifficulties, sizeof kDifficulties / sizeof kDifficulties[0]),
+		.reticle_slots = list_of(kReticleSlots, sizeof kReticleSlots / sizeof kReticleSlots[0]),
 		.sound_weapon_groups = list_of(kWeaponGroups, sizeof kWeaponGroups / sizeof kWeaponGroups[0]),
-		.screen_sources      = { kScreenSources, 0, 57 },
-		.hud_areas           = list_of(kHudAreas, sizeof kHudAreas / sizeof kHudAreas[0]),
+		.screen_sources = { kScreenSources, 0, 57 },
+		.hud_areas = list_of(kHudAreas, sizeof kHudAreas / sizeof kHudAreas[0]),
 	};
 }
 
@@ -273,7 +273,7 @@ static void test_sections(const char* scratch) {
 			  strstr(s.source, "Awing.ini [WarheadLock]"),
 		  "sections: a model's section comes from its .ini without a .txt file");
 	long long v = 0;
-	float     f = 0.0f;
+	float f = 0.0f;
 	check(XwauSection_Int(&s, "LOCKTIME", &v) == XWAU_VALUE_SET && v == 300,
 		  "sections: the first line of a key wins, in any case");
 	check(XwauSection_Int(&s, "Bad", &v) == XWAU_VALUE_BAD &&
@@ -338,12 +338,12 @@ static void test_sections(const char* scratch) {
  * skin folder, and a NULL first entry means no skin folder. In `expected`,
  * NULL means unskinned, and nothing is expected when there is no variant. */
 typedef struct Case {
-	const char*       what;
-	const char*       lines;
-	const char*       model;
+	const char* what;
+	const char* lines;
+	const char* model;
 	const char* const skins[8];
-	int               states;
-	int               markings; /* expected count, -1 for no variant */
+	int states;
+	int markings; /* expected count, -1 for no variant */
 	const char* const expected[8];
 } Case;
 
@@ -428,7 +428,7 @@ static const Case kCases[] = {
 static void test_skins(const char* scratch) {
 	for (size_t c = 0; c < sizeof kCases / sizeof kCases[0]; ++c) {
 		const Case* k = &kCases[c];
-		char        root[1024], dir[1100], path[1300];
+		char root[1024], dir[1100], path[1300];
 		snprintf(root, sizeof root, "%s/skins%zu", scratch, c);
 		snprintf(dir, sizeof dir, "%s/FlightModels", root);
 		MakeDirs(dir);
@@ -453,18 +453,18 @@ static void test_skins(const char* scratch) {
 		XwauMissions* missions = XwauMissions_Load(root, false);
 		/* An OPT with one face group that has `states` states and no texture. */
 		opt_face_group_t group = { 0 };
-		group.state_count      = k->states;
-		opt_lod_t  lod         = { 0 };
-		opt_mesh_t mesh        = { 0 };
-		lod.group_count        = 1;
-		lod.groups             = &group;
-		mesh.lod_count         = 1;
-		mesh.lods              = &lod;
-		opt_file_t opt         = { 0 };
-		opt.mesh_count         = 1;
-		opt.meshes             = &mesh;
+		group.state_count = k->states;
+		opt_lod_t lod = { 0 };
+		opt_mesh_t mesh = { 0 };
+		lod.group_count = 1;
+		lod.groups = &group;
+		mesh.lod_count = 1;
+		mesh.lods = &lod;
+		opt_file_t opt = { 0 };
+		opt.mesh_count = 1;
+		opt.meshes = &mesh;
 		XwauSkins skins;
-		int       ok = missions && XwauSkins_Resolve(root, missions, k->model, &opt, "test", &skins);
+		int ok = missions && XwauSkins_Resolve(root, missions, k->model, &opt, "test", &skins);
 		if (ok && k->markings < 0) {
 			ok = skins.skins.variant_count == 0;
 		} else if (ok) {
@@ -501,25 +501,25 @@ static void rotation(int axis, double degrees, double out[9]) {
  * Ry(yaw) Rx(pitch) Rz(roll), with Rot = Rz Ry Rx for a sky and Rx Ry Rz for
  * an overlay (xwau_skyboxes_plan.md, 4.2). */
 static void test_skybox_rotation(void) {
-	uint32_t seed  = 7;
-	double   worst = 0.0;
+	uint32_t seed = 7;
+	double worst = 0.0;
 	for (int i = 0; i < 2000; ++i) {
 		float xyz[3];
 		for (int k = 0; k < 3; ++k) {
-			seed   = seed * 1664525u + 1013904223u;
+			seed = seed * 1664525u + 1013904223u;
 			xyz[k] = (float)(seed >> 8) / (float)(1u << 24) * 720.0f - 360.0f;
 		}
 		if (i < 4) /* pitch +-90 */
 			xyz[0] = i < 2 ? 90.0f : -90.0f;
 		const bool overlay = i % 2 != 0;
-		double     rx[9], ry[9], rz[9], t[9], rot[9];
+		double rx[9], ry[9], rz[9], t[9], rot[9];
 		rotation(0, xyz[0], rx);
 		rotation(1, xyz[1], ry);
 		rotation(2, xyz[2], rz);
 		mat_mul(overlay ? rx : rz, ry, t);
 		mat_mul(t, overlay ? rz : rx, rot);
 		const double m[3] = { 1.0, 1.0, -1.0 };
-		float        ypr[3];
+		float ypr[3];
 		XwauSkyboxes_Rotation(xyz, overlay, ypr);
 		double y[9], x[9], z[9], q[9];
 		rotation(1, ypr[0], y);
@@ -562,12 +562,12 @@ static void test_cube_faces(const char* scratch) {
 	MakeDirs(dir);
 	uint32_t seed = 1;
 	uint8_t* xwau[6];
-	EnvCube  expected, converted;
-	bool     ok = envmap_cube_alloc(&expected, SIZE, 1) && envmap_cube_alloc(&converted, SIZE, 1);
+	EnvCube expected, converted;
+	bool ok = envmap_cube_alloc(&expected, SIZE, 1) && envmap_cube_alloc(&converted, SIZE, 1);
 	for (int face = 0; face < 6; ++face) {
 		xwau[face] = (uint8_t*)malloc(SIZE * SIZE * 4);
 		for (int i = 0; i < SIZE * SIZE * 4; ++i) {
-			seed          = seed * 1664525u + 1013904223u;
+			seed = seed * 1664525u + 1013904223u;
 			xwau[face][i] = i % 4 == 3 ? 255 : (uint8_t)(seed >> 24);
 		}
 		for (int i = 0; ok && i < SIZE * SIZE; ++i)
@@ -577,14 +577,14 @@ static void test_cube_faces(const char* scratch) {
 		write_png_rgba(path, SIZE, SIZE, xwau[face]);
 	}
 	XwauCubeFaces faces;
-	char          err[512] = "";
-	ok                     = ok && XwauCubeFaces_Read(dir, &faces, err, sizeof err) && faces.size == SIZE;
+	char err[512] = "";
+	ok = ok && XwauCubeFaces_Read(dir, &faces, err, sizeof err) && faces.size == SIZE;
 	for (int face = 0; ok && face < 6; ++face)
 		for (int i = 0; i < SIZE * SIZE; ++i)
 			for (int c = 0; c < 3; ++c)
 				converted.faces[0][face][i * 3 + c] = faces.rgba[face][i * 4 + c] / 255.0f;
-	double worst     = 0.0;
-	int    different = 0;
+	double worst = 0.0;
+	int different = 0;
 	for (int i = 0; ok && i < DIRECTIONS; ++i) {
 		float d[3];
 		for (int k = 0; k < 3; ++k) {
@@ -592,7 +592,7 @@ static void test_cube_faces(const char* scratch) {
 			d[k] = (float)(seed >> 8) / (float)(1u << 23) - 1.0f;
 		}
 		const float m[3] = { d[0], d[1], -d[2] };
-		float       a[3], b[3], c[3];
+		float a[3], b[3], c[3];
 		envmap_sample(&converted, d, 0.0f, a);
 		envmap_sample(&expected, m, 0.0f, b);
 		envmap_sample(&expected, d, 0.0f, c);
@@ -643,7 +643,7 @@ static bool definition_has(const char* manifest, const char* name, const char* t
 	if (!entry)
 		return false;
 	const char* next = strstr(entry + strlen(header), "\n  xwau.");
-	const char* end  = strstr(entry, "\nxwa:");
+	const char* end = strstr(entry, "\nxwa:");
 	return in_entry(entry, next && (!end || next < end) ? next : end, text);
 }
 
@@ -713,14 +713,14 @@ static void test_skyboxes(const char* scratch) {
 	snprintf(manifest, sizeof manifest, "%s/sky.yaml", scratch);
 	snprintf(folders, sizeof folders, "%s/sky_folders.txt", scratch);
 	check(XwauSkyboxes_Write(game, stock, manifest, folders), "skyboxes written");
-	size_t      size = 0;
-	char*       text = ReadWholeFile(manifest, &size);
-	char*       list = ReadWholeFile(folders, &size);
-	const char* m1   = text ? strstr(text, "\"missions/m1.tie\"") : NULL;
-	const char* m2   = text ? strstr(text, "\"missions/m2.tie\"") : NULL;
-	const char* m3   = text ? strstr(text, "\"missions/m3.tie\"") : NULL;
-	const char* m4   = text ? strstr(text, "\"missions/m4.tie\"") : NULL;
-	const char* m5   = text ? strstr(text, "\"missions/m5.tie\"") : NULL;
+	size_t size = 0;
+	char* text = ReadWholeFile(manifest, &size);
+	char* list = ReadWholeFile(folders, &size);
+	const char* m1 = text ? strstr(text, "\"missions/m1.tie\"") : NULL;
+	const char* m2 = text ? strstr(text, "\"missions/m2.tie\"") : NULL;
+	const char* m3 = text ? strstr(text, "\"missions/m3.tie\"") : NULL;
+	const char* m4 = text ? strstr(text, "\"missions/m4.tie\"") : NULL;
+	const char* m5 = text ? strstr(text, "\"missions/m5.tie\"") : NULL;
 	check(m1 && m2 && m3 && m4 && m5, "skyboxes: one entry per mission");
 	check(text &&
 			  strstr(text, "  openxwa.death_star:\n    intensity: 0\n    ambient_fill: [5.9, 5.9, 5.9]\n"
@@ -733,7 +733,7 @@ static void test_skyboxes(const char* scratch) {
 	check(text && strstr(text, "\"missions/m6.tie\"") && !strstr(text, "\"missions/m7.tie\""),
 		  "skyboxes: a mission that only the mod has is kept, one that neither has is left out");
 	if (m4 && m5) {
-		char               lines[256];
+		char lines[256];
 		static const float kAll[3] = { 10, 0, 0 }, kRegion1[3] = { 0, 30, 20 }, kNone[3] = { 0, 0, 0 };
 		overlay_lines("delta_overlay", kAll, lines, sizeof lines);
 		check(definition_has(text, "xwau.delta.delta_overlay", lines) &&
@@ -755,7 +755,7 @@ static void test_skyboxes(const char* scratch) {
 	if (m1 && m2 && m3 && m4) {
 		/* AmbientMin is compared with a classic light of brightness 1. */
 		const float fill = 0.05f * CLASSIC_ILLUMINANCE / 3.14159265f;
-		char        fill_line[100];
+		char fill_line[100];
 		snprintf(fill_line, sizeof fill_line, "ambient_fill: [%g, %g, %g]", (double)fill, (double)fill,
 				 (double)fill);
 		check(definition_has(text, "xwau.beta", fill_line),
@@ -797,7 +797,7 @@ static void test_craft(const char* scratch) {
 			  XwauCraft_HudColor(1.0f, 0.0f, 0.36f) == 0xffff005bu,
 		  "HUD colours: 0.1 becomes 0x19, and the products are truncated");
 
-	char         path[1024], txt[1024];
+	char path[1024], txt[1024];
 	XwauCraftHud hud;
 	snprintf(path, sizeof path, "%s/colors.ini", scratch);
 	write_file(path, "[HUDColor]\n;HUDInnerColor = 0.1, 0.1, 0.1\nHUDBorderColor = 0.2, 0.2\n"
@@ -894,8 +894,8 @@ static void test_craft(const char* scratch) {
 	check(weapons->switch_by_iff == -1, "weapon switch: -1 is the global value");
 	free(weapons);
 
-	uint16_t* list  = NULL;
-	size_t    count = 0;
+	uint16_t* list = NULL;
+	size_t count = 0;
 	snprintf(path, sizeof path, "%s/IconList.txt", scratch);
 	write_file(path, "0\n; comment\n\n100\t\t;X-wing\n  200\n");
 	check(XwauCraft_ReadIconList(path, &list, &count) && count == 3 && list[1] == 100 && list[2] == 200,
@@ -1029,7 +1029,7 @@ static void test_model(const char* scratch) {
 	write_file(path, "[Size]\nX = 1\n[ObjectProfiles]\nTargetableMeshes =\n");
 
 	XwauMissions* missions = XwauMissions_Load(game, false);
-	XwauModel*    model    = (XwauModel*)malloc(sizeof *model);
+	XwauModel* model = (XwauModel*)malloc(sizeof *model);
 	check(missions && model, "models: setup");
 	if (!missions || !model) {
 		XwauMissions_Free(missions);
@@ -1050,7 +1050,7 @@ static void test_model(const char* scratch) {
 		  "targetable: TargetableMeshes isn't a profile");
 
 	check(XwauModel_Read(game, missions, "AllOff", model, NULL), "models: AllOff is read");
-	int    all_off[254];
+	int all_off[254];
 	size_t all_count = 0;
 	for (int mesh = 0; mesh <= 254; ++mesh)
 		if (mesh != 5)
@@ -1137,7 +1137,7 @@ static void test_text(const char* scratch) {
 
 	check(XwauText_Write(mod, stock, out, NULL), "text: strings.yaml is written without FRONTTXT.TXT");
 	size_t size = 0;
-	char*  text = ReadWholeFile(out, &size);
+	char* text = ReadWholeFile(out, &size);
 	check(text && strstr(text, "  msg_armed: '\\03Primary cannons armed'\n"),
 		  "text: IDs match in upper or lower case, and backslashes stay as they are");
 	check(text && strstr(text, "  KSPEC_A: 'm:Pilot''s \xc3\xa9 A'\n"),
@@ -1162,7 +1162,7 @@ static void test_text(const char* scratch) {
    that the importer reads, and nothing else. */
 typedef struct FakeExe {
 	unsigned char* data;
-	size_t         size;
+	size_t size;
 } FakeExe;
 
 static const struct {
@@ -1214,9 +1214,9 @@ static void put32(unsigned char* p, unsigned value) {
    and AI warheads that mark their target when they hit. */
 static void fake_rule_patches(FakeExe* exe, bool shared, bool tftc_only) {
 	static const struct {
-		unsigned      address;
-		size_t        size;
-		bool          tftcOnly;
+		unsigned address;
+		size_t size;
+		bool tftcOnly;
 		unsigned char stock[8], patched[8];
 	} parts[] = {
 		{ 0x4042F4, 6, true, { 0x38, 0x1D, 0x18, 0x33, 0x77, 0x00 }, { 0xEB, 0xEB, 0x90, 0x90, 0x90, 0x90 } },
@@ -1261,8 +1261,8 @@ static void fake_rule_patches(FakeExe* exe, bool shared, bool tftc_only) {
    has. */
 static void fake_classic_patches(FakeExe* exe, bool apply) {
 	static const struct {
-		unsigned    address;
-		size_t      size;
+		unsigned address;
+		size_t size;
 		const char *stock, *patched;
 	} parts[] = {
 		{ 0x4A820A, 2, "\x75\x18", "\xEB\x18" },
@@ -1314,10 +1314,10 @@ static void fake_exe_init(FakeExe* exe) {
 	exe->size = 0x400;
 	for (size_t i = 0; i < FAKE_SECTIONS; ++i)
 		exe->size += g_fakeSections[i].size;
-	exe->data        = calloc(1, exe->size);
+	exe->data = calloc(1, exe->size);
 	unsigned char* d = exe->data;
-	d[0]             = 'M';
-	d[1]             = 'Z';
+	d[0] = 'M';
+	d[1] = 'Z';
 	put32(d + 0x3C, 0x40);
 	memcpy(d + 0x40, "PE\0\0", 4);
 	put16(d + 0x40 + 6, (unsigned)FAKE_SECTIONS);
@@ -1334,14 +1334,14 @@ static void fake_exe_init(FakeExe* exe) {
 	}
 	/* The sound switches: `jmp [table + case * 4]`, every object type on case 9
 	   and the TIE Fighter (5) on case 4. */
-	static const unsigned cases[4]       = { 0x43D458, 0x43D4F8, 0x43DCC4, 0x459678 };
-	static const unsigned jumps[4]       = { 0x43D117, 0x43D359, 0x43DA0C, 0x458E81 };
+	static const unsigned cases[4] = { 0x43D458, 0x43D4F8, 0x43DCC4, 0x459678 };
+	static const unsigned jumps[4] = { 0x43D117, 0x43D359, 0x43DA0C, 0x458E81 };
 	static const unsigned jump_tables[4] = { 0x43D800, 0x43D840, 0x43D880, 0x459800 };
 	for (int s = 0; s < 4; ++s) {
 		unsigned char* jump = fake_at(exe, jumps[s]);
-		jump[0]             = 0xFF;
-		jump[1]             = 0x24;
-		jump[2]             = 0x85;
+		jump[0] = 0xFF;
+		jump[1] = 0x24;
+		jump[2] = 0x85;
 		put32(jump + 3, jump_tables[s]);
 		memset(fake_at(exe, cases[s]), 9, 65);
 		fake_at(exe, cases[s])[5 - 1] = 4;
@@ -1360,7 +1360,7 @@ static void fake_exe_init(FakeExe* exe) {
 /* Gives object type `t` row `row` of Spacecraft0.LST and craft record `record`. */
 static void fake_type(FakeExe* exe, int t, int row, int record) {
 	unsigned char* type = fake_at(exe, 0x5FB240 + 24 * t);
-	type[0]             = 0x02;
+	type[0] = 0x02;
 	put16(type + 18, (unsigned)record);
 	put16(type + 20, 0);
 	put16(type + 22, (unsigned)row);
@@ -1440,15 +1440,15 @@ static void test_objects(const char* scratch) {
 		fake_equipment(&exes[i], 297, 1);
 		fake_equipment(&exes[i], 280, 0); /* a laser that the mod doesn't change */
 	}
-	FakeExe* m                            = &exes[1];
+	FakeExe* m = &exes[1];
 	fake_at(m, 0x5FB240 + 24 * 71 + 1)[0] = 0x01; /* the B-wing loads in every mission */
-	fake_at(m, 0x5FB240 + 24 * 2 + 1)[0]  = 0x20; /* type 2 only loads in Death Star missions */
+	fake_at(m, 0x5FB240 + 24 * 2 + 1)[0] = 0x20;  /* type 2 only loads in Death Star missions */
 	fake_equipment(m, 288, 2);                    /* both move to a new row */
 	fake_equipment(m, 297, 2);
 	/* A new projectile in free slot 307, with the flags of the stock lasers:
 	   an OPT model that every mission loads. */
 	fake_equipment(m, 307, 3);
-	fake_at(m, 0x5FB240 + 24 * 307)[0]     = 0x03;
+	fake_at(m, 0x5FB240 + 24 * 307)[0] = 0x03;
 	fake_at(m, 0x5FB240 + 24 * 307 + 1)[0] = 0x09;
 	fake_type(m, 33, 2, 32); /* a new craft in a free slot, on the renamed row */
 	fake_type(m, 34, 4, 33); /* a free slot on a row that the list doesn't have */
@@ -1497,10 +1497,10 @@ static void test_objects(const char* scratch) {
 	write_file(path, "!STR_A!A\r\n");
 
 	XwauTextIds moved = { 0 };
-	char        strings[1200];
+	char strings[1200];
 	snprintf(strings, sizeof strings, "%s/strings.yaml", out);
 	XwauGameTables* stock_tables = XwauGameTables_Load(stock);
-	XwauGameTables* mod_tables   = XwauGameTables_Load(mod);
+	XwauGameTables* mod_tables = XwauGameTables_Load(mod);
 	check(stock_tables && mod_tables && XwauObjects_Rename(mod, stock, stock_tables, mod_tables, &g_names) &&
 			  XwauObjects_Write(mod, stock, stock_tables, mod_tables, &g_names, out, &moved) &&
 			  XwauText_Write(mod, stock, strings, &moved),
@@ -1702,8 +1702,8 @@ static void test_hangars(const char* scratch) {
 }
 
 static bool same_file(const char* path, const char* text) {
-	size_t     size = 0;
-	char*      data = ReadWholeFile(path, &size);
+	size_t size = 0;
+	char* data = ReadWholeFile(path, &size);
 	const bool same = data && size == strlen(text) && memcmp(data, text, size) == 0;
 	free(data);
 	return same;
@@ -1814,7 +1814,7 @@ static void test_game_files(const char* scratch) {
 	check(target && !IsFile(path), "game files: the files of the missions' sound replacements are copied");
 	snprintf(path, sizeof path, "%s/files.yaml", out);
 	size_t removed_size = 0;
-	char*  removed      = ReadWholeFile(path, &removed_size);
+	char* removed = ReadWholeFile(path, &removed_size);
 	check(removed && strcmp(removed, "# Made by the OpenXWA mod importer.\n"
 									 "# The original game files that the installation doesn't have.\n"
 									 "removed:\n  - \"Wave/FRONTEND/GONE.WAV\"\n"
@@ -1842,7 +1842,7 @@ static void test_game_files(const char* scratch) {
 		fclose(f);
 	}
 	size_t size = 0;
-	char*  text = ReadWholeFile(path, &size);
+	char* text = ReadWholeFile(path, &size);
 	check(text && strcmp(text, "sounds:\n  - [\"Wave/FE_High_Res/Alarm.wav\", "
 							   "\"Wave/Custom/Evacuate.wav\"]\n") == 0,
 		  "mission sounds: the mission file's list");
@@ -1855,14 +1855,14 @@ static void test_game_files(const char* scratch) {
 static void write_tie(const char* path, size_t count, const char* const* names, const int* crafts) {
 	enum { kHeader = 0x23F0, kFlightGroup = 0xE3E, kCraft = 0x6B, kCraftCount = 0x6C };
 
-	const size_t   size = kHeader + count * kFlightGroup;
+	const size_t size = kHeader + count * kFlightGroup;
 	unsigned char* data = (unsigned char*)calloc(1, size);
 	if (!data)
 		return;
 	data[2] = (unsigned char)count;
 	for (size_t i = 0; i < count; ++i) {
 		memcpy(data + kHeader + i * kFlightGroup, names[i], strlen(names[i]));
-		data[kHeader + i * kFlightGroup + kCraft]      = (unsigned char)crafts[i];
+		data[kHeader + i * kFlightGroup + kCraft] = (unsigned char)crafts[i];
 		data[kHeader + i * kFlightGroup + kCraftCount] = 2;
 	}
 	WriteWholeFile(path, data, size);
@@ -1879,10 +1879,10 @@ static void test_mission_files(const char* scratch) {
 	snprintf(path, sizeof path, "%s/MISSIONS", stock);
 	MakeDirs(path);
 	/* Mission a has its own .TIE, b uses the stock one, and c has none. */
-	static const char* const kModNames[]    = { "Red", "Blue", "Gold" };
-	static const int         kModCrafts[]   = { 1, 2, 3 };
-	static const char* const kStockNames[]  = { "Other", "Red" };
-	static const int         kStockCrafts[] = { 9, 1 };
+	static const char* const kModNames[] = { "Red", "Blue", "Gold" };
+	static const int kModCrafts[] = { 1, 2, 3 };
+	static const char* const kStockNames[] = { "Other", "Red" };
+	static const int kStockCrafts[] = { 9, 1 };
 	snprintf(path, sizeof path, "%s/Missions/a.tie", game);
 	write_tie(path, 3, kModNames, kModCrafts);
 	snprintf(path, sizeof path, "%s/MISSIONS/A.TIE", stock);
@@ -1993,8 +1993,8 @@ static void test_mission_tie(const char* scratch) {
 
 	/* The mission file: values by position in the mod's .TIE, which has 3
 	   flight groups, so flight group 59 is dropped. */
-	static const char* const kNames[]  = { "Red", "Blue", "Gold" };
-	static const int         kCrafts[] = { 1, 2, 3 };
+	static const char* const kNames[] = { "Red", "Blue", "Gold" };
+	static const int kCrafts[] = { 1, 2, 3 };
 	snprintf(path, sizeof path, "%s/Missions/t.tie", game);
 	write_tie(path, 3, kNames, kCrafts);
 	/* The craft type table points craft types 1 to 3 to object types 11 to
@@ -2032,7 +2032,7 @@ static void test_mission_tie(const char* scratch) {
 }
 
 static void test_turret_ignore(const char* scratch) {
-	char                  game[1024], path[1300], txt[1300], out[1300];
+	char game[1024], path[1300], txt[1300], out[1300];
 	XwauCraftTurretIgnore ignore;
 	snprintf(game, sizeof game, "%s/ti_game", scratch);
 	snprintf(path, sizeof path, "%s/FlightModels", game);
@@ -2114,7 +2114,7 @@ static void test_gunner_seats(const char* scratch) {
 		  "a missing cockpit is the stock one, and the third seat doesn't fit");
 	snprintf(out, sizeof out, "%s/gunner.yaml", scratch);
 	XwauLines cockpits = { 0 };
-	FILE*     f        = fopen(out, "wb");
+	FILE* f = fopen(out, "wb");
 	XwauGunnerSeats_Write(f, &seats, &cockpits);
 	fclose(f);
 	check(same_file(out,
@@ -2310,8 +2310,8 @@ static void test_warhead_pools(const char* scratch) {
 	XwauWarheadPools_Free(&pools);
 	write_file(path, "");
 
-	static const char* const kNames[]  = { "Red", "Blue", "Gold" };
-	static const int         kCrafts[] = { 1, 2, 3 };
+	static const char* const kNames[] = { "Red", "Blue", "Gold" };
+	static const int kCrafts[] = { 1, 2, 3 };
 	snprintf(path, sizeof path, "%s/Missions/w.tie", game);
 	write_tie(path, 3, kNames, kCrafts);
 	XwauMissions* missions = XwauMissions_Load(game, false);
@@ -2341,9 +2341,9 @@ static void test_mission_settings(const char* scratch) {
 	MakeDirs(path);
 	snprintf(path, sizeof path, "%s/MISSIONS", stock);
 	MakeDirs(path);
-	static const char* const kNames[]   = { "Red", "Blue" };
-	static const int         kCrafts[]  = { 1, 2 };
-	const char* const        files[][2] = {
+	static const char* const kNames[] = { "Red", "Blue" };
+	static const int kCrafts[] = { 1, 2 };
+	const char* const files[][2] = {
 		{ "hook_mission_tie.dll", "" },
 		{ "hook_engine_sound.dll", "" },
 		/* The .cfg wins over Hooks.ini. */
@@ -2383,9 +2383,9 @@ static void test_mission_settings(const char* scratch) {
 	write_file(path, "IsWarheadCollisionDamagesEnabled = 0\nTargetCraftKeyMethod = 1\n"
 					 "IsMissionRanksModifierEnabled = 0\n");
 	size_t settings_size = 0;
-	char*  settings_text = XwauFlightSettings_Write(game, &g_names, &g_stock, settings)
-							   ? ReadWholeFile(settings, &settings_size)
-							   : NULL;
+	char* settings_text = XwauFlightSettings_Write(game, &g_names, &g_stock, settings)
+							  ? ReadWholeFile(settings, &settings_size)
+							  : NULL;
 	check(settings_text && strstr(settings_text, "  no_difficulty_rank_changes: true\n"),
 		  "mission settings: a ranks modifier turned off keeps the ranks at every difficulty");
 	free(settings_text);
@@ -2452,8 +2452,8 @@ static void test_model_swaps(const char* scratch) {
 	}
 	snprintf(path, sizeof path, "%s/sw_mod/flight/models/superstardestroyerrecentered.glb", scratch);
 	write_file(path, "");
-	static const char* const kNames[]  = { "Red", "Blue" };
-	static const int         kCrafts[] = { 1, 2 };
+	static const char* const kNames[] = { "Red", "Blue" };
+	static const int kCrafts[] = { 1, 2 };
 	snprintf(path, sizeof path, "%s/Missions/s.tie", game);
 	write_tie(path, 2, kNames, kCrafts);
 	XwauMissions* missions = XwauMissions_Load(game, false);
@@ -2503,8 +2503,8 @@ static void test_craft_names(const char* scratch) {
 		snprintf(path, sizeof path, "%s/%s", game, files[i][0]);
 		write_file(path, files[i][1]);
 	}
-	static const char* const kNames[]  = { "Brick" };
-	static const int         kCrafts[] = { 26 };
+	static const char* const kNames[] = { "Brick" };
+	static const int kCrafts[] = { 26 };
 	snprintf(path, sizeof path, "%s/Missions/c.tie", game);
 	write_tie(path, 1, kNames, kCrafts);
 	XwauMissions* missions = XwauMissions_Load(game, false);
@@ -2559,8 +2559,8 @@ static void test_front_planet(const char* scratch) {
 	snprintf(path, sizeof path, "%s/Resdata/FrontPlanet.dat", game);
 	FILE* f = fopen(path, "wb");
 	check(f && fwrite(dat, 1, sizeof dat, f) == sizeof dat && fclose(f) == 0, "front planet: DAT written");
-	static const char* const kNames[]  = { "Red" };
-	static const int         kCrafts[] = { 1 };
+	static const char* const kNames[] = { "Red" };
+	static const int kCrafts[] = { 1 };
 	for (const char* m = "abc"; *m; ++m) {
 		snprintf(path, sizeof path, "%s/Missions/%c.tie", game, *m);
 		write_tie(path, 1, kNames, kCrafts);
@@ -2633,7 +2633,7 @@ static void test_flight_settings(const char* scratch) {
 	snprintf(hooks, sizeof hooks, "%s/Hooks.ini", game);
 	write_file(hooks, "[hook_weapon_color]\nWeaponImpactColor_3100 = 0xFF112233\n");
 	size_t size = 0;
-	char*  text =
+	char* text =
 		XwauFlightSettings_Write(game, &g_names, &g_stock, settings) ? ReadWholeFile(settings, &size) : NULL;
 	check(text &&
 			  strstr(text,
@@ -2739,8 +2739,8 @@ static void test_exe_patches(const char* scratch) {
 
 	/* The rules expected for each exe. */
 	static const struct {
-		bool        shared, tftcOnly;
-		bool        expected[9];
+		bool shared, tftcOnly;
+		bool expected[9];
 		const char* what;
 	} cases[] = {
 		{ false,
@@ -2763,7 +2763,7 @@ static void test_exe_patches(const char* scratch) {
 		fake_rule_patches(&exe, cases[c].shared, cases[c].tftcOnly);
 		fake_exe_write(&exe, game);
 		char* text = flight_settings_text(game, settings);
-		bool  ok   = text != NULL;
+		bool ok = text != NULL;
 		for (int r = 0; ok && r < 9; ++r)
 			ok = (strstr(text, rules[r]) != NULL) == cases[c].expected[r];
 		for (int r = 0; ok && r < 11; ++r)
@@ -2780,7 +2780,7 @@ static void test_exe_patches(const char* scratch) {
 		fake_classic_patches(&exe, true);
 		fake_exe_write(&exe, game);
 		char* text = flight_settings_text(game, settings);
-		bool  ok   = text != NULL;
+		bool ok = text != NULL;
 		for (int r = 0; ok && r < 9; ++r)
 			ok = strstr(text, rules[r]) != NULL;
 		for (int r = 0; ok && r < 11; ++r)
@@ -2860,14 +2860,14 @@ static void test_projectiles(const char* scratch) {
 		  "projectiles: none when the exe has the stock tables");
 	free(text);
 	/* TFTC-R's changes, a side the game has no name for, and a homing row. */
-	XwauProjectileTables mod   = kStockProjectiles;
-	mod.warhead_class[16]      = 2;
-	mod.lifetime_seconds[24]   = 2500;
+	XwauProjectileTables mod = kStockProjectiles;
+	mod.warhead_class[16] = 2;
+	mod.lifetime_seconds[24] = 2500;
 	mod.lifetime_fractions[24] = 1;
-	mod.launch_offset[20]      = 1;
-	mod.score[8]               = 921;
-	mod.side[3]                = 7;
-	mod.homing_turn_rates[8]   = 100;
+	mod.launch_offset[20] = 1;
+	mod.score[8] = 921;
+	mod.side[3] = 7;
+	mod.homing_turn_rates[8] = 100;
 	fake_exe_init(&exe);
 	fake_projectiles(&exe, &mod);
 	fake_exe_write(&exe, game);
@@ -2901,10 +2901,10 @@ static void test_hangar_crafts(const char* scratch) {
 	snprintf(path, sizeof path, "%s/hook_hangars.dll", game);
 	write_file(path, "MZ");
 	const char* renames[XWAU_GAME_OBJECT_TYPES] = { 0 };
-	renames[28]                                 = "tie_advanced_x1";
-	g_names.object_type_renames                 = renames;
-	text                                        = flight_settings_text(game, settings);
-	g_names.object_type_renames                 = NULL;
+	renames[28] = "tie_advanced_x1";
+	g_names.object_type_renames = renames;
+	text = flight_settings_text(game, settings);
+	g_names.object_type_renames = NULL;
 	check(text &&
 			  strstr(text, "\nhangar_crafts:\n  fighters: [type_5, type_6, tie_advanced_x1]\n"
 						   "  transports: []\n") &&
@@ -2921,7 +2921,7 @@ static void test_hangar_crafts(const char* scratch) {
 static char* ai_attack_text(const char* game, const char* path, const char* out, const char* text,
 							const XwauWeaponLockFeatures* features) {
 	XwauAiAttack attack;
-	size_t       size = 0;
+	size_t size = 0;
 	write_file(path, text);
 	if (!XwauAiAttack_Read(game, NULL, path, features, &attack))
 		return NULL;
@@ -3035,7 +3035,7 @@ static void test_weapon_lock(const char* scratch) {
 	free(text);
 
 	/* The craft phase. */
-	char   flight[1300];
+	char flight[1300];
 	size_t size = 0;
 	snprintf(flight, sizeof flight, "%s/wl_flight", scratch);
 	write_file(dll, "MZ AttackBreakDistance AIAvoidHitOrder WeaponLockBehaviors");
@@ -3132,8 +3132,8 @@ static void test_object_limits(const char* scratch) {
 	write_file(path, "ExplosionsCount = 64\n");
 	snprintf(path, sizeof path, "%s/Missions/n.ini", game);
 	write_file(path, "[CraftsCount]\nCraftsCount = 100\n");
-	static const char* const kNames[]  = { "Red" };
-	static const int         kCrafts[] = { 1 };
+	static const char* const kNames[] = { "Red" };
+	static const int kCrafts[] = { 1 };
 	snprintf(path, sizeof path, "%s/Missions/m.tie", game);
 	write_tie(path, 1, kNames, kCrafts);
 	snprintf(path, sizeof path, "%s/Missions/n.tie", game);
@@ -3177,8 +3177,8 @@ static void test_headlights(const char* scratch) {
 		snprintf(path, sizeof path, "%s/%s", game, files[i][0]);
 		write_file(path, files[i][1]);
 	}
-	static const char* const kNames[]  = { "Red" };
-	static const int         kCrafts[] = { 1 };
+	static const char* const kNames[] = { "Red" };
+	static const int kCrafts[] = { 1 };
 	for (const char* m = "abc"; *m; ++m) {
 		snprintf(path, sizeof path, "%s/Missions/%c.tie", game, *m);
 		write_tie(path, 1, kNames, kCrafts);
@@ -3218,7 +3218,7 @@ static void test_stats_profiles(const char* scratch) {
 	write_file(path, "Speed = 55\n");
 	size_t count = 0;
 	snprintf(path, sizeof path, "%s/FlightModels", game);
-	char**            names = ListDir(path, true, &count);
+	char** names = ListDir(path, true, &count);
 	XwauStatsProfiles profiles;
 	check(XwauStatsProfiles_Read(game, "Frigate", names, count, 0, &profiles) && profiles.count == 3 &&
 			  profiles.disabled == 2,
@@ -3308,7 +3308,7 @@ static void test_stats_profiles(const char* scratch) {
 	write_file(path, "MZ StatsProfiles");
 	snprintf(settings, sizeof settings, "%s/sp_flight.yaml", scratch);
 	size_t size = 0;
-	char*  text =
+	char* text =
 		XwauFlightSettings_Write(game, &g_names, &g_stock, settings) ? ReadWholeFile(settings, &size) : NULL;
 	check(text && strstr(text, "  ai_attack_uses_max_speed_cache: true\n") &&
 			  !strstr(text, "shield_recharge"),
@@ -3588,8 +3588,8 @@ static void test_sound_banks(const char* scratch) {
 
 	/* The WAV files. */
 	uint8_t fmt[64], wav[512], *out = NULL;
-	size_t  out_size = 0;
-	uint8_t pcm24[]  = { 0x00, 0x34, 0x12, 0xff, 0xff, 0xff };
+	size_t out_size = 0;
+	uint8_t pcm24[] = { 0x00, 0x34, 0x12, 0xff, 0xff, 0xff };
 	uint8_t quad[16];
 	int16_t quad_samples[4] = { 100, 200, 300, 400 };
 	memcpy(quad, quad_samples, 8);
@@ -3619,7 +3619,7 @@ static void test_sound_banks(const char* scratch) {
 		32, 4, 7, 256, 0, 512, (uint16_t)-256, 0, 0, 192, 64, 240, 0, 460, (uint16_t)-208, 392, (uint16_t)-232
 	};
 	memcpy(fmt + 16, extra, sizeof extra);
-	const uint8_t adpcm[]   = { 0, 16, 0, 100, 0, 50, 0, 0x10 };
+	const uint8_t adpcm[] = { 0, 16, 0, 100, 0, 50, 0, 0x10 };
 	const int16_t decoded[] = { 50, 100, 116, 116 };
 	check(XwauSoundBanks_ConvertWav(wav, make_wav(wav, fmt, 16 + sizeof extra, adpcm, sizeof adpcm), &out,
 									&out_size) == XWAU_WAV_CONVERTED &&
@@ -3666,7 +3666,7 @@ static void test_sound_banks(const char* scratch) {
 	write_file(path, "");
 	snprintf(path, sizeof path, "%s/sounds.yaml", flight);
 	size_t size = 0;
-	char*  text = XwauSoundBanks_Write(game, &g_names, flight, files) ? ReadWholeFile(path, &size) : NULL;
+	char* text = XwauSoundBanks_Write(game, &g_names, flight, files) ? ReadWholeFile(path, &size) : NULL;
 	check(text &&
 			  strstr(text,
 					 "  interior: # Wave/Sfx_Interior.lst\n    unlisted: silent\n    sounds:\n"
@@ -3694,7 +3694,7 @@ static void test_sound_banks(const char* scratch) {
 
 	/* A model's [Sound] section. */
 	XwauCraftSound sound;
-	char           sound_txt[1100];
+	char sound_txt[1100];
 	snprintf(path, sizeof path, "%s/Sound.ini", scratch);
 	write_file(path, "[Sound]\nEngineSoundInterior = 3\t\t\t\nEngineSoundFlyBy = 28\nEngineSoundWash = 5\n"
 					 "EngineSoundTakeOff = 2\nWeaponSoundBehavior = 0\nHyperSoundBehavior = 0\n"
@@ -3798,9 +3798,9 @@ static void write_glb(const char* path, const char* json) {
 	FILE* f = fopen(path, "wb");
 	if (!f)
 		return;
-	size_t         length    = strlen(json);
-	const size_t   padded    = (length + 3u) & ~(size_t)3u;
-	const uint32_t total     = (uint32_t)(20u + padded);
+	size_t length = strlen(json);
+	const size_t padded = (length + 3u) & ~(size_t)3u;
+	const uint32_t total = (uint32_t)(20u + padded);
 	const uint32_t values[5] = { 0x46546C67u, 2u, total, (uint32_t)padded, 0x4E4F534Au };
 	for (int i = 0; i < 5; ++i) {
 		const unsigned char bytes[4] = { (unsigned char)values[i], (unsigned char)(values[i] >> 8),
@@ -3880,8 +3880,8 @@ static void test_hyperspace(const char* scratch) {
 		snprintf(path, sizeof path, "%s/%s", game, files[i][0]);
 		write_file(path, files[i][1]);
 	}
-	static const char* const kNames[]  = { "Red", "Blue" };
-	static const int         kCrafts[] = { 1, 2 };
+	static const char* const kNames[] = { "Red", "Blue" };
+	static const int kCrafts[] = { 1, 2 };
 	snprintf(path, sizeof path, "%s/Missions/m1.tie", game);
 	write_tie(path, 2, kNames, kCrafts);
 	snprintf(path, sizeof path, "%s/Missions/m2.tie", game);
@@ -3904,7 +3904,7 @@ static void test_hyperspace(const char* scratch) {
 
 	snprintf(settings, sizeof settings, "%s/hs_flight.yaml", scratch);
 	size_t size = 0;
-	char*  text =
+	char* text =
 		XwauFlightSettings_Write(game, &g_names, &g_stock, settings) ? ReadWholeFile(settings, &size) : NULL;
 	check(text && strstr(text, "  ai_arrival_stops_before_point: true\n"),
 		  "hyperspace: the hook changes the AI arrival test, also with short mode off");
@@ -3944,7 +3944,7 @@ static void test_hyperspace(const char* scratch) {
 		  "hyperspace: a section without IsInterdictor turns the gravity well off, as in the hook");
 	free(text);
 
-	uint8_t       fmt[64], wav[256];
+	uint8_t fmt[64], wav[256];
 	const uint8_t pcm[4] = { 0 };
 	make_fmt(fmt, 1, 1, 2, 16);
 	snprintf(path, sizeof path, "%s/Wave/Sfx_EnterHyperspace/Jump.wav", game);
@@ -3970,7 +3970,7 @@ static void test_hyperspace(const char* scratch) {
 }
 
 int main(void) {
-	char        scratch[1024];
+	char scratch[1024];
 	const char* tmp = getenv("TMPDIR");
 	snprintf(scratch, sizeof scratch, "%s/xwau_rules_test", tmp && tmp[0] ? tmp : "/tmp");
 	RemoveTree(scratch);

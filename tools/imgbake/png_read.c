@@ -15,7 +15,7 @@ bool read_png_rgba(const char* path, uint8_t** out_rgba, int* out_w, int* out_h,
 			snprintf(err, errsz, "invalid args");
 		return false;
 	}
-	int      n = 0;
+	int n = 0;
 	uint8_t* p = stbi_load(path, out_w, out_h, &n, /*req_comp=*/4);
 	if (!p) {
 		const char* r = stbi_failure_reason();

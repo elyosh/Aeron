@@ -37,30 +37,30 @@ typedef struct AeronFontGlyph {
 } AeronFontGlyph;
 
 typedef struct AeronFontAtlas {
-	AeronTexture*   texture; /* owned sampled texture */
-	int             atlas_w, atlas_h;
-	uint16_t        first_char;
-	uint16_t        num_chars;
-	uint16_t        cell_w, cell_h; /* uniform cell dims from the header */
-	uint16_t        baseline;
+	AeronTexture* texture; /* owned sampled texture */
+	int atlas_w, atlas_h;
+	uint16_t first_char;
+	uint16_t num_chars;
+	uint16_t cell_w, cell_h; /* uniform cell dims from the header */
+	uint16_t baseline;
 	AeronFontGlyph* glyphs; /* owned, num_chars records */
-	int             loaded;
+	int loaded;
 } AeronFontAtlas;
 
 typedef struct AeronFontAtlasRgba8Desc {
-	const uint8_t*        pixels;
-	int                   width, height;
-	size_t                pitch;
-	uint16_t              first_char;
-	uint16_t              cell_w, cell_h;
-	uint16_t              baseline;
+	const uint8_t* pixels;
+	int width, height;
+	size_t pitch;
+	uint16_t first_char;
+	uint16_t cell_w, cell_h;
+	uint16_t baseline;
 	const AeronFontGlyph* glyphs;
-	uint16_t              glyph_count;
-	AeronTextureFormat    format;
-	AeronColorSpace       color_space;
-	AeronImageAlphaMode   alpha_mode;
-	bool                  generate_mips;
-	const char*           debug_name;
+	uint16_t glyph_count;
+	AeronTextureFormat format;
+	AeronColorSpace color_space;
+	AeronImageAlphaMode alpha_mode;
+	bool generate_mips;
+	const char* debug_name;
 } AeronFontAtlasRgba8Desc;
 
 int AeronFontAtlas_InitRgba8(AeronFontAtlas* out, AeronCommandBuffer* cmd,

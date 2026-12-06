@@ -19,7 +19,7 @@ static cJSON* scalar(const yaml_node_t* node) {
 		return cJSON_CreateTrue();
 	if (strcmp(v, "false") == 0)
 		return cJSON_CreateFalse();
-	char*        end;
+	char* end;
 	const double d = strtod(v, &end);
 	if (end != v && !*end)
 		return cJSON_CreateNumber(d);
@@ -49,8 +49,8 @@ static cJSON* convert(yaml_document_t* doc, const yaml_node_t* node, int depth) 
 			cJSON* object = cJSON_CreateObject();
 			for (yaml_node_pair_t* pair = node->data.mapping.pairs.start;
 				 object && pair < node->data.mapping.pairs.top; ++pair) {
-				const yaml_node_t* key   = yaml_document_get_node(doc, pair->key);
-				cJSON*             child = convert(doc, yaml_document_get_node(doc, pair->value), depth + 1);
+				const yaml_node_t* key = yaml_document_get_node(doc, pair->key);
+				cJSON* child = convert(doc, yaml_document_get_node(doc, pair->value), depth + 1);
 				if (!key || key->type != YAML_SCALAR_NODE || !child) {
 					cJSON_Delete(child);
 					cJSON_Delete(object);
@@ -71,9 +71,9 @@ cJSON* YamlJson_Load(const char* path, char* err, size_t err_cap) {
 		snprintf(err, err_cap, "%s: cannot open", path);
 		return NULL;
 	}
-	yaml_parser_t   parser;
+	yaml_parser_t parser;
 	yaml_document_t doc;
-	cJSON*          root = NULL;
+	cJSON* root = NULL;
 	if (!yaml_parser_initialize(&parser)) {
 		fclose(f);
 		snprintf(err, err_cap, "%s: out of memory", path);
@@ -85,7 +85,7 @@ cJSON* YamlJson_Load(const char* path, char* err, size_t err_cap) {
 				 parser.problem ? parser.problem : "YAML error");
 	} else {
 		const yaml_node_t* top = yaml_document_get_root_node(&doc);
-		root                   = top ? convert(&doc, top, 0) : NULL;
+		root = top ? convert(&doc, top, 0) : NULL;
 		if (!root)
 			snprintf(err, err_cap, "%s: empty, or not plain YAML (no anchors or tags)", path);
 		yaml_document_delete(&doc);

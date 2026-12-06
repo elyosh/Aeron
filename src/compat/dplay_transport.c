@@ -10,7 +10,7 @@ static void* g_wake_user;
 
 void AeronDplay_SetWakeCallback(void (*callback)(void*), void* user) {
 	g_wake_callback = callback;
-	g_wake_user     = user;
+	g_wake_user = user;
 }
 
 void DpWake(void) {
@@ -66,8 +66,8 @@ int DpFindPeer(DPID id) {
 
 int DpSend(DpLink link, unsigned kind, uint32_t request, DPID from, DPID to, const void* data,
 		   unsigned size) {
-	uint8_t       packet[DP_MAX_DATAGRAM] = { 0 };
-	DpWireHeader* header                  = (DpWireHeader*)packet;
+	uint8_t packet[DP_MAX_DATAGRAM] = { 0 };
+	DpWireHeader* header = (DpWireHeader*)packet;
 	if (size > sizeof(packet) - DP_HEADER || !DpIce_Matches(link, &g_dp.app, &g_dp.session))
 		return -1;
 	memcpy(header->magic, "ADP2", sizeof(header->magic));
@@ -98,28 +98,28 @@ int DpQueueEvent(uint32_t kind, DPID id) {
 	packet = &g_dp.control[(g_dp.control_read + g_dp.control_count++) % DP_CONTROL_QUEUE];
 	memset(packet, 0, sizeof(*packet));
 	packet->order = ++g_dp.delivery_order;
-	packet->to    = g_dp.local_id;
+	packet->to = g_dp.local_id;
 	/* Both recovered dispatchers consume this common DX5 system-message prefix. */
 	const uint32_t message[] = { kind, DPPLAYERTYPE_PLAYER, id };
-	packet->size             = sizeof(message);
+	packet->size = sizeof(message);
 	memcpy(packet->bytes, message, sizeof(message));
 	return 1;
 }
 
 int DpQueueNameEvent(DPID id, const char* short_name, const char* long_name) {
 	DPMSG_SETPLAYERORGROUPNAME message = { 0 };
-	DpPacket*                  packet;
-	size_t                     short_size = strlen(short_name) + 1, long_size = strlen(long_name) + 1;
+	DpPacket* packet;
+	size_t short_size = strlen(short_name) + 1, long_size = strlen(long_name) + 1;
 	if (g_dp.control_count >= DP_NORMAL_CONTROL_LIMIT ||
 		sizeof(message) + short_size + long_size > DP_PAYLOAD)
 		return 0;
 	packet = &g_dp.control[(g_dp.control_read + g_dp.control_count++) % DP_CONTROL_QUEUE];
 	memset(packet, 0, sizeof(*packet));
-	packet->order          = ++g_dp.delivery_order;
-	packet->to             = g_dp.local_id;
-	message.dwType         = DPSYS_SETPLAYERORGROUPNAME;
-	message.dwPlayerType   = DPPLAYERTYPE_PLAYER;
-	message.dpId           = id;
+	packet->order = ++g_dp.delivery_order;
+	packet->to = g_dp.local_id;
+	message.dwType = DPSYS_SETPLAYERORGROUPNAME;
+	message.dwPlayerType = DPPLAYERTYPE_PLAYER;
+	message.dpId = id;
 	message.dpnName.dwSize = sizeof(DPNAME);
 	memcpy(packet->bytes, &message, sizeof(message));
 	memcpy(packet->bytes + sizeof(message), short_name, short_size);
@@ -129,11 +129,11 @@ int DpQueueNameEvent(DPID id, const char* short_name, const char* long_name) {
 }
 
 void DpLoseSession(const char* reason, ...) {
-	char    text[256];
+	char text[256];
 	va_list args;
 	if (g_dp.failed)
 		return;
-	g_dp.failed           = 1;
+	g_dp.failed = 1;
 	g_dp.operation.result = DPERR_SESSIONLOST;
 	/* Preserve queued departure ordering; reserve the final slot for host loss. */
 	DpQueueEvent(DPSYS_DESTROYPLAYERORGROUP, g_dp.host_id);
@@ -168,12 +168,12 @@ int DpLinkLost(DpLink link, const char* reason) {
 void DpResetSession(void) {
 	g_dp.open = g_dp.host = g_dp.closing = g_dp.failed = 0;
 	g_dp.maximum = g_dp.local_id = g_dp.host_id = g_dp.version = 0;
-	g_dp.next_id                                               = 1;
+	g_dp.next_id = 1;
 	g_dp.game_read = g_dp.game_count = g_dp.control_read = g_dp.control_count = 0;
 	g_dp.transaction_read = g_dp.transaction_count = 0;
 	g_dp.assembly_mask = g_dp.assembly_version = 0;
-	g_dp.cancel_open_request                   = 0;
-	g_dp.host_link                             = 0;
+	g_dp.cancel_open_request = 0;
+	g_dp.host_link = 0;
 	memset(g_dp.cancelled, 0, sizeof(g_dp.cancelled));
 	memset(g_dp.peers, 0, sizeof(g_dp.peers));
 	memset(g_dp.groups, 0, sizeof(g_dp.groups));
@@ -198,7 +198,7 @@ static int DpPayloadValid(unsigned kind, const uint8_t* data, unsigned size) {
 		case DP_GAME:
 			return size <= DP_PAYLOAD;
 		case DP_SNAPSHOT: {
-			unsigned              index, bytes;
+			unsigned index, bytes;
 			const DpWireFragment* fragment = (const DpWireFragment*)data;
 			if (size < DP_FRAGMENT_HEADER)
 				return 0;
@@ -217,7 +217,7 @@ static int DpPayloadValid(unsigned kind, const uint8_t* data, unsigned size) {
 
 static void DpIngress(DpLink link, const uint8_t* packet, unsigned received) {
 	const DpWireHeader* header = (const DpWireHeader*)packet;
-	GUID                app, session;
+	GUID app, session;
 	if (received < DP_HEADER || memcmp(header->magic, "ADP2", 4) ||
 		DpRead32(header->version) != DP_PROTOCOL || header->reserved)
 		return;
@@ -230,7 +230,7 @@ static void DpIngress(DpLink link, const uint8_t* packet, unsigned received) {
 	if (size != received - DP_HEADER || !DpPayloadValid(kind, packet + DP_HEADER, size))
 		return;
 	uint32_t request = DpRead32(header->request);
-	DPID     from = DpRead32(header->sender), to = DpRead32(header->recipient);
+	DPID from = DpRead32(header->sender), to = DpRead32(header->recipient);
 	if (kind == DP_OPEN || kind == DP_ACCEPT) {
 		if ((kind == DP_OPEN && (!g_dp.host || from || to)) ||
 			(kind == DP_ACCEPT && (g_dp.host || link != g_dp.host_link || !from)))
@@ -252,7 +252,7 @@ static void DpIngress(DpLink link, const uint8_t* packet, unsigned received) {
 		}
 		if (cancellation < 0)
 			return;
-		g_dp.cancelled[cancellation].link    = link;
+		g_dp.cancelled[cancellation].link = link;
 		g_dp.cancelled[cancellation].request = request;
 		g_dp.cancelled[cancellation].expires = DpNow() + DP_CANCEL_RETENTION_MS;
 		for (int i = 0; i < DP_PEERS; ++i)
@@ -280,10 +280,10 @@ static void DpIngress(DpLink link, const uint8_t* packet, unsigned received) {
 		if (physical >= 0)
 			DpHeard(&g_dp.peers[physical]);
 		DpPacket* queued = &g_dp.gameplay[(g_dp.game_read + g_dp.game_count++) % DP_GAME_QUEUE];
-		queued->order    = ++g_dp.delivery_order;
-		queued->from     = from;
-		queued->to       = to;
-		queued->size     = size;
+		queued->order = ++g_dp.delivery_order;
+		queued->from = from;
+		queued->to = to;
+		queued->size = size;
 		memcpy(queued->bytes, packet + DP_HEADER, size);
 		return;
 	}
@@ -301,9 +301,9 @@ static void DpIngress(DpLink link, const uint8_t* packet, unsigned received) {
  * application thread, and each call retains the ingress work budget. */
 void DpPumpIncoming(void) {
 	for (int i = 0; i < DP_RECEIVE_BUDGET; ++i) {
-		uint8_t  packet[DP_MAX_DATAGRAM];
+		uint8_t packet[DP_MAX_DATAGRAM];
 		unsigned size;
-		DpLink   link;
+		DpLink link;
 		if (!DpIce_Receive(&link, packet, &size))
 			break;
 		DpIngress(link, packet, size);
@@ -331,8 +331,8 @@ static void DpReportPeer(DpPeer* peer, uint64_t now, int stalled) {
 
 void AeronDplay_Update(void) {
 	static uint64_t previous_update;
-	uint64_t        entered = DpNow();
-	int             stalled = g_dp.open && previous_update && entered - previous_update >= DP_STALL_WARN_MS;
+	uint64_t entered = DpNow();
+	int stalled = g_dp.open && previous_update && entered - previous_update >= DP_STALL_WARN_MS;
 	if (stalled)
 		Aeron_LogWarn("compat.dplay", "network update stalled for %llu ms",
 					  (unsigned long long)(entered - previous_update));
@@ -352,7 +352,7 @@ void AeronDplay_Update(void) {
 			/* Packets pumped above can stamp last_seen after now was sampled. */
 			if (now >= peer->last_seen + DP_PEER_TIMEOUT_MS) {
 				unsigned long long silent = (unsigned long long)(now - peer->last_seen);
-				DPID               id     = peer->id;
+				DPID id = peer->id;
 				if (!g_dp.host)
 					DpLoseSession("no packet from host for %llu ms", silent);
 				else if (DpLocalControl(DP_DESTROY_PLAYER, id, 0, NULL, NULL) != DPERR_BUSY)

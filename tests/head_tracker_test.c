@@ -79,7 +79,7 @@ static int is_identity(const AeronViewPose* pose) {
 
 static void test_from_angles(void) {
 	AeronViewPose pose;
-	float         forward[3], up[3];
+	float forward[3], up[3];
 	memset(&pose, 0, sizeof pose);
 
 	AeronViewPose_FromAngles(radians(90.0f), 0.0f, 0.0f, pose.orientation);
@@ -109,7 +109,7 @@ static void opentrack(double x, double y, double z, double yaw, double pitch, do
 
 static void test_opentrack(void) {
 	AeronViewPose pose;
-	float         forward[3], up[3];
+	float forward[3], up[3];
 
 	opentrack(0, 0, 0, 0, 0, 0, &pose);
 	check(is_identity(&pose), "OpenTrack: zeros give the centre");
@@ -153,9 +153,9 @@ static void trackir(float roll, float pitch, float yaw, float x, float y, float 
 }
 
 static void test_trackir(void) {
-	const float   quarter = TRACKIR_FULL * 0.5f; /* 90 degrees, or 25 cm */
+	const float quarter = TRACKIR_FULL * 0.5f; /* 90 degrees, or 25 cm */
 	AeronViewPose pose;
-	float         forward[3], up[3];
+	float forward[3], up[3];
 
 	trackir(0, 0, 0, 0, 0, 0, &pose);
 	check(is_identity(&pose), "TrackIR: zeros give the centre");
@@ -191,7 +191,7 @@ static void test_trackir(void) {
 
 static void test_recenter(void) {
 	AeronViewPose reference, pose, relative;
-	float         forward[3];
+	float forward[3];
 
 	opentrack(3, -4, 5, 30, -10, 20, &reference);
 	AeronHeadTracker_Relative(&reference, &reference, &relative);
@@ -218,8 +218,8 @@ static void test_recenter(void) {
 
 static void test_decode(void) {
 	const double pose[6] = { 1.5, -2.5, 3.5, 10.0, -20.0, 30.0 };
-	double       values[6];
-	char         bytes[64];
+	double values[6];
+	char bytes[64];
 
 	memset(bytes, 0, sizeof bytes);
 	memcpy(bytes, pose, sizeof pose);
@@ -248,11 +248,11 @@ static void test_sleep_ms(int ms) {
 
 /* Sends `size` bytes to `port` of this computer. */
 static int test_send(int port, const void* data, size_t size) {
-	const TestSocket   sender = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	const TestSocket sender = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
 	struct sockaddr_in address;
 	memset(&address, 0, sizeof address);
 	address.sin_family = AF_INET;
-	address.sin_port   = htons((unsigned short)port);
+	address.sin_port = htons((unsigned short)port);
 	/* 127.0.0.1. POSIX has no name for it. */
 	address.sin_addr.s_addr = htonl(0x7f000001u);
 #ifdef _WIN32
@@ -278,8 +278,8 @@ static int test_wait_for_pose(AeronHeadUdp* udp, double values[6]) {
 
 static void test_socket(void) {
 	AeronHeadUdp udp, second;
-	char         error[96] = "";
-	int          port      = 0;
+	char error[96] = "";
+	int port = 0;
 	/* Another program may use a port, so try a few. */
 	for (int candidate = 47110; candidate < 47130 && !port; ++candidate) {
 		if (AeronHeadUdp_Open(&udp, candidate, error, sizeof error))
@@ -299,10 +299,10 @@ static void test_socket(void) {
 	double values[6] = { 0 };
 	check(!AeronHeadUdp_Read(&udp, values), "socket: nothing is read before anything is sent");
 
-	const double first[6]    = { 1, 2, 3, 4, 5, 6 };
-	const double last[6]     = { -1, -2, -3, -4, -5, -6 };
-	const char   short_one[] = "not a pose";
-	char         long_one[200];
+	const double first[6] = { 1, 2, 3, 4, 5, 6 };
+	const double last[6] = { -1, -2, -3, -4, -5, -6 };
+	const char short_one[] = "not a pose";
+	char long_one[200];
 	memset(long_one, 0, sizeof long_one);
 	check(test_send(port, first, sizeof first) && test_wait_for_pose(&udp, values) &&
 			  memcmp(values, first, sizeof first) == 0,

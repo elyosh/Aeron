@@ -13,14 +13,14 @@
 /* The offsets of the seat fields in a craft record, for the first seat. The
    second seat's field follows each one. */
 enum {
-	RECORD_SEAT_Y           = 574,
-	RECORD_SEAT_Z           = 578,
-	RECORD_SEAT_X           = 582,
-	RECORD_SEAT_MOUNT_B     = 586,
-	RECORD_SEAT_MOUNT_A     = 590,
+	RECORD_SEAT_Y = 574,
+	RECORD_SEAT_Z = 578,
+	RECORD_SEAT_X = 582,
+	RECORD_SEAT_MOUNT_B = 586,
+	RECORD_SEAT_MOUNT_A = 590,
 	RECORD_SEAT_OBJECT_TYPE = 594,
-	RECORD_SEAT_AIM_A       = 598,
-	RECORD_SEAT_AIM_B       = 602,
+	RECORD_SEAT_AIM_A = 598,
+	RECORD_SEAT_AIM_B = 602,
 };
 
 static int16_t record_i16(const uint8_t* record, int offset, int seat) {
@@ -47,21 +47,21 @@ static void set_cockpit(const char* game, XwauGunnerSeat* seat, const char* name
 static bool read_seat(const char* game, const char* line, XwauGunnerSeat* seat) {
 	XwauLines tokens = { 0 };
 	long long value[9];
-	bool      ok = Xwau_Tokenize(line, XWAU_RULES_CPP, &tokens) && tokens.count >= 9;
+	bool ok = Xwau_Tokenize(line, XWAU_RULES_CPP, &tokens) && tokens.count >= 9;
 	for (int i = 0; ok && i < 9; ++i) {
 		if (i != 7 && !Xwau_StoiAutoInt(tokens.items[i], &value[i]))
 			ok = false;
 	}
 	if (ok) {
 		memset(seat, 0, sizeof *seat);
-		seat->y             = (int16_t)value[0];
-		seat->x             = (int16_t)value[1];
-		seat->z             = (int16_t)value[2];
+		seat->y = (int16_t)value[0];
+		seat->x = (int16_t)value[1];
+		seat->z = (int16_t)value[2];
 		seat->mount_angle_b = (int16_t)value[3];
 		seat->mount_angle_a = (int16_t)value[4];
-		seat->aim_limit_a   = (int16_t)value[5];
-		seat->aim_limit_b   = (int16_t)value[6];
-		seat->inverted      = value[8] != 0;
+		seat->aim_limit_a = (int16_t)value[5];
+		seat->aim_limit_b = (int16_t)value[6];
+		seat->inverted = value[8] != 0;
 		set_cockpit(game, seat, tokens.items[7]);
 	}
 	XwauLines_Free(&tokens);
@@ -84,15 +84,15 @@ static void record_seats(const char* game, const XwauGameTables* tables, const c
 			if (record_i16(record, RECORD_SEAT_OBJECT_TYPE, s) == 0)
 				continue;
 			XwauGunnerSeat* seat = &out->seats[out->count++];
-			char            name[300];
-			seat->x             = record_i16(record, RECORD_SEAT_X, s);
-			seat->y             = record_i16(record, RECORD_SEAT_Y, s);
-			seat->z             = record_i16(record, RECORD_SEAT_Z, s);
+			char name[300];
+			seat->x = record_i16(record, RECORD_SEAT_X, s);
+			seat->y = record_i16(record, RECORD_SEAT_Y, s);
+			seat->z = record_i16(record, RECORD_SEAT_Z, s);
 			seat->mount_angle_a = record_i16(record, RECORD_SEAT_MOUNT_A, s);
 			seat->mount_angle_b = record_i16(record, RECORD_SEAT_MOUNT_B, s);
-			seat->aim_limit_a   = record_i16(record, RECORD_SEAT_AIM_A, s);
-			seat->aim_limit_b   = record_i16(record, RECORD_SEAT_AIM_B, s);
-			seat->inverted      = s == 1;
+			seat->aim_limit_a = record_i16(record, RECORD_SEAT_AIM_A, s);
+			seat->aim_limit_b = record_i16(record, RECORD_SEAT_AIM_B, s);
+			seat->inverted = s == 1;
 			snprintf(name, sizeof name, "%sGunner%s", model, s == 1 ? "2" : "");
 			if (s == 1 && !has_opt(game, name))
 				snprintf(name, sizeof name, "%sGunner", model);
@@ -115,11 +115,11 @@ void XwauGunnerSeats_Read(const char* game, const XwauGameTables* tables, const 
 		record_seats(game, tables, model, out);
 		return;
 	}
-	out->has     = true;
+	out->has = true;
 	size_t extra = 0;
 	for (size_t i = 0; i < lines->count; ++i) {
 		XwauGunnerSeat seat;
-		XwauLines      tokens = { 0 };
+		XwauLines tokens = { 0 };
 		const bool short_line = Xwau_Tokenize(lines->items[i], XWAU_RULES_CPP, &tokens) && tokens.count < 9;
 		XwauLines_Free(&tokens);
 		/* The hook reads only the TurretForwardFire key from such a line. */
@@ -160,7 +160,7 @@ bool XwauGunnerSeats_Write(FILE* f, const XwauGunnerSeats* seats, XwauLines* coc
 	fputs(seats->count ? "  seats:\n" : "  seats: []\n", f);
 	for (size_t i = 0; i < seats->count; ++i) {
 		const XwauGunnerSeat* seat = &seats->seats[i];
-		char                  key[256];
+		char key[256];
 		LowerCopy(key, sizeof key, seat->cockpit);
 		fputs("    - {position_m: ", f);
 		Xwau_WriteMetres3(f, seat->x, seat->y, seat->z);
@@ -186,7 +186,7 @@ void XwauGunnerSeats_CheckCockpits(const char* game, const char* output_dir, con
 	size_t checked = 0;
 	for (size_t i = 0; i < cockpits->count; ++i) {
 		const char* key = cockpits->items[i];
-		char        glb[1300];
+		char glb[1300];
 		if (strcasecmp(key, STOCK_COCKPIT) == 0)
 			continue;
 		if (PathFormat(glb, sizeof glb, "%s/models/%s.glb", output_dir, key) && !IsFile(glb))

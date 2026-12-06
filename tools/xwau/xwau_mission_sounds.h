@@ -33,12 +33,12 @@
 typedef struct XwauMissionSound {
 	char* from;
 	char* to;
-	char  to_path[1024]; /* `to` in the installation */
+	char to_path[1024]; /* `to` in the installation */
 } XwauMissionSound;
 
 typedef struct XwauMissionSounds {
 	XwauMissionSound* items;
-	size_t            count;
+	size_t count;
 } XwauMissionSounds;
 
 /* Reads the sound replacements of mission `base` ("Missions/1b0m7fw") of the

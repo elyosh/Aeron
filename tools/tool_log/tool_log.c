@@ -6,11 +6,11 @@
 #define LINE_CAPACITY 4096
 
 static ToolLogSink g_sink;
-static void*       g_sink_user;
-static int         g_details;
+static void* g_sink_user;
+static int g_details;
 
 void ToolLog_SetSink(ToolLogSink sink, void* user) {
-	g_sink      = sink;
+	g_sink = sink;
 	g_sink_user = user;
 }
 
@@ -32,7 +32,7 @@ void ToolLog_WriteV(ToolLogLevel level, const char* format, va_list args) {
 		g_sink(g_sink_user, level, line);
 		return;
 	}
-	line[length]     = '\n';
+	line[length] = '\n';
 	line[length + 1] = '\0';
 	fputs(line, stderr);
 }

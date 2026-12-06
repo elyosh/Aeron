@@ -18,26 +18,26 @@
 enum { AERON_AUDIO_DECODER_PATH_SIZE = 1024 };
 
 struct AeronAudioDecoder {
-	AeronFile*       file;
-	char             path[AERON_AUDIO_DECODER_PATH_SIZE];
+	AeronFile* file;
+	char path[AERON_AUDIO_DECODER_PATH_SIZE];
 	AVFormatContext* format;
-	AVIOContext*     avio;
-	AVCodecContext*  codec;
-	AVStream*        stream;
-	AVPacket*        packet;
-	AVFrame*         frame;
-	SwrContext*      resampler;
-	uint8_t*         converted;
-	unsigned int     converted_capacity;
-	size_t           converted_frames;
-	size_t           converted_offset;
-	int              stream_index;
-	int              sample_rate;
-	int64_t          duration_us;
-	int64_t          discard_until_us;
-	int              sent_eof;
-	int              resampler_drained;
-	int              failed;
+	AVIOContext* avio;
+	AVCodecContext* codec;
+	AVStream* stream;
+	AVPacket* packet;
+	AVFrame* frame;
+	SwrContext* resampler;
+	uint8_t* converted;
+	unsigned int converted_capacity;
+	size_t converted_frames;
+	size_t converted_offset;
+	int stream_index;
+	int sample_rate;
+	int64_t duration_us;
+	int64_t discard_until_us;
+	int sent_eof;
+	int resampler_drained;
+	int failed;
 };
 
 static void AeronAudioDecoder_LogError(AeronAudioDecoder* decoder, const char* operation, int error) {
@@ -62,9 +62,9 @@ static void AeronAudioDecoder_Destroy(AeronAudioDecoder* decoder) {
 }
 
 static int AeronAudioDecoder_Configure(AeronAudioDecoder* decoder) {
-	const AVCodec*  codec_impl = NULL;
+	const AVCodec* codec_impl = NULL;
 	AVChannelLayout output_layout;
-	int             result;
+	int result;
 
 	decoder->avio = AeronFfmpegVfs_CreateIo(decoder->file);
 	if (!decoder->avio)
@@ -84,7 +84,7 @@ static int AeronAudioDecoder_Configure(AeronAudioDecoder* decoder) {
 	if (decoder->stream_index < 0 || !codec_impl)
 		return decoder->stream_index < 0 ? decoder->stream_index : AVERROR_DECODER_NOT_FOUND;
 	decoder->stream = decoder->format->streams[decoder->stream_index];
-	decoder->codec  = avcodec_alloc_context3(codec_impl);
+	decoder->codec = avcodec_alloc_context3(codec_impl);
 	if (!decoder->codec)
 		return AVERROR(ENOMEM);
 	result = avcodec_parameters_to_context(decoder->codec, decoder->stream->codecpar);
@@ -109,7 +109,7 @@ static int AeronAudioDecoder_Configure(AeronAudioDecoder* decoder) {
 		return result;
 
 	decoder->packet = av_packet_alloc();
-	decoder->frame  = av_frame_alloc();
+	decoder->frame = av_frame_alloc();
 	if (!decoder->packet || !decoder->frame)
 		return AVERROR(ENOMEM);
 	if (decoder->format->duration != AV_NOPTS_VALUE) {
@@ -126,7 +126,7 @@ static int AeronAudioDecoder_Configure(AeronAudioDecoder* decoder) {
 
 AeronAudioDecoder* Aeron_AudioDecoderOpenFile(AeronFile* file, const char* debug_name) {
 	AeronAudioDecoder* decoder;
-	int                result;
+	int result;
 
 	if (!file)
 		return NULL;
@@ -135,9 +135,9 @@ AeronAudioDecoder* Aeron_AudioDecoderOpenFile(AeronFile* file, const char* debug
 		AeronVfs_Close(file);
 		return NULL;
 	}
-	decoder->file             = file;
-	decoder->stream_index     = -1;
-	decoder->duration_us      = -1;
+	decoder->file = file;
+	decoder->stream_index = -1;
+	decoder->duration_us = -1;
 	decoder->discard_until_us = -1;
 	if (debug_name && debug_name[0])
 		av_strlcpy(decoder->path, debug_name, sizeof decoder->path);
@@ -167,7 +167,7 @@ void Aeron_AudioDecoderGetInfo(const AeronAudioDecoder* decoder, AeronAudioDecod
 	if (!decoder)
 		return;
 	out->sample_rate = decoder->sample_rate;
-	out->channels    = 2;
+	out->channels = 2;
 	out->duration_us = decoder->duration_us;
 }
 
@@ -184,9 +184,9 @@ static int64_t AeronAudioDecoder_FrameTimeUs(const AeronAudioDecoder* decoder, c
 
 static int AeronAudioDecoder_StoreConverted(AeronAudioDecoder* decoder, AVFrame* frame) {
 	uint8_t* output;
-	int      output_capacity;
-	int      converted;
-	size_t   skip = 0;
+	int output_capacity;
+	int converted;
+	size_t skip = 0;
 
 	output_capacity = swr_get_out_samples(decoder->resampler, frame ? frame->nb_samples : 0);
 	if (output_capacity < 0)
@@ -197,7 +197,7 @@ static int AeronAudioDecoder_StoreConverted(AeronAudioDecoder* decoder, AVFrame*
 				   (size_t)output_capacity * 2u * sizeof(int16_t));
 	if (!decoder->converted)
 		return AVERROR(ENOMEM);
-	output    = decoder->converted;
+	output = decoder->converted;
 	converted = swr_convert(decoder->resampler, &output, output_capacity,
 							frame ? (const uint8_t* const*)frame->extended_data : NULL,
 							frame ? frame->nb_samples : 0);
@@ -228,7 +228,7 @@ static int AeronAudioDecoder_SendNextPacket(AeronAudioDecoder* decoder) {
 			if (decoder->sent_eof)
 				return 0;
 			decoder->sent_eof = 1;
-			result            = avcodec_send_packet(decoder->codec, NULL);
+			result = avcodec_send_packet(decoder->codec, NULL);
 			return result == AVERROR_EOF ? 0 : result;
 		}
 		if (result < 0)
@@ -315,13 +315,13 @@ size_t Aeron_AudioDecoderRead(AeronAudioDecoder* decoder, int16_t* pcm, size_t m
 int Aeron_AudioDecoderSeekUs(AeronAudioDecoder* decoder, int64_t position_us) {
 	int64_t start;
 	int64_t timestamp;
-	int     result;
+	int result;
 
 	if (!decoder || position_us < 0 || (decoder->duration_us >= 0 && position_us > decoder->duration_us))
 		return 0;
-	start     = decoder->stream->start_time == AV_NOPTS_VALUE ? 0 : decoder->stream->start_time;
+	start = decoder->stream->start_time == AV_NOPTS_VALUE ? 0 : decoder->stream->start_time;
 	timestamp = start + av_rescale_q(position_us, AV_TIME_BASE_Q, decoder->stream->time_base);
-	result    = av_seek_frame(decoder->format, decoder->stream_index, timestamp, AVSEEK_FLAG_BACKWARD);
+	result = av_seek_frame(decoder->format, decoder->stream_index, timestamp, AVSEEK_FLAG_BACKWARD);
 	if (result < 0) {
 		AeronAudioDecoder_LogError(decoder, "seek", result);
 		return 0;
@@ -330,12 +330,12 @@ int Aeron_AudioDecoderSeekUs(AeronAudioDecoder* decoder, int64_t position_us) {
 	swr_close(decoder->resampler);
 	if (swr_init(decoder->resampler) < 0)
 		return 0;
-	decoder->converted_frames  = 0;
-	decoder->converted_offset  = 0;
-	decoder->sent_eof          = 0;
+	decoder->converted_frames = 0;
+	decoder->converted_offset = 0;
+	decoder->sent_eof = 0;
 	decoder->resampler_drained = 0;
-	decoder->failed            = 0;
-	decoder->discard_until_us  = position_us;
+	decoder->failed = 0;
+	decoder->discard_until_us = position_us;
 	return 1;
 }
 

@@ -8,8 +8,8 @@
 extern "C" {
 #endif
 
-typedef uint32_t  MMRESULT;
-typedef uint32_t  MCIDEVICEID;
+typedef uint32_t MMRESULT;
+typedef uint32_t MCIDEVICEID;
 typedef uintptr_t MciDwordPtr;
 
 #if defined(_WIN32) && defined(_M_IX86)
@@ -27,38 +27,38 @@ typedef uintptr_t MciDwordPtr;
 #endif
 
 enum {
-	MMSYSERR_NOERROR            = 0,
-	MMSYSERR_BADDEVICEID        = 2,
-	MCIERR_INVALID_DEVICE_ID    = 257,
+	MMSYSERR_NOERROR = 0,
+	MMSYSERR_BADDEVICEID = 2,
+	MCIERR_INVALID_DEVICE_ID = 257,
 	MCIERR_UNRECOGNIZED_COMMAND = 261,
 	MCIERR_UNSUPPORTED_FUNCTION = 274,
-	MCIERR_OUTOFRANGE           = 282,
+	MCIERR_OUTOFRANGE = 282,
 };
 
 enum {
-	MCI_OPEN   = 0x0803,
-	MCI_CLOSE  = 0x0804,
-	MCI_PLAY   = 0x0806,
-	MCI_STOP   = 0x0808,
-	MCI_SET    = 0x080D,
+	MCI_OPEN = 0x0803,
+	MCI_CLOSE = 0x0804,
+	MCI_PLAY = 0x0806,
+	MCI_STOP = 0x0808,
+	MCI_SET = 0x080D,
 	MCI_STATUS = 0x0814,
 };
 
 enum {
-	MCI_NOTIFY          = 0x00000001,
-	MCI_WAIT            = 0x00000002,
-	MCI_FROM            = 0x00000004,
-	MCI_TO              = 0x00000008,
-	MCI_TRACK           = 0x00000010,
-	MCI_STATUS_ITEM     = 0x00000100,
+	MCI_NOTIFY = 0x00000001,
+	MCI_WAIT = 0x00000002,
+	MCI_FROM = 0x00000004,
+	MCI_TO = 0x00000008,
+	MCI_TRACK = 0x00000010,
+	MCI_STATUS_ITEM = 0x00000100,
 	MCI_SET_TIME_FORMAT = 0x00000400,
-	MCI_OPEN_TYPE       = 0x00002000,
+	MCI_OPEN_TYPE = 0x00002000,
 };
 
 enum {
-	MCI_STATUS_LENGTH           = 0x00000001,
+	MCI_STATUS_LENGTH = 0x00000001,
 	MCI_STATUS_NUMBER_OF_TRACKS = 0x00000003,
-	MCI_FORMAT_TMSF             = 10,
+	MCI_FORMAT_TMSF = 10,
 };
 
 #define MCI_MAKE_TMSF(track, minute, second, frame)                                                          \
@@ -82,20 +82,20 @@ typedef struct MCI_OPEN_PARMSA {
 
 typedef struct MCI_SET_PARMS {
 	MciDwordPtr dwCallback;
-	uint32_t    dwTimeFormat;
-	uint32_t    dwAudio;
+	uint32_t dwTimeFormat;
+	uint32_t dwAudio;
 } MCI_SET_PARMS;
 
 typedef struct MCI_STATUS_PARMS {
 	MciDwordPtr dwCallback;
 	MciDwordPtr dwReturn;
-	uint32_t    dwItem;
-	uint32_t    dwTrack;
+	uint32_t dwItem;
+	uint32_t dwTrack;
 } MCI_STATUS_PARMS;
 
 typedef struct MCI_PLAY_PARMS {
 	/* MCI_NOTIFY receives a window handle; keep its pointer identity and native width. */
-	void*    dwCallback;
+	void* dwCallback;
 	uint32_t dwFrom;
 	uint32_t dwTo;
 } MCI_PLAY_PARMS;
@@ -105,8 +105,8 @@ typedef struct MCI_GENERIC_PARMS {
 } MCI_GENERIC_PARMS;
 
 enum {
-	AUXCAPS_CDAUDIO  = 1,
-	AUXCAPS_VOLUME   = 0x0001,
+	AUXCAPS_CDAUDIO = 1,
+	AUXCAPS_VOLUME = 0x0001,
 	AUXCAPS_LRVOLUME = 0x0002,
 };
 
@@ -114,7 +114,7 @@ typedef struct AUXCAPSA {
 	uint16_t wMid;
 	uint16_t wPid;
 	uint32_t vDriverVersion;
-	char     szPname[32];
+	char szPname[32];
 	uint16_t wTechnology;
 	uint16_t wReserved1;
 	uint32_t dwSupport;
@@ -167,7 +167,7 @@ AERON_WINMMIMPORT MMRESULT AERON_WINMMAPI auxSetVolume(uintptr_t device_id, uint
 typedef struct tagJOYCAPSA {
 	uint16_t wMid;
 	uint16_t wPid;
-	char     szPname[32];
+	char szPname[32];
 	uint32_t wXmin;
 	uint32_t wXmax;
 	uint32_t wYmin;
@@ -187,8 +187,8 @@ typedef struct tagJOYCAPSA {
 	uint32_t wMaxAxes;
 	uint32_t wNumAxes;
 	uint32_t wMaxButtons;
-	char     szRegKey[32];
-	char     szOEMVxD[260];
+	char szRegKey[32];
+	char szOEMVxD[260];
 } JOYCAPSA;
 
 /* joyGetPosEx extended position structure. */

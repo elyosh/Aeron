@@ -11,10 +11,10 @@
 
 typedef struct EmissiveBakeSettings {
 	AeronEmissiveLightHints hints;
-	bool                    has_box;
-	float                   box_min[3], box_max[3]; /* in the model's frame (Aeron axes) */
-	float                   texel;                  /* the base texel size, in metres */
-	int                     jobs;
+	bool has_box;
+	float box_min[3], box_max[3]; /* in the model's frame (Aeron axes) */
+	float texel;                  /* the base texel size, in metres */
+	int jobs;
 } EmissiveBakeSettings;
 
 /* Bakes the model's level-0 triangles, with `bvh` over them. out->width is 0

@@ -34,42 +34,42 @@ typedef struct MeshEntry {
 } MeshEntry;
 
 typedef struct GroupList {
-	char       group[512];
+	char group[512];
 	MeshEntry* meshes;
-	size_t     count;
+	size_t count;
 } GroupList;
 
 typedef struct Lists {
 	GroupList* groups;
-	size_t     count;
+	size_t count;
 } Lists;
 
 typedef struct Variant {
-	char  name[128];
+	char name[128];
 	Lists lists;
 } Variant;
 
 typedef struct ModelVariants {
-	char     model[256]; /* lower case */
+	char model[256]; /* lower case */
 	Variant* variants;
-	size_t   count;
+	size_t count;
 } ModelVariants;
 
 /* The flight groups that a mission starts deployed or gives a variant. */
 typedef struct MissionArticulations {
-	char                         base[256]; /* "<dir>/<lower-case name>" */
+	char base[256]; /* "<dir>/<lower-case name>" */
 	XwauFlightGroupArticulation* fgs;
-	size_t                       count;
+	size_t count;
 } MissionArticulations;
 
 struct XwauMissions {
-	bool                  report;
-	XwauLines*            contexts;
-	size_t                context_count;
-	ModelVariants*        models;
-	size_t                model_count;
+	bool report;
+	XwauLines* contexts;
+	size_t context_count;
+	ModelVariants* models;
+	size_t model_count;
 	MissionArticulations* missions;
-	size_t                mission_count;
+	size_t mission_count;
 };
 
 static void lists_free(Lists* lists) {
@@ -84,7 +84,7 @@ static void lists_free(Lists* lists) {
 UTIL_PRINTF(3, 4) static void fatal(const XwauMissions* m, const char* base, const char* format, ...) {
 	if (!m->report)
 		return;
-	char    text[2048];
+	char text[2048];
 	va_list args;
 	va_start(args, format);
 	vsnprintf(text, sizeof text, format, args);
@@ -120,11 +120,11 @@ static bool copy_lines(const XwauLines* from, XwauLines* to) {
 static bool skin_missions(const char* game, XwauLines* out) {
 	memset(out, 0, sizeof *out);
 	XwauLines keys = { 0 };
-	bool      ok   = true;
+	bool ok = true;
 	for (size_t d = 0; ok && d < sizeof kMissionDirs / sizeof kMissionDirs[0]; ++d) {
 		char dir[1024];
 		if (Xwau_FindDir(game, kMissionDirs[d], dir, sizeof dir)) {
-			size_t count   = 0;
+			size_t count = 0;
 			char** entries = ListDir(dir, true, &count);
 			for (size_t i = 0; ok && i < count; ++i) {
 				size_t base_len;
@@ -145,9 +145,9 @@ static bool skin_missions(const char* game, XwauLines* out) {
 				if (seen)
 					continue;
 				/* Each entry is "<key>\n<path>", so sorting the entries sorts by key. */
-				const size_t size  = strlen(key) + strlen(path) + 2;
-				char*        entry = (char*)malloc(size);
-				char**       slot  = entry ? ARRAY_PUSH(keys.items, keys.count) : NULL;
+				const size_t size = strlen(key) + strlen(path) + 2;
+				char* entry = (char*)malloc(size);
+				char** slot = entry ? ARRAY_PUSH(keys.items, keys.count) : NULL;
 				if (!(ok = slot != NULL)) {
 					free(entry);
 					break;
@@ -162,7 +162,7 @@ static bool skin_missions(const char* game, XwauLines* out) {
 		qsort(keys.items, keys.count, sizeof *keys.items, CompareStrings);
 	for (size_t i = 0; ok && i < keys.count; ++i) {
 		const char* path = strchr(keys.items[i], '\n') + 1;
-		ok               = XwauLines_Add(out, path, strlen(path));
+		ok = XwauLines_Add(out, path, strlen(path));
 	}
 	XwauLines_Free(&keys);
 	return ok;
@@ -177,16 +177,16 @@ static bool load_skin_contexts(const char* game, XwauMissions* m) {
 		return false;
 	}
 	m->contexts = (XwauLines*)calloc(missions.count + 1, sizeof *m->contexts);
-	bool ok     = m->contexts != NULL;
+	bool ok = m->contexts != NULL;
 	if (ok) {
-		m->contexts[0]   = global;
+		m->contexts[0] = global;
 		m->context_count = 1;
 		memset(&global, 0, sizeof global);
 	}
 	for (size_t i = 0; ok && i < missions.count; ++i) {
 		/* The mission's own lines, or the global ones when it has none. */
 		XwauLines* lines = &m->contexts[m->context_count];
-		ok               = XwauMissions_OwnSkinLines(game, missions.items[i], lines);
+		ok = XwauMissions_OwnSkinLines(game, missions.items[i], lines);
 		if (ok && !lines->count)
 			ok = copy_lines(&m->contexts[0], lines);
 		m->context_count += ok;
@@ -217,14 +217,14 @@ bool XwauMissions_Names(const char* game, const char* dir_name, XwauLines* out) 
 	bool ok = true;
 	char dir[1024];
 	if (Xwau_FindDir(game, dir_name, dir, sizeof dir)) {
-		size_t count   = 0;
+		size_t count = 0;
 		char** entries = ListDir(dir, false, &count);
 		for (size_t i = 0; ok && i < count; ++i) {
 			char lower[1024];
 			LowerCopy(lower, sizeof lower, entries[i]);
-			const size_t             len = strlen(lower);
-			char                     names[4][1024];
-			int                      n          = 0;
+			const size_t len = strlen(lower);
+			char names[4][1024];
+			int n = 0;
 			static const char* const suffixes[] = { ".ini", "_objects.txt", "_skins.txt", "_hyperspace.txt",
 													"_interdiction.txt" };
 			for (size_t s = 0; s < sizeof suffixes / sizeof suffixes[0]; ++s)
@@ -315,10 +315,10 @@ static GroupList* group_list(Lists* lists, const char* group) {
 }
 
 typedef struct FlightGroupLists {
-	int         fg;
+	int fg;
 	const char* start[2]; /* the groups its start lines deploy, in order */
-	size_t      start_count;
-	Lists       lists;
+	size_t start_count;
+	Lists lists;
 } FlightGroupLists;
 
 /* Finds flight group `fg` in `fgs`, or adds it. Returns NULL when out of
@@ -373,18 +373,18 @@ static bool mission_lists(const char* game, const XwauMissions* m, const char* b
 	if (!PathFormat(rel, sizeof rel, "%s.ini", base))
 		return false;
 	const bool has_ini = Xwau_FindFile(game, rel, ini, sizeof ini);
-	XwauLines  sections;
+	XwauLines sections;
 	if (!ini_sections(has_ini ? ini : NULL, &sections))
 		return false;
 	/* Add the sections of the <mission>_<section>.txt files, in listing order. */
 	const char* slash = strrchr(base, '/');
-	char        dir_name[256], prefix[512];
+	char dir_name[256], prefix[512];
 	snprintf(dir_name, sizeof dir_name, "%.*s", (int)(slash - base), base);
 	snprintf(prefix, sizeof prefix, "%s_", slash + 1);
 	bool ok = true;
 	char dir[1024];
 	if (Xwau_FindDir(game, dir_name, dir, sizeof dir)) {
-		size_t n       = 0;
+		size_t n = 0;
 		char** entries = ListDir(dir, false, &n);
 		for (size_t i = 0; ok && i < n; ++i) {
 			const size_t len = strlen(entries[i]), plen = strlen(prefix);
@@ -397,7 +397,7 @@ static bool mission_lists(const char* game, const XwauMissions* m, const char* b
 	}
 	for (size_t s = 0; ok && s < sections.count; ++s) {
 		char section_base[512], group[512];
-		int  fg;
+		int fg;
 		/* The hook writes N with std::to_string, so a model section with
 		   another N never matches. */
 		if (!split_fg_section(sections.items[s], section_base, sizeof section_base, &fg))
@@ -417,17 +417,17 @@ static bool mission_lists(const char* game, const XwauMissions* m, const char* b
 				  TAG_MAX);
 			continue;
 		}
-		XwauSection   section;
+		XwauSection section;
 		XwauMeshLine* mesh_lines = NULL;
-		size_t        mesh_count = 0;
+		size_t mesh_count = 0;
 		ok = XwauSection_ReadMission(game, base, sections.items[s], XWAU_RULES_CPP, &section) &&
 			 XwauModel_MeshLines(&section.lines, &mesh_lines, &mesh_count, m->report ? base : NULL,
 								 sections.items[s]);
 		XwauSection_Free(&section);
 		/* Add the meshes to the flight group's list for this group. */
 		FlightGroupLists* entry = ok ? flight_group_lists(out, count, fg) : NULL;
-		GroupList*        list  = entry ? group_list(&entry->lists, group) : NULL;
-		ok                      = ok && list;
+		GroupList* list = entry ? group_list(&entry->lists, group) : NULL;
+		ok = ok && list;
 		for (size_t i = 0; ok && i < mesh_count; ++i) {
 			const long long* v = mesh_lines[i].values;
 			/* The hook skips a mesh outside 0 to COMPONENT_MAX, an angle outside
@@ -478,7 +478,7 @@ static bool same_lists(const Lists* a, const Lists* b) {
 }
 
 XwauTieFlightGroup* XwauTie_FlightGroups(const char* path, size_t* count) {
-	*count  = 0;
+	*count = 0;
 	FILE* f = fopen(path, "rb");
 	if (!f)
 		return NULL;
@@ -498,10 +498,10 @@ XwauTieFlightGroup* XwauTie_FlightGroups(const char* path, size_t* count) {
 		XwauTieFlightGroup* g = &out[(*count)++];
 		memcpy(g->name, record, TIE_FLIGHT_GROUP_NAME);
 		g->name[TIE_FLIGHT_GROUP_NAME] = 0;
-		g->craft                       = record[TIE_FLIGHT_GROUP_CRAFT];
-		g->craft_count                 = record[TIE_FLIGHT_GROUP_CRAFT_COUNT];
-		g->markings                    = record[TIE_FLIGHT_GROUP_MARKINGS];
-		g->rank                        = record[TIE_FLIGHT_GROUP_RANK];
+		g->craft = record[TIE_FLIGHT_GROUP_CRAFT];
+		g->craft_count = record[TIE_FLIGHT_GROUP_CRAFT_COUNT];
+		g->markings = record[TIE_FLIGHT_GROUP_MARKINGS];
+		g->rank = record[TIE_FLIGHT_GROUP_RANK];
 	}
 	fclose(f);
 	return out;
@@ -511,15 +511,15 @@ void XwauTie_ReportRanks(const char* game, const char* dir_name) {
 	char dir[1024];
 	if (!Xwau_FindDir(game, dir_name, dir, sizeof dir))
 		return;
-	size_t count   = 0;
+	size_t count = 0;
 	char** entries = ListDir(dir, true, &count);
 	for (size_t i = 0; i < count; ++i) {
 		char path[1100];
 		if (!EndsWithNoCase(entries[i], ".tie") || !PathFormat(path, sizeof path, "%s/%s", dir, entries[i]))
 			continue;
-		size_t              group_count = 0;
-		XwauTieFlightGroup* groups      = XwauTie_FlightGroups(path, &group_count);
-		size_t              above = 0, first = 0;
+		size_t group_count = 0;
+		XwauTieFlightGroup* groups = XwauTie_FlightGroups(path, &group_count);
+		size_t above = 0, first = 0;
 		for (size_t g = 0; groups && g < group_count; ++g)
 			if (groups[g].rank > 5 && above++ == 0)
 				first = g;
@@ -587,21 +587,21 @@ static bool load_variants(const char* game, XwauMissions* m) {
 	/* The installation's own tables give each flight group's model, as
 	   XWAU's hooks get it: craft type, then object type, then list row. They
 	   are read when a flight group first needs them. */
-	XwauGameTables* tables       = NULL;
-	bool            tables_tried = false;
-	bool            ok           = true;
+	XwauGameTables* tables = NULL;
+	bool tables_tried = false;
+	bool ok = true;
 	for (size_t d = 0; ok && d < sizeof kMissionDirs / sizeof kMissionDirs[0]; ++d) {
 		XwauLines names;
 		ok = XwauMissions_Names(game, kMissionDirs[d], &names);
 		for (size_t n = 0; ok && n < names.count; ++n) {
-			char              base[1100];
-			FlightGroupLists* fgs   = NULL;
-			size_t            count = 0;
+			char base[1100];
+			FlightGroupLists* fgs = NULL;
+			size_t count = 0;
 			ok = PathFormat(base, sizeof base, "%s/%s", kMissionDirs[d], names.items[n]) &&
 				 start_lines(game, base, &fgs, &count) && mission_lists(game, m, base, &fgs, &count);
-			size_t              group_count = 0;
-			XwauTieFlightGroup* groups      = NULL;
-			char                rel[1200], tie[1024];
+			size_t group_count = 0;
+			XwauTieFlightGroup* groups = NULL;
+			char rel[1200], tie[1024];
 			if (ok && count && PathFormat(rel, sizeof rel, "%s.tie", base) &&
 				Xwau_FindFile(game, rel, tie, sizeof tie))
 				groups = XwauTie_FlightGroups(tie, &group_count);
@@ -612,7 +612,7 @@ static bool load_variants(const char* game, XwauMissions* m) {
 				if (fgs[i].lists.count) {
 					const char* name = "";
 					if ((size_t)fgs[i].fg < group_count && !tables_tried) {
-						tables       = XwauGameTables_Load(game);
+						tables = XwauGameTables_Load(game);
 						tables_tried = true;
 					}
 					if ((size_t)fgs[i].fg < group_count && tables)
@@ -639,7 +639,7 @@ static bool load_variants(const char* game, XwauMissions* m) {
 							snprintf(variant, sizeof variant, "%s", model->variants[v].name);
 					if (ok && model && !variant[0]) {
 						Variant* v = ARRAY_PUSH(model->variants, model->count);
-						ok         = v != NULL;
+						ok = v != NULL;
 						if (ok) {
 							/* The name is "<mission>_fg<N>", with every character outside [a-z0-9_]
 							 * replaced by '_'. */
@@ -647,7 +647,7 @@ static bool load_variants(const char* game, XwauMissions* m) {
 							for (char* c = v->name; *c; ++c)
 								if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_'))
 									*c = '_';
-							v->lists     = fgs[i].lists;
+							v->lists = fgs[i].lists;
 							fgs[i].lists = (Lists) { 0 };
 							snprintf(variant, sizeof variant, "%s", v->name);
 						}
@@ -656,7 +656,7 @@ static bool load_variants(const char* game, XwauMissions* m) {
 				if (!ok || (!fgs[i].start_count && !variant[0]))
 					continue;
 				XwauFlightGroupArticulation* entry = add_articulation(m, base, fgs[i].fg);
-				ok                                 = entry != NULL;
+				ok = entry != NULL;
 				if (ok) {
 					memcpy(entry->start, fgs[i].start, sizeof entry->start);
 					entry->start_count = fgs[i].start_count;
@@ -754,7 +754,7 @@ bool XwauMissions_Articulations(const XwauMissions* missions, const char* model,
 	for (size_t i = 0; ok && i < entry->count; ++i) {
 		for (size_t g = 0; ok && g < sorted[i]->lists.count; ++g) {
 			const GroupList* list = &sorted[i]->lists.groups[g];
-			char             tag[1024];
+			char tag[1024];
 			snprintf(tag, sizeof tag, "variant.%s.%s", sorted[i]->name, list->group);
 			if (strlen(tag) > TAG_MAX) {
 				ReportFatal(label, "variant %s: the group name '%s' is longer than %d characters",
@@ -768,9 +768,9 @@ bool XwauMissions_Articulations(const XwauMissions* missions, const char* model,
 				}
 				OptGltfComponentArticulation* a = &out[(*count)++];
 				memset(a, 0, sizeof *a);
-				a->component  = (uint32_t)list->meshes[k].mesh;
-				a->angle      = list->meshes[k].angle;
-				a->speed      = list->meshes[k].speed;
+				a->component = (uint32_t)list->meshes[k].mesh;
+				a->angle = list->meshes[k].angle;
+				a->speed = list->meshes[k].speed;
 				a->speed_back = list->meshes[k].speed_back;
 				snprintf(a->group, sizeof a->group, "%s", tag);
 			}

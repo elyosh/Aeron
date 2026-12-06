@@ -36,14 +36,14 @@
 #define AERON_HRTF_PI 3.14159265358979323846f
 
 struct AeronHrtf {
-	int      taps; /* rounded up to a multiple of 8 */
-	int      rings;
-	int      mirrored; /* only the left ear is stored; the right ear is its mirror image */
-	int      responses;
-	int      az_count[AERON_HRTF_MAX_RINGS];
-	int      first[AERON_HRTF_MAX_RINGS]; /* the first response of each ring */
-	float*   coeffs;                      /* [response][tap][ear] */
-	uint8_t* delays;                      /* [response][ear], 6.2 fixed point */
+	int taps; /* rounded up to a multiple of 8 */
+	int rings;
+	int mirrored; /* only the left ear is stored; the right ear is its mirror image */
+	int responses;
+	int az_count[AERON_HRTF_MAX_RINGS];
+	int first[AERON_HRTF_MAX_RINGS]; /* the first response of each ring */
+	float* coeffs;                   /* [response][tap][ear] */
+	uint8_t* delays;                 /* [response][ear], 6.2 fixed point */
 };
 
 extern const unsigned char aeron_hrtf_default[];
@@ -58,8 +58,8 @@ const uint8_t* Aeron_HrtfBuiltinData(size_t* size) {
 
 typedef struct HrtfReader {
 	const uint8_t* data;
-	size_t         size;
-	size_t         pos;
+	size_t size;
+	size_t pos;
 } HrtfReader;
 
 static int Hrtf_Has(const HrtfReader* r, size_t bytes) { return r->size - r->pos >= bytes; }
@@ -115,8 +115,8 @@ int Aeron_HrtfResponses(const AeronHrtf* hrtf) { return hrtf->responses; }
 /* Uses the same limits as OpenAL Soft. */
 AeronHrtf* Aeron_HrtfLoad(const uint8_t* data, size_t size, char* error, size_t error_size) {
 	HrtfReader r = { data, data ? size : 0, 0 };
-	char       message[160];
-	int        v3;
+	char message[160];
+	int v3;
 
 	if (error && error_size) {
 		error[0] = '\0';
@@ -135,11 +135,11 @@ AeronHrtf* Aeron_HrtfLoad(const uint8_t* data, size_t size, char* error, size_t 
 	if (!Hrtf_Has(&r, v3 ? 7u : 8u)) {
 		return Hrtf_Fail(NULL, error, error_size, "the file ends early");
 	}
-	const uint32_t rate        = Hrtf_U32(&r);
+	const uint32_t rate = Hrtf_U32(&r);
 	const unsigned sample_type = v3 ? 1u : Hrtf_U8(&r);
-	const unsigned channels    = Hrtf_U8(&r);
-	const unsigned ir_size     = Hrtf_U8(&r);
-	const unsigned fields      = Hrtf_U8(&r);
+	const unsigned channels = Hrtf_U8(&r);
+	const unsigned ir_size = Hrtf_U8(&r);
+	const unsigned fields = Hrtf_U8(&r);
 	if (rate != AERON_HRTF_RATE) {
 		snprintf(message, sizeof message,
 				 "the data set is at %u Hz, and must be at 48000 Hz (convert it with makemhr -r 48000)",
@@ -162,20 +162,20 @@ AeronHrtf* Aeron_HrtfLoad(const uint8_t* data, size_t size, char* error, size_t 
 	if (!hrtf) {
 		return Hrtf_Fail(NULL, error, error_size, "out of memory");
 	}
-	hrtf->taps     = (int)((ir_size + 7u) & ~7u);
+	hrtf->taps = (int)((ir_size + 7u) & ~7u);
 	hrtf->mirrored = channels == 0;
 
 	/* The field to use, and the responses before it in the file. */
-	const unsigned used      = v3 ? 0u : fields - 1u;
-	unsigned       skip      = 0;
-	unsigned       total     = 0;
-	unsigned       last_dist = 0;
+	const unsigned used = v3 ? 0u : fields - 1u;
+	unsigned skip = 0;
+	unsigned total = 0;
+	unsigned last_dist = 0;
 	for (unsigned f = 0; f < fields; ++f) {
 		if (!Hrtf_Has(&r, 3)) {
 			return Hrtf_Fail(hrtf, error, error_size, "the file ends early");
 		}
 		const unsigned distance = Hrtf_U16(&r);
-		const unsigned rings    = Hrtf_U8(&r);
+		const unsigned rings = Hrtf_U8(&r);
 		if (distance < 50 || distance > 2500 || rings < 5 || rings > AERON_HRTF_MAX_RINGS) {
 			return Hrtf_Fail(hrtf, error, error_size, "unsupported field distance or elevation count");
 		}
@@ -194,12 +194,12 @@ AeronHrtf* Aeron_HrtfLoad(const uint8_t* data, size_t size, char* error, size_t 
 			}
 			if (f == used) {
 				hrtf->az_count[e] = (int)count;
-				hrtf->first[e]    = (int)field_total;
+				hrtf->first[e] = (int)field_total;
 			}
 			field_total += count;
 		}
 		if (f == used) {
-			hrtf->rings     = (int)rings;
+			hrtf->rings = (int)rings;
 			hrtf->responses = (int)field_total;
 		} else if (f < used) {
 			skip += field_total;
@@ -207,10 +207,10 @@ AeronHrtf* Aeron_HrtfLoad(const uint8_t* data, size_t size, char* error, size_t 
 		total += field_total;
 	}
 
-	const unsigned ears       = channels == 0 ? 1u : 2u;
-	const unsigned tap_bytes  = sample_type == 0 ? 2u : 3u;
-	const size_t   coef_bytes = (size_t)total * ir_size * ears * tap_bytes;
-	const size_t   delay_size = (size_t)total * ears;
+	const unsigned ears = channels == 0 ? 1u : 2u;
+	const unsigned tap_bytes = sample_type == 0 ? 2u : 3u;
+	const size_t coef_bytes = (size_t)total * ir_size * ears * tap_bytes;
+	const size_t delay_size = (size_t)total * ears;
 	if (!Hrtf_Has(&r, coef_bytes + delay_size)) {
 		return Hrtf_Fail(hrtf, error, error_size, "the file ends early");
 	}
@@ -221,7 +221,7 @@ AeronHrtf* Aeron_HrtfLoad(const uint8_t* data, size_t size, char* error, size_t 
 	}
 
 	const size_t coef_start = r.pos;
-	r.pos                   = coef_start + (size_t)skip * ir_size * ears * tap_bytes;
+	r.pos = coef_start + (size_t)skip * ir_size * ears * tap_bytes;
 	for (int h = 0; h < hrtf->responses; ++h) {
 		float* out = hrtf->coeffs + (size_t)h * (size_t)hrtf->taps * 2u;
 		for (unsigned k = 0; k < ir_size; ++k) {
@@ -248,10 +248,10 @@ AeronHrtf* Aeron_HrtfLoad(const uint8_t* data, size_t size, char* error, size_t 
 		for (int e = 0; e < hrtf->rings; ++e) {
 			const int count = hrtf->az_count[e];
 			for (int j = 0; j < count; ++j) {
-				const int    left  = hrtf->first[e] + j;
-				const int    right = hrtf->first[e] + (count - j) % count;
-				const float* src   = hrtf->coeffs + (size_t)left * (size_t)hrtf->taps * 2u;
-				float*       dst   = hrtf->coeffs + (size_t)right * (size_t)hrtf->taps * 2u;
+				const int left = hrtf->first[e] + j;
+				const int right = hrtf->first[e] + (count - j) % count;
+				const float* src = hrtf->coeffs + (size_t)left * (size_t)hrtf->taps * 2u;
+				float* dst = hrtf->coeffs + (size_t)right * (size_t)hrtf->taps * 2u;
 				for (int k = 0; k < hrtf->taps; ++k) {
 					dst[k * 2 + 1] = src[k * 2];
 				}
@@ -269,7 +269,7 @@ AeronHrtf* Aeron_HrtfLoad(const uint8_t* data, size_t size, char* error, size_t 
  * +90°. */
 static void Hrtf_RingIndex(int rings, float elevation, int* index, float* blend) {
 	const float e = (elevation / AERON_HRTF_PI + 0.5f) * (float)(rings - 1);
-	int         i = e > 0.0f ? (int)e : 0;
+	int i = e > 0.0f ? (int)e : 0;
 	if (i > rings - 1) {
 		i = rings - 1;
 	}
@@ -281,15 +281,15 @@ static void Hrtf_RingIndex(int rings, float elevation, int* index, float* blend)
  * azimuths, and the blend weight of the next one. */
 static void Hrtf_AzimuthIndex(int count, float azimuth, int* index, float* blend) {
 	const float a = (azimuth / (2.0f * AERON_HRTF_PI) + 1.0f) * (float)count;
-	const int   i = a > 0.0f ? (int)a : 0;
-	*index        = i % count;
-	*blend        = a - (float)i;
+	const int i = a > 0.0f ? (int)a : 0;
+	*index = i % count;
+	*blend = a - (float)i;
 }
 
 /* Blends the four responses around a direction, as OpenAL Soft's
  * HrtfStore::getCoeffs does. */
 static void Hrtf_Blend(const AeronHrtf* hrtf, float azimuth, float elevation, AeronHrtfFilter* out) {
-	int   e0, a0, a1;
+	int e0, a0, a1;
 	float eb, ab0, ab1;
 	Hrtf_RingIndex(hrtf->rings, elevation, &e0, &eb);
 	const int e1 = e0 + 1 < hrtf->rings ? e0 + 1 : hrtf->rings - 1;
@@ -336,13 +336,13 @@ void Aeron_HrtfGetFilter(const AeronHrtf* hrtf, float azimuth, float elevation, 
 	}
 	Hrtf_Blend(hrtf, -azimuth, elevation, out);
 	for (int k = 0; k < hrtf->taps; ++k) {
-		const float left       = out->coeffs[k * 2];
-		out->coeffs[k * 2]     = out->coeffs[k * 2 + 1];
+		const float left = out->coeffs[k * 2];
+		out->coeffs[k * 2] = out->coeffs[k * 2 + 1];
 		out->coeffs[k * 2 + 1] = left;
 	}
 	const int delay = out->delay[0];
-	out->delay[0]   = out->delay[1];
-	out->delay[1]   = delay;
+	out->delay[0] = out->delay[1];
+	out->delay[1] = delay;
 }
 
 /* --- mixing --------------------------------------------------------------- */
@@ -363,7 +363,7 @@ static void Hrtf_AddFrame(float* AERON_RESTRICT acc, const float* AERON_RESTRICT
 
 /* Filters `frames` frames from `in` (after the history) into `acc`. */
 static void Hrtf_Filter(float* acc, const float* in, int frames, const AeronHrtfFilter* filter, int taps) {
-	const float* left_in  = in + AERON_HRTF_HISTORY - filter->delay[0];
+	const float* left_in = in + AERON_HRTF_HISTORY - filter->delay[0];
 	const float* right_in = in + AERON_HRTF_HISTORY - filter->delay[1];
 	for (int i = 0; i < frames; ++i) {
 		Hrtf_AddFrame(acc + 2 * i, filter->coeffs, taps, left_in[i], right_in[i]);
@@ -376,12 +376,12 @@ static void Hrtf_Filter(float* acc, const float* in, int frames, const AeronHrtf
  * depend on how the frames are split into chunks. */
 static void Hrtf_FilterFade(float* acc, const float* in, int frames, const AeronHrtfFilter* from,
 							const AeronHrtfFilter* to, int taps, int fade) {
-	const float* from_left  = in + AERON_HRTF_HISTORY - from->delay[0];
+	const float* from_left = in + AERON_HRTF_HISTORY - from->delay[0];
 	const float* from_right = in + AERON_HRTF_HISTORY - from->delay[1];
-	const float* to_left    = in + AERON_HRTF_HISTORY - to->delay[0];
-	const float* to_right   = in + AERON_HRTF_HISTORY - to->delay[1];
+	const float* to_left = in + AERON_HRTF_HISTORY - to->delay[0];
+	const float* to_right = in + AERON_HRTF_HISTORY - to->delay[1];
 	for (int i = 0; i < frames; ++i) {
-		const float rising  = (float)(fade + i) * (1.0f / AERON_HRTF_FADE_FRAMES);
+		const float rising = (float)(fade + i) * (1.0f / AERON_HRTF_FADE_FRAMES);
 		const float falling = (float)(AERON_HRTF_FADE_FRAMES - fade - i) * (1.0f / AERON_HRTF_FADE_FRAMES);
 		Hrtf_AddFrame(acc + 2 * i, from->coeffs, taps, from_left[i] * falling, from_right[i] * falling);
 		Hrtf_AddFrame(acc + 2 * i, to->coeffs, taps, to_left[i] * rising, to_right[i] * rising);
@@ -391,9 +391,9 @@ static void Hrtf_FilterFade(float* acc, const float* in, int frames, const Aeron
 /* Starts a voice with the filter for a direction, from silence. */
 static void Hrtf_StartVoice(const AeronHrtf* hrtf, AeronHrtfVoice* voice, float azimuth, float elevation) {
 	Aeron_HrtfGetFilter(hrtf, azimuth, elevation, &voice->filter[0]);
-	voice->current      = 0;
-	voice->fade         = -1;
-	voice->azimuth[0]   = azimuth;
+	voice->current = 0;
+	voice->fade = -1;
+	voice->azimuth[0] = azimuth;
 	voice->elevation[0] = elevation;
 	memset(voice->history, 0, sizeof voice->history);
 	memset(voice->tail, 0, sizeof voice->tail);
@@ -406,9 +406,9 @@ static void Hrtf_FollowDirection(const AeronHrtf* hrtf, AeronHrtfVoice* voice, f
 	const int current = voice->current;
 	if (voice->fade < 0 && (azimuth != voice->azimuth[current] || elevation != voice->elevation[current])) {
 		Aeron_HrtfGetFilter(hrtf, azimuth, elevation, &voice->filter[!current]);
-		voice->azimuth[!current]   = azimuth;
+		voice->azimuth[!current] = azimuth;
 		voice->elevation[!current] = elevation;
-		voice->fade                = 0;
+		voice->fade = 0;
 	}
 }
 
@@ -425,7 +425,7 @@ static void Hrtf_AdvanceFade(AeronHrtfVoice* voice, int frames) {
 	voice->fade += frames;
 	if (voice->fade == AERON_HRTF_FADE_FRAMES) {
 		voice->current = !voice->current;
-		voice->fade    = -1;
+		voice->fade = -1;
 	}
 }
 

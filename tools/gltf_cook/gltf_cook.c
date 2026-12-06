@@ -37,7 +37,7 @@ typedef enum { CH_FMT_BC7 = 0, CH_FMT_BC5 = 1 } ChannelFormat;
 
 static char* cook_strdup(const char* source) {
 	const size_t size = strlen(source) + 1;
-	char*        copy = (char*)malloc(size);
+	char* copy = (char*)malloc(size);
 	if (copy) {
 		memcpy(copy, source, size);
 	}
@@ -49,16 +49,16 @@ static char* cook_strdup(const char* source) {
 void aeron_gltf_cook_default_options(AeronGltfCookOptions* out) {
 	if (!out)
 		return;
-	out->atlas_page_size           = 2048;
-	out->max_texture_size          = 4096;
-	out->mip_min_subrect           = 16;
-	out->separate_pages_budget     = 1 << 20;
+	out->atlas_page_size = 2048;
+	out->max_texture_size = 4096;
+	out->mip_min_subrect = 16;
+	out->separate_pages_budget = 1 << 20;
 	out->separate_pages_max_layers = 256;
-	out->encoding                  = AERON_GLTF_COOK_ENCODING_BC;
-	out->bc7_quality               = 1; /* KTX2_BC7_QUALITY_MED */
-	out->zstd_supercompress        = true;
-	out->zstd_level                = KTX2_ZSTD_LEVEL_DEFAULT;
-	out->verbose                   = false;
+	out->encoding = AERON_GLTF_COOK_ENCODING_BC;
+	out->bc7_quality = 1; /* KTX2_BC7_QUALITY_MED */
+	out->zstd_supercompress = true;
+	out->zstd_level = KTX2_ZSTD_LEVEL_DEFAULT;
+	out->verbose = false;
 }
 
 /* ---------- channel-binding accessor table ---------------------------
@@ -68,10 +68,10 @@ void aeron_gltf_cook_default_options(AeronGltfCookOptions* out) {
  * uniformly over channels. */
 
 typedef struct ChannelBinding {
-	int               channel;  /* AeronGltfCookChannel */
-	const char*       name;     /* for diagnostics */
-	Ktx2TransferFn    transfer; /* KTX2_TF_SRGB | LINEAR (BC7 only) */
-	ChannelFormat     format;   /* BC7 | BC5 */
+	int channel;             /* AeronGltfCookChannel */
+	const char* name;        /* for diagnostics */
+	Ktx2TransferFn transfer; /* KTX2_TF_SRGB | LINEAR (BC7 only) */
+	ChannelFormat format;    /* BC7 | BC5 */
 	Ktx2AlphaEncoding alpha_encoding;
 } ChannelBinding;
 
@@ -140,8 +140,8 @@ static int find_channel_rect(const ChannelAtlas* ca, const cgltf_image* image) {
  * is rejected. */
 static bool validate_material_textures(const cgltf_data* data) {
 	for (size_t mi = 0; mi < data->materials_count; mi++) {
-		const cgltf_material* m    = &data->materials[mi];
-		const char*           slot = NULL;
+		const cgltf_material* m = &data->materials[mi];
+		const char* slot = NULL;
 		if (m->occlusion_texture.texture)
 			slot = "occlusionTexture";
 		else if (m->has_specular && m->specular.specular_texture.texture)
@@ -178,10 +178,10 @@ static cgltf_texture* atlas_texture(cgltf_texture* textures, size_t* count, size
 	texture->extensions = (cgltf_extension*)calloc(1, sizeof *texture->extensions);
 	if (!texture->extensions)
 		return NULL;
-	texture->extensions_count   = 1;
+	texture->extensions_count = 1;
 	texture->extensions[0].name = cook_strdup("AERON_flight_model_cooked");
 	texture->extensions[0].data = cook_strdup(object);
-	texture->sampler            = sampler;
+	texture->sampler = sampler;
 	(*count)++;
 	return texture->extensions[0].name && texture->extensions[0].data ? texture : NULL;
 }
@@ -204,15 +204,15 @@ static void free_atlas_textures(cgltf_texture* textures, size_t count) {
  * source images don't pay for repeated stb_image decode. */
 
 typedef struct CachedImage {
-	char*    uri; /* owned */
-	int      w, h;
+	char* uri; /* owned */
+	int w, h;
 	uint8_t* rgba; /* owned */
 } CachedImage;
 
 typedef struct ImageCache {
 	CachedImage* items;
-	int          count;
-	int          capacity;
+	int count;
+	int capacity;
 } ImageCache;
 
 static void image_cache_init(ImageCache* c) { memset(c, 0, sizeof *c); }
@@ -237,18 +237,18 @@ static const CachedImage* image_cache_get(const ImageCache* c, const char* uri) 
 
 static bool image_cache_add(ImageCache* c, const char* uri, int w, int h, uint8_t* rgba) {
 	if (c->count == c->capacity) {
-		int          cap   = c->capacity ? c->capacity * 2 : 8;
+		int cap = c->capacity ? c->capacity * 2 : 8;
 		CachedImage* grown = (CachedImage*)realloc(c->items, (size_t)cap * sizeof *grown);
 		if (!grown)
 			return false;
-		c->items    = grown;
+		c->items = grown;
 		c->capacity = cap;
 	}
 	CachedImage* it = &c->items[c->count++];
-	it->uri         = cook_strdup(uri);
-	it->w           = w;
-	it->h           = h;
-	it->rgba        = rgba;
+	it->uri = cook_strdup(uri);
+	it->w = w;
+	it->h = h;
+	it->rgba = rgba;
 	return it->uri != NULL;
 }
 
@@ -276,9 +276,9 @@ static const CachedImage* load_or_cache_image(ImageCache* cache, const char* glt
 	char abs[1024];
 	resolve_relative(abs, sizeof abs, gltf_path, uri);
 
-	int      w = 0, h = 0;
-	uint8_t* rgba     = NULL;
-	char     err[256] = { 0 };
+	int w = 0, h = 0;
+	uint8_t* rgba = NULL;
+	char err[256] = { 0 };
 	if (!read_png_rgba(abs, &rgba, &w, &h, err, sizeof err)) {
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] PNG load failed: %s (%s)", abs, err);
 		return NULL;
@@ -301,11 +301,11 @@ static const CachedImage* load_or_cache_image(ImageCache* cache, const char* glt
  * runtime finds its variants through the materials that reference it. */
 
 typedef struct CookGroup {
-	int          channel;  /* AeronGltfCookChannel */
-	char*        variants; /* its variant indices, printed as a JSON array */
+	int channel;    /* AeronGltfCookChannel */
+	char* variants; /* its variant indices, printed as a JSON array */
 	ChannelAtlas atlas;
-	uint8_t*     ktx2;
-	size_t       ktx2_size;
+	uint8_t* ktx2;
+	size_t ktx2_size;
 } CookGroup;
 
 /* Packs channel `c`: its core atlas `ca`, then its variant groups on pages
@@ -324,13 +324,13 @@ static bool pack_channel(ChannelAtlas* ca, CookGroup* groups, int group_count, i
 		for (int g = 0; g < group_count; g++) {
 			for (int r = 0; groups[g].channel == c && r < groups[g].atlas.rect_count; r++) {
 				const ChannelRect* rect = &groups[g].atlas.rects[r];
-				const int          gut  = opts->mip_min_subrect;
-				const int          fw   = (rect->src_w + 3 * gut - 1) / gut * gut;
-				const int          fh   = (rect->src_h + 3 * gut - 1) / gut * gut;
-				largest                 = rect->src_w > largest ? rect->src_w : largest;
-				largest                 = rect->src_h > largest ? rect->src_h : largest;
-				widest                  = fw > widest ? fw : widest;
-				tallest                 = fh > tallest ? fh : tallest;
+				const int gut = opts->mip_min_subrect;
+				const int fw = (rect->src_w + 3 * gut - 1) / gut * gut;
+				const int fh = (rect->src_h + 3 * gut - 1) / gut * gut;
+				largest = rect->src_w > largest ? rect->src_w : largest;
+				largest = rect->src_h > largest ? rect->src_h : largest;
+				widest = fw > widest ? fw : widest;
+				tallest = fh > tallest ? fh : tallest;
 			}
 		}
 		if (largest > ca->page / 2) {
@@ -341,7 +341,7 @@ static bool pack_channel(ChannelAtlas* ca, CookGroup* groups, int group_count, i
 			if (!channel_atlas_pack(ca, page, opts->mip_min_subrect))
 				return false;
 		} else if (widest > ca->width || tallest > ca->height) {
-			ca->fixed_width  = widest > ca->width ? widest : ca->width;
+			ca->fixed_width = widest > ca->width ? widest : ca->width;
 			ca->fixed_height = tallest > ca->height ? tallest : ca->height;
 			if (!channel_atlas_pack(ca, ca->page, opts->mip_min_subrect))
 				return false;
@@ -350,7 +350,7 @@ static bool pack_channel(ChannelAtlas* ca, CookGroup* groups, int group_count, i
 	for (int g = 0; g < group_count; g++) {
 		if (groups[g].channel != c)
 			continue;
-		groups[g].atlas.fixed_width  = ca->width;
+		groups[g].atlas.fixed_width = ca->width;
 		groups[g].atlas.fixed_height = ca->height;
 		groups[g].atlas.one_per_page = ca->one_per_page;
 		if (!channel_atlas_pack(&groups[g].atlas, ca->page, opts->mip_min_subrect))
@@ -377,11 +377,11 @@ static bool binding_rect(const ChannelAtlas* atlases, const CookGroup* groups, i
 	if (rect_of[c][mi] < 0)
 		return false;
 	if (group_of[c][mi] >= 0) {
-		*out   = groups[group_of[c][mi]].atlas.rects[rect_of[c][mi]];
+		*out = groups[group_of[c][mi]].atlas.rects[rect_of[c][mi]];
 		*image = first_group_image + (size_t)group_of[c][mi];
 		return true;
 	}
-	*out   = atlases[c].rects[rect_of[c][mi]];
+	*out = atlases[c].rects[rect_of[c][mi]];
 	*image = (size_t)core_image[c];
 	return true;
 }
@@ -393,7 +393,7 @@ static void mark_material_images(const cgltf_data* data, cgltf_material* m, bool
 	const cgltf_image* images[AERON_GLTF_COOK_CHANNEL_COUNT + 1] = { 0 };
 	for (int c = 0; c < AERON_GLTF_COOK_CHANNEL_COUNT; c++) {
 		const cgltf_texture_view* tv = material_channel_view(m, c);
-		images[c]                    = tv && tv->texture ? tv->texture->image : NULL;
+		images[c] = tv && tv->texture ? tv->texture->image : NULL;
 	}
 	if (m->has_transmission && m->transmission.transmission_texture.texture)
 		images[AERON_GLTF_COOK_CHANNEL_COUNT] = m->transmission.transmission_texture.texture->image;
@@ -411,13 +411,13 @@ static void mark_material_images(const cgltf_data* data, cgltf_material* m, bool
 /* The variants each image belongs to (variant groups above), printed as a
  * JSON array, NULL for a core image; NULL table on OOM. */
 static char** derive_image_variants(const cgltf_data* data) {
-	char**       out      = (char**)calloc(data->images_count ? data->images_count : 1, sizeof *out);
+	char** out = (char**)calloc(data->images_count ? data->images_count : 1, sizeof *out);
 	const size_t variants = data->variants_count;
 	if (!out || !variants || !data->images_count)
 		return out;
-	bool*    core = (bool*)calloc(data->images_count, sizeof *core);
+	bool* core = (bool*)calloc(data->images_count, sizeof *core);
 	uint8_t* uses = (uint8_t*)calloc(data->images_count * variants, 1);
-	bool     ok   = core && uses;
+	bool ok = core && uses;
 	for (size_t mi = 0; ok && mi < data->meshes_count; mi++) {
 		for (size_t pi = 0; pi < data->meshes[mi].primitives_count; pi++) {
 			const cgltf_primitive* p = &data->meshes[mi].primitives[pi];
@@ -460,7 +460,7 @@ static char** derive_image_variants(const cgltf_data* data) {
 		}
 		if (list) {
 			out[i] = cJSON_PrintUnformatted(list);
-			ok     = out[i] != NULL;
+			ok = out[i] != NULL;
 			cJSON_Delete(list);
 		}
 	}
@@ -481,9 +481,9 @@ static char** derive_image_variants(const cgltf_data* data) {
 static ChannelAtlas* target_atlas(const cgltf_data* data, char* const* image_variants, ChannelAtlas* atlases,
 								  CookGroup** groups, int* group_count, int c, const cgltf_image* variants_of,
 								  int* group_out) {
-	*group_out           = -1;
-	const char* derived  = image_variants[variants_of - data->images];
-	char*       variants = derived ? cook_strdup(derived) : NULL;
+	*group_out = -1;
+	const char* derived = image_variants[variants_of - data->images];
+	char* variants = derived ? cook_strdup(derived) : NULL;
 	if (!variants)
 		return &atlases[c];
 	int g = 0;
@@ -498,7 +498,7 @@ static ChannelAtlas* target_atlas(const cgltf_data* data, char* const* image_var
 		*groups = grown;
 		memset(&grown[g], 0, sizeof grown[g]);
 		channel_atlas_init(&grown[g].atlas, c);
-		grown[g].channel  = c;
+		grown[g].channel = c;
 		grown[g].variants = variants;
 		(*group_count)++;
 	} else {
@@ -518,8 +518,8 @@ static bool image_view(const char* source_label, AeronGltfCookImageProvider imag
 	const CachedImage* img = load_or_cache_image(cache, source_label, image->uri);
 	if (!img)
 		return false;
-	view->rgba   = img->rgba;
-	view->width  = img->w;
+	view->rgba = img->rgba;
+	view->width = img->w;
 	view->height = img->h;
 	return true;
 }
@@ -566,12 +566,12 @@ static bool place_image(cgltf_data* data, char* const* image_variants, const cha
 
 typedef struct MergedImage {
 	cgltf_image key;
-	uint8_t*    rgba;
+	uint8_t* rgba;
 } MergedImage;
 
 typedef struct MergedImages {
 	MergedImage** items;
-	int           count;
+	int count;
 } MergedImages;
 
 static void merged_images_free(MergedImages* merged) {
@@ -604,14 +604,14 @@ static bool place_transmission(cgltf_data* data, char* const* image_variants, co
 							   ImageCache* cache, const AeronGltfCookOptions* opts, ChannelAtlas* atlases,
 							   CookGroup** groups, int* group_count, MergedImages* merged, cgltf_material* m,
 							   int* group_out, int* rect_out, bool* handled) {
-	const int           c     = AERON_GLTF_COOK_CHANNEL_BASE_COLOR;
-	cgltf_texture_view* base  = material_channel_view(m, c);
+	const int c = AERON_GLTF_COOK_CHANNEL_BASE_COLOR;
+	cgltf_texture_view* base = material_channel_view(m, c);
 	cgltf_texture_view* trans = &m->transmission.transmission_texture;
-	const char*         name  = m->name ? m->name : "<unnamed>";
-	*handled                  = false;
-	cgltf_image* base_image   = base && base->texture && base->texture->image && base->texture->image->uri
-									? base->texture->image
-									: NULL;
+	const char* name = m->name ? m->name : "<unnamed>";
+	*handled = false;
+	cgltf_image* base_image = base && base->texture && base->texture->image && base->texture->image->uri
+								  ? base->texture->image
+								  : NULL;
 	cgltf_image* trans_image =
 		trans->texture && trans->texture->image && trans->texture->image->uri ? trans->texture->image : NULL;
 	if (m->alpha_mode != cgltf_alpha_mode_opaque)
@@ -643,9 +643,9 @@ static bool place_transmission(cgltf_data* data, char* const* image_variants, co
 			 trans_image ? trans_image->uri : "");
 	ChannelAtlas* atlas = target_atlas(data, image_variants, atlases, groups, group_count, c,
 									   base_image ? base_image : trans_image, group_out);
-	cgltf_image   probe = { 0 };
-	probe.uri           = key;
-	*rect_out           = atlas ? find_channel_rect(atlas, &probe) : -1;
+	cgltf_image probe = { 0 };
+	probe.uri = key;
+	*rect_out = atlas ? find_channel_rect(atlas, &probe) : -1;
 	if (!atlas || *rect_out >= 0) {
 		free(key);
 		return atlas != NULL;
@@ -659,9 +659,9 @@ static bool place_transmission(cgltf_data* data, char* const* image_variants, co
 		free(key);
 		return false;
 	}
-	const int     w     = base_image ? base_view.width : trans_view.width;
-	const int     h     = base_image ? base_view.height : trans_view.height;
-	MergedImage*  image = (MergedImage*)calloc(1, sizeof *image);
+	const int w = base_image ? base_view.width : trans_view.width;
+	const int h = base_image ? base_view.height : trans_view.height;
+	MergedImage* image = (MergedImage*)calloc(1, sizeof *image);
 	MergedImage** grown =
 		image ? (MergedImage**)realloc(merged->items, (size_t)(merged->count + 1) * sizeof *grown) : NULL;
 	uint8_t* rgba = grown ? (uint8_t*)malloc((size_t)w * (size_t)h * 4) : NULL;
@@ -672,10 +672,10 @@ static bool place_transmission(cgltf_data* data, char* const* image_variants, co
 			merged->items = grown;
 		return false;
 	}
-	merged->items                  = grown;
+	merged->items = grown;
 	merged->items[merged->count++] = image;
-	image->key.uri                 = key;
-	image->rgba                    = rgba;
+	image->key.uri = key;
+	image->rgba = rgba;
 	for (int y = 0; y < h; y++) {
 		for (int x = 0; x < w; x++) {
 			uint8_t* px = &rgba[((size_t)y * (size_t)w + (size_t)x) * 4];
@@ -688,7 +688,7 @@ static bool place_transmission(cgltf_data* data, char* const* image_variants, co
 				/* Nearest texel at the same normalized position. */
 				const size_t tx = (size_t)x * (size_t)trans_view.width / (size_t)w;
 				const size_t ty = (size_t)y * (size_t)trans_view.height / (size_t)h;
-				px[3]           = trans_view.rgba[(ty * (size_t)trans_view.width + tx) * 4];
+				px[3] = trans_view.rgba[(ty * (size_t)trans_view.width + tx) * 4];
 			}
 		}
 	}
@@ -709,19 +709,19 @@ static size_t align_up(size_t v, size_t a) { return (v + a - 1) & ~(a - 1); }
 /* The provider's pixels of a deferred rect, for channel_atlas_materialize_lazy. */
 typedef struct DeferredImages {
 	AeronGltfCookImageProvider provider;
-	AeronGltfCookImageRelease  release;
-	void*                      context;
+	AeronGltfCookImageRelease release;
+	void* context;
 } DeferredImages;
 
 static bool deferred_fetch(void* context, const void* key, const uint8_t** rgba, int* w, int* h) {
-	const DeferredImages*  images = (const DeferredImages*)context;
+	const DeferredImages* images = (const DeferredImages*)context;
 	AeronGltfCookImageView view;
 	memset(&view, 0, sizeof view);
 	if (!images->provider || !images->provider(images->context, (const cgltf_image*)key, &view))
 		return false;
 	*rgba = view.rgba;
-	*w    = view.width;
-	*h    = view.height;
+	*w = view.width;
+	*h = view.height;
 	return true;
 }
 
@@ -783,27 +783,27 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 		channel_atlas_init(&atlases[c], c);
 
 	/* Rect index of each (channel, material) binding, or -1. */
-	int*          rect_of[AERON_GLTF_COOK_CHANNEL_COUNT]    = { 0 };
-	uint8_t*      ktx2_bufs[AERON_GLTF_COOK_CHANNEL_COUNT]  = { 0 };
-	size_t        ktx2_sizes[AERON_GLTF_COOK_CHANNEL_COUNT] = { 0 };
-	cgltf_buffer* grown_src_buf                             = NULL;
-	cgltf_size    source_base_size                          = 0;
+	int* rect_of[AERON_GLTF_COOK_CHANNEL_COUNT] = { 0 };
+	uint8_t* ktx2_bufs[AERON_GLTF_COOK_CHANNEL_COUNT] = { 0 };
+	size_t ktx2_sizes[AERON_GLTF_COOK_CHANNEL_COUNT] = { 0 };
+	cgltf_buffer* grown_src_buf = NULL;
+	cgltf_size source_base_size = 0;
 	/* Variant groups, and each (channel, material) binding's group or -1. */
-	CookGroup* groups                                  = NULL;
-	int        group_count                             = 0;
-	int*       group_of[AERON_GLTF_COOK_CHANNEL_COUNT] = { 0 };
+	CookGroup* groups = NULL;
+	int group_count = 0;
+	int* group_of[AERON_GLTF_COOK_CHANNEL_COUNT] = { 0 };
 
 	char** image_variants = derive_image_variants(data);
-	bool   ok             = validate_material_textures(data) && image_variants;
+	bool ok = validate_material_textures(data) && image_variants;
 	for (int c = 0; c < AERON_GLTF_COOK_CHANNEL_COUNT && ok; c++) {
 		group_of[c] = (int*)malloc((data->materials_count ? data->materials_count : 1) * sizeof *group_of[c]);
-		ok          = group_of[c] != NULL;
+		ok = group_of[c] != NULL;
 		for (size_t mi = 0; mi < data->materials_count && ok; mi++)
 			group_of[c][mi] = -1;
 	}
 	for (int c = 0; c < AERON_GLTF_COOK_CHANNEL_COUNT && ok; c++) {
 		rect_of[c] = (int*)malloc((data->materials_count ? data->materials_count : 1) * sizeof *rect_of[c]);
-		ok         = rect_of[c] != NULL;
+		ok = rect_of[c] != NULL;
 		for (size_t mi = 0; mi < data->materials_count && ok; mi++)
 			rect_of[c][mi] = -1;
 	}
@@ -813,8 +813,8 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 	/* Track which (material, channel) pairs we plan to atlas. Materials
 	 * that bind the same image share its rect. */
 	for (size_t mi = 0; mi < data->materials_count && ok; mi++) {
-		cgltf_material* m           = &data->materials[mi];
-		bool            merged_base = false;
+		cgltf_material* m = &data->materials[mi];
+		bool merged_base = false;
 		if (m->has_transmission && m->transmission.transmission_factor > 0.0f)
 			ok = place_transmission(data, image_variants, source_label, image_provider, image_context, &cache,
 									&opts, atlases, &groups, &group_count, &merged, m,
@@ -839,8 +839,8 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 	/* ---- Stage B: per-channel pack + materialize + KTX2 encode ---- */
 
 	for (int c = 0; c < AERON_GLTF_COOK_CHANNEL_COUNT && ok; c++) {
-		ChannelAtlas* ca             = &atlases[c];
-		int           channel_groups = 0;
+		ChannelAtlas* ca = &atlases[c];
+		int channel_groups = 0;
 		for (int g = 0; g < group_count; g++)
 			channel_groups += groups[g].channel == c;
 		if (ca->rect_count == 0 && channel_groups) {
@@ -855,9 +855,9 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 		 * compared with the packed layout: first with the fewest texels
 		 * packing could take, which needs no packing, then with the packed
 		 * layout itself. */
-		int     page_w = 0, page_h = 0, layers = ca->rect_count;
-		bool    one_each = ca->rect_count == 1;
-		int64_t bound    = channel_atlas_texel_lower_bound(ca, opts.atlas_page_size, opts.mip_min_subrect);
+		int page_w = 0, page_h = 0, layers = ca->rect_count;
+		bool one_each = ca->rect_count == 1;
+		int64_t bound = channel_atlas_texel_lower_bound(ca, opts.atlas_page_size, opts.mip_min_subrect);
 		channel_atlas_one_per_page_extent(ca, &page_w, &page_h);
 		for (int g = 0; g < group_count; g++) {
 			if (groups[g].channel != c)
@@ -868,33 +868,33 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 				channel_atlas_texel_lower_bound(&groups[g].atlas, opts.atlas_page_size, opts.mip_min_subrect);
 			channel_atlas_one_per_page_extent(&groups[g].atlas, &page_w, &page_h);
 		}
-		const int64_t separate       = (int64_t)layers * page_w * page_h;
-		int64_t       packed         = -1; /* packed texels, or their lower bound; -1 when unknown */
-		bool          separate_pages = false;
-		const char*   reason         = "one page per image is turned off";
+		const int64_t separate = (int64_t)layers * page_w * page_h;
+		int64_t packed = -1; /* packed texels, or their lower bound; -1 when unknown */
+		bool separate_pages = false;
+		const char* reason = "one page per image is turned off";
 		if (ca->rect_count == 0) {
 			reason = NULL;
 		} else if (one_each) {
 			separate_pages = true;
-			reason         = "one image per atlas";
+			reason = "one image per atlas";
 		} else if (opts.separate_pages_budget >= 0 && layers > opts.separate_pages_max_layers) {
 			reason = "too many layers for one page per image";
 		} else if (opts.separate_pages_budget >= 0 && separate <= bound + opts.separate_pages_budget) {
 			separate_pages = true;
-			reason         = "packing would take at least";
-			packed         = bound;
+			reason = "packing would take at least";
+			packed = bound;
 		} else if (opts.separate_pages_budget >= 0) {
 			if (!pack_channel(ca, groups, group_count, c, &opts)) {
 				ok = false;
 				break;
 			}
-			packed         = channel_texels(ca, groups, group_count, c);
+			packed = channel_texels(ca, groups, group_count, c);
 			separate_pages = separate <= packed + opts.separate_pages_budget;
-			reason         = separate_pages ? "packing takes" : "one page per image would take";
+			reason = separate_pages ? "packing takes" : "one page per image would take";
 		}
 		if (separate_pages) {
 			ca->one_per_page = true;
-			ca->fixed_width  = page_w;
+			ca->fixed_width = page_w;
 			ca->fixed_height = page_h;
 		}
 		/* A packed layout that was kept is already packed. */
@@ -938,7 +938,7 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 				if (groups[g].channel != c)
 					continue;
 				ChannelAtlas* ga = &groups[g].atlas;
-				ga->mip_count    = ca->mip_count;
+				ga->mip_count = ca->mip_count;
 				ok = channel_atlas_materialize_lazy(ga, deferred_fetch, deferred_release, &deferred) &&
 					 encode_channel_ktx2(&kChannels[c], ga->width, ga->height, ga->page_count, ga->rgba,
 										 opts.encoding, (Ktx2Bc7Quality)opts.bc7_quality,
@@ -998,14 +998,14 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 
 	/* ---- Stage C: extend the source buffer with the 4 KTX2 blobs ---- */
 
-	cgltf_buffer* src_buf                              = &data->buffers[0];
-	size_t        base_size                            = src_buf->size;
-	grown_src_buf                                      = src_buf;
-	source_base_size                                   = base_size;
+	cgltf_buffer* src_buf = &data->buffers[0];
+	size_t base_size = src_buf->size;
+	grown_src_buf = src_buf;
+	source_base_size = base_size;
 	size_t ktx2_offsets[AERON_GLTF_COOK_CHANNEL_COUNT] = { 0 };
-	size_t cursor                                      = base_size;
+	size_t cursor = base_size;
 	for (int c = 0; c < AERON_GLTF_COOK_CHANNEL_COUNT; c++) {
-		cursor          = align_up(cursor, 16);
+		cursor = align_up(cursor, 16);
 		ktx2_offsets[c] = cursor;
 		cursor += ktx2_sizes[c];
 	}
@@ -1015,19 +1015,19 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 		goto cleanup;
 	}
 	for (int g = 0; g < group_count; g++) {
-		cursor           = align_up(cursor, 16);
+		cursor = align_up(cursor, 16);
 		group_offsets[g] = cursor;
 		cursor += groups[g].ktx2_size;
 	}
 	size_t new_buf_size = cursor;
-	void*  new_buf_data = realloc(src_buf->data, new_buf_size);
+	void* new_buf_data = realloc(src_buf->data, new_buf_size);
 	if (!new_buf_data) {
 		free(group_offsets);
 		ok = false;
 		goto cleanup;
 	}
-	src_buf->data  = new_buf_data;
-	src_buf->size  = new_buf_size;
+	src_buf->data = new_buf_data;
+	src_buf->size = new_buf_size;
 	uint8_t* bytes = (uint8_t*)new_buf_data;
 	/* Zero any padding so the GLB BIN chunk has deterministic bytes. */
 	if (base_size < ktx2_offsets[0])
@@ -1052,26 +1052,26 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 
 	/* The images: one per channel with an atlas, then one per variant group,
 	 * each a KTX2 in a new buffer view after the source's. */
-	int    core_image[AERON_GLTF_COOK_CHANNEL_COUNT];
+	int core_image[AERON_GLTF_COOK_CHANNEL_COUNT];
 	size_t core_images = 0;
 	for (int c = 0; c < AERON_GLTF_COOK_CHANNEL_COUNT; c++)
 		core_image[c] = ktx2_sizes[c] ? (int)core_images++ : -1;
-	const size_t       image_count = core_images + (size_t)group_count;
-	size_t             old_bv      = data->buffer_views_count;
-	const size_t       new_bv_n    = old_bv + image_count;
-	cgltf_buffer_view* new_bvs     = (cgltf_buffer_view*)calloc(new_bv_n ? new_bv_n : 1, sizeof *new_bvs);
-	cgltf_image*       new_imgs    = (cgltf_image*)calloc(image_count ? image_count : 1, sizeof *new_imgs);
-	cgltf_sampler*     new_smp     = (cgltf_sampler*)calloc(1, sizeof *new_smp);
-	size_t             texture_capacity = 1;
+	const size_t image_count = core_images + (size_t)group_count;
+	size_t old_bv = data->buffer_views_count;
+	const size_t new_bv_n = old_bv + image_count;
+	cgltf_buffer_view* new_bvs = (cgltf_buffer_view*)calloc(new_bv_n ? new_bv_n : 1, sizeof *new_bvs);
+	cgltf_image* new_imgs = (cgltf_image*)calloc(image_count ? image_count : 1, sizeof *new_imgs);
+	cgltf_sampler* new_smp = (cgltf_sampler*)calloc(1, sizeof *new_smp);
+	size_t texture_capacity = 1;
 	for (int c = 0; c < AERON_GLTF_COOK_CHANNEL_COUNT; c++)
 		texture_capacity += (size_t)atlases[c].rect_count;
 	for (int g = 0; g < group_count; g++)
 		texture_capacity += (size_t)groups[g].atlas.rect_count;
-	size_t         new_tex_count = 0;
-	cgltf_texture* new_texs      = (cgltf_texture*)calloc(texture_capacity, sizeof *new_texs);
+	size_t new_tex_count = 0;
+	cgltf_texture* new_texs = (cgltf_texture*)calloc(texture_capacity, sizeof *new_texs);
 	/* Preserve material bindings so the memory API can restore the caller's
 	 * graph after the consumer returns. */
-	const size_t        saved_view_count = data->materials_count * AERON_GLTF_COOK_CHANNEL_COUNT;
+	const size_t saved_view_count = data->materials_count * AERON_GLTF_COOK_CHANNEL_COUNT;
 	cgltf_texture_view* saved_views =
 		(cgltf_texture_view*)calloc(saved_view_count ? saved_view_count : 1, sizeof *saved_views);
 	/* Transmission textures, which the cooked graph carries in the base
@@ -1080,52 +1080,52 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 		data->materials_count ? data->materials_count : 1, sizeof *saved_transmission);
 	/* The cooked file requires AERON_flight_model_cooked because its
 	 * textures can only be found through it. */
-	char*  required_name   = cook_strdup("AERON_flight_model_cooked");
+	char* required_name = cook_strdup("AERON_flight_model_cooked");
 	char** cooked_required = (char**)calloc(data->extensions_required_count + 1, sizeof *cooked_required);
-	char** cooked_used     = (char**)calloc(data->extensions_used_count + 1, sizeof *cooked_used);
-	bool   arrays_ok = new_bvs && new_imgs && new_smp && new_texs && saved_views && saved_transmission &&
-					   required_name && cooked_required && cooked_used;
+	char** cooked_used = (char**)calloc(data->extensions_used_count + 1, sizeof *cooked_used);
+	bool arrays_ok = new_bvs && new_imgs && new_smp && new_texs && saved_views && saved_transmission &&
+					 required_name && cooked_required && cooked_used;
 	for (size_t i = 0; arrays_ok && i < old_bv; i++)
 		new_bvs[i] = data->buffer_views[i];
 	for (int c = 0; arrays_ok && c < AERON_GLTF_COOK_CHANNEL_COUNT; c++) {
 		if (core_image[c] < 0)
 			continue;
 		cgltf_buffer_view* bv = &new_bvs[old_bv + (size_t)core_image[c]];
-		bv->buffer            = src_buf;
-		bv->offset            = ktx2_offsets[c];
-		bv->size              = ktx2_sizes[c];
-		bv->type              = cgltf_buffer_view_type_invalid;
+		bv->buffer = src_buf;
+		bv->offset = ktx2_offsets[c];
+		bv->size = ktx2_sizes[c];
+		bv->type = cgltf_buffer_view_type_invalid;
 	}
 	for (int g = 0; arrays_ok && g < group_count; g++) {
 		cgltf_buffer_view* bv = &new_bvs[old_bv + core_images + (size_t)g];
-		bv->buffer            = src_buf;
-		bv->offset            = group_offsets[g];
-		bv->size              = groups[g].ktx2_size;
-		bv->type              = cgltf_buffer_view_type_invalid;
+		bv->buffer = src_buf;
+		bv->offset = group_offsets[g];
+		bv->size = groups[g].ktx2_size;
+		bv->type = cgltf_buffer_view_type_invalid;
 	}
 	free(group_offsets);
 	for (size_t i = 0; arrays_ok && i < image_count; i++) {
 		new_imgs[i].buffer_view = &new_bvs[old_bv + i];
-		new_imgs[i].mime_type   = cook_strdup("image/ktx2");
-		arrays_ok               = new_imgs[i].mime_type != NULL;
+		new_imgs[i].mime_type = cook_strdup("image/ktx2");
+		arrays_ok = new_imgs[i].mime_type != NULL;
 	}
 
 	/* New sampler: linear+linear with mipmaps, repeat-wrap. REPEAT is
 	 * exact inside a sub-rect because the runtime wraps UVs into the rect
 	 * and every footprint is filled by REPEAT. */
 	if (arrays_ok) {
-		new_smp[0].name       = cook_strdup("atlas_sampler");
+		new_smp[0].name = cook_strdup("atlas_sampler");
 		new_smp[0].mag_filter = cgltf_filter_type_linear;
 		new_smp[0].min_filter = cgltf_filter_type_linear_mipmap_linear;
-		new_smp[0].wrap_s     = cgltf_wrap_mode_repeat;
-		new_smp[0].wrap_t     = cgltf_wrap_mode_repeat;
+		new_smp[0].wrap_s = cgltf_wrap_mode_repeat;
+		new_smp[0].wrap_t = cgltf_wrap_mode_repeat;
 	}
 
 	/* New textures: one per (image, page, LOD limit) that a binding uses. */
 	for (size_t mi = 0; mi < data->materials_count && arrays_ok; mi++) {
 		for (int c = 0; c < AERON_GLTF_COOK_CHANNEL_COUNT && arrays_ok; c++) {
 			ChannelRect rect;
-			size_t      image;
+			size_t image;
 			if (binding_rect(atlases, groups, group_of, rect_of, core_image, core_images, c, mi, &rect,
 							 &image))
 				arrays_ok = atlas_texture(new_texs, &new_tex_count, image, &new_smp[0], &rect) != NULL;
@@ -1156,7 +1156,7 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 				saved_views[mi * AERON_GLTF_COOK_CHANNEL_COUNT + (size_t)c] = *tv;
 		}
 		cgltf_texture_view* transmission = &data->materials[mi].transmission.transmission_texture;
-		saved_transmission[mi]           = *transmission;
+		saved_transmission[mi] = *transmission;
 		memset(transmission, 0, sizeof *transmission);
 	}
 
@@ -1171,72 +1171,72 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 			if (!tv)
 				continue;
 			ChannelRect rect;
-			size_t      image;
+			size_t image;
 			if (!binding_rect(atlases, groups, group_of, rect_of, core_image, core_images, c, mi, &rect,
 							  &image)) {
 				/* This material doesn't author this channel — clear
 				 * the binding entirely so cgltf_write emits no
 				 * texture reference. The FS falls back to the
 				 * per-material factor. */
-				tv->texture       = NULL;
+				tv->texture = NULL;
 				tv->has_transform = 0;
 				memset(&tv->transform, 0, sizeof tv->transform);
 				continue;
 			}
 			const ChannelAtlas* ca = group_of[c][mi] >= 0 ? &groups[group_of[c][mi]].atlas : &atlases[c];
-			float               off[2], scl[2];
+			float off[2], scl[2];
 			channel_atlas_rect_uv_transform(ca, &rect, off, scl);
-			tv->texture                = atlas_texture(new_texs, &new_tex_count, image, &new_smp[0], &rect);
-			tv->texcoord               = 0;
-			tv->has_transform          = 1;
-			tv->transform.offset[0]    = off[0];
-			tv->transform.offset[1]    = off[1];
-			tv->transform.scale[0]     = scl[0];
-			tv->transform.scale[1]     = scl[1];
-			tv->transform.rotation     = 0.0f;
+			tv->texture = atlas_texture(new_texs, &new_tex_count, image, &new_smp[0], &rect);
+			tv->texcoord = 0;
+			tv->has_transform = 1;
+			tv->transform.offset[0] = off[0];
+			tv->transform.offset[1] = off[1];
+			tv->transform.scale[0] = scl[0];
+			tv->transform.scale[1] = scl[1];
+			tv->transform.rotation = 0.0f;
 			tv->transform.has_texcoord = 0;
-			tv->transform.texcoord     = 0;
+			tv->transform.texcoord = 0;
 		}
 	}
 
 	/* Swap in the new arrays. The originals are released by
 	 * cgltf_free(data) below — we leak nothing, the new arrays we
 	 * own are freed at the cleanup label. */
-	cgltf_buffer_view* orig_bvs            = data->buffer_views;
-	cgltf_image*       orig_imgs           = data->images;
-	cgltf_texture*     orig_texs           = data->textures;
-	cgltf_sampler*     orig_smps           = data->samplers;
-	size_t             orig_bvs_count      = data->buffer_views_count;
-	size_t             orig_imgs_count     = data->images_count;
-	size_t             orig_texs_count     = data->textures_count;
-	size_t             orig_smps_count     = data->samplers_count;
-	char**             orig_required       = data->extensions_required;
-	size_t             orig_required_count = data->extensions_required_count;
-	char**             orig_used           = data->extensions_used;
-	size_t             orig_used_count     = data->extensions_used_count;
+	cgltf_buffer_view* orig_bvs = data->buffer_views;
+	cgltf_image* orig_imgs = data->images;
+	cgltf_texture* orig_texs = data->textures;
+	cgltf_sampler* orig_smps = data->samplers;
+	size_t orig_bvs_count = data->buffer_views_count;
+	size_t orig_imgs_count = data->images_count;
+	size_t orig_texs_count = data->textures_count;
+	size_t orig_smps_count = data->samplers_count;
+	char** orig_required = data->extensions_required;
+	size_t orig_required_count = data->extensions_required_count;
+	char** orig_used = data->extensions_used;
+	size_t orig_used_count = data->extensions_used_count;
 
-	data->buffer_views       = new_bvs;
+	data->buffer_views = new_bvs;
 	data->buffer_views_count = new_bv_n;
-	data->images             = new_imgs;
-	data->images_count       = image_count;
-	data->textures           = new_texs;
-	data->textures_count     = new_tex_count;
-	data->samplers           = new_smp;
-	data->samplers_count     = 1;
-	size_t required_count    = 0;
+	data->images = new_imgs;
+	data->images_count = image_count;
+	data->textures = new_texs;
+	data->textures_count = new_tex_count;
+	data->samplers = new_smp;
+	data->samplers_count = 1;
+	size_t required_count = 0;
 	for (size_t i = 0; i < orig_required_count; i++)
 		if (strcmp(orig_required[i], required_name) != 0)
 			cooked_required[required_count++] = orig_required[i];
 	cooked_required[required_count++] = required_name;
-	size_t used_count                 = 0;
+	size_t used_count = 0;
 	for (size_t i = 0; i < orig_used_count; i++)
 		if (strcmp(orig_used[i], required_name) != 0)
 			cooked_used[used_count++] = orig_used[i];
-	cooked_used[used_count++]       = required_name;
-	data->extensions_required       = cooked_required;
+	cooked_used[used_count++] = required_name;
+	data->extensions_required = cooked_required;
 	data->extensions_required_count = required_count;
-	data->extensions_used           = cooked_used;
-	data->extensions_used_count     = used_count;
+	data->extensions_used = cooked_used;
+	data->extensions_used_count = used_count;
 
 	/* Existing material primitives' accessors -> buffer_view pointers
 	 * still target slots in `orig_bvs`; we copied those entries into
@@ -1260,33 +1260,33 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 	 * embedded buffer must have NO uri — cgltf_write would otherwise
 	 * emit a "uri" property that contradicts the GLB BIN chunk
 	 * convention. Save + clear both before write, restore after. */
-	const void* orig_bin      = data->bin;
-	cgltf_size  orig_bin_size = data->bin_size;
-	char*       orig_buf0_uri = src_buf->uri;
-	data->bin                 = src_buf->data;
-	data->bin_size            = src_buf->size;
-	src_buf->uri              = NULL;
-	ok                        = consumer(consumer_context, data);
+	const void* orig_bin = data->bin;
+	cgltf_size orig_bin_size = data->bin_size;
+	char* orig_buf0_uri = src_buf->uri;
+	data->bin = src_buf->data;
+	data->bin_size = src_buf->size;
+	src_buf->uri = NULL;
+	ok = consumer(consumer_context, data);
 
-	data->bin      = orig_bin;
+	data->bin = orig_bin;
 	data->bin_size = orig_bin_size;
-	src_buf->uri   = orig_buf0_uri;
-	src_buf->size  = base_size;
+	src_buf->uri = orig_buf0_uri;
+	src_buf->size = base_size;
 
 	/* Restore the original arrays so cgltf_free can release them
 	 * without confusing our owned arrays. */
-	data->buffer_views              = orig_bvs;
-	data->buffer_views_count        = orig_bvs_count;
-	data->images                    = orig_imgs;
-	data->images_count              = orig_imgs_count;
-	data->textures                  = orig_texs;
-	data->textures_count            = orig_texs_count;
-	data->samplers                  = orig_smps;
-	data->samplers_count            = orig_smps_count;
-	data->extensions_required       = orig_required;
+	data->buffer_views = orig_bvs;
+	data->buffer_views_count = orig_bvs_count;
+	data->images = orig_imgs;
+	data->images_count = orig_imgs_count;
+	data->textures = orig_texs;
+	data->textures_count = orig_texs_count;
+	data->samplers = orig_smps;
+	data->samplers_count = orig_smps_count;
+	data->extensions_required = orig_required;
 	data->extensions_required_count = orig_required_count;
-	data->extensions_used           = orig_used;
-	data->extensions_used_count     = orig_used_count;
+	data->extensions_used = orig_used;
+	data->extensions_used_count = orig_used_count;
 
 	/* Repoint accessor->buffer_view back at the original array. */
 	for (size_t ai = 0; ai < data->accessors_count; ai++) {
@@ -1349,10 +1349,10 @@ typedef struct FileCookConsumerContext {
 } FileCookConsumerContext;
 
 static bool write_cooked_glb(void* context, const cgltf_data* data) {
-	const FileCookConsumerContext* file    = (const FileCookConsumerContext*)context;
-	cgltf_options                  options = { 0 };
-	options.type                           = cgltf_file_type_glb;
-	const cgltf_result result              = cgltf_write_file(&options, file->out_path, data);
+	const FileCookConsumerContext* file = (const FileCookConsumerContext*)context;
+	cgltf_options options = { 0 };
+	options.type = cgltf_file_type_glb;
+	const cgltf_result result = cgltf_write_file(&options, file->out_path, data);
 	if (result != cgltf_result_success) {
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] cgltf_write_file '%s' failed: %d", file->out_path,
 					  (int)result);
@@ -1367,7 +1367,7 @@ static char* read_file(const char* path, size_t* size) {
 	if (!f)
 		return NULL;
 	char* text = NULL;
-	long  n    = -1;
+	long n = -1;
 	if (fseek(f, 0, SEEK_END) == 0 && (n = ftell(f)) >= 0 && fseek(f, 0, SEEK_SET) == 0 &&
 		(text = (char*)malloc((size_t)n + 1)) != NULL && fread(text, 1, (size_t)n, f) != (size_t)n) {
 		free(text);
@@ -1376,7 +1376,7 @@ static char* read_file(const char* path, size_t* size) {
 	fclose(f);
 	if (text) {
 		text[n] = 0;
-		*size   = (size_t)n;
+		*size = (size_t)n;
 	}
 	return text;
 }
@@ -1398,7 +1398,7 @@ static bool set_bin(const AeronGltfCookInput* input, cgltf_data* data) {
 	if (!copy)
 		return false;
 	memcpy(copy, input->bin, input->bin_size);
-	data->buffers[0].data             = copy;
+	data->buffers[0].data = copy;
 	data->buffers[0].data_free_method = cgltf_data_free_method_memory_free;
 	return true;
 }
@@ -1416,8 +1416,8 @@ bool aeron_gltf_cook_input(const AeronGltfCookInput* input, AeronGltfCookConsume
 		cJSON_Delete(doc);
 		doc = NULL;
 	}
-	SkinLayers* layers   = NULL;
-	char*       expanded = NULL;
+	SkinLayers* layers = NULL;
+	char* expanded = NULL;
 	if (doc) {
 		layers =
 			SkinLayers_Expand(doc, input->label, input->images, input->images_context, opts && opts->verbose);
@@ -1428,12 +1428,12 @@ bool aeron_gltf_cook_input(const AeronGltfCookInput* input, AeronGltfCookConsume
 			return false;
 		}
 	}
-	const char*   json          = expanded ? expanded : input->json;
-	const size_t  json_size     = expanded ? strlen(expanded) : input->json_size;
+	const char* json = expanded ? expanded : input->json;
+	const size_t json_size = expanded ? strlen(expanded) : input->json_size;
 	cgltf_options parse_options = { 0 };
-	cgltf_data*   data          = NULL;
-	cgltf_result  result        = cgltf_parse(&parse_options, json, json_size, &data);
-	const bool    parsed        = result == cgltf_result_success;
+	cgltf_data* data = NULL;
+	cgltf_result result = cgltf_parse(&parse_options, json, json_size, &data);
+	const bool parsed = result == cgltf_result_success;
 	if (parsed && !set_bin(input, data))
 		result = cgltf_result_data_too_short;
 	else if (parsed)
@@ -1465,15 +1465,15 @@ bool aeron_gltf_cook(const char* in_path, const char* out_path, const AeronGltfC
 	if (!in_path || !out_path)
 		return false;
 	size_t size = 0;
-	char*  text = read_file(in_path, &size);
+	char* text = read_file(in_path, &size);
 	if (!text) {
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] parse '%s' failed: %d", in_path,
 					  (int)cgltf_result_file_not_found);
 		return false;
 	}
-	const AeronGltfCookInput input     = { .json = text, .json_size = size, .label = in_path };
-	FileCookConsumerContext  context   = { out_path };
-	const bool               succeeded = aeron_gltf_cook_input(&input, write_cooked_glb, &context, opts);
+	const AeronGltfCookInput input = { .json = text, .json_size = size, .label = in_path };
+	FileCookConsumerContext context = { out_path };
+	const bool succeeded = aeron_gltf_cook_input(&input, write_cooked_glb, &context, opts);
 	free(text);
 	return succeeded;
 }
@@ -1482,15 +1482,15 @@ bool aeron_gltf_cook(const char* in_path, const char* out_path, const AeronGltfC
  * JSON chunk padded with spaces, and the BIN chunk padded with zeros. */
 typedef struct GlbBytes {
 	uint8_t* bytes;
-	size_t   size;
+	size_t size;
 } GlbBytes;
 
 static bool write_glb_bytes(void* context, const cgltf_data* data) {
-	GlbBytes*     out         = (GlbBytes*)context;
-	cgltf_options options     = { 0 };
-	options.type              = cgltf_file_type_glb;
+	GlbBytes* out = (GlbBytes*)context;
+	cgltf_options options = { 0 };
+	options.type = cgltf_file_type_glb;
 	const cgltf_size expected = cgltf_write(&options, NULL, 0, data);
-	char*            json     = expected ? (char*)malloc(expected) : NULL;
+	char* json = expected ? (char*)malloc(expected) : NULL;
 	/* The count includes the 0 byte that ends the text, which isn't
 	 * written. */
 	const cgltf_size written = json ? cgltf_write(&options, json, expected, data) : 0;
@@ -1499,12 +1499,12 @@ static bool write_glb_bytes(void* context, const cgltf_data* data) {
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] cannot write the GLB JSON");
 		return false;
 	}
-	const size_t   json_size = written - 1;
-	const size_t   json_pad  = (4 - json_size % 4) % 4;
-	const bool     has_bin   = data->bin && data->bin_size > 0;
-	const size_t   bin_pad   = has_bin ? (4 - data->bin_size % 4) % 4 : 0;
-	const size_t   total     = 12 + 8 + json_size + json_pad + (has_bin ? 8 + data->bin_size + bin_pad : 0);
-	uint8_t*       glb       = (uint8_t*)malloc(total);
+	const size_t json_size = written - 1;
+	const size_t json_pad = (4 - json_size % 4) % 4;
+	const bool has_bin = data->bin && data->bin_size > 0;
+	const size_t bin_pad = has_bin ? (4 - data->bin_size % 4) % 4 : 0;
+	const size_t total = 12 + 8 + json_size + json_pad + (has_bin ? 8 + data->bin_size + bin_pad : 0);
+	uint8_t* glb = (uint8_t*)malloc(total);
 	const uint32_t header[3] = { 0x46546C67u /* glTF */, 2u, (uint32_t)total };
 	const uint32_t json_head[2] = { (uint32_t)(json_size + json_pad), 0x4E4F534Au /* JSON */ };
 	if (!glb) {
@@ -1525,7 +1525,7 @@ static bool write_glb_bytes(void* context, const cgltf_data* data) {
 	}
 	free(json);
 	out->bytes = glb;
-	out->size  = total;
+	out->size = total;
 	return true;
 }
 
@@ -1536,7 +1536,7 @@ bool aeron_gltf_cook_glb(const AeronGltfCookInput* input, const AeronGltfCookOpt
 		free(out.bytes);
 		return false;
 	}
-	*glb      = out.bytes;
+	*glb = out.bytes;
 	*glb_size = out.size;
 	return true;
 }

@@ -11,49 +11,49 @@ typedef uint8_t DpWireU32[4];
 typedef uint8_t DpWireGuid[16];
 
 enum {
-	DP_PROTOCOL              = 2,
-	DP_MAX_DATAGRAM          = 1200,
-	DP_PEERS                 = 32,
-	DP_GROUPS                = 8,
-	DP_PAYLOAD               = 1024,
-	DP_FRAGMENT              = 1000,
+	DP_PROTOCOL = 2,
+	DP_MAX_DATAGRAM = 1200,
+	DP_PEERS = 32,
+	DP_GROUPS = 8,
+	DP_PAYLOAD = 1024,
+	DP_FRAGMENT = 1000,
 	DP_SESSION_NAME_CAPACITY = 64,
-	DP_SHORT_NAME_CAPACITY   = 32,
-	DP_LONG_NAME_CAPACITY    = 52
+	DP_SHORT_NAME_CAPACITY = 32,
+	DP_LONG_NAME_CAPACITY = 52
 };
 
 /* Envelope message kinds. */
 enum {
-	DP_OPEN      = 3,
-	DP_ACCEPT    = 4,
-	DP_CONTROL   = 5,
-	DP_RESULT    = 6,
-	DP_SNAPSHOT  = 7,
-	DP_ACK       = 8,
-	DP_GAME      = 9,
+	DP_OPEN = 3,
+	DP_ACCEPT = 4,
+	DP_CONTROL = 5,
+	DP_RESULT = 6,
+	DP_SNAPSHOT = 7,
+	DP_ACK = 8,
+	DP_GAME = 9,
 	DP_KEEPALIVE = 10,
-	DP_LEAVE     = 11
+	DP_LEAVE = 11
 };
 
 /* CONTROL operations; only create-player and rename-player are accepted remotely. */
 enum {
-	DP_CREATE_PLAYER  = 1,
+	DP_CREATE_PLAYER = 1,
 	DP_DESTROY_PLAYER = 2,
-	DP_RENAME_PLAYER  = 3,
-	DP_CREATE_GROUP   = 4,
-	DP_DESTROY_GROUP  = 5,
-	DP_ADD_GROUP      = 6,
-	DP_DELETE_GROUP   = 7
+	DP_RENAME_PLAYER = 3,
+	DP_CREATE_GROUP = 4,
+	DP_DESTROY_GROUP = 5,
+	DP_ADD_GROUP = 6,
+	DP_DELETE_GROUP = 7
 };
 
 typedef struct DpWireHeader {
-	uint8_t    magic[4];
-	DpWireU32  version;
+	uint8_t magic[4];
+	DpWireU32 version;
 	DpWireGuid application, session;
-	DpWireU32  sender, recipient;
-	uint8_t    kind, reserved;
-	DpWireU16  payload_size;
-	DpWireU32  request;
+	DpWireU32 sender, recipient;
+	uint8_t kind, reserved;
+	DpWireU16 payload_size;
+	DpWireU32 request;
 } DpWireHeader;
 
 typedef struct DpWireAccept {
@@ -62,7 +62,7 @@ typedef struct DpWireAccept {
 
 typedef struct DpWireControl {
 	DpWireU32 operation, player, reserved;
-	char      short_name[DP_SHORT_NAME_CAPACITY], long_name[DP_LONG_NAME_CAPACITY];
+	char short_name[DP_SHORT_NAME_CAPACITY], long_name[DP_LONG_NAME_CAPACITY];
 } DpWireControl;
 
 typedef struct DpWireResult {
@@ -71,20 +71,20 @@ typedef struct DpWireResult {
 
 typedef struct DpWirePeer {
 	DpWireU32 player;
-	uint8_t   active, groups;
-	char      short_name[DP_SHORT_NAME_CAPACITY], long_name[DP_LONG_NAME_CAPACITY];
+	uint8_t active, groups;
+	char short_name[DP_SHORT_NAME_CAPACITY], long_name[DP_LONG_NAME_CAPACITY];
 	DpWireU32 reserved;
 } DpWirePeer;
 
 typedef struct DpWireSnapshot {
-	DpWireU32  maximum, host;
-	DpWireU32  groups[DP_GROUPS];
+	DpWireU32 maximum, host;
+	DpWireU32 groups[DP_GROUPS];
 	DpWirePeer peers[DP_PEERS];
 } DpWireSnapshot;
 
 typedef struct DpWireFragment {
 	DpWireU32 index;
-	uint8_t   data[DP_FRAGMENT];
+	uint8_t data[DP_FRAGMENT];
 } DpWireFragment;
 
 typedef struct DpWireAck {
@@ -92,10 +92,10 @@ typedef struct DpWireAck {
 } DpWireAck;
 
 enum {
-	DP_HEADER                 = sizeof(DpWireHeader),
-	DP_SNAPSHOT_SIZE          = sizeof(DpWireSnapshot),
-	DP_FRAGMENT_HEADER        = offsetof(DpWireFragment, data),
-	DP_FRAGMENT_COUNT         = (DP_SNAPSHOT_SIZE + DP_FRAGMENT - 1) / DP_FRAGMENT,
+	DP_HEADER = sizeof(DpWireHeader),
+	DP_SNAPSHOT_SIZE = sizeof(DpWireSnapshot),
+	DP_FRAGMENT_HEADER = offsetof(DpWireFragment, data),
+	DP_FRAGMENT_COUNT = (DP_SNAPSHOT_SIZE + DP_FRAGMENT - 1) / DP_FRAGMENT,
 	DP_FRAGMENT_COMPLETE_MASK = (1u << DP_FRAGMENT_COUNT) - 1
 };
 

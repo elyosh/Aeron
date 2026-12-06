@@ -42,7 +42,7 @@ static const char* node_extension(const cgltf_node* node, const char* name) {
  * not a JSON object. */
 static bool parse_cooked_extension(const cgltf_node* node, cJSON** out) {
 	const char* extension = node_extension(node, AERON_FLIGHT_MODEL_COOKED_EXTENSION);
-	*out                  = extension ? cJSON_ParseWithOpts(extension, NULL, true) : NULL;
+	*out = extension ? cJSON_ParseWithOpts(extension, NULL, true) : NULL;
 	if (extension && !cJSON_IsObject(*out)) {
 		cJSON_Delete(*out);
 		*out = NULL;
@@ -227,8 +227,8 @@ static void transform_point(const float matrix[16], const float point[3], float 
 }
 
 static void transform_direction(const float matrix[16], const float direction[3], AeronFlightVec3* out) {
-	const float scale          = sqrtf(matrix[0] * matrix[0] + matrix[1] * matrix[1] + matrix[2] * matrix[2]);
-	float       transformed[3] = {
+	const float scale = sqrtf(matrix[0] * matrix[0] + matrix[1] * matrix[1] + matrix[2] * matrix[2]);
+	float transformed[3] = {
 		(matrix[0] * direction[0] + matrix[4] * direction[1] + matrix[8] * direction[2]) / scale,
 		(matrix[1] * direction[0] + matrix[5] * direction[1] + matrix[9] * direction[2]) / scale,
 		(matrix[2] * direction[0] + matrix[6] * direction[1] + matrix[10] * direction[2]) / scale,
@@ -248,7 +248,7 @@ static const cgltf_accessor* primitive_position(const cgltf_primitive* primitive
 static void bounds_include(AeronFlightBounds* bounds, const AeronFlightVec3* point, bool* initialized) {
 	if (!*initialized) {
 		bounds->min = bounds->max = *point;
-		*initialized              = true;
+		*initialized = true;
 		return;
 	}
 	if (point->x < bounds->min.x)
@@ -358,13 +358,13 @@ static AeronFlightVec3 bounds_center(const AeronFlightBounds* bounds) {
 static bool build_component_topology(const cgltf_node* node, AeronFlightComponent* component,
 									 AeronFlightBounds* topology_bounds) {
 	uint32_t position_count = 0;
-	uint32_t face_count     = 0;
+	uint32_t face_count = 0;
 	for (cgltf_size index = 0; index < node->mesh->primitives_count; ++index) {
 		const cgltf_primitive* primitive = &node->mesh->primitives[index];
-		const cgltf_accessor*  positions = primitive_position(primitive);
-		const uint32_t         indices   = primitive->indices ? (uint32_t)primitive->indices->count
-										   : positions        ? (uint32_t)positions->count
-															  : 0;
+		const cgltf_accessor* positions = primitive_position(primitive);
+		const uint32_t indices = primitive->indices ? (uint32_t)primitive->indices->count
+								 : positions        ? (uint32_t)positions->count
+													: 0;
 		if (!positions || primitive->type != cgltf_primitive_type_triangles || indices == 0 ||
 			indices % 3 != 0)
 			return false;
@@ -376,7 +376,7 @@ static bool build_component_topology(const cgltf_node* node, AeronFlightComponen
 	if (!position_count || !face_count)
 		return false;
 	component->topology.positions = calloc(position_count, sizeof *component->topology.positions);
-	component->topology.faces     = calloc(face_count, sizeof *component->topology.faces);
+	component->topology.faces = calloc(face_count, sizeof *component->topology.faces);
 	if (!component->topology.positions || !component->topology.faces)
 		return false;
 	component->topology.position_count = position_count;
@@ -384,11 +384,11 @@ static bool build_component_topology(const cgltf_node* node, AeronFlightComponen
 	float matrix[16];
 	cgltf_node_transform_world(node, matrix);
 	uint32_t position_offset = 0;
-	uint32_t face_offset     = 0;
-	bool     have_bounds     = false;
+	uint32_t face_offset = 0;
+	bool have_bounds = false;
 	for (cgltf_size primitive_index = 0; primitive_index < node->mesh->primitives_count; ++primitive_index) {
 		const cgltf_primitive* primitive = &node->mesh->primitives[primitive_index];
-		const cgltf_accessor*  positions = primitive_position(primitive);
+		const cgltf_accessor* positions = primitive_position(primitive);
 		for (cgltf_size index = 0; index < positions->count; ++index) {
 			float local[3];
 			float transformed[3];
@@ -406,7 +406,7 @@ static bool build_component_topology(const cgltf_node* node, AeronFlightComponen
 			primitive->indices ? (uint32_t)primitive->indices->count : (uint32_t)positions->count;
 		for (uint32_t index = 0; index < index_count; index += 3) {
 			AeronFlightFace* face = &component->topology.faces[face_offset];
-			float            gltf_points[3][3];
+			float gltf_points[3][3];
 			for (uint32_t corner = 0; corner < 3; ++corner) {
 				const cgltf_size local_index =
 					primitive->indices ? cgltf_accessor_read_index(primitive->indices, index + corner)
@@ -483,11 +483,11 @@ static bool build_model_articulations(const cJSON* extension, AeronFlightModel* 
 	if (!model->articulations)
 		return false;
 	for (int index = 0; index < count; ++index) {
-		const cJSON*             item      = cJSON_GetArrayItem(articulations, index);
-		const cJSON*             group     = cJSON_GetObjectItemCaseSensitive(item, "group");
-		const cJSON*             behavior  = cJSON_GetObjectItemCaseSensitive(item, "behavior");
-		AeronFlightArticulation* out       = &model->articulations[index];
-		int32_t                  component = 0, angle = 0, speed = 0, speed_back = 0;
+		const cJSON* item = cJSON_GetArrayItem(articulations, index);
+		const cJSON* group = cJSON_GetObjectItemCaseSensitive(item, "group");
+		const cJSON* behavior = cJSON_GetObjectItemCaseSensitive(item, "behavior");
+		AeronFlightArticulation* out = &model->articulations[index];
+		int32_t component = 0, angle = 0, speed = 0, speed_back = 0;
 		if (!cJSON_IsObject(item) || !cJSON_IsString(group) || !group->valuestring ||
 			!Aeron_FlightTagValid(group->valuestring) ||
 			!cJSON_GetObjectItemCaseSensitive(item, "component") ||
@@ -508,10 +508,10 @@ static bool build_model_articulations(const cJSON* extension, AeronFlightModel* 
 		strcpy(out->group, group->valuestring);
 		if (behavior)
 			strcpy(out->behavior, behavior->valuestring);
-		out->component            = (uint8_t)component;
-		out->angle                = (int16_t)angle;
-		out->speed                = (uint8_t)speed;
-		out->speed_back           = (uint8_t)speed_back;
+		out->component = (uint8_t)component;
+		out->angle = (int16_t)angle;
+		out->speed = (uint8_t)speed;
+		out->speed_back = (uint8_t)speed_back;
 		model->articulation_count = (uint32_t)index + 1;
 	}
 	return true;
@@ -606,11 +606,11 @@ static bool cooked_reference_view(const cgltf_data* data, const cJSON* extension
 								  const char* hash_field, const uint8_t** bytes, size_t* size,
 								  uint64_t* hash) {
 	const cJSON* reference = cJSON_GetObjectItemCaseSensitive(extension, field);
-	*bytes                 = NULL;
-	*size                  = 0;
+	*bytes = NULL;
+	*size = 0;
 	if (!reference)
 		return true;
-	int32_t  version     = 0;
+	int32_t version = 0;
 	uint32_t buffer_view = 0;
 	if (!cJSON_IsObject(reference) ||
 		!json_int(cJSON_GetObjectItemCaseSensitive(reference, "version"), &version) || version != 1 ||
@@ -623,7 +623,7 @@ static bool cooked_reference_view(const cgltf_data* data, const cJSON* extension
 		view->size > view->buffer->size - view->offset)
 		return false;
 	*bytes = (const uint8_t*)view->buffer->data + view->offset;
-	*size  = view->size;
+	*size = view->size;
 	return true;
 }
 
@@ -633,8 +633,8 @@ static bool cooked_reference_view(const cgltf_data* data, const cJSON* extension
 static bool parse_cooked_reference(const cgltf_data* data, const cJSON* extension, const char* field,
 								   const char* hash_field, bool* present, uint8_t** bytes, size_t* size,
 								   uint64_t* hash) {
-	const uint8_t* view      = NULL;
-	size_t         view_size = 0;
+	const uint8_t* view = NULL;
+	size_t view_size = 0;
 	if (!cooked_reference_view(data, extension, field, hash_field, &view, &view_size, hash))
 		return false;
 	if (!view)
@@ -643,14 +643,14 @@ static bool parse_cooked_reference(const cgltf_data* data, const cJSON* extensio
 	if (!*bytes)
 		return false;
 	memcpy(*bytes, view, view_size);
-	*size    = view_size;
+	*size = view_size;
 	*present = true;
 	return true;
 }
 
 static bool build_component_simulation_data(const cgltf_data* data, const cgltf_node* node,
 											AeronFlightComponent* component) {
-	cJSON*     cooked = NULL;
+	cJSON* cooked = NULL;
 	const bool ok =
 		parse_cooked_extension(node, &cooked) &&
 		parse_cooked_reference(data, cooked, "simulationData", "topologyHash",
@@ -667,7 +667,7 @@ static bool build_model_reflection_plane(const cJSON* extension, AeronFlightMode
 	if (!plane)
 		return true;
 	const cJSON* distance = cJSON_GetObjectItemCaseSensitive(plane, "distance");
-	float        position[3], size[2];
+	float position[3], size[2];
 	if (!cJSON_IsObject(plane) ||
 		!json_vector(cJSON_GetObjectItemCaseSensitive(plane, "position"), position, 3) ||
 		!json_vector(cJSON_GetObjectItemCaseSensitive(plane, "size"), size, 2) || !(size[0] > 0.0f) ||
@@ -678,19 +678,19 @@ static bool build_model_reflection_plane(const cJSON* extension, AeronFlightMode
 	AeronFlightVec3 center;
 	gltf_to_aeron(position, &center);
 	AeronFlightReflectionPlane* out = &model->reflection_plane;
-	out->center[0]                  = center.x;
-	out->center[1]                  = center.y;
-	out->center[2]                  = center.z;
-	out->size[0]                    = size[0];
-	out->size[1]                    = size[1];
-	out->distance                   = distance ? (float)distance->valuedouble : 0.1f;
-	model->has_reflection_plane     = true;
+	out->center[0] = center.x;
+	out->center[1] = center.y;
+	out->center[2] = center.z;
+	out->size[0] = size[0];
+	out->size[1] = size[1];
+	out->distance = distance ? (float)distance->valuedouble : 0.1f;
+	model->has_reflection_plane = true;
 	return true;
 }
 
 static bool build_model_render_data(const cgltf_data* data, const cgltf_node* root, AeronFlightModel* model) {
 	cJSON* extension = parse_flight_extension(root);
-	cJSON* cooked    = NULL;
+	cJSON* cooked = NULL;
 	if (!extension)
 		return false;
 	const bool ok =
@@ -748,25 +748,25 @@ static bool build_component_semantics(const cgltf_data* data, const cgltf_node* 
 		cJSON_Delete(extension);
 		return false;
 	}
-	component->mesh_type   = mesh_type;
+	component->mesh_type = mesh_type;
 	const cJSON* target_id = cJSON_GetObjectItemCaseSensitive(extension, "targetId");
 	if (target_id && !json_int(target_id, &component->target_id)) {
 		cJSON_Delete(extension);
 		return false;
 	}
-	float        target[3];
+	float target[3];
 	const cJSON* target_value = cJSON_GetObjectItemCaseSensitive(extension, "target");
 	if ((target_value && !json_vector(target_value, target, 3)) ||
 		(component->target_id != 0 && !target_value)) {
 		cJSON_Delete(extension);
 		return false;
 	}
-	float        descriptor_span[3], descriptor_center[3], descriptor_bounds_min[3], descriptor_bounds_max[3];
-	const cJSON* descriptor_span_value       = cJSON_GetObjectItemCaseSensitive(extension, "span");
-	const cJSON* descriptor_center_value     = cJSON_GetObjectItemCaseSensitive(extension, "center");
+	float descriptor_span[3], descriptor_center[3], descriptor_bounds_min[3], descriptor_bounds_max[3];
+	const cJSON* descriptor_span_value = cJSON_GetObjectItemCaseSensitive(extension, "span");
+	const cJSON* descriptor_center_value = cJSON_GetObjectItemCaseSensitive(extension, "center");
 	const cJSON* descriptor_bounds_min_value = cJSON_GetObjectItemCaseSensitive(extension, "boundsMin");
 	const cJSON* descriptor_bounds_max_value = cJSON_GetObjectItemCaseSensitive(extension, "boundsMax");
-	const int    descriptor_geometry_count =
+	const int descriptor_geometry_count =
 		(descriptor_span_value != NULL) + (descriptor_center_value != NULL) +
 		(descriptor_bounds_min_value != NULL) + (descriptor_bounds_max_value != NULL);
 	const bool has_descriptor_geometry = descriptor_geometry_count == 4;
@@ -778,9 +778,9 @@ static bool build_component_semantics(const cgltf_data* data, const cgltf_node* 
 		cJSON_Delete(extension);
 		return false;
 	}
-	float        pivot[3], rotation_axis[3], direction_axis[3], up_axis[3];
-	const cJSON* rotation     = cJSON_GetObjectItemCaseSensitive(extension, "rotation");
-	const bool   has_rotation = rotation != NULL;
+	float pivot[3], rotation_axis[3], direction_axis[3], up_axis[3];
+	const cJSON* rotation = cJSON_GetObjectItemCaseSensitive(extension, "rotation");
+	const bool has_rotation = rotation != NULL;
 	if (rotation &&
 		(!cJSON_IsObject(rotation) ||
 		 !json_vector(cJSON_GetObjectItemCaseSensitive(rotation, "pivot"), pivot, 3) ||
@@ -834,7 +834,7 @@ static bool build_component_semantics(const cgltf_data* data, const cgltf_node* 
 	}
 	if (!has_descriptor_geometry) {
 		/* The fallback descriptor describes the simulation geometry. */
-		component->descriptor_span   = bounds_span(&topology_bounds);
+		component->descriptor_span = bounds_span(&topology_bounds);
 		component->descriptor_center = bounds_center(&topology_bounds);
 		component->descriptor_bounds = topology_bounds;
 	}
@@ -855,8 +855,8 @@ static bool build_hardpoints(const cgltf_node* node, AeronFlightComponent* compo
 		const cgltf_node* child = node->children[index];
 		if (node_role(child) != FLIGHT_ROLE_HARDPOINT)
 			continue;
-		cJSON*  extension = parse_flight_extension(child);
-		int32_t type      = 0;
+		cJSON* extension = parse_flight_extension(child);
+		int32_t type = 0;
 		if (child->mesh || child->children_count || child->has_matrix || !finite_node_transform(child) ||
 			!identity_rotation_scale(child) || !extension || json_role(extension) != FLIGHT_ROLE_HARDPOINT ||
 			!json_flight_name(cJSON_GetObjectItemCaseSensitive(extension, "type"), "hardpoint type",
@@ -873,12 +873,12 @@ static bool build_hardpoints(const cgltf_node* node, AeronFlightComponent* compo
 			 !(camera->data.perspective.yfov > 0.0f && camera->data.perspective.yfov < 3.14159265f)))
 			return false;
 		AeronFlightHardpoint* hardpoint = &component->hardpoints[component->hardpoint_count++];
-		float                 matrix[16];
-		float                 origin[3] = { 0.0f, 0.0f, 0.0f };
-		float                 transformed[3];
+		float matrix[16];
+		float origin[3] = { 0.0f, 0.0f, 0.0f };
+		float transformed[3];
 		cgltf_node_transform_world(child, matrix);
 		transform_point(matrix, origin, transformed);
-		hardpoint->type         = type;
+		hardpoint->type = type;
 		hardpoint->vertical_fov = camera ? camera->data.perspective.yfov : 0.0f;
 		gltf_to_aeron(transformed, &hardpoint->position);
 	}
@@ -895,9 +895,9 @@ static bool append_engine_glows(const cgltf_node* node, uint32_t component_index
 		if (child->mesh || child->children_count || child->has_matrix || !finite_node_transform(child) ||
 			child->scale[0] <= 0.0f || child->scale[1] <= 0.0f || child->scale[2] == 0.0f)
 			return false;
-		cJSON*       extension = parse_flight_extension(child);
-		float        core_rgba[4], outer_rgba[4];
-		bool         enabled = true;
+		cJSON* extension = parse_flight_extension(child);
+		float core_rgba[4], outer_rgba[4];
+		bool enabled = true;
 		const cJSON* enabled_value =
 			extension ? cJSON_GetObjectItemCaseSensitive(extension, "enabled") : NULL;
 		if (!extension || json_role(extension) != FLIGHT_ROLE_ENGINE_GLOW ||
@@ -921,7 +921,7 @@ static bool append_engine_glows(const cgltf_node* node, uint32_t component_index
 																		sizeof *model->engine_glows);
 		if (!grown)
 			return false;
-		model->engine_glows         = grown;
+		model->engine_glows = grown;
 		AeronFlightEngineGlow* glow = &grown[model->engine_glow_count++];
 		memset(glow, 0, sizeof *glow);
 		float matrix[16];
@@ -930,9 +930,9 @@ static bool append_engine_glows(const cgltf_node* node, uint32_t component_index
 		cgltf_node_transform_world(child, matrix);
 		transform_point(matrix, origin, transformed);
 		gltf_to_aeron(transformed, &glow->position);
-		const float      signs[3]      = { 1.0f, 1.0f, child->scale[2] < 0.0f ? -1.0f : 1.0f };
-		AeronFlightVec3* axes[3]       = { &glow->right, &glow->up, &glow->look };
-		float*           dimensions[3] = { &glow->dimensions.x, &glow->dimensions.y, &glow->dimensions.z };
+		const float signs[3] = { 1.0f, 1.0f, child->scale[2] < 0.0f ? -1.0f : 1.0f };
+		AeronFlightVec3* axes[3] = { &glow->right, &glow->up, &glow->look };
+		float* dimensions[3] = { &glow->dimensions.x, &glow->dimensions.y, &glow->dimensions.z };
 		for (int axis = 0; axis < 3; ++axis) {
 			const float column[3] = { matrix[axis * 4 + 0], matrix[axis * 4 + 1], matrix[axis * 4 + 2] };
 			const float length = sqrtf(column[0] * column[0] + column[1] * column[1] + column[2] * column[2]);
@@ -948,7 +948,7 @@ static bool append_engine_glows(const cgltf_node* node, uint32_t component_index
 		}
 		memcpy(glow->core_rgba, core_rgba, sizeof core_rgba);
 		memcpy(glow->outer_rgba, outer_rgba, sizeof outer_rgba);
-		glow->enabled         = enabled;
+		glow->enabled = enabled;
 		glow->component_index = component_index;
 		++component->engine_glow_count;
 	}
@@ -969,14 +969,14 @@ static bool json_positive(const cJSON* value, float* out) {
  * tube. Fields that do not apply to the shape are rejected. */
 static bool parse_light_shape(const cJSON* extension, AeronFlightLightShape* shape, float* length,
 							  float size[2], bool* one_sided, float* radius) {
-	const cJSON* shape_value     = cJSON_GetObjectItemCaseSensitive(extension, "shape");
-	const cJSON* length_value    = cJSON_GetObjectItemCaseSensitive(extension, "length");
-	const cJSON* size_value      = cJSON_GetObjectItemCaseSensitive(extension, "size");
+	const cJSON* shape_value = cJSON_GetObjectItemCaseSensitive(extension, "shape");
+	const cJSON* length_value = cJSON_GetObjectItemCaseSensitive(extension, "length");
+	const cJSON* size_value = cJSON_GetObjectItemCaseSensitive(extension, "size");
 	const cJSON* one_sided_value = cJSON_GetObjectItemCaseSensitive(extension, "oneSided");
-	const cJSON* radius_value    = cJSON_GetObjectItemCaseSensitive(extension, "radius");
-	*shape                       = AERON_FLIGHT_LIGHT_POINT;
-	*one_sided                   = false;
-	*radius                      = AERON_FLIGHT_LIGHT_DEFAULT_RADIUS;
+	const cJSON* radius_value = cJSON_GetObjectItemCaseSensitive(extension, "radius");
+	*shape = AERON_FLIGHT_LIGHT_POINT;
+	*one_sided = false;
+	*radius = AERON_FLIGHT_LIGHT_DEFAULT_RADIUS;
 	if (shape_value) {
 		if (!cJSON_IsString(shape_value) || !shape_value->valuestring)
 			return false;
@@ -1025,7 +1025,7 @@ static bool parse_light_variants(const cJSON* extension, const cgltf_data* data,
 		return true;
 	if (!cJSON_IsArray(variants) || cJSON_GetArraySize(variants) == 0)
 		return false;
-	out->has_variants  = true;
+	out->has_variants = true;
 	const cJSON* entry = NULL;
 	cJSON_ArrayForEach(entry, variants) {
 		uint32_t bit = AERON_FLIGHT_LIGHT_OWN_MATERIALS;
@@ -1084,18 +1084,18 @@ static bool append_lights(const cgltf_data* data, const cgltf_node* node, uint32
 		if (!isfinite(light->intensity) || light->intensity < 0.0f || !isfinite(light->range) ||
 			light->range < 0.0f)
 			return false;
-		cJSON*                extension = parse_flight_extension(child);
+		cJSON* extension = parse_flight_extension(child);
 		AeronFlightLightShape shape;
-		float                 length = 0.0f, size[2] = { 0.0f, 0.0f }, radius;
-		bool                  one_sided;
-		const cJSON*          baked = extension ? cJSON_GetObjectItemCaseSensitive(extension, "baked") : NULL;
-		const bool valid    = extension &&
-							  parse_light_shape(extension, &shape, &length, size, &one_sided, &radius) &&
-							  (!spot || shape == AERON_FLIGHT_LIGHT_POINT) && (!baked || cJSON_IsBool(baked));
+		float length = 0.0f, size[2] = { 0.0f, 0.0f }, radius;
+		bool one_sided;
+		const cJSON* baked = extension ? cJSON_GetObjectItemCaseSensitive(extension, "baked") : NULL;
+		const bool valid = extension &&
+						   parse_light_shape(extension, &shape, &length, size, &one_sided, &radius) &&
+						   (!spot || shape == AERON_FLIGHT_LIGHT_POINT) && (!baked || cJSON_IsBool(baked));
 		const bool is_baked = cJSON_IsTrue(baked);
 		AeronFlightLight light_variants;
 		memset(&light_variants, 0, sizeof light_variants);
-		const bool     variants_valid = valid && parse_light_variants(extension, data, &light_variants);
+		const bool variants_valid = valid && parse_light_variants(extension, data, &light_variants);
 		const uint32_t tag_groups =
 			variants_valid
 				? Aeron_FlightTagGroupsMask(groups, cJSON_GetObjectItemCaseSensitive(extension, "tags"))
@@ -1107,11 +1107,11 @@ static bool append_lights(const cgltf_data* data, const cgltf_node* node, uint32
 			realloc(model->lights, (size_t)(model->light_count + 1) * sizeof *model->lights);
 		if (!grown)
 			return false;
-		model->lights         = grown;
+		model->lights = grown;
 		AeronFlightLight* out = &grown[model->light_count++];
 		memset(out, 0, sizeof *out);
 		out->has_variants = light_variants.has_variants;
-		out->tag_groups   = tag_groups;
+		out->tag_groups = tag_groups;
 		memcpy(out->variant_mask, light_variants.variant_mask, sizeof out->variant_mask);
 		float matrix[16];
 		float origin[3] = { 0.0f, 0.0f, 0.0f };
@@ -1120,11 +1120,11 @@ static bool append_lights(const cgltf_data* data, const cgltf_node* node, uint32
 		transform_point(matrix, origin, transformed);
 		gltf_to_aeron(transformed, &out->position);
 		memcpy(out->color, light->color, sizeof out->color);
-		out->intensity       = light->intensity;
-		out->range           = light->range;
+		out->intensity = light->intensity;
+		out->range = light->range;
 		out->component_index = component_index;
-		out->shape           = shape;
-		out->baked           = is_baked;
+		out->shape = shape;
+		out->baked = is_baked;
 		if (spot) {
 			out->spot_inner_angle = light->spot_inner_cone_angle;
 			out->spot_outer_angle = light->spot_outer_cone_angle;
@@ -1133,7 +1133,7 @@ static bool append_lights(const cgltf_data* data, const cgltf_node* node, uint32
 		const float local_x[3] = { 0.5f * (shape == AERON_FLIGHT_LIGHT_TUBE ? length : size[0]), 0.0f, 0.0f };
 		const float local_y[3] = { 0.0f, 0.5f * size[1], 0.0f };
 		const float local_r[3] = { radius, 0.0f, 0.0f };
-		const float back[3]    = { 0.0f, 0.0f, -1.0f };
+		const float back[3] = { 0.0f, 0.0f, -1.0f };
 		if (shape != AERON_FLIGHT_LIGHT_POINT) {
 			transform_vector(matrix, local_x, transformed);
 			gltf_to_aeron(transformed, &out->half_x);
@@ -1179,9 +1179,9 @@ static uint32_t control_parent_row(const cgltf_node* node, const cgltf_node* roo
  * metres), in the node's frame, into model space. Exactly one is given, and
  * an axis isn't zero. */
 static bool parse_control_motion(const cJSON* extension, const float matrix[16], AeronFlightControl* out) {
-	const cJSON* rotate    = cJSON_GetObjectItemCaseSensitive(extension, "rotate");
+	const cJSON* rotate = cJSON_GetObjectItemCaseSensitive(extension, "rotate");
 	const cJSON* translate = cJSON_GetObjectItemCaseSensitive(extension, "translate");
-	float        vector[3], world[3];
+	float vector[3], world[3];
 	if ((rotate != NULL) == (translate != NULL))
 		return false;
 	if (translate) {
@@ -1229,10 +1229,10 @@ static bool build_controls(const cgltf_data* data, const char* source_label, Aer
 	model->controls = calloc(count, sizeof *model->controls);
 	if (!model->controls)
 		return false;
-	model->control_count   = count;
+	model->control_count = count;
 	const cgltf_node* root = data->scene->nodes[0];
 	for (uint32_t index = 0; index < count; ++index) {
-		const cgltf_node*   node    = nodes[index];
+		const cgltf_node* node = nodes[index];
 		AeronFlightControl* control = &model->controls[index];
 		if (node->skin || !uniform_positive_transform(node) || (node->mesh && has_morph_targets(node->mesh)))
 			return false;
@@ -1251,10 +1251,10 @@ static bool build_controls(const cgltf_data* data, const char* source_label, Aer
 		cgltf_node_transform_world(node, matrix);
 		transform_point(matrix, origin, transformed);
 		gltf_to_aeron(transformed, &control->pivot);
-		cJSON*          extension = parse_flight_extension(node);
-		AeronFlightTag* tags      = NULL;
-		uint32_t        tag_count = 0;
-		const bool      valid =
+		cJSON* extension = parse_flight_extension(node);
+		AeronFlightTag* tags = NULL;
+		uint32_t tag_count = 0;
+		const bool valid =
 			extension && parse_control_motion(extension, matrix, control) &&
 			Aeron_FlightTagsParse(cJSON_GetObjectItemCaseSensitive(extension, "tags"), &tags, &tag_count) &&
 			tag_count <= AERON_FLIGHT_CONTROL_MAX_TAGS;
@@ -1292,11 +1292,11 @@ static bool build_semantics(const cgltf_data* data, const char* source_label, Ae
 	model->components = calloc(root->children_count, sizeof *model->components);
 	if (!model->components)
 		return false;
-	model->component_count  = (uint32_t)root->children_count;
+	model->component_count = (uint32_t)root->children_count;
 	model->bridge_component = -1;
-	bool have_model_bounds  = false;
+	bool have_model_bounds = false;
 	for (uint32_t index = 0; index < model->component_count; ++index) {
-		const cgltf_node*     node      = root->children[index];
+		const cgltf_node* node = root->children[index];
 		AeronFlightComponent* component = &model->components[index];
 		if (node_role(node) != FLIGHT_ROLE_COMPONENT)
 			return false;
@@ -1323,7 +1323,7 @@ static bool build_semantics(const cgltf_data* data, const char* source_label, Ae
 			bounds_include(&model->bounds, &model->controls[index].bounds.max, &have_model_bounds);
 		}
 	}
-	model->max_extent    = model->bounds.max.x - model->bounds.min.x;
+	model->max_extent = model->bounds.max.x - model->bounds.min.x;
 	const float extent_y = model->bounds.max.y - model->bounds.min.y;
 	const float extent_z = model->bounds.max.z - model->bounds.min.z;
 	if (extent_y > model->max_extent)
@@ -1331,7 +1331,7 @@ static bool build_semantics(const cgltf_data* data, const char* source_label, Ae
 	if (extent_z > model->max_extent)
 		model->max_extent = extent_z;
 	for (cgltf_size index = 0; index < data->nodes_count; ++index) {
-		const cgltf_node*    node = &data->nodes[index];
+		const cgltf_node* node = &data->nodes[index];
 		const FlightNodeRole role = node_role(node);
 		if (role == FLIGHT_ROLE_INVALID || (role == FLIGHT_ROLE_MODEL && node != root) ||
 			(role == FLIGHT_ROLE_COMPONENT && node->parent != root) ||
@@ -1350,8 +1350,8 @@ static bool build_semantics(const cgltf_data* data, const char* source_label, Ae
 
 /* Loads the cooked probes (`probeData`) of the model root, if present. */
 static bool build_model_probes(const cgltf_data* data, AeronFlightModel* model, const char* source_label) {
-	cJSON*     extension  = NULL;
-	char       error[256] = "malformed " AERON_FLIGHT_MODEL_COOKED_EXTENSION;
+	cJSON* extension = NULL;
+	char error[256] = "malformed " AERON_FLIGHT_MODEL_COOKED_EXTENSION;
 	const bool ok =
 		parse_cooked_extension(data->scene->nodes[0], &extension) &&
 		(!extension || Aeron_FlightProbesFromExtension(data, extension, &model->probes, error, sizeof error));
@@ -1367,12 +1367,12 @@ static bool build_render_bvh(AeronFlightModel* model, const char* source_label) 
 	if (!render->vertex_count || render->index_count < 3)
 		return !model->has_render_data;
 	const AeronFaceBvhGeometry geometry = {
-		.positions       = render->vertices[0].pos,
+		.positions = render->vertices[0].pos,
 		.position_stride = sizeof *render->vertices,
-		.position_count  = render->vertex_count,
-		.triangles       = render->indices,
+		.position_count = render->vertex_count,
+		.triangles = render->indices,
 		.triangle_stride = 3 * sizeof *render->indices,
-		.triangle_count  = render->index_count / 3,
+		.triangle_count = render->index_count / 3,
 	};
 	if (model->has_render_data) {
 		char detail[160] = { 0 };
@@ -1393,14 +1393,14 @@ static bool build_render_bvh(AeronFlightModel* model, const char* source_label) 
 static uint64_t render_mesh_hash(const AeronFlightModel* model) {
 	if (model->has_render_data)
 		return model->render_mesh_hash;
-	const AeronGltfModel*      render   = &model->render;
+	const AeronGltfModel* render = &model->render;
 	const AeronFaceBvhGeometry geometry = {
-		.positions       = render->vertices[0].pos,
+		.positions = render->vertices[0].pos,
 		.position_stride = sizeof *render->vertices,
-		.position_count  = render->vertex_count,
-		.triangles       = render->indices,
+		.position_count = render->vertex_count,
+		.triangles = render->indices,
 		.triangle_stride = 3 * sizeof *render->indices,
-		.triangle_count  = render->index_count / 3,
+		.triangle_count = render->index_count / 3,
 	};
 	return AeronFaceBvh_MeshHash(&geometry);
 }
@@ -1410,11 +1410,11 @@ static uint64_t render_mesh_hash(const AeronFlightModel* model) {
  * dropped with a message, and the model loads without it. */
 static void build_model_emissive_light(const cgltf_data* data, AeronFlightModel* model,
 									   const char* source_label) {
-	cJSON*         extension = NULL;
-	const uint8_t* bytes     = NULL;
-	size_t         size      = 0;
-	uint64_t       hash      = 0;
-	const bool     parsed =
+	cJSON* extension = NULL;
+	const uint8_t* bytes = NULL;
+	size_t size = 0;
+	uint64_t hash = 0;
+	const bool parsed =
 		parse_cooked_extension(data->scene->nodes[0], &extension) &&
 		cooked_reference_view(data, extension, "emissiveLightData", "meshHash", &bytes, &size, &hash);
 	cJSON_Delete(extension);
@@ -1434,8 +1434,8 @@ static void build_model_emissive_light(const cgltf_data* data, AeronFlightModel*
 				source_label);
 		return;
 	}
-	AeronFlightEmissiveLight*            light = calloc(1, sizeof *light);
-	char                                 detail[192];
+	AeronFlightEmissiveLight* light = calloc(1, sizeof *light);
+	char detail[192];
 	const AeronFlightEmissiveLightResult result =
 		light ? Aeron_FlightEmissiveLightRead(bytes, size, render, model->component_count, light, detail,
 											  sizeof detail)
@@ -1465,7 +1465,7 @@ static uint32_t lod_read_u32(const uint8_t* p) {
 
 static float lod_read_float(const uint8_t* p) {
 	const uint32_t bits = lod_read_u32(p);
-	float          value;
+	float value;
 	memcpy(&value, &bits, sizeof value);
 	return value;
 }
@@ -1479,8 +1479,8 @@ static float lod_read_float(const uint8_t* p) {
  * doesn't fit. */
 static bool load_lod_data(AeronFlightModel* model, char* detail, size_t detail_size) {
 	AeronGltfModel* render = &model->render;
-	const uint8_t*  p      = model->lod_data;
-	const size_t    size   = model->lod_data_size;
+	const uint8_t* p = model->lod_data;
+	const size_t size = model->lod_data_size;
 	if (size < 16 || memcmp(p, "ALOD", 4) != 0 || lod_read_u32(p + 4) != 1) {
 		snprintf(detail, detail_size, "not version 1 level data");
 		return false;
@@ -1500,15 +1500,15 @@ static bool load_lod_data(AeronFlightModel* model, char* detail, size_t detail_s
 	}
 	/* The level headers, and the size they add up to. */
 	AeronGltfLod lods[AERON_GLTF_MAX_LODS];
-	uint32_t     added[AERON_GLTF_MAX_LODS];
-	size_t       needed        = 16 + (size_t)levels * 36;
-	uint64_t     total_indices = 0, total_added = 0;
+	uint32_t added[AERON_GLTF_MAX_LODS];
+	size_t needed = 16 + (size_t)levels * 36;
+	uint64_t total_indices = 0, total_added = 0;
 	for (uint32_t l = 0; l < levels; l++) {
-		const uint8_t* h     = p + 16 + (size_t)l * 36;
-		lods[l].error        = lod_read_float(h);
-		lods[l].index_count  = lod_read_u32(h + 4);
+		const uint8_t* h = p + 16 + (size_t)l * 36;
+		lods[l].error = lod_read_float(h);
+		lods[l].index_count = lod_read_u32(h + 4);
 		lods[l].index_offset = (uint32_t)total_indices;
-		uint64_t ranges      = 0;
+		uint64_t ranges = 0;
 		for (int k = 0; k < 6; k++) {
 			lods[l].ranges[k] = lod_read_u32(h + 8 + 4 * (size_t)k);
 			if (k % 2 == 0)
@@ -1529,7 +1529,7 @@ static bool load_lod_data(AeronFlightModel* model, char* detail, size_t detail_s
 		snprintf(detail, detail_size, "size %zu, expected %zu", size, needed);
 		return false;
 	}
-	uint32_t*        indices = malloc(sizeof *indices * (size_t)(total_indices ? total_indices : 1));
+	uint32_t* indices = malloc(sizeof *indices * (size_t)(total_indices ? total_indices : 1));
 	AeronGltfVertex* vertices =
 		realloc(render->vertices, sizeof *vertices * (size_t)(render->vertex_count + total_added));
 	if (!indices || !vertices) {
@@ -1539,9 +1539,9 @@ static bool load_lod_data(AeronFlightModel* model, char* detail, size_t detail_s
 		snprintf(detail, detail_size, "out of memory");
 		return false;
 	}
-	render->vertices    = vertices;
-	const uint8_t* q    = p + 16 + (size_t)levels * 36;
-	uint32_t       next = render->vertex_count;
+	render->vertices = vertices;
+	const uint8_t* q = p + 16 + (size_t)levels * 36;
+	uint32_t next = render->vertex_count;
 	for (uint32_t l = 0; l < levels; l++) {
 		/* A level's indices may use level 0's vertices and those added up to
 		 * and including its own. */
@@ -1556,7 +1556,7 @@ static bool load_lod_data(AeronFlightModel* model, char* detail, size_t detail_s
 		}
 		for (uint32_t a = 0; a < added[l]; a++, q += LOD_ADDED_VERTEX_SIZE) {
 			const uint32_t source = lod_read_u32(q);
-			const uint32_t prim   = lod_read_u32(q + 4);
+			const uint32_t prim = lod_read_u32(q + 4);
 			if (source >= render->vertex_count || prim >= render->total_prim_count) {
 				free(indices);
 				snprintf(detail, detail_size, "level %u adds an invalid vertex", l + 1);
@@ -1564,10 +1564,10 @@ static bool load_lod_data(AeronFlightModel* model, char* detail, size_t detail_s
 			}
 			/* The source gives the position and the component. */
 			AeronGltfVertex* v = &vertices[next++];
-			*v                 = vertices[source];
-			v->prim_id         = prim;
-			v->uv[0]           = lod_read_float(q + 8);
-			v->uv[1]           = lod_read_float(q + 12);
+			*v = vertices[source];
+			v->prim_id = prim;
+			v->uv[0] = lod_read_float(q + 8);
+			v->uv[1] = lod_read_float(q + 12);
 			for (int k = 0; k < 3; k++)
 				v->normal[k] = lod_read_float(q + 16 + 4 * (size_t)k);
 			for (int k = 0; k < 4; k++)
@@ -1576,8 +1576,8 @@ static bool load_lod_data(AeronFlightModel* model, char* detail, size_t detail_s
 	}
 	render->lod_count = levels;
 	memcpy(render->lods, lods, sizeof lods[0] * levels);
-	render->lod_indices      = indices;
-	render->lod_index_count  = (uint32_t)total_indices;
+	render->lod_indices = indices;
+	render->lod_index_count = (uint32_t)total_indices;
 	render->lod_vertex_count = (uint32_t)total_added;
 	return true;
 }
@@ -1617,7 +1617,7 @@ bool Aeron_FlightModelBuildData(const cgltf_data* data, const char* source_label
 
 static cgltf_data* parse_glb_memory(const void* bytes, size_t size) {
 	cgltf_options options = { 0 };
-	cgltf_data*   data    = NULL;
+	cgltf_data* data = NULL;
 	if (cgltf_parse(&options, bytes, size, &data) != cgltf_result_success)
 		return NULL;
 	/* Attaches the GLB binary chunk (and decodes data: URIs). Without a base
@@ -1670,17 +1670,17 @@ bool Aeron_FlightModelReadDescriptorBounds(const void* json, size_t size, AeronF
 	if (!json || !size || !out)
 		return false;
 	cgltf_options options = { 0 };
-	cgltf_data*   data    = NULL;
+	cgltf_data* data = NULL;
 	if (cgltf_parse(&options, json, size, &data) != cgltf_result_success)
 		return false;
 	const cgltf_node* root = data->scene && data->scene->nodes_count == 1 ? data->scene->nodes[0] : NULL;
-	bool              ok   = root && node_role(root) == FLIGHT_ROLE_MODEL && root->children_count > 0;
-	bool              have_bounds = false;
+	bool ok = root && node_role(root) == FLIGHT_ROLE_MODEL && root->children_count > 0;
+	bool have_bounds = false;
 	memset(out, 0, sizeof *out);
 	for (cgltf_size index = 0; ok && index < root->children_count; ++index) {
-		const cgltf_node*    node      = root->children[index];
-		cJSON*               extension = parse_flight_extension(node);
-		float                span[3], center[3], bounds_min[3], bounds_max[3];
+		const cgltf_node* node = root->children[index];
+		cJSON* extension = parse_flight_extension(node);
+		float span[3], center[3], bounds_min[3], bounds_max[3];
 		AeronFlightComponent component;
 		ok = extension && json_role(extension) == FLIGHT_ROLE_COMPONENT &&
 			 json_vector(cJSON_GetObjectItemCaseSensitive(extension, "span"), span, 3) &&
@@ -1728,12 +1728,12 @@ void Aeron_FlightModelReleaseSimulationData(AeronFlightModel* model) {
 		free(component->tags);
 		free(component->simulation_data);
 		memset(&component->topology, 0, sizeof component->topology);
-		component->hardpoint_count      = 0;
-		component->hardpoints           = NULL;
-		component->tag_count            = 0;
-		component->tags                 = NULL;
-		component->has_simulation_data  = false;
-		component->simulation_data      = NULL;
+		component->hardpoint_count = 0;
+		component->hardpoints = NULL;
+		component->tag_count = 0;
+		component->tags = NULL;
+		component->has_simulation_data = false;
+		component->simulation_data = NULL;
 		component->simulation_data_size = 0;
 	}
 	free(model->render_data);
@@ -1741,18 +1741,18 @@ void Aeron_FlightModelReleaseSimulationData(AeronFlightModel* model) {
 	free(model->articulations);
 	free(model->articulation_settings);
 	free(model->component_sets);
-	model->has_lod_data               = false;
-	model->lod_data                   = NULL;
-	model->lod_data_size              = 0;
-	model->component_set_count        = 0;
-	model->component_sets             = NULL;
-	model->has_render_data            = false;
-	model->render_data                = NULL;
-	model->render_data_size           = 0;
-	model->articulation_count         = 0;
-	model->articulations              = NULL;
+	model->has_lod_data = false;
+	model->lod_data = NULL;
+	model->lod_data_size = 0;
+	model->component_set_count = 0;
+	model->component_sets = NULL;
+	model->has_render_data = false;
+	model->render_data = NULL;
+	model->render_data_size = 0;
+	model->articulation_count = 0;
+	model->articulations = NULL;
 	model->articulation_setting_count = 0;
-	model->articulation_settings      = NULL;
+	model->articulation_settings = NULL;
 }
 
 void Aeron_FlightModelFree(AeronFlightModel* model) {
@@ -1783,14 +1783,14 @@ void Aeron_FlightModelFreeSemantics(AeronFlightModel* model) {
 	free(model->render_data);
 	free(model->lod_data);
 	/* Render data has its own release path; leave it untouched. */
-	const AeronGltfModel            render         = model->render;
-	AeronFaceBvh* const             render_bvh     = model->render_bvh;
-	AeronFlightProbes* const        probes         = model->probes;
+	const AeronGltfModel render = model->render;
+	AeronFaceBvh* const render_bvh = model->render_bvh;
+	AeronFlightProbes* const probes = model->probes;
 	AeronFlightEmissiveLight* const emissive_light = model->emissive_light;
 	memset(model, 0, sizeof *model);
-	model->render         = render;
-	model->render_bvh     = render_bvh;
-	model->probes         = probes;
+	model->render = render;
+	model->render_bvh = render_bvh;
+	model->probes = probes;
 	model->emissive_light = emissive_light;
 }
 

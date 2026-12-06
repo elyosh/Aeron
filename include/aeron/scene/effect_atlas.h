@@ -31,11 +31,11 @@ typedef struct AeronEffectAtlas AeronEffectAtlas;
 
 /* One library image. `rect` is in texels of a page (AeronEffectAtlas_PageSize). */
 typedef struct AeronEffectImage {
-	bool     present[2]; /* per texture (AERON_EFFECT_*): the image has one */
+	bool present[2];     /* per texture (AERON_EFFECT_*): the image has one */
 	uint32_t layer[2];   /* array layer of the atlas texture */
 	uint32_t rect[2][4]; /* x, y, w, h */
 	uint32_t lod[2];     /* deepest mip level the image may sample */
-	float    crop[4];    /* sampled part in the image's UV: u0, v0, u1, v1 */
+	float crop[4];       /* sampled part in the image's UV: u0, v0, u1, v1 */
 } AeronEffectImage;
 
 /* An atlas loading libraries from `dir` under `root` of `vfs` (borrowed;
@@ -47,8 +47,8 @@ void AeronEffectAtlas_Destroy(AeronEffectAtlas* atlas);
 /* Loads library `name` through `cmd` (no pass may be open), or takes another
  * reference to it when it is resident. Returns 0 when it cannot be read or
  * does not fit the atlas's pages (logged). */
-int  AeronEffectAtlas_Acquire(AeronEffectAtlas* atlas, AeronCommandBuffer* cmd, const char* name,
-							  uint32_t* out_library);
+int AeronEffectAtlas_Acquire(AeronEffectAtlas* atlas, AeronCommandBuffer* cmd, const char* name,
+							 uint32_t* out_library);
 void AeronEffectAtlas_Release(AeronEffectAtlas* atlas, uint32_t library);
 
 /* Destroys the textures retired by growth; call once the command buffers that
@@ -89,9 +89,9 @@ void AeronEffectData_Destroy(AeronEffectData* data);
 #define AERON_EFFECT_ENERGY_COUNT 3
 
 typedef struct AeronEffectEnergy {
-	bool     once;     /* held at the last frame, else looped */
-	float    strength; /* emission scale */
-	float    tile;     /* projection tile, as a fraction of a mesh's largest extent */
+	bool once;      /* held at the last frame, else looped */
+	float strength; /* emission scale */
+	float tile;     /* projection tile, as a fraction of a mesh's largest extent */
 	uint32_t frame_count;
 } AeronEffectEnergy;
 

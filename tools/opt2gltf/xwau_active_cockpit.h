@@ -31,17 +31,17 @@
 #define XWAU_ACTIVE_COCKPIT_MAX_BUTTONS 80
 
 typedef struct XwauActiveCockpitButton {
-	float       rect[4]; /* u0, v0, u1, v1, sorted */
-	const char* action;  /* an action name of `names`, or a fixed one */
+	float rect[4];      /* u0, v0, u1, v1, sorted */
+	const char* action; /* an action name of `names`, or a fixed one */
 } XwauActiveCockpitButton;
 
 typedef struct XwauActiveCockpit {
 	/* One entry per OPT texture: the JSON text of the `buttons` list of the
 	 * texture's material, or NULL. */
-	char**  buttons;
+	char** buttons;
 	int32_t texture_count;
-	int     converted; /* rectangles that became buttons */
-	int     skipped;   /* rectangles whose key has no action */
+	int converted; /* rectangles that became buttons */
+	int skipped;   /* rectangles whose key has no action */
 } XwauActiveCockpit;
 
 /* Reads the value of an `action` line, after its `=`. `width` and `height`

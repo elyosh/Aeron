@@ -76,11 +76,11 @@ void ui_collect_input(AeronUiContext* ctx) {
 	const AeronInputSnapshot* in = ctx->input;
 
 	memset(ctx->nav, 0, sizeof ctx->nav);
-	ctx->nav_accept           = 0;
-	ctx->nav_accept_down      = 0;
-	ctx->nav_cancel           = 0;
-	ctx->nav_tab_next         = 0;
-	ctx->nav_tab_prev         = 0;
+	ctx->nav_accept = 0;
+	ctx->nav_accept_down = 0;
+	ctx->nav_cancel = 0;
+	ctx->nav_tab_next = 0;
+	ctx->nav_tab_prev = 0;
 	ctx->focus_at_frame_start = ctx->focus_id;
 
 	/* Left-stick hysteresis across connected gamepads (strongest axis). */
@@ -108,7 +108,7 @@ void ui_collect_input(AeronUiContext* ctx) {
 	if (ui_capture_active(ctx)) {
 		for (int dir = 0; dir < UI_DIR_COUNT; dir++) {
 			ctx->held_prev[dir] = ui_pad_dir_held(ctx, dir);
-			ctx->repeat_t[dir]  = 0.0f;
+			ctx->repeat_t[dir] = 0.0f;
 		}
 		return;
 	}
@@ -144,7 +144,7 @@ void ui_collect_input(AeronUiContext* ctx) {
 			ctx->repeat_t[dir] = 0.0f;
 		} else if (held) {
 			ctx->repeat_t[dir] += ctx->dt;
-			const float delay    = ctx->theme.repeat_delay_s;
+			const float delay = ctx->theme.repeat_delay_s;
 			const float interval = fmaxf(ctx->theme.repeat_interval_s, 1.0f / 120.0f);
 			while (ctx->repeat_t[dir] >= delay + interval) {
 				ctx->nav[dir]++;
@@ -180,16 +180,16 @@ int ui_consume_adjust(AeronUiContext* ctx, AeronUiId id) {
 	if (!ui_is_focused(ctx, id)) {
 		return 0;
 	}
-	const int delta        = ctx->nav[UI_DIR_RIGHT] - ctx->nav[UI_DIR_LEFT];
-	ctx->nav[UI_DIR_LEFT]  = 0;
+	const int delta = ctx->nav[UI_DIR_RIGHT] - ctx->nav[UI_DIR_LEFT];
+	ctx->nav[UI_DIR_LEFT] = 0;
 	ctx->nav[UI_DIR_RIGHT] = 0;
 	return delta;
 }
 
 int ui_widget_behavior(AeronUiContext* ctx, AeronUiId id, const UiRect* rect, int focusable) {
-	const UiLayout*   top       = ui_layout_top(ctx);
-	const AeronRectI* clip      = (top && top->clip.width > 0) ? &top->clip : NULL;
-	int               activated = 0;
+	const UiLayout* top = ui_layout_top(ctx);
+	const AeronRectI* clip = (top && top->clip.width > 0) ? &top->clip : NULL;
+	int activated = 0;
 
 	ui_record_widget(ctx, id, rect, focusable);
 
@@ -266,19 +266,19 @@ static int ui_column_hop(const AeronUiContext* ctx, int from, int direction, int
 	if (cur->col_run < 0) {
 		return -1;
 	}
-	const float cy        = cur->rect.y + cur->rect.h * 0.5f;
-	int         best      = -1;
-	float       best_cost = 0.0f;
+	const float cy = cur->rect.y + cur->rect.h * 0.5f;
+	int best = -1;
+	float best_cost = 0.0f;
 	for (int i = 0; i < ctx->widget_count; i++) {
 		const UiWidgetRec* w = &ctx->widgets[i];
 		if (!w->focusable || w->scope != top_scope || w->col_run != cur->col_run ||
 			w->column != cur->column + direction) {
 			continue;
 		}
-		const float wy   = w->rect.y + w->rect.h * 0.5f;
+		const float wy = w->rect.y + w->rect.h * 0.5f;
 		const float cost = fabsf(wy - cy);
 		if (best < 0 || cost < best_cost) {
-			best      = i;
+			best = i;
 			best_cost = cost;
 		}
 	}
@@ -301,20 +301,20 @@ static void ui_scroll_focus_into_view(AeronUiContext* ctx, const UiWidgetRec* fo
 	if (!slot) {
 		return;
 	}
-	const float view_top     = scroll->view_y;
-	const float view_bottom  = scroll->view_y + scroll->view_h;
-	const float margin       = fminf(ui_ref(ctx, ctx->theme.row_height + ctx->theme.item_spacing),
-									 fmaxf(0.0f, (scroll->view_h - focused->rect.h) * 0.5f));
-	const float focus_top    = focused->rect.y - margin;
+	const float view_top = scroll->view_y;
+	const float view_bottom = scroll->view_y + scroll->view_h;
+	const float margin = fminf(ui_ref(ctx, ctx->theme.row_height + ctx->theme.item_spacing),
+							   fmaxf(0.0f, (scroll->view_h - focused->rect.h) * 0.5f));
+	const float focus_top = focused->rect.y - margin;
 	const float focus_bottom = focused->rect.y + focused->rect.h + margin;
-	float       offset       = slot->v0;
+	float offset = slot->v0;
 	if (focus_top < view_top) {
 		offset -= view_top - focus_top;
 	} else if (focus_bottom > view_bottom) {
 		offset += focus_bottom - view_bottom;
 	}
 	const float max_offset = fmaxf(0.0f, scroll->content_h - scroll->view_h);
-	slot->v0               = fminf(fmaxf(offset, 0.0f), max_offset);
+	slot->v0 = fminf(fmaxf(offset, 0.0f), max_offset);
 }
 
 void ui_resolve_navigation(AeronUiContext* ctx) {
@@ -331,8 +331,8 @@ void ui_resolve_navigation(AeronUiContext* ctx) {
 		memset(&ctx->controller_capture, 0, sizeof ctx->controller_capture);
 		AeronUi_CancelKeyboardCapture(ctx);
 		ctx->controller_capture_frame = 0;
-		ctx->keyboard_capture_frame   = 0;
-		ctx->text_edit_id             = 0;
+		ctx->keyboard_capture_frame = 0;
+		ctx->text_edit_id = 0;
 		return;
 	}
 
@@ -356,7 +356,7 @@ void ui_resolve_navigation(AeronUiContext* ctx) {
 		focus_index = -1;
 	}
 	if (focus_index < 0) {
-		focus_index   = ui_next_focusable(ctx, -1, 1, top_scope);
+		focus_index = ui_next_focusable(ctx, -1, 1, top_scope);
 		ctx->focus_id = focus_index >= 0 ? ctx->widgets[focus_index].id : 0;
 	}
 	if (focus_index < 0) {

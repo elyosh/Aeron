@@ -42,7 +42,7 @@ typedef struct AeronVolumeEffectAsset AeronVolumeEffectAsset;
  * reason logged. Needs the render device. */
 AeronVolumeEffectAsset* AeronVolumeEffect_Load(AeronVfs* vfs, AeronVfsRoot root, const char* yaml_path,
 											   const char* volume_path);
-void                    AeronVolumeEffect_Release(AeronVolumeEffectAsset* asset);
+void AeronVolumeEffect_Release(AeronVolumeEffectAsset* asset);
 /* Makes what drawing volume effects needs, for every scene: the shaders and
  * pipelines, and the streaming pool for the assets loaded so far. Call it
  * while loading, after AeronVolumeEffect_Load: otherwise they're made at the
@@ -51,7 +51,7 @@ void                    AeronVolumeEffect_Release(AeronVolumeEffectAsset* asset)
  * 0 if they can't be made, with the reason logged. */
 int AeronVolumeEffect_PrepareGpu(void);
 /* The stored frames, and how long each is shown, in seconds. */
-int   AeronVolumeEffect_FrameCount(const AeronVolumeEffectAsset* asset);
+int AeronVolumeEffect_FrameCount(const AeronVolumeEffectAsset* asset);
 float AeronVolumeEffect_FrameSeconds(const AeronVolumeEffectAsset* asset);
 /* The longest side of the box the smoke fills, over all frames, in metres of
  * the simulation: to size an explosion that stands in for something else. */
@@ -142,7 +142,8 @@ typedef struct AeronSceneVolumeEffectLighting {
 } AeronSceneVolumeEffectLighting;
 
 /* Kept until changed. `smoke_lighting` scales these lights too. */
-void AeronScene_SetVolumeEffectLighting(struct AeronScene3D* scene, const AeronSceneVolumeEffectLighting* lighting);
+void AeronScene_SetVolumeEffectLighting(struct AeronScene3D* scene,
+										const AeronSceneVolumeEffectLighting* lighting);
 
 /* The march's resolution, as a fraction of the render size along each axis
  * (0.5 by default, at most 1). 0 turns volume effects off. */
@@ -170,7 +171,7 @@ typedef enum AeronVolumeEffectQuality {
 	AERON_VOLUME_EFFECT_QUALITY_HIGH,
 } AeronVolumeEffectQuality;
 
-void                     AeronScene_SetVolumeEffectQuality(AeronVolumeEffectQuality quality);
+void AeronScene_SetVolumeEffectQuality(AeronVolumeEffectQuality quality);
 AeronVolumeEffectQuality AeronScene_VolumeEffectQuality(void);
 
 /* Multiplies how bright the explosions are drawn, their fire and their lit

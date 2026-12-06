@@ -14,9 +14,9 @@
 #include <string.h>
 
 enum {
-	AERON_WINMM_MAX_TRACKS     = 30,
+	AERON_WINMM_MAX_TRACKS = 30,
 	AERON_WINMM_DIRECTORY_SIZE = 512,
-	AERON_WINMM_PATH_SIZE      = 1024,
+	AERON_WINMM_PATH_SIZE = 1024,
 	AERON_WINMM_DECODE_QUANTUM = 4096,
 };
 
@@ -28,29 +28,29 @@ typedef enum AeronWinmmCommand {
 } AeronWinmmCommand;
 
 typedef struct AeronWinmmCdState {
-	AeronVfs*    vfs;
+	AeronVfs* vfs;
 	AeronVfsRoot root;
-	char         directory[AERON_WINMM_DIRECTORY_SIZE];
-	int          configured;
-	MCIDEVICEID  open_id;
-	MCIDEVICEID  next_id;
-	int          time_format_tmsf;
-	int          track_count;
-	uint8_t      track_present[AERON_WINMM_MAX_TRACKS + 1];
-	int64_t      track_duration_us[AERON_WINMM_MAX_TRACKS + 1];
-	uint32_t     aux_volume;
+	char directory[AERON_WINMM_DIRECTORY_SIZE];
+	int configured;
+	MCIDEVICEID open_id;
+	MCIDEVICEID next_id;
+	int time_format_tmsf;
+	int track_count;
+	uint8_t track_present[AERON_WINMM_MAX_TRACKS + 1];
+	int64_t track_duration_us[AERON_WINMM_MAX_TRACKS + 1];
+	uint32_t aux_volume;
 
-	SDL_Mutex*        lock;
-	SDL_Condition*    changed;
-	AeronThread*      worker;
+	SDL_Mutex* lock;
+	SDL_Condition* changed;
+	AeronThread* worker;
 	AeronWinmmCommand command;
-	uint64_t          request_generation;
-	uint64_t          acknowledged_generation;
-	AeronFile*        request_file;
-	char              request_path[AERON_WINMM_PATH_SIZE];
-	int64_t           request_from_us;
-	int64_t           request_to_us;
-	AeronAudioStream  stream;
+	uint64_t request_generation;
+	uint64_t acknowledged_generation;
+	AeronFile* request_file;
+	char request_path[AERON_WINMM_PATH_SIZE];
+	int64_t request_from_us;
+	int64_t request_to_us;
+	AeronAudioStream stream;
 } AeronWinmmCdState;
 
 static AeronWinmmCdState g_cd;
@@ -78,10 +78,10 @@ static void AeronWinmm_Acknowledge(uint64_t generation) {
 
 static int AeronWinmm_ReplaceStream(AeronAudioStream stream, uint64_t generation) {
 	AeronAudioStream old_stream = 0;
-	int              accepted   = 0;
+	int accepted = 0;
 	SDL_LockMutex(g_cd.lock);
 	if (g_cd.request_generation == generation) {
-		old_stream  = g_cd.stream;
+		old_stream = g_cd.stream;
 		g_cd.stream = stream;
 		Aeron_AudioStreamPlay(stream);
 		accepted = 1;
@@ -104,11 +104,11 @@ static float AeronWinmm_CurrentGain(void) {
 
 static void AeronWinmm_DecodeRequest(AeronFile* file, const char* path, int64_t from_us, int64_t to_us,
 									 uint64_t generation) {
-	AeronAudioDecoder*    decoder;
+	AeronAudioDecoder* decoder;
 	AeronAudioDecoderInfo info;
-	AeronAudioStream      stream;
-	int16_t               pcm[AERON_WINMM_DECODE_QUANTUM * 2];
-	int64_t               remaining_frames;
+	AeronAudioStream stream;
+	int16_t pcm[AERON_WINMM_DECODE_QUANTUM * 2];
+	int64_t remaining_frames;
 
 	decoder = Aeron_AudioDecoderOpenFile(file, path);
 	if (!decoder)
@@ -162,23 +162,23 @@ static int AeronWinmm_WorkerMain(void* userdata) {
 
 	for (;;) {
 		AeronWinmmCommand command;
-		uint64_t          generation;
-		AeronFile*        file = NULL;
-		char              path[AERON_WINMM_PATH_SIZE];
-		int64_t           from_us = 0;
-		int64_t           to_us   = 0;
+		uint64_t generation;
+		AeronFile* file = NULL;
+		char path[AERON_WINMM_PATH_SIZE];
+		int64_t from_us = 0;
+		int64_t to_us = 0;
 
 		SDL_LockMutex(g_cd.lock);
 		while (g_cd.request_generation == processed_generation)
 			SDL_WaitCondition(g_cd.changed, g_cd.lock);
 		generation = g_cd.request_generation;
-		command    = g_cd.command;
+		command = g_cd.command;
 		if (command == AERON_WINMM_COMMAND_PLAY) {
-			file              = g_cd.request_file;
+			file = g_cd.request_file;
 			g_cd.request_file = NULL;
 			SDL_strlcpy(path, g_cd.request_path, sizeof path);
 			from_us = g_cd.request_from_us;
-			to_us   = g_cd.request_to_us;
+			to_us = g_cd.request_to_us;
 		}
 		SDL_UnlockMutex(g_cd.lock);
 
@@ -208,7 +208,7 @@ static int AeronWinmm_ScanTracks(void) {
 	char path[AERON_WINMM_PATH_SIZE];
 	AeronWinmm_ClearTracks();
 	for (int track = 1; track <= AERON_WINMM_MAX_TRACKS; ++track) {
-		AeronAudioDecoder*    decoder;
+		AeronAudioDecoder* decoder;
 		AeronAudioDecoderInfo info;
 		if (!AeronWinmm_TrackPath(path, sizeof path, track))
 			return 0;
@@ -221,9 +221,9 @@ static int AeronWinmm_ScanTracks(void) {
 		Aeron_AudioDecoderClose(decoder);
 		if (info.duration_us <= 0)
 			return 0;
-		g_cd.track_present[track]     = 1;
+		g_cd.track_present[track] = 1;
 		g_cd.track_duration_us[track] = info.duration_us;
-		g_cd.track_count              = track;
+		g_cd.track_count = track;
 	}
 	return g_cd.track_count != 0;
 }
@@ -241,7 +241,7 @@ static void AeronWinmm_PostStopAndWait(void) {
 		Aeron_AudioStreamPause(g_cd.stream);
 		Aeron_AudioStreamFlush(g_cd.stream);
 	}
-	generation   = ++g_cd.request_generation;
+	generation = ++g_cd.request_generation;
 	g_cd.command = AERON_WINMM_COMMAND_STOP;
 	SDL_BroadcastCondition(g_cd.changed);
 	while (g_cd.acknowledged_generation < generation)
@@ -255,21 +255,21 @@ static void AeronWinmm_CloseDevice(void) {
 		return;
 	AeronWinmm_PostStopAndWait();
 	SDL_LockMutex(g_cd.lock);
-	stream      = g_cd.stream;
+	stream = g_cd.stream;
 	g_cd.stream = 0;
 	SDL_UnlockMutex(g_cd.lock);
 	if (stream)
 		Aeron_AudioStreamClose(stream);
-	g_cd.open_id          = 0;
+	g_cd.open_id = 0;
 	g_cd.time_format_tmsf = 0;
 	AeronWinmm_ClearTracks();
 }
 
 static uint32_t AeronWinmm_DurationToMsf(int64_t duration_us) {
-	const int64_t  frames = duration_us * 75 / 1000000;
+	const int64_t frames = duration_us * 75 / 1000000;
 	const uint32_t minute = (uint32_t)(frames / (75 * 60));
 	const uint32_t second = (uint32_t)((frames / 75) % 60);
-	const uint32_t frame  = (uint32_t)(frames % 75);
+	const uint32_t frame = (uint32_t)(frames % 75);
 	return minute | (second << 8) | (frame << 16);
 }
 
@@ -294,7 +294,7 @@ static MMRESULT AeronWinmm_Open(MciDwordPtr flags, MCI_OPEN_PARMSA* params) {
 	}
 	if (++g_cd.next_id == 0)
 		++g_cd.next_id;
-	g_cd.open_id      = g_cd.next_id;
+	g_cd.open_id = g_cd.next_id;
 	params->wDeviceID = g_cd.open_id;
 	return MMSYSERR_NOERROR;
 }
@@ -318,11 +318,11 @@ static MMRESULT AeronWinmm_Status(MCIDEVICEID device_id, MciDwordPtr flags, MCI_
 }
 
 static MMRESULT AeronWinmm_Play(MCIDEVICEID device_id, MciDwordPtr flags, MCI_PLAY_PARMS* params) {
-	char       path[AERON_WINMM_PATH_SIZE];
+	char path[AERON_WINMM_PATH_SIZE];
 	AeronFile* file = NULL;
-	int        track;
-	int64_t    from_us;
-	int64_t    to_us;
+	int track;
+	int64_t from_us;
+	int64_t to_us;
 
 	if (!params || device_id != g_cd.open_id || !g_cd.open_id || !g_cd.time_format_tmsf)
 		return MCIERR_INVALID_DEVICE_ID;
@@ -332,7 +332,7 @@ static MMRESULT AeronWinmm_Play(MCIDEVICEID device_id, MciDwordPtr flags, MCI_PL
 	if (track < 1 || track > g_cd.track_count || !g_cd.track_present[track])
 		return MCIERR_OUTOFRANGE;
 	from_us = AeronWinmm_TmsfPositionUs(params->dwFrom);
-	to_us   = (flags & MCI_TO) ? AeronWinmm_TmsfPositionUs(params->dwTo) : g_cd.track_duration_us[track];
+	to_us = (flags & MCI_TO) ? AeronWinmm_TmsfPositionUs(params->dwTo) : g_cd.track_duration_us[track];
 	if (to_us > g_cd.track_duration_us[track])
 		to_us = g_cd.track_duration_us[track];
 	if (from_us < 0 || from_us >= to_us)
@@ -351,7 +351,7 @@ static MMRESULT AeronWinmm_Play(MCIDEVICEID device_id, MciDwordPtr flags, MCI_PL
 	g_cd.request_file = file;
 	SDL_strlcpy(g_cd.request_path, path, sizeof g_cd.request_path);
 	g_cd.request_from_us = from_us;
-	g_cd.request_to_us   = to_us;
+	g_cd.request_to_us = to_us;
 	++g_cd.request_generation;
 	g_cd.command = AERON_WINMM_COMMAND_PLAY;
 	SDL_BroadcastCondition(g_cd.changed);
@@ -403,7 +403,7 @@ MMRESULT AERON_WINMMAPI auxGetDevCapsA(uintptr_t device_id, AUXCAPSA* caps, uint
 	memset(caps, 0, sizeof(*caps));
 	SDL_strlcpy(caps->szPname, "Aeron CD Audio", sizeof caps->szPname);
 	caps->wTechnology = AUXCAPS_CDAUDIO;
-	caps->dwSupport   = AUXCAPS_VOLUME | AUXCAPS_LRVOLUME;
+	caps->dwSupport = AUXCAPS_VOLUME | AUXCAPS_LRVOLUME;
 	return MMSYSERR_NOERROR;
 }
 
@@ -433,7 +433,7 @@ int AeronWinmm_ConfigureCdAudio(const AeronWinmmCdAudioDesc* desc) {
 	if (!desc || !desc->vfs || !desc->directory || !desc->directory[0])
 		return 0;
 	if (!g_cd.lock) {
-		g_cd.lock    = SDL_CreateMutex();
+		g_cd.lock = SDL_CreateMutex();
 		g_cd.changed = SDL_CreateCondition();
 		if (!g_cd.lock || !g_cd.changed) {
 			AeronWinmm_Shutdown();
@@ -442,7 +442,7 @@ int AeronWinmm_ConfigureCdAudio(const AeronWinmmCdAudioDesc* desc) {
 	}
 	if (SDL_strlen(desc->directory) >= sizeof g_cd.directory)
 		return 0;
-	g_cd.vfs  = desc->vfs;
+	g_cd.vfs = desc->vfs;
 	g_cd.root = desc->root;
 	SDL_strlcpy(g_cd.directory, desc->directory, sizeof g_cd.directory);
 	g_cd.aux_volume = UINT32_MAX;
@@ -451,7 +451,7 @@ int AeronWinmm_ConfigureCdAudio(const AeronWinmmCdAudioDesc* desc) {
 }
 
 void AeronWinmm_Shutdown(void) {
-	AeronThread*     worker;
+	AeronThread* worker;
 	AeronAudioStream stream = 0;
 
 	if (!g_cd.lock) {
@@ -480,7 +480,7 @@ void AeronWinmm_Shutdown(void) {
 	if (worker)
 		Aeron_ThreadJoin(worker);
 	SDL_LockMutex(g_cd.lock);
-	stream      = g_cd.stream;
+	stream = g_cd.stream;
 	g_cd.stream = 0;
 	SDL_UnlockMutex(g_cd.lock);
 	if (stream)

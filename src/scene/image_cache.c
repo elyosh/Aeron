@@ -31,14 +31,14 @@ typedef struct CacheEntryGpu {
 	char path[512];
 	/* Embedded so the borrowed public pointer stays stable for the
 	 * entry's lifetime. */
-	AeronImageCacheEntry  pub;
-	int                   owned;
+	AeronImageCacheEntry pub;
+	int owned;
 	struct CacheEntryGpu* next;
 } CacheEntryGpu;
 
 struct AeronImageCache {
 	CacheEntryGpu* entries;
-	bool           without_srgb; /* see Aeron_ImageCacheSetWithoutSrgb */
+	bool without_srgb; /* see Aeron_ImageCacheSetWithoutSrgb */
 };
 
 AeronImageCache* Aeron_ImageCacheCreate(void) { return (AeronImageCache*)calloc(1, sizeof(AeronImageCache)); }
@@ -101,11 +101,11 @@ static const AeronImageCacheEntry* cache_insert(AeronImageCache* a, const char* 
 	memcpy(ne->path, path, n);
 	ne->path[n] = '\0';
 	ne->pub.tex = tex;
-	ne->pub.w   = w;
-	ne->pub.h   = h;
-	ne->owned   = owned;
-	ne->next    = a->entries;
-	a->entries  = ne;
+	ne->pub.w = w;
+	ne->pub.h = h;
+	ne->owned = owned;
+	ne->next = a->entries;
+	a->entries = ne;
 	return &ne->pub;
 }
 
@@ -141,8 +141,8 @@ static const AeronImageCacheEntry* load_via_ktx2(AeronImageCache* a, AeronComman
 		return NULL;
 	}
 
-	int           w   = ktx2_width(k);
-	int           h   = ktx2_height(k);
+	int w = ktx2_width(k);
+	int h = ktx2_height(k);
 	AeronTexture* tex = upload_ktx2(cmd, (const Ktx2* const*)&k, 1, false, a->without_srgb, path);
 	if (!tex) {
 		ktx2_close(k);
@@ -177,14 +177,14 @@ const AeronImageCacheEntry* Aeron_ImageCacheLoadVfs(AeronImageCache* cache, Aero
 	if (!cache || !cmd || !vfs || !path || !path[0])
 		return NULL;
 	char key[576];
-	int  length = snprintf(key, sizeof key, "%d:%s", (int)root, path);
+	int length = snprintf(key, sizeof key, "%d:%s", (int)root, path);
 	if (length < 0 || (size_t)length >= sizeof key)
 		return NULL;
 	CacheEntryGpu* hit = cache_find(cache, key);
 	if (hit)
 		return &hit->pub;
 	uint8_t* bytes = NULL;
-	size_t   size  = 0;
+	size_t size = 0;
 	if (!AeronVfs_ReadAll(vfs, root, path, max_size, &bytes, &size))
 		return NULL;
 	Ktx2* ktx = ktx2_open_mem(bytes, size, path);
@@ -193,7 +193,7 @@ const AeronImageCacheEntry* Aeron_ImageCacheLoadVfs(AeronImageCache* cache, Aero
 		free(bytes);
 		return NULL;
 	}
-	const int     width = ktx2_width(ktx), height = ktx2_height(ktx);
+	const int width = ktx2_width(ktx), height = ktx2_height(ktx);
 	AeronTexture* texture = upload_ktx2(cmd, (const Ktx2* const*)&ktx, 1, false, cache->without_srgb, path);
 	ktx2_close(ktx);
 	free(bytes);
@@ -248,12 +248,12 @@ static AeronTexture* upload_ktx2(AeronCommandBuffer* cmd, const Ktx2* const* par
 								 bool as_array, bool without_srgb, const char* debug_name) {
 	if (!cmd || !parts || !part_count || !parts[0] || (!as_array && part_count != 1))
 		return NULL;
-	const Ktx2* ktx    = parts[0];
-	int         w      = ktx2_width(ktx);
-	int         h      = ktx2_height(ktx);
-	int         nl     = ktx2_level_count(ktx);
-	int         faces  = ktx2_face_count(ktx);
-	int         layers = 0;
+	const Ktx2* ktx = parts[0];
+	int w = ktx2_width(ktx);
+	int h = ktx2_height(ktx);
+	int nl = ktx2_level_count(ktx);
+	int faces = ktx2_face_count(ktx);
+	int layers = 0;
 	for (uint32_t p = 0; p < part_count; p++) {
 		const Ktx2* part = parts[p];
 		if (!part || ktx2_width(part) != w || ktx2_height(part) != h || ktx2_level_count(part) != nl ||
@@ -270,14 +270,14 @@ static AeronTexture* upload_ktx2(AeronCommandBuffer* cmd, const Ktx2* const* par
 	const int slices = as_array ? layers : faces * (layers > 0 ? layers : 1);
 
 	AeronTexture* tex = Aeron_CreateTexture(&(AeronTextureDesc) {
-		.width       = w,
-		.height      = h,
-		.mip_count   = nl,
-		.format      = without_srgb ? Aeron_TextureFormatWithoutSrgb(ktx2_format(ktx)) : ktx2_format(ktx),
-		.usage       = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
-		.cube        = !as_array && faces == 6,
+		.width = w,
+		.height = h,
+		.mip_count = nl,
+		.format = without_srgb ? Aeron_TextureFormatWithoutSrgb(ktx2_format(ktx)) : ktx2_format(ktx),
+		.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+		.cube = !as_array && faces == 6,
 		.layer_count = layers,
-		.debug_name  = debug_name,
+		.debug_name = debug_name,
 	});
 	if (!tex) {
 		Aeron_LogError("aeron.scene", "KTX2 texture creation failed (%s)",
@@ -294,15 +294,15 @@ static AeronTexture* upload_ktx2(AeronCommandBuffer* cmd, const Ktx2* const* par
 		Aeron_DestroyTexture(tex);
 		return NULL;
 	}
-	const uint32_t          upload_count = (uint32_t)upload_count64;
-	AeronTextureUploadDesc* uploads      = (AeronTextureUploadDesc*)calloc(upload_count, sizeof *uploads);
+	const uint32_t upload_count = (uint32_t)upload_count64;
+	AeronTextureUploadDesc* uploads = (AeronTextureUploadDesc*)calloc(upload_count, sizeof *uploads);
 	if (!uploads) {
 		Aeron_DestroyTexture(tex);
 		return NULL;
 	}
 
 	uint32_t upload_index = 0;
-	int      first_layer  = 0;
+	int first_layer = 0;
 	for (uint32_t p = 0; p < part_count; p++) {
 		const int part_faces =
 			as_array ? (ktx2_layer_count(parts[p]) > 0 ? ktx2_layer_count(parts[p]) : 1) : slices;
@@ -317,13 +317,13 @@ static AeronTexture* upload_ktx2(AeronCommandBuffer* cmd, const Ktx2* const* par
 					return NULL;
 				}
 				uploads[upload_index++] = (AeronTextureUploadDesc) {
-					.texture   = tex,
+					.texture = tex,
 					.mip_level = i,
-					.layer     = first_layer + f,
-					.width     = lv.width,
-					.height    = lv.height,
-					.raw_data  = lv.data,
-					.raw_size  = (uint32_t)lv.size,
+					.layer = first_layer + f,
+					.width = lv.width,
+					.height = lv.height,
+					.raw_data = lv.data,
+					.raw_size = (uint32_t)lv.size,
 				};
 			}
 		}
@@ -361,8 +361,8 @@ int Aeron_ImageUploadKtx2IntoLayers(AeronCommandBuffer* cmd, const Ktx2* ktx, in
 	const int layer_count = ktx2_layer_count(ktx) > 0 ? ktx2_layer_count(ktx) : 1;
 	if (levels <= 0 || levels > ktx2_level_count(ktx))
 		return 0;
-	const uint32_t          upload_count = (uint32_t)levels * (uint32_t)layer_count;
-	AeronTextureUploadDesc* uploads      = (AeronTextureUploadDesc*)calloc(upload_count, sizeof *uploads);
+	const uint32_t upload_count = (uint32_t)levels * (uint32_t)layer_count;
+	AeronTextureUploadDesc* uploads = (AeronTextureUploadDesc*)calloc(upload_count, sizeof *uploads);
 	if (!uploads)
 		return 0;
 	uint32_t n = 0;
@@ -374,13 +374,13 @@ int Aeron_ImageUploadKtx2IntoLayers(AeronCommandBuffer* cmd, const Ktx2* ktx, in
 				return 0;
 			}
 			uploads[n++] = (AeronTextureUploadDesc) {
-				.texture   = texture,
+				.texture = texture,
 				.mip_level = i,
-				.layer     = (int)layers[l],
-				.width     = lv.width,
-				.height    = lv.height,
-				.raw_data  = lv.data,
-				.raw_size  = (uint32_t)lv.size,
+				.layer = (int)layers[l],
+				.width = lv.width,
+				.height = lv.height,
+				.raw_data = lv.data,
+				.raw_size = (uint32_t)lv.size,
 			};
 		}
 	}

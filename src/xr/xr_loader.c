@@ -8,13 +8,13 @@
 
 const char* AeronXr_ExtensionName(AeronXrExtension extension) {
 	static const char* const names[AERON_XR_EXT_COUNT] = {
-		[AERON_XR_EXT_VISIBILITY_MASK]          = XR_KHR_VISIBILITY_MASK_EXTENSION_NAME,
-		[AERON_XR_EXT_UUID]                     = XR_EXT_UUID_EXTENSION_NAME,
-		[AERON_XR_EXT_RENDER_MODEL]             = XR_EXT_RENDER_MODEL_EXTENSION_NAME,
+		[AERON_XR_EXT_VISIBILITY_MASK] = XR_KHR_VISIBILITY_MASK_EXTENSION_NAME,
+		[AERON_XR_EXT_UUID] = XR_EXT_UUID_EXTENSION_NAME,
+		[AERON_XR_EXT_RENDER_MODEL] = XR_EXT_RENDER_MODEL_EXTENSION_NAME,
 		[AERON_XR_EXT_INTERACTION_RENDER_MODEL] = XR_EXT_INTERACTION_RENDER_MODEL_EXTENSION_NAME,
-		[AERON_XR_EXT_HP_CONTROLLER]            = XR_EXT_HP_MIXED_REALITY_CONTROLLER_EXTENSION_NAME,
-		[AERON_XR_EXT_TOUCH_PRO]                = XR_FB_TOUCH_CONTROLLER_PRO_EXTENSION_NAME,
-		[AERON_XR_EXT_TOUCH_PLUS]               = XR_META_TOUCH_CONTROLLER_PLUS_EXTENSION_NAME,
+		[AERON_XR_EXT_HP_CONTROLLER] = XR_EXT_HP_MIXED_REALITY_CONTROLLER_EXTENSION_NAME,
+		[AERON_XR_EXT_TOUCH_PRO] = XR_FB_TOUCH_CONTROLLER_PRO_EXTENSION_NAME,
+		[AERON_XR_EXT_TOUCH_PLUS] = XR_META_TOUCH_CONTROLLER_PLUS_EXTENSION_NAME,
 	};
 	return names[extension];
 }
@@ -28,8 +28,8 @@ int AeronXr_LoadRuntime(AeronXrRuntimeInfo* out, char* error, size_t error_size)
 
 	/* The loader answers these two calls without an instance. */
 	PFN_xrGetInstanceProcAddr get_proc = (PFN_xrGetInstanceProcAddr)SDL_OpenXR_GetXrGetInstanceProcAddr();
-	PFN_xrVoidFunction        function = NULL;
-	XrResult                  result   = XR_ERROR_FUNCTION_UNSUPPORTED;
+	PFN_xrVoidFunction function = NULL;
+	XrResult result = XR_ERROR_FUNCTION_UNSUPPORTED;
 	if (get_proc)
 		result = get_proc(XR_NULL_HANDLE, "xrEnumerateInstanceExtensionProperties", &function);
 	if (XR_FAILED(result) || !function) {
@@ -41,7 +41,7 @@ int AeronXr_LoadRuntime(AeronXrRuntimeInfo* out, char* error, size_t error_size)
 		(PFN_xrEnumerateInstanceExtensionProperties)function;
 
 	uint32_t count = 0;
-	result         = enumerate(NULL, 0, &count, NULL);
+	result = enumerate(NULL, 0, &count, NULL);
 	if (result == XR_ERROR_RUNTIME_UNAVAILABLE) {
 		snprintf(error, error_size, "no OpenXR runtime is installed or active");
 		SDL_OpenXR_UnloadLibrary();

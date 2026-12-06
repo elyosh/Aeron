@@ -39,8 +39,9 @@ bool EffectLibrary_KindHasOwnPage(EffectLibraryKind kind) {
 	return kind == EFFECT_LIBRARY_DETAIL_COLOR || kind == EFFECT_LIBRARY_DETAIL_NORMAL;
 }
 
-/* The names of the game's own files and folders in flight/effects: the effects, the hull surface effects, and the
- * flipbooks and volumes of the effects. A library can't use them, since its files would clash with them. */
+/* The names of the game's own files and folders in flight/effects: the effects, the hull surface effects, and
+ * the flipbooks and volumes of the effects. A library can't use them, since its files would clash with them.
+ */
 static const char* const kReservedNames[] = { "effects", "surface_effects", "flipbooks", "volumes" };
 
 static bool reserved_name(const char* s) {
@@ -73,8 +74,8 @@ static bool check_image(const char* tool, const char* key, const cJSON* entry) {
 	}
 	bool ok = true;
 	for (int optional = 0; optional < 2; ++optional) {
-		const char*  field = kInputs[kind][optional];
-		const cJSON* name  = field ? cJSON_GetObjectItemCaseSensitive(entry, field) : NULL;
+		const char* field = kInputs[kind][optional];
+		const cJSON* name = field ? cJSON_GetObjectItemCaseSensitive(entry, field) : NULL;
 		if (field && !name && !optional) {
 			ToolLog_Write(TOOL_LOG_ERROR, "%s: image %s: no %s", tool, key, field);
 			ok = false;
@@ -104,9 +105,9 @@ static bool check_image(const char* tool, const char* key, const cJSON* entry) {
 
 bool EffectLibrary_CheckLibrary(const char* tool, const char* file, const cJSON* root) {
 	const cJSON* library = cJSON_GetObjectItemCaseSensitive(root, "library");
-	const cJSON* images  = cJSON_GetObjectItemCaseSensitive(root, "images");
-	const bool   object  = cJSON_IsObject(root);
-	bool         ok      = object;
+	const cJSON* images = cJSON_GetObjectItemCaseSensitive(root, "images");
+	const bool object = cJSON_IsObject(root);
+	bool ok = object;
 	/* A library file holds only the library; a model's animations are its
 	   own file, which aeron_gltf_cook reads. */
 	const cJSON* member;
@@ -140,7 +141,7 @@ bool EffectLibrary_CheckLibrary(const char* tool, const char* file, const cJSON*
 }
 
 cJSON* EffectLibrary_ReadLibrary(const char* tool, const char* file) {
-	char   err[512];
+	char err[512];
 	cJSON* root = YamlJson_Load(file, err, sizeof err);
 	if (!root) {
 		ToolLog_Write(TOOL_LOG_ERROR, "%s: %s", tool, err);

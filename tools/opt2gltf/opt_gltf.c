@@ -25,28 +25,28 @@ static void quaternion_from_axes(float right[3], float up[3], float look[3], flo
 	const float trace = right[0] + up[1] + look[2];
 	if (trace > 0.0f) {
 		const float s = sqrtf(trace + 1.0f) * 2.0f;
-		out[3]        = 0.25f * s;
-		out[0]        = (up[2] - look[1]) / s;
-		out[1]        = (look[0] - right[2]) / s;
-		out[2]        = (right[1] - up[0]) / s;
+		out[3] = 0.25f * s;
+		out[0] = (up[2] - look[1]) / s;
+		out[1] = (look[0] - right[2]) / s;
+		out[2] = (right[1] - up[0]) / s;
 	} else if (right[0] > up[1] && right[0] > look[2]) {
 		const float s = sqrtf(1.0f + right[0] - up[1] - look[2]) * 2.0f;
-		out[3]        = (up[2] - look[1]) / s;
-		out[0]        = 0.25f * s;
-		out[1]        = (up[0] + right[1]) / s;
-		out[2]        = (look[0] + right[2]) / s;
+		out[3] = (up[2] - look[1]) / s;
+		out[0] = 0.25f * s;
+		out[1] = (up[0] + right[1]) / s;
+		out[2] = (look[0] + right[2]) / s;
 	} else if (up[1] > look[2]) {
 		const float s = sqrtf(1.0f + up[1] - right[0] - look[2]) * 2.0f;
-		out[3]        = (look[0] - right[2]) / s;
-		out[0]        = (up[0] + right[1]) / s;
-		out[1]        = 0.25f * s;
-		out[2]        = (look[1] + up[2]) / s;
+		out[3] = (look[0] - right[2]) / s;
+		out[0] = (up[0] + right[1]) / s;
+		out[1] = 0.25f * s;
+		out[2] = (look[1] + up[2]) / s;
 	} else {
 		const float s = sqrtf(1.0f + look[2] - right[0] - up[1]) * 2.0f;
-		out[3]        = (right[1] - up[0]) / s;
-		out[0]        = (look[0] + right[2]) / s;
-		out[1]        = (look[1] + up[2]) / s;
-		out[2]        = 0.25f * s;
+		out[3] = (right[1] - up[0]) / s;
+		out[0] = (look[0] + right[2]) / s;
+		out[1] = (look[1] + up[2]) / s;
+		out[2] = 0.25f * s;
 	}
 	const float length = sqrtf(out[0] * out[0] + out[1] * out[1] + out[2] * out[2] + out[3] * out[3]);
 	if (length > 1.0e-9f) {
@@ -86,7 +86,7 @@ bool opt_gltf_build_fail(Build* b, const char* format, ...) {
 void opt_gltf_log(const OptGltfBuildOptions* options, bool warning, const char* format, ...) {
 	if (!options->log)
 		return;
-	char    message[512];
+	char message[512];
 	va_list args;
 	va_start(args, format);
 	vsnprintf(message, sizeof message, format, args);
@@ -114,8 +114,8 @@ static void build_free(Build* b) {
  * known variants, and that the textures and indices of the variant
  * materials are in range. */
 static bool validate_variants(Build* b) {
-	const OptGltfVariants* v             = b->variants;
-	const size_t           texture_count = (size_t)b->opt->texture_count;
+	const OptGltfVariants* v = b->variants;
+	const size_t texture_count = (size_t)b->opt->texture_count;
 	for (size_t i = 0; i < v->count; ++i) {
 		bool ok = v->variants[i].name && v->variants[i].name[0];
 		for (size_t j = 0; ok && j < i; ++j)
@@ -133,7 +133,7 @@ static bool validate_variants(Build* b) {
 			return opt_gltf_build_fail(b, "invalid variant material %zu", m);
 	for (size_t i = 0; i < v->skin_variant_count; ++i) {
 		const OptGltfSkinVariant* sv = &v->skin_variants[i];
-		bool                      ok = sv->name && sv->name[0] && sv->layer_count > 0;
+		bool ok = sv->name && sv->name[0] && sv->layer_count > 0;
 		for (size_t j = 0; ok && j < v->count; ++j)
 			ok = strcmp(v->variants[j].name, sv->name) != 0;
 		for (size_t j = 0; ok && j < i; ++j)
@@ -145,8 +145,8 @@ static bool validate_variants(Build* b) {
 									   sv->name ? sv->name : "");
 	}
 	for (size_t m = 0; m < v->markings_count; ++m) {
-		const char* name  = v->default_markings[m];
-		bool        found = name == NULL;
+		const char* name = v->default_markings[m];
+		bool found = name == NULL;
 		for (size_t i = 0; !found && i < v->count; ++i)
 			found = strcmp(v->variants[i].name, name) == 0;
 		for (size_t i = 0; !found && i < v->skin_variant_count; ++i)
@@ -159,8 +159,8 @@ static bool validate_variants(Build* b) {
 }
 
 static bool validate_options(Build* b) {
-	const OptGltfBuildOptions* o   = b->options;
-	const opt_file_t*          opt = b->opt;
+	const OptGltfBuildOptions* o = b->options;
+	const opt_file_t* opt = b->opt;
 	if (!opt_gltf_validate_alpha_overrides(o, b->error))
 		return false;
 	for (size_t i = 0; i < o->model.tag_count; ++i) {
@@ -187,8 +187,8 @@ static bool validate_options(Build* b) {
 	}
 	for (size_t i = 0; i < o->model.light_count; ++i) {
 		const OptGltfLight* light = &o->model.lights[i];
-		bool                valid = light->mesh_index < (uint32_t)opt->mesh_count && light->state >= -1 &&
-									isfinite(light->intensity) && light->intensity >= 0.0f;
+		bool valid = light->mesh_index < (uint32_t)opt->mesh_count && light->state >= -1 &&
+					 isfinite(light->intensity) && light->intensity >= 0.0f;
 		for (int channel = 0; channel < 3; ++channel)
 			valid = valid && isfinite(light->color[channel]) && light->color[channel] >= 0.0f;
 		if (light->placed) {
@@ -211,7 +211,7 @@ static bool validate_options(Build* b) {
 					isfinite(control->hinges[h].degrees) && valid_component_tag(control->hinges[h].tag);
 		for (size_t t = 0; valid && t < control->texture_count; ++t) {
 			const int32_t texture = control->textures[t];
-			valid                 = texture >= 0 && texture < opt->texture_count;
+			valid = texture >= 0 && texture < opt->texture_count;
 			for (size_t other = 0; valid && other <= i; ++other)
 				for (size_t u = 0; valid && u < o->model.controls[other].texture_count; ++u)
 					valid = (other == i && u == t) || o->model.controls[other].textures[u] != texture;
@@ -257,17 +257,17 @@ static bool validate_options(Build* b) {
  * own materials. Returns false when out of memory. */
 static bool markings_json(cJSON* root, const OptGltfVariants* variants, int state_count) {
 	const size_t named = variants ? variants->markings_count : 0;
-	size_t       count = named > (size_t)state_count ? named : (size_t)state_count;
-	const char*  named_variant[257];
-	int          state[257];
+	size_t count = named > (size_t)state_count ? named : (size_t)state_count;
+	const char* named_variant[257];
+	int state[257];
 	for (size_t m = 0; m < count && m < 256; ++m) {
 		named_variant[m] = m < named ? variants->default_markings[m] : NULL;
-		state[m]         = m < (size_t)state_count ? (int)m : state_count - 1;
+		state[m] = m < (size_t)state_count ? (int)m : state_count - 1;
 	}
 	count = count < 256 ? count : 256;
 	if (count && named_variant[count - 1] && count < 256) {
 		named_variant[count] = NULL;
-		state[count]         = count < (size_t)state_count ? (int)count : state_count - 1;
+		state[count] = count < (size_t)state_count ? (int)count : state_count - 1;
 		count++;
 	}
 	while (count > 1 && !named_variant[count - 1] && !named_variant[count - 2] &&
@@ -279,7 +279,7 @@ static bool markings_json(cJSON* root, const OptGltfVariants* variants, int stat
 	if (!shown)
 		return true;
 	cJSON* list = OptJson_AddArray(root, "markings");
-	bool   ok   = list != NULL;
+	bool ok = list != NULL;
 	for (size_t m = 0; ok && m < count; ++m) {
 		char name[32];
 		snprintf(name, sizeof name, "State %d", state[m]);
@@ -302,10 +302,10 @@ static bool skin_variants_json(Build* b, cJSON* root, const OptGltfVariants* var
 									   "skin variant '%s' starts from state %u, which the OPT does not have",
 									   variants->skin_variants[v].name, variants->skin_variants[v].state);
 	cJSON* list = OptJson_AddArray(root, "skinVariants");
-	bool   ok   = list != NULL;
+	bool ok = list != NULL;
 	for (size_t v = 0; ok && v < variants->skin_variant_count; ++v) {
-		const OptGltfSkinVariant* sv     = &variants->skin_variants[v];
-		cJSON*                    object = OptJson_AddObject(list, NULL);
+		const OptGltfSkinVariant* sv = &variants->skin_variants[v];
+		cJSON* object = OptJson_AddObject(list, NULL);
 		ok = object && OptJson_Add(object, "name", cJSON_CreateString(sv->name));
 		if (ok && sv->state > 0) {
 			char base[32];
@@ -313,10 +313,10 @@ static bool skin_variants_json(Build* b, cJSON* root, const OptGltfVariants* var
 			ok = OptJson_Add(object, "base", cJSON_CreateString(base));
 		}
 		cJSON* layers = ok ? OptJson_AddArray(object, "layers") : NULL;
-		ok            = layers != NULL;
+		ok = layers != NULL;
 		for (size_t l = 0; ok && l < sv->layer_count; ++l) {
 			cJSON* layer = OptJson_AddObject(layers, NULL);
-			ok           = layer && OptJson_Add(layer, "skin", cJSON_CreateString(sv->layers[l].skin));
+			ok = layer && OptJson_Add(layer, "skin", cJSON_CreateString(sv->layers[l].skin));
 			if (ok && sv->layers[l].opacity != 100)
 				ok = OptJson_Add(layer, "opacity", cJSON_CreateNumber(sv->layers[l].opacity));
 		}
@@ -331,14 +331,14 @@ static bool skin_variants_json(Build* b, cJSON* root, const OptGltfVariants* var
  * tangents, in any switch state also get tangents. */
 static bool build_geometry(Build* b) {
 	const opt_file_t* opt = b->opt;
-	b->built              = (BuiltMesh*)calloc(opt->mesh_count ? opt->mesh_count : 1, sizeof *b->built);
+	b->built = (BuiltMesh*)calloc(opt->mesh_count ? opt->mesh_count : 1, sizeof *b->built);
 	if (!b->built)
 		return opt_gltf_build_fail(b, "out of memory (meshes)");
-	b->max_state_count  = 1;
+	b->max_state_count = 1;
 	uint32_t fixed_zero = 0, fixed_flip = 0, skipped_repeats = 0, kept_repeats = 0, bad_triangles = 0;
 	for (int32_t mi = 0; mi < opt->mesh_count; ++mi) {
-		const opt_mesh_t* m  = &opt->meshes[mi];
-		BuiltMesh*        bm = &b->built[mi];
+		const opt_mesh_t* m = &opt->meshes[mi];
+		BuiltMesh* bm = &b->built[mi];
 		/* Components stay one-to-one with the OPT meshes. */
 		opt_error_t why;
 		if (!opt_gltf_built_mesh_from_opt(bm, m, OPT_METERS_PER_UNIT, b->smooth_angle >= 0.0f,
@@ -352,8 +352,8 @@ static bool build_geometry(Build* b) {
 			const int states = (grp->state_count > 1 && grp->state_textures) ? grp->state_count : 1;
 			for (int st = 0; st < states && !needs_tangents; ++st) {
 				const int32_t ti = st == 0 ? grp->texture_index : grp->state_textures[st];
-				needs_tangents   = ti >= 0 && ti < opt->texture_count && b->materials[ti].base.view.rgba &&
-								   (b->materials[ti].normal.view.rgba || b->materials[ti].tangents);
+				needs_tangents = ti >= 0 && ti < opt->texture_count && b->materials[ti].base.view.rgba &&
+								 (b->materials[ti].normal.view.rgba || b->materials[ti].tangents);
 			}
 		}
 		if (needs_tangents && !opt_gltf_generate_tangents(bm))
@@ -386,10 +386,10 @@ static bool build_geometry(Build* b) {
  * variants. State 0 uses the primitives' own materials, so it has no
  * variant. */
 static bool build_variants(Build* b) {
-	GltfBuild* gb          = b->gb;
+	GltfBuild* gb = b->gb;
 	b->given_variant_count = b->variants ? b->variants->count : 0;
 	b->state_variant_count = (size_t)b->max_state_count - 1;
-	const size_t count     = b->state_variant_count + b->given_variant_count;
+	const size_t count = b->state_variant_count + b->given_variant_count;
 	if (count == 0)
 		return true;
 	gb->variants = (cgltf_material_variant*)calloc(count, sizeof *gb->variants);
@@ -437,20 +437,20 @@ static int32_t control_of(const Build* b, int32_t texture) {
 static bool control_built_mesh(const Build* b, int32_t mi, size_t control, const float pivot[3],
 							   BuiltMesh* out) {
 	const BuiltMesh* source = &b->built[mi];
-	const opt_lod_t* lod    = &b->opt->meshes[mi].lods[0];
-	const size_t     groups = lod->group_count ? (size_t)lod->group_count : 1;
+	const opt_lod_t* lod = &b->opt->meshes[mi].lods[0];
+	const size_t groups = lod->group_count ? (size_t)lod->group_count : 1;
 	uint32_t* remap = (uint32_t*)malloc((source->vertex_count ? source->vertex_count : 1) * sizeof *remap);
 	out->vertices =
 		(GltfVertex*)malloc((source->vertex_count ? source->vertex_count : 1) * sizeof *out->vertices);
 	out->indices = (uint32_t*)malloc((source->index_count ? source->index_count : 1) * sizeof *out->indices);
-	out->fg_index_start     = (uint32_t*)calloc(groups, sizeof *out->fg_index_start);
+	out->fg_index_start = (uint32_t*)calloc(groups, sizeof *out->fg_index_start);
 	out->fg_index_count_arr = (uint32_t*)calloc(groups, sizeof *out->fg_index_count_arr);
 	if (!remap || !out->vertices || !out->indices || !out->fg_index_start || !out->fg_index_count_arr) {
 		free(remap);
 		return false;
 	}
-	out->vertex_cap   = source->vertex_count;
-	out->index_cap    = source->index_count;
+	out->vertex_cap = source->vertex_count;
+	out->index_cap = source->index_count;
 	out->has_tangents = source->has_tangents;
 	for (uint32_t v = 0; v < source->vertex_count; ++v)
 		remap[v] = UINT32_MAX;
@@ -463,7 +463,7 @@ static bool control_built_mesh(const Build* b, int32_t mi, size_t control, const
 			const uint32_t v = source->indices[source->fg_index_start[g] + i];
 			if (remap[v] == UINT32_MAX) {
 				GltfVertex* vertex = &out->vertices[out->vertex_count];
-				*vertex            = source->vertices[v];
+				*vertex = source->vertices[v];
 				for (int k = 0; k < 3; ++k)
 					vertex->pos[k] -= pivot[k];
 				remap[v] = out->vertex_count++;
@@ -486,7 +486,7 @@ static bool split_controls(Build* b) {
 		return true;
 	for (int32_t mi = 0; mi < b->opt->mesh_count; ++mi) {
 		const opt_lod_t* lod = &b->opt->meshes[mi].lods[0];
-		BuiltMesh*       bm  = &b->built[mi];
+		BuiltMesh* bm = &b->built[mi];
 		for (size_t c = 0; c < o->control_count; ++c) {
 			bool used = false;
 			for (int32_t g = 0; !used && g < lod->group_count; ++g)
@@ -499,10 +499,10 @@ static bool split_controls(Build* b) {
 			if (!grown)
 				return opt_gltf_build_fail(b, "out of memory (controls)");
 			b->control_meshes = grown;
-			ControlMesh* cm   = &grown[b->control_mesh_count++];
+			ControlMesh* cm = &grown[b->control_mesh_count++];
 			memset(cm, 0, sizeof *cm);
 			cm->mesh_index = mi;
-			cm->control    = c;
+			cm->control = c;
 			float pivot[3];
 			swap_axis_v3(&o->controls[c].pivot, pivot);
 			for (int k = 0; k < 3; ++k)
@@ -524,8 +524,8 @@ static bool split_controls(Build* b) {
  * (write_mesh). */
 static void count_geometry(const Build* b, int32_t mi, const BuiltMesh* bm, size_t* views, size_t* accessors,
 						   size_t* prims, size_t* attrs, size_t* maps) {
-	const opt_lod_t* lod     = &b->opt->meshes[mi].lods[0];
-	const size_t     streams = mesh_attribute_count(bm);
+	const opt_lod_t* lod = &b->opt->meshes[mi].lods[0];
+	const size_t streams = mesh_attribute_count(bm);
 	/* One view and accessor for each vertex attribute, plus an index view
 	 * and accessor for each face group that has indices. */
 	*views += streams;
@@ -553,10 +553,10 @@ static void count_geometry(const Build* b, int32_t mi, const BuiltMesh* bm, size
  * mappings that pass 2 writes. cgltf points into these arrays, so each one
  * is allocated once at its full size. */
 static bool allocate_geometry(Build* b) {
-	const opt_file_t* opt    = b->opt;
-	GltfBuild*        gb     = b->gb;
-	const size_t      meshes = (size_t)opt->mesh_count + b->control_mesh_count;
-	gb->meshes               = (cgltf_mesh*)calloc(meshes ? meshes : 1, sizeof *gb->meshes);
+	const opt_file_t* opt = b->opt;
+	GltfBuild* gb = b->gb;
+	const size_t meshes = (size_t)opt->mesh_count + b->control_mesh_count;
+	gb->meshes = (cgltf_mesh*)calloc(meshes ? meshes : 1, sizeof *gb->meshes);
 	if (!gb->meshes)
 		return opt_gltf_build_fail(b, "out of memory");
 	gb->meshes_count = meshes;
@@ -566,20 +566,20 @@ static bool allocate_geometry(Build* b) {
 	for (size_t k = 0; k < b->control_mesh_count; ++k)
 		count_geometry(b, b->control_meshes[k].mesh_index, &b->control_meshes[k].built, &views, &accessors,
 					   &prims, &attrs, &maps);
-	gb->views          = (cgltf_buffer_view*)calloc(views ? views : 1, sizeof *gb->views);
-	gb->accessors      = (cgltf_accessor*)calloc(accessors ? accessors : 1, sizeof *gb->accessors);
-	gb->primitives     = (cgltf_primitive*)calloc(prims ? prims : 1, sizeof *gb->primitives);
-	gb->attributes     = (cgltf_attribute*)calloc(attrs ? attrs : 1, sizeof *gb->attributes);
-	gb->mappings       = (cgltf_material_mapping*)calloc(maps ? maps : 1, sizeof *gb->mappings);
-	gb->views_cap      = views;
-	gb->accessors_cap  = accessors;
+	gb->views = (cgltf_buffer_view*)calloc(views ? views : 1, sizeof *gb->views);
+	gb->accessors = (cgltf_accessor*)calloc(accessors ? accessors : 1, sizeof *gb->accessors);
+	gb->primitives = (cgltf_primitive*)calloc(prims ? prims : 1, sizeof *gb->primitives);
+	gb->attributes = (cgltf_attribute*)calloc(attrs ? attrs : 1, sizeof *gb->attributes);
+	gb->mappings = (cgltf_material_mapping*)calloc(maps ? maps : 1, sizeof *gb->mappings);
+	gb->views_cap = views;
+	gb->accessors_cap = accessors;
 	gb->primitives_cap = prims;
 	gb->attributes_cap = attrs;
-	gb->mappings_cap   = maps;
+	gb->mappings_cap = maps;
 	if (!gb->views || !gb->accessors || !gb->primitives || !gb->attributes || !gb->mappings)
 		return opt_gltf_build_fail(b, "out of memory (geometry arrays)");
 	b->base_material_count = gb->materials_count;
-	b->promoted            = (cgltf_material**)calloc(b->base_material_count * 2, sizeof *b->promoted);
+	b->promoted = (cgltf_material**)calloc(b->base_material_count * 2, sizeof *b->promoted);
 	if (!b->promoted)
 		return opt_gltf_build_fail(b, "out of memory (promoted materials)");
 	return true;
@@ -612,21 +612,21 @@ static cgltf_material* texture_material_of(const Build* b, int32_t ti) {
  * most transparent one. */
 static bool primitive_mappings(Build* b, cgltf_primitive* prim, const opt_face_group_t* grp, int32_t mi,
 							   int32_t g) {
-	GltfBuild*       gb        = b->gb;
-	const size_t     vc        = gb->variants_count;
-	const int32_t    t0        = grp->texture_index;
-	const int        sc        = grp->state_count;
-	const bool       switched  = sc > 1 && grp->state_textures;
+	GltfBuild* gb = b->gb;
+	const size_t vc = gb->variants_count;
+	const int32_t t0 = grp->texture_index;
+	const int sc = grp->state_count;
+	const bool switched = sc > 1 && grp->state_textures;
 	cgltf_material** materials = (cgltf_material**)calloc(vc ? vc : 1, sizeof *materials);
 	if (!materials)
 		return opt_gltf_build_fail(b, "out of memory");
 	int rank = opt_gltf_alpha_class_rank(prim->material);
 	for (size_t v = 0; v < vc; ++v) {
-		size_t  state     = v + 1;
+		size_t state = v + 1;
 		int32_t composite = -1;
 		if (v >= b->state_variant_count) {
 			const size_t sv = v - b->state_variant_count;
-			state           = b->variants->variants[sv].state;
+			state = b->variants->variants[sv].state;
 			if (t0 >= 0 && t0 < b->opt->texture_count)
 				composite = b->variants->material_of[sv * (size_t)b->opt->texture_count + (size_t)t0];
 		}
@@ -661,10 +661,10 @@ static bool primitive_mappings(Build* b, cgltf_primitive* prim, const opt_face_g
 		for (size_t v = 0; v < vc; ++v) {
 			if (materials[v] == prim->material)
 				continue;
-			maps[k].variant    = (cgltf_size)v;
+			maps[k].variant = (cgltf_size)v;
 			maps[k++].material = materials[v];
 		}
-		prim->mappings       = maps;
+		prim->mappings = maps;
 		prim->mappings_count = (cgltf_size)mapped;
 	}
 	free(materials);
@@ -676,12 +676,12 @@ static bool primitive_mappings(Build* b, cgltf_primitive* prim, const opt_face_g
  * its material and its variant mappings. */
 static bool write_primitive(Build* b, int32_t mi, const BuiltMesh* bm, int32_t g,
 							cgltf_accessor* const vertex_attributes[4]) {
-	GltfBuild*              gb            = b->gb;
-	const opt_face_group_t* grp           = &b->opt->meshes[mi].lods[0].groups[g];
-	const uint32_t          ic            = bm->fg_index_count_arr[g];
-	const uint32_t*         group_indices = bm->indices + bm->fg_index_start[g];
-	size_t                  idx_off, idx_bytes;
-	cgltf_component_type    idx_type;
+	GltfBuild* gb = b->gb;
+	const opt_face_group_t* grp = &b->opt->meshes[mi].lods[0].groups[g];
+	const uint32_t ic = bm->fg_index_count_arr[g];
+	const uint32_t* group_indices = bm->indices + bm->fg_index_start[g];
+	size_t idx_off, idx_bytes;
+	cgltf_component_type idx_type;
 	if (bm->vertex_count <= 65536u) {
 		uint16_t* narrow = (uint16_t*)malloc((size_t)ic * sizeof *narrow);
 		if (!narrow)
@@ -689,24 +689,24 @@ static bool write_primitive(Build* b, int32_t mi, const BuiltMesh* bm, int32_t g
 		for (uint32_t i = 0; i < ic; ++i)
 			narrow[i] = (uint16_t)group_indices[i];
 		idx_bytes = (size_t)ic * sizeof *narrow;
-		idx_off   = opt_gltf_bin_append(gb, narrow, idx_bytes);
-		idx_type  = cgltf_component_type_r_16u;
+		idx_off = opt_gltf_bin_append(gb, narrow, idx_bytes);
+		idx_type = cgltf_component_type_r_16u;
 		free(narrow);
 	} else {
 		idx_bytes = (size_t)ic * sizeof *group_indices;
-		idx_off   = opt_gltf_bin_append(gb, group_indices, idx_bytes);
-		idx_type  = cgltf_component_type_r_32u;
+		idx_off = opt_gltf_bin_append(gb, group_indices, idx_bytes);
+		idx_type = cgltf_component_type_r_32u;
 	}
 	cgltf_buffer_view* idx_view = opt_gltf_new_view(gb, idx_off, idx_bytes, cgltf_buffer_view_type_indices);
-	cgltf_accessor*    idx_acc  = opt_gltf_new_accessor(gb, idx_view, ic, cgltf_type_scalar, idx_type);
+	cgltf_accessor* idx_acc = opt_gltf_new_accessor(gb, idx_view, ic, cgltf_type_scalar, idx_type);
 
 	cgltf_primitive* prim = (cgltf_primitive*)opt_gltf_push_array(
 		(void**)&gb->primitives, &gb->primitives_count, &gb->primitives_cap, sizeof *prim, 1);
-	prim->type    = cgltf_primitive_type_triangles;
+	prim->type = cgltf_primitive_type_triangles;
 	prim->indices = idx_acc;
 
 	static const struct {
-		const char*          name;
+		const char* name;
 		cgltf_attribute_type type;
 	} kAttributes[4] = {
 		{ "POSITION", cgltf_attribute_type_position },
@@ -715,16 +715,16 @@ static bool write_primitive(Build* b, int32_t mi, const BuiltMesh* bm, int32_t g
 		{ "TANGENT", cgltf_attribute_type_tangent },
 	};
 
-	const size_t     attr_count = mesh_attribute_count(bm);
-	cgltf_attribute* attrs      = (cgltf_attribute*)opt_gltf_push_array(
+	const size_t attr_count = mesh_attribute_count(bm);
+	cgltf_attribute* attrs = (cgltf_attribute*)opt_gltf_push_array(
 		(void**)&gb->attributes, &gb->attributes_count, &gb->attributes_cap, sizeof *attrs, attr_count);
 	for (size_t a = 0; a < attr_count; ++a) {
-		attrs[a].name  = opt_gltf_keep_string(gb, xstrdup(kAttributes[a].name));
-		attrs[a].type  = kAttributes[a].type;
+		attrs[a].name = opt_gltf_keep_string(gb, xstrdup(kAttributes[a].name));
+		attrs[a].type = kAttributes[a].type;
 		attrs[a].index = 0;
-		attrs[a].data  = vertex_attributes[a];
+		attrs[a].data = vertex_attributes[a];
 	}
-	prim->attributes       = attrs;
+	prim->attributes = attrs;
 	prim->attributes_count = attr_count;
 
 	/* The default material is the one of state 0, or the untextured one. */
@@ -737,16 +737,16 @@ static bool write_primitive(Build* b, int32_t mi, const BuiltMesh* bm, int32_t g
  * (FacelessPatch), it keeps its vertices as its positions and draws
  * nothing. */
 static bool write_empty_primitive(Build* b, const BuiltMesh* bm, cgltf_accessor* const vertex_attributes[4]) {
-	GltfBuild*            gb          = b->gb;
+	GltfBuild* gb = b->gb;
 	static const uint16_t kIndices[3] = { 0, 0, 0 };
-	const size_t          offset      = opt_gltf_bin_append(gb, kIndices, sizeof kIndices);
+	const size_t offset = opt_gltf_bin_append(gb, kIndices, sizeof kIndices);
 	cgltf_buffer_view* view = opt_gltf_new_view(gb, offset, sizeof kIndices, cgltf_buffer_view_type_indices);
-	cgltf_primitive*   prim = (cgltf_primitive*)opt_gltf_push_array(
+	cgltf_primitive* prim = (cgltf_primitive*)opt_gltf_push_array(
 		(void**)&gb->primitives, &gb->primitives_count, &gb->primitives_cap, sizeof *prim, 1);
-	const size_t     attr_count = mesh_attribute_count(bm);
-	cgltf_attribute* attrs      = (cgltf_attribute*)opt_gltf_push_array(
+	const size_t attr_count = mesh_attribute_count(bm);
+	cgltf_attribute* attrs = (cgltf_attribute*)opt_gltf_push_array(
 		(void**)&gb->attributes, &gb->attributes_count, &gb->attributes_cap, sizeof *attrs, attr_count);
-	static const char* const          kNames[4] = { "POSITION", "NORMAL", "TEXCOORD_0", "TANGENT" };
+	static const char* const kNames[4] = { "POSITION", "NORMAL", "TEXCOORD_0", "TANGENT" };
 	static const cgltf_attribute_type kTypes[4] = { cgltf_attribute_type_position,
 													cgltf_attribute_type_normal,
 													cgltf_attribute_type_texcoord,
@@ -756,11 +756,11 @@ static bool write_empty_primitive(Build* b, const BuiltMesh* bm, cgltf_accessor*
 		attrs[a].type = kTypes[a];
 		attrs[a].data = vertex_attributes[a];
 	}
-	prim->type       = cgltf_primitive_type_triangles;
-	prim->indices    = opt_gltf_new_accessor(gb, view, 3, cgltf_type_scalar, cgltf_component_type_r_16u);
+	prim->type = cgltf_primitive_type_triangles;
+	prim->indices = opt_gltf_new_accessor(gb, view, 3, cgltf_type_scalar, cgltf_component_type_r_16u);
 	prim->attributes = attrs;
 	prim->attributes_count = attr_count;
-	prim->material         = texture_material_of(b, -1);
+	prim->material = texture_material_of(b, -1);
 	return true;
 }
 
@@ -769,8 +769,8 @@ static bool write_empty_primitive(Build* b, const BuiltMesh* bm, cgltf_accessor*
  * face group that has indices, into `mesh`. A mesh whose face groups all
  * moved to its controls gets an empty triangle (write_empty_primitive). */
 static bool write_mesh(Build* b, int32_t mi, const BuiltMesh* bm, cgltf_mesh* mesh) {
-	GltfBuild*        gb = b->gb;
-	const opt_mesh_t* m  = &b->opt->meshes[mi];
+	GltfBuild* gb = b->gb;
+	const opt_mesh_t* m = &b->opt->meshes[mi];
 
 	float pmin[3] = { +INFINITY, +INFINITY, +INFINITY };
 	float pmax[3] = { -INFINITY, -INFINITY, -INFINITY };
@@ -829,7 +829,7 @@ static bool map_every_variant(Build* b) {
 		unmapped += !mapped[v];
 	if (unmapped) {
 		/* Primitives point into the mappings array, so build a new array. */
-		const size_t            count    = gb->mappings_count + unmapped;
+		const size_t count = gb->mappings_count + unmapped;
 		cgltf_material_mapping* mappings = (cgltf_material_mapping*)calloc(count, sizeof *mappings);
 		if (!mappings) {
 			free(mapped);
@@ -837,23 +837,23 @@ static bool map_every_variant(Build* b) {
 		}
 		size_t k = 0;
 		for (size_t p = 0; p < gb->primitives_count; ++p) {
-			cgltf_primitive*        prim  = &gb->primitives[p];
+			cgltf_primitive* prim = &gb->primitives[p];
 			cgltf_material_mapping* first = mappings + k;
 			for (size_t m = 0; m < prim->mappings_count; ++m)
 				mappings[k++] = prim->mappings[m];
 			for (size_t v = 0; p == 0 && v < gb->variants_count; ++v) {
 				if (!mapped[v]) {
-					mappings[k].variant    = (cgltf_size)v;
+					mappings[k].variant = (cgltf_size)v;
 					mappings[k++].material = prim->material;
 				}
 			}
 			prim->mappings_count = (cgltf_size)(mappings + k - first);
-			prim->mappings       = prim->mappings_count ? first : NULL;
+			prim->mappings = prim->mappings_count ? first : NULL;
 		}
 		free(gb->mappings);
-		gb->mappings       = mappings;
+		gb->mappings = mappings;
 		gb->mappings_count = count;
-		gb->mappings_cap   = count;
+		gb->mappings_cap = count;
 	}
 	free(mapped);
 	return true;
@@ -873,7 +873,7 @@ static bool write_meshes(Build* b) {
 	}
 	for (size_t k = 0; k < b->control_mesh_count; ++k) {
 		ControlMesh* cm = &b->control_meshes[k];
-		cm->mesh        = &gb->meshes[(size_t)b->opt->mesh_count + k];
+		cm->mesh = &gb->meshes[(size_t)b->opt->mesh_count + k];
 		cm->mesh->name = opt_gltf_keep_string(gb, xprintf_dup("Mesh%02d_Control%zu", (int)cm->mesh_index, k));
 		if (!write_mesh(b, cm->mesh_index, &cm->built, cm->mesh))
 			return false;
@@ -896,14 +896,14 @@ static cJSON* turn_steps_degrees(int steps) {
  * speedBackDegrees is written only when it differs from speedDegrees.
  * Returns NULL when out of memory. */
 static cJSON* root_extension(const Build* b, unsigned energy) {
-	const OptGltfBuildOptions* o    = b->options;
-	cJSON*                     root = cJSON_CreateObject();
-	bool                       ok   = OptJson_Add(root, "role", cJSON_CreateString("model"));
+	const OptGltfBuildOptions* o = b->options;
+	cJSON* root = cJSON_CreateObject();
+	bool ok = OptJson_Add(root, "role", cJSON_CreateString("model"));
 	cJSON* list = ok && o->model.articulation_count ? OptJson_AddArray(root, "articulations") : NULL;
-	ok          = ok && (list || !o->model.articulation_count);
+	ok = ok && (list || !o->model.articulation_count);
 	for (size_t a = 0; ok && a < o->model.articulation_count; ++a) {
-		const OptGltfComponentArticulation* art    = &o->model.articulations[a];
-		cJSON*                              object = OptJson_AddObject(list, NULL);
+		const OptGltfComponentArticulation* art = &o->model.articulations[a];
+		cJSON* object = OptJson_AddObject(list, NULL);
 		ok = OptJson_Add(object, "component", cJSON_CreateNumber(art->component)) &&
 			 OptJson_Add(object, "group", cJSON_CreateString(art->group)) &&
 			 OptJson_Add(object, "angleDegrees", turn_steps_degrees(art->angle)) &&
@@ -914,15 +914,15 @@ static cJSON* root_extension(const Build* b, unsigned energy) {
 			ok = OptJson_Add(object, "behavior", cJSON_CreateString(art->behavior));
 	}
 	cJSON* settings = ok && o->model.setting_count ? OptJson_AddObject(root, "articulationSettings") : NULL;
-	ok              = ok && (settings || !o->model.setting_count);
+	ok = ok && (settings || !o->model.setting_count);
 	for (size_t s = 0; ok && s < o->model.setting_count; ++s)
 		ok = OptJson_Add(settings, o->model.settings[s].name, cJSON_CreateNumber(o->model.settings[s].value));
 	cJSON* sets = ok && o->model.set_count ? OptJson_AddObject(root, "componentSets") : NULL;
-	ok          = ok && (sets || !o->model.set_count);
+	ok = ok && (sets || !o->model.set_count);
 	for (size_t s = 0; ok && s < o->model.set_count; ++s) {
-		const OptGltfComponentSet* set     = &o->model.sets[s];
-		cJSON*                     members = OptJson_AddArray(sets, set->name);
-		ok                                 = members != NULL;
+		const OptGltfComponentSet* set = &o->model.sets[s];
+		cJSON* members = OptJson_AddArray(sets, set->name);
+		ok = members != NULL;
 		for (int component = 0; ok && component < 255; ++component)
 			if (set->members[component / 32] & (1u << (component % 32)))
 				ok = OptJson_Add(members, NULL, cJSON_CreateNumber(component));
@@ -932,7 +932,7 @@ static cJSON* root_extension(const Build* b, unsigned energy) {
 		 (!energy || opt_gltf_add_energy(root, energy));
 	if (ok && o->model.seen_close) {
 		cJSON* lods = OptJson_AddObject(root, "lods");
-		ok          = lods && OptJson_Add(lods, "generate", cJSON_CreateFalse());
+		ok = lods && OptJson_Add(lods, "generate", cJSON_CreateFalse());
 	}
 	if (!ok) {
 		cJSON_Delete(root);
@@ -968,7 +968,7 @@ static bool explosion_json(cJSON* ext, unsigned flags) {
 	if (!(flags & ((1u << AERON_FLIGHT_EXPLOSION_FLAG_COUNT) - 1u)))
 		return true;
 	cJSON* list = OptJson_AddArray(ext, "explosion");
-	bool   ok   = list != NULL;
+	bool ok = list != NULL;
 	for (uint32_t bit = 0; ok && bit < AERON_FLIGHT_EXPLOSION_FLAG_COUNT; ++bit)
 		if (flags & (1u << bit))
 			ok = OptJson_Add(list, NULL,
@@ -979,25 +979,25 @@ static bool explosion_json(cJSON* ext, unsigned flags) {
 /* Builds the component AERON_flight_model object of mesh `mi`. Returns NULL
  * when out of memory. */
 static cJSON* component_extension(const Build* b, int32_t mi) {
-	const OptGltfBuildOptions* o     = b->options;
-	const opt_mesh_t*          m     = &b->opt->meshes[mi];
-	const float                scale = OPT_METERS_PER_UNIT;
-	cJSON*                     ext   = cJSON_CreateObject();
+	const OptGltfBuildOptions* o = b->options;
+	const opt_mesh_t* m = &b->opt->meshes[mi];
+	const float scale = OPT_METERS_PER_UNIT;
+	cJSON* ext = cJSON_CreateObject();
 	bool ok = OptJson_Add(ext, "role", cJSON_CreateString("component")) &&
 			  mesh_type_json(ext, m->descriptor.mesh_type) &&
 			  explosion_json(ext, (unsigned)m->descriptor.explosion_type) &&
 			  OptJson_Add(ext, "targetId", cJSON_CreateNumber((int)m->descriptor.target_id));
 	if (ok && m->has_descriptor) {
-		const float span[3]       = { m->descriptor.span.x * scale, m->descriptor.span.z * scale,
-									  m->descriptor.span.y * scale };
+		const float span[3] = { m->descriptor.span.x * scale, m->descriptor.span.z * scale,
+								m->descriptor.span.y * scale };
 		const float bounds_min[3] = { -m->descriptor.bbox_max.x * scale, m->descriptor.bbox_min.z * scale,
 									  -m->descriptor.bbox_max.y * scale };
 		const float bounds_max[3] = { -m->descriptor.bbox_min.x * scale, m->descriptor.bbox_max.z * scale,
 									  -m->descriptor.bbox_min.y * scale };
-		ok                        = OptJson_Add(ext, "span", OptJson_Floats(span, 3)) &&
-									add_position(ext, "center", &m->descriptor.center) &&
-									OptJson_Add(ext, "boundsMin", OptJson_Floats(bounds_min, 3)) &&
-									OptJson_Add(ext, "boundsMax", OptJson_Floats(bounds_max, 3));
+		ok = OptJson_Add(ext, "span", OptJson_Floats(span, 3)) &&
+			 add_position(ext, "center", &m->descriptor.center) &&
+			 OptJson_Add(ext, "boundsMin", OptJson_Floats(bounds_min, 3)) &&
+			 OptJson_Add(ext, "boundsMax", OptJson_Floats(bounds_max, 3));
 	}
 	if (ok && m->descriptor.target_id != 0)
 		ok = add_position(ext, "target", &m->descriptor.target);
@@ -1019,10 +1019,10 @@ static cJSON* component_extension(const Build* b, int32_t mi) {
 			uax[axis] /= OPT_Q15_TO_UNIT;
 		}
 		cJSON* rotation = OptJson_AddObject(ext, "rotation");
-		ok              = add_position(rotation, "pivot", &m->rotation_scale.pivot) &&
-						  OptJson_Add(rotation, "rotationAxis", OptJson_Floats(rax, 3)) &&
-						  OptJson_Add(rotation, "directionAxis", OptJson_Floats(dax, 3)) &&
-						  OptJson_Add(rotation, "upAxis", OptJson_Floats(uax, 3));
+		ok = add_position(rotation, "pivot", &m->rotation_scale.pivot) &&
+			 OptJson_Add(rotation, "rotationAxis", OptJson_Floats(rax, 3)) &&
+			 OptJson_Add(rotation, "directionAxis", OptJson_Floats(dax, 3)) &&
+			 OptJson_Add(rotation, "upAxis", OptJson_Floats(uax, 3));
 	}
 	/* Tags are written in option order, without duplicates. */
 	cJSON* tags = NULL;
@@ -1051,7 +1051,7 @@ static cJSON* component_extension(const Build* b, int32_t mi) {
 static void child_node(cgltf_node* node, cgltf_node* parent, const opt_vec3_t* position) {
 	float pos[3];
 	swap_axis_v3(position, pos);
-	node->parent          = parent;
+	node->parent = parent;
 	node->has_translation = 1;
 	for (int k = 0; k < 3; ++k)
 		node->translation[k] = pos[k] * OPT_METERS_PER_UNIT;
@@ -1071,12 +1071,12 @@ static bool hardpoint_node(Build* b, cgltf_node* node, cgltf_node* parent, const
 	}
 	const float fov = b->options->model.eye_vertical_fov;
 	if ((int)hp->type == OPT_GLTF_COCKPIT_HARDPOINT && fov > 0.0f) {
-		GltfBuild* gb                         = b->gb;
-		gb->eye_camera.type                   = cgltf_camera_type_perspective;
-		gb->eye_camera.data.perspective.yfov  = fov;
+		GltfBuild* gb = b->gb;
+		gb->eye_camera.type = cgltf_camera_type_perspective;
+		gb->eye_camera.data.perspective.yfov = fov;
 		gb->eye_camera.data.perspective.znear = 0.01f;
-		gb->has_eye_camera                    = true;
-		node->camera                          = &gb->eye_camera;
+		gb->has_eye_camera = true;
+		node->camera = &gb->eye_camera;
 	}
 	return opt_gltf_set_extension(b->gb, node, extension);
 }
@@ -1092,12 +1092,12 @@ static bool engine_glow_node(Build* b, cgltf_node* node, cgltf_node* parent, con
 	quaternion_from_axes(right, up, look, rotation);
 	node->has_rotation = 1;
 	memcpy(node->rotation, rotation, sizeof rotation);
-	node->has_scale          = 1;
-	node->scale[0]           = eg->dimensions.x * OPT_METERS_PER_UNIT;
-	node->scale[1]           = eg->dimensions.y * OPT_METERS_PER_UNIT;
-	node->scale[2]           = eg->dimensions.z * OPT_METERS_PER_UNIT;
+	node->has_scale = 1;
+	node->scale[0] = eg->dimensions.x * OPT_METERS_PER_UNIT;
+	node->scale[1] = eg->dimensions.y * OPT_METERS_PER_UNIT;
+	node->scale[2] = eg->dimensions.z * OPT_METERS_PER_UNIT;
 	const uint32_t colors[2] = { eg->core_color, eg->outer_color };
-	float          rgba[2][4];
+	float rgba[2][4];
 	for (int color = 0; color < 2; ++color) {
 		rgba[color][0] = (float)((colors[color] >> 16) & 0xff) / 255.0f;
 		rgba[color][1] = (float)((colors[color] >> 8) & 0xff) / 255.0f;
@@ -1129,26 +1129,26 @@ typedef char LightStatesFit[OPT_MAX_NODE_SWITCH_STATES - 1 <= AERON_FLIGHT_LIGHT
  * node of its mesh. */
 static bool light_node(Build* b, cgltf_node* node, cgltf_node* parent, size_t index) {
 	const OptGltfLight* light = &b->options->model.lights[index];
-	const opt_mesh_t*   m     = &b->opt->meshes[light->mesh_index];
+	const opt_mesh_t* m = &b->opt->meshes[light->mesh_index];
 	if (light->state > 0 && light->state >= b->max_state_count)
 		return opt_gltf_build_fail(b, "light %zu: there is no variant State %d", index, (int)light->state);
 	opt_vec3_t low = { 0.0f, 0.0f, 0.0f }, high = low;
 	for (int32_t v = 0; v < m->vertex_count; ++v) {
 		const opt_vec3_t* p = &m->vertices[v];
-		low.x               = v == 0 || p->x < low.x ? p->x : low.x;
-		low.y               = v == 0 || p->y < low.y ? p->y : low.y;
-		low.z               = v == 0 || p->z < low.z ? p->z : low.z;
-		high.x              = v == 0 || p->x > high.x ? p->x : high.x;
-		high.y              = v == 0 || p->y > high.y ? p->y : high.y;
-		high.z              = v == 0 || p->z > high.z ? p->z : high.z;
+		low.x = v == 0 || p->x < low.x ? p->x : low.x;
+		low.y = v == 0 || p->y < low.y ? p->y : low.y;
+		low.z = v == 0 || p->z < low.z ? p->z : low.z;
+		high.x = v == 0 || p->x > high.x ? p->x : high.x;
+		high.y = v == 0 || p->y > high.y ? p->y : high.y;
+		high.z = v == 0 || p->z > high.z ? p->z : high.z;
 	}
-	const opt_vec3_t centre  = { 0.5f * (low.x + high.x), 0.5f * (low.y + high.y), 0.5f * (low.z + high.z) };
-	const float      size[3] = { high.x - low.x, high.y - low.y, high.z - low.z };
-	int              axis    = 0;
+	const opt_vec3_t centre = { 0.5f * (low.x + high.x), 0.5f * (low.y + high.y), 0.5f * (low.z + high.z) };
+	const float size[3] = { high.x - low.x, high.y - low.y, high.z - low.z };
+	int axis = 0;
 	for (int k = 1; k < 3; ++k)
 		axis = size[k] > size[axis] ? k : axis;
 	const float length = light->placed ? 0.0f : size[axis] * OPT_METERS_PER_UNIT;
-	node->name         = opt_gltf_keep_string(b->gb, xprintf_dup("light_%zu", index));
+	node->name = opt_gltf_keep_string(b->gb, xprintf_dup("light_%zu", index));
 	child_node(node, parent, light->placed ? &light->position : &centre);
 	if (light->placed) {
 		/* The node's -Z is the light's direction. */
@@ -1171,7 +1171,7 @@ static bool light_node(Build* b, cgltf_node* node, cgltf_node* parent, size_t in
 		/* The tube lies along the node's local +X. */
 		const opt_vec3_t along = { axis == 0 ? 1.0f : 0.0f, axis == 1 ? 1.0f : 0.0f,
 								   axis == 2 ? 1.0f : 0.0f };
-		float            right[3], up[3] = { 0.0f, 1.0f, 0.0f }, look[3], rotation[4];
+		float right[3], up[3] = { 0.0f, 1.0f, 0.0f }, look[3], rotation[4];
 		swap_axis_v3(&along, right);
 		if (fabsf(right[1]) > 0.5f)
 			set_color(up, 0.0f, 0.0f, 1.0f);
@@ -1184,15 +1184,15 @@ static bool light_node(Build* b, cgltf_node* node, cgltf_node* parent, size_t in
 		memcpy(node->rotation, rotation, sizeof rotation);
 	}
 	cgltf_light* gltf_light = &b->gb->lights[index];
-	gltf_light->name        = node->name;
-	gltf_light->type        = light->spot_angle > 0.0f ? cgltf_light_type_spot : cgltf_light_type_point;
+	gltf_light->name = node->name;
+	gltf_light->type = light->spot_angle > 0.0f ? cgltf_light_type_spot : cgltf_light_type_point;
 	gltf_light->spot_inner_cone_angle = 0.0f;
 	gltf_light->spot_outer_cone_angle = light->spot_angle;
 	memcpy(gltf_light->color, light->color, sizeof gltf_light->color);
 	gltf_light->intensity = light->intensity;
-	node->light           = gltf_light;
-	cJSON* extension      = cJSON_CreateObject();
-	bool   ok             = OptJson_Add(extension, "role", cJSON_CreateString("light"));
+	node->light = gltf_light;
+	cJSON* extension = cJSON_CreateObject();
+	bool ok = OptJson_Add(extension, "role", cJSON_CreateString("light"));
 	if (ok && length > 0.0f)
 		ok = OptJson_Add(extension, "shape", cJSON_CreateString("tube")) &&
 			 OptJson_Add(extension, "length", cJSON_CreateNumber(length));
@@ -1206,7 +1206,7 @@ static bool light_node(Build* b, cgltf_node* node, cgltf_node* parent, size_t in
 	}
 	if (ok && light->tag) {
 		cJSON* tags = OptJson_AddArray(extension, "tags");
-		ok          = tags && OptJson_Add(tags, NULL, cJSON_CreateString(light->tag));
+		ok = tags && OptJson_Add(tags, NULL, cJSON_CreateString(light->tag));
 	}
 	if (!ok) {
 		cJSON_Delete(extension);
@@ -1221,7 +1221,7 @@ static bool light_node(Build* b, cgltf_node* node, cgltf_node* parent, size_t in
  * the mesh. Returns the first through `first`. */
 static bool control_nodes(Build* b, size_t k, cgltf_node* parent, cgltf_node** next_child, int* number,
 						  cgltf_node** first) {
-	const ControlMesh*    cm      = &b->control_meshes[k];
+	const ControlMesh* cm = &b->control_meshes[k];
 	const OptGltfControl* control = &b->options->model.controls[cm->control];
 	/* OPT axes map to glTF axes by a reflection, which turns the other way
 	 * about the mapped axis: OPT X, Y and Z turns are glTF +X, +Z and -Y
@@ -1235,25 +1235,25 @@ static bool control_nodes(Build* b, size_t k, cgltf_node* parent, cgltf_node** n
 			child_node(node, parent, &control->pivot);
 			*first = node;
 		} else {
-			node->parent     = parent;
+			node->parent = parent;
 			parent->children = (cgltf_node**)calloc(1, sizeof *parent->children);
 			if (!parent->children)
 				return opt_gltf_build_fail(b, "out of memory");
-			parent->children[0]    = node;
+			parent->children[0] = node;
 			parent->children_count = 1;
 		}
 		if (h + 1 == control->hinge_count)
 			node->mesh = cm->mesh;
-		const OptGltfHinge* hinge     = &control->hinges[h];
-		cJSON*              extension = cJSON_CreateObject();
-		cJSON*              rotate    = NULL;
-		cJSON*              tags      = NULL;
-		const bool          ok        = OptJson_Add(extension, "role", cJSON_CreateString("control")) &&
-										(rotate = OptJson_AddObject(extension, "rotate")) != NULL &&
-										OptJson_Add(rotate, "axis", OptJson_Floats(kAxes[hinge->axis], 3)) &&
-										OptJson_Add(rotate, "degrees", cJSON_CreateNumber(hinge->degrees)) &&
-										(tags = OptJson_AddArray(extension, "tags")) != NULL &&
-										OptJson_Add(tags, NULL, cJSON_CreateString(hinge->tag));
+		const OptGltfHinge* hinge = &control->hinges[h];
+		cJSON* extension = cJSON_CreateObject();
+		cJSON* rotate = NULL;
+		cJSON* tags = NULL;
+		const bool ok = OptJson_Add(extension, "role", cJSON_CreateString("control")) &&
+						(rotate = OptJson_AddObject(extension, "rotate")) != NULL &&
+						OptJson_Add(rotate, "axis", OptJson_Floats(kAxes[hinge->axis], 3)) &&
+						OptJson_Add(rotate, "degrees", cJSON_CreateNumber(hinge->degrees)) &&
+						(tags = OptJson_AddArray(extension, "tags")) != NULL &&
+						OptJson_Add(tags, NULL, cJSON_CreateString(hinge->tag));
 		if (!ok) {
 			cJSON_Delete(extension);
 			return opt_gltf_build_fail(b, "out of memory");
@@ -1286,12 +1286,12 @@ static int mesh_light_count(const Build* b, int32_t mi) {
  * then the controls. All but the controls are empties, so that Blender and
  * other tools show them. */
 static bool mesh_node(Build* b, int32_t mi, cgltf_node* node, cgltf_node** next_child) {
-	const opt_mesh_t* m    = &b->opt->meshes[mi];
-	cgltf_node*       root = &b->gb->nodes[0];
-	root->children[mi]     = node;
-	node->parent           = root;
-	node->mesh             = &b->gb->meshes[mi];
-	node->name             = b->gb->meshes[mi].name; /* already kept */
+	const opt_mesh_t* m = &b->opt->meshes[mi];
+	cgltf_node* root = &b->gb->nodes[0];
+	root->children[mi] = node;
+	node->parent = root;
+	node->mesh = &b->gb->meshes[mi];
+	node->name = b->gb->meshes[mi].name; /* already kept */
 	if (!opt_gltf_set_extension(b->gb, node, component_extension(b, mi)))
 		return false;
 
@@ -1302,9 +1302,9 @@ static bool mesh_node(Build* b, int32_t mi, cgltf_node* node, cgltf_node** next_
 	cgltf_node** children = (cgltf_node**)calloc(child_total, sizeof *children);
 	if (!children)
 		return opt_gltf_build_fail(b, "out of memory");
-	node->children       = children;
+	node->children = children;
 	node->children_count = child_total;
-	int ci               = 0;
+	int ci = 0;
 	for (int h = 0; h < m->hardpoint_count; ++h) {
 		children[ci] = (*next_child)++;
 		if (!hardpoint_node(b, children[ci++], node, &m->hardpoints[h]))
@@ -1334,10 +1334,10 @@ static bool mesh_node(Build* b, int32_t mi, cgltf_node* node, cgltf_node** next_
 /* Builds the model root, one node per mesh, then the children of each
  * mesh. */
 static bool build_nodes(Build* b) {
-	const opt_file_t*          opt            = b->opt;
-	const OptGltfBuildOptions* o              = b->options;
-	GltfBuild*                 gb             = b->gb;
-	size_t                     children_total = 0;
+	const opt_file_t* opt = b->opt;
+	const OptGltfBuildOptions* o = b->options;
+	GltfBuild* gb = b->gb;
+	size_t children_total = 0;
 	for (int32_t mi = 0; mi < opt->mesh_count; ++mi)
 		children_total += (size_t)opt->meshes[mi].hardpoint_count + (size_t)opt->meshes[mi].engine_glow_count;
 	children_total += o->model.light_count;
@@ -1350,7 +1350,7 @@ static bool build_nodes(Build* b) {
 		gb->lights_count = o->model.light_count;
 	}
 	const size_t total = 1 + (size_t)opt->mesh_count + children_total;
-	gb->nodes          = (cgltf_node*)calloc(total, sizeof *gb->nodes);
+	gb->nodes = (cgltf_node*)calloc(total, sizeof *gb->nodes);
 	if (!gb->nodes)
 		return opt_gltf_build_fail(b, "out of memory");
 	gb->nodes_count = total;
@@ -1362,11 +1362,11 @@ static bool build_nodes(Build* b) {
 	}
 
 	cgltf_node* root = &gb->nodes[0];
-	root->name       = opt_gltf_keep_string(gb, xprintf_dup("OPT_%s", b->basename));
-	root->children   = (cgltf_node**)calloc((size_t)opt->mesh_count, sizeof *root->children);
+	root->name = opt_gltf_keep_string(gb, xprintf_dup("OPT_%s", b->basename));
+	root->children = (cgltf_node**)calloc((size_t)opt->mesh_count, sizeof *root->children);
 	if (!root->children)
 		return opt_gltf_build_fail(b, "out of memory");
-	root->children_count   = (size_t)opt->mesh_count;
+	root->children_count = (size_t)opt->mesh_count;
 	cgltf_node* next_child = &gb->nodes[1 + opt->mesh_count];
 	for (int32_t mi = 0; mi < opt->mesh_count; ++mi)
 		if (!mesh_node(b, mi, &gb->nodes[1 + mi], &next_child))
@@ -1378,57 +1378,57 @@ static bool build_nodes(Build* b) {
 
 static bool finish_document(Build* b) {
 	OptGltfDocument* document = b->document;
-	GltfBuild*       gb       = b->gb;
-	document->scene.name      = opt_gltf_keep_string(gb, xstrdup("Scene"));
+	GltfBuild* gb = b->gb;
+	document->scene.name = opt_gltf_keep_string(gb, xstrdup("Scene"));
 	/* The scene has one root node, the model root. */
 	document->scene_roots = (cgltf_node**)calloc(1, sizeof *document->scene_roots);
 	if (!document->scene_roots)
 		return false;
-	document->scene_roots[0]    = &gb->nodes[0];
-	document->scene.nodes       = document->scene_roots;
+	document->scene_roots[0] = &gb->nodes[0];
+	document->scene.nodes = document->scene_roots;
 	document->scene.nodes_count = 1;
-	gb->buffer.size             = gb->bin_size;
-	gb->buffer.data             = gb->bin;
+	gb->buffer.size = gb->bin_size;
+	gb->buffer.data = gb->bin;
 	/* The object of the model root gets the energy shared by the materials. */
 	unsigned energy = 0;
 	if (!opt_gltf_prune_unused(document) || !opt_gltf_material_extensions(document, &energy) ||
 		!opt_gltf_set_extension(gb, &gb->nodes[0], root_extension(b, energy)))
 		return false;
 
-	cgltf_data* data         = &document->data;
-	data->asset.version      = "2.0";
-	data->asset.generator    = "opt2gltf";
-	data->buffers            = &gb->buffer;
-	data->buffers_count      = 1;
-	data->buffer_views       = gb->views;
+	cgltf_data* data = &document->data;
+	data->asset.version = "2.0";
+	data->asset.generator = "opt2gltf";
+	data->buffers = &gb->buffer;
+	data->buffers_count = 1;
+	data->buffer_views = gb->views;
 	data->buffer_views_count = gb->views_count;
-	data->accessors          = gb->accessors;
-	data->accessors_count    = gb->accessors_count;
-	data->images             = gb->images;
-	data->images_count       = gb->images_count;
-	data->textures           = gb->textures;
-	data->textures_count     = gb->textures_count;
-	data->samplers           = &gb->sampler;
-	data->samplers_count     = 1;
-	data->materials          = gb->materials;
-	data->materials_count    = gb->materials_count;
-	data->meshes             = gb->meshes;
-	data->meshes_count       = gb->meshes_count;
-	data->nodes              = gb->nodes;
-	data->nodes_count        = gb->nodes_count;
-	data->scenes             = &document->scene;
-	data->scenes_count       = 1;
-	data->scene              = &document->scene;
-	data->variants           = gb->variants;
-	data->variants_count     = gb->variants_count;
-	data->lights             = gb->lights;
-	data->lights_count       = gb->lights_count;
-	data->cameras            = gb->has_eye_camera ? &gb->eye_camera : NULL;
-	data->cameras_count      = gb->has_eye_camera ? 1 : 0;
+	data->accessors = gb->accessors;
+	data->accessors_count = gb->accessors_count;
+	data->images = gb->images;
+	data->images_count = gb->images_count;
+	data->textures = gb->textures;
+	data->textures_count = gb->textures_count;
+	data->samplers = &gb->sampler;
+	data->samplers_count = 1;
+	data->materials = gb->materials;
+	data->materials_count = gb->materials_count;
+	data->meshes = gb->meshes;
+	data->meshes_count = gb->meshes_count;
+	data->nodes = gb->nodes;
+	data->nodes_count = gb->nodes_count;
+	data->scenes = &document->scene;
+	data->scenes_count = 1;
+	data->scene = &document->scene;
+	data->variants = gb->variants;
+	data->variants_count = gb->variants_count;
+	data->lights = gb->lights;
+	data->lights_count = gb->lights_count;
+	data->cameras = gb->has_eye_camera ? &gb->eye_camera : NULL;
+	data->cameras_count = gb->has_eye_camera ? 1 : 0;
 	/* AERON_flight_model, plus KHR_materials_variants when there are
 	 * variants. */
 	const size_t extension_count = gb->variants_count > 0 ? 2u : 1u;
-	data->extensions_used        = (char**)calloc(extension_count, sizeof(char*));
+	data->extensions_used = (char**)calloc(extension_count, sizeof(char*));
 	if (!data->extensions_used)
 		return false;
 	data->extensions_used[0] = (char*)"AERON_flight_model";
@@ -1447,34 +1447,34 @@ static bool build_memory(const opt_file_t* opt, const char* basename, const OptG
 	if (!opt || !basename || !out_document)
 		return false;
 	const OptGltfBuildOptions* o = options ? options : &kDefaultOptions;
-	Build                      b = {
-		.opt       = opt,
-		.basename  = basename,
-		.options   = o,
-		.error     = error,
+	Build b = {
+		.opt = opt,
+		.basename = basename,
+		.options = o,
+		.error = error,
 		.materials = o->material.source == OPT_GLTF_MATERIALS_GIVEN ? o->material.given : NULL,
-		.variants  = o->material.source == OPT_GLTF_MATERIALS_GIVEN ? o->material.variants : NULL,
-		.screens   = o->material.screens,
-		.buttons   = o->material.buttons,
+		.variants = o->material.source == OPT_GLTF_MATERIALS_GIVEN ? o->material.variants : NULL,
+		.screens = o->material.screens,
+		.buttons = o->material.buttons,
 		.smooth_angle =
 			o->geometry.normals == OPT_GLTF_NORMALS_SMOOTHED ? o->geometry.smooth_angle_degrees : -1.0f,
-		.repair_normals      = o->geometry.normals == OPT_GLTF_NORMALS_CLASSIC,
-		.fullbright          = o->material.source == OPT_GLTF_MATERIALS_FULLBRIGHT,
+		.repair_normals = o->geometry.normals == OPT_GLTF_NORMALS_CLASSIC,
+		.fullbright = o->material.source == OPT_GLTF_MATERIALS_FULLBRIGHT,
 		.fullbright_strength = o->material.fullbright_strength,
-		.emissive            = o->material.source == OPT_GLTF_MATERIALS_STOCK && o->material.emissive,
+		.emissive = o->material.source == OPT_GLTF_MATERIALS_STOCK && o->material.emissive,
 	};
 	if (!validate_options(&b))
 		return false;
 	b.document = (OptGltfDocument*)calloc(1, sizeof *b.document);
 	if (!b.document)
 		return opt_gltf_build_fail(&b, "out of memory");
-	b.gb             = &b.document->gb;
+	b.gb = &b.document->gb;
 	b.gb->buffer.uri = opt_gltf_keep_string(b.gb, xprintf_dup("%s.bin", basename));
 	/* One sampler: repeat, trilinear. */
-	b.gb->sampler.mag_filter = 9729;  /* LINEAR */
-	b.gb->sampler.min_filter = 9987;  /* LINEAR_MIPMAP_LINEAR */
-	b.gb->sampler.wrap_s     = 10497; /* REPEAT */
-	b.gb->sampler.wrap_t     = 10497; /* REPEAT */
+	b.gb->sampler.mag_filter = 9729; /* LINEAR */
+	b.gb->sampler.min_filter = 9987; /* LINEAR_MIPMAP_LINEAR */
+	b.gb->sampler.wrap_s = 10497;    /* REPEAT */
+	b.gb->sampler.wrap_t = 10497;    /* REPEAT */
 
 	const bool ok = opt_gltf_prepare_textures(&b) && opt_gltf_build_materials(&b) && build_geometry(&b) &&
 					build_variants(&b) && write_meshes(&b) && build_nodes(&b) && finish_document(&b) &&
@@ -1494,7 +1494,7 @@ bool OptGltf_BuildMemory(const opt_file_t* opt, const char* basename, const OptG
 						 OptGltfDocument** out_document, opt_error_t* error) {
 	if (!opt)
 		return build_memory(opt, basename, options, out_document, error);
-	FacelessPatch     patch;
+	FacelessPatch patch;
 	const opt_file_t* source =
 		opt_gltf_faceless_patch_apply(opt, options ? options : &kDefaultOptions, &patch);
 	if (!source) {

@@ -26,7 +26,7 @@ int flat_canvas_side(int side) { return (side + CROP_ALIGN - 1) / CROP_ALIGN * C
 static void report(const FlatBake* bake, int error, const char* format, ...) {
 	if (!bake->report)
 		return;
-	char    line[1400];
+	char line[1400];
 	va_list args;
 	va_start(args, format);
 	vsnprintf(line, sizeof line, format, args);
@@ -40,11 +40,11 @@ static int compare_floats(const void* a, const void* b) {
 }
 
 double flat_brightness_peak(float* const* pictures, int count, size_t pixels) {
-	float* lit  = malloc(pixels * sizeof *lit);
+	float* lit = malloc(pixels * sizeof *lit);
 	double peak = 0;
 	for (int i = 0; lit && i < count; ++i) {
-		size_t       found = 0;
-		const float* o     = pictures[i];
+		size_t found = 0;
+		const float* o = pictures[i];
 		for (size_t p = 0; p < pixels; ++p) {
 			const float v = fmaxf(fmaxf(o[p * 4], o[p * 4 + 1]), o[p * 4 + 2]);
 			if (v > 1e-4f)
@@ -64,11 +64,11 @@ double flat_brightness_peak(float* const* pictures, int count, size_t pixels) {
 /* Scales a sw×sh picture of floats to dw×dh, no larger, by averaging the pixels each new pixel covers. */
 static void shrink(const float* src, int sw, int sh, float* dst, int dw, int dh) {
 	const double sx = (double)sw / dw, sy = (double)sh / dh;
-	float*       rows = malloc(sizeof(float) * (size_t)dw * sh);
+	float* rows = malloc(sizeof(float) * (size_t)dw * sh);
 	for (int y = 0; y < sh; ++y)
 		for (int x = 0; x < dw; ++x) {
 			const double x0 = x * sx, x1 = x0 + sx;
-			double       sum = 0.0;
+			double sum = 0.0;
 			for (int k = (int)x0; k < sw && k < x1; ++k)
 				sum += src[(size_t)y * sw + k] * (fmin(x1, k + 1.0) - fmax(x0, (double)k));
 			rows[(size_t)y * dw + x] = (float)(sum / sx);
@@ -89,40 +89,40 @@ static void shrink(const float* src, int sw, int sh, float* dst, int dw, int dh)
 typedef struct Frame {
 	float* test; /* canvas × 2: the luminance and the opacity, for --max-error */
 	float* luma; /* flow size: the luma of the picture as stored, 0 to 255 */
-	Crop   crop;
+	Crop crop;
 	int box; /* the largest side of the box of the pixels that show something, before the crop is aligned */
 } Frame;
 
 /* The bake's sizes and pictures. */
 typedef struct Flat {
 	const FlatBake* bake;
-	int             cw, ch; /* the canvas */
-	int             fw, fh; /* the size of the flows' input */
-	Frame*          frames;
+	int cw, ch; /* the canvas */
+	int fw, fh; /* the size of the flows' input */
+	Frame* frames;
 } Flat;
 
 /* Makes picture i's test picture and flow input, and crops it to the pixels that show something once stored.
  */
 static void prepare_frame(void* context, int i, int thread) {
 	(void)thread;
-	const Flat*  s       = context;
-	Frame*       frame   = &s->frames[i];
+	const Flat* s = context;
+	Frame* frame = &s->frames[i];
 	const float* picture = s->bake->pictures[i];
-	const size_t pixels  = (size_t)s->cw * s->ch;
-	float*       luma    = malloc(sizeof(float) * pixels);
-	frame->test          = malloc(sizeof(float) * pixels * 2);
-	frame->luma          = malloc(sizeof(float) * (size_t)s->fw * s->fh);
+	const size_t pixels = (size_t)s->cw * s->ch;
+	float* luma = malloc(sizeof(float) * pixels);
+	frame->test = malloc(sizeof(float) * pixels * 2);
+	frame->luma = malloc(sizeof(float) * (size_t)s->fw * s->fh);
 	/* the luminance as the game shows it, the stored colour times the brightness, so that faint but bright
 	 * HDR smoke counts as much as it shows */
 	const double brightness = s->bake->brightness > 0 ? s->bake->brightness : 1.0;
-	int          x0 = s->cw, y0 = s->ch, x1 = -1, y1 = -1;
+	int x0 = s->cw, y0 = s->ch, x1 = -1, y1 = -1;
 	for (int y = 0; y < s->ch; ++y)
 		for (int x = 0; x < s->cw; ++x) {
-			const size_t p    = (size_t)y * s->cw + x;
+			const size_t p = (size_t)y * s->cw + x;
 			const float* rgba = picture + p * 4;
-			uint8_t   c[3] = { linear_to_srgb8(rgba[0]), linear_to_srgb8(rgba[1]), linear_to_srgb8(rgba[2]) };
+			uint8_t c[3] = { linear_to_srgb8(rgba[0]), linear_to_srgb8(rgba[1]), linear_to_srgb8(rgba[2]) };
 			const int shows = c[0] || c[1] || c[2] || byte_of_unit(rgba[3]);
-			luma[p]         = (float)(c[0] * LUMINANCE[0] + c[1] * LUMINANCE[1] + c[2] * LUMINANCE[2]);
+			luma[p] = (float)(c[0] * LUMINANCE[0] + c[1] * LUMINANCE[1] + c[2] * LUMINANCE[2]);
 			frame->test[p * 2] =
 				(float)((rgba[0] * LUMINANCE[0] + rgba[1] * LUMINANCE[1] + rgba[2] * LUMINANCE[2]) *
 						brightness);
@@ -145,12 +145,12 @@ static void prepare_frame(void* context, int i, int thread) {
  * Both pictures are stretched by the same factor so that the brighter reaches 255: fading pictures get dark,
  * and the flow needs contrast to follow. Leaves the flow at zero if it can't be computed. */
 static void small_flow(const Flat* s, int a, int b, float* flow) {
-	const size_t n    = (size_t)s->fw * s->fh;
-	uint8_t*     a8   = malloc(n * 2);
-	uint8_t*     b8   = a8 + n;
-	float*       back = malloc(sizeof(float) * n * 2);
+	const size_t n = (size_t)s->fw * s->fh;
+	uint8_t* a8 = malloc(n * 2);
+	uint8_t* b8 = a8 + n;
+	float* back = malloc(sizeof(float) * n * 2);
 	const float *la = s->frames[a].luma, *lb = s->frames[b].luma;
-	float        top = 1.0f;
+	float top = 1.0f;
 	for (size_t p = 0; p < n; ++p)
 		top = fmaxf(top, fmaxf(la[p], lb[p]));
 	const float scale = 255.0f / top;
@@ -170,17 +170,17 @@ static void flow_on_canvas(const Flat* s, const float* small, float* flow) {
 	const float sx = (float)s->cw / s->fw, sy = (float)s->ch / s->fh;
 	for (int y = 0; y < s->ch; ++y) {
 		const float fy = fminf(fmaxf((y + 0.5f) / sy - 0.5f, 0.0f), s->fh - 1.0f);
-		const int   y0 = (int)fy, y1 = y0 + 1 < s->fh ? y0 + 1 : y0;
+		const int y0 = (int)fy, y1 = y0 + 1 < s->fh ? y0 + 1 : y0;
 		const float ty = fy - y0;
 		for (int x = 0; x < s->cw; ++x) {
 			const float fx = fminf(fmaxf((x + 0.5f) / sx - 0.5f, 0.0f), s->fw - 1.0f);
-			const int   x0 = (int)fx, x1 = x0 + 1 < s->fw ? x0 + 1 : x0;
+			const int x0 = (int)fx, x1 = x0 + 1 < s->fw ? x0 + 1 : x0;
 			const float tx = fx - x0;
 			for (int e = 0; e < 2; ++e) {
-				const float top                       = small[((size_t)y0 * s->fw + x0) * 2 + e] * (1 - tx) +
-														small[((size_t)y0 * s->fw + x1) * 2 + e] * tx;
-				const float bottom                    = small[((size_t)y1 * s->fw + x0) * 2 + e] * (1 - tx) +
-														small[((size_t)y1 * s->fw + x1) * 2 + e] * tx;
+				const float top = small[((size_t)y0 * s->fw + x0) * 2 + e] * (1 - tx) +
+								  small[((size_t)y0 * s->fw + x1) * 2 + e] * tx;
+				const float bottom = small[((size_t)y1 * s->fw + x0) * 2 + e] * (1 - tx) +
+									 small[((size_t)y1 * s->fw + x1) * 2 + e] * tx;
 				flow[((size_t)y * s->cw + x) * 2 + e] = (top * (1 - ty) + bottom * ty) * (e ? sy : sx);
 			}
 		}
@@ -189,8 +189,8 @@ static void flow_on_canvas(const Flat* s, const float* small, float* flow) {
 
 /* The flow of a gap that --max-error tries, computed directly between its two pictures. */
 static void gap_flow(void* context, int from, int to, float* flow) {
-	const Flat* s     = context;
-	float*      small = malloc(sizeof(float) * (size_t)s->fw * s->fh * 2);
+	const Flat* s = context;
+	float* small = malloc(sizeof(float) * (size_t)s->fw * s->fh * 2);
 	small_flow(s, from, to, small);
 	flow_on_canvas(s, small, flow);
 	free(small);
@@ -199,14 +199,14 @@ static void gap_flow(void* context, int from, int to, float* flow) {
 /* The flows from each kept picture to the next, at the flow size. */
 typedef struct KeptFlows {
 	const Flat* s;
-	const int*  kept;
-	float**     small;
+	const int* kept;
+	float** small;
 } KeptFlows;
 
 static void kept_flow(void* context, int i, int thread) {
 	(void)thread;
 	const KeptFlows* job = context;
-	job->small[i]        = malloc(sizeof(float) * (size_t)job->s->fw * job->s->fh * 2);
+	job->small[i] = malloc(sizeof(float) * (size_t)job->s->fw * job->s->fh * 2);
 	small_flow(job->s, job->kept[i], job->kept[i + 1], job->small[i]);
 }
 
@@ -224,7 +224,7 @@ static void measure_flow(const float* flow, int width, const Crop* crop, double 
 					motion[0] += flow[q], motion[1] += flow[q + 1];
 				}
 			const double m = fmax(fabs(motion[0]), fabs(motion[1])) / (FLOW_DIVISOR * FLOW_DIVISOR);
-			*largest       = fmax(*largest, m);
+			*largest = fmax(*largest, m);
 			*clamped += m > range;
 			++*texels;
 		}
@@ -246,7 +246,7 @@ static void halve(const float* in, int width, int height, float* out) {
 /* Compresses a crop of the picture into its LEVELS mip levels, each made from the linear colour of the one
  * above. */
 static void compress_colour(const float* picture, int cw, Crop* crop) {
-	int    width = crop->width, height = crop->height;
+	int width = crop->width, height = crop->height;
 	float* level = malloc(sizeof(float) * (size_t)width * height * 4);
 	for (int y = 0; y < height; ++y)
 		memcpy(level + (size_t)y * width * 4, picture + ((size_t)(crop->y + y) * cw + crop->x) * 4,
@@ -281,16 +281,16 @@ static int write_pages(const FlatBake* bake, const char* path, const CropPages* 
 	uint8_t empty[16], block[64];
 	for (int p = 0; p < 16; ++p) {
 		block[p * 4] = block[p * 4 + 1] = flows ? 128 : 0;
-		block[p * 4 + 2]                = 0;
-		block[p * 4 + 3]                = flows ? 255 : 0;
+		block[p * 4 + 2] = 0;
+		block[p * 4 + 3] = flows ? 255 : 0;
 	}
 	if (flows)
 		bc5_codec_encode_block_from_rgba(empty, block);
 	else
 		bc7_codec_encode_block(empty, block, BC7_QUALITY_MED);
-	const int      side = size / kind->divisor;
+	const int side = size / kind->divisor;
 	Ktx2WriteLevel written[LEVELS];
-	uint8_t*       data[LEVELS];
+	uint8_t* data[LEVELS];
 	for (int level = 0; level < kind->levels; ++level) {
 		size_t bytes = 0;
 		data[level] =
@@ -317,7 +317,7 @@ static int write_pages(const FlatBake* bake, const char* path, const CropPages* 
 static int write_yaml(const Flat* s, const int* kept, int count, const Crop* colours, const Crop* flows,
 					  int size, const CropPages* kinds, int has_flows, int box_px) {
 	const FlatBake* bake = s->bake;
-	char            path[1200];
+	char path[1200];
 	snprintf(path, sizeof path, "%s/%s.yaml", bake->out_dir, bake->base);
 	FILE* yaml = fopen(path, "w");
 	if (!yaml) {
@@ -370,9 +370,9 @@ static int write_yaml(const Flat* s, const int* kept, int count, const Crop* col
  * keep. Writes their indices to kept[] and returns their number. */
 static int choose_frames(const Flat* s, int* kept) {
 	static const double tries[] = { 0.01, 0.02, 0.03, 0.05, 0.08, 0.12 };
-	const FlatBake*     bake    = s->bake;
-	FlipbookFrame*      shared  = malloc(sizeof(FlipbookFrame) * (size_t)bake->count);
-	uint8_t*            keep    = malloc((size_t)bake->count);
+	const FlatBake* bake = s->bake;
+	FlipbookFrame* shared = malloc(sizeof(FlipbookFrame) * (size_t)bake->count);
+	uint8_t* keep = malloc((size_t)bake->count);
 	for (int i = 0; i < bake->count; ++i)
 		shared[i] = (FlipbookFrame) { bake->times[i], s->frames[i].test };
 	double* errors =
@@ -394,8 +394,8 @@ static int choose_frames(const Flat* s, int* kept) {
 int flat_flipbook_write(const FlatBake* bake, StepTimes* steps) {
 	Flat s = { bake, flat_canvas_side(bake->width), flat_canvas_side(bake->height), 0, 0, NULL };
 	/* the flows' input: the canvas scaled to FLOW_SIDE on its longer side, or as it is when smaller */
-	const int    longer = s.cw > s.ch ? s.cw : s.ch;
-	const double scale  = longer > FLOW_SIDE ? (double)FLOW_SIDE / longer : 1.0;
+	const int longer = s.cw > s.ch ? s.cw : s.ch;
+	const double scale = longer > FLOW_SIDE ? (double)FLOW_SIDE / longer : 1.0;
 	s.fw = (int)lround(s.cw * scale), s.fh = (int)lround(s.ch * scale);
 	s.fw = s.fw < 8 ? 8 : s.fw, s.fh = s.fh < 8 ? 8 : s.fh;
 	s.frames = calloc((size_t)bake->count, sizeof(Frame));
@@ -406,8 +406,8 @@ int flat_flipbook_write(const FlatBake* bake, StepTimes* steps) {
 	for (int i = 0; i < bake->count; ++i)
 		box_px = s.frames[i].box > box_px ? s.frames[i].box : box_px;
 
-	int* kept  = malloc(sizeof(int) * (size_t)bake->count);
-	int  count = bake->count;
+	int* kept = malloc(sizeof(int) * (size_t)bake->count);
+	int count = bake->count;
 	for (int i = 0; i < count; ++i)
 		kept[i] = i;
 	if (bake->max_error > 0 && bake->count > 2) {
@@ -417,17 +417,17 @@ int flat_flipbook_write(const FlatBake* bake, StepTimes* steps) {
 	report(bake, 0, "FRAMES %d of %d kept", count, bake->count);
 
 	/* the flows between the kept pictures, computed on all threads, then cropped */
-	const int    has_flows = count > 1;
-	const double range     = FLOW_RANGE * bake->width;
-	Crop*        colours   = calloc((size_t)count, sizeof(Crop));
-	Crop*        flows     = calloc((size_t)count, sizeof(Crop));
+	const int has_flows = count > 1;
+	const double range = FLOW_RANGE * bake->width;
+	Crop* colours = calloc((size_t)count, sizeof(Crop));
+	Crop* flows = calloc((size_t)count, sizeof(Crop));
 	for (int i = 0; i < count; ++i)
 		colours[i] = s.frames[kept[i]].crop;
 	if (has_flows) {
-		float**   small = calloc((size_t)count, sizeof(float*));
-		KeptFlows job   = { &s, kept, small };
+		float** small = calloc((size_t)count, sizeof(float*));
+		KeptFlows job = { &s, kept, small };
 		parallel_for(count - 1, kept_flow, &job);
-		float* flow    = malloc(sizeof(float) * (size_t)s.cw * s.ch * 2);
+		float* flow = malloc(sizeof(float) * (size_t)s.cw * s.ch * 2);
 		double largest = 0;
 		size_t clamped = 0, texels = 0;
 		for (int i = 0; i + 1 < count; ++i) {
@@ -459,9 +459,9 @@ int flat_flipbook_write(const FlatBake* bake, StepTimes* steps) {
 	}
 	flipbook_step_end(steps, "colour");
 
-	CropPages kinds[2]  = { { colours, 1, LEVELS, 1.0, 0 }, { flows, FLOW_DIVISOR, 1, 1.0, 0 } };
-	size_t    gpu_bytes = 0, file_bytes = 0;
-	int       size = 0;
+	CropPages kinds[2] = { { colours, 1, LEVELS, 1.0, 0 }, { flows, FLOW_DIVISOR, 1, 1.0, 0 } };
+	size_t gpu_bytes = 0, file_bytes = 0;
+	int size = 0;
 	if (ok) {
 		size = flipbook_place_pages(kinds, has_flows ? 2 : 1, count, longer);
 		char path[1200];

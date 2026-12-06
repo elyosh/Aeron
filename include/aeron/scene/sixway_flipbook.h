@@ -67,7 +67,7 @@ typedef struct AeronSixwayFlipbookLoop {
  * frame's smoke box, in metres of the simulation: the light's size. Returns
  * 0 when the asset has no light curve. */
 int AeronSixwayFlipbook_Light(const AeronSixwayFlipbook* asset, float time,
-							const AeronSixwayFlipbookLoop* loop, float rgb[3], float* radius);
+							  const AeronSixwayFlipbookLoop* loop, float rgb[3], float* radius);
 /* The luminance of the brightest fire over all frames, in the units the
  * fire is stored in. Fire ramps are relative to it. Returns 0 when the file
  * has no `fire_peak`, as with older bakes. */

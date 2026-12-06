@@ -27,9 +27,9 @@
 static uint16_t brdf_float_to_half(float value) {
 	uint32_t bits;
 	memcpy(&bits, &value, sizeof bits);
-	const uint32_t sign     = (bits >> 16) & 0x8000u;
-	const int32_t  exponent = (int32_t)((bits >> 23) & 0xFFu) - 127 + 15;
-	uint32_t       mantissa = bits & 0x7FFFFFu;
+	const uint32_t sign = (bits >> 16) & 0x8000u;
+	const int32_t exponent = (int32_t)((bits >> 23) & 0xFFu) - 127 + 15;
+	uint32_t mantissa = bits & 0x7FFFFFu;
 	if (exponent <= 0) {
 		if (exponent < -10)
 			return (uint16_t)sign;
@@ -58,24 +58,24 @@ static float brdf_radical_inverse(uint32_t bits) {
  * Smith-Schlick visibility with the image-based k = alpha / 2. */
 static void brdf_integrate(float ndotv, float roughness, float* out_a, float* out_b) {
 	const float alpha = roughness * roughness;
-	const float k     = alpha * 0.5f;
-	const float v[3]  = { sqrtf(1.0f - ndotv * ndotv), 0.0f, ndotv };
-	double      a = 0.0, b = 0.0;
+	const float k = alpha * 0.5f;
+	const float v[3] = { sqrtf(1.0f - ndotv * ndotv), 0.0f, ndotv };
+	double a = 0.0, b = 0.0;
 	for (uint32_t i = 0; i < BRDF_LUT_SAMPLES; ++i) {
-		const float u1        = ((float)i + 0.5f) / (float)BRDF_LUT_SAMPLES;
-		const float u2        = brdf_radical_inverse(i);
-		const float phi       = 6.28318530718f * u2;
+		const float u1 = ((float)i + 0.5f) / (float)BRDF_LUT_SAMPLES;
+		const float u2 = brdf_radical_inverse(i);
+		const float phi = 6.28318530718f * u2;
 		const float cos_theta = sqrtf((1.0f - u1) / (1.0f + (alpha * alpha - 1.0f) * u1));
 		const float sin_theta = sqrtf(1.0f - cos_theta * cos_theta);
-		const float h[3]      = { sin_theta * cosf(phi), sin_theta * sinf(phi), cos_theta };
-		const float vdoth     = v[0] * h[0] + v[1] * h[1] + v[2] * h[2];
-		const float l_z       = 2.0f * vdoth * h[2] - v[2];
+		const float h[3] = { sin_theta * cosf(phi), sin_theta * sinf(phi), cos_theta };
+		const float vdoth = v[0] * h[0] + v[1] * h[1] + v[2] * h[2];
+		const float l_z = 2.0f * vdoth * h[2] - v[2];
 		if (l_z <= 0.0f || vdoth <= 0.0f)
 			continue;
 		const float g_v = ndotv / (ndotv * (1.0f - k) + k);
 		const float g_l = l_z / (l_z * (1.0f - k) + k);
 		const float vis = g_v * g_l * vdoth / (h[2] * ndotv);
-		const float fc  = powf(1.0f - vdoth, 5.0f);
+		const float fc = powf(1.0f - vdoth, 5.0f);
 		a += (double)((1.0f - fc) * vis);
 		b += (double)(fc * vis);
 	}
@@ -94,7 +94,7 @@ int main(int argc, char** argv) {
 		const float roughness = ((float)y + 0.5f) / (float)BRDF_LUT_SIZE;
 		for (int x = 0; x < BRDF_LUT_SIZE; ++x) {
 			const float ndotv = ((float)x + 0.5f) / (float)BRDF_LUT_SIZE;
-			float       a, b;
+			float a, b;
 			brdf_integrate(ndotv, roughness, &a, &b);
 			texels[(y * BRDF_LUT_SIZE + x) * 2 + 0] = brdf_float_to_half(a);
 			texels[(y * BRDF_LUT_SIZE + x) * 2 + 1] = brdf_float_to_half(b);

@@ -37,15 +37,15 @@ enum class BindingClass {
 
 struct Binding {
 	BindingClass klass;
-	std::string  macro;
-	std::string  name;
-	std::string  when;
-	std::string  sampler;
+	std::string macro;
+	std::string name;
+	std::string when;
+	std::string sampler;
 };
 
 struct Profile {
 	std::string id;
-	bool        enabled = false;
+	bool enabled = false;
 	std::string precision;
 	std::string spd;
 	std::string reprojection;
@@ -54,34 +54,34 @@ struct Profile {
 };
 
 struct Pass {
-	std::string              id;
-	std::string              ffxPass;
-	bool                     directHistoryVariant = false;
-	std::array<uint32_t, 3>  threads {};
-	std::set<std::string>    dimensions;
-	std::vector<Define>      defines;
-	std::vector<Binding>     bindings;
+	std::string id;
+	std::string ffxPass;
+	bool directHistoryVariant = false;
+	std::array<uint32_t, 3> threads {};
+	std::set<std::string> dimensions;
+	std::vector<Define> defines;
+	std::vector<Binding> bindings;
 	std::vector<std::string> includes;
-	std::string              rootSignature;
-	std::string              signature;
-	std::string              body;
+	std::string rootSignature;
+	std::string signature;
+	std::string body;
 };
 
 struct Manifest {
-	uint32_t             schema = 0;
-	std::string          effectName;
-	std::string          effectVersion;
-	std::vector<Define>  commonDefines;
+	uint32_t schema = 0;
+	std::string effectName;
+	std::string effectVersion;
+	std::vector<Define> commonDefines;
 	std::vector<Profile> profiles;
-	std::vector<Pass>    passes;
+	std::vector<Pass> passes;
 };
 
 struct Variant {
-	const Profile*       profile       = nullptr;
-	const Pass*          pass          = nullptr;
-	bool                 directHistory = false;
-	std::string          key;
-	std::string          shaderName;
+	const Profile* profile = nullptr;
+	const Pass* pass = nullptr;
+	bool directHistory = false;
+	std::string key;
+	std::string shaderName;
 	std::vector<Binding> sampledTextures;
 	std::vector<Binding> storageTextures;
 	std::vector<Binding> storageBuffers;
@@ -197,7 +197,7 @@ public:
 
 private:
 	yaml_document_t document_ {};
-	bool            loaded_ = false;
+	bool loaded_ = false;
 };
 
 [[noreturn]] static void Fail(const yaml_node_t* node, const std::string& message) {
@@ -264,7 +264,7 @@ static void RequireIdentifier(const yaml_node_t* node, const std::string& value,
 }
 
 static std::vector<Define> ParseDefines(YamlDocument& doc, yaml_node_t* mapping) {
-	std::vector<Define>   result;
+	std::vector<Define> result;
 	std::set<std::string> names;
 	if (!mapping) {
 		return result;
@@ -274,9 +274,9 @@ static std::vector<Define> ParseDefines(YamlDocument& doc, yaml_node_t* mapping)
 	}
 	for (yaml_node_pair_t* pair = mapping->data.mapping.pairs.start; pair < mapping->data.mapping.pairs.top;
 		 ++pair) {
-		yaml_node_t* keyNode   = doc.node(pair->key);
+		yaml_node_t* keyNode = doc.node(pair->key);
 		yaml_node_t* valueNode = doc.node(pair->value);
-		Define       define { Scalar(keyNode, "define name"), Scalar(valueNode, "define value") };
+		Define define { Scalar(keyNode, "define name"), Scalar(valueNode, "define value") };
 		RequireIdentifier(keyNode, define.name, "define name");
 		if (!names.insert(define.name).second)
 			Fail(keyNode, "duplicate define: " + define.name);
@@ -319,10 +319,10 @@ static std::vector<std::string> ParseStringSequence(YamlDocument& doc, yaml_node
 
 static Profile ParseProfile(YamlDocument& doc, yaml_node_t* node) {
 	Profile profile;
-	profile.id           = Scalar(MappingValue(doc, node, "id"), "profile id");
-	profile.enabled      = ParseBool(MappingValue(doc, node, "enabled"), "profile enabled");
-	profile.precision    = Scalar(MappingValue(doc, node, "precision"), "profile precision");
-	profile.spd          = Scalar(MappingValue(doc, node, "spd"), "profile SPD");
+	profile.id = Scalar(MappingValue(doc, node, "id"), "profile id");
+	profile.enabled = ParseBool(MappingValue(doc, node, "enabled"), "profile enabled");
+	profile.precision = Scalar(MappingValue(doc, node, "precision"), "profile precision");
+	profile.spd = Scalar(MappingValue(doc, node, "spd"), "profile SPD");
 	profile.reprojection = Scalar(MappingValue(doc, node, "reprojection"), "profile reprojection");
 	profile.atomicLayout = Scalar(MappingValue(doc, node, "atomic_layout"), "profile atomic layout");
 	if (yaml_node_t* reason = MappingValue(doc, node, "unavailable_reason", false)) {
@@ -344,7 +344,7 @@ static Profile ParseProfile(YamlDocument& doc, yaml_node_t* node) {
 
 static Pass ParsePass(YamlDocument& doc, yaml_node_t* node) {
 	Pass pass;
-	pass.id      = Scalar(MappingValue(doc, node, "id"), "pass id");
+	pass.id = Scalar(MappingValue(doc, node, "id"), "pass id");
 	pass.ffxPass = Scalar(MappingValue(doc, node, "ffx_pass"), "FidelityFX pass");
 	RequireIdentifier(node, pass.id, "pass id");
 	RequireIdentifier(node, pass.ffxPass, "FidelityFX pass");
@@ -372,10 +372,10 @@ static Pass ParsePass(YamlDocument& doc, yaml_node_t* node) {
 	for (yaml_node_item_t* item = bindings->data.sequence.items.start;
 		 item < bindings->data.sequence.items.top; ++item) {
 		yaml_node_t* bindingNode = doc.node(*item);
-		Binding      binding;
+		Binding binding;
 		binding.klass = ParseBindingClass(MappingValue(doc, bindingNode, "class"));
 		binding.macro = Scalar(MappingValue(doc, bindingNode, "macro"), "binding macro");
-		binding.name  = Scalar(MappingValue(doc, bindingNode, "name"), "binding name");
+		binding.name = Scalar(MappingValue(doc, bindingNode, "name"), "binding name");
 		if (yaml_node_t* when = MappingValue(doc, bindingNode, "when", false))
 			binding.when = Scalar(when, "binding condition");
 		if (yaml_node_t* sampler = MappingValue(doc, bindingNode, "sampler", false))
@@ -397,19 +397,19 @@ static Pass ParsePass(YamlDocument& doc, yaml_node_t* node) {
 	if (yaml_node_t* root = MappingValue(doc, node, "root_signature", false))
 		pass.rootSignature = Scalar(root, "root signature");
 	pass.signature = Scalar(MappingValue(doc, node, "signature"), "entry signature");
-	pass.body      = Scalar(MappingValue(doc, node, "body"), "entry body");
+	pass.body = Scalar(MappingValue(doc, node, "body"), "entry body");
 	return pass;
 }
 
 static Manifest LoadManifest(const fs::path& path) {
 	YamlDocument document(path);
 	yaml_node_t* root = document.root();
-	Manifest     manifest;
+	Manifest manifest;
 	manifest.schema = ParseUInt(MappingValue(document, root, "schema"), "schema");
 	if (manifest.schema != 1)
 		Fail(root, "unsupported schema version");
-	yaml_node_t* effect    = MappingValue(document, root, "effect");
-	manifest.effectName    = Scalar(MappingValue(document, effect, "name"), "effect name");
+	yaml_node_t* effect = MappingValue(document, root, "effect");
+	manifest.effectName = Scalar(MappingValue(document, effect, "name"), "effect name");
 	manifest.effectVersion = Scalar(MappingValue(document, effect, "version"), "effect version");
 	if (manifest.effectName != "fsr3upscaler" || manifest.effectVersion != "3.1.4")
 		Fail(effect, "generator requires the pinned fsr3upscaler 3.1.4 component");
@@ -504,7 +504,7 @@ static std::string VariantKey(const Pass& pass, const Profile& profile, bool dir
 static std::vector<Define> VariantDefines(const Manifest& manifest, const Variant& variant);
 
 static std::vector<Variant> BuildVariants(const Manifest& manifest) {
-	std::vector<Variant>  variants;
+	std::vector<Variant> variants;
 	std::set<std::string> variantKeys;
 	for (const Profile& profile : manifest.profiles) {
 		if (!profile.enabled)
@@ -513,12 +513,12 @@ static std::vector<Variant> BuildVariants(const Manifest& manifest) {
 			const uint32_t outputVariantCount = pass.directHistoryVariant ? 2u : 1u;
 			for (uint32_t outputVariant = 0; outputVariant < outputVariantCount; ++outputVariant) {
 				const bool directHistory = outputVariant != 0;
-				Variant    variant;
-				variant.profile       = &profile;
-				variant.pass          = &pass;
+				Variant variant;
+				variant.profile = &profile;
+				variant.pass = &pass;
 				variant.directHistory = directHistory;
-				variant.key           = VariantKey(pass, profile, directHistory);
-				variant.shaderName    = "fsr3_" + variant.key + ".comp";
+				variant.key = VariantKey(pass, profile, directHistory);
+				variant.shaderName = "fsr3_" + variant.key + ".comp";
 				for (const Binding& binding : pass.bindings) {
 					if (!BindingEnabled(binding, profile, directHistory))
 						continue;
@@ -645,7 +645,7 @@ static std::string GenerateWrapper(const Manifest& manifest, const Variant& vari
 		output << "FFX_FSR3UPSCALER_EMBED_ROOTSIG_CONTENT\n";
 	output << "void CS(" << variant.pass->signature << ")\n{\n";
 	std::istringstream body(variant.pass->body);
-	std::string        line;
+	std::string line;
 	while (std::getline(body, line))
 		output << "    " << line << '\n';
 	output << "}\n";
@@ -662,7 +662,7 @@ static bool WriteIfDifferent(const fs::path& path, const std::string& contents) 
 	}
 	fs::create_directories(path.parent_path());
 	const fs::path temporary = path.string() + ".tmp";
-	std::ofstream  output(temporary, std::ios::binary | std::ios::trunc);
+	std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
 	if (!output)
 		throw std::runtime_error("cannot write " + temporary.string());
 	output << contents;
@@ -698,14 +698,14 @@ static bool SpirvContainsNativeFloat16(const fs::path& path) {
 		ReadSpirvWord(bytes, 0) != UINT32_C(0x07230203))
 		throw std::runtime_error("invalid SPIR-V module: " + path.string());
 
-	bool         hasFloat16Capability = false;
-	bool         hasFloat16Type       = false;
-	size_t       wordIndex            = 5;
-	const size_t wordCount            = bytes.size() / sizeof(uint32_t);
+	bool hasFloat16Capability = false;
+	bool hasFloat16Type = false;
+	size_t wordIndex = 5;
+	const size_t wordCount = bytes.size() / sizeof(uint32_t);
 	while (wordIndex < wordCount) {
 		const uint32_t instruction = ReadSpirvWord(bytes, wordIndex);
-		const uint32_t length      = instruction >> 16;
-		const uint32_t opcode      = instruction & UINT32_C(0xffff);
+		const uint32_t length = instruction >> 16;
+		const uint32_t opcode = instruction & UINT32_C(0xffff);
 		if (length == 0 || wordIndex + length > wordCount)
 			throw std::runtime_error("malformed SPIR-V module: " + path.string());
 		/* OpCapability Float16 and OpTypeFloat 16 prove that native half
@@ -725,11 +725,11 @@ static bool SpirvContainsOpcode(const fs::path& path, uint32_t expectedOpcode) {
 		ReadSpirvWord(bytes, 0) != UINT32_C(0x07230203))
 		throw std::runtime_error("invalid SPIR-V module: " + path.string());
 
-	size_t       wordIndex = 5;
+	size_t wordIndex = 5;
 	const size_t wordCount = bytes.size() / sizeof(uint32_t);
 	while (wordIndex < wordCount) {
 		const uint32_t instruction = ReadSpirvWord(bytes, wordIndex);
-		const uint32_t length      = instruction >> 16;
+		const uint32_t length = instruction >> 16;
 		if (length == 0 || wordIndex + length > wordCount)
 			throw std::runtime_error("malformed SPIR-V module: " + path.string());
 		if ((instruction & UINT32_C(0xffff)) == expectedOpcode)
@@ -800,7 +800,7 @@ static std::string GenerateHeader(const Manifest& manifest, const std::vector<Va
 	}
 	output << "};\n\n";
 	for (const Variant& variant : variants) {
-		const std::string    prefix      = "kFsr3_" + variant.profile->id + '_' + variant.key;
+		const std::string prefix = "kFsr3_" + variant.profile->id + '_' + variant.key;
 		std::vector<Binding> srvTextures = variant.sampledTextures;
 		srvTextures.insert(srvTextures.end(), variant.storageTextures.begin(), variant.storageTextures.end());
 		EmitBindingArray(output, prefix + "_srv_textures", srvTextures);
@@ -812,7 +812,7 @@ static std::string GenerateHeader(const Manifest& manifest, const std::vector<Va
 	}
 	output << "\nstatic const PipelineManifest kFsr3PipelineManifests[] = {\n";
 	for (const Variant& variant : variants) {
-		const std::string    prefix      = "kFsr3_" + variant.profile->id + '_' + variant.key;
+		const std::string prefix = "kFsr3_" + variant.profile->id + '_' + variant.key;
 		std::vector<Binding> srvTextures = variant.sampledTextures;
 		srvTextures.insert(srvTextures.end(), variant.storageTextures.begin(), variant.storageTextures.end());
 		const bool effectiveFp16 =
@@ -891,21 +891,21 @@ static fs::file_time_type NewestSourceTime(const fs::path& manifestPath, const f
 }
 
 struct Reflection {
-	uint32_t samplers        = 0;
+	uint32_t samplers = 0;
 	uint32_t storageTextures = 0;
-	uint32_t storageBuffers  = 0;
-	uint32_t rwTextures      = 0;
-	uint32_t rwBuffers       = 0;
-	uint32_t uniforms        = 0;
-	uint32_t threadX         = 0;
-	uint32_t threadY         = 0;
-	uint32_t threadZ         = 0;
+	uint32_t storageBuffers = 0;
+	uint32_t rwTextures = 0;
+	uint32_t rwBuffers = 0;
+	uint32_t uniforms = 0;
+	uint32_t threadX = 0;
+	uint32_t threadY = 0;
+	uint32_t threadZ = 0;
 };
 
 static Reflection ParseReflection(const fs::path& path) {
 	const std::string json = ReadFile(path);
-	Reflection        result;
-	const int         count = std::sscanf(
+	Reflection result;
+	const int count = std::sscanf(
 		json.c_str(),
 		"{ \"samplers\": %u, \"readonly_storage_textures\": %u, \"readonly_storage_buffers\": %u, "
 		"\"readwrite_storage_textures\": %u, \"readwrite_storage_buffers\": %u, \"uniform_buffers\": %u, "
@@ -940,10 +940,10 @@ static void ValidateReflection(const Variant& variant, const Reflection& reflect
 
 static void ValidateMslSlots(const Variant& variant, const std::string& msl, const char* resourceClass,
 							 uint32_t expectedCount) {
-	const std::string  marker = std::string("[[") + resourceClass + '(';
+	const std::string marker = std::string("[[") + resourceClass + '(';
 	std::set<uint32_t> slots;
-	size_t             offset = 0;
-	uint32_t           count  = 0;
+	size_t offset = 0;
+	uint32_t count = 0;
 	while ((offset = msl.find(marker, offset)) != std::string::npos) {
 		offset += marker.size();
 		const size_t end = msl.find(')', offset);
@@ -1111,19 +1111,19 @@ static void RemoveStaleFiles(const fs::path& directory, const std::set<std::stri
 }
 
 struct Arguments {
-	fs::path              generator;
-	fs::path              manifest;
-	fs::path              gpuInclude;
-	fs::path              generatedDir;
-	fs::path              shaderOutputDir;
-	fs::path              shadercross;
+	fs::path generator;
+	fs::path manifest;
+	fs::path gpuInclude;
+	fs::path generatedDir;
+	fs::path shaderOutputDir;
+	fs::path shadercross;
 	std::set<std::string> formats;
 };
 
 static std::set<std::string> ParseFormats(const std::string& value) {
 	std::set<std::string> formats;
-	std::istringstream    input(value);
-	std::string           format;
+	std::istringstream input(value);
+	std::string format;
 	while (std::getline(input, format, ',')) {
 		format.erase(std::remove_if(format.begin(), format.end(),
 									[](unsigned char character) { return std::isspace(character) != 0; }),
@@ -1168,15 +1168,15 @@ static Arguments ParseArguments(int argc, char** argv) {
 }
 
 static int Run(int argc, char** argv) {
-	const Arguments            arguments     = ParseArguments(argc, argv);
-	const Manifest             manifest      = LoadManifest(arguments.manifest);
-	const std::vector<Variant> variants      = BuildVariants(manifest);
-	const std::string          source        = ReadFile(arguments.manifest);
-	const uint64_t             hash          = Fnv1a(source);
-	const fs::path             wrapperDir    = arguments.generatedDir / "shaders";
-	const fs::path             includeDir    = arguments.generatedDir / "include";
-	const fs::path             spirvDir      = arguments.generatedDir / "intermediate";
-	const fs::path             reflectionDir = arguments.generatedDir / "reflection";
+	const Arguments arguments = ParseArguments(argc, argv);
+	const Manifest manifest = LoadManifest(arguments.manifest);
+	const std::vector<Variant> variants = BuildVariants(manifest);
+	const std::string source = ReadFile(arguments.manifest);
+	const uint64_t hash = Fnv1a(source);
+	const fs::path wrapperDir = arguments.generatedDir / "shaders";
+	const fs::path includeDir = arguments.generatedDir / "include";
+	const fs::path spirvDir = arguments.generatedDir / "intermediate";
+	const fs::path reflectionDir = arguments.generatedDir / "reflection";
 	fs::create_directories(wrapperDir);
 	fs::create_directories(includeDir);
 	fs::create_directories(spirvDir);
@@ -1185,13 +1185,13 @@ static int Run(int argc, char** argv) {
 
 	WriteIfDifferent(includeDir / "aeron_fsr3_shader_manifest.generated.h",
 					 GenerateHeader(manifest, variants, hash));
-	const fs::file_time_type    newestSource = NewestSourceTime(arguments.manifest, arguments.gpuInclude,
-																arguments.shadercross, arguments.generator);
+	const fs::file_time_type newestSource = NewestSourceTime(arguments.manifest, arguments.gpuInclude,
+															 arguments.shadercross, arguments.generator);
 	std::vector<const Variant*> uniqueVariants;
 	std::map<std::string, std::string> uniqueWrappers;
 	for (const Variant& variant : variants) {
 		const std::string wrapperContents = GenerateWrapper(manifest, variant);
-		auto [entry, inserted]            = uniqueWrappers.emplace(variant.shaderName, wrapperContents);
+		auto [entry, inserted] = uniqueWrappers.emplace(variant.shaderName, wrapperContents);
 		if (!inserted) {
 			if (entry->second != wrapperContents)
 				throw std::runtime_error("conflicting generated wrappers share shader name: " +
@@ -1206,11 +1206,11 @@ static int Run(int argc, char** argv) {
 	std::set<std::string> expectedReflections;
 	std::set<std::string> expectedShaders;
 	for (const Variant* variantPtr : uniqueVariants) {
-		const Variant& variant        = *variantPtr;
-		const fs::path wrapper        = wrapperDir / (variant.shaderName + ".hlsl");
-		const fs::path spirv          = spirvDir / (variant.shaderName + ".spv");
-		const fs::path reflection     = reflectionDir / (variant.shaderName + ".json");
-		const bool     wrapperChanged = WriteIfDifferent(wrapper, uniqueWrappers.at(variant.shaderName));
+		const Variant& variant = *variantPtr;
+		const fs::path wrapper = wrapperDir / (variant.shaderName + ".hlsl");
+		const fs::path spirv = spirvDir / (variant.shaderName + ".spv");
+		const fs::path reflection = reflectionDir / (variant.shaderName + ".json");
+		const bool wrapperChanged = WriteIfDifferent(wrapper, uniqueWrappers.at(variant.shaderName));
 		expectedWrappers.insert(wrapper.filename().string());
 		expectedIntermediate.insert(spirv.filename().string());
 		expectedReflections.insert(reflection.filename().string());
@@ -1230,7 +1230,7 @@ static int Run(int argc, char** argv) {
 
 		for (const std::string& format : arguments.formats) {
 			const std::string extension = format == "spv" ? ".spv" : "." + format;
-			const fs::path    output    = arguments.shaderOutputDir / (variant.shaderName + extension);
+			const fs::path output = arguments.shaderOutputDir / (variant.shaderName + extension);
 			expectedShaders.insert(output.filename().string());
 			if (!compileSpirv && fs::exists(output) &&
 				fs::last_write_time(output) >= fs::last_write_time(spirv))
@@ -1254,8 +1254,8 @@ static int Run(int argc, char** argv) {
 	RemoveStaleFiles(arguments.shaderOutputDir, expectedShaders, { ".json", ".msl", ".spv", ".dxil" });
 	WriteIfDifferent(arguments.generatedDir / "fsr3_shader_inventory.yaml",
 					 GenerateInventory(manifest, variants, arguments.formats, hash));
-	const fs::path stamp         = arguments.generatedDir / "fsr3_shader_bundle.stamp";
-	std::string    stampContents = std::to_string(hash) + "\nformats:";
+	const fs::path stamp = arguments.generatedDir / "fsr3_shader_bundle.stamp";
+	std::string stampContents = std::to_string(hash) + "\nformats:";
 	for (const std::string& format : arguments.formats)
 		stampContents += " " + format;
 	WriteIfDifferent(stamp, stampContents + "\n");

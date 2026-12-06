@@ -51,7 +51,7 @@ static void strip_probe_authoring(cJSON* json) {
  * again. */
 static void strip_cooked_references(cJSON* json) {
 	cJSON* nodes = cJSON_GetObjectItemCaseSensitive(json, "nodes");
-	cJSON* node  = NULL;
+	cJSON* node = NULL;
 	cJSON_ArrayForEach(node, nodes) {
 		cJSON* extensions = cJSON_GetObjectItemCaseSensitive(node, "extensions");
 		cJSON_DeleteItemFromObjectCaseSensitive(extensions, AERON_FLIGHT_MODEL_COOKED_EXTENSION);
@@ -66,14 +66,14 @@ static bool read_file(const char* dir, const char* name, uint8_t** bytes, size_t
 	char path[2048];
 	snprintf(path, sizeof path, "%s/%s", dir, name);
 	FILE* file = fopen(path, "rb");
-	*bytes     = NULL;
+	*bytes = NULL;
 	if (!file)
 		return false;
 	long length = -1;
 	if (fseek(file, 0, SEEK_END) == 0)
 		length = ftell(file);
 	rewind(file);
-	*bytes        = length > 0 ? malloc((size_t)length) : NULL;
+	*bytes = length > 0 ? malloc((size_t)length) : NULL;
 	const bool ok = *bytes && fread(*bytes, 1, (size_t)length, file) == (size_t)length;
 	fclose(file);
 	if (!ok) {
@@ -90,12 +90,12 @@ static bool read_file(const char* dir, const char* name, uint8_t** bytes, size_t
  * buffer views. */
 static bool add_probes(Glb* glb, cJSON* extension, const char* dir, char* error, size_t error_size) {
 	static const char* const names[3] = { "bake.json", "probes.ktx2", "grid.ktx2" };
-	uint8_t*                 bytes[3] = { NULL, NULL, NULL };
-	size_t                   sizes[3] = { 0, 0, 0 };
-	AeronFlightProbes        probes;
-	cJSON*                   probe_data = NULL;
-	uint32_t                 views[2];
-	bool                     ok = extension != NULL;
+	uint8_t* bytes[3] = { NULL, NULL, NULL };
+	size_t sizes[3] = { 0, 0, 0 };
+	AeronFlightProbes probes;
+	cJSON* probe_data = NULL;
+	uint32_t views[2];
+	bool ok = extension != NULL;
 	memset(&probes, 0, sizeof probes);
 	for (int i = 0; ok && i < 3; ++i)
 		if (!read_file(dir, names[i], &bytes[i], &sizes[i])) {
@@ -115,8 +115,8 @@ static bool add_probes(Glb* glb, cJSON* extension, const char* dir, char* error,
 	}
 	if (ok) {
 		probe_data = cJSON_ParseWithLength((const char*)bytes[0], sizes[0]);
-		ok         = probe_data && glb_append_view(glb, bytes[1], sizes[1], &views[0]) &&
-					 glb_append_view(glb, bytes[2], sizes[2], &views[1]);
+		ok = probe_data && glb_append_view(glb, bytes[1], sizes[1], &views[0]) &&
+			 glb_append_view(glb, bytes[2], sizes[2], &views[1]);
 		if (ok) {
 			cJSON_DeleteItemFromObjectCaseSensitive(probe_data, "version");
 			cJSON_DeleteItemFromObjectCaseSensitive(probe_data, "cubes");
@@ -140,11 +140,11 @@ static bool add_probes(Glb* glb, cJSON* extension, const char* dir, char* error,
 static bool cook_component(const AeronFlightComponent* component, uint8_t** bytes, size_t* size,
 						   uint64_t* hash) {
 	const AeronFlightTopology* topology = &component->topology;
-	uint32_t*                  remap    = malloc((size_t)topology->position_count * sizeof *remap);
-	uint32_t*                  unique   = malloc((size_t)topology->position_count * sizeof *unique);
-	uint32_t                   sample[AERON_FACE_BVH_SAMPLE_MAX];
-	AeronFaceBvh*              bvh = NULL;
-	bool                       ok  = false;
+	uint32_t* remap = malloc((size_t)topology->position_count * sizeof *remap);
+	uint32_t* unique = malloc((size_t)topology->position_count * sizeof *unique);
+	uint32_t sample[AERON_FACE_BVH_SAMPLE_MAX];
+	AeronFaceBvh* bvh = NULL;
+	bool ok = false;
 	if (!remap || !unique)
 		goto done;
 	const uint32_t unique_count = Aeron_FlightTopologyDeduplicate(topology, remap, unique);
@@ -154,17 +154,17 @@ static bool cook_component(const AeronFlightComponent* component, uint8_t** byte
 	if (sample_count == UINT32_MAX)
 		goto done;
 	const AeronFaceBvhGeometry geometry = {
-		.positions       = &topology->positions[0].x,
+		.positions = &topology->positions[0].x,
 		.position_stride = sizeof *topology->positions,
-		.position_count  = topology->position_count,
-		.triangles       = topology->faces[0].indices,
+		.position_count = topology->position_count,
+		.triangles = topology->faces[0].indices,
 		.triangle_stride = sizeof *topology->faces,
-		.triangle_count  = topology->face_count,
-		.normals         = &topology->faces[0].normal.x,
-		.normal_stride   = sizeof *topology->faces,
+		.triangle_count = topology->face_count,
+		.normals = &topology->faces[0].normal.x,
+		.normal_stride = sizeof *topology->faces,
 	};
-	bvh   = AeronFaceBvh_Build(&geometry);
-	ok    = bvh && AeronFaceBvh_WriteCooked(bvh, unique_count, sample, sample_count, bytes, size);
+	bvh = AeronFaceBvh_Build(&geometry);
+	ok = bvh && AeronFaceBvh_WriteCooked(bvh, unique_count, sample, sample_count, bytes, size);
 	*hash = AeronFaceBvh_TopologyHash(&geometry);
 done:
 	AeronFaceBvh_Free(bvh);
@@ -176,10 +176,10 @@ done:
 /* False when the model root's AERON_flight_model sets `lods.generate` to
  * false. */
 static bool lods_wanted(cJSON* json, int root) {
-	const cJSON* node       = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(json, "nodes"), root);
+	const cJSON* node = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(json, "nodes"), root);
 	const cJSON* extensions = cJSON_GetObjectItemCaseSensitive(node, "extensions");
-	const cJSON* extension  = cJSON_GetObjectItemCaseSensitive(extensions, AERON_FLIGHT_MODEL_EXTENSION);
-	const cJSON* lods       = cJSON_GetObjectItemCaseSensitive(extension, "lods");
+	const cJSON* extension = cJSON_GetObjectItemCaseSensitive(extensions, AERON_FLIGHT_MODEL_EXTENSION);
+	const cJSON* lods = cJSON_GetObjectItemCaseSensitive(extension, "lods");
 	return !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(lods, "generate"));
 }
 
@@ -241,22 +241,22 @@ static bool cook_lods(const AeronGltfModel* render, const AeronLodLevel* levels,
 		}
 	}
 	*bytes = p;
-	*size  = total;
+	*size = total;
 	return true;
 }
 
 static bool cook_render(const AeronGltfModel* render, uint8_t** bytes, size_t* size, uint64_t* hash) {
 	const AeronFaceBvhGeometry geometry = {
-		.positions       = render->vertices[0].pos,
+		.positions = render->vertices[0].pos,
 		.position_stride = sizeof *render->vertices,
-		.position_count  = render->vertex_count,
-		.triangles       = render->indices,
+		.position_count = render->vertex_count,
+		.triangles = render->indices,
 		.triangle_stride = 3 * sizeof *render->indices,
-		.triangle_count  = render->index_count / 3,
+		.triangle_count = render->index_count / 3,
 	};
 	AeronFaceBvh* bvh = AeronFaceBvh_BuildBoxes(&geometry);
-	const bool    ok  = bvh && AeronFaceBvh_WriteCooked(bvh, render->vertex_count, NULL, 0, bytes, size);
-	*hash             = AeronFaceBvh_MeshHash(&geometry);
+	const bool ok = bvh && AeronFaceBvh_WriteCooked(bvh, render->vertex_count, NULL, 0, bytes, size);
+	*hash = AeronFaceBvh_MeshHash(&geometry);
 	AeronFaceBvh_Free(bvh);
 	return ok;
 }
@@ -268,10 +268,10 @@ static bool verify(const uint8_t* bytes, size_t size, bool expect_render_data, b
 	AeronFlightModel model;
 	if (!Aeron_FlightModelBuildMemory(bytes, size, "cooked flight data", &model))
 		return cook_error(error, error_size, "cooked GLB failed to load");
-	AeronOptSimModel         sim;
+	AeronOptSimModel sim;
 	const AeronOptSimOptions options = { 0, AERON_OPT_TRAILING_BOX_GEOMETRY };
-	char                     detail[256];
-	bool                     ok = Aeron_OptSimModelBuild(&model, &options, &sim, detail, sizeof detail);
+	char detail[256];
+	bool ok = Aeron_OptSimModelBuild(&model, &options, &sim, detail, sizeof detail);
 	if (!ok)
 		cook_error(error, error_size, detail);
 	for (uint32_t index = 0; ok && index < sim.mesh_count; ++index)
@@ -291,14 +291,14 @@ static bool verify(const uint8_t* bytes, size_t size, bool expect_render_data, b
 
 bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* probes_dir, uint8_t** out,
 								 size_t* out_size, bool* applied, char* error, size_t error_size) {
-	Glb              glb           = { 0 };
-	int*             components    = NULL;
-	uint8_t*         stripped      = NULL;
-	size_t           stripped_size = 0;
+	Glb glb = { 0 };
+	int* components = NULL;
+	uint8_t* stripped = NULL;
+	size_t stripped_size = 0;
 	AeronFlightModel model;
-	bool             have_model = false;
-	bool             ok         = false;
-	*applied                    = false;
+	bool have_model = false;
+	bool ok = false;
+	*applied = false;
 	if (!glb_parse(in, in_size, &glb))
 		return cook_error(error, error_size, "output is not a valid GLB");
 	if (!glb_uses_flight_extension(glb.json)) {
@@ -326,9 +326,9 @@ bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* 
 	}
 	for (int index = 0; index < component_count; ++index) {
 		uint8_t* bytes = NULL;
-		size_t   size  = 0;
-		uint64_t hash  = 0;
-		uint32_t view  = 0;
+		size_t size = 0;
+		uint64_t hash = 0;
+		uint32_t view = 0;
 		/* A component without collision faces has no BVH to cook. */
 		if (!model.components[index].topology.face_count)
 			continue;
@@ -343,15 +343,15 @@ bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* 
 		}
 	}
 	const bool has_render = model.render.vertex_count && model.render.index_count >= 3;
-	uint64_t   mesh_hash  = 0;
+	uint64_t mesh_hash = 0;
 	if (has_render) {
-		uint8_t*   bytes  = NULL;
-		size_t     size   = 0;
-		uint32_t   view   = 0;
-		cJSON*     cooked = glb_cooked_extension(glb.json, root);
-		const bool added  = cook_render(&model.render, &bytes, &size, &mesh_hash) &&
-							glb_append_view(&glb, bytes, size, &view) &&
-							glb_add_reference(cooked, "renderData", "meshHash", view, mesh_hash);
+		uint8_t* bytes = NULL;
+		size_t size = 0;
+		uint32_t view = 0;
+		cJSON* cooked = glb_cooked_extension(glb.json, root);
+		const bool added = cook_render(&model.render, &bytes, &size, &mesh_hash) &&
+						   glb_append_view(&glb, bytes, size, &view) &&
+						   glb_add_reference(cooked, "renderData", "meshHash", view, mesh_hash);
 		free(bytes);
 		if (!added) {
 			cook_error(error, error_size, "cooking render data failed");
@@ -360,17 +360,17 @@ bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* 
 	}
 	int lod_count = 0;
 	if (has_render && lods_wanted(glb.json, root)) {
-		AeronLodLevel                 levels[AERON_LOD_MAX_GENERATED];
+		AeronLodLevel levels[AERON_LOD_MAX_GENERATED];
 		const AeronLodGenerateOptions options = aeron_lod_default_options();
-		lod_count                             = aeron_lod_generate(&model.render, &options, levels);
+		lod_count = aeron_lod_generate(&model.render, &options, levels);
 		if (lod_count < 0) {
 			cook_error(error, error_size, "out of memory generating levels of detail");
 			goto done;
 		}
-		uint8_t*   bytes  = NULL;
-		size_t     size   = 0;
-		uint32_t   view   = 0;
-		cJSON*     cooked = glb_cooked_extension(glb.json, root);
+		uint8_t* bytes = NULL;
+		size_t size = 0;
+		uint32_t view = 0;
+		cJSON* cooked = glb_cooked_extension(glb.json, root);
 		const bool added =
 			lod_count == 0 || (cook_lods(&model.render, levels, lod_count, &bytes, &size) &&
 							   glb_append_view(&glb, bytes, size, &view) &&
@@ -396,7 +396,7 @@ bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* 
 		goto done;
 	}
 	*applied = true;
-	ok       = true;
+	ok = true;
 done:
 	if (have_model)
 		Aeron_FlightModelFree(&model);

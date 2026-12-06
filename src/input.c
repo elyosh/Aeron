@@ -49,7 +49,7 @@ void Aeron_InjectKey(AeronKey key, int down, int repeat, uint8_t modifiers, cons
 	/* A text event points at its text, which must stay there until the event
 	 * is read in the next frame. */
 	static char texts[16][8];
-	static int  next_text;
+	static int next_text;
 	if (key <= 0 || key >= AERON_KEY_COUNT || !g_aeron.window)
 		return;
 	SDL_Keymod mod = SDL_KMOD_NONE;
@@ -61,43 +61,43 @@ void Aeron_InjectKey(AeronKey key, int down, int repeat, uint8_t modifiers, cons
 		mod |= SDL_KMOD_LALT;
 	SDL_Event event;
 	SDL_zero(event);
-	event.type          = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
-	event.key.windowID  = SDL_GetWindowID(g_aeron.window);
-	event.key.scancode  = (SDL_Scancode)key;
-	event.key.key       = SDL_GetKeyFromScancode((SDL_Scancode)key, mod, false);
-	event.key.mod       = mod;
-	event.key.down      = down != 0;
-	event.key.repeat    = down && repeat;
+	event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+	event.key.windowID = SDL_GetWindowID(g_aeron.window);
+	event.key.scancode = (SDL_Scancode)key;
+	event.key.key = SDL_GetKeyFromScancode((SDL_Scancode)key, mod, false);
+	event.key.mod = mod;
+	event.key.down = down != 0;
+	event.key.repeat = down && repeat;
 	event.key.timestamp = SDL_GetTicksNS();
 	SDL_PushEvent(&event);
 	if (down && utf8 && utf8[0]) {
 		char* text = texts[next_text++ % (int)SDL_arraysize(texts)];
 		SDL_strlcpy(text, utf8, sizeof texts[0]);
 		SDL_zero(event);
-		event.type           = SDL_EVENT_TEXT_INPUT;
-		event.text.windowID  = SDL_GetWindowID(g_aeron.window);
-		event.text.text      = text;
+		event.type = SDL_EVENT_TEXT_INPUT;
+		event.text.windowID = SDL_GetWindowID(g_aeron.window);
+		event.text.text = text;
 		event.text.timestamp = SDL_GetTicksNS();
 		SDL_PushEvent(&event);
 	}
 }
 
 void Aeron_BeginInputFrame(AeronInputSnapshot* input) {
-	input->key_event_count     = 0;
+	input->key_event_count = 0;
 	input->key_events_overflow = 0;
 	memset(input->key_pressed, 0, sizeof(input->key_pressed));
 	memset(input->key_released, 0, sizeof(input->key_released));
 	memset(input->key_typed, 0, sizeof(input->key_typed));
 	memset(input->key_alt_typed, 0, sizeof(input->key_alt_typed));
-	input->mouse.relative_x             = 0.0f;
-	input->mouse.relative_y             = 0.0f;
-	input->mouse.wheel_x                = 0;
-	input->mouse.wheel_y                = 0;
-	input->mouse.pressed_buttons        = 0;
-	input->mouse.released_buttons       = 0;
+	input->mouse.relative_x = 0.0f;
+	input->mouse.relative_y = 0.0f;
+	input->mouse.wheel_x = 0;
+	input->mouse.wheel_y = 0;
+	input->mouse.pressed_buttons = 0;
+	input->mouse.released_buttons = 0;
 	input->mouse.double_clicked_buttons = 0;
-	input->text[0]                      = '\0';
-	input->text_length                  = 0;
+	input->text[0] = '\0';
+	input->text_length = 0;
 	input->frame_id++;
 }
 
@@ -110,7 +110,7 @@ static void Aeron_AppendText(AeronInputSnapshot* input, const char* text) {
 	}
 
 	available = (size_t)AERON_TEXT_INPUT_CAPACITY - 1u - input->text_length;
-	len       = strlen(text);
+	len = strlen(text);
 	if (len > available) {
 		len = available;
 	}
@@ -220,8 +220,8 @@ void Aeron_HandleEvent(const SDL_Event* event) {
 				const int scancode = event->key.scancode;
 				if (g_aeron.input.key_event_count < AERON_KEY_EVENT_CAPACITY) {
 					g_aeron.input.key_events[g_aeron.input.key_event_count++] = (AeronKeyEvent) {
-						.chord  = { (uint16_t)scancode, Aeron_KeyModifiers(event->key.mod) },
-						.down   = event->key.down,
+						.chord = { (uint16_t)scancode, Aeron_KeyModifiers(event->key.mod) },
+						.down = event->key.down,
 						.repeat = event->key.repeat,
 					};
 				} else {
@@ -258,7 +258,7 @@ void Aeron_HandleEvent(const SDL_Event* event) {
 			break;
 		case SDL_EVENT_MOUSE_BUTTON_DOWN:
 		case SDL_EVENT_MOUSE_BUTTON_UP:
-			mask                      = Aeron_MouseButtonMask(event->button.button);
+			mask = Aeron_MouseButtonMask(event->button.button);
 			g_aeron.input.mouse.raw_x = (int)event->button.x;
 			g_aeron.input.mouse.raw_y = (int)event->button.y;
 			if (event->button.down) {

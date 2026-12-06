@@ -44,17 +44,17 @@ static const uint8_t kKtx2Magic[12] = {
 #define VK_FORMAT_BC7_SRGB_BLK 146
 
 struct Ktx2 {
-	uint8_t*           blob; /* whole file, owned */
-	size_t             blob_size;
+	uint8_t* blob; /* whole file, owned */
+	size_t blob_size;
 	AeronTextureFormat format;
-	int                width;
-	int                height;
-	int                level_count;
-	int                face_count;  /* 1 for 2D, 6 for cubemap */
-	int                layer_count; /* header layerCount: 0 = not an array */
-	bool               block_compressed;
-	int                bytes_per_block;
-	bool               premultiplied; /* the descriptor's flags say so */
+	int width;
+	int height;
+	int level_count;
+	int face_count;  /* 1 for 2D, 6 for cubemap */
+	int layer_count; /* header layerCount: 0 = not an array */
+	bool block_compressed;
+	int bytes_per_block;
+	bool premultiplied; /* the descriptor's flags say so */
 	/* Per-level views. For supercompressionScheme=0 these point into
 	 * `blob`. For scheme=2 (zstd) each level owns a freshly-allocated
 	 * decompressed buffer (`level_owned[i]`) and `levels[i].data`
@@ -64,7 +64,7 @@ struct Ktx2 {
 	 * face_size and `data` covers all 6 faces. face_size is the same
 	 * across faces (KTX2 mandates equal face dims). */
 	Ktx2Level* levels;
-	uint8_t**  level_owned;
+	uint8_t** level_owned;
 };
 
 static void ktx2_log(const char* fmt, ...) {
@@ -90,19 +90,19 @@ static bool map_format(uint32_t vk, AeronTextureFormat* out_fmt, bool* out_block
 	*out_block = true; /* default: every BC family is block-compressed */
 	switch (vk) {
 		case VK_FORMAT_R8G8B8A8_UNORM:
-			*out_fmt   = AERON_TEXTURE_FORMAT_RGBA8_UNORM;
+			*out_fmt = AERON_TEXTURE_FORMAT_RGBA8_UNORM;
 			*out_block = false;
-			*out_bpb   = 0;
+			*out_bpb = 0;
 			return true;
 		case VK_FORMAT_R8G8B8A8_SRGB:
-			*out_fmt   = AERON_TEXTURE_FORMAT_RGBA8_SRGB;
+			*out_fmt = AERON_TEXTURE_FORMAT_RGBA8_SRGB;
 			*out_block = false;
-			*out_bpb   = 0;
+			*out_bpb = 0;
 			return true;
 		case VK_FORMAT_R16G16B16A16_SFLOAT:
-			*out_fmt   = AERON_TEXTURE_FORMAT_RGBA16_FLOAT;
+			*out_fmt = AERON_TEXTURE_FORMAT_RGBA16_FLOAT;
 			*out_block = false;
-			*out_bpb   = 0;
+			*out_bpb = 0;
 			return true;
 		case VK_FORMAT_BC1_RGBA_UNORM_BLK:
 			*out_fmt = AERON_TEXTURE_FORMAT_BC1_RGBA_UNORM;
@@ -211,24 +211,24 @@ static Ktx2* ktx2_parse_bytes(const uint8_t* bytes, size_t blob_size, const char
 	 * we promise not to write through it; the field below is the
 	 * only place a non-const pointer is needed and is only stored
 	 * (and freed) when own_bytes is true. */
-	uint8_t*       blob     = (uint8_t*)bytes;
-	const uint8_t* p        = blob + 12;
-	uint32_t       vkFormat = rd_u32_le(p + 0);
+	uint8_t* blob = (uint8_t*)bytes;
+	const uint8_t* p = blob + 12;
+	uint32_t vkFormat = rd_u32_le(p + 0);
 	/*uint32_t typeSize              = rd_u32_le(p +  4);*/
-	uint32_t pixelWidth             = rd_u32_le(p + 8);
-	uint32_t pixelHeight            = rd_u32_le(p + 12);
-	uint32_t pixelDepth             = rd_u32_le(p + 16);
-	uint32_t layerCount             = rd_u32_le(p + 20);
-	uint32_t faceCount              = rd_u32_le(p + 24);
-	uint32_t levelCount             = rd_u32_le(p + 28);
+	uint32_t pixelWidth = rd_u32_le(p + 8);
+	uint32_t pixelHeight = rd_u32_le(p + 12);
+	uint32_t pixelDepth = rd_u32_le(p + 16);
+	uint32_t layerCount = rd_u32_le(p + 20);
+	uint32_t faceCount = rd_u32_le(p + 24);
+	uint32_t levelCount = rd_u32_le(p + 28);
 	uint32_t supercompressionScheme = rd_u32_le(p + 32);
-	uint32_t dfdByteOffset          = rd_u32_le(p + 36);
-	uint32_t dfdByteLength          = rd_u32_le(p + 40);
+	uint32_t dfdByteOffset = rd_u32_le(p + 36);
+	uint32_t dfdByteLength = rd_u32_le(p + 40);
 	/* kvd and sgd indices follow; ignored. */
 
 	AeronTextureFormat fmt;
-	bool               block_compressed;
-	int                bytes_per_block = 0;
+	bool block_compressed;
+	int bytes_per_block = 0;
 	if (!map_format(vkFormat, &fmt, &block_compressed, &bytes_per_block)) {
 		ktx2_log("[ktx2] %s: unsupported vkFormat=%u", path, vkFormat);
 		if (own_bytes)
@@ -271,7 +271,7 @@ static Ktx2* ktx2_parse_bytes(const uint8_t* bytes, size_t blob_size, const char
 	/* Level index begins at offset 80 (12 magic + 68 header). Each
 	 * entry is 24 bytes (3× uint64_t). */
 	size_t lvl_index_offset = 80;
-	size_t lvl_index_size   = (size_t)levelCount * 24u;
+	size_t lvl_index_size = (size_t)levelCount * 24u;
 	if (blob_size < lvl_index_offset + lvl_index_size) {
 		ktx2_log("[ktx2] %s: file truncated before level index", path);
 		if (own_bytes)
@@ -279,8 +279,8 @@ static Ktx2* ktx2_parse_bytes(const uint8_t* bytes, size_t blob_size, const char
 		return NULL;
 	}
 
-	Ktx2Level* levels      = (Ktx2Level*)calloc(levelCount, sizeof *levels);
-	uint8_t**  level_owned = (uint8_t**)calloc(levelCount, sizeof *level_owned);
+	Ktx2Level* levels = (Ktx2Level*)calloc(levelCount, sizeof *levels);
+	uint8_t** level_owned = (uint8_t**)calloc(levelCount, sizeof *level_owned);
 	if (!levels || !level_owned) {
 		if (status)
 			*status = KTX2_OPEN_RESOURCE_FAILURE;
@@ -291,10 +291,10 @@ static Ktx2* ktx2_parse_bytes(const uint8_t* bytes, size_t blob_size, const char
 		return NULL;
 	}
 	for (uint32_t i = 0; i < levelCount; i++) {
-		const uint8_t* q    = blob + lvl_index_offset + i * 24u;
-		uint64_t       off  = rd_u64_le(q + 0);
-		uint64_t       len  = rd_u64_le(q + 8);
-		uint64_t       ulen = rd_u64_le(q + 16);
+		const uint8_t* q = blob + lvl_index_offset + i * 24u;
+		uint64_t off = rd_u64_le(q + 0);
+		uint64_t len = rd_u64_le(q + 8);
+		uint64_t ulen = rd_u64_le(q + 16);
 		if (off > blob_size || off + len > blob_size) {
 			ktx2_log("[ktx2] %s: level %u index out of range "
 					 "(off=%llu len=%llu file=%zu)",
@@ -316,9 +316,9 @@ static Ktx2* ktx2_parse_bytes(const uint8_t* bytes, size_t blob_size, const char
 		/* Every face and layer of a level holds the full block-math size. */
 		const uint64_t texel_bytes = block_compressed ? (uint64_t)bytes_per_block
 													  : (fmt == AERON_TEXTURE_FORMAT_RGBA16_FLOAT ? 8u : 4u);
-		const uint64_t level_size  = (block_compressed ? (uint64_t)((lw + 3) / 4) * (uint64_t)((lh + 3) / 4)
-													   : (uint64_t)lw * (uint64_t)lh) *
-									 texel_bytes * faceCount * (layerCount ? layerCount : 1u);
+		const uint64_t level_size = (block_compressed ? (uint64_t)((lw + 3) / 4) * (uint64_t)((lh + 3) / 4)
+													  : (uint64_t)lw * (uint64_t)lh) *
+									texel_bytes * faceCount * (layerCount ? layerCount : 1u);
 		if ((zstd_supercompressed ? ulen : len) != level_size) {
 			ktx2_log("[ktx2] %s: level %u holds %llu bytes, expected %llu", path, i,
 					 (unsigned long long)(zstd_supercompressed ? ulen : len), (unsigned long long)level_size);
@@ -370,7 +370,7 @@ static Ktx2* ktx2_parse_bytes(const uint8_t* bytes, size_t blob_size, const char
 			levels[i].data = blob + off;
 			levels[i].size = (size_t)len;
 		}
-		levels[i].width  = lw;
+		levels[i].width = lw;
 		levels[i].height = lh;
 	}
 
@@ -389,22 +389,22 @@ static Ktx2* ktx2_parse_bytes(const uint8_t* bytes, size_t blob_size, const char
 	/* Only register `blob` for free() when this Ktx2 owns it. In
 	 * mem-mode the caller retains ownership of the source bytes and
 	 * raw (non-zstd) level data pointers index into them directly. */
-	k->blob             = own_bytes ? blob : NULL;
-	k->blob_size        = blob_size;
-	k->format           = fmt;
-	k->width            = (int)pixelWidth;
-	k->height           = (int)pixelHeight;
-	k->level_count      = (int)levelCount;
-	k->face_count       = (int)faceCount;
-	k->layer_count      = (int)layerCount;
+	k->blob = own_bytes ? blob : NULL;
+	k->blob_size = blob_size;
+	k->format = fmt;
+	k->width = (int)pixelWidth;
+	k->height = (int)pixelHeight;
+	k->level_count = (int)levelCount;
+	k->face_count = (int)faceCount;
+	k->layer_count = (int)layerCount;
 	k->block_compressed = block_compressed;
-	k->bytes_per_block  = bytes_per_block;
+	k->bytes_per_block = bytes_per_block;
 	/* The flags are in the first descriptor block, after the total size
 	   and two header words. */
 	k->premultiplied = dfdByteLength >= 16 && (uint64_t)dfdByteOffset + dfdByteLength <= blob_size &&
 					   (blob[dfdByteOffset + 15] & 1u) != 0;
-	k->levels        = levels;
-	k->level_owned   = level_owned;
+	k->levels = levels;
+	k->level_owned = level_owned;
 	if (status)
 		*status = KTX2_OPEN_SUCCESS;
 	return k;
@@ -413,8 +413,8 @@ static Ktx2* ktx2_parse_bytes(const uint8_t* bytes, size_t blob_size, const char
 Ktx2* ktx2_open(const char* path) {
 	if (!path)
 		return NULL;
-	size_t   blob_size = 0;
-	uint8_t* blob      = slurp(path, &blob_size);
+	size_t blob_size = 0;
+	uint8_t* blob = slurp(path, &blob_size);
 	if (!blob)
 		return NULL;
 	/* ktx2_parse_bytes takes ownership on success; on failure it
@@ -492,9 +492,9 @@ Ktx2Level ktx2_level_face(const Ktx2* k, int level, int slice) {
 	 * size, so slice_size = level.size / slices. */
 	size_t slice_size = lvl.size / (size_t)slices;
 	return (Ktx2Level) {
-		.data   = lvl.data + (size_t)slice * slice_size,
-		.size   = slice_size,
-		.width  = lvl.width,
+		.data = lvl.data + (size_t)slice * slice_size,
+		.size = slice_size,
+		.width = lvl.width,
 		.height = lvl.height,
 	};
 }
@@ -505,7 +505,7 @@ void ktx2_block_info(const Ktx2* k, int* block_w, int* block_h, int* bpb) {
 		/* All BC formats use 4×4 blocks. */
 		bw = 4;
 		bh = 4;
-		b  = k->bytes_per_block;
+		b = k->bytes_per_block;
 	}
 	if (block_w)
 		*block_w = bw;

@@ -27,7 +27,7 @@ extern "C" {
 
 /* Controls how Aeron maps the application's logical render area to the window. */
 typedef enum AeronPresentationMode {
-	AERON_PRESENTATION_STRETCH    = 0,
+	AERON_PRESENTATION_STRETCH = 0,
 	AERON_PRESENTATION_ASPECT_FIT = 1
 } AeronPresentationMode;
 
@@ -43,8 +43,8 @@ typedef struct AeronStartupOptions {
 	 * in place of the window. Its size in pixels, its distance from the
 	 * head and its width, in metres. Zero means Aeron's default: 1920x1080,
 	 * 2 m away and 2.4 m wide. */
-	int   xr_screen_width;
-	int   xr_screen_height;
+	int xr_screen_width;
+	int xr_screen_height;
 	float xr_screen_distance_m;
 	float xr_screen_width_m;
 } AeronStartupOptions;
@@ -77,25 +77,25 @@ typedef struct AeronConfig {
 	 * the bundle icon is authoritative and SDL would instead replace the
 	 * Dock icon with this lower-resolution image. */
 	const void* window_icon_bmp;
-	size_t      window_icon_bmp_size;
+	size_t window_icon_bmp_size;
 	/* Window size in logical points. <= 0 auto-sizes to ~90% of the
 	 * primary display's usable area, locked to the logical aspect. */
 	int window_width;
 	int window_height;
 	/* Create the window hidden: for offscreen tools that never present (the
 	 * GPU device still needs a window to claim). */
-	int                   window_hidden;
-	int                   logical_width;
-	int                   logical_height;
+	int window_hidden;
+	int logical_width;
+	int logical_height;
 	AeronPresentationMode presentation_mode;
 	/* Optional swapchain background shown outside submitted layers. When
 	 * disabled, Aeron's default background is retained. */
-	int   clear_color_enabled;
+	int clear_color_enabled;
 	float clear_color_rgba[4];
 	/* Optional. Aeron_Init calls it once, after the VFS is ready and before
 	 * it creates the window and the GPU device. */
 	AeronStartupOptionsFn startup_options;
-	void*                 startup_userdata;
+	void* startup_userdata;
 } AeronConfig;
 
 /* Initializes SDL, the VFS, the Aeron window, render backend and text input.
@@ -131,7 +131,7 @@ int Aeron_RequestRelaunch(const char* const* args, int count);
 /* Reports one fatal application error, requests orderly shutdown, and latches a
  * nonzero process result. Later reports do not replace the first diagnostic. */
 void Aeron_RequestFatalError(const char* title, const char* message);
-int  Aeron_FatalErrorRequested(void);
+int Aeron_FatalErrorRequested(void);
 
 /* Changes the application logical render size without touching the host window. */
 int Aeron_SetLogicalSize(int width, int height);

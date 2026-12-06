@@ -52,9 +52,9 @@ static void input_path(const char* dir, const char* name, char* path, size_t cap
 /* Where the input images of a library come from: PNG files next to the
  * library file, in folder `dir`, or `source` when it is set. */
 typedef struct Inputs {
-	const char*              dir;
+	const char* dir;
 	EffectLibraryInputSource source;
-	void*                    context;
+	void* context;
 } Inputs;
 
 /* An input image of image `key`; NULL after a message when missing or of
@@ -74,10 +74,10 @@ static uint8_t* load_input(const char* tool, const Inputs* inputs, const char* k
 		*ok = false;
 		return NULL;
 	}
-	char     path[1024], err[512];
+	char path[1024], err[512];
 	uint8_t* rgba = NULL;
-	int      iw = 0, ih = 0;
-	bool     read;
+	int iw = 0, ih = 0;
+	bool read;
 	if (inputs->source) {
 		read = inputs->source(inputs->context, name->valuestring, &rgba, &iw, &ih, err, sizeof err);
 	} else {
@@ -126,8 +126,8 @@ static bool hash_file(XXH3_state_t* state, const char* path) {
 	if (!f)
 		return false;
 	uint8_t buf[1 << 16];
-	size_t  n;
-	bool    ok = true;
+	size_t n;
+	bool ok = true;
 	while (ok && (n = fread(buf, 1, sizeof buf, f)) > 0)
 		ok = XXH3_64bits_update(state, buf, n) == XXH_OK;
 	ok = ok && !ferror(f);
@@ -140,11 +140,11 @@ static bool hash_file(XXH3_state_t* state, const char* path) {
  * unknown. */
 static bool library_inputs(const char* file, const char* dir, const cJSON* images, char out[17]) {
 	static const char* const fields[] = { "baseColor", "emissive", "factor", "normal" };
-	static const uint32_t    version  = EFFECT_LIBRARY_BAKE_VERSION;
-	char                     path[4096];
-	XXH3_state_t*            s = XXH3_createState();
-	bool         ok = s && XXH3_64bits_reset(s) == XXH_OK &&
-					  XXH3_64bits_update(s, &version, sizeof version) == XXH_OK && hash_file(s, file);
+	static const uint32_t version = EFFECT_LIBRARY_BAKE_VERSION;
+	char path[4096];
+	XXH3_state_t* s = XXH3_createState();
+	bool ok = s && XXH3_64bits_reset(s) == XXH_OK &&
+			  XXH3_64bits_update(s, &version, sizeof version) == XXH_OK && hash_file(s, file);
 	const cJSON* entry;
 	cJSON_ArrayForEach(entry, images) {
 		for (size_t i = 0; ok && i < sizeof fields / sizeof *fields; ++i) {
@@ -168,8 +168,8 @@ static bool library_current(const char* out_dir, const char* name, const char* i
 	FILE* f = fopen(path, "rb");
 	if (!f)
 		return false;
-	bool same     = false;
-	int  pages[2] = { -1, -1 };
+	bool same = false;
+	int pages[2] = { -1, -1 };
 	while (fgets(line, sizeof line, f) && strncmp(line, "images:", 7) != 0) {
 		char value[64];
 		if (sscanf(line, "inputs: %63s", value) == 1)
@@ -192,14 +192,14 @@ static bool library_current(const char* out_dir, const char* name, const char* i
 static bool bake(const char* tool, const Inputs* inputs, const char* key, const cJSON* entry,
 				 EffectLibraryImage* out) {
 	const EffectLibraryKind kind = EffectLibrary_ImageKind(entry);
-	bool                    ok   = true;
-	int                     w = 0, h = 0;
+	bool ok = true;
+	int w = 0, h = 0;
 	if (!image_options(entry, out))
 		return false;
 	if (kind == EFFECT_LIBRARY_EMISSIVE) {
 		uint8_t* emissive = load_input(tool, inputs, key, "emissive", entry, &w, &h, true, &ok);
-		uint8_t* colour   = ok ? load_input(tool, inputs, key, "baseColor", entry, &w, &h, false, &ok) : NULL;
-		uint8_t* layer    = ok ? (uint8_t*)malloc((size_t)w * h * 4) : NULL;
+		uint8_t* colour = ok ? load_input(tool, inputs, key, "baseColor", entry, &w, &h, false, &ok) : NULL;
+		uint8_t* layer = ok ? (uint8_t*)malloc((size_t)w * h * 4) : NULL;
 		if (!ok || !layer) {
 			free(emissive);
 			free(colour);
@@ -210,11 +210,11 @@ static bool bake(const char* tool, const Inputs* inputs, const char* key, const 
 			const float c = colour ? colour[i * 4 + 3] / 255.0f : 0.0f;
 			for (int k = 0; k < 3; ++k)
 				layer[i * 4 + k] = colour ? linear_to_srgb8(srgb8_to_linear(colour[i * 4 + k]) * c) : 0;
-			layer[i * 4 + 3]    = (uint8_t)((1.0f - c) * 255.0f + 0.5f);
+			layer[i * 4 + 3] = (uint8_t)((1.0f - c) * 255.0f + 0.5f);
 			emissive[i * 4 + 3] = 255;
 		}
 		free(colour);
-		out->layer    = layer;
+		out->layer = layer;
 		out->emissive = emissive;
 	} else {
 		/* The input names the material channel the image changes. */
@@ -224,7 +224,7 @@ static bool bake(const char* tool, const Inputs* inputs, const char* key, const 
 			return false;
 		for (size_t i = 0;
 			 (kind == EFFECT_LIBRARY_MARK || kind == EFFECT_LIBRARY_ENERGY) && i < (size_t)w * h; ++i) {
-			uint8_t*    p = &image[i * 4];
+			uint8_t* p = &image[i * 4];
 			const float a = p[3] / 255.0f;
 			for (int k = 0; k < 3; ++k)
 				p[k] = linear_to_srgb8(srgb8_to_linear(p[k]) * a);
@@ -243,17 +243,17 @@ static bool bake(const char* tool, const Inputs* inputs, const char* key, const 
 		else
 			out->layer = image;
 	}
-	out->key    = key;
-	out->kind   = kind;
-	out->width  = w;
+	out->key = key;
+	out->kind = kind;
+	out->width = w;
 	out->height = h;
 	return true;
 }
 
 /* A key as a JSON string, for messages a tool reads. Free it with free(). */
 static char* quoted_key(const char* key) {
-	cJSON* string  = cJSON_CreateString(key);
-	char*  printed = string ? cJSON_PrintUnformatted(string) : NULL;
+	cJSON* string = cJSON_CreateString(key);
+	char* printed = string ? cJSON_PrintUnformatted(string) : NULL;
 	cJSON_Delete(string);
 	return printed;
 }
@@ -265,7 +265,7 @@ static void report_replaced(const char* tool, const char* name, const cJSON* old
 	const cJSON* entry;
 	cJSON_ArrayForEach(entry, cJSON_GetObjectItemCaseSensitive(old, "images")) {
 		const cJSON* image = cJSON_GetObjectItemCaseSensitive(images, entry->string);
-		const cJSON* kind  = cJSON_GetObjectItemCaseSensitive(entry, "kind");
+		const cJSON* kind = cJSON_GetObjectItemCaseSensitive(entry, "kind");
 		if (!image) {
 			char* key = quoted_key(entry->string);
 			ToolLog_Write(TOOL_LOG_WARNING, "%s: %s: removed %s", tool, name, key ? key : "\"\"");
@@ -288,13 +288,13 @@ static bool build(const char* tool, const cJSON* root, const Inputs* inputs, con
 	/* The BC7 blocks that this thread encoded for an earlier job aren't
 	   reused. */
 	bc7_codec_clear_cache();
-	const cJSON*        library = cJSON_GetObjectItemCaseSensitive(root, "library");
-	const cJSON*        images  = cJSON_GetObjectItemCaseSensitive(root, "images");
-	const int           count   = cJSON_GetArraySize(images);
-	EffectLibraryImage* baked   = (EffectLibraryImage*)calloc((size_t)count, sizeof *baked);
-	bool                ok      = baked != NULL;
-	int                 n       = 0;
-	const cJSON*        entry;
+	const cJSON* library = cJSON_GetObjectItemCaseSensitive(root, "library");
+	const cJSON* images = cJSON_GetObjectItemCaseSensitive(root, "images");
+	const int count = cJSON_GetArraySize(images);
+	EffectLibraryImage* baked = (EffectLibraryImage*)calloc((size_t)count, sizeof *baked);
+	bool ok = baked != NULL;
+	int n = 0;
+	const cJSON* entry;
 	if (ok) {
 		cJSON_ArrayForEach(entry, images) {
 			if (bake(tool, inputs, entry->string, entry, &baked[n]))
@@ -306,7 +306,7 @@ static bool build(const char* tool, const cJSON* root, const Inputs* inputs, con
 	/* The index being replaced, to report what other models may lose. */
 	char path[1024], err[512];
 	snprintf(path, sizeof path, "%s/%s.yaml", out_dir, library->valuestring);
-	cJSON*              old    = ok ? YamlJson_Load(path, err, sizeof err) : NULL;
+	cJSON* old = ok ? YamlJson_Load(path, err, sizeof err) : NULL;
 	EffectLibraryResult result = { 0 };
 	if (ok && EffectLibrary_Write(tool, out_dir, library->valuestring, NULL, inputs_hash, baked, (size_t)n,
 								  &result)) {
@@ -332,17 +332,17 @@ EffectLibraryBuild EffectLibrary_BuildLibrary(const char* tool, const char* file
 	if (!root)
 		return EFFECT_LIBRARY_FAILED;
 	const cJSON* library = cJSON_GetObjectItemCaseSensitive(root, "library");
-	const cJSON* images  = cJSON_GetObjectItemCaseSensitive(root, "images");
+	const cJSON* images = cJSON_GetObjectItemCaseSensitive(root, "images");
 	if (name && strcmp(library->valuestring, name) != 0) {
 		ToolLog_Write(TOOL_LOG_ERROR, "%s: %s: holds library %s, not %s", tool, file, library->valuestring,
 					  name);
 		cJSON_Delete(root);
 		return EFFECT_LIBRARY_FAILED;
 	}
-	char        dir[1024];
+	char dir[1024];
 	const char* slash = strrchr(file, '/');
 	snprintf(dir, sizeof dir, "%.*s", slash ? (int)(slash - file) : 1, slash ? file : ".");
-	char       inputs_hash[17];
+	char inputs_hash[17];
 	const bool have_inputs = library_inputs(file, dir, images, inputs_hash);
 	if (have_inputs && library_current(out_dir, library->valuestring, inputs_hash)) {
 		ToolLog_Write(TOOL_LOG_DETAIL, "%s: %s: unchanged", tool, library->valuestring);
@@ -350,7 +350,7 @@ EffectLibraryBuild EffectLibrary_BuildLibrary(const char* tool, const char* file
 		return EFFECT_LIBRARY_UNCHANGED;
 	}
 	const Inputs inputs = { .dir = dir };
-	const bool   ok     = build(tool, root, &inputs, have_inputs ? inputs_hash : NULL, out_dir);
+	const bool ok = build(tool, root, &inputs, have_inputs ? inputs_hash : NULL, out_dir);
 	cJSON_Delete(root);
 	return ok ? EFFECT_LIBRARY_BUILT : EFFECT_LIBRARY_FAILED;
 }

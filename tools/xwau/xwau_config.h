@@ -142,7 +142,7 @@ long long XwauSection_IntOr(const XwauSection* section, const char* key, long lo
 /* Reads `key` as std::stof(value) reads it, and reports a value that isn't
  * a number. */
 XwauValue XwauSection_Float(const XwauSection* section, const char* key, float* out);
-float     XwauSection_FloatOr(const XwauSection* section, const char* key, float fallback);
+float XwauSection_FloatOr(const XwauSection* section, const char* key, float fallback);
 
 /* Writes the key of line `index` into `key`. Returns false when the line
  * has no key, or when an earlier line has the same key: the hooks only read

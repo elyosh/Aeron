@@ -23,14 +23,14 @@ static const char* const kMissionDirs[] = { "Missions", "Melee", "Combat" };
 
 typedef struct Tie {
 	XwauTieFlightGroup* groups;
-	size_t              count;
+	size_t count;
 } Tie;
 
 /* ---- Object profiles ------------------------------------------------------ */
 
 typedef struct Profile {
 	long long fg;
-	char*     profile;
+	char* profile;
 } Profile;
 
 static int compare_profiles(const void* a, const void* b) {
@@ -49,10 +49,10 @@ bool XwauMissionFiles_ObjectLines(const char* game, const char* base, XwauLines*
 /* Reads the `ObjectProfile_fg_<N> = <profile>` lines of mission `base`,
  * sorted by flight group. */
 static bool profiles(const char* game, const char* base, Profile** out, size_t* count) {
-	*out   = NULL;
+	*out = NULL;
 	*count = 0;
-	XwauLines         lines;
-	bool              ok        = XwauMissionFiles_ObjectLines(game, base, &lines);
+	XwauLines lines;
+	bool ok = XwauMissionFiles_ObjectLines(game, base, &lines);
 	static const char kPrefix[] = "objectprofile_", kFgPrefix[] = "objectprofile_fg_";
 	for (size_t i = 0; ok && i < lines.count; ++i) {
 		char key[2048], value[2048];
@@ -60,8 +60,8 @@ static bool profiles(const char* game, const char* base, Profile** out, size_t* 
 			strncasecmp(key, kPrefix, sizeof kPrefix - 1) != 0)
 			continue;
 		const char* digits = key + sizeof kFgPrefix - 1;
-		bool        by_fg  = strncasecmp(key, kFgPrefix, sizeof kFgPrefix - 1) == 0 && *digits &&
-							 strspn(digits, "0123456789") == strlen(digits);
+		bool by_fg = strncasecmp(key, kFgPrefix, sizeof kFgPrefix - 1) == 0 && *digits &&
+					 strspn(digits, "0123456789") == strlen(digits);
 		if (!by_fg) {
 			ReportUnsupported("[Objects] ObjectProfile keys other than ObjectProfile_fg_<N>");
 			continue;
@@ -77,14 +77,14 @@ static bool profiles(const char* game, const char* base, Profile** out, size_t* 
 			seen = (*out)[k].fg == fg;
 		if (seen || !*value)
 			continue;
-		char*    profile = StrDup(value);
-		Profile* added   = profile ? ARRAY_PUSH(*out, *count) : NULL;
+		char* profile = StrDup(value);
+		Profile* added = profile ? ARRAY_PUSH(*out, *count) : NULL;
 		if (!(ok = added != NULL)) {
 			free(profile);
 			break;
 		}
 		added->profile = profile;
-		added->fg      = fg;
+		added->fg = fg;
 	}
 	XwauLines_Free(&lines);
 	if (*count)
@@ -110,10 +110,10 @@ typedef struct Swap {
  * the model is swapped when <B> exists. A swap is kept only when `models`
  * has <b>.glb. */
 static bool swaps(const char* game, const char* base, const char* models, Swap** out, size_t* count) {
-	*out   = NULL;
+	*out = NULL;
 	*count = 0;
 	XwauLines lines, seen_paths = { 0 };
-	bool      ok = XwauMissionFiles_ObjectLines(game, base, &lines);
+	bool ok = XwauMissionFiles_ObjectLines(game, base, &lines);
 	for (size_t i = 0; ok && i < lines.count; ++i) {
 		char key[2048], value[2048];
 		if (!Xwau_SplitLine(lines.items[i], XWAU_RULES_CPP, key, sizeof key, value, sizeof value) ||
@@ -165,7 +165,7 @@ static bool swaps(const char* game, const char* base, const char* models, Swap**
 	XwauLines_Free(&seen_paths);
 	if (!ok) {
 		free(*out);
-		*out   = NULL;
+		*out = NULL;
 		*count = 0;
 	}
 	return ok;
@@ -179,10 +179,10 @@ static bool swaps(const char* game, const char* base, const char* models, Swap**
 /* The names of craft record `record`, from the "craft, N, key, value"
  * lines. NULL is "not set". */
 typedef struct CraftName {
-	int       record;
-	char      model[256];
-	char *    ship_list, *first_ship_list, *name, *short_name, *plural;
-	bool      has_icon;
+	int record;
+	char model[256];
+	char *ship_list, *first_ship_list, *name, *short_name, *plural;
+	bool has_icon;
 	long long icon[4];
 } CraftName;
 
@@ -214,16 +214,16 @@ static bool set_text(char** field, const char* value) {
  * object type of XWAU's tables that uses it. */
 static bool craft_names(const XwauLines* lines, const XwauGameTables* tables, const Tie* tie,
 						const char* base, CraftName** out, size_t* count) {
-	*out    = NULL;
-	*count  = 0;
+	*out = NULL;
+	*count = 0;
 	bool ok = true;
 	for (size_t i = 0; ok && i < lines->count; ++i) {
 		XwauLines words;
 		if (!(ok = Xwau_Tokenize(lines->items[i], XWAU_RULES_CPP, &words)))
 			break;
-		long long   record = 0;
-		const char* key    = words.count >= 4 ? words.items[2] : "";
-		const bool  icon   = Xwau_SameName(key, "mapicon");
+		long long record = 0;
+		const char* key = words.count >= 4 ? words.items[2] : "";
+		const bool icon = Xwau_SameName(key, "mapicon");
 		/* XWAU ignores or fails on such a line. */
 		if (words.count < 4 || !Xwau_Stoi(words.items[1], &record) || record < 0 ||
 			record >= CRAFT_NAME_RECORDS || (icon && words.count < 7)) {
@@ -263,20 +263,20 @@ static bool craft_names(const XwauLines* lines, const XwauGameTables* tables, co
 	size_t kept = 0;
 	for (size_t i = 0; ok && i < *count; ++i) {
 		CraftName* entry = &(*out)[i];
-		int        type  = -1;
+		int type = -1;
 		for (int t = 0; type < 0 && tables && t < XWAU_GAME_OBJECT_TYPES; ++t)
 			if (XwauGameTables_Type(tables, t).record == entry->record)
 				type = t;
 		const char* model = type >= 0 ? XwauGameTables_Model(tables, type) : "";
-		bool        twice = false;
+		bool twice = false;
 		for (size_t k = 0; !twice && k < kept; ++k)
 			twice = strcmp((*out)[k].model, model) == 0;
 		bool used = false;
 		for (size_t g = 0; tables && !used && g < tie->count; ++g) {
 			const int craft = tie->groups[g].craft;
-			used            = craft >= 0 && craft < XWAU_GAME_CRAFT_TYPES &&
-							  tables->craft[craft] < XWAU_GAME_OBJECT_TYPES &&
-							  XwauGameTables_Type(tables, tables->craft[craft]).record == entry->record;
+			used = craft >= 0 && craft < XWAU_GAME_CRAFT_TYPES &&
+				   tables->craft[craft] < XWAU_GAME_OBJECT_TYPES &&
+				   XwauGameTables_Type(tables, tables->craft[craft]).record == entry->record;
 		}
 		if (!tables) {
 			ReportFatal(base,
@@ -316,14 +316,14 @@ static bool craft_names(const XwauLines* lines, const XwauGameTables* tables, co
 				model, entry->first_ship_list, entry->ship_list);
 		if (kept != i) {
 			CraftName moved = *entry;
-			(*out)[i]       = (*out)[kept];
-			(*out)[kept]    = moved;
+			(*out)[i] = (*out)[kept];
+			(*out)[kept] = moved;
 		}
 		++kept;
 	}
 	if (!ok) {
 		free_craft_names(*out, *count);
-		*out   = NULL;
+		*out = NULL;
 		*count = 0;
 		return false;
 	}
@@ -370,16 +370,16 @@ static void write_craft_names(FILE* f, const CraftName* list, size_t count) {
 /* ---- Skins ---------------------------------------------------------------- */
 
 typedef struct SkinModel {
-	char          key[256]; /* the model's name in lower case */
-	int           states;
-	XwauSkinSet   skins;
+	char key[256]; /* the model's name in lower case */
+	int states;
+	XwauSkinSet skins;
 	XwauMarkings* defaults; /* markings in the global context */
-	size_t        default_count;
+	size_t default_count;
 } SkinModel;
 
 typedef struct SkinModels {
-	SkinModel*    models;
-	size_t        count;
+	SkinModel* models;
+	size_t count;
 	XwauMarkings* scratch; /* XWAU_SKINS_MAX_MARKINGS */
 } SkinModels;
 
@@ -401,14 +401,14 @@ static void free_skin_models(SkinModels* s) {
 static bool load_skin_models(const char* game, const XwauMissions* missions, SkinModels* out) {
 	memset(out, 0, sizeof *out);
 	out->scratch = (XwauMarkings*)malloc(XWAU_SKINS_MAX_MARKINGS * sizeof *out->scratch);
-	bool ok      = out->scratch != NULL;
+	bool ok = out->scratch != NULL;
 	char dir[1024];
 	if (Xwau_FindDir(game, "FlightModels", dir, sizeof dir)) {
-		size_t count   = 0;
+		size_t count = 0;
 		char** entries = ListDir(dir, true, &count);
 		for (size_t i = 0; ok && i < count; ++i) {
 			const size_t len = strlen(entries[i]);
-			char         key[256];
+			char key[256];
 			if (len <= 4 || strcasecmp(entries[i] + len - 4, ".opt") != 0 || len - 4 >= sizeof key)
 				continue;
 			LowerCopy(key, len - 3, entries[i]);
@@ -433,11 +433,11 @@ static bool load_skin_models(const char* game, const XwauMissions* missions, Ski
 			opt_free(opt);
 			ok = XwauSkins_Markings(XwauMissions_SkinContext(missions, 0), key, model.states, &model.skins,
 									out->scratch, &model.default_count);
-			model.defaults   = ok ? (XwauMarkings*)malloc((model.default_count ? model.default_count : 1) *
-														  sizeof *model.defaults)
-								  : NULL;
+			model.defaults = ok ? (XwauMarkings*)malloc((model.default_count ? model.default_count : 1) *
+														sizeof *model.defaults)
+								: NULL;
 			SkinModel* added = model.defaults ? ARRAY_PUSH(out->models, out->count) : NULL;
-			ok               = added != NULL;
+			ok = added != NULL;
 			if (!ok) {
 				XwauSkins_FreeNames(&model.skins);
 				free(model.defaults);
@@ -457,22 +457,22 @@ static bool load_skin_models(const char* game, const XwauMissions* missions, Ski
 typedef struct SkinChoice {
 	size_t model;
 	size_t markings;
-	char   variant[1100]; /* "" for the model as modelled */
+	char variant[1100]; /* "" for the model as modelled */
 } SkinChoice;
 
 /* Lists the markings values that the skin lines `lines` change, by model
  * and then by markings value. */
 static bool skin_choices(const SkinModels* s, const XwauLines* lines, SkinChoice** out, size_t* count) {
-	*out    = NULL;
-	*count  = 0;
+	*out = NULL;
+	*count = 0;
 	bool ok = true;
 	for (size_t m = 0; ok && m < s->count; ++m) {
 		const SkinModel* model = &s->models[m];
-		size_t           n     = 0;
+		size_t n = 0;
 		ok = XwauSkins_Markings(lines, model->key, model->states, &model->skins, s->scratch, &n);
 		for (size_t i = 0; ok && i < n; ++i) {
-			const XwauMarkings  none   = { false, 0, "" };
-			const XwauMarkings* now    = &s->scratch[i];
+			const XwauMarkings none = { false, 0, "" };
+			const XwauMarkings* now = &s->scratch[i];
 			const XwauMarkings* before = i < model->default_count ? &model->defaults[i] : &none;
 			if ((now->skinned == before->skinned && now->state == before->state &&
 				 strcmp(now->list, before->list) == 0) ||
@@ -481,7 +481,7 @@ static bool skin_choices(const SkinModels* s, const XwauLines* lines, SkinChoice
 			SkinChoice* entry = ARRAY_PUSH(*out, *count);
 			if (!(ok = entry != NULL))
 				break;
-			entry->model    = m;
+			entry->model = m;
 			entry->markings = i;
 			if (now->skinned) {
 				XwauSkins_VariantName(now->state, now->list, entry->variant, sizeof entry->variant);
@@ -511,8 +511,8 @@ static bool skin_choices(const SkinModels* s, const XwauLines* lines, SkinChoice
 static bool resdata_names(const char* game, const char* stock_game, const char* base, XwauLines* out) {
 	memset(out, 0, sizeof *out);
 	XwauSection section;
-	XwauLines   found_paths = { 0 };
-	bool        ok          = XwauSection_ReadMission(game, base, "Resdata", XWAU_RULES_CPP, &section);
+	XwauLines found_paths = { 0 };
+	bool ok = XwauSection_ReadMission(game, base, "Resdata", XWAU_RULES_CPP, &section);
 	for (size_t i = 0; ok && i < section.lines.count; ++i) {
 		char line[512], found[1024], name[64];
 		snprintf(line, sizeof line, "%s", section.lines.items[i]);
@@ -522,9 +522,9 @@ static bool resdata_names(const char* game, const char* stock_game, const char* 
 		/* A DAT that neither has does nothing, in XWAU too. */
 		if (!Xwau_FindFile(game, dat, found, sizeof found))
 			continue;
-		const char*  file   = strrchr(found, '/');
-		const char*  start  = file ? file + 1 : found;
-		const char*  dot    = strrchr(start, '.');
+		const char* file = strrchr(found, '/');
+		const char* start = file ? file + 1 : found;
+		const char* dot = strrchr(start, '.');
 		const size_t length = dot ? (size_t)(dot - start) : strlen(start);
 		if (!length || length >= MISSION_ART_NAME_MAX) {
 			ReportFatal(base, "[Resdata]: the name of %s must have 1 to %d characters before its extension",
@@ -538,7 +538,7 @@ static bool resdata_names(const char* game, const char* stock_game, const char* 
 							? lower
 							: '_';
 		}
-		name[n]     = 0;
+		name[n] = 0;
 		size_t seen = out->count;
 		for (size_t k = 0; seen == out->count && k < out->count; ++k)
 			if (strcmp(out->items[k], name) == 0)
@@ -565,7 +565,7 @@ static bool resdata_names(const char* game, const char* stock_game, const char* 
  * the section does nothing. */
 static bool headlights(const char* game, const char* base, bool* out) {
 	*out = false;
-	char        ini[1100], path[1024];
+	char ini[1100], path[1024];
 	XwauSection section;
 	if (!Xwau_FindFile(game, "ddraw.dll", path, sizeof path))
 		return true;
@@ -583,7 +583,7 @@ static bool headlights(const char* game, const char* base, bool* out) {
  * hook_weapon_rate.dll, XWAU never reads them. Returns false when out of
  * memory. */
 static bool report_weapon_rates(const char* game, const char* base) {
-	char        path[1024];
+	char path[1024];
 	XwauSection section;
 	if (!Xwau_FindFile(game, "hook_weapon_rate.dll", path, sizeof path))
 		return true;
@@ -668,7 +668,7 @@ static size_t check_values(XwauMissionTie* values, const Tie* tie, Totals* total
 	size_t kept = 0;
 	for (int fg = 0; (size_t)fg < tie->count; ++fg) {
 		const XwauMissionTieFlightGroup* entry = XwauMissionTie_FlightGroup(values, fg);
-		bool                             any   = entry && has_values(entry);
+		bool any = entry && has_values(entry);
 		for (size_t i = 0; !any && i < values->craft_marking_count; ++i)
 			any = values->craft_markings[i].fg == fg;
 		kept += any;
@@ -735,20 +735,20 @@ static const char* craft_check(const XwauNames* names, const XwauGameTables* tab
 static void write_values(FILE* f, const XwauNames* names, const XwauGameTables* tables,
 						 const XwauMissionTie* values, const XwauWarheadPools* pools,
 						 const XwauWeaponProfileChoices* choices, const Tie* tie, const char* base) {
-	bool   any   = false;
+	bool any = false;
 	size_t craft = 0; /* the next markings of one craft */
 	while (craft < values->craft_marking_count && values->craft_markings[craft].fg < 0)
 		++craft;
 	for (int i = 0; (size_t)i < tie->count; ++i) {
-		const XwauMissionTieFlightGroup* entry  = XwauMissionTie_FlightGroup(values, i);
-		const bool                       set    = entry && has_values(entry);
-		const XwauWarheadPool*           pool   = XwauWarheadPools_Find(pools, i);
-		const XwauWeaponProfileChoice*   choice = XwauWeaponStats_FindChoice(choices, i);
+		const XwauMissionTieFlightGroup* entry = XwauMissionTie_FlightGroup(values, i);
+		const bool set = entry && has_values(entry);
+		const XwauWarheadPool* pool = XwauWarheadPools_Find(pools, i);
+		const XwauWeaponProfileChoice* choice = XwauWeaponStats_FindChoice(choices, i);
 		const bool by_craft = craft < values->craft_marking_count && values->craft_markings[craft].fg == i;
 		if (!set && !by_craft && !XwauWarheadPools_Any(pool) && !XwauWeaponStats_AnyChoice(choice))
 			continue;
-		const XwauTieFlightGroup* fg         = &tie->groups[i];
-		const char*               craft_name = craft_check(names, tables, fg);
+		const XwauTieFlightGroup* fg = &tie->groups[i];
+		const char* craft_name = craft_check(names, tables, fg);
 		/* The values after the checks all start with ", ", so the entry must
 		   have at least one check. */
 		if (non_ascii(fg->name) && !craft_name) {
@@ -796,7 +796,7 @@ static int* check_flight_groups(const long long* fgs, size_t count, const Tie* t
 	int* targets = (int*)malloc((count ? count : 1) * sizeof *targets);
 	for (size_t i = 0; targets && i < count; ++i) {
 		const bool exists = fgs[i] >= 0 && (size_t)fgs[i] < tie->count;
-		bool       twice  = false;
+		bool twice = false;
 		for (size_t k = 0; exists && k < i; ++k)
 			twice = twice || fgs[k] == fgs[i];
 		targets[i] = exists && !twice ? (int)fgs[i] : -1;
@@ -852,14 +852,14 @@ static bool write_mission(const char* path, const char* base, const Profile* pro
 	write_craft_names(f, names, name_count);
 	write_values(f, game_names, tables, values, pools, choices, tie, base);
 	size_t* order = by_target(profile_targets, profile_count);
-	bool    any   = false;
+	bool any = false;
 	for (size_t k = 0; order && k < profile_count; ++k) {
 		const size_t i = order[k];
 		if (profile_targets[i] < 0)
 			continue;
 		if (!any)
 			fputs("object_profiles:\n  flight_groups:\n", f);
-		any                          = true;
+		any = true;
 		const XwauTieFlightGroup* fg = &tie->groups[profile_targets[i]];
 		fprintf(f, "    %d: { profile: ", profile_targets[i]);
 		Xwau_WriteString(f, profile_list[i].profile);
@@ -886,14 +886,14 @@ static bool write_mission(const char* path, const char* base, const Profile* pro
 		fputc('\n', f);
 	}
 	order = by_target(fg_targets, fg_count);
-	any   = false;
+	any = false;
 	for (size_t k = 0; order && k < fg_count; ++k) {
 		const size_t i = order[k];
 		if (fg_targets[i] < 0)
 			continue;
 		if (!any)
 			fputs("articulations:\n  flight_groups:\n", f);
-		any                          = true;
+		any = true;
 		const XwauTieFlightGroup* fg = &tie->groups[fg_targets[i]];
 		fprintf(f, "    %d: { name: ", fg_targets[i]);
 		Xwau_WriteString(f, fg->name);
@@ -925,47 +925,47 @@ static bool import_mission(const char* game, const XwauMissions* missions, const
 	char base[1100];
 	if (!PathFormat(base, sizeof base, "%s/%s", dir, name))
 		return false;
-	Profile*    profile_list  = NULL;
-	size_t      profile_count = 0;
-	SkinChoice* skins         = NULL;
-	size_t      skin_count    = 0;
-	XwauLines   lines         = { 0 };
-	bool        ok =
+	Profile* profile_list = NULL;
+	size_t profile_count = 0;
+	SkinChoice* skins = NULL;
+	size_t skin_count = 0;
+	XwauLines lines = { 0 };
+	bool ok =
 		profiles(game, base, &profile_list, &profile_count) && XwauMissions_OwnSkinLines(game, base, &lines);
 	if (ok && lines.count && !*skins_loaded) {
-		ok            = load_skin_models(game, missions, skin_models);
+		ok = load_skin_models(game, missions, skin_models);
 		*skins_loaded = true;
 	}
 	ok = ok && (!lines.count || skin_choices(skin_models, &lines, &skins, &skin_count));
 	XwauLines_Free(&lines);
-	const XwauFlightGroupArticulation* fgs      = NULL;
-	const size_t                       fg_count = XwauMissions_FlightGroupArticulations(missions, base, &fgs);
-	XwauLines                          resdata  = { 0 };
-	XwauMissionTie                     values   = { 0 };
+	const XwauFlightGroupArticulation* fgs = NULL;
+	const size_t fg_count = XwauMissions_FlightGroupArticulations(missions, base, &fgs);
+	XwauLines resdata = { 0 };
+	XwauMissionTie values = { 0 };
 	ok = ok && resdata_names(game, stock_game, base, &resdata) && XwauMissionTie_Read(game, base, &values);
 	XwauMissionSettings settings = { 0 };
-	ok               = ok && XwauMissionSettings_Read(game, base, XwauMissionNumbers_Find(numbers, dir, name),
-													  &values.settings, config, &settings);
-	Swap*  swap_list = NULL;
+	ok = ok && XwauMissionSettings_Read(game, base, XwauMissionNumbers_Find(numbers, dir, name),
+										&values.settings, config, &settings);
+	Swap* swap_list = NULL;
 	size_t swap_count = 0;
-	ok                = ok && swaps(game, base, models, &swap_list, &swap_count);
+	ok = ok && swaps(game, base, models, &swap_list, &swap_count);
 	XwauFrontPlanet planet;
-	ok                       = ok && XwauFrontPlanet_Read(game, base, design_scale, &planet);
-	bool lights              = false;
-	ok                       = ok && headlights(game, base, &lights) && report_weapon_rates(game, base);
-	XwauMissionStats stats   = { 0 };
-	ok                       = ok && XwauMissionStats_Read(game, base, &stats);
+	ok = ok && XwauFrontPlanet_Read(game, base, design_scale, &planet);
+	bool lights = false;
+	ok = ok && headlights(game, base, &lights) && report_weapon_rates(game, base);
+	XwauMissionStats stats = { 0 };
+	ok = ok && XwauMissionStats_Read(game, base, &stats);
 	XwauMissionSounds sounds = { 0 };
-	ok                       = ok && XwauMissionSounds_Read(game, stock_game, base, true, &sounds);
-	XwauWarheadPools pools   = { 0 };
-	ok                       = ok && XwauWarheadPools_Read(game, base, true, &pools);
+	ok = ok && XwauMissionSounds_Read(game, stock_game, base, true, &sounds);
+	XwauWarheadPools pools = { 0 };
+	ok = ok && XwauWarheadPools_Read(game, base, true, &pools);
 	XwauWeaponProfileChoices choices = { 0 };
-	ok                               = ok && XwauWeaponStats_ReadChoices(game, base, &choices);
-	XwauMissionLimits limits         = { 0 };
-	ok                               = ok && XwauObjectLimits_ReadMission(game, base, &limits);
-	const bool any_limits            = XwauObjectLimits_Any(&limits);
-	const bool any_stats             = XwauMissionStats_Any(&stats);
-	bool       any_values            = values.craft_marking_count != 0;
+	ok = ok && XwauWeaponStats_ReadChoices(game, base, &choices);
+	XwauMissionLimits limits = { 0 };
+	ok = ok && XwauObjectLimits_ReadMission(game, base, &limits);
+	const bool any_limits = XwauObjectLimits_Any(&limits);
+	const bool any_stats = XwauMissionStats_Any(&stats);
+	bool any_values = values.craft_marking_count != 0;
 	for (size_t i = 0; i < values.fg_count; ++i)
 		any_values |= has_values(&values.fgs[i]);
 	for (size_t i = 0; i < pools.count; ++i)
@@ -990,7 +990,7 @@ static bool import_mission(const char* game, const XwauMissions* missions, const
 
 	/* The .TIE that plays: the mod's, else the game's. */
 	char rel[1200], tie_path[1024];
-	Tie  tie = { 0 };
+	Tie tie = { 0 };
 	if (PathFormat(rel, sizeof rel, "%s.tie", base) &&
 		(Xwau_FindFile(game, rel, tie_path, sizeof tie_path) ||
 		 Xwau_FindFile(stock_game, rel, tie_path, sizeof tie_path)))
@@ -1029,15 +1029,15 @@ static bool import_mission(const char* game, const XwauMissions* missions, const
 		profiles_kept += profile_targets[i] >= 0;
 	for (size_t i = 0; fg_targets && i < fg_count; ++i)
 		fgs_kept += fg_targets[i] >= 0;
-	ok                        = profile_targets && fg_targets;
-	const size_t values_kept  = check_values(&values, &tie, totals);
-	const size_t pools_kept   = check_pools(&pools, &tie, totals);
+	ok = profile_targets && fg_targets;
+	const size_t values_kept = check_values(&values, &tie, totals);
+	const size_t pools_kept = check_pools(&pools, &tie, totals);
 	const size_t choices_kept = check_choices(game, &choices, &tie, tables, swap_list, swap_count, base);
 	XwauMissionSettings_CheckFlightGroups(&settings, tie.count);
 	const bool any_settings = XwauMissionSettings_Any(&settings);
-	CraftName* names        = NULL;
-	size_t     name_count   = 0;
-	ok                      = ok && craft_names(&values.craft_lines, tables, &tie, base, &names, &name_count);
+	CraftName* names = NULL;
+	size_t name_count = 0;
+	ok = ok && craft_names(&values.craft_lines, tables, &tie, base, &names, &name_count);
 	if (ok && (profiles_kept || skin_count || fgs_kept || resdata.count || values_kept || pools_kept ||
 			   choices_kept || any_settings || swap_count || name_count || XwauFrontPlanet_Any(&planet) ||
 			   lights || any_stats || sounds.count || any_limits)) {
@@ -1089,14 +1089,14 @@ static bool import_mission(const char* game, const XwauMissions* missions, const
 
 bool XwauMissionFiles_Write(const char* game, const XwauMissions* missions, const char* stock_game,
 							const char* out, const XwauNames* game_names, const int design_scale[2]) {
-	SkinModels         skin_models  = { 0 };
-	bool               skins_loaded = false;
-	Totals             totals       = { 0 };
-	XwauSettingsConfig config       = { 0 };
-	XwauMissionNumbers numbers      = { 0 };
+	SkinModels skin_models = { 0 };
+	bool skins_loaded = false;
+	Totals totals = { 0 };
+	XwauSettingsConfig config = { 0 };
+	XwauMissionNumbers numbers = { 0 };
 	/* The swaps' GLBs: the mission files go into <mod>/flight/missions, and
 	   the models into <mod>/flight/models, next to it. */
-	char        models[1100];
+	char models[1100];
 	const char* slash = strrchr(out, '/');
 	bool ok = PathFormat(models, sizeof models, "%.*smodels", slash ? (int)(slash + 1 - out) : 0, out) &&
 			  XwauSettingsConfig_Read(game, &config) && XwauMissionNumbers_Read(game, stock_game, &numbers);

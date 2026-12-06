@@ -10,36 +10,36 @@ extern "C" {
 #endif
 
 typedef struct AeronSceneSsaoSettings {
-	int   ssao_quality;
-	int   ssao_method; /* AeronSceneSsaoMethod */
+	int ssao_quality;
+	int ssao_method; /* AeronSceneSsaoMethod */
 	float ssao_intensity;
 	float ssao_power;
 	float ssao_radius_view;
 	float ssao_bias_view;
 	float ssao_direct;
-	int   ssao_debug_viz;
+	int ssao_debug_viz;
 	float ssao_min_screen_frac;
 	float ssao_max_screen_frac;
 	float ssao_sample_jitter;
 } AeronSceneSsaoSettings;
 
 typedef struct AeronSceneShadowSettings {
-	int      enabled;
+	int enabled;
 	uint32_t atlas_size;
 	uint32_t cascade_count;
 	uint32_t fit_mode;
-	float    max_distance;
-	float    split_lambda;
-	int      explicit_splits;
-	float    split_positions[AERON_SCENE_SHADOW_MAX_CASCADES - 1];
-	float    light_angular_radius_degrees;
-	float    max_filter_radius;
-	float    pcss_min_filter_radius;
-	float    normal_bias_texels;
-	float    depth_bias_texels;
-	float    transition_fraction;
-	float    distance_fade_fraction;
-	int      debug_cascades;
+	float max_distance;
+	float split_lambda;
+	int explicit_splits;
+	float split_positions[AERON_SCENE_SHADOW_MAX_CASCADES - 1];
+	float light_angular_radius_degrees;
+	float max_filter_radius;
+	float pcss_min_filter_radius;
+	float normal_bias_texels;
+	float depth_bias_texels;
+	float transition_fraction;
+	float distance_fade_fraction;
+	int debug_cascades;
 	/* Metres; hosts convert it to the descriptor's world units. */
 	float receiver_local_near_distance_m;
 } AeronSceneShadowSettings;

@@ -10,7 +10,7 @@ extern "C" {
 #endif
 
 typedef struct AeronDecodeError {
-	int  code;
+	int code;
 	char message[256];
 } AeronDecodeError;
 
@@ -18,23 +18,23 @@ typedef struct AeronDecodeError {
  * Decode outputs must be empty; failure leaves them empty and safe to free. */
 typedef struct AeronByteSpan {
 	const uint8_t* data;
-	size_t         size;
+	size_t size;
 } AeronByteSpan;
 
 typedef struct AeronIndexedFrame {
 	uint8_t* indices;
 	uint8_t* coverage;
 	uint16_t width, height;
-	int16_t  anchor_x, anchor_y;
+	int16_t anchor_x, anchor_y;
 	uint16_t frame_index;
 	/* Explicit RGBA bytes, independent of host integer byte order. */
-	uint8_t  palette[256][4];
+	uint8_t palette[256][4];
 	uint16_t palette_count;
 } AeronIndexedFrame;
 
 typedef struct AeronIndexedFrames {
 	AeronIndexedFrame* frames;
-	uint16_t           count;
+	uint16_t count;
 } AeronIndexedFrames;
 
 typedef struct AeronDecodedGlyph {
@@ -45,12 +45,12 @@ typedef struct AeronDecodedGlyph {
 } AeronDecodedGlyph;
 
 typedef struct AeronDecodedFont {
-	uint8_t*           foreground;
-	uint8_t*           shadow;
+	uint8_t* foreground;
+	uint8_t* shadow;
 	AeronDecodedGlyph* glyphs;
-	uint16_t           width, height;
-	uint16_t           first_char, glyph_count;
-	uint16_t           cell_width, cell_height, baseline;
+	uint16_t width, height;
+	uint16_t first_char, glyph_count;
+	uint16_t cell_width, cell_height, baseline;
 } AeronDecodedFont;
 
 void AeronIndexedFrame_Free(AeronIndexedFrame* frame);

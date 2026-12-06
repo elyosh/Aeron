@@ -112,12 +112,12 @@ typedef enum AeronTextureFormat {
 
 /* Usage flags for GPU buffers. */
 typedef enum AeronBufferUsage {
-	AERON_BUFFER_USAGE_VERTEX                = 1u << 0,
-	AERON_BUFFER_USAGE_INDEX                 = 1u << 1,
-	AERON_BUFFER_USAGE_UNIFORM               = 1u << 2,
-	AERON_BUFFER_USAGE_STORAGE               = 1u << 3,
-	AERON_BUFFER_USAGE_UPLOAD                = 1u << 4,
-	AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ  = 1u << 5,
+	AERON_BUFFER_USAGE_VERTEX = 1u << 0,
+	AERON_BUFFER_USAGE_INDEX = 1u << 1,
+	AERON_BUFFER_USAGE_UNIFORM = 1u << 2,
+	AERON_BUFFER_USAGE_STORAGE = 1u << 3,
+	AERON_BUFFER_USAGE_UPLOAD = 1u << 4,
+	AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ = 1u << 5,
 	AERON_BUFFER_USAGE_COMPUTE_STORAGE_WRITE = 1u << 6
 } AeronBufferUsage;
 
@@ -126,13 +126,13 @@ typedef enum AeronMemoryUsage { AERON_MEMORY_USAGE_GPU_ONLY, AERON_MEMORY_USAGE_
 
 /* Usage flags for GPU textures. */
 typedef enum AeronTextureUsage {
-	AERON_TEXTURE_USAGE_SAMPLED                                 = 1u << 0,
-	AERON_TEXTURE_USAGE_COLOR_TARGET                            = 1u << 1,
-	AERON_TEXTURE_USAGE_DEPTH_TARGET                            = 1u << 2,
-	AERON_TEXTURE_USAGE_TRANSFER_DST                            = 1u << 3,
-	AERON_TEXTURE_USAGE_TRANSFER_SRC                            = 1u << 4,
-	AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ                    = 1u << 5,
-	AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE                   = 1u << 6,
+	AERON_TEXTURE_USAGE_SAMPLED = 1u << 0,
+	AERON_TEXTURE_USAGE_COLOR_TARGET = 1u << 1,
+	AERON_TEXTURE_USAGE_DEPTH_TARGET = 1u << 2,
+	AERON_TEXTURE_USAGE_TRANSFER_DST = 1u << 3,
+	AERON_TEXTURE_USAGE_TRANSFER_SRC = 1u << 4,
+	AERON_TEXTURE_USAGE_COMPUTE_STORAGE_READ = 1u << 5,
+	AERON_TEXTURE_USAGE_COMPUTE_STORAGE_WRITE = 1u << 6,
 	AERON_TEXTURE_USAGE_COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE = 1u << 7,
 	/* Read by vertex or fragment shaders as a storage texture
 	 * (Aeron_BindStorageTexture). */
@@ -234,15 +234,15 @@ typedef struct AeronRectI {
 
 /* Read-only CPU pixel frame view; generation is used to skip uploads of unchanged frames. */
 typedef struct AeronPixelFrameView {
-	const void*              pixels;
-	int                      width;
-	int                      height;
-	int                      pitch;
-	int                      bpp;
-	AeronPixelFormat         format;
-	AeronColorSpace          color_space;
+	const void* pixels;
+	int width;
+	int height;
+	int pitch;
+	int bpp;
+	AeronPixelFormat format;
+	AeronColorSpace color_space;
 	const AeronPaletteEntry* palette;
-	uint32_t                 generation;
+	uint32_t generation;
 } AeronPixelFrameView;
 
 /* Opaque Aeron-owned GPU texture. */
@@ -278,7 +278,7 @@ typedef struct AeronComputePass AeronComputePass;
 /* Opaque explicit GPU command buffer. Lets a caller record several render and
  * copy passes (plus texture/buffer uploads) into one submission. */
 typedef struct AeronCommandBuffer AeronCommandBuffer;
-typedef struct AeronGpuFence      AeronGpuFence;
+typedef struct AeronGpuFence AeronGpuFence;
 
 /* Most recent unexpected renderer failure. The returned string is owned by
  * Aeron and remains valid until shutdown or a later renderer failure. */
@@ -319,7 +319,7 @@ typedef enum AeronSampleCount {
 /* CPU pixel layer submitted for ordered composition during Aeron_Present. */
 typedef struct AeronPixelLayerDesc {
 	AeronPixelFrameView frame;
-	AeronRectI          logical_rect;
+	AeronRectI logical_rect;
 	AeronLayerBlendMode blend_mode;
 	/* Zero-initialized descriptors use conventional bilinear sampling. Sharp
 	 * bilinear preserves flat source texels while smoothing their boundaries. */
@@ -327,7 +327,7 @@ typedef struct AeronPixelLayerDesc {
 	/* Preserve already-encoded source values when copying into a legacy UNORM target. */
 	int preserve_encoded_values;
 	/* Optional raw source pixel value that should become transparent during upload. */
-	int      color_key_enabled;
+	int color_key_enabled;
 	uint32_t color_key;
 	/* Optional per-pixel coverage plane in frame dimensions, one byte per pixel:
 	 * uploaded alpha is scaled by coverage/255 (0 = transparent, 255 = keep).
@@ -336,11 +336,11 @@ typedef struct AeronPixelLayerDesc {
 	 * submission (its contents are never cached), so callers may rewrite the
 	 * same allocation between calls. */
 	const uint8_t* coverage;
-	int            coverage_pitch;
+	int coverage_pitch;
 	/* Optional RGBA multiplier applied at composition time (crossfades, dims).
 	 * Ignored when tint_enabled is zero, so zero-initialized descs keep the
 	 * untinted behavior. */
-	int   tint_enabled;
+	int tint_enabled;
 	float tint_rgba[4];
 	/* Optional scissor in logical coordinates; zero width/height disables it. */
 	AeronRectI scissor;
@@ -348,15 +348,15 @@ typedef struct AeronPixelLayerDesc {
 
 /* GPU texture layer submitted for ordered composition during Aeron_Present. */
 typedef struct AeronTextureLayerDesc {
-	AeronTexture*       texture;
-	AeronRectI          logical_rect;
+	AeronTexture* texture;
+	AeronRectI logical_rect;
 	AeronLayerBlendMode blend_mode;
 	/* Color space represented by UNORM texture values; sRGB GPU textures decode in hardware. */
 	AeronColorSpace color_space;
 	/* Optional RGBA multiplier applied at composition time (crossfades, dims).
 	 * Ignored when tint_enabled is zero, so zero-initialized descs keep the
 	 * untinted behavior. */
-	int   tint_enabled;
+	int tint_enabled;
 	float tint_rgba[4];
 	/* Optional additive RGB applied per pixel, weighted by the sample's alpha
 	 * so it only paints inside layer coverage:
@@ -375,9 +375,9 @@ typedef struct AeronTextureLayerDesc {
  * pointers must remain valid until Aeron_Present returns. */
 typedef struct AeronSwapchainRenderLayerDesc {
 	AeronSwapchainRenderCallback callback;
-	void*                        userdata;
-	int                          required_width;
-	int                          required_height;
+	void* userdata;
+	int required_width;
+	int required_height;
 	/* Optional group name around the callback's GPU commands. The string must
 	 * remain valid until Aeron_Present returns. */
 	const char* debug_label;
@@ -385,8 +385,8 @@ typedef struct AeronSwapchainRenderLayerDesc {
 
 /* Description for a GPU buffer allocation. */
 typedef struct AeronBufferDesc {
-	uint32_t         size;
-	uint32_t         usage;
+	uint32_t size;
+	uint32_t usage;
 	AeronMemoryUsage memory_usage;
 	/* Optional name shown by GPU capture and debugging tools. */
 	const char* debug_name;
@@ -396,9 +396,9 @@ typedef struct AeronBufferDesc {
  * dynamic buffer are uploaded into one cycled allocation. */
 typedef struct AeronBufferUploadDesc {
 	AeronBuffer* buffer;
-	uint32_t     offset;
-	const void*  data;
-	uint32_t     size;
+	uint32_t offset;
+	const void* data;
+	uint32_t size;
 } AeronBufferUploadDesc;
 
 /* Read-only staging usage for one explicit command buffer. */
@@ -415,11 +415,11 @@ typedef struct AeronCommandBufferUploadUsage {
 
 /* Description for a game-owned GPU texture allocation. */
 typedef struct AeronTextureDesc {
-	int                width;
-	int                height;
-	int                mip_count;
+	int width;
+	int height;
+	int mip_count;
 	AeronTextureFormat format;
-	uint32_t           usage;
+	uint32_t usage;
 	/* Nonzero creates a cube texture (6 layers); uploads select the face via
 	 * AeronTextureUploadDesc.layer. With layer_count, a cube array of that
 	 * many cubes: uploads select layer cube * 6 + face. */
@@ -444,23 +444,23 @@ typedef struct AeronTextureDesc {
  *     describe the destination region in texels.
  * When raw_data is non-NULL it takes precedence over pixels. */
 typedef struct AeronTextureUploadDesc {
-	AeronTexture*            texture;
-	int                      mip_level;
-	int                      x;
-	int                      y;
-	int                      width;
-	int                      height;
-	const void*              pixels;
-	int                      pitch;
-	AeronPixelFormat         pixel_format;
-	AeronColorSpace          color_space;
+	AeronTexture* texture;
+	int mip_level;
+	int x;
+	int y;
+	int width;
+	int height;
+	const void* pixels;
+	int pitch;
+	AeronPixelFormat pixel_format;
+	AeronColorSpace color_space;
 	const AeronPaletteEntry* palette;
 	/* Nonzero permits backend resource cycling for this upload. Leave zero when
 	   updating several regions or mip levels of the same texture in sequence. */
 	int cycle;
 	/* Raw already-encoded source bytes (see struct comment). */
 	const void* raw_data;
-	uint32_t    raw_size;
+	uint32_t raw_size;
 	/* Destination array layer / cube face (0 for plain 2D textures). */
 	int layer;
 	/* 3D textures: the first destination slice and the slice count (0 is
@@ -471,9 +471,9 @@ typedef struct AeronTextureUploadDesc {
 
 /* Description for sampler filtering and address modes. */
 typedef struct AeronSamplerDesc {
-	AeronFilter      min_filter;
-	AeronFilter      mag_filter;
-	AeronFilter      mip_filter;
+	AeronFilter min_filter;
+	AeronFilter mag_filter;
+	AeronFilter mip_filter;
 	AeronAddressMode address_u;
 	AeronAddressMode address_v;
 	AeronAddressMode address_w;
@@ -488,17 +488,17 @@ typedef struct AeronSamplerDesc {
 	/* Maximum anisotropy clamp used when enable_anisotropy is nonzero. */
 	float max_anisotropy;
 	/* Comparison sampling for depth textures (shadow maps). */
-	int            enable_compare;
+	int enable_compare;
 	AeronCompareOp compare;
 } AeronSamplerDesc;
 
 /* Description for loading a compiled shader artifact by name and stage. */
 typedef struct AeronShaderDesc {
-	const char*      name;
+	const char* name;
 	AeronShaderStage stage;
-	uint32_t         sampler_count;
-	uint32_t         uniform_buffer_count;
-	uint32_t         storage_buffer_count;
+	uint32_t sampler_count;
+	uint32_t uniform_buffer_count;
+	uint32_t storage_buffer_count;
 	/* Read-only storage textures. In the shader they come after the sampled
 	 * textures and before the storage buffers, and are declared as plain
 	 * textures (Texture3D, ...) read with Load. They don't count against the
@@ -508,30 +508,30 @@ typedef struct AeronShaderDesc {
 
 /* One vertex attribute consumed by a graphics pipeline. */
 typedef struct AeronVertexAttributeDesc {
-	uint32_t          location;
-	uint32_t          buffer_slot;
+	uint32_t location;
+	uint32_t buffer_slot;
 	AeronVertexFormat format;
-	uint32_t          offset;
+	uint32_t offset;
 } AeronVertexAttributeDesc;
 
 /* One vertex buffer layout consumed by a graphics pipeline. */
 typedef struct AeronVertexBufferLayoutDesc {
 	uint32_t slot;
 	uint32_t stride;
-	int      per_instance;
+	int per_instance;
 } AeronVertexBufferLayoutDesc;
 
 /* Depth test/write state for a graphics pipeline. */
 typedef struct AeronDepthStateDesc {
-	int            depth_test;
-	int            depth_write;
+	int depth_test;
+	int depth_write;
 	AeronCompareOp compare;
 } AeronDepthStateDesc;
 
 /* Optional polygon depth bias. Factors follow the backend rasterizer
  * convention; zero-initialized pipeline descriptions leave it disabled. */
 typedef struct AeronRasterizerStateDesc {
-	int   depth_bias;
+	int depth_bias;
 	float depth_bias_constant_factor;
 	float depth_bias_clamp;
 	float depth_bias_slope_factor;
@@ -539,24 +539,24 @@ typedef struct AeronRasterizerStateDesc {
 
 /* Color blend state for a graphics pipeline. */
 typedef struct AeronBlendStateDesc {
-	int              enabled;
+	int enabled;
 	AeronBlendFactor src_color;
 	AeronBlendFactor dst_color;
-	AeronBlendOp     color_op;
+	AeronBlendOp color_op;
 	AeronBlendFactor src_alpha;
 	AeronBlendFactor dst_alpha;
-	AeronBlendOp     alpha_op;
+	AeronBlendOp alpha_op;
 	/* Channel write mask (bit 0 = R … bit 3 = A), honored only when
 	 * color_write_mask_enable is nonzero — masking ALL channels (0) is a
 	 * valid choice for declared-but-unwritten MRT slots. Zero-initialized
 	 * descs keep full writes. */
-	int     color_write_mask_enable;
+	int color_write_mask_enable;
 	uint8_t color_write_mask;
 } AeronBlendStateDesc;
 
 /* One color attachment of a multi-target graphics pipeline. */
 typedef struct AeronColorTargetStateDesc {
-	AeronTextureFormat  format;
+	AeronTextureFormat format;
 	AeronBlendStateDesc blend;
 } AeronColorTargetStateDesc;
 
@@ -565,22 +565,22 @@ typedef struct AeronColorTargetStateDesc {
  * color_target_count > 0 and describe every attachment in color_targets
  * (color_format/blend are then ignored). */
 typedef struct AeronGraphicsPipelineDesc {
-	AeronShader*                       vertex_shader;
-	AeronShader*                       fragment_shader;
-	AeronPrimitiveType                 primitive_type;
-	AeronCullMode                      cull_mode;
+	AeronShader* vertex_shader;
+	AeronShader* fragment_shader;
+	AeronPrimitiveType primitive_type;
+	AeronCullMode cull_mode;
 	const AeronVertexBufferLayoutDesc* vertex_buffers;
-	uint32_t                           vertex_buffer_count;
-	const AeronVertexAttributeDesc*    attributes;
-	uint32_t                           attribute_count;
-	AeronTextureFormat                 color_format;
-	AeronTextureFormat                 depth_format;
-	AeronRasterizerStateDesc           rasterizer;
-	AeronDepthStateDesc                depth;
-	AeronBlendStateDesc                blend;
-	uint32_t                           color_target_count;
-	const AeronColorTargetStateDesc*   color_targets;
-	AeronSampleCount                   sample_count;
+	uint32_t vertex_buffer_count;
+	const AeronVertexAttributeDesc* attributes;
+	uint32_t attribute_count;
+	AeronTextureFormat color_format;
+	AeronTextureFormat depth_format;
+	AeronRasterizerStateDesc rasterizer;
+	AeronDepthStateDesc depth;
+	AeronBlendStateDesc blend;
+	uint32_t color_target_count;
+	const AeronColorTargetStateDesc* color_targets;
+	AeronSampleCount sample_count;
 } AeronGraphicsPipelineDesc;
 
 /* Compute shaders are loaded directly into the pipeline on SDL_GPU. Resource
@@ -590,67 +590,67 @@ typedef struct AeronComputePipelineDesc {
 	/* Compiled entry point. NULL uses the Aeron shader convention ("main" for
 	 * SPIR-V/DXIL and "main0" for MSL). */
 	const char* entrypoint;
-	uint32_t    sampler_count;
-	uint32_t    readonly_storage_texture_count;
-	uint32_t    readonly_storage_buffer_count;
-	uint32_t    readwrite_storage_texture_count;
-	uint32_t    readwrite_storage_buffer_count;
-	uint32_t    uniform_buffer_count;
-	uint32_t    thread_count_x;
-	uint32_t    thread_count_y;
-	uint32_t    thread_count_z;
+	uint32_t sampler_count;
+	uint32_t readonly_storage_texture_count;
+	uint32_t readonly_storage_buffer_count;
+	uint32_t readwrite_storage_texture_count;
+	uint32_t readwrite_storage_buffer_count;
+	uint32_t uniform_buffer_count;
+	uint32_t thread_count_x;
+	uint32_t thread_count_y;
+	uint32_t thread_count_z;
 } AeronComputePipelineDesc;
 
 /* One writable texture subresource declared at compute-pass begin. */
 typedef struct AeronComputeTextureBinding {
 	AeronTexture* texture;
-	uint32_t      mip_level;
-	uint32_t      layer;
-	int           cycle;
+	uint32_t mip_level;
+	uint32_t layer;
+	int cycle;
 } AeronComputeTextureBinding;
 
 /* One writable storage buffer declared at compute-pass begin. */
 typedef struct AeronComputeBufferBinding {
 	AeronBuffer* buffer;
-	int          cycle;
+	int cycle;
 } AeronComputeBufferBinding;
 
 typedef struct AeronComputePassDesc {
-	AeronCommandBuffer*               command_buffer;
+	AeronCommandBuffer* command_buffer;
 	const AeronComputeTextureBinding* write_textures;
-	uint32_t                          write_texture_count;
-	const AeronComputeBufferBinding*  write_buffers;
-	uint32_t                          write_buffer_count;
-	const char*                       debug_label;
+	uint32_t write_texture_count;
+	const AeronComputeBufferBinding* write_buffers;
+	uint32_t write_buffer_count;
+	const char* debug_label;
 } AeronComputePassDesc;
 
 /* One GPU texture-to-texture copy. Formats must be copy-compatible. For 3D
  * textures, the z offsets and `depth` (0 is 1) select the slices. */
 typedef struct AeronTextureCopyDesc {
 	AeronTexture* source;
-	uint32_t      source_mip_level;
-	uint32_t      source_layer;
-	uint32_t      source_x;
-	uint32_t      source_y;
+	uint32_t source_mip_level;
+	uint32_t source_layer;
+	uint32_t source_x;
+	uint32_t source_y;
 	AeronTexture* destination;
-	uint32_t      destination_mip_level;
-	uint32_t      destination_layer;
-	uint32_t      destination_x;
-	uint32_t      destination_y;
-	uint32_t      width;
-	uint32_t      height;
-	int           cycle;
-	uint32_t      source_z;
-	uint32_t      destination_z;
-	uint32_t      depth;
+	uint32_t destination_mip_level;
+	uint32_t destination_layer;
+	uint32_t destination_x;
+	uint32_t destination_y;
+	uint32_t width;
+	uint32_t height;
+	int cycle;
+	uint32_t source_z;
+	uint32_t destination_z;
+	uint32_t depth;
 } AeronTextureCopyDesc;
 
 /* Description for an Aeron color render target. */
 typedef struct AeronRenderTargetDesc {
-	int                width;
-	int                height;
+	int width;
+	int height;
 	AeronTextureFormat format;
-	AeronSampleCount   sample_count;
+	AeronSampleCount sample_count;
 	/* Optional additional AeronTextureUsage bits (for example compute read
 	 * on a temporal input or compute write on an upscaler output).
 	 * Multisample targets are attachment-only and require zero here.
@@ -663,10 +663,10 @@ typedef struct AeronRenderTargetDesc {
 
 /* Description for an Aeron depth target. */
 typedef struct AeronDepthTargetDesc {
-	int                width;
-	int                height;
+	int width;
+	int height;
 	AeronTextureFormat format;
-	AeronSampleCount   sample_count;
+	AeronSampleCount sample_count;
 	/* Nonzero also makes the depth texture sampleable (SSAO, depth-aware
 	   effects) through Aeron_DepthTargetGetTexture. Multisample depth is
 	   attachment-only because SDL GPU does not expose depth resolve. */
@@ -681,19 +681,19 @@ typedef struct AeronRenderPassDesc {
 	AeronRenderTarget* color_target;
 	/* Optional 1x target receiving color_target's multisample resolve. */
 	AeronRenderTarget* color_resolve_target;
-	AeronDepthTarget*  depth_target;
-	AeronRectI         viewport;
-	AeronRectI         scissor;
+	AeronDepthTarget* depth_target;
+	AeronRectI viewport;
+	AeronRectI scissor;
 	/* Discard prior color contents before a pass that fully overwrites every
 	 * attachment. Mutually exclusive with clear_color. */
-	int   discard_color;
-	int   clear_color;
+	int discard_color;
+	int clear_color;
 	float clear_color_rgba[4];
 	/* With clear_color, the attachments whose bit is set keep their contents
 	 * instead of being cleared: bit 0 is color_target, bit 1 the first extra
 	 * target, and so on. */
 	uint32_t keep_color_mask;
-	int   clear_depth;
+	int clear_depth;
 	float clear_depth_value;
 	/* Discard transient depth contents at pass end instead of storing them. */
 	int discard_depth;
@@ -704,7 +704,7 @@ typedef struct AeronRenderPassDesc {
 	/* Additional color attachments for multi-target passes: color_target is
 	   attachment 0, these are attachments 1..N. Every attachment shares the
 	   color load settings. */
-	uint32_t                  extra_color_target_count;
+	uint32_t extra_color_target_count;
 	AeronRenderTarget* const* extra_color_targets;
 	/* Optional group name spanning this complete GPU render pass. */
 	const char* debug_label;
@@ -794,9 +794,9 @@ typedef struct AeronStagingBuffer AeronStagingBuffer;
 
 typedef struct AeronStagedTextureCopy {
 	AeronStagingBuffer* buffer; /* unmapped */
-	AeronTexture*       texture;
-	int           mip_level;
-	int           layer;
+	AeronTexture* texture;
+	int mip_level;
+	int layer;
 	/* The destination region, in texels. depth 0 is 1. */
 	int x, y, z, width, height, depth;
 	/* Where the region's data starts in the staging buffer, in bytes. */
@@ -808,11 +808,11 @@ typedef struct AeronStagedTextureCopy {
 } AeronStagedTextureCopy;
 
 AeronStagingBuffer* Aeron_CreateStagingBuffer(uint32_t size, const char* debug_name);
-void                Aeron_DestroyStagingBuffer(AeronStagingBuffer* buffer);
-void*               Aeron_MapStagingBuffer(AeronStagingBuffer* buffer);
-void                Aeron_UnmapStagingBuffer(AeronStagingBuffer* buffer);
-int Aeron_UploadTextureFromStagingCmd(AeronCommandBuffer* command_buffer, const AeronStagedTextureCopy* copies,
-									  uint32_t copy_count);
+void Aeron_DestroyStagingBuffer(AeronStagingBuffer* buffer);
+void* Aeron_MapStagingBuffer(AeronStagingBuffer* buffer);
+void Aeron_UnmapStagingBuffer(AeronStagingBuffer* buffer);
+int Aeron_UploadTextureFromStagingCmd(AeronCommandBuffer* command_buffer,
+									  const AeronStagedTextureCopy* copies, uint32_t copy_count);
 
 /* Creates an Aeron-owned sampler state object. */
 AeronSampler* Aeron_CreateSampler(const AeronSamplerDesc* desc);
@@ -960,8 +960,8 @@ int Aeron_FlushCommandBuffer(AeronCommandBuffer* command_buffer);
  * expose completion only, not GPU timestamps. Submission must stay on the
  * acquiring thread, as with Aeron_SubmitCommandBuffer. */
 AeronGpuFence* Aeron_SubmitCommandBufferAndAcquireFence(AeronCommandBuffer* command_buffer);
-int            Aeron_WaitForGpuFence(AeronGpuFence* fence);
-void           Aeron_ReleaseGpuFence(AeronGpuFence* fence);
+int Aeron_WaitForGpuFence(AeronGpuFence* fence);
+void Aeron_ReleaseGpuFence(AeronGpuFence* fence);
 /* Blocks until all submitted device work completes; intended for diagnostics. */
 int Aeron_WaitForGpuIdle(void);
 
@@ -969,7 +969,7 @@ int Aeron_WaitForGpuIdle(void);
 void Aeron_CancelCommandBuffer(AeronCommandBuffer* command_buffer);
 
 /* Copies current staging usage into out. Returns zero for invalid arguments. */
-int Aeron_CommandBufferGetUploadUsage(const AeronCommandBuffer*      command_buffer,
+int Aeron_CommandBufferGetUploadUsage(const AeronCommandBuffer* command_buffer,
 									  AeronCommandBufferUploadUsage* out);
 /* Records a sticky high-level preparation failure. Submission then rejects the
  * command buffer and preserves `message` as the renderer diagnostic. */
@@ -999,8 +999,9 @@ int Aeron_UploadBufferBatchCmd(AeronCommandBuffer* command_buffer, const AeronBu
  * which records nothing when every copy is still in flight). A copy pass costs
  * the CPU much more than a small copy, so a readback that can go with an
  * upload costs almost nothing more. */
-int Aeron_UploadBufferBatchAndDownloadCmd(AeronCommandBuffer* command_buffer, const AeronBufferUploadDesc* uploads,
-										  uint32_t upload_count, AeronBuffer* download, AeronBufferReadback* readback);
+int Aeron_UploadBufferBatchAndDownloadCmd(AeronCommandBuffer* command_buffer,
+										  const AeronBufferUploadDesc* uploads, uint32_t upload_count,
+										  AeronBuffer* download, AeronBufferReadback* readback);
 
 /* ===== Output / swapchain ===== */
 
@@ -1051,7 +1052,7 @@ float Aeron_OutputSdrWhiteLevel(void);
  * displays and the piecewise toe lifts its darks under HDR — and piecewise on
  * Apple, whose compositor presents SDR content with the piecewise curve. SDR
  * compositions always use the piecewise curve regardless of this setting. */
-void  Aeron_SetOutputSdrContentGamma(float gamma);
+void Aeron_SetOutputSdrContentGamma(float gamma);
 float Aeron_OutputSdrContentGamma(void);
 
 /* Paper white override for HDR output, in nits (scRGB: 80 nits == 1.0).
@@ -1059,7 +1060,7 @@ float Aeron_OutputSdrContentGamma(void);
  * [80, 1000]. While the HDR composition is active, Aeron_OutputSdrWhiteLevel
  * returns the override's encoding and Aeron_OutputHdrHeadroom re-expresses
  * the display peak relative to it, so all consumers stay consistent. */
-void  Aeron_SetOutputPaperWhiteNits(float nits);
+void Aeron_SetOutputPaperWhiteNits(float nits);
 float Aeron_OutputPaperWhiteNits(void);
 
 /* RGB scale required when writing SDR-relative linear colors into this pass.
@@ -1076,7 +1077,7 @@ const char* Aeron_RenderDriverName(void);
 typedef struct AeronGpuDeviceInfo {
 	const char* name;
 	const char* driver_version;
-	int         validation_enabled;
+	int validation_enabled;
 } AeronGpuDeviceInfo;
 
 AeronGpuDeviceInfo Aeron_RenderGpuDeviceInfo(void);
@@ -1197,7 +1198,7 @@ int Aeron_TextureFormatIsSrgb(AeronTextureFormat format);
 AeronTextureFormat Aeron_TextureFormatWithoutSrgb(AeronTextureFormat format);
 
 /* Returns the number of mip levels and the creation usage flags. */
-int      Aeron_TextureGetMipCount(const AeronTexture* texture);
+int Aeron_TextureGetMipCount(const AeronTexture* texture);
 uint32_t Aeron_TextureGetUsage(const AeronTexture* texture);
 
 #ifdef __cplusplus

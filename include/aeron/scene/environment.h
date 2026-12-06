@@ -57,10 +57,10 @@ extern "C" {
 #endif
 
 enum {
-	AERON_ENV_MAX_LIGHTS      = 4,
+	AERON_ENV_MAX_LIGHTS = 4,
 	AERON_ENV_MAX_DEFINITIONS = 256,
-	AERON_ENV_NAME_MAX        = 64,  /* includes the terminator */
-	AERON_ENV_PATH_MAX        = 256, /* includes the terminator */
+	AERON_ENV_NAME_MAX = 64,  /* includes the terminator */
+	AERON_ENV_PATH_MAX = 256, /* includes the terminator */
 };
 
 /* Largest values in physical units: a light's intensity is illuminance in
@@ -76,21 +76,21 @@ typedef enum AeronEnvironmentSunVisual {
 } AeronEnvironmentSunVisual;
 
 typedef struct AeronEnvironmentLightDefinition {
-	char                      name[AERON_ENV_NAME_MAX];
-	float                     direction_cube[3]; /* normalized surface-to-light direction */
-	float                     color_linear[3];
-	float                     intensity;
-	float                     angular_radius_degrees;
-	bool                      primary;
-	bool                      casts_shadows;
-	bool                      lens_flare;
+	char name[AERON_ENV_NAME_MAX];
+	float direction_cube[3]; /* normalized surface-to-light direction */
+	float color_linear[3];
+	float intensity;
+	float angular_radius_degrees;
+	bool primary;
+	bool casts_shadows;
+	bool lens_flare;
 	AeronEnvironmentSunVisual visual;
-	float                     radiance_scale;                  /* disc */
-	float                     glow_radius_degrees;             /* disc; 0 when absent */
-	float                     glow_strength;                   /* disc; 0 when absent */
-	char                      sprite_path[AERON_ENV_PATH_MAX]; /* sprite */
-	float                     angular_size_degrees;            /* sprite */
-	float                     sprite_strength;                 /* sprite */
+	float radiance_scale;                 /* disc */
+	float glow_radius_degrees;            /* disc; 0 when absent */
+	float glow_strength;                  /* disc; 0 when absent */
+	char sprite_path[AERON_ENV_PATH_MAX]; /* sprite */
+	float angular_size_degrees;           /* sprite */
+	float sprite_strength;                /* sprite */
 } AeronEnvironmentLightDefinition;
 
 /* The limits of the fog values. */
@@ -132,7 +132,7 @@ typedef struct AeronEnvironmentLightDefinition {
  * along the world axes. Only the fog volume draws them
  * (AeronScene_SetFogQuality). */
 typedef struct AeronEnvironmentFogClouds {
-	bool  enabled;
+	bool enabled;
 	float opacity;
 	float coverage;
 	float range_m;
@@ -153,31 +153,31 @@ typedef struct AeronEnvironmentFogClouds {
  * physically correct, 0 turns it off. `start_m` and `lights` need the fog
  * volume. */
 typedef struct AeronEnvironmentFog {
-	bool                      enabled;
-	float                     visibility_m;
-	bool                      color_from_sky; /* requires a specular cube */
-	float                     color_linear[3];
-	float                     sun_glow;
+	bool enabled;
+	float visibility_m;
+	bool color_from_sky; /* requires a specular cube */
+	float color_linear[3];
+	float sun_glow;
 	AeronEnvironmentFogClouds clouds;
-	float                     start_m;
-	float                     lights;
+	float start_m;
+	float lights;
 } AeronEnvironmentFog;
 
 typedef struct AeronEnvironmentDefinition {
-	char                            name[AERON_ENV_NAME_MAX];
-	char                            radiance_path[AERON_ENV_PATH_MAX]; /* empty: no sky */
-	char                            diffuse_path[AERON_ENV_PATH_MAX];  /* empty: no diffuse cube */
-	char                            specular_path[AERON_ENV_PATH_MAX]; /* empty: no reflections */
-	float                           intensity;           /* scales the sky, diffuse and specular together */
-	float                           diffuse_strength;    /* 0 without a diffuse cube */
-	float                           specular_strength;   /* 0 without a specular cube */
-	float                           ambient_fill[3];     /* linear radiance from every direction */
-	float                           rotation_degrees[3]; /* yaw, pitch, roll; each in [0, 360) */
-	char                            overlay_path[AERON_ENV_PATH_MAX]; /* empty: no overlay */
-	float                           overlay_rotation_degrees[3];      /* as rotation_degrees */
+	char name[AERON_ENV_NAME_MAX];
+	char radiance_path[AERON_ENV_PATH_MAX]; /* empty: no sky */
+	char diffuse_path[AERON_ENV_PATH_MAX];  /* empty: no diffuse cube */
+	char specular_path[AERON_ENV_PATH_MAX]; /* empty: no reflections */
+	float intensity;                        /* scales the sky, diffuse and specular together */
+	float diffuse_strength;                 /* 0 without a diffuse cube */
+	float specular_strength;                /* 0 without a specular cube */
+	float ambient_fill[3];                  /* linear radiance from every direction */
+	float rotation_degrees[3];              /* yaw, pitch, roll; each in [0, 360) */
+	char overlay_path[AERON_ENV_PATH_MAX];  /* empty: no overlay */
+	float overlay_rotation_degrees[3];      /* as rotation_degrees */
 	AeronEnvironmentLightDefinition lights[AERON_ENV_MAX_LIGHTS];
-	uint32_t                        light_count;
-	int32_t                         primary_light_index; /* -1 when none */
+	uint32_t light_count;
+	int32_t primary_light_index; /* -1 when none */
 	/* True when the environment has `directional_lights`, which is always the
 	 * case with a sky. Its lights replace the game's lights, even when the
 	 * list is empty. Without the field, the game keeps its own lights. */
@@ -191,7 +191,7 @@ typedef struct AeronEnvironmentDefinitionSet AeronEnvironmentDefinitionSet;
 /* Parses an `environments:` map node. On failure returns false, leaves
  * *out_set NULL and fills `error` with the offending node's source path,
  * line and a message. An empty map yields an empty set. */
-bool AeronEnvironment_ParseDefinitions(const AeronConfigNode*          environments,
+bool AeronEnvironment_ParseDefinitions(const AeronConfigNode* environments,
 									   AeronEnvironmentDefinitionSet** out_set, AeronConfigError* error);
 /* Adds the environments of another `environments:` map to `set`, for
  * environments kept in their own files. Names must stay unique across the
@@ -234,10 +234,10 @@ bool AeronEnvironment_IsValidName(const char* name);
  * replace the environment's own. The rotation lets one environment face
  * different ways in different places while sharing textures. */
 typedef struct AeronEnvironmentReference {
-	char                environment[AERON_ENV_NAME_MAX];
-	bool                has_rotation;
-	float               rotation_degrees[3]; /* yaw, pitch, roll; each in [0, 360) */
-	bool                has_fog;
+	char environment[AERON_ENV_NAME_MAX];
+	bool has_rotation;
+	float rotation_degrees[3]; /* yaw, pitch, roll; each in [0, 360) */
+	bool has_fog;
 	AeronEnvironmentFog fog;
 } AeronEnvironmentReference;
 
@@ -254,21 +254,21 @@ size_t AeronEnvironment_FormatDefinitionYaml(const AeronEnvironmentDefinition* d
 
 /* One prepared light, in world space. */
 typedef struct AeronEnvironmentLight {
-	char                      name[AERON_ENV_NAME_MAX];
-	float                     direction_world[3]; /* surface-to-light, after rotation */
-	float                     color_linear[3];    /* color_linear * intensity */
-	float                     angular_radius_degrees;
-	bool                      primary;
-	bool                      casts_shadows;
-	bool                      lens_flare;
+	char name[AERON_ENV_NAME_MAX];
+	float direction_world[3]; /* surface-to-light, after rotation */
+	float color_linear[3];    /* color_linear * intensity */
+	float angular_radius_degrees;
+	bool primary;
+	bool casts_shadows;
+	bool lens_flare;
 	AeronEnvironmentSunVisual visual;
-	float                     radiance_scale;       /* disc */
-	float                     glow_radius_degrees;  /* disc */
-	float                     glow_strength;        /* disc */
-	float                     display_max_radiance; /* disc: drawn radiance cap after exposure; 0 = none */
-	AeronTexture*             sprite;               /* sprite; borrowed from the library */
-	float                     angular_size_degrees; /* sprite */
-	float                     sprite_strength;      /* sprite */
+	float radiance_scale;       /* disc */
+	float glow_radius_degrees;  /* disc */
+	float glow_strength;        /* disc */
+	float display_max_radiance; /* disc: drawn radiance cap after exposure; 0 = none */
+	AeronTexture* sprite;       /* sprite; borrowed from the library */
+	float angular_size_degrees; /* sprite */
+	float sprite_strength;      /* sprite */
 } AeronEnvironmentLight;
 
 /* One prepared reference. Textures are borrowed from the library and stay
@@ -278,17 +278,17 @@ typedef struct AeronPreparedEnvironment {
 	/* Effective values: the definition, the reference's rotation and any
 	 * debug overrides. Texture paths are those of the definition. */
 	AeronEnvironmentDefinition settings;
-	AeronTexture*              radiance; /* NULL without a sky */
-	AeronTexture*              diffuse;  /* NULL without a diffuse cube */
-	AeronTexture*              specular; /* NULL without a specular cube */
-	AeronTexture*              overlay;  /* NULL without an overlay */
-	uint32_t                   specular_mip_count;
-	AeronSampler*              sampler;                  /* the library's environment sampler */
-	float                      world_to_cube[9];         /* row-major: Q^T * B */
-	float                      overlay_world_to_cube[9]; /* the same with the overlay's rotation */
-	AeronEnvironmentLight      lights[AERON_ENV_MAX_LIGHTS];
-	uint32_t                   light_count;
-	int32_t                    primary_light_index; /* -1 when none */
+	AeronTexture* radiance; /* NULL without a sky */
+	AeronTexture* diffuse;  /* NULL without a diffuse cube */
+	AeronTexture* specular; /* NULL without a specular cube */
+	AeronTexture* overlay;  /* NULL without an overlay */
+	uint32_t specular_mip_count;
+	AeronSampler* sampler;          /* the library's environment sampler */
+	float world_to_cube[9];         /* row-major: Q^T * B */
+	float overlay_world_to_cube[9]; /* the same with the overlay's rotation */
+	AeronEnvironmentLight lights[AERON_ENV_MAX_LIGHTS];
+	uint32_t light_count;
+	int32_t primary_light_index; /* -1 when none */
 } AeronPreparedEnvironment;
 
 typedef struct AeronEnvironmentLibrary AeronEnvironmentLibrary;
@@ -298,9 +298,9 @@ typedef struct AeronEnvironmentLibraryDesc {
 	 * next preparation. */
 	const AeronEnvironmentDefinitionSet* definitions;
 	/* Environment texture paths resolve to `path_prefix` + path under `root`. */
-	AeronVfs*    vfs;
+	AeronVfs* vfs;
 	AeronVfsRoot root;
-	const char*  path_prefix; /* may be NULL */
+	const char* path_prefix; /* may be NULL */
 	/* Row-major world-to-cube matrix B for a zero environment rotation. */
 	float base_world_to_cube[9];
 	/* Largest radiance a sun disc is drawn with, after the scene's exposure
@@ -332,7 +332,7 @@ bool AeronEnvironmentLibrary_Prepare(AeronEnvironmentLibrary* library, AeronComm
 uint32_t AeronEnvironmentLibrary_ReferenceCount(const AeronEnvironmentLibrary* library);
 /* The prepared environment for reference `index`, or NULL when unavailable. */
 const AeronPreparedEnvironment* AeronEnvironmentLibrary_Find(const AeronEnvironmentLibrary* library,
-															 uint32_t                       index);
+															 uint32_t index);
 /* Why reference `index` is unavailable, or NULL when it is available. */
 const char* AeronEnvironmentLibrary_FailureReason(const AeronEnvironmentLibrary* library, uint32_t index);
 /* Clamp-to-edge trilinear sampler for every environment texture. */
@@ -347,7 +347,7 @@ void AeronEnvironmentLibrary_RequestReload(AeronEnvironmentLibrary* library);
  * reload. The next Prepare or ServiceReload resolves references against
  * `definitions`; keep the previous set until that call returns, since the
  * prepared environments point into it until then. */
-void AeronEnvironmentLibrary_SetDefinitions(AeronEnvironmentLibrary*             library,
+void AeronEnvironmentLibrary_SetDefinitions(AeronEnvironmentLibrary* library,
 											const AeronEnvironmentDefinitionSet* definitions);
 bool AeronEnvironmentLibrary_ReloadRequested(const AeronEnvironmentLibrary* library);
 bool AeronEnvironmentLibrary_ServiceReload(AeronEnvironmentLibrary* library, AeronCommandBuffer* cmd);
@@ -361,7 +361,7 @@ void AeronEnvironmentLibrary_SetActive(AeronEnvironmentLibrary* library, int32_t
  * rows inside the tool window. One library is shown at a time; destroying it
  * detaches the tool. A NULL library adds the window before there is one. */
 typedef void (*AeronEnvironmentDebugRowsFn)(void* user);
-void AeronEnvironmentLibrary_RegisterDebugTool(AeronEnvironmentLibrary*    library,
+void AeronEnvironmentLibrary_RegisterDebugTool(AeronEnvironmentLibrary* library,
 											   AeronEnvironmentDebugRowsFn rows, void* user);
 
 #ifdef __cplusplus

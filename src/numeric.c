@@ -25,8 +25,8 @@ static void AeronNumeric_DestroyLocale(AeronNumericLocale locale) { _free_locale
 static double AeronNumeric_Parse(AeronNumericLocale locale, const char* text, char** end, int* parse_error) {
 	double value;
 
-	errno        = 0;
-	value        = _strtod_l(text, end, locale);
+	errno = 0;
+	value = _strtod_l(text, end, locale);
 	*parse_error = errno;
 	return value;
 }
@@ -51,14 +51,14 @@ static void AeronNumeric_DestroyLocale(AeronNumericLocale locale) { freelocale(l
 
 static double AeronNumeric_Parse(AeronNumericLocale locale, const char* text, char** end, int* parse_error) {
 	locale_t previous = uselocale(locale);
-	double   value;
+	double value;
 
 	if (!previous) {
 		*parse_error = errno;
 		return 0.0;
 	}
-	errno        = 0;
-	value        = strtod(text, end);
+	errno = 0;
+	value = strtod(text, end);
 	*parse_error = errno;
 	(void)uselocale(previous);
 	return value;
@@ -67,7 +67,7 @@ static double AeronNumeric_Parse(AeronNumericLocale locale, const char* text, ch
 static int AeronNumeric_Format(AeronNumericLocale locale, char* text, size_t capacity, double value,
 							   int precision, int fixed) {
 	locale_t previous = uselocale(locale);
-	int      written;
+	int written;
 
 	if (!previous) {
 		return -1;
@@ -81,12 +81,12 @@ static int AeronNumeric_Format(AeronNumericLocale locale, char* text, size_t cap
 #endif
 
 int Aeron_ParseAsciiDouble(const char* text, size_t length, double* out_value) {
-	char               stack[AERON_NUMERIC_STACK_CAPACITY];
-	char*              copy;
-	char*              end;
-	double             value;
-	int                parse_error;
-	int                valid;
+	char stack[AERON_NUMERIC_STACK_CAPACITY];
+	char* copy;
+	char* end;
+	double value;
+	int parse_error;
+	int valid;
 	AeronNumericLocale locale;
 
 	if (!text || !out_value || length == SIZE_MAX) {
@@ -98,7 +98,7 @@ int Aeron_ParseAsciiDouble(const char* text, size_t length, double* out_value) {
 	}
 	memcpy(copy, text, length);
 	copy[length] = '\0';
-	locale       = AeronNumeric_CreateCLocale();
+	locale = AeronNumeric_CreateCLocale();
 	if (!locale) {
 		if (copy != stack) {
 			free(copy);
@@ -120,7 +120,7 @@ int Aeron_ParseAsciiDouble(const char* text, size_t length, double* out_value) {
 
 static int AeronNumeric_FormatAscii(char* text, size_t capacity, double value, int precision, int fixed) {
 	AeronNumericLocale locale;
-	int                written;
+	int written;
 
 	locale = AeronNumeric_CreateCLocale();
 	if (!locale) {

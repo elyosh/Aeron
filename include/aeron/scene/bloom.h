@@ -77,7 +77,7 @@ AeronRenderTarget* AeronSceneBloom_ColorRt(const AeronSceneBloom* b);
  * surroundings (AeronScene_SetEmissiveScale), and glass, haze or motion
  * blur reduce a glow in proportion. */
 float AeronSceneBloom_Intensity(void);
-void  AeronSceneBloom_SetIntensity(float v);
+void AeronSceneBloom_SetIntensity(float v);
 
 #ifdef __cplusplus
 }

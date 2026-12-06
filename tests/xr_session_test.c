@@ -24,7 +24,7 @@ static void check(int ok, const char* what) {
 }
 
 /* The fake runtime: it counts the calls and returns what the test asks. */
-static int      g_begin_calls, g_end_calls;
+static int g_begin_calls, g_end_calls;
 static XrResult g_begin_result, g_end_result;
 
 static XrResult XRAPI_CALL fake_begin_session(XrSession session, const XrSessionBeginInfo* info) {
@@ -44,33 +44,33 @@ static const XrSession TEST_SESSION = (XrSession)0x1234;
 static void reset(AeronXrSessionMachine* machine, AeronXrFunctions* fn) {
 	memset(machine, 0, sizeof *machine);
 	memset(fn, 0, sizeof *fn);
-	machine->session   = TEST_SESSION;
+	machine->session = TEST_SESSION;
 	fn->xrBeginSession = fake_begin_session;
-	fn->xrEndSession   = fake_end_session;
+	fn->xrEndSession = fake_end_session;
 	g_begin_calls = g_end_calls = 0;
 	g_begin_result = g_end_result = XR_SUCCESS;
 }
 
 static int send_state(AeronXrSessionMachine* machine, const AeronXrFunctions* fn, XrSession session,
 					  XrSessionState state) {
-	XrEventDataBuffer               buffer  = { .type = XR_TYPE_EVENT_DATA_BUFFER };
+	XrEventDataBuffer buffer = { .type = XR_TYPE_EVENT_DATA_BUFFER };
 	XrEventDataSessionStateChanged* changed = (XrEventDataSessionStateChanged*)&buffer;
-	char                            error[128];
-	changed->type    = XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED;
+	char error[128];
+	changed->type = XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED;
 	changed->session = session;
-	changed->state   = state;
+	changed->state = state;
 	return AeronXrSession_HandleEvent(machine, fn, &buffer, error, sizeof error);
 }
 
 static int send_event(AeronXrSessionMachine* machine, const AeronXrFunctions* fn, XrStructureType type) {
 	XrEventDataBuffer buffer = { .type = type };
-	char              error[128];
+	char error[128];
 	return AeronXrSession_HandleEvent(machine, fn, &buffer, error, sizeof error);
 }
 
 static void test_session_failures(void) {
 	AeronXrSessionMachine machine;
-	AeronXrFunctions      fn;
+	AeronXrFunctions fn;
 
 	reset(&machine, &fn);
 	check(send_state(&machine, &fn, (XrSession)0x9999, XR_SESSION_STATE_READY) && !machine.running &&
@@ -120,7 +120,7 @@ static XrQuaternionf multiply(XrQuaternionf a, XrQuaternionf b) {
 }
 
 static XrQuaternionf axis_turn(float x, float y, float z, float angle) {
-	const float         s   = sinf(0.5f * angle);
+	const float s = sinf(0.5f * angle);
 	const XrQuaternionf out = { x * s, y * s, z * s, cosf(0.5f * angle) };
 	return out;
 }
@@ -136,8 +136,8 @@ static void test_recenter(void) {
 	const float yaw = 50.0f * PI / 180.0f, pitch = 20.0f * PI / 180.0f, roll = -15.0f * PI / 180.0f;
 	/* A head turned by yaw, then pitched and rolled in its own axes. */
 	const XrQuaternionf tilt = multiply(axis_turn(1, 0, 0, pitch), axis_turn(0, 0, 1, roll));
-	XrPosef             head = { .position = { 0.3f, 1.6f, -0.2f } };
-	XrPosef             origin;
+	XrPosef head = { .position = { 0.3f, 1.6f, -0.2f } };
+	XrPosef origin;
 
 	head.orientation = multiply(axis_turn(0, 1, 0, yaw), tilt);
 	AeronXr_LevelOrigin(&head, &origin);
@@ -168,8 +168,8 @@ static void test_recenter(void) {
 
 /* The fake swapchain: it counts the calls, checks their order as a runtime
  * does, and returns what the test asks. */
-static int      g_acquire_calls, g_wait_calls, g_release_calls, g_order_errors;
-static int      g_runtime_acquired, g_runtime_waited;
+static int g_acquire_calls, g_wait_calls, g_release_calls, g_order_errors;
+static int g_runtime_acquired, g_runtime_waited;
 static XrResult g_acquire_result, g_wait_result, g_release_result;
 
 static XrResult XRAPI_CALL fake_acquire_image(XrSwapchain swapchain, const XrSwapchainImageAcquireInfo* info,
@@ -181,7 +181,7 @@ static XrResult XRAPI_CALL fake_acquire_image(XrSwapchain swapchain, const XrSwa
 		return g_acquire_result;
 	g_order_errors += g_runtime_acquired;
 	g_runtime_acquired = 1;
-	*index             = (uint32_t)(g_acquire_calls % 3);
+	*index = (uint32_t)(g_acquire_calls % 3);
 	return XR_SUCCESS;
 }
 
@@ -195,7 +195,8 @@ static XrResult XRAPI_CALL fake_wait_image(XrSwapchain swapchain, const XrSwapch
 	return XR_SUCCESS;
 }
 
-static XrResult XRAPI_CALL fake_release_image(XrSwapchain swapchain, const XrSwapchainImageReleaseInfo* info) {
+static XrResult XRAPI_CALL fake_release_image(XrSwapchain swapchain,
+											  const XrSwapchainImageReleaseInfo* info) {
 	(void)swapchain;
 	(void)info;
 	g_release_calls++;
@@ -206,13 +207,13 @@ static XrResult XRAPI_CALL fake_release_image(XrSwapchain swapchain, const XrSwa
 
 static void test_swapchain_images(void) {
 	AeronXrImageTracker tracker;
-	AeronXrFunctions    fn;
-	char                error[128];
+	AeronXrFunctions fn;
+	char error[128];
 	memset(&tracker, 0, sizeof tracker);
 	memset(&fn, 0, sizeof fn);
-	tracker.swapchain          = (XrSwapchain)0x5678;
+	tracker.swapchain = (XrSwapchain)0x5678;
 	fn.xrAcquireSwapchainImage = fake_acquire_image;
-	fn.xrWaitSwapchainImage    = fake_wait_image;
+	fn.xrWaitSwapchainImage = fake_wait_image;
 	fn.xrReleaseSwapchainImage = fake_release_image;
 	g_acquire_result = g_wait_result = g_release_result = XR_SUCCESS;
 
@@ -244,7 +245,7 @@ static void test_swapchain_images(void) {
 		  "images: a wait that doesn't succeed fails the acquire");
 	check(AeronXrImage_Release(&tracker, &fn, error, sizeof error) && g_release_calls == 2,
 		  "images: an image that was not waited for is not released");
-	g_wait_result      = XR_SUCCESS;
+	g_wait_result = XR_SUCCESS;
 	g_runtime_acquired = 0;
 
 	g_release_result = XR_ERROR_RUNTIME_FAILURE;
@@ -257,8 +258,8 @@ static void test_swapchain_images(void) {
 /* A fake runtime that lists `g_blend_modes`. When the array is too small,
  * it fills nothing, which OpenXR allows. */
 static XrEnvironmentBlendMode g_blend_modes[2];
-static uint32_t               g_blend_mode_count;
-static XrResult               g_blend_result;
+static uint32_t g_blend_mode_count;
+static XrResult g_blend_result;
 
 static XrResult XRAPI_CALL fake_enumerate_blend_modes(XrInstance instance, XrSystemId system_id,
 													  XrViewConfigurationType view_type, uint32_t capacity,
@@ -280,13 +281,13 @@ static XrResult XRAPI_CALL fake_enumerate_blend_modes(XrInstance instance, XrSys
 static int read_blend_modes(AeronXrBlendModes* blend, uint32_t count, XrEnvironmentBlendMode first,
 							XrEnvironmentBlendMode second) {
 	AeronXrFunctions fn;
-	char             error[128];
+	char error[128];
 	memset(&fn, 0, sizeof fn);
 	memset(blend, 0xff, sizeof *blend);
 	fn.xrEnumerateEnvironmentBlendModes = fake_enumerate_blend_modes;
-	g_blend_modes[0]                    = first;
-	g_blend_modes[1]                    = second;
-	g_blend_mode_count                  = count;
+	g_blend_modes[0] = first;
+	g_blend_modes[1] = second;
+	g_blend_mode_count = count;
 	return AeronXr_ReadBlendModes(&fn, (XrInstance)0x1, (XrSystemId)2, blend, error, sizeof error);
 }
 

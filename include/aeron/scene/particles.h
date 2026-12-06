@@ -80,15 +80,14 @@ struct AeronScene3D;
 
 typedef struct AeronParticleRing AeronParticleRing;
 
-
 /* The most particles a ring holds, and the most looks it has. */
 #define AERON_PARTICLE_RING_MAX 65536
 #define AERON_PARTICLE_LOOKS_MAX 256
 
-/* A ring of `capacity` particles (1 to AERON_PARTICLE_RING_MAX) of pool `pool`, which must outlive it. NULL on
- * failure, with the reason logged. */
+/* A ring of `capacity` particles (1 to AERON_PARTICLE_RING_MAX) of pool `pool`, which must outlive it. NULL
+ * on failure, with the reason logged. */
 AeronParticleRing* AeronParticleRing_Create(AeronFlipbookPool* pool, uint32_t capacity);
-void               AeronParticleRing_Destroy(AeronParticleRing* ring);
+void AeronParticleRing_Destroy(AeronParticleRing* ring);
 /* Drops every particle, as when the caller's clock goes back. */
 void AeronParticleRing_Clear(AeronParticleRing* ring);
 
@@ -133,18 +132,19 @@ typedef struct AeronParticleBirth {
 	/* its width at birth and at its death, in scene units, both above 0. In between it's
 	 * size_start + (size_end − size_start) × f^size_power, f going from 0 to 1 over its life. */
 	float size_start, size_end, size_power;
-	/* its opacity, and for a six-way look its fire's brightness, at birth and at its death, linear in between */
+	/* its opacity, and for a six-way look its fire's brightness, at birth and at its death, linear in between
+	 */
 	float opacity_start, opacity_end, fire_start, fire_end;
-	/* a flat look: the linear colour that multiplies its picture, at birth and at its death, linear in between.
-	 * Above 1 makes it brighter, for the bloom. */
+	/* a flat look: the linear colour that multiplies its picture, at birth and at its death, linear in
+	 * between. Above 1 makes it brighter, for the bloom. */
 	float color_start[3], color_end[3];
 	/* its roll at birth, in radians, and how fast it turns, in radians per second */
 	float roll, roll_rate;
 	/* The direction its roll is measured from, in the ring's axes, usually the camera's up at its birth. The
-	 * particle then keeps its roll in the world and doesn't turn when the camera rolls. When the view looks almost
-	 * straight along `up`, the roll is measured from the camera's up, and the particle turns quickly as the view
-	 * passes that direction. When `up` is zero, the roll is always measured from the camera's up, so the particle
-	 * turns with the camera. */
+	 * particle then keeps its roll in the world and doesn't turn when the camera rolls. When the view looks
+	 * almost straight along `up`, the roll is measured from the camera's up, and the particle turns quickly
+	 * as the view passes that direction. When `up` is zero, the roll is always measured from the camera's up,
+	 * so the particle turns with the camera. */
 	float up[3];
 	/* stretches it along its motion: its tail is where it was this many seconds before. 0: it faces the
 	 * camera and the picture keeps its shape */
@@ -172,11 +172,11 @@ typedef struct AeronSceneParticlesDesc {
 	double time, prev_time;
 	/* where the ring's origin is in the scene */
 	float origin[3];
-	/* The ring's axes in the scene, as rows: where its births' x, y and z go. All zero: the scene's own axes. A
-	 * ring that moves with something, as a cockpit's does, sets `moves` and gives its origin and axes on the
-	 * frame before too, for the motion vectors; without `moves`, they're this frame's. */
+	/* The ring's axes in the scene, as rows: where its births' x, y and z go. All zero: the scene's own axes.
+	 * A ring that moves with something, as a cockpit's does, sets `moves` and gives its origin and axes on
+	 * the frame before too, for the motion vectors; without `moves`, they're this frame's. */
 	float axes[3][3];
-	int   moves;
+	int moves;
 	float prev_origin[3], prev_axes[3][3];
 	/* the views that draw the ring, one bit for each view of AeronScene_SetViews; 0 for every view */
 	uint32_t view_mask;

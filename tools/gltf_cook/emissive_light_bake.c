@@ -101,7 +101,7 @@ static double triangle_distance(const float point[3], const float a[3], const fl
 	const double d3 = dot3d(ab, bp), d4 = dot3d(ac, bp);
 	const double d5 = dot3d(ab, cp), d6 = dot3d(ac, cp);
 	const double vc = d1 * d4 - d3 * d2, vb = d5 * d2 - d1 * d6, va = d3 * d6 - d5 * d4;
-	double       s = 0.0, t = 0.0; /* q = a + s ab + t ac */
+	double s = 0.0, t = 0.0; /* q = a + s ab + t ac */
 	if (d1 <= 0.0 && d2 <= 0.0) {
 	} else if (d3 >= 0.0 && d4 <= d3) {
 		s = 1.0;
@@ -116,8 +116,8 @@ static double triangle_distance(const float point[3], const float a[3], const fl
 		s = 1.0 - t;
 	} else {
 		const double scale = 1.0 / (va + vb + vc);
-		s                  = vb * scale;
-		t                  = vc * scale;
+		s = vb * scale;
+		t = vc * scale;
 	}
 	for (int i = 0; i < 3; ++i)
 		q[i] = ap[i] - s * ab[i] - t * ac[i];
@@ -138,14 +138,14 @@ static uint8_t texel_scale(double distance) {
 static void assign_parts(const AeronFlightModel* model, const AeronEmissiveLightHints* hints, uint8_t* slots,
 						 AeronFlightEmissiveLight* out) {
 	const uint32_t triangle_count = model->render.index_count / 3;
-	uint8_t        has_triangles[256];
+	uint8_t has_triangles[256];
 	memset(has_triangles, 0, sizeof has_triangles);
 	for (uint32_t t = 0; t < triangle_count; ++t) {
 		const uint32_t component = triangle_component(model, t);
 		if (component < 256 && (hints->optional_parts[component / 32] >> (component % 32) & 1u))
 			has_triangles[component] = 1;
 	}
-	uint8_t  slot_of[256];
+	uint8_t slot_of[256];
 	uint32_t dropped = 0;
 	memset(slot_of, EMISSIVE_TRACE_NO_PART, sizeof slot_of);
 	for (uint32_t component = 0; component < 256 && component < model->component_count; ++component) {
@@ -155,7 +155,7 @@ static void assign_parts(const AeronFlightModel* model, const AeronEmissiveLight
 			++dropped;
 			continue;
 		}
-		slot_of[component]            = (uint8_t)out->part_count;
+		slot_of[component] = (uint8_t)out->part_count;
 		out->parts[out->part_count++] = component;
 	}
 	if (dropped)
@@ -165,7 +165,7 @@ static void assign_parts(const AeronFlightModel* model, const AeronEmissiveLight
 					  dropped, AERON_FLIGHT_EMISSIVE_LIGHT_MAX_PARTS);
 	for (uint32_t t = 0; t < triangle_count; ++t) {
 		const uint32_t component = triangle_component(model, t);
-		slots[t]                 = component < 256 ? slot_of[component] : (uint8_t)EMISSIVE_TRACE_NO_PART;
+		slots[t] = component < 256 ? slot_of[component] : (uint8_t)EMISSIVE_TRACE_NO_PART;
 	}
 }
 
@@ -193,12 +193,12 @@ static bool edge_takes_ties(FixedPoint a, FixedPoint b) { return b.y > a.y || (b
 static uint32_t encode_uv(float u, float v, uint32_t width, uint32_t height) {
 	long code_u = lroundf(u / (float)width * 65535.0f);
 	long code_v = lroundf(v / (float)height * 65535.0f);
-	code_u      = code_u<0 ? 0 : code_u>(long) AERON_FLIGHT_EMISSIVE_LIGHT_MAX_UV
-					  ? (long)AERON_FLIGHT_EMISSIVE_LIGHT_MAX_UV
-					  : code_u;
-	code_v      = code_v<0 ? 0 : code_v>(long) AERON_FLIGHT_EMISSIVE_LIGHT_MAX_UV
-					  ? (long)AERON_FLIGHT_EMISSIVE_LIGHT_MAX_UV
-					  : code_v;
+	code_u = code_u<0 ? 0 : code_u>(long) AERON_FLIGHT_EMISSIVE_LIGHT_MAX_UV
+				 ? (long)AERON_FLIGHT_EMISSIVE_LIGHT_MAX_UV
+				 : code_u;
+	code_v = code_v<0 ? 0 : code_v>(long) AERON_FLIGHT_EMISSIVE_LIGHT_MAX_UV
+				 ? (long)AERON_FLIGHT_EMISSIVE_LIGHT_MAX_UV
+				 : code_v;
 	return (uint32_t)code_u | (uint32_t)code_v << 16;
 }
 
@@ -209,8 +209,8 @@ static uint32_t encode_uv(float u, float v, uint32_t width, uint32_t height) {
  * triangle along both axes. */
 static bool layout_texels(AeronFlightEmissiveLight* light, uint32_t* texel_count) {
 	const uint32_t w = light->width, h = light->height;
-	uint32_t*      owner = malloc((size_t)w * h * sizeof *owner);
-	uint8_t*       used  = calloc((size_t)w * h, 1);
+	uint32_t* owner = malloc((size_t)w * h * sizeof *owner);
+	uint8_t* used = calloc((size_t)w * h, 1);
 	if (!owner || !used) {
 		free(owner);
 		free(used);
@@ -230,8 +230,8 @@ static bool layout_texels(AeronFlightEmissiveLight* light, uint32_t* texel_count
 			continue;
 		if (area < 0) {
 			const FixedPoint swap = p[1];
-			p[1]                  = p[2];
-			p[2]                  = swap;
+			p[1] = p[2];
+			p[2] = swap;
 		}
 		int64_t min_x = p[0].x, max_x = p[0].x, min_y = p[0].y, max_y = p[0].y;
 		for (int c = 1; c < 3; ++c) {
@@ -259,16 +259,16 @@ static bool layout_texels(AeronFlightEmissiveLight* light, uint32_t* texel_count
 				bool read = true, inside = true;
 				for (int e = 0; e < 3 && read; ++e) {
 					const FixedPoint a = p[e], b = p[(e + 1) % 3];
-					const int64_t    value = edge_function(a, b, cx, cy);
-					const int64_t    dx = b.x - a.x, dy = b.y - a.y;
-					const int64_t    reach = FIXED_TEXEL * ((dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy));
-					read                   = value + reach > 0;
-					inside                 = inside && (value > 0 || (value == 0 && edge_takes_ties(a, b)));
+					const int64_t value = edge_function(a, b, cx, cy);
+					const int64_t dx = b.x - a.x, dy = b.y - a.y;
+					const int64_t reach = FIXED_TEXEL * ((dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy));
+					read = value + reach > 0;
+					inside = inside && (value > 0 || (value == 0 && edge_takes_ties(a, b)));
 				}
 				if (!read)
 					continue;
 				const size_t k = (size_t)y * w + (size_t)x;
-				used[k]        = 1;
+				used[k] = 1;
 				if (inside && owner[k] == UINT32_MAX) {
 					owner[k] = t;
 					++*texel_count;
@@ -279,7 +279,7 @@ static bool layout_texels(AeronFlightEmissiveLight* light, uint32_t* texel_count
 
 	const uint32_t tiles_x = w / AERON_FLIGHT_EMISSIVE_LIGHT_TILE,
 				   tiles_y = h / AERON_FLIGHT_EMISSIVE_LIGHT_TILE;
-	light->tiles           = malloc((size_t)tiles_x * tiles_y * sizeof *light->tiles);
+	light->tiles = malloc((size_t)tiles_x * tiles_y * sizeof *light->tiles);
 	if (!light->tiles) {
 		free(used);
 		return false;
@@ -304,18 +304,18 @@ static bool layout_texels(AeronFlightEmissiveLight* light, uint32_t* texel_count
 bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 						 const EmissiveBakeSettings* settings, AeronFlightEmissiveLight* out,
 						 AeronEmissiveLightReport* report) {
-	const AeronGltfModel* render         = &model->render;
-	const uint32_t        triangle_count = render->index_count / 3;
+	const AeronGltfModel* render = &model->render;
+	const uint32_t triangle_count = render->index_count / 3;
 	memset(out, 0, sizeof *out);
 	report->surface_share = -1.0;
 
-	uint8_t*        slots   = malloc((size_t)(triangle_count ? triangle_count : 1));
-	uint8_t*        scales  = malloc((size_t)(triangle_count ? triangle_count : 1));
-	EmissiveTracer* tracer  = NULL;
-	EmissiveSight   sight   = { 0 };
-	EmissiveCharts* charts  = NULL;
+	uint8_t* slots = malloc((size_t)(triangle_count ? triangle_count : 1));
+	uint8_t* scales = malloc((size_t)(triangle_count ? triangle_count : 1));
+	EmissiveTracer* tracer = NULL;
+	EmissiveSight sight = { 0 };
+	EmissiveCharts* charts = NULL;
 	EmissivePacking packing = { 0 };
-	bool            ok      = slots && scales;
+	bool ok = slots && scales;
 	if (!ok) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
 		goto done;
@@ -324,17 +324,17 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 
 	/* The surfaces that the pilot can see, or without an eye, the surfaces
 	 * near the lit ones. */
-	const AeronEmissiveLightHints* hints        = &settings->hints;
-	float                          reach_min[3] = { INFINITY, INFINITY, INFINITY };
-	float                          reach_max[3] = { -INFINITY, -INFINITY, -INFINITY };
+	const AeronEmissiveLightHints* hints = &settings->hints;
+	float reach_min[3] = { INFINITY, INFINITY, INFINITY };
+	float reach_max[3] = { -INFINITY, -INFINITY, -INFINITY };
 	if (hints->has_eye) {
 		const uint64_t start = Aeron_NowUs();
-		tracer               = emissive_trace_create(render, bvh, slots);
+		tracer = emissive_trace_create(render, bvh, slots);
 		ok = tracer && emissive_sight_test(render, tracer, hints->eye, settings->jobs, &sight);
 		if (!ok)
 			goto done;
-		report->sight_seconds  = (double)(Aeron_NowUs() - start) / 1e6;
-		report->surface_share  = sight.surface_share;
+		report->sight_seconds = (double)(Aeron_NowUs() - start) / 1e6;
+		report->surface_share = sight.surface_share;
 		report->head_positions = sight.head_positions;
 		if (sight.surface_share < MIN_SURFACE_SHARE)
 			ToolLog_Write(TOOL_LOG_WARNING,
@@ -348,8 +348,8 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 			for (uint32_t c = 0; c < 3; ++c)
 				for (int i = 0; i < 3; ++i) {
 					const float v = corner(render, t, c)->pos[i];
-					reach_min[i]  = v < reach_min[i] ? v : reach_min[i];
-					reach_max[i]  = v > reach_max[i] ? v : reach_max[i];
+					reach_min[i] = v < reach_min[i] ? v : reach_min[i];
+					reach_max[i] = v > reach_max[i] ? v : reach_max[i];
 				}
 		}
 		for (int i = 0; i < 3; ++i) {
@@ -361,7 +361,7 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 	/* The triangles that get texels, and their texel scales. */
 	uint32_t wanted_count = 0;
 	for (uint32_t t = 0; t < triangle_count; ++t) {
-		float          centre[3];
+		float centre[3];
 		const uint32_t material = triangle_material(render, t);
 		triangle_centre(render, t, centre);
 		scales[t] = EMISSIVE_CHARTS_NO_TEXELS;
@@ -383,9 +383,9 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 
 	/* Charts, then packings until the lightmap fits. */
 	double seconds = 0.0;
-	charts         = emissive_charts_compute(render, scales, &seconds);
+	charts = emissive_charts_compute(render, scales, &seconds);
 	report->xatlas_seconds += seconds;
-	ok          = charts != NULL;
+	ok = charts != NULL;
 	float texel = settings->texel;
 	for (int packings = 0; ok; ++packings) {
 		ok = emissive_charts_pack(charts, texel, &packing, &seconds);
@@ -410,16 +410,16 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 					  AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE);
 
 	/* The block: the layout, with no emitters yet. */
-	out->width           = packing.width;
-	out->height          = packing.height;
-	out->texel_size      = texel;
-	out->decode_width    = DECODE_WIDTH;
-	out->frame_count     = render->flipbook_frame_count;
+	out->width = packing.width;
+	out->height = packing.height;
+	out->texel_size = texel;
+	out->decode_width = DECODE_WIDTH;
+	out->frame_count = render->flipbook_frame_count;
 	out->frame_keys_hash = Aeron_FlightEmissiveLightFrameKeysHash(render);
-	out->corner_count    = render->index_count;
-	out->corner_uvs      = malloc((size_t)out->corner_count * sizeof *out->corner_uvs);
+	out->corner_count = render->index_count;
+	out->corner_uvs = malloc((size_t)out->corner_count * sizeof *out->corner_uvs);
 	out->frame_rows = malloc((size_t)(out->frame_count ? out->frame_count : 1) * sizeof *out->frame_rows);
-	ok              = out->corner_uvs && out->frame_rows;
+	ok = out->corner_uvs && out->frame_rows;
 	if (!ok) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
 		goto done;
@@ -443,10 +443,10 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 		goto done;
 	}
 	report->charts = packing.chart_count;
-	report->width  = out->width;
+	report->width = out->width;
 	report->height = out->height;
-	report->texel  = texel;
-	report->tiles  = out->tile_count;
+	report->texel = texel;
+	report->tiles = out->tile_count;
 
 done:
 	if (!ok || !packing.chart_count)

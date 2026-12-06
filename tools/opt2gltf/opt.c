@@ -132,13 +132,13 @@ static void rvec2(const uint8_t* buf, size_t off, opt_vec2_t* v) {
  */
 typedef struct {
 	const uint8_t* buf;
-	size_t         size;
-	int32_t        global_base;
-	int32_t        version;
+	size_t size;
+	int32_t global_base;
+	int32_t version;
 
 	opt_texture_t* textures;
-	int32_t        texture_count;
-	int32_t        texture_capacity;
+	int32_t texture_count;
+	int32_t texture_capacity;
 
 	/* Texture binding shared by all roots. The engine walks every root with
 	 * one shared draw state, so a FaceData can inherit a top-level Texture
@@ -152,7 +152,7 @@ typedef struct {
 	int32_t dropped_switch_states;
 
 	opt_error_t* err;
-	int          failed;
+	int failed;
 } opt_ctx_t;
 
 static void set_err(opt_ctx_t* c, const char* fmt, ...) {
@@ -191,19 +191,19 @@ typedef struct {
 	int32_t child_table_ptr;
 	int32_t p1;
 	int32_t p2;
-	size_t  off; /* file offset of this node */
+	size_t off; /* file offset of this node */
 } opt_node_t;
 
 static int read_node(const opt_ctx_t* c, size_t off, opt_node_t* out) {
 	if (!range_ok(c, off, OPT_NODE_HEADER_BYTES))
 		return 0;
-	out->off             = off;
-	out->name_ptr        = ru32(c->buf, off + OPT_NODE_OFF_NAME);
-	out->type            = ru32(c->buf, off + OPT_NODE_OFF_TYPE);
-	out->child_count     = ru32(c->buf, off + OPT_NODE_OFF_CHILD_COUNT);
+	out->off = off;
+	out->name_ptr = ru32(c->buf, off + OPT_NODE_OFF_NAME);
+	out->type = ru32(c->buf, off + OPT_NODE_OFF_TYPE);
+	out->child_count = ru32(c->buf, off + OPT_NODE_OFF_CHILD_COUNT);
 	out->child_table_ptr = ru32(c->buf, off + OPT_NODE_OFF_CHILD_TABLE);
-	out->p1              = ru32(c->buf, off + OPT_NODE_OFF_P1);
-	out->p2              = ru32(c->buf, off + OPT_NODE_OFF_P2);
+	out->p1 = ru32(c->buf, off + OPT_NODE_OFF_P1);
+	out->p2 = ru32(c->buf, off + OPT_NODE_OFF_P2);
 	return 1;
 }
 
@@ -233,7 +233,7 @@ static void for_each_child(opt_ctx_t* c, const opt_node_t* n, child_fn_t fn, voi
 
 static void parse_mesh_vertices(opt_ctx_t* c, const opt_node_t* n, opt_mesh_t* m) {
 	int32_t count = n->p1;
-	size_t  off   = ptr_to_off(c, n->p2);
+	size_t off = ptr_to_off(c, n->p2);
 	if (count <= 0 || off == 0)
 		return;
 	if (!range_ok(c, off, (size_t)count * OPT_VEC3_BYTES))
@@ -252,7 +252,7 @@ static void parse_mesh_vertices(opt_ctx_t* c, const opt_node_t* n, opt_mesh_t* m
 
 static void parse_vertex_normals(opt_ctx_t* c, const opt_node_t* n, opt_mesh_t* m) {
 	int32_t count = n->p1;
-	size_t  off   = ptr_to_off(c, n->p2);
+	size_t off = ptr_to_off(c, n->p2);
 	if (count <= 0 || off == 0)
 		return;
 	if (!range_ok(c, off, (size_t)count * OPT_VEC3_BYTES))
@@ -271,7 +271,7 @@ static void parse_vertex_normals(opt_ctx_t* c, const opt_node_t* n, opt_mesh_t* 
 
 static void parse_texcoords(opt_ctx_t* c, const opt_node_t* n, opt_mesh_t* m) {
 	int32_t count = n->p1;
-	size_t  off   = ptr_to_off(c, n->p2);
+	size_t off = ptr_to_off(c, n->p2);
 	if (count <= 0 || off == 0)
 		return;
 	if (!range_ok(c, off, (size_t)count * OPT_VEC2_BYTES))
@@ -294,8 +294,8 @@ static void parse_mesh_descriptor(opt_ctx_t* c, const opt_node_t* n, opt_mesh_t*
 		return;
 
 	opt_mesh_descriptor_t* d = &m->descriptor;
-	d->mesh_type             = (opt_mesh_type_t)ru32(c->buf, off + 0);
-	d->explosion_type        = ru32(c->buf, off + 4);
+	d->mesh_type = (opt_mesh_type_t)ru32(c->buf, off + 0);
+	d->explosion_type = ru32(c->buf, off + 4);
 	rvec3(c->buf, off + 8 + 0 * OPT_VEC3_BYTES, &d->span);
 	rvec3(c->buf, off + 8 + 1 * OPT_VEC3_BYTES, &d->center);
 	rvec3(c->buf, off + 8 + 2 * OPT_VEC3_BYTES, &d->bbox_min);
@@ -318,9 +318,9 @@ static void parse_hardpoint(opt_ctx_t* c, const opt_node_t* n, opt_mesh_t* m) {
 		set_err(c, "out of memory (hardpoints)");
 		return;
 	}
-	m->hardpoints       = grown;
+	m->hardpoints = grown;
 	opt_hardpoint_t* hp = &m->hardpoints[m->hardpoint_count++];
-	hp->type            = ru32(c->buf, off);
+	hp->type = ru32(c->buf, off);
 	rvec3(c->buf, off + sizeof(int32_t), &hp->pos);
 }
 
@@ -335,11 +335,11 @@ static void parse_engine_glow(opt_ctx_t* c, const opt_node_t* n, opt_mesh_t* m) 
 		set_err(c, "out of memory (engine glows)");
 		return;
 	}
-	m->engine_glows      = grown;
+	m->engine_glows = grown;
 	opt_engine_glow_t* g = &m->engine_glows[m->engine_glow_count++];
-	g->is_disabled       = ru32(c->buf, off + 0);
-	g->core_color        = (uint32_t)ru32(c->buf, off + 4);
-	g->outer_color       = (uint32_t)ru32(c->buf, off + 8);
+	g->is_disabled = ru32(c->buf, off + 0);
+	g->core_color = (uint32_t)ru32(c->buf, off + 4);
+	g->outer_color = (uint32_t)ru32(c->buf, off + 8);
 	rvec3(c->buf, off + 12 + 0 * OPT_VEC3_BYTES, &g->dimensions);
 	rvec3(c->buf, off + 12 + 1 * OPT_VEC3_BYTES, &g->position);
 	rvec3(c->buf, off + 12 + 2 * OPT_VEC3_BYTES, &g->look_axis);
@@ -378,14 +378,14 @@ static int32_t texture_lookup_or_add(opt_ctx_t* c, const char* name) {
 		return -1;
 	}
 	if (c->texture_count == c->texture_capacity) {
-		int32_t        new_cap = c->texture_capacity == 0 ? 8 : c->texture_capacity * 2;
-		opt_texture_t* grown   = (opt_texture_t*)realloc(c->textures, (size_t)new_cap * sizeof *grown);
+		int32_t new_cap = c->texture_capacity == 0 ? 8 : c->texture_capacity * 2;
+		opt_texture_t* grown = (opt_texture_t*)realloc(c->textures, (size_t)new_cap * sizeof *grown);
 		if (!grown) {
 			set_err(c, "out of memory (textures)");
 			return -1;
 		}
 		memset(grown + c->texture_capacity, 0, (size_t)(new_cap - c->texture_capacity) * sizeof *grown);
-		c->textures         = grown;
+		c->textures = grown;
 		c->texture_capacity = new_cap;
 	}
 	opt_texture_t* t = &c->textures[c->texture_count];
@@ -397,7 +397,7 @@ static int32_t texture_lookup_or_add(opt_ctx_t* c, const char* name) {
  * level halves both axes (down to 1) until the level is 1x1. The file can
  * store fewer levels than the maximum when data_size ends earlier. */
 static int32_t count_mip_levels(int32_t width, int32_t height, int32_t chain_texels) {
-	int32_t levels      = 0;
+	int32_t levels = 0;
 	int32_t accumulated = 0;
 	int32_t w = width, h = height;
 	while (accumulated < chain_texels) {
@@ -446,7 +446,7 @@ static void parse_texture_32bpp_planes(opt_ctx_t* c, const opt_node_t* n, opt_te
 		return;
 	if (t->flag_alpha && !t->alpha) {
 		const int32_t chain_texels = t->mip_chain_bytes / 4;
-		t->alpha                   = (uint8_t*)malloc((size_t)chain_texels);
+		t->alpha = (uint8_t*)malloc((size_t)chain_texels);
 		if (!t->alpha) {
 			set_err(c, "out of memory (texture alpha)");
 			return;
@@ -457,7 +457,7 @@ static void parse_texture_32bpp_planes(opt_ctx_t* c, const opt_node_t* n, opt_te
 	opt_node_t child;
 	if (t->flag_illum && !t->illum && find_texture_alpha_child(c, n, &child)) {
 		const size_t base_texels = (size_t)t->width * (size_t)t->height;
-		size_t       illum_off   = ptr_to_off(c, child.p2);
+		size_t illum_off = ptr_to_off(c, child.p2);
 		if (child.p1 < 0 || (size_t)child.p1 < base_texels || illum_off == 0 ||
 			!range_ok(c, illum_off, base_texels))
 			return;
@@ -477,20 +477,20 @@ static void parse_texture_data(opt_ctx_t* c, const opt_node_t* n, int32_t tex_in
 	if (data_off == 0 || !range_ok(c, data_off, OPT_TEX_DATA_HEADER_BYTES))
 		return;
 
-	int32_t palette_ptr  = ru32(c->buf, data_off + OPT_TEX_OFF_PALETTE_PTR);
+	int32_t palette_ptr = ru32(c->buf, data_off + OPT_TEX_OFF_PALETTE_PTR);
 	int32_t palette_type = ru32(c->buf, data_off + OPT_TEX_OFF_PALETTE_TYPE);
 	int32_t texture_size = ru32(c->buf, data_off + OPT_TEX_OFF_TEXTURE_SIZE);
-	int32_t data_size    = ru32(c->buf, data_off + OPT_TEX_OFF_DATA_SIZE);
-	int32_t width        = ru32(c->buf, data_off + OPT_TEX_OFF_WIDTH);
-	int32_t height       = ru32(c->buf, data_off + OPT_TEX_OFF_HEIGHT);
+	int32_t data_size = ru32(c->buf, data_off + OPT_TEX_OFF_DATA_SIZE);
+	int32_t width = ru32(c->buf, data_off + OPT_TEX_OFF_WIDTH);
+	int32_t height = ru32(c->buf, data_off + OPT_TEX_OFF_HEIGHT);
 
 	opt_texture_t* t = &c->textures[tex_index];
-	t->width         = width;
-	t->height        = height;
+	t->width = width;
+	t->height = height;
 
 	/* When texture_size is 0, data_size is width*height and there are no
 	 * mips. Otherwise data_size covers the whole mip chain, base level first. */
-	size_t  pixels_off  = data_off + OPT_TEX_DATA_HEADER_BYTES;
+	size_t pixels_off = data_off + OPT_TEX_DATA_HEADER_BYTES;
 	int32_t chain_bytes = (texture_size == 0) ? (int32_t)((size_t)width * (size_t)height) : data_size;
 
 	/* The texel size follows from the chain length (BitsPerPixel in
@@ -499,7 +499,7 @@ static void parse_texture_data(opt_ctx_t* c, const opt_node_t* n, int32_t tex_in
 	 * read as 1-byte palette indices. A 32bpp texture without mips stores
 	 * texture_size = W*H and data_size = 4*W*H, so it takes the data_size
 	 * branch above. */
-	const int64_t texels      = (int64_t)width * (int64_t)height;
+	const int64_t texels = (int64_t)width * (int64_t)height;
 	const int32_t texel_bytes = (texels > 0 && chain_bytes >= 4 * texels && chain_bytes < 8 * texels) ? 4 : 1;
 	const int32_t chain_texels = chain_bytes / texel_bytes;
 	if (t->pixels == NULL && chain_bytes > 0 && range_ok(c, pixels_off, (size_t)chain_bytes)) {
@@ -511,7 +511,7 @@ static void parse_texture_data(opt_ctx_t* c, const opt_node_t* n, int32_t tex_in
 		memcpy(t->pixels, c->buf + pixels_off, (size_t)chain_bytes);
 		t->bytes_per_texel = texel_bytes;
 		t->mip_chain_bytes = chain_bytes;
-		t->mip_count       = (texture_size == 0) ? 1 : count_mip_levels(width, height, chain_texels);
+		t->mip_count = (texture_size == 0) ? 1 : count_mip_levels(width, height, chain_texels);
 	}
 
 	/* The palette is always 16 * 256 * 2 bytes. It is stored in one of two ways:
@@ -556,7 +556,7 @@ static void parse_texture_data(opt_ctx_t* c, const opt_node_t* n, int32_t tex_in
 	opt_node_t child;
 	if (t->alpha == NULL && find_texture_alpha_child(c, n, &child)) {
 		int32_t alpha_bytes = child.p1;
-		size_t  alpha_off   = ptr_to_off(c, child.p2);
+		size_t alpha_off = ptr_to_off(c, child.p2);
 		if (alpha_bytes <= 0 || alpha_off == 0 || !range_ok(c, alpha_off, (size_t)alpha_bytes))
 			return;
 		t->alpha = (uint8_t*)malloc((size_t)alpha_bytes);
@@ -576,20 +576,20 @@ static void parse_texture_data(opt_ctx_t* c, const opt_node_t* n, int32_t tex_in
  */
 typedef struct {
 	opt_face_group_t* groups;
-	int32_t           group_count;
-	int32_t           group_capacity;
-	int32_t           current_texture;     /* state 0 binding, -1 if none */
-	int32_t           current_state_count; /* >=1 once any texture is bound */
-	int32_t           current_states[OPT_MAX_NODE_SWITCH_STATES];
-	int               pending_binding; /* 1 if the last child was a binding
-										  that no FaceData has used yet */
+	int32_t group_count;
+	int32_t group_capacity;
+	int32_t current_texture;     /* state 0 binding, -1 if none */
+	int32_t current_state_count; /* >=1 once any texture is bound */
+	int32_t current_states[OPT_MAX_NODE_SWITCH_STATES];
+	int pending_binding; /* 1 if the last child was a binding
+							that no FaceData has used yet */
 } opt_lod_builder_t;
 
 /* Returns the texture table index of a Texture or NodeReference child. */
 static int32_t resolve_texture_node(opt_ctx_t* c, const opt_node_t* n) {
 	if (n->type == OPT_NODE_TEXTURE) {
 		const char* name = cstring(c, ptr_to_off(c, n->name_ptr));
-		int32_t     idx  = texture_lookup_or_add(c, name);
+		int32_t idx = texture_lookup_or_add(c, name);
 		if (idx >= 0)
 			parse_texture_data(c, n, idx);
 		return idx;
@@ -603,7 +603,7 @@ static int32_t resolve_texture_node(opt_ctx_t* c, const opt_node_t* n) {
 
 static void parse_face_data(opt_ctx_t* c, const opt_node_t* n, opt_lod_builder_t* lb) {
 	int32_t face_count = n->p1;
-	size_t  off        = ptr_to_off(c, n->p2);
+	size_t off = ptr_to_off(c, n->p2);
 	if (face_count <= 0 || off == 0)
 		return;
 
@@ -618,26 +618,26 @@ static void parse_face_data(opt_ctx_t* c, const opt_node_t* n, opt_lod_builder_t
 		return;
 
 	int32_t edges_count = ru32(c->buf, off);
-	size_t  idx_off     = off + sizeof(int32_t);
-	size_t  nrm_off     = idx_off + (size_t)face_count * OPT_FACE_INDEX_BYTES;
-	size_t  tex_off     = nrm_off + (size_t)face_count * OPT_VEC3_BYTES;
+	size_t idx_off = off + sizeof(int32_t);
+	size_t nrm_off = idx_off + (size_t)face_count * OPT_FACE_INDEX_BYTES;
+	size_t tex_off = nrm_off + (size_t)face_count * OPT_VEC3_BYTES;
 
 	if (lb->group_count == lb->group_capacity) {
-		int32_t           new_cap = lb->group_capacity == 0 ? 4 : lb->group_capacity * 2;
-		opt_face_group_t* grown   = (opt_face_group_t*)realloc(lb->groups, (size_t)new_cap * sizeof *grown);
+		int32_t new_cap = lb->group_capacity == 0 ? 4 : lb->group_capacity * 2;
+		opt_face_group_t* grown = (opt_face_group_t*)realloc(lb->groups, (size_t)new_cap * sizeof *grown);
 		if (!grown) {
 			set_err(c, "out of memory (face groups)");
 			return;
 		}
-		lb->groups         = grown;
+		lb->groups = grown;
 		lb->group_capacity = new_cap;
 	}
 	opt_face_group_t* fg = &lb->groups[lb->group_count++];
-	fg->texture_index    = lb->current_texture;
-	fg->edges_count      = edges_count;
-	fg->face_count       = face_count;
-	fg->state_count      = (lb->current_state_count >= 1) ? lb->current_state_count : 1;
-	fg->state_textures   = NULL;
+	fg->texture_index = lb->current_texture;
+	fg->edges_count = edges_count;
+	fg->face_count = face_count;
+	fg->state_count = (lb->current_state_count >= 1) ? lb->current_state_count : 1;
+	fg->state_textures = NULL;
 	if (fg->state_count > 1) {
 		fg->state_textures = (int32_t*)malloc((size_t)fg->state_count * sizeof(int32_t));
 		if (!fg->state_textures) {
@@ -656,8 +656,8 @@ static void parse_face_data(opt_ctx_t* c, const opt_node_t* n, opt_lod_builder_t
 	}
 
 	for (int32_t i = 0; i < face_count; i++) {
-		opt_face_t* f  = &fg->faces[i];
-		size_t      ix = idx_off + (size_t)i * OPT_FACE_INDEX_BYTES;
+		opt_face_t* f = &fg->faces[i];
+		size_t ix = idx_off + (size_t)i * OPT_FACE_INDEX_BYTES;
 		for (int k = 0; k < 4; k++)
 			f->verts[k] = ru32(c->buf, ix + (size_t)(0 + k) * 4);
 		for (int k = 0; k < 4; k++)
@@ -679,9 +679,9 @@ static void bind_texture(opt_ctx_t* c, const opt_node_t* n, opt_lod_builder_t* l
 		int32_t idx = resolve_texture_node(c, n);
 		if (idx < 0)
 			return;
-		lb->current_texture     = idx;
+		lb->current_texture = idx;
 		lb->current_state_count = 1;
-		lb->current_states[0]   = idx;
+		lb->current_states[0] = idx;
 	} else if (n->type == OPT_NODE_NODE_SWITCH) {
 		/* State slots of the face group. The children are Texture or
 		 * NodeReference nodes, one per state. State 0 is the base binding.
@@ -700,9 +700,9 @@ static void bind_texture(opt_ctx_t* c, const opt_node_t* n, opt_lod_builder_t* l
 		 * XWA clamps the state to the last child. So the trailing children
 		 * that repeat the texture before them change nothing, and only the
 		 * states past the limit before them are counted as dropped. */
-		size_t  table    = ptr_to_off(c, n->child_table_ptr);
-		int32_t count    = 0;
-		int32_t length   = 0; /* the count without the trailing repeats */
+		size_t table = ptr_to_off(c, n->child_table_ptr);
+		int32_t count = 0;
+		int32_t length = 0; /* the count without the trailing repeats */
 		int32_t previous = -1;
 		for (int32_t i = 0; i < n->child_count; i++) {
 			if (!range_ok(c, table + (size_t)i * 4, 4))
@@ -727,7 +727,7 @@ static void bind_texture(opt_ctx_t* c, const opt_node_t* n, opt_lod_builder_t* l
 			c->dropped_switch_states += length - OPT_MAX_NODE_SWITCH_STATES;
 		if (count > 0) {
 			lb->current_state_count = count < OPT_MAX_NODE_SWITCH_STATES ? count : OPT_MAX_NODE_SWITCH_STATES;
-			lb->current_texture     = lb->current_states[0];
+			lb->current_texture = lb->current_states[0];
 		}
 	}
 }
@@ -765,10 +765,10 @@ static void on_lod_child(opt_ctx_t* c, const opt_node_t* child, void* user) {
 static void parse_lod_node(opt_ctx_t* c, const opt_node_t* lod_group_node, float distance,
 						   const opt_texture_binding_t* entry_binding, opt_texture_binding_t* exit_binding,
 						   opt_lod_t* out) {
-	opt_lod_builder_t lb   = { 0 };
-	lb.current_texture     = entry_binding->texture;
+	opt_lod_builder_t lb = { 0 };
+	lb.current_texture = entry_binding->texture;
 	lb.current_state_count = entry_binding->state_count;
-	lb.pending_binding     = 0;
+	lb.pending_binding = 0;
 	if (lb.current_state_count > 0)
 		memcpy(lb.current_states, entry_binding->states,
 			   (size_t)lb.current_state_count * sizeof lb.current_states[0]);
@@ -794,10 +794,10 @@ static void parse_lod_node(opt_ctx_t* c, const opt_node_t* lod_group_node, float
 				last->state_textures[0] = lb.current_texture;
 		}
 	}
-	out->distance_threshold   = distance;
-	out->group_count          = lb.group_count;
-	out->groups               = lb.groups;
-	exit_binding->texture     = lb.current_texture;
+	out->distance_threshold = distance;
+	out->group_count = lb.group_count;
+	out->groups = lb.groups;
+	exit_binding->texture = lb.current_texture;
 	exit_binding->state_count = lb.current_state_count;
 	if (lb.current_state_count > 0)
 		memcpy(exit_binding->states, lb.current_states,
@@ -817,14 +817,14 @@ static void parse_lod_node(opt_ctx_t* c, const opt_node_t* lod_group_node, float
 
 typedef struct {
 	opt_mesh_t* mesh;
-	int         depth; /* limits NodeGroup recursion */
+	int depth; /* limits NodeGroup recursion */
 } opt_mesh_builder_t;
 
 static void on_mesh_descendant(opt_ctx_t* c, const opt_node_t* n, void* user);
 
 static void parse_face_grouping(opt_ctx_t* c, const opt_node_t* fg, opt_mesh_t* mesh) {
 	int32_t lod_count = fg->p1;
-	size_t  dist_off  = ptr_to_off(c, fg->p2);
+	size_t dist_off = ptr_to_off(c, fg->p2);
 	if (lod_count <= 0 || dist_off == 0)
 		return;
 	if (!range_ok(c, dist_off, (size_t)lod_count * sizeof(float)))
@@ -839,10 +839,10 @@ static void parse_face_grouping(opt_ctx_t* c, const opt_node_t* fg, opt_mesh_t* 
 
 	/* Read the distances and parse the children of the FaceGrouping. Each
 	 * child is one LOD NodeGroup. */
-	size_t                      table                  = ptr_to_off(c, fg->child_table_ptr);
-	const opt_texture_binding_t entry_binding          = c->active_texture;
-	opt_texture_binding_t       lod0_exit_binding      = entry_binding;
-	int                         have_lod0_exit_binding = 0;
+	size_t table = ptr_to_off(c, fg->child_table_ptr);
+	const opt_texture_binding_t entry_binding = c->active_texture;
+	opt_texture_binding_t lod0_exit_binding = entry_binding;
+	int have_lod0_exit_binding = 0;
 	for (int32_t i = 0; i < lod_count; i++) {
 		float dist = rf32(c->buf, dist_off + (size_t)i * sizeof(float));
 		if (i < fg->child_count && range_ok(c, table + (size_t)i * 4, 4)) {
@@ -853,7 +853,7 @@ static void parse_face_grouping(opt_ctx_t* c, const opt_node_t* fg, opt_mesh_t* 
 					opt_texture_binding_t exit_binding = entry_binding;
 					parse_lod_node(c, &lod_node, dist, &entry_binding, &exit_binding, &mesh->lods[i]);
 					if (i == 0) {
-						lod0_exit_binding      = exit_binding;
+						lod0_exit_binding = exit_binding;
 						have_lod0_exit_binding = 1;
 					}
 					continue;
@@ -871,7 +871,7 @@ static void parse_face_grouping(opt_ctx_t* c, const opt_node_t* fg, opt_mesh_t* 
 
 static void on_mesh_descendant(opt_ctx_t* c, const opt_node_t* n, void* user) {
 	opt_mesh_builder_t* mb = (opt_mesh_builder_t*)user;
-	opt_mesh_t*         m  = mb->mesh;
+	opt_mesh_t* m = mb->mesh;
 
 	switch (n->type) {
 		case OPT_NODE_MESH_VERTICES:
@@ -931,16 +931,16 @@ static opt_file_t* parse_from_buffer(const uint8_t* data, size_t size, opt_error
 	/* Parse the variable-length header. */
 	int32_t first = ru32(data, 0);
 	int32_t version;
-	size_t  hdr_bytes;
-	size_t  size_in_header;
+	size_t hdr_bytes;
+	size_t size_in_header;
 	if (first > 0) {
-		version        = 0;
+		version = 0;
 		size_in_header = (size_t)first;
-		hdr_bytes      = OPT_HEADER_BYTES_LEGACY;
+		hdr_bytes = OPT_HEADER_BYTES_LEGACY;
 	} else {
-		version        = -first;
+		version = -first;
 		size_in_header = (size_t)ru32(data, sizeof(int32_t));
-		hdr_bytes      = OPT_HEADER_BYTES;
+		hdr_bytes = OPT_HEADER_BYTES;
 	}
 	if (size - hdr_bytes != size_in_header) {
 		if (err)
@@ -950,18 +950,18 @@ static opt_file_t* parse_from_buffer(const uint8_t* data, size_t size, opt_error
 	}
 
 	/* Container header: the global pointer bias and the root node table. */
-	size_t  cont         = hdr_bytes;
-	int32_t base_raw     = ru32(data, cont);
-	int32_t root_count   = ru32(data, cont + sizeof(int32_t) + OPT_CONTAINER_PAD_BYTES);
+	size_t cont = hdr_bytes;
+	int32_t base_raw = ru32(data, cont);
+	int32_t root_count = ru32(data, cont + sizeof(int32_t) + OPT_CONTAINER_PAD_BYTES);
 	int32_t root_table_p = ru32(data, cont + sizeof(int32_t) + OPT_CONTAINER_PAD_BYTES + sizeof(int32_t));
-	int32_t global_base  = base_raw - (int32_t)hdr_bytes;
+	int32_t global_base = base_raw - (int32_t)hdr_bytes;
 
-	opt_ctx_t c              = { 0 };
-	c.buf                    = data;
-	c.size                   = size;
-	c.global_base            = global_base;
-	c.version                = version;
-	c.err                    = err;
+	opt_ctx_t c = { 0 };
+	c.buf = data;
+	c.size = size;
+	c.global_base = global_base;
+	c.version = version;
+	c.err = err;
 	c.active_texture.texture = -1;
 
 	if (root_count <= 0 || root_table_p == 0) {
@@ -979,7 +979,7 @@ static opt_file_t* parse_from_buffer(const uint8_t* data, size_t size, opt_error
 		return NULL;
 	}
 
-	size_t  root_table = ptr_to_off(&c, root_table_p);
+	size_t root_table = ptr_to_off(&c, root_table_p);
 	int32_t mesh_count = 0;
 	for (int32_t i = 0; i < root_count; i++) {
 		int32_t cptr = ru32(data, root_table + (size_t)i * 4);
@@ -994,12 +994,12 @@ static opt_file_t* parse_from_buffer(const uint8_t* data, size_t size, opt_error
 			/* A top-level Texture changes the same shared binding as the
 			 * bindings inside mesh roots. */
 			const char* name = cstring(&c, ptr_to_off(&c, top.name_ptr));
-			int32_t     idx  = texture_lookup_or_add(&c, name);
+			int32_t idx = texture_lookup_or_add(&c, name);
 			parse_texture_data(&c, &top, idx);
 			if (idx >= 0) {
-				c.active_texture.texture     = idx;
+				c.active_texture.texture = idx;
 				c.active_texture.state_count = 1;
-				c.active_texture.states[0]   = idx;
+				c.active_texture.states[0] = idx;
 			}
 			continue;
 		}
@@ -1014,21 +1014,21 @@ static opt_file_t* parse_from_buffer(const uint8_t* data, size_t size, opt_error
 			snprintf(err->msg, sizeof err->msg, "out of memory (file)");
 		goto fail;
 	}
-	f->version               = version;
-	f->mesh_count            = mesh_count;
-	f->meshes                = meshes;
-	f->texture_count         = c.texture_count;
-	f->textures              = c.textures;
+	f->version = version;
+	f->mesh_count = mesh_count;
+	f->meshes = meshes;
+	f->texture_count = c.texture_count;
+	f->textures = c.textures;
 	f->dropped_switch_states = c.dropped_switch_states;
 	return f;
 
 fail: {
 	/* Free everything built so far. The opt_file_t here is only a temporary
 	 * on the stack. */
-	opt_file_t tmp    = { 0 };
-	tmp.meshes        = meshes;
-	tmp.mesh_count    = mesh_count;
-	tmp.textures      = c.textures;
+	opt_file_t tmp = { 0 };
+	tmp.meshes = meshes;
+	tmp.mesh_count = mesh_count;
+	tmp.textures = c.textures;
 	tmp.texture_count = c.texture_count;
 	opt_free_contents(&tmp);
 	return NULL;
@@ -1174,9 +1174,9 @@ int opt_rotation_scale_is_identity(const opt_rotation_scale_t* rs) {
 	/* Static meshes have one of two identity frames, depending on handedness.
 	 * Any other frame is a real rotation. */
 	static const opt_vec3_t za_pos = { 0, 0, 1 }, za_neg = { 0, 0, -1 };
-	static const opt_vec3_t ya     = { 0, 1, 0 };
+	static const opt_vec3_t ya = { 0, 1, 0 };
 	static const opt_vec3_t xa_pos = { 1, 0, 0 }, xa_neg = { -1, 0, 0 };
-	const float             tol = 64.0f;
+	const float tol = 64.0f;
 #define NEAR(a, b)                                                                                           \
 	(fabsf((a).x - (b).x * OPT_Q15_UNIT) < tol && fabsf((a).y - (b).y * OPT_Q15_UNIT) < tol &&               \
 	 fabsf((a).z - (b).z * OPT_Q15_UNIT) < tol)
@@ -1188,7 +1188,7 @@ int opt_rotation_scale_is_identity(const opt_rotation_scale_t* rs) {
 
 size_t opt_texture_mip_offset(const opt_texture_t* t, int level, int32_t* w, int32_t* h) {
 	int32_t ww = t->width, hh = t->height;
-	size_t  off = 0;
+	size_t off = 0;
 	if (level < 0 || level >= t->mip_count) {
 		if (w)
 			*w = ww;
@@ -1256,10 +1256,10 @@ int opt_palette_classic_lit(const uint8_t palette[OPT_PALETTE_BYTES], int index)
 
 int opt_palette_index_emissive(const opt_file_t* opt, const uint8_t palette[OPT_PALETTE_BYTES], int index,
 							   int tol) {
-	int      base     = opt_palette_base_shade(opt);
-	int      dim      = (opt && opt->version >= 5) ? OPT_XWA_DIM_SHADE : OPT_TIE_DIM_SHADE;
-	size_t   base_off = (size_t)base * OPT_PALETTE_COLORS * OPT_PALETTE_BPP + (size_t)index * OPT_PALETTE_BPP;
-	size_t   dim_off  = (size_t)dim * OPT_PALETTE_COLORS * OPT_PALETTE_BPP + (size_t)index * OPT_PALETTE_BPP;
+	int base = opt_palette_base_shade(opt);
+	int dim = (opt && opt->version >= 5) ? OPT_XWA_DIM_SHADE : OPT_TIE_DIM_SHADE;
+	size_t base_off = (size_t)base * OPT_PALETTE_COLORS * OPT_PALETTE_BPP + (size_t)index * OPT_PALETTE_BPP;
+	size_t dim_off = (size_t)dim * OPT_PALETTE_COLORS * OPT_PALETTE_BPP + (size_t)index * OPT_PALETTE_BPP;
 	uint16_t cb, cd;
 	memcpy(&cb, palette + base_off, sizeof cb);
 	memcpy(&cd, palette + dim_off, sizeof cd);
@@ -1283,7 +1283,7 @@ int opt_palette_index_emissive(const opt_file_t* opt, const uint8_t palette[OPT_
 
 void opt_palette_rgb(const uint8_t palette[OPT_PALETTE_BYTES], int shade, int index, uint8_t* r, uint8_t* g,
 					 uint8_t* b) {
-	size_t   off = (size_t)shade * OPT_PALETTE_COLORS * OPT_PALETTE_BPP + (size_t)index * OPT_PALETTE_BPP;
+	size_t off = (size_t)shade * OPT_PALETTE_COLORS * OPT_PALETTE_BPP + (size_t)index * OPT_PALETTE_BPP;
 	uint16_t c;
 	memcpy(&c, palette + off, sizeof c);
 	/* RGB565: RRRRR GGGGGG BBBBB. Scale to 8 bits with rounding, as Jeremy
@@ -1291,7 +1291,7 @@ void opt_palette_rgb(const uint8_t palette[OPT_PALETTE_BYTES], int shade, int in
 	unsigned r5 = (c >> 11) & 0x1F;
 	unsigned g6 = (c >> 5) & 0x3F;
 	unsigned b5 = c & 0x1F;
-	*r          = (uint8_t)((r5 * (255u * 2) + 31u) / (31u * 2));
-	*g          = (uint8_t)((g6 * (255u * 2) + 63u) / (63u * 2));
-	*b          = (uint8_t)((b5 * (255u * 2) + 31u) / (31u * 2));
+	*r = (uint8_t)((r5 * (255u * 2) + 31u) / (31u * 2));
+	*g = (uint8_t)((g6 * (255u * 2) + 63u) / (63u * 2));
+	*b = (uint8_t)((b5 * (255u * 2) + 31u) / (31u * 2));
 }

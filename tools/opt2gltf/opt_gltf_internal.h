@@ -35,14 +35,14 @@ static inline void swap_axis_v3(const opt_vec3_t* in, float out[3]) {
 
 static inline char* xstrdup(const char* s) {
 	size_t n = strlen(s);
-	char*  r = (char*)malloc(n + 1);
+	char* r = (char*)malloc(n + 1);
 	if (r)
 		memcpy(r, s, n + 1);
 	return r;
 }
 
 static inline char* xprintf_dup(const char* fmt, ...) {
-	char    buf[512];
+	char buf[512];
 	va_list ap;
 	va_start(ap, fmt);
 	vsnprintf(buf, sizeof buf, fmt, ap);
@@ -62,21 +62,21 @@ typedef struct {
 	/* The .bin buffer holds the vertices and indices of each mesh in turn.
 	 * Buffer views and accessors point into it. */
 	uint8_t* bin;
-	size_t   bin_size;
-	size_t   bin_cap;
+	size_t bin_size;
+	size_t bin_cap;
 
-	cgltf_buffer       buffer;
+	cgltf_buffer buffer;
 	cgltf_buffer_view* views;
-	size_t             views_count, views_cap;
-	cgltf_accessor*    accessors;
-	size_t             accessors_count, accessors_cap;
-	cgltf_image*       images;
-	size_t             images_count;
-	cgltf_texture*     textures;
-	size_t             textures_count;
-	cgltf_sampler      sampler; /* single repeat/linear sampler shared by all */
-	cgltf_material*    materials;
-	size_t             materials_count;
+	size_t views_count, views_cap;
+	cgltf_accessor* accessors;
+	size_t accessors_count, accessors_cap;
+	cgltf_image* images;
+	size_t images_count;
+	cgltf_texture* textures;
+	size_t textures_count;
+	cgltf_sampler sampler; /* single repeat/linear sampler shared by all */
+	cgltf_material* materials;
+	size_t materials_count;
 	/* For each material, its animation (its AERON_flight_model object) and
 	 * its screen (a JSON object), or NULL. Copies of a material share them. */
 	const char** material_anim;
@@ -85,24 +85,24 @@ typedef struct {
 	/* For each material, the given material whose skin layers it writes
 	 * (OptGltfMaterial.skins), or NULL. Copies of a material share it. */
 	const OptGltfMaterial** material_given;
-	cgltf_mesh*             meshes;
-	size_t                  meshes_count;
-	cgltf_primitive*        primitives;
-	size_t                  primitives_count, primitives_cap;
-	cgltf_attribute*        attributes;
-	size_t                  attributes_count, attributes_cap;
+	cgltf_mesh* meshes;
+	size_t meshes_count;
+	cgltf_primitive* primitives;
+	size_t primitives_count, primitives_cap;
+	cgltf_attribute* attributes;
+	size_t attributes_count, attributes_cap;
 	cgltf_material_mapping* mappings;
-	size_t                  mappings_count, mappings_cap;
+	size_t mappings_count, mappings_cap;
 	cgltf_material_variant* variants;
-	size_t                  variants_count;
-	cgltf_node*             nodes;
-	size_t                  nodes_count, nodes_cap;
-	cgltf_light*            lights;
-	size_t                  lights_count;
-	cgltf_camera            eye_camera; /* shared by the Cockpit hardpoints */
-	bool                    has_eye_camera;
-	cgltf_node**            root_children;
-	size_t                  root_children_count;
+	size_t variants_count;
+	cgltf_node* nodes;
+	size_t nodes_count, nodes_cap;
+	cgltf_light* lights;
+	size_t lights_count;
+	cgltf_camera eye_camera; /* shared by the Cockpit hardpoints */
+	bool has_eye_camera;
+	cgltf_node** root_children;
+	size_t root_children_count;
 
 	/* Strings used in the JSON. cgltf does not copy them when it writes, so
 	 * the build owns them. */
@@ -121,16 +121,16 @@ typedef struct OptGltfOwnedImage {
 	uint8_t* rgba;
 	uint32_t width;
 	uint32_t height;
-	bool     borrowed; /* pixels of a given material, owned by the caller */
+	bool borrowed; /* pixels of a given material, owned by the caller */
 } OptGltfOwnedImage;
 
 struct OptGltfDocument {
-	GltfBuild          gb;
-	cgltf_data         data;
-	cgltf_scene        scene;
-	cgltf_node**       scene_roots;
+	GltfBuild gb;
+	cgltf_data data;
+	cgltf_scene scene;
+	cgltf_node** scene_roots;
 	OptGltfOwnedImage* image_pixels;
-	size_t             image_pixels_count;
+	size_t image_pixels_count;
 };
 
 /* OPT faces index each corner separately, with separate vertex, UV and
@@ -153,14 +153,14 @@ typedef struct {
 
 typedef struct {
 	GltfVertex* vertices;
-	uint32_t*   indices; /* per face group, contiguous */
-	uint32_t    vertex_count;
-	uint32_t    vertex_cap;
-	uint32_t    index_count;
-	uint32_t    index_cap;
-	uint32_t*   fg_index_start;
-	uint32_t*   fg_index_count_arr;
-	uint32_t    fg_count; /* face groups with non-empty indices */
+	uint32_t* indices; /* per face group, contiguous */
+	uint32_t vertex_count;
+	uint32_t vertex_cap;
+	uint32_t index_count;
+	uint32_t index_cap;
+	uint32_t* fg_index_start;
+	uint32_t* fg_index_count_arr;
+	uint32_t fg_count; /* face groups with non-empty indices */
 	/* Defective canonical normals repaired while emitting vertices (see the
 	 * classic remap in opt_gltf_built_mesh_from_opt). */
 	uint32_t fixed_zero_normals;
@@ -171,8 +171,8 @@ typedef struct {
 	uint32_t kept_repeats;
 	/* Triangles left out because a corner's vertex index is out of range. */
 	uint32_t bad_triangles;
-	bool     has_tangents;  /* vertices carry TANGENT (opt_gltf_generate_tangents) */
-	bool     out_of_memory; /* growing the vertices or indices failed */
+	bool has_tangents;  /* vertices carry TANGENT (opt_gltf_generate_tangents) */
+	bool out_of_memory; /* growing the vertices or indices failed */
 } BuiltMesh;
 
 /* Some shipped OPTs have meshes with vertices but no LOD 0 faces. For
@@ -184,47 +184,47 @@ typedef struct {
  * its own vertices. The result has the same positions, no faces, and draws
  * nothing. */
 typedef struct FacelessPatch {
-	opt_file_t        file;
-	opt_mesh_t*       meshes;
-	opt_lod_t*        lods;
+	opt_file_t file;
+	opt_mesh_t* meshes;
+	opt_lod_t* lods;
 	opt_face_group_t* groups;
-	opt_face_t*       faces;
+	opt_face_t* faces;
 } FacelessPatch;
 
 /* The face groups of a control (OptGltfControl) in one mesh: their own
  * geometry, with only the vertices they use, positioned from the control's
  * pivot. */
 typedef struct ControlMesh {
-	int32_t     mesh_index;
-	size_t      control;
-	BuiltMesh   built;
+	int32_t mesh_index;
+	size_t control;
+	BuiltMesh built;
 	cgltf_mesh* mesh;
 } ControlMesh;
 
 /* State shared by the phases of the build. */
 typedef struct Build {
-	const opt_file_t*          opt;
-	const char*                basename;
+	const opt_file_t* opt;
+	const char* basename;
 	const OptGltfBuildOptions* options;
-	opt_error_t*               error;
-	const OptGltfMaterial*     materials; /* the given materials, or NULL */
-	const OptGltfVariants*     variants;
-	const OptGltfScreen*       screens;
-	const char* const*         buttons;
-	float                      smooth_angle; /* negative to keep the OPT's own normals */
-	bool                       repair_normals;
-	bool                       emissive;
-	bool                       fullbright;
-	float                      fullbright_strength;
+	opt_error_t* error;
+	const OptGltfMaterial* materials; /* the given materials, or NULL */
+	const OptGltfVariants* variants;
+	const OptGltfScreen* screens;
+	const char* const* buttons;
+	float smooth_angle; /* negative to keep the OPT's own normals */
+	bool repair_normals;
+	bool emissive;
+	bool fullbright;
+	float fullbright_strength;
 	/* The palette row that holds the base colours. It depends on the game
 	 * that made the file (XWA = 8, TIE98/XvT = 15). Sampling the wrong row
 	 * washes XWA textures out to a faintly magenta white. */
 	int base_shade;
 
 	OptGltfDocument* document;
-	GltfBuild*       gb;
-	size_t           image_slot; /* the next image and texture slot */
-	size_t           image_count;
+	GltfBuild* gb;
+	size_t image_slot; /* the next image and texture slot */
+	size_t image_count;
 
 	/* For each texture, whether it has self-lit texels (stock emissive). */
 	int* tex_emissive;
@@ -240,14 +240,14 @@ typedef struct Build {
 	/* The control meshes, in mesh order, then control order. Their face
 	 * groups have no indices left in `built`. */
 	ControlMesh* control_meshes;
-	size_t       control_mesh_count;
-	int          max_state_count; /* drives KHR_materials_variants */
-	size_t       state_variant_count;
-	size_t       given_variant_count;
+	size_t control_mesh_count;
+	int max_state_count; /* drives KHR_materials_variants */
+	size_t state_variant_count;
+	size_t given_variant_count;
 	/* Copies made by opt_gltf_promoted_material, indexed by
 	 * [base material * 2 + rank - 1]. */
 	cgltf_material** promoted;
-	size_t           base_material_count;
+	size_t base_material_count;
 } Build;
 
 /* ---- opt_gltf.c --------------------------------------------------------- */
@@ -263,26 +263,26 @@ void opt_gltf_log(const OptGltfBuildOptions* options, bool warning, const char* 
 void* opt_gltf_push_array(void** arr, size_t* count, size_t* cap, size_t elem_size, size_t want);
 char* opt_gltf_keep_string(GltfBuild* gb, char* s);
 /* The texture whose image has the pixels `rgba`, or -1. */
-int                opt_gltf_texture_of_pixels(const OptGltfDocument* document, const uint8_t* rgba);
-bool               opt_gltf_set_extension(GltfBuild* build, cgltf_node* node, cJSON* object);
-size_t             opt_gltf_bin_append(GltfBuild* gb, const void* data, size_t bytes);
+int opt_gltf_texture_of_pixels(const OptGltfDocument* document, const uint8_t* rgba);
+bool opt_gltf_set_extension(GltfBuild* build, cgltf_node* node, cJSON* object);
+size_t opt_gltf_bin_append(GltfBuild* gb, const void* data, size_t bytes);
 cgltf_buffer_view* opt_gltf_new_view(GltfBuild* gb, size_t offset, size_t bytes, cgltf_buffer_view_type type);
-cgltf_accessor*    opt_gltf_new_accessor(GltfBuild* gb, cgltf_buffer_view* view, cgltf_size count,
-										 cgltf_type type, cgltf_component_type comp);
-cgltf_texture*     opt_gltf_set_image(OptGltfDocument* document, size_t slot, uint8_t* rgba, uint32_t width,
-									  uint32_t height, char* name, char* file);
-bool               opt_gltf_prune_unused(OptGltfDocument* document);
+cgltf_accessor* opt_gltf_new_accessor(GltfBuild* gb, cgltf_buffer_view* view, cgltf_size count,
+									  cgltf_type type, cgltf_component_type comp);
+cgltf_texture* opt_gltf_set_image(OptGltfDocument* document, size_t slot, uint8_t* rgba, uint32_t width,
+								  uint32_t height, char* name, char* file);
+bool opt_gltf_prune_unused(OptGltfDocument* document);
 
 /* ---- opt_gltf_material.c ------------------------------------------------ */
 
-bool            opt_gltf_validate_alpha_overrides(const OptGltfBuildOptions* options, opt_error_t* error);
-bool            opt_gltf_prepare_textures(Build* b);
-bool            opt_gltf_build_materials(Build* b);
-int             opt_gltf_alpha_class_rank(const cgltf_material* m);
+bool opt_gltf_validate_alpha_overrides(const OptGltfBuildOptions* options, opt_error_t* error);
+bool opt_gltf_prepare_textures(Build* b);
+bool opt_gltf_build_materials(Build* b);
+int opt_gltf_alpha_class_rank(const cgltf_material* m);
 cgltf_material* opt_gltf_promoted_material(GltfBuild* build, cgltf_material* base, int rank,
 										   size_t base_count, cgltf_material** cache);
-bool            opt_gltf_add_energy(cJSON* object, unsigned bits);
-bool            opt_gltf_material_extensions(OptGltfDocument* document, unsigned* common_energy);
+bool opt_gltf_add_energy(cJSON* object, unsigned bits);
+bool opt_gltf_material_extensions(OptGltfDocument* document, unsigned* common_energy);
 
 /* ---- opt_gltf_mesh.c ---------------------------------------------------- */
 
@@ -292,6 +292,6 @@ bool opt_gltf_built_mesh_from_opt(BuiltMesh* bm, const opt_mesh_t* m, float mete
 bool opt_gltf_generate_tangents(BuiltMesh* bm);
 const opt_file_t* opt_gltf_faceless_patch_apply(const opt_file_t* opt, const OptGltfBuildOptions* options,
 												FacelessPatch* patch);
-void              opt_gltf_faceless_patch_free(FacelessPatch* patch);
+void opt_gltf_faceless_patch_free(FacelessPatch* patch);
 
 #endif /* AERON_OPT2GLTF_OPT_GLTF_INTERNAL_H */

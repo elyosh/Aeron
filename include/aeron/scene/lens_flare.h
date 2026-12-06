@@ -47,14 +47,14 @@ typedef enum AeronSceneLensFlareShape {
 
 typedef struct AeronSceneLensFlareElement {
 	AeronSceneLensFlareShape shape;
-	float                    position;  /* along the line from the centre to S */
-	float                    offset[2]; /* added to the centre, in flare units */
-	float                    stretch;
-	float                    size;     /* by shape, see AeronSceneLensFlareShape */
-	float                    power;    /* disc: the edge's sharpness; streak: how fast it falls across */
-	float                    rotation; /* hexagon and streak, radians, toward +y */
-	float                    color[3]; /* display value at the shape's 1, before the intensity */
-	bool                     tinted;   /* times the desc's tint */
+	float position;  /* along the line from the centre to S */
+	float offset[2]; /* added to the centre, in flare units */
+	float stretch;
+	float size;     /* by shape, see AeronSceneLensFlareShape */
+	float power;    /* disc: the edge's sharpness; streak: how fast it falls across */
+	float rotation; /* hexagon and streak, radians, toward +y */
+	float color[3]; /* display value at the shape's 1, before the intensity */
+	bool tinted;    /* times the desc's tint */
 } AeronSceneLensFlareElement;
 
 /* Sets the elements of the scene's flare, kept until the next call. Copies

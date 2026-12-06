@@ -27,13 +27,13 @@
 
 /* ---- The game's AgX "punchy" without its highlight ramp (aeron's present shader), then sRGB ---- */
 
-static const double AGX_INSET[3][3]  = { { 0.842479062253094, 0.0784335999999992, 0.0792237451477643 },
-										 { 0.0423282422610123, 0.878468636469772, 0.0784336 },
-										 { 0.0423756549057051, 0.0784336, 0.879142973793104 } };
+static const double AGX_INSET[3][3] = { { 0.842479062253094, 0.0784335999999992, 0.0792237451477643 },
+										{ 0.0423282422610123, 0.878468636469772, 0.0784336 },
+										{ 0.0423756549057051, 0.0784336, 0.879142973793104 } };
 static const double AGX_OUTSET[3][3] = { { 1.19687900512017, -0.0980208811401368, -0.0990297440797205 },
 										 { -0.0528968517574562, 1.15190312990417, -0.0989611768448433 },
 										 { -0.0529716355144438, -0.0980434501171241, 1.15107367264116 } };
-static const double LUMINANCE[3]     = { 0.2126, 0.7152, 0.0722 };
+static const double LUMINANCE[3] = { 0.2126, 0.7152, 0.0722 };
 #define AGX_MIN_EV -12.47393
 #define AGX_MAX_EV 4.026069
 #define PUNCHY_POWER 1.1
@@ -64,7 +64,7 @@ static void shown(const double in[3], double out[3]) {
 		for (int c = 0; c < 3; ++c)
 			v += AGX_INSET[r][c] * fmax(in[c], 0.0);
 		const double t = clamp01((log2(fmax(v, 1e-10)) - AGX_MIN_EV) / (AGX_MAX_EV - AGX_MIN_EV));
-		agx[r]         = pow(clamp01(agx_curve(t)), PUNCHY_POWER);
+		agx[r] = pow(clamp01(agx_curve(t)), PUNCHY_POWER);
 	}
 	const double l = luminance(agx);
 	for (int r = 0; r < 3; ++r)
@@ -73,7 +73,7 @@ static void shown(const double in[3], double out[3]) {
 		double v = 0;
 		for (int c = 0; c < 3; ++c)
 			v += AGX_OUTSET[r][c] * agx[c];
-		v      = clamp01(pow(fmax(v, 0.0), DISPLAY_GAMMA));
+		v = clamp01(pow(fmax(v, 0.0), DISPLAY_GAMMA));
 		out[r] = v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - 0.055;
 	}
 }
@@ -88,8 +88,8 @@ static double saturation(const double rgb[3]) {
 /* Scales the colour's saturation around its luminance by `factor`, reduced where a channel would go below
  * 0. */
 static void resaturate(const double in[3], double factor, double out[3]) {
-	const double l     = luminance(in);
-	double       limit = INFINITY;
+	const double l = luminance(in);
+	double limit = INFINITY;
 	for (int c = 0; c < 3; ++c) {
 		out[c] = l + factor * (in[c] - l);
 		if (in[c] - l < 0)
@@ -116,8 +116,8 @@ static double interpolate(double x, const double* xs, const double* ys, int n) {
 /* Applies the brightness curve to a colour, with a slope of 1 (in log) past its ends. */
 static void apply_curve(const SixwayLook* look, const double in[3], double out[3]) {
 	const double l = fmax(luminance(in), 1e-6), x = log(l);
-	const int    n = look->curve_points;
-	double       y;
+	const int n = look->curve_points;
+	double y;
 	if (x < look->curve_in[0])
 		y = look->curve_out[0] + (x - look->curve_in[0]);
 	else if (x > look->curve_in[n - 1])
@@ -132,11 +132,11 @@ static void apply_curve(const SixwayLook* look, const double in[3], double out[3
 /* Returns the saturation factor of a colour after the brightness curve. */
 static double saturation_factor(const SixwayLook* look, const double curved[3]) {
 	const double log_luminance = log(fmax(luminance(curved), 1e-6)), s = saturation(curved);
-	double       band_index[LOOK_BANDS];
+	double band_index[LOOK_BANDS];
 	for (int i = 0; i < LOOK_BANDS; ++i)
 		band_index[i] = i;
-	const double band  = interpolate(log_luminance, look->band_luminance, band_index, LOOK_BANDS);
-	const int    lower = (int)floor(band), upper = lower + 1 < LOOK_BANDS ? lower + 1 : LOOK_BANDS - 1;
+	const double band = interpolate(log_luminance, look->band_luminance, band_index, LOOK_BANDS);
+	const int lower = (int)floor(band), upper = lower + 1 < LOOK_BANDS ? lower + 1 : LOOK_BANDS - 1;
 	const double t = band - lower;
 	return (1 - t) * interpolate(s, look->band_saturation[lower], look->band_factor[lower], LOOK_RANKS) +
 		   t * interpolate(s, look->band_saturation[upper], look->band_factor[upper], LOOK_RANKS);
@@ -164,20 +164,20 @@ static int compare_doubles(const void* a, const void* b) {
 /* Same as numpy's quantile (linear) on sorted values. */
 static double quantile(const double* sorted, size_t n, double q) {
 	const double at = q * (double)(n - 1);
-	const size_t i  = (size_t)floor(at);
+	const size_t i = (size_t)floor(at);
 	return i + 1 < n ? sorted[i] + (at - (double)i) * (sorted[i + 1] - sorted[i]) : sorted[n - 1];
 }
 
 /* Step 1: finds the exposure at which AgX's display is closest to EmberGen's, on up to 60000 pixels. */
 static double fit_exposure(const LookPixel* pixels, size_t count) {
-	const size_t samples  = count < 60000 ? count : 60000;
-	double       best_gap = INFINITY, exposure = 0;
+	const size_t samples = count < 60000 ? count : 60000;
+	double best_gap = INFINITY, exposure = 0;
 	for (int k = 0; k < 120; ++k) {
-		const double e   = exp(log(0.05) + k * (log(8.0) - log(0.05)) / 119);
-		double       gap = 0;
+		const double e = exp(log(0.05) + k * (log(8.0) - log(0.05)) / 119);
+		double gap = 0;
 		for (size_t i = 0; i < samples; ++i) {
 			const LookPixel* p = &pixels[i * count / samples];
-			double           scene[3], display[3];
+			double scene[3], display[3];
 			for (int c = 0; c < 3; ++c)
 				scene[c] = p->hdr[c] * e;
 			shown(scene, display);
@@ -199,13 +199,13 @@ static double band_luminance_out(const LookPixel* pixels, const size_t* picked, 
 	for (size_t i = 0; i < n; ++i)
 		work[i] = luminance(pixels[picked[i]].sdr);
 	const double target = median(work, n);
-	double       low = 1e-4, high = 1e3;
+	double low = 1e-4, high = 1e3;
 	for (int step = 0; step < 50; ++step) {
 		const double v = sqrt(low * high);
 		for (size_t i = 0; i < n; ++i) {
 			const LookPixel* p = &pixels[picked[i]];
-			const double     l = luminance(p->hdr);
-			double           scene[3], display[3];
+			const double l = luminance(p->hdr);
+			double scene[3], display[3];
 			for (int c = 0; c < 3; ++c)
 				scene[c] = p->hdr[c] / l * v * exposure;
 			shown(scene, display);
@@ -223,17 +223,17 @@ static double band_luminance_out(const LookPixel* pixels, const size_t* picked, 
  * pixels. */
 static int fit_curve(const LookPixel* pixels, size_t count, SixwayLook* look, double* work) {
 	const double low = log(0.01), width = (log(60.0) - log(0.01)) / CURVE_BANDS;
-	size_t*      band_of              = malloc(sizeof(size_t) * count);
-	size_t       in_band[CURVE_BANDS] = { 0 };
+	size_t* band_of = malloc(sizeof(size_t) * count);
+	size_t in_band[CURVE_BANDS] = { 0 };
 	for (size_t p = 0; p < count; ++p) {
-		const double l    = luminance(pixels[p].hdr);
-		const int    band = l > 0 ? (int)floor((log(l) - low) / width) : -1;
-		band_of[p]        = band >= 0 && band < CURVE_BANDS ? (size_t)band : (size_t)-1;
+		const double l = luminance(pixels[p].hdr);
+		const int band = l > 0 ? (int)floor((log(l) - low) / width) : -1;
+		band_of[p] = band >= 0 && band < CURVE_BANDS ? (size_t)band : (size_t)-1;
 		if (band_of[p] != (size_t)-1)
 			++in_band[band];
 	}
-	double  curve_in[CURVE_BANDS], curve_out[CURVE_BANDS];
-	int     points = 0;
+	double curve_in[CURVE_BANDS], curve_out[CURVE_BANDS];
+	int points = 0;
 	size_t* picked = malloc(sizeof(size_t) * count);
 	for (int band = 0; band < CURVE_BANDS; ++band) {
 		if (in_band[band] < 200)
@@ -261,8 +261,8 @@ static int fit_curve(const LookPixel* pixels, size_t count, SixwayLook* look, do
 	/* keep at most LOOK_CURVE_MAX points, spread over the curve, including both ends */
 	const int kept = points < LOOK_CURVE_MAX ? points : LOOK_CURVE_MAX;
 	for (int i = 0; i < kept; ++i) {
-		const int from     = kept > 1 ? (int)((long)i * (points - 1) / (kept - 1)) : 0;
-		look->curve_in[i]  = curve_in[from];
+		const int from = kept > 1 ? (int)((long)i * (points - 1) / (kept - 1)) : 0;
+		look->curve_in[i] = curve_in[from];
 		look->curve_out[i] = log(curve_out[from]);
 	}
 	look->curve_points = kept;
@@ -313,11 +313,11 @@ static void fit_band(const CurvedPixels* curved, const size_t* in_band, size_t m
 	qsort(sorted_in, m, sizeof(double), compare_doubles);
 	qsort(sorted_out, m, sizeof(double), compare_doubles);
 	for (int rank = 0; rank < LOOK_RANKS; ++rank) {
-		factors[rank]                     = 1;
+		factors[rank] = 1;
 		look->band_saturation[band][rank] = 0;
-		const double low                  = quantile(sorted_in, m, (double)rank / LOOK_RANKS);
-		const double high                 = quantile(sorted_in, m, (double)(rank + 1) / LOOK_RANKS);
-		size_t       picked[3000], n = 0, all = 0;
+		const double low = quantile(sorted_in, m, (double)rank / LOOK_RANKS);
+		const double high = quantile(sorted_in, m, (double)(rank + 1) / LOOK_RANKS);
+		size_t picked[3000], n = 0, all = 0;
 		for (size_t a = 0; a < m; ++a) {
 			const double s = curved->saturation[in_band[a]];
 			if (s >= low && s <= high) {
@@ -333,7 +333,7 @@ static void fit_band(const CurvedPixels* curved, const size_t* in_band, size_t m
 		look->band_saturation[band][rank] = median(work, n);
 		/* EmberGen's saturation at the same level, in the same band */
 		const double target = quantile(sorted_out, m, (rank + 0.5) / LOOK_RANKS);
-		factors[rank]       = rank_factor(curved, picked, n, target, exposure, work);
+		factors[rank] = rank_factor(curved, picked, n, target, exposure, work);
 	}
 }
 
@@ -358,8 +358,8 @@ static void fit_saturation(const LookPixel* pixels, size_t count, SixwayLook* lo
 							malloc(sizeof(double) * count), malloc(sizeof(double) * count) };
 	for (size_t p = 0; p < count; ++p) {
 		apply_curve(look, pixels[p].hdr, &curved.rgb[p * 3]);
-		curved.log_luminance[p]  = log(fmax(luminance(&curved.rgb[p * 3]), 1e-6));
-		curved.saturation[p]     = saturation(&curved.rgb[p * 3]);
+		curved.log_luminance[p] = log(fmax(luminance(&curved.rgb[p * 3]), 1e-6));
+		curved.saturation[p] = saturation(&curved.rgb[p * 3]);
 		curved.sdr_saturation[p] = saturation(pixels[p].sdr);
 	}
 	/* band edges are luminance quantiles */
@@ -369,10 +369,10 @@ static void fit_saturation(const LookPixel* pixels, size_t count, SixwayLook* lo
 	double edges[LOOK_BANDS + 1];
 	for (int i = 0; i <= LOOK_BANDS; ++i)
 		edges[i] = quantile(sorted, count, (double)i / LOOK_BANDS);
-	size_t* in_band    = malloc(sizeof(size_t) * count);
-	double* sorted_in  = malloc(sizeof(double) * count);
+	size_t* in_band = malloc(sizeof(size_t) * count);
+	double* sorted_in = malloc(sizeof(double) * count);
 	double* sorted_out = malloc(sizeof(double) * count);
-	double  factors[LOOK_BANDS][LOOK_RANKS];
+	double factors[LOOK_BANDS][LOOK_RANKS];
 	for (int band = 0; band < LOOK_BANDS; ++band) {
 		size_t m = 0;
 		for (size_t p = 0; p < count; ++p)
@@ -385,7 +385,7 @@ static void fit_saturation(const LookPixel* pixels, size_t count, SixwayLook* lo
 	for (int band = 0; band < LOOK_BANDS; ++band) {
 		double highest = 0;
 		for (int rank = 0; rank < LOOK_RANKS; ++rank) {
-			highest                           = fmax(highest, fmax(look->band_saturation[band][rank], 1e-4));
+			highest = fmax(highest, fmax(look->band_saturation[band][rank], 1e-4));
 			look->band_saturation[band][rank] = highest + rank * 1e-6;
 		}
 	}
@@ -408,7 +408,7 @@ static void measure_gaps(const LookPixel* pixels, size_t count, SixwayLook* look
 		for (int c = 0; c < 3; ++c)
 			gap_look += fabs(display[c] - pixels[p].sdr[c]);
 	}
-	look->gap_agx  = gap_agx / (3.0 * count);
+	look->gap_agx = gap_agx / (3.0 * count);
 	look->gap_look = gap_look / (3.0 * count);
 }
 
@@ -423,9 +423,9 @@ int sixway_look_fit(const float* hdr, const float* sdr, size_t count, SixwayLook
 	for (size_t p = 0; p < count; ++p)
 		for (int c = 0; c < 3; ++c)
 			pixels[p].hdr[c] = hdr[p * 3 + c], pixels[p].sdr[c] = sdr[p * 3 + c];
-	double* work   = malloc(sizeof(double) * (count > 3000 ? count : 3000));
+	double* work = malloc(sizeof(double) * (count > 3000 ? count : 3000));
 	look->exposure = fit_exposure(pixels, count);
-	const int ok   = fit_curve(pixels, count, look, work);
+	const int ok = fit_curve(pixels, count, look, work);
 	if (!ok)
 		snprintf(err, err_size, "too few pixels per brightness band to fit the look");
 	else {
@@ -439,11 +439,11 @@ int sixway_look_fit(const float* hdr, const float* sdr, size_t count, SixwayLook
 /* ---- Reading an export ---- */
 
 int sixway_list_frames(const char* dir, char* prefix, size_t prefix_size, int** numbers) {
-	int    count = 0;
+	int count = 0;
 	char** names = SDL_GlobDirectory(dir, "*.exr", 0, &count);
-	int    found = 0;
-	*numbers     = malloc(sizeof(int) * (size_t)(count > 0 ? count : 1));
-	prefix[0]    = 0;
+	int found = 0;
+	*numbers = malloc(sizeof(int) * (size_t)(count > 0 ? count : 1));
+	prefix[0] = 0;
 	for (int i = 0; i < count; ++i) {
 		const char* last = strrchr(names[i], '_');
 		if (!last)
@@ -455,8 +455,8 @@ int sixway_list_frames(const char* dir, char* prefix, size_t prefix_size, int** 
 	SDL_free(names);
 	for (int i = 1; i < found; ++i)
 		for (int j = i; j > 0 && (*numbers)[j] < (*numbers)[j - 1]; --j) {
-			const int swap    = (*numbers)[j];
-			(*numbers)[j]     = (*numbers)[j - 1];
+			const int swap = (*numbers)[j];
+			(*numbers)[j] = (*numbers)[j - 1];
 			(*numbers)[j - 1] = swap;
 		}
 	return found;
@@ -474,7 +474,7 @@ static int has_part(const char* text, const char* part) {
 /* Returns whether the channels include `layer`.G and `layer`.B. */
 static int has_green_and_blue(char* const* channels, int count, const char* layer) {
 	const size_t length = strlen(layer);
-	int          green = 0, blue = 0;
+	int green = 0, blue = 0;
 	for (int c = 0; c < count; ++c)
 		if (!strncmp(channels[c], layer, length) && channels[c][length] == '.')
 			green |= !strcmp(channels[c] + length, ".G"), blue |= !strcmp(channels[c] + length, ".B");
@@ -485,11 +485,11 @@ static int has_green_and_blue(char* const* channels, int count, const char* laye
 static void list_layers(const char* path, char* const* channels, int count, char* err, size_t err_size) {
 	size_t at = (size_t)snprintf(
 		err, err_size, "%s: no SDR layer (Render All as EmberGen displays it). Layers found:", path);
-	const char* last        = NULL;
-	int         last_length = 0;
+	const char* last = NULL;
+	int last_length = 0;
 	for (int c = 0; c < count && at < err_size; ++c) {
-		const char* dot    = strrchr(channels[c], '.');
-		const int   length = dot ? (int)(dot - channels[c]) : (int)strlen(channels[c]);
+		const char* dot = strrchr(channels[c], '.');
+		const int length = dot ? (int)(dot - channels[c]) : (int)strlen(channels[c]);
 		if (!last || last_length != length || strncmp(last, channels[c], (size_t)length))
 			at += (size_t)snprintf(err + at, err_size - at, "%s \"%.*s\"", last ? "," : "", length,
 								   channels[c]);
@@ -501,16 +501,16 @@ static void list_layers(const char* path, char* const* channels, int count, char
  * in its name and R, G and B channels, preferably one named after Render All. Returns 1 with its name, or 0
  * with the layers found in err. */
 static int find_sdr_layer(const char* path, char* layer, size_t layer_size, char* err, size_t err_size) {
-	char**    channels = NULL;
-	const int count    = exr_channel_names(path, &channels, err, err_size);
+	char** channels = NULL;
+	const int count = exr_channel_names(path, &channels, err, err_size);
 	if (count < 0)
 		return 0;
 	int found = 0;
-	layer[0]  = 0;
+	layer[0] = 0;
 	for (int c = 0; c < count; ++c) {
-		const char*  dot    = strrchr(channels[c], '.');
+		const char* dot = strrchr(channels[c], '.');
 		const size_t length = dot ? (size_t)(dot - channels[c]) : 0;
-		char         name[256];
+		char name[256];
 		if (!dot || strcmp(dot, ".R") || length >= sizeof name)
 			continue;
 		snprintf(name, sizeof name, "%.*s", (int)length, channels[c]);
@@ -528,23 +528,23 @@ static int find_sdr_layer(const char* path, char* layer, size_t layer_size, char
 
 /* Pictures of the fit's frames, read in parallel. */
 typedef struct LookFrames {
-	const char*        export_dir;
-	const char*        prefix;
+	const char* export_dir;
+	const char* prefix;
 	const char* const* channels; /* Render All R, G, B and A, then the SDR layer's R, G and B */
-	const int*         numbers;
-	float**            hdr; /* per frame: RGBA per pixel, row by row */
-	float**            sdr; /* RGB per pixel */
-	int*               pixels;
-	char               err[512];
-	int                failed;
+	const int* numbers;
+	float** hdr; /* per frame: RGBA per pixel, row by row */
+	float** sdr; /* RGB per pixel */
+	int* pixels;
+	char err[512];
+	int failed;
 } LookFrames;
 
 static void read_look_frame(void* context, int i, int thread) {
 	(void)thread;
 	LookFrames* frames = context;
-	char        path[1200], err[512];
-	float*      planes[7];
-	int         width = 0, height = 0;
+	char path[1200], err[512];
+	float* planes[7];
+	int width = 0, height = 0;
 	snprintf(path, sizeof path, "%s/cam_front/%s%d.exr", frames->export_dir, frames->prefix,
 			 frames->numbers[i]);
 	if (!exr_read_channels(path, 7, frames->channels, &width, &height, planes, err, sizeof err)) {
@@ -552,9 +552,9 @@ static void read_look_frame(void* context, int i, int thread) {
 		return;
 	}
 	const size_t pixels = (size_t)width * height;
-	frames->pixels[i]   = width * height;
-	frames->hdr[i]      = malloc(sizeof(float) * 4 * pixels);
-	frames->sdr[i]      = malloc(sizeof(float) * 3 * pixels);
+	frames->pixels[i] = width * height;
+	frames->hdr[i] = malloc(sizeof(float) * 4 * pixels);
+	frames->sdr[i] = malloc(sizeof(float) * 3 * pixels);
 	for (size_t p = 0; p < pixels; ++p) {
 		for (int c = 0; c < 4; ++c)
 			frames->hdr[i][p * 4 + c] = planes[c][p];
@@ -571,15 +571,15 @@ static size_t opaque_pixels(const LookFrames* frames, int count, float** hdr, fl
 	for (int i = 0; i < count; ++i)
 		for (int p = 0; p < frames->pixels[i]; ++p)
 			opaque += frames->hdr[i][(size_t)p * 4 + 3] > OPAQUE_ALPHA;
-	*hdr       = malloc(sizeof(float) * 3 * (opaque ? opaque : 1));
-	*sdr       = malloc(sizeof(float) * 3 * (opaque ? opaque : 1));
+	*hdr = malloc(sizeof(float) * 3 * (opaque ? opaque : 1));
+	*sdr = malloc(sizeof(float) * 3 * (opaque ? opaque : 1));
 	size_t out = 0;
 	for (int i = 0; i < count; ++i)
 		for (int p = 0; p < frames->pixels[i]; ++p) {
 			if (!(frames->hdr[i][(size_t)p * 4 + 3] > OPAQUE_ALPHA))
 				continue;
 			for (int c = 0; c < 3; ++c)
-				(*hdr)[out * 3 + c]                  = frames->hdr[i][(size_t)p * 4 + c],
+				(*hdr)[out * 3 + c] = frames->hdr[i][(size_t)p * 4 + c],
 								 (*sdr)[out * 3 + c] = frames->sdr[i][(size_t)p * 3 + c];
 			++out;
 		}
@@ -598,22 +598,22 @@ int sixway_look_from_export(const char* export_dir, SixwayLook* look, char* err,
 	}
 	/* up to LOOK_FRAMES frames, evenly spread */
 	const int count = all < LOOK_FRAMES ? all : LOOK_FRAMES;
-	int       picked[LOOK_FRAMES];
+	int picked[LOOK_FRAMES];
 	for (int i = 0; i < count; ++i)
 		picked[i] = numbers[(long)i * all / count];
 	free(numbers);
 	snprintf(path, sizeof path, "%s/%s%d.exr", dir, prefix, picked[0]);
 	if (!find_sdr_layer(path, layer, sizeof layer, err, err_size))
 		return 0;
-	char        sdr_channels[3][300];
+	char sdr_channels[3][300];
 	const char* channels[7] = { "Render All.R",  "Render All.G",  "Render All.B", "Render All.A",
 								sdr_channels[0], sdr_channels[1], sdr_channels[2] };
 	for (int c = 0; c < 3; ++c)
 		snprintf(sdr_channels[c], sizeof sdr_channels[c], "%s.%c", layer, "RGB"[c]);
-	float*     hdr[LOOK_FRAMES]    = { 0 };
-	float*     sdr[LOOK_FRAMES]    = { 0 };
-	int        pixels[LOOK_FRAMES] = { 0 };
-	LookFrames frames              = { export_dir, prefix, channels, picked, hdr, sdr, pixels, "", 0 };
+	float* hdr[LOOK_FRAMES] = { 0 };
+	float* sdr[LOOK_FRAMES] = { 0 };
+	int pixels[LOOK_FRAMES] = { 0 };
+	LookFrames frames = { export_dir, prefix, channels, picked, hdr, sdr, pixels, "", 0 };
 	parallel_for(count, read_look_frame, &frames);
 	int ok = !frames.failed;
 	if (!ok)
@@ -621,8 +621,8 @@ int sixway_look_from_export(const char* export_dir, SixwayLook* look, char* err,
 	float *opaque_hdr = NULL, *opaque_sdr = NULL;
 	if (ok) {
 		const size_t opaque = opaque_pixels(&frames, count, &opaque_hdr, &opaque_sdr);
-		ok                  = sixway_look_fit(opaque_hdr, opaque_sdr, opaque, look, err, err_size);
-		look->frames        = count;
+		ok = sixway_look_fit(opaque_hdr, opaque_sdr, opaque, look, err, err_size);
+		look->frames = count;
 		snprintf(look->sdr_layer, sizeof look->sdr_layer, "%s", layer);
 	}
 	for (int i = 0; i < count; ++i)

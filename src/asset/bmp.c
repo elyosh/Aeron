@@ -3,12 +3,12 @@
 
 static int bmp_decode_rle8(const uint8_t* data, size_t size, uint8_t* indices, int width, int height,
 						   int top_down) {
-	const uint8_t* p           = data;
-	const uint8_t* end         = data + size;
-	const int64_t  pixels      = (int64_t)width * height;
-	const int64_t  row_step    = top_down ? width : -width;
-	int64_t        row_start   = top_down ? 0 : pixels - width;
-	int64_t        destination = row_start;
+	const uint8_t* p = data;
+	const uint8_t* end = data + size;
+	const int64_t pixels = (int64_t)width * height;
+	const int64_t row_step = top_down ? width : -width;
+	int64_t row_start = top_down ? 0 : pixels - width;
+	int64_t destination = row_start;
 	/* Original XvT assets use deltas and runs beyond the nominal row width.
 	 * Keep the row anchor independent of the linear write cursor: only EOL
 	 * resets the column, and every write must stay within the image allocation. */
@@ -60,28 +60,28 @@ bool AeronBmp_Decode(const void* data, size_t size, AeronIndexedFrame* out, Aero
 		bytes[1] != 'M')
 		return decode_error(error, 110, "invalid BMP input");
 	uint32_t pixel_offset = decode_u32(bytes + 10);
-	uint32_t dib_size     = decode_u32(bytes + 14);
+	uint32_t dib_size = decode_u32(bytes + 14);
 	if (dib_size < 40 || dib_size > size - 14u)
 		return decode_error(error, 110, "unsupported BMP header");
-	int      width         = decode_i32(bytes + 18);
-	int      signed_height = decode_i32(bytes + 22);
-	uint16_t planes        = decode_u16(bytes + 26);
-	uint16_t bpp           = decode_u16(bytes + 28);
-	uint32_t compression   = decode_u32(bytes + 30);
+	int width = decode_i32(bytes + 18);
+	int signed_height = decode_i32(bytes + 22);
+	uint16_t planes = decode_u16(bytes + 26);
+	uint16_t bpp = decode_u16(bytes + 28);
+	uint32_t compression = decode_u32(bytes + 30);
 	if (width <= 0 || width > 4096 || signed_height == 0 || signed_height < -4096 || signed_height > 4096 ||
 		planes != 1 || (compression != 0 && !(compression == 1 && bpp == 8)) || (bpp != 4 && bpp != 8))
 		return decode_error(error, 110, "unsupported BMP layout");
-	int      height      = signed_height < 0 ? -signed_height : signed_height;
+	int height = signed_height < 0 ? -signed_height : signed_height;
 	uint32_t color_count = decode_u32(bytes + 46);
 	if (!color_count)
 		color_count = 1u << bpp;
 	if (color_count > 256 || color_count * 4u > size - 14u - dib_size || pixel_offset > size ||
 		pixel_offset < (size_t)14 + dib_size + color_count * 4u)
 		return decode_error(error, 110, "malformed BMP palette");
-	uint8_t        palette[1024] = { 0 };
-	const uint8_t* disk_palette  = bytes + 14u + dib_size;
+	uint8_t palette[1024] = { 0 };
+	const uint8_t* disk_palette = bytes + 14u + dib_size;
 	for (uint32_t i = 0; i < color_count; i++) {
-		palette[4 * i]     = disk_palette[4 * i + 2];
+		palette[4 * i] = disk_palette[4 * i + 2];
 		palette[4 * i + 1] = disk_palette[4 * i + 1];
 		palette[4 * i + 2] = disk_palette[4 * i];
 		palette[4 * i + 3] = 255;
@@ -103,8 +103,8 @@ bool AeronBmp_Decode(const void* data, size_t size, AeronIndexedFrame* out, Aero
 			return decode_error(error, 110, "truncated BMP pixels");
 		}
 		for (int y = 0; y < height; y++) {
-			int            source_y = signed_height > 0 ? height - 1 - y : y;
-			const uint8_t* row      = bytes + pixel_offset + (size_t)source_y * row_stride;
+			int source_y = signed_height > 0 ? height - 1 - y : y;
+			const uint8_t* row = bytes + pixel_offset + (size_t)source_y * row_stride;
 			for (int x = 0; x < width; x++)
 				indices[(size_t)y * width + x] =
 					bpp == 8 ? row[x] : (uint8_t)((row[x / 2] >> ((x & 1) ? 0 : 4)) & 0x0f);
@@ -122,10 +122,10 @@ bool AeronBmp_Decode(const void* data, size_t size, AeronIndexedFrame* out, Aero
 		return decode_error(error, 112, "BMP allocation failed");
 	}
 	memset(coverage, 255, (size_t)width * height);
-	out->indices       = indices;
-	out->coverage      = coverage;
-	out->width         = (uint16_t)width;
-	out->height        = (uint16_t)height;
+	out->indices = indices;
+	out->coverage = coverage;
+	out->width = (uint16_t)width;
+	out->height = (uint16_t)height;
 	out->palette_count = (uint16_t)color_count;
 	memcpy(out->palette, palette, sizeof palette);
 	return true;

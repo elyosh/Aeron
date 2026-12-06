@@ -41,16 +41,16 @@ void Aeron_TimerDestroy(AeronTimer timer);
 typedef struct AeronMutex AeronMutex;
 
 AeronMutex* Aeron_MutexCreate(void);
-void        Aeron_MutexLock(AeronMutex* mutex);
-void        Aeron_MutexUnlock(AeronMutex* mutex);
-void        Aeron_MutexDestroy(AeronMutex* mutex);
+void Aeron_MutexLock(AeronMutex* mutex);
+void Aeron_MutexUnlock(AeronMutex* mutex);
+void Aeron_MutexDestroy(AeronMutex* mutex);
 
 /* Sequentially consistent access to a plain int shared between threads. `value`
    must be naturally aligned, and once any thread other than the owner can see
    it, only these calls may touch it. Aeron_AtomicAdd returns the previous value. */
-int  Aeron_AtomicLoad(volatile int* value);
+int Aeron_AtomicLoad(volatile int* value);
 void Aeron_AtomicStore(volatile int* value, int newValue);
-int  Aeron_AtomicAdd(volatile int* value, int delta);
+int Aeron_AtomicAdd(volatile int* value, int delta);
 
 #ifdef __cplusplus
 }

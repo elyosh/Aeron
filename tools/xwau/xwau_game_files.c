@@ -16,9 +16,9 @@ typedef struct Copy {
 	const char* game;
 	const char* stock_game;
 	const char* out;
-	size_t      missions, lists, sounds, music, replacements, converted;
-	XwauLines   targets;             /* the sound replacement files seen */
-	XwauLines   missing_stock_files; /* the stock files that the installation doesn't have */
+	size_t missions, lists, sounds, music, replacements, converted;
+	XwauLines targets;             /* the sound replacement files seen */
+	XwauLines missing_stock_files; /* the stock files that the installation doesn't have */
 } Copy;
 
 /* The path of `path` relative to the installation `game`. `path` comes from
@@ -35,9 +35,9 @@ static bool same_as_stock(const Copy* c, const char* rel, const char* data, size
 	char path[1024];
 	if (!Xwau_FindFile(c->stock_game, rel, path, sizeof path))
 		return false;
-	size_t     stock_size = 0;
-	char*      stock      = ReadWholeFile(path, &stock_size);
-	const bool same       = stock && stock_size == size && memcmp(stock, data, size) == 0;
+	size_t stock_size = 0;
+	char* stock = ReadWholeFile(path, &stock_size);
+	const bool same = stock && stock_size == size && memcmp(stock, data, size) == 0;
 	free(stock);
 	return same;
 }
@@ -45,10 +45,10 @@ static bool same_as_stock(const Copy* c, const char* rel, const char* data, size
 /* Copies the file at `path` to <out>/<rel>. With `if_changed`, a file that
  * the stock game has with the same bytes is skipped. Sets `*copied`. */
 static bool copy_file(Copy* c, const char* path, bool if_changed, bool* copied) {
-	*copied          = false;
-	const char* rel  = relative(c->game, path);
-	size_t      size = 0;
-	char*       data = ReadWholeFile(path, &size);
+	*copied = false;
+	const char* rel = relative(c->game, path);
+	size_t size = 0;
+	char* data = ReadWholeFile(path, &size);
 	if (!data) {
 		Report(path, "cannot be read");
 		return false;
@@ -58,8 +58,8 @@ static bool copy_file(Copy* c, const char* path, bool if_changed, bool* copied) 
 		return true;
 	}
 	/* A sound that the game can't play is converted to 16-bit PCM. */
-	uint8_t*            converted      = NULL;
-	size_t              converted_size = 0;
+	uint8_t* converted = NULL;
+	size_t converted_size = 0;
 	const XwauWavResult wav =
 		EndsWithNoCase(rel, ".wav")
 			? XwauSoundBanks_ConvertWav((const uint8_t*)data, size, &converted, &converted_size)
@@ -69,8 +69,8 @@ static bool copy_file(Copy* c, const char* path, bool if_changed, bool* copied) 
 	else if (wav == XWAU_WAV_BAD)
 		ReportFatal(path,
 					"isn't a WAV file that the import can read or convert to a sound the game can play");
-	char        target[2048], dir[2048];
-	bool        ok    = PathFormat(target, sizeof target, "%s/%s", c->out, rel);
+	char target[2048], dir[2048];
+	bool ok = PathFormat(target, sizeof target, "%s/%s", c->out, rel);
 	const char* slash = ok ? strrchr(target, '/') : NULL;
 	ok = ok && slash && PathFormat(dir, sizeof dir, "%.*s", (int)(slash - target), target) && MakeDirs(dir);
 	if (ok && !(ok = converted ? WriteWholeFile(target, converted, converted_size)
@@ -85,9 +85,9 @@ static bool copy_file(Copy* c, const char* path, bool if_changed, bool* copied) 
 /* Copies the files of folder `dir` and of its folders that differ from the
  * stock game's. */
 static bool copy_changed_tree(Copy* c, const char* dir) {
-	size_t count   = 0;
+	size_t count = 0;
 	char** entries = ListDir(dir, true, &count);
-	bool   ok      = true;
+	bool ok = true;
 	for (size_t i = 0; ok && i < count; ++i) {
 		char path[2048];
 		if (entries[i][0] == '.')
@@ -98,7 +98,7 @@ static bool copy_changed_tree(Copy* c, const char* dir) {
 			ok = copy_changed_tree(c, path);
 		} else if (IsFile(path)) {
 			bool copied = false;
-			ok          = copy_file(c, path, true, &copied);
+			ok = copy_file(c, path, true, &copied);
 			c->sounds += copied;
 		}
 	}
@@ -109,10 +109,10 @@ static bool copy_changed_tree(Copy* c, const char* dir) {
 /* Copies the files that the list Wave/<name> names and that the stock game
  * doesn't have. Each line starts with a path relative to Wave/. */
 static bool copy_listed_sounds(Copy* c, const char* wave, const char* name, XwauLines* named) {
-	char   path[2048];
+	char path[2048];
 	size_t size = 0;
-	char*  data = PathFormat(path, sizeof path, "%s/%s", wave, name) ? ReadWholeFile(path, &size) : NULL;
-	bool   ok   = true;
+	char* data = PathFormat(path, sizeof path, "%s/%s", wave, name) ? ReadWholeFile(path, &size) : NULL;
+	bool ok = true;
 	if (!data) {
 		Report(path, "cannot be read");
 		return false;
@@ -138,7 +138,7 @@ static bool copy_listed_sounds(Copy* c, const char* wave, const char* name, Xwau
 			if (!seen && !strstr(rel, "..") && !Xwau_FindFile(c->stock_game, rel, stock, sizeof stock) &&
 				Xwau_FindFile(c->game, rel, file, sizeof file)) {
 				bool copied = false;
-				ok          = copy_file(c, file, true, &copied) && XwauLines_Add(named, rel, strlen(rel));
+				ok = copy_file(c, file, true, &copied) && XwauLines_Add(named, rel, strlen(rel));
 				c->sounds += copied;
 			}
 		}
@@ -158,9 +158,9 @@ static bool copy_wave(Copy* c) {
 	char wave[1024];
 	if (!Xwau_FindDir(c->game, "Wave", wave, sizeof wave))
 		return true;
-	size_t count   = 0;
+	size_t count = 0;
 	char** entries = ListDir(wave, true, &count);
-	bool   ok      = true;
+	bool ok = true;
 	for (size_t i = 0; ok && i < count; ++i) {
 		char path[2048], rel[600], stock[1024];
 		if (entries[i][0] == '.')
@@ -173,7 +173,7 @@ static bool copy_wave(Copy* c) {
 				ok = copy_changed_tree(c, path);
 		} else if (IsFile(path) && Xwau_FindFile(c->stock_game, rel, stock, sizeof stock)) {
 			bool copied = false;
-			ok          = copy_file(c, path, true, &copied);
+			ok = copy_file(c, path, true, &copied);
 			c->sounds += copied;
 		}
 	}
@@ -192,9 +192,9 @@ static bool copy_music(Copy* c) {
 	char music[1024];
 	if (!Xwau_FindDir(c->game, "Music", music, sizeof music))
 		return true;
-	size_t count   = 0;
+	size_t count = 0;
 	char** entries = ListDir(music, true, &count);
-	bool   ok      = true;
+	bool ok = true;
 	for (size_t i = 0; ok && i < count; ++i) {
 		char path[2048], rel[600], stock[1024];
 		if (entries[i][0] == '.' || !EndsWithNoCase(entries[i], ".imc"))
@@ -204,7 +204,7 @@ static bool copy_music(Copy* c) {
 			break;
 		if (IsFile(path) && Xwau_FindFile(c->stock_game, rel, stock, sizeof stock)) {
 			bool copied = false;
-			ok          = copy_file(c, path, true, &copied);
+			ok = copy_file(c, path, true, &copied);
 			c->music += copied;
 		}
 	}
@@ -220,9 +220,9 @@ static bool find_missing_stock_files(Copy* c, const char* rel) {
 	char stock[1024];
 	if (!Xwau_FindDir(c->stock_game, rel, stock, sizeof stock))
 		return true;
-	size_t count   = 0;
+	size_t count = 0;
 	char** entries = ListDir(stock, true, &count);
-	bool   ok      = true;
+	bool ok = true;
 	for (size_t i = 0; ok && i < count; ++i) {
 		char path[2048], entry[1200], found[1024];
 		if (entries[i][0] == '.')
@@ -271,17 +271,17 @@ static bool write_removed_files(const Copy* c) {
  * they differ from the stock game's. */
 static bool copy_mission_sounds(Copy* c, const char* base) {
 	XwauMissionSounds sounds;
-	bool              ok = XwauMissionSounds_Read(c->game, c->stock_game, base, false, &sounds);
+	bool ok = XwauMissionSounds_Read(c->game, c->stock_game, base, false, &sounds);
 	for (size_t i = 0; ok && i < sounds.count; ++i) {
-		const char* rel  = relative(c->game, sounds.items[i].to_path);
-		bool        seen = false;
+		const char* rel = relative(c->game, sounds.items[i].to_path);
+		bool seen = false;
 		for (size_t k = 0; !seen && k < c->targets.count; ++k)
 			seen = strcasecmp(c->targets.items[k], rel) == 0;
 		if (seen)
 			continue;
 		bool copied = false;
-		ok          = copy_file(c, sounds.items[i].to_path, true, &copied) &&
-					  XwauLines_Add(&c->targets, rel, strlen(rel));
+		ok = copy_file(c, sounds.items[i].to_path, true, &copied) &&
+			 XwauLines_Add(&c->targets, rel, strlen(rel));
 		c->replacements += copied;
 	}
 	XwauMissionSounds_Free(&sounds);
@@ -295,19 +295,19 @@ static bool copy_list(Copy* c, const char* rel) {
 	if (!Xwau_FindFile(c->game, rel, path, sizeof path))
 		return true;
 	bool copied = false;
-	bool ok     = copy_file(c, path, true, &copied);
+	bool ok = copy_file(c, path, true, &copied);
 	c->lists += copied;
 	return ok;
 }
 
 bool XwauGameFiles_Copy(const char* game, const char* stock_game, const char* out) {
-	Copy c  = { .game = game, .stock_game = stock_game, .out = out };
+	Copy c = { .game = game, .stock_game = stock_game, .out = out };
 	bool ok = true;
 	for (size_t d = 0; ok && d < sizeof kMissionDirs / sizeof kMissionDirs[0]; ++d) {
 		char dir[1024];
 		if (!Xwau_FindDir(game, kMissionDirs[d], dir, sizeof dir))
 			continue;
-		size_t count   = 0;
+		size_t count = 0;
 		char** entries = ListDir(dir, true, &count);
 		for (size_t i = 0; ok && i < count; ++i) {
 			char path[2048];

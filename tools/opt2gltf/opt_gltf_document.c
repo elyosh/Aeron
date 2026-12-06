@@ -28,14 +28,14 @@ char* opt_gltf_keep_string(GltfBuild* gb, char* s) {
 		return NULL;
 	}
 	if (gb->owned_strings_count + 1 > gb->owned_strings_cap) {
-		size_t ncap  = gb->owned_strings_cap ? gb->owned_strings_cap * 2 : 64;
+		size_t ncap = gb->owned_strings_cap ? gb->owned_strings_cap * 2 : 64;
 		char** grown = (char**)realloc(gb->owned_strings, ncap * sizeof(char*));
 		if (!grown) {
 			free(s);
 			gb->out_of_memory = true;
 			return NULL;
 		}
-		gb->owned_strings     = grown;
+		gb->owned_strings = grown;
 		gb->owned_strings_cap = ncap;
 	}
 	gb->owned_strings[gb->owned_strings_count++] = s;
@@ -46,15 +46,15 @@ char* opt_gltf_keep_string(GltfBuild* gb, char* s) {
  * deletes `object`. */
 bool opt_gltf_set_extension(GltfBuild* build, cgltf_node* node, cJSON* object) {
 	cgltf_extension* extension = (cgltf_extension*)calloc(1, sizeof *extension);
-	char*            data      = OptJson_Print(object);
+	char* data = OptJson_Print(object);
 	if (!extension || !data) {
 		free(extension);
 		free(data);
 		return false;
 	}
-	extension->name        = (char*)"AERON_flight_model";
-	extension->data        = opt_gltf_keep_string(build, data);
-	node->extensions       = extension;
+	extension->name = (char*)"AERON_flight_model";
+	extension->data = opt_gltf_keep_string(build, data);
+	node->extensions = extension;
 	node->extensions_count = 1;
 	return true;
 }
@@ -71,7 +71,7 @@ size_t opt_gltf_bin_append(GltfBuild* gb, const void* data, size_t bytes) {
 			gb->out_of_memory = true;
 			return 0;
 		}
-		gb->bin     = grown;
+		gb->bin = grown;
 		gb->bin_cap = ncap;
 	}
 	/* Align to 4 bytes, which covers both float and uint16 components. */
@@ -87,10 +87,10 @@ cgltf_buffer_view* opt_gltf_new_view(GltfBuild* gb, size_t offset, size_t bytes,
 									 cgltf_buffer_view_type type) {
 	cgltf_buffer_view* v = (cgltf_buffer_view*)opt_gltf_push_array((void**)&gb->views, &gb->views_count,
 																   &gb->views_cap, sizeof *v, 1);
-	v->buffer            = &gb->buffer;
-	v->offset            = offset;
-	v->size              = bytes;
-	v->type              = type;
+	v->buffer = &gb->buffer;
+	v->offset = offset;
+	v->size = bytes;
+	v->type = type;
 	return v;
 }
 
@@ -98,10 +98,10 @@ cgltf_accessor* opt_gltf_new_accessor(GltfBuild* gb, cgltf_buffer_view* view, cg
 									  cgltf_type type, cgltf_component_type comp) {
 	cgltf_accessor* a = (cgltf_accessor*)opt_gltf_push_array((void**)&gb->accessors, &gb->accessors_count,
 															 &gb->accessors_cap, sizeof *a, 1);
-	a->buffer_view    = view;
-	a->offset         = 0;
-	a->count          = count;
-	a->type           = type;
+	a->buffer_view = view;
+	a->offset = 0;
+	a->count = count;
+	a->type = type;
 	a->component_type = comp;
 	/* cgltf sets the stride when it parses a file. This graph is built
 	 * directly, so the stride is set here for accessor reads. */
@@ -113,17 +113,17 @@ cgltf_accessor* opt_gltf_new_accessor(GltfBuild* gb, cgltf_buffer_view* view, cg
  * textures/<file>. Takes ownership of `rgba`, `name` and `file`. */
 cgltf_texture* opt_gltf_set_image(OptGltfDocument* document, size_t slot, uint8_t* rgba, uint32_t width,
 								  uint32_t height, char* name, char* file) {
-	GltfBuild* build                    = &document->gb;
-	document->image_pixels[slot].rgba   = rgba;
-	document->image_pixels[slot].width  = width;
+	GltfBuild* build = &document->gb;
+	document->image_pixels[slot].rgba = rgba;
+	document->image_pixels[slot].width = width;
 	document->image_pixels[slot].height = height;
-	build->images[slot].name            = opt_gltf_keep_string(build, name);
-	build->images[slot].uri             = opt_gltf_keep_string(build, xprintf_dup("textures/%s", file));
+	build->images[slot].name = opt_gltf_keep_string(build, name);
+	build->images[slot].uri = opt_gltf_keep_string(build, xprintf_dup("textures/%s", file));
 	free(file);
 	build->images[slot].mime_type = "image/png";
-	build->textures[slot].image   = &build->images[slot];
+	build->textures[slot].image = &build->images[slot];
 	build->textures[slot].sampler = &build->sampler;
-	build->textures[slot].name    = build->images[slot].name;
+	build->textures[slot].name = build->images[slot].name;
 	return &build->textures[slot];
 }
 
@@ -174,11 +174,11 @@ int opt_gltf_texture_of_pixels(const OptGltfDocument* document, const uint8_t* r
  * images that only those materials used. cgltf references them by pointer,
  * so the arrays are compacted and the pointers are updated. */
 bool opt_gltf_prune_unused(OptGltfDocument* document) {
-	GltfBuild*   gb = &document->gb;
+	GltfBuild* gb = &document->gb;
 	const size_t largest =
 		gb->materials_count > gb->textures_count ? gb->materials_count : gb->textures_count;
 	const size_t count = largest > gb->images_count ? largest : gb->images_count;
-	size_t*      to    = (size_t*)malloc((count ? count : 1) * sizeof *to);
+	size_t* to = (size_t*)malloc((count ? count : 1) * sizeof *to);
 	if (!to)
 		return false;
 
@@ -197,8 +197,8 @@ bool opt_gltf_prune_unused(OptGltfDocument* document) {
 	for (size_t m = 0; m < gb->materials_count; ++m) {
 		if (to[m] == SIZE_MAX)
 			continue;
-		gb->materials[kept]       = gb->materials[m];
-		gb->material_anim[kept]   = gb->material_anim[m];
+		gb->materials[kept] = gb->materials[m];
+		gb->material_anim[kept] = gb->material_anim[m];
 		gb->material_screen[kept] = gb->material_screen[m];
 		gb->material_buttons[kept] = gb->material_buttons[m];
 		if (gb->material_given)
@@ -241,7 +241,7 @@ bool opt_gltf_prune_unused(OptGltfDocument* document) {
 		if (to[t] == SIZE_MAX)
 			continue;
 		gb->textures[kept] = gb->textures[t];
-		to[t]              = kept++;
+		to[t] = kept++;
 	}
 	for (size_t m = 0; m < gb->materials_count; ++m) {
 		material_views(&gb->materials[m], views);
@@ -264,9 +264,9 @@ bool opt_gltf_prune_unused(OptGltfDocument* document) {
 				free(document->image_pixels[i].rgba);
 			continue;
 		}
-		gb->images[kept]             = gb->images[i];
+		gb->images[kept] = gb->images[i];
 		document->image_pixels[kept] = document->image_pixels[i];
-		to[i]                        = kept++;
+		to[i] = kept++;
 	}
 	for (size_t i = gb->images_count; i < document->image_pixels_count; ++i)
 		if (!document->image_pixels[i].borrowed)
@@ -274,7 +274,7 @@ bool opt_gltf_prune_unused(OptGltfDocument* document) {
 	for (size_t t = 0; t < gb->textures_count; ++t)
 		if (gb->textures[t].image)
 			gb->textures[t].image = &gb->images[to[gb->textures[t].image - gb->images]];
-	gb->images_count             = kept;
+	gb->images_count = kept;
 	document->image_pixels_count = kept;
 	free(to);
 	return true;
@@ -292,8 +292,8 @@ bool OptGltf_ImageView(const OptGltfDocument* document, const cgltf_image* image
 	const OptGltfOwnedImage* owned = &document->image_pixels[index];
 	if (!owned->rgba || owned->width == 0 || owned->height == 0)
 		return false;
-	out_view->rgba   = owned->rgba;
-	out_view->width  = owned->width;
+	out_view->rgba = owned->rgba;
+	out_view->width = owned->width;
 	out_view->height = owned->height;
 	return true;
 }

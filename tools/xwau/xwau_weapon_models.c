@@ -24,7 +24,7 @@ static bool read_value(const char* game, const XwauSection* section, const char*
 	size_t length = 0;
 	for (; value[length]; ++length)
 		path[length] = value[length] == '\\' ? '/' : value[length];
-	path[length]     = '\0';
+	path[length] = '\0';
 	const char* name = path + strlen("FlightModels/");
 	if (strncasecmp(path, "FlightModels/", strlen("FlightModels/")) != 0 || strchr(name, '/') ||
 		!EndsWithNoCase(name, ".opt")) {
@@ -51,7 +51,7 @@ static bool read_value(const char* game, const XwauSection* section, const char*
 }
 
 bool XwauWeaponModels_Read(const char* game, const char* model, bool report, XwauWeaponModels* out) {
-	char        keys[XWAU_WEAPON_MODELS_COUNT][16];
+	char keys[XWAU_WEAPON_MODELS_COUNT][16];
 	const char* known[XWAU_WEAPON_MODELS_COUNT + 1];
 	XwauSection section;
 	memset(out, 0, sizeof *out);
@@ -87,20 +87,20 @@ bool XwauWeaponModels_FindAll(const char* game, XwauLines* keys) {
 		return true;
 	size_t count = 0;
 	char** names = ListDir(dir, true, &count);
-	bool   ok    = true;
+	bool ok = true;
 	for (size_t i = 0; ok && i < count; ++i) {
 		/* A model can have the section in its .ini file or a file of its
 		   own. */
 		static const char* const suffixes[] = { ".ini", "OptReplace.txt" };
-		char                     model[256];
-		const size_t             length = strlen(names[i]);
-		bool                     found  = false;
+		char model[256];
+		const size_t length = strlen(names[i]);
+		bool found = false;
 		for (size_t s = 0; !found && s < sizeof suffixes / sizeof suffixes[0]; ++s) {
 			const size_t suffix = strlen(suffixes[s]);
 			if (EndsWithNoCase(names[i], suffixes[s]) && length > suffix && length - suffix < sizeof model) {
 				memcpy(model, names[i], length - suffix);
 				model[length - suffix] = '\0';
-				found                  = true;
+				found = true;
 			}
 		}
 		if (!found || strcasecmp(model, "default") == 0)

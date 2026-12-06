@@ -33,16 +33,16 @@
 
 /* A level of the pyramid. */
 typedef struct Level {
-	int      w, h;
+	int w, h;
 	uint8_t *a, *b;   /* the two pictures */
 	uint8_t* b_ext;   /* picture b with BORDER texels repeated around it */
 	int16_t *ax, *ay; /* the gradients of picture a */
-	float *  ux, *uy; /* the dense flow */
+	float *ux, *uy;   /* the dense flow */
 } Level;
 
 /* The patches of a level, and what the search keeps for each one. */
 typedef struct Patches {
-	int    ws, hs;  /* patches across and down */
+	int ws, hs;     /* patches across and down */
 	float *vx, *vy; /* each patch's vector */
 	/* the sums of the gradients' products and of the gradients over the patch */
 	float *gxx, *gyy, *gxy, *gx, *gy;
@@ -66,7 +66,7 @@ static void resize_area(const uint8_t* src, int sw, int sh, uint8_t* dst, int dw
 	for (int y = 0; y < sh; ++y)
 		for (int x = 0; x < dw; ++x) {
 			const double x0 = x * sx, x1 = x0 + sx;
-			double       sum = 0.0;
+			double sum = 0.0;
 			for (int k = (int)x0; k < sw && k < x1; ++k)
 				sum += src[y * sw + k] * (fmin(x1, k + 1.0) - fmax(x0, (double)k));
 			rows[y * dw + x] = (float)(sum / sx);
@@ -77,7 +77,7 @@ static void resize_area(const uint8_t* src, int sw, int sh, uint8_t* dst, int dw
 			double sum = 0.0;
 			for (int k = (int)y0; k < sh && k < y1; ++k)
 				sum += rows[k * dw + x] * (fmin(y1, k + 1.0) - fmax(y0, (double)k));
-			const double v  = floor(sum / sy + 0.5);
+			const double v = floor(sum / sy + 0.5);
 			dst[y * dw + x] = (uint8_t)(v < 0.0 ? 0.0 : v > 255.0 ? 255.0 : v);
 		}
 	}
@@ -89,7 +89,7 @@ static void resize_linear(const float* src, int sw, int sh, float* dst, int dw, 
 	const float fx = (float)sw / dw, fy = (float)sh / dh;
 	for (int y = 0; y < dh; ++y) {
 		float sy = (y + 0.5f) * fy - 0.5f;
-		int   y0 = (int)floorf(sy);
+		int y0 = (int)floorf(sy);
 		float ty = sy - y0;
 		if (y0 < 0)
 			y0 = 0, ty = 0.0f;
@@ -98,16 +98,16 @@ static void resize_linear(const float* src, int sw, int sh, float* dst, int dw, 
 		const int y1 = y0 + 1 < sh ? y0 + 1 : y0;
 		for (int x = 0; x < dw; ++x) {
 			float sx = (x + 0.5f) * fx - 0.5f;
-			int   x0 = (int)floorf(sx);
+			int x0 = (int)floorf(sx);
 			float tx = sx - x0;
 			if (x0 < 0)
 				x0 = 0, tx = 0.0f;
 			if (x0 >= sw - 1)
 				x0 = sw - 1, tx = 0.0f;
-			const int   x1     = x0 + 1 < sw ? x0 + 1 : x0;
-			const float top    = src[y0 * sw + x0] + (src[y0 * sw + x1] - src[y0 * sw + x0]) * tx;
+			const int x1 = x0 + 1 < sw ? x0 + 1 : x0;
+			const float top = src[y0 * sw + x0] + (src[y0 * sw + x1] - src[y0 * sw + x0]) * tx;
 			const float bottom = src[y1 * sw + x0] + (src[y1 * sw + x1] - src[y1 * sw + x0]) * tx;
-			dst[y * dw + x]    = (top + (bottom - top) * ty) * scale;
+			dst[y * dw + x] = (top + (bottom - top) * ty) * scale;
 		}
 	}
 }
@@ -115,8 +115,8 @@ static void resize_linear(const float* src, int sw, int sh, float* dst, int dw, 
 /* The 3×3 Sobel gradients of a w×h picture. */
 static void gradients(const uint8_t* p, int w, int h, int16_t* gx, int16_t* gy) {
 	for (int y = 0; y < h; ++y) {
-		const uint8_t* up   = p + mirror(y - 1, h) * w;
-		const uint8_t* row  = p + y * w;
+		const uint8_t* up = p + mirror(y - 1, h) * w;
+		const uint8_t* row = p + y * w;
 		const uint8_t* down = p + mirror(y + 1, h) * w;
 		for (int x = 0; x < w; ++x) {
 			const int l = mirror(x - 1, w), r = mirror(x + 1, w);
@@ -132,26 +132,26 @@ static void gradients(const uint8_t* p, int w, int h, int16_t* gx, int16_t* gy) 
  * weights. The patch stays at least one texel over the picture. */
 typedef struct Spot {
 	const uint8_t* b;
-	float          w00, w01, w10, w11;
+	float w00, w01, w10, w11;
 } Spot;
 
 static Spot spot_at(const Level* l, int i, int j, float ux, float uy) {
-	const int   we = l->w + 2 * BORDER;
-	float       bi = fminf(fmaxf(i + uy + BORDER, BORDER - PATCH + 1.0f), BORDER + l->h - 1.0f);
-	float       bj = fminf(fmaxf(j + ux + BORDER, BORDER - PATCH + 1.0f), BORDER + l->w - 1.0f);
+	const int we = l->w + 2 * BORDER;
+	float bi = fminf(fmaxf(i + uy + BORDER, BORDER - PATCH + 1.0f), BORDER + l->h - 1.0f);
+	float bj = fminf(fmaxf(j + ux + BORDER, BORDER - PATCH + 1.0f), BORDER + l->w - 1.0f);
 	const float di = bi - floorf(bi), dj = bj - floorf(bj);
-	const Spot  s = { l->b_ext + (int)bi * we + (int)bj, (1.0f - di) * (1.0f - dj), (1.0f - di) * dj,
-					  di * (1.0f - dj), di * dj };
+	const Spot s = { l->b_ext + (int)bi * we + (int)bj, (1.0f - di) * (1.0f - dj), (1.0f - di) * dj,
+					 di * (1.0f - dj), di * dj };
 	return s;
 }
 
 /* How badly the patch at (i, j) matches picture b when moved by (ux, uy): the sum of the squared differences,
  * with their mean removed. */
 static float patch_error(const Level* l, int i, int j, float ux, float uy) {
-	const Spot     s   = spot_at(l, i, j, ux, uy);
-	const int      we  = l->w + 2 * BORDER;
-	const uint8_t* a   = l->a + i * l->w + j;
-	float          sum = 0.0f, sum_sq = 0.0f;
+	const Spot s = spot_at(l, i, j, ux, uy);
+	const int we = l->w + 2 * BORDER;
+	const uint8_t* a = l->a + i * l->w + j;
+	float sum = 0.0f, sum_sq = 0.0f;
 	for (int r = 0; r < PATCH; ++r)
 		for (int c = 0; c < PATCH; ++c) {
 			const uint8_t* b = s.b + r * we + c;
@@ -166,12 +166,12 @@ static float patch_error(const Level* l, int i, int j, float ux, float uy) {
  */
 static float patch_step(const Level* l, const Patches* p, int k, int i, int j, float ux, float uy,
 						float* d_ux, float* d_uy) {
-	const Spot     s   = spot_at(l, i, j, ux, uy);
-	const int      we  = l->w + 2 * BORDER;
-	const uint8_t* a   = l->a + i * l->w + j;
-	const int16_t* ax  = l->ax + i * l->w + j;
-	const int16_t* ay  = l->ay + i * l->w + j;
-	float          sum = 0.0f, sum_sq = 0.0f, sum_x = 0.0f, sum_y = 0.0f;
+	const Spot s = spot_at(l, i, j, ux, uy);
+	const int we = l->w + 2 * BORDER;
+	const uint8_t* a = l->a + i * l->w + j;
+	const int16_t* ax = l->ax + i * l->w + j;
+	const int16_t* ay = l->ay + i * l->w + j;
+	float sum = 0.0f, sum_sq = 0.0f, sum_x = 0.0f, sum_y = 0.0f;
 	for (int r = 0; r < PATCH; ++r)
 		for (int c = 0; c < PATCH; ++c) {
 			const uint8_t* b = s.b + r * we + c;
@@ -182,8 +182,8 @@ static float patch_step(const Level* l, const Patches* p, int k, int i, int j, f
 			sum_y += d * ay[r * l->w + c];
 		}
 	const float n = (float)(PATCH * PATCH);
-	*d_ux         = sum_x - sum * p->gx[k] / n;
-	*d_uy         = sum_y - sum * p->gy[k] / n;
+	*d_ux = sum_x - sum * p->gx[k] / n;
+	*d_uy = sum_y - sum * p->gy[k] / n;
 	return sum_sq - sum * sum / n;
 }
 
@@ -194,7 +194,7 @@ static void sum_gradients(const Level* l, Patches* p) {
 			float xx = 0.0f, yy = 0.0f, xy = 0.0f, x = 0.0f, y = 0.0f;
 			for (int r = 0; r < PATCH; ++r)
 				for (int c = 0; c < PATCH; ++c) {
-					const int   t  = (is * STRIDE + r) * l->w + js * STRIDE + c;
+					const int t = (is * STRIDE + r) * l->w + js * STRIDE + c;
 					const float gx = l->ax[t], gy = l->ay[t];
 					xx += gx * gx;
 					yy += gy * gy;
@@ -223,14 +223,14 @@ static void search(const Level* l, Patches* p) {
 					p->vy[k] = l->uy[(i + PATCH / 2) * l->w + j + PATCH / 2];
 				}
 				/* the vectors of the patches just before it in this pass */
-				float     best      = patch_error(l, i, j, p->vx[k], p->vy[k]);
+				float best = patch_error(l, i, j, p->vx[k], p->vy[k]);
 				const int before[2] = { js != js0 ? k - dir : -1, is != is0 ? k - dir * p->ws : -1 };
 				for (int c = 0; c < 2; ++c) {
 					if (before[c] < 0)
 						continue;
 					const float e = patch_error(l, i, j, p->vx[before[c]], p->vy[before[c]]);
 					if (e < best) {
-						best     = e;
+						best = e;
 						p->vx[k] = p->vx[before[c]];
 						p->vy[k] = p->vy[before[c]];
 					}
@@ -240,9 +240,9 @@ static void search(const Level* l, Patches* p) {
 				if (fabsf(det) < EPSILON)
 					det = EPSILON;
 				const float inv11 = p->gyy[k] / det, inv12 = -p->gxy[k] / det, inv22 = p->gxx[k] / det;
-				float       ux = p->vx[k], uy = p->vy[k], previous = INFINITY;
+				float ux = p->vx[k], uy = p->vy[k], previous = INFINITY;
 				for (int t = 0; t < steps; ++t) {
-					float       d_ux, d_uy;
+					float d_ux, d_uy;
 					const float e = patch_step(l, p, k, i, j, ux, uy, &d_ux, &d_uy);
 					ux -= inv11 * d_ux + inv12 * d_uy;
 					uy -= inv12 * d_ux + inv22 * d_uy;
@@ -260,7 +260,7 @@ static void search(const Level* l, Patches* p) {
  * texel. A texel past the last patch takes the last patches. */
 static void densify(const Patches* p, Level* l) {
 	const int w = l->w, h = l->h;
-	int       is_first = 0, is_last = -1;
+	int is_first = 0, is_last = -1;
 	for (int i = 0; i < h; ++i) {
 		if (i % STRIDE == 0 && i + PATCH <= h)
 			is_last++;
@@ -275,14 +275,14 @@ static void densify(const Patches* p, Level* l) {
 			float sum_x = 0.0f, sum_y = 0.0f, sum_w = 0.0f;
 			for (int is = is_first; is <= is_last; ++is)
 				for (int js = js_first; js <= js_last; ++js) {
-					const int   k  = is * p->ws + js;
+					const int k = is * p->ws + js;
 					const float jm = fminf(fmaxf(j + p->vx[k], 0.0f), w - 1.0f - EPSILON);
 					const float im = fminf(fmaxf(i + p->vy[k], 0.0f), h - 1.0f - EPSILON);
-					const int   jl = (int)jm, il = (int)im, ju = jl + 1, iu = il + 1;
-					const float d      = (jm - jl) * (im - il) * l->b[iu * w + ju] +
-										 (ju - jm) * (im - il) * l->b[iu * w + jl] +
-										 (jm - jl) * (iu - im) * l->b[il * w + ju] +
-										 (ju - jm) * (iu - im) * l->b[il * w + jl] - l->a[i * w + j];
+					const int jl = (int)jm, il = (int)im, ju = jl + 1, iu = il + 1;
+					const float d = (jm - jl) * (im - il) * l->b[iu * w + ju] +
+									(ju - jm) * (im - il) * l->b[iu * w + jl] +
+									(jm - jl) * (iu - im) * l->b[il * w + ju] +
+									(ju - jm) * (iu - im) * l->b[il * w + jl] - l->a[i * w + j];
 					const float weight = 1.0f / fmaxf(1.0f, fabsf(d));
 					sum_x += weight * p->vx[k];
 					sum_y += weight * p->vy[k];
@@ -320,7 +320,7 @@ static bool make_level(Level* l, int w, int h, const uint8_t* a, const uint8_t* 
 	for (size_t y = 0; y < he; ++y) {
 		const int sy = y < BORDER ? 0 : y - BORDER >= (size_t)h ? h - 1 : (int)(y - BORDER);
 		for (size_t x = 0; x < we; ++x) {
-			const int sx         = x < BORDER ? 0 : x - BORDER >= (size_t)w ? w - 1 : (int)(x - BORDER);
+			const int sx = x < BORDER ? 0 : x - BORDER >= (size_t)w ? w - 1 : (int)(x - BORDER);
 			l->b_ext[y * we + x] = l->b[sy * w + sx];
 		}
 	}
@@ -333,8 +333,8 @@ bool optical_flow_compute(const uint8_t* a, const uint8_t* b, int w, int h, floa
 		return false;
 	/* The coarsest level allows a motion of about a quarter of the picture, and still holds a patch. */
 	const int longest = w > h ? w : h, shortest = w < h ? w : h;
-	int       coarsest = (int)(log(longest / (4.0 * PATCH)) / log(2.0) + 0.5);
-	const int deepest  = (int)(log(shortest / (double)PATCH) / log(2.0));
+	int coarsest = (int)(log(longest / (4.0 * PATCH)) / log(2.0) + 0.5);
+	const int deepest = (int)(log(shortest / (double)PATCH) / log(2.0));
 	if (coarsest > deepest)
 		coarsest = deepest;
 	if (coarsest < 0)
@@ -343,7 +343,7 @@ bool optical_flow_compute(const uint8_t* a, const uint8_t* b, int w, int h, floa
 		coarsest = MAX_LEVELS - 1;
 	const int finest = coarsest < FINEST_LEVEL ? coarsest : FINEST_LEVEL;
 
-	Level   levels[MAX_LEVELS];
+	Level levels[MAX_LEVELS];
 	Patches p;
 	memset(levels, 0, sizeof levels);
 	memset(&p, 0, sizeof p);
@@ -359,16 +359,16 @@ bool optical_flow_compute(const uint8_t* a, const uint8_t* b, int w, int h, floa
 	const size_t patches =
 		(size_t)(1 + (levels[finest].w - PATCH) / STRIDE) * (1 + (levels[finest].h - PATCH) / STRIDE);
 	float* buffers = ok ? malloc(patches * 7 * sizeof(float)) : NULL;
-	ok             = ok && buffers;
+	ok = ok && buffers;
 	if (ok) {
-		float*  next      = buffers;
+		float* next = buffers;
 		float** fields[7] = { &p.vx, &p.vy, &p.gxx, &p.gyy, &p.gxy, &p.gx, &p.gy };
 		for (int f = 0; f < 7; ++f, next += patches)
 			*fields[f] = next;
 		for (int i = coarsest; i >= finest; --i) {
 			Level* l = &levels[i];
-			p.ws     = 1 + (l->w - PATCH) / STRIDE;
-			p.hs     = 1 + (l->h - PATCH) / STRIDE;
+			p.ws = 1 + (l->w - PATCH) / STRIDE;
+			p.hs = 1 + (l->h - PATCH) / STRIDE;
 			sum_gradients(l, &p);
 			search(l, &p);
 			densify(&p, l);
@@ -381,10 +381,10 @@ bool optical_flow_compute(const uint8_t* a, const uint8_t* b, int w, int h, floa
 		/* the finest level's flow, at the input's size */
 		float* x = malloc((size_t)w * h * sizeof(float));
 		float* y = malloc((size_t)w * h * sizeof(float));
-		ok       = x && y;
+		ok = x && y;
 		if (ok) {
-			const Level* l     = &levels[finest];
-			const float  scale = (float)(1 << finest);
+			const Level* l = &levels[finest];
+			const float scale = (float)(1 << finest);
 			resize_linear(l->ux, l->w, l->h, x, w, h, scale);
 			resize_linear(l->uy, l->w, l->h, y, w, h, scale);
 			for (size_t t = 0; t < (size_t)w * h; ++t)
@@ -402,7 +402,7 @@ bool optical_flow_compute(const uint8_t* a, const uint8_t* b, int w, int h, floa
 
 /* The flow at (x, y), bilinear, with zero outside the picture. */
 static void flow_at(const float* flow, int w, int h, float x, float y, float* out) {
-	const int   x0 = (int)floorf(x), y0 = (int)floorf(y);
+	const int x0 = (int)floorf(x), y0 = (int)floorf(y);
 	const float tx = x - x0, ty = y - y0;
 	out[0] = out[1] = 0.0f;
 	for (int dy = 0; dy < 2; ++dy)
@@ -444,7 +444,7 @@ bool optical_flow_check_consistency(float* forward, const float* backward, int w
 	if (!forward || !backward || w < 1 || h < 1)
 		return false;
 	float* weight = malloc((size_t)w * h * sizeof(float));
-	float* tmp    = malloc((size_t)w * h * sizeof(float));
+	float* tmp = malloc((size_t)w * h * sizeof(float));
 	if (!weight || !tmp) {
 		free(weight), free(tmp);
 		return false;
@@ -452,13 +452,13 @@ bool optical_flow_check_consistency(float* forward, const float* backward, int w
 	for (int y = 0; y < h; ++y)
 		for (int x = 0; x < w; ++x) {
 			const float* f = forward + 2 * ((size_t)y * w + x);
-			float        back[2];
+			float back[2];
 			flow_at(backward, w, h, x + f[0], y + f[1], back);
 			/* following the flow there and back should end near the start: trusted up to half a texel plus 5%
 			 * of the motion, and not at all 2 texels further */
-			const float error  = hypotf(f[0] + back[0], f[1] + back[1]);
+			const float error = hypotf(f[0] + back[0], f[1] + back[1]);
 			const float length = hypotf(f[0], f[1]) + hypotf(back[0], back[1]);
-			weight[y * w + x]  = fminf(fmaxf(1.0f - (error - 0.5f - 0.05f * length) / 2.0f, 0.0f), 1.0f);
+			weight[y * w + x] = fminf(fmaxf(1.0f - (error - 0.5f - 0.05f * length) / 2.0f, 0.0f), 1.0f);
 		}
 	blur(weight, tmp, w, h);
 	for (size_t t = 0; t < (size_t)w * h; ++t)

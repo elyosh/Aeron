@@ -27,8 +27,8 @@
  * of the triangle's second and third corners at the hit. */
 typedef struct EmissiveHit {
 	uint32_t triangle;
-	float    distance;
-	float    u, v;
+	float distance;
+	float u, v;
 } EmissiveHit;
 
 typedef struct EmissiveTracer EmissiveTracer;
@@ -41,7 +41,7 @@ typedef struct EmissiveTracer EmissiveTracer;
  * supports, with a message in the tool log. */
 EmissiveTracer* emissive_trace_create(const AeronGltfModel* model, const AeronFaceBvh* bvh,
 									  const uint8_t* parts);
-void            emissive_trace_free(EmissiveTracer* tracer);
+void emissive_trace_free(EmissiveTracer* tracer);
 /* The highest part slot of a triangle plus one, or 0 when no triangle is on an
  * optional part. */
 uint32_t emissive_trace_part_count(const EmissiveTracer* tracer);

@@ -9,23 +9,23 @@
 #define OPT_NODE_BYTES 24u
 
 typedef struct OptImageBuilder {
-	uint8_t*     data;
-	size_t       size;
-	size_t       capacity;
+	uint8_t* data;
+	size_t size;
+	size_t capacity;
 	opt_error_t* error;
-	int          failed;
+	int failed;
 } OptImageBuilder;
 
 typedef struct OptCanonicalMesh {
 	opt_vec3_t* vertices;
 	opt_vec3_t* normals;
 	opt_vec2_t* uvs;
-	int32_t*    vertex_map;
-	int32_t*    normal_map;
-	int32_t*    uv_map;
-	int32_t     vertex_count;
-	int32_t     normal_count;
-	int32_t     uv_count;
+	int32_t* vertex_map;
+	int32_t* normal_map;
+	int32_t* uv_map;
+	int32_t vertex_count;
+	int32_t normal_count;
+	int32_t uv_count;
 } OptCanonicalMesh;
 
 static uint16_t read_u16(const uint8_t* p) { return (uint16_t)p[0] | (uint16_t)((uint16_t)p[1] << 8); }
@@ -92,7 +92,7 @@ static size_t builder_reserve(OptImageBuilder* builder, size_t bytes, size_t ali
 			builder_fail(builder, "out of memory building canonical OPT");
 			return 0;
 		}
-		builder->data     = data;
+		builder->data = data;
 		builder->capacity = capacity;
 	}
 	memset(builder->data + builder->size, 0, needed - builder->size);
@@ -114,7 +114,7 @@ static uint32_t builder_blob(OptImageBuilder* builder, const void* data, size_t 
 
 static uint32_t builder_node(OptImageBuilder* builder, const char* name, int32_t type, int32_t param1,
 							 uint32_t param2, const uint32_t* children, int32_t child_count) {
-	uint32_t name_address     = 0;
+	uint32_t name_address = 0;
 	uint32_t children_address = 0;
 	if (name && name[0])
 		name_address = builder_blob(builder, name, strlen(name) + 1, 1);
@@ -159,9 +159,9 @@ static int validate_v1_graph(const uint8_t* source, size_t size, opt_error_t* er
 		return 0;
 	}
 	const uint32_t serialized_base = read_u32(source + 8);
-	const int32_t  root_count      = read_i32(source + 14);
-	const uint32_t root_address    = read_u32(source + 18);
-	const size_t   max_nodes       = (size - 8) / OPT_NODE_BYTES + 1;
+	const int32_t root_count = read_i32(source + 14);
+	const uint32_t root_address = read_u32(source + 18);
+	const size_t max_nodes = (size - 8) / OPT_NODE_BYTES + 1;
 	if (root_count < 0 || (size_t)root_count > max_nodes || root_address < serialized_base) {
 		upgrade_error(error, "invalid version-1 OPT root table");
 		return 0;
@@ -172,7 +172,7 @@ static int validate_v1_graph(const uint8_t* source, size_t size, opt_error_t* er
 		return 0;
 	}
 
-	uint32_t* stack   = (uint32_t*)malloc(max_nodes * sizeof *stack);
+	uint32_t* stack = (uint32_t*)malloc(max_nodes * sizeof *stack);
 	uint32_t* visited = (uint32_t*)malloc(max_nodes * sizeof *visited);
 	if (!stack || !visited) {
 		free(stack);
@@ -180,7 +180,7 @@ static int validate_v1_graph(const uint8_t* source, size_t size, opt_error_t* er
 		upgrade_error(error, "out of memory validating version-1 OPT");
 		return 0;
 	}
-	size_t stack_count   = 0;
+	size_t stack_count = 0;
 	size_t visited_count = 0;
 	for (int32_t i = 0; i < root_count; ++i)
 		stack[stack_count++] = read_u32(source + root_offset + (size_t)i * 4);
@@ -203,9 +203,9 @@ static int validate_v1_graph(const uint8_t* source, size_t size, opt_error_t* er
 			upgrade_error(error, "version-1 OPT node is out of bounds");
 			goto fail;
 		}
-		visited[visited_count++]     = address;
-		const int32_t  type          = read_i32(source + offset + 4);
-		const int32_t  child_count   = read_i32(source + offset + 8);
+		visited[visited_count++] = address;
+		const int32_t type = read_i32(source + offset + 4);
+		const int32_t child_count = read_i32(source + offset + 8);
 		const uint32_t child_address = read_u32(source + offset + 12);
 		if (!source_node_type_supported(type)) {
 			upgrade_error(error, "unsupported version-1 OPT node type %d", type);
@@ -267,8 +267,8 @@ static int canonicalize_vec3(OptImageBuilder* builder, const opt_vec3_t* source,
 		return 0;
 	}
 	const size_t capacity = (size_t)source_count + (size_t)extra_capacity;
-	opt_vec3_t*  values   = capacity ? (opt_vec3_t*)malloc(capacity * sizeof *values) : NULL;
-	int32_t*     mapping  = source_count ? (int32_t*)malloc((size_t)source_count * sizeof *mapping) : NULL;
+	opt_vec3_t* values = capacity ? (opt_vec3_t*)malloc(capacity * sizeof *values) : NULL;
+	int32_t* mapping = source_count ? (int32_t*)malloc((size_t)source_count * sizeof *mapping) : NULL;
 	if ((capacity && !values) || (source_count && !mapping)) {
 		free(values);
 		free(mapping);
@@ -284,9 +284,9 @@ static int canonicalize_vec3(OptImageBuilder* builder, const opt_vec3_t* source,
 			values[count++] = source[index];
 		mapping[index] = canonical;
 	}
-	*output       = values;
+	*output = values;
 	*output_count = count;
-	*index_map    = mapping;
+	*index_map = mapping;
 	return 1;
 }
 
@@ -296,8 +296,8 @@ static int canonicalize_vec2(OptImageBuilder* builder, const opt_vec2_t* source,
 		builder_fail(builder, "invalid version-1 OPT texture-coordinate table");
 		return 0;
 	}
-	opt_vec2_t* values  = source_count ? (opt_vec2_t*)malloc((size_t)source_count * sizeof *values) : NULL;
-	int32_t*    mapping = source_count ? (int32_t*)malloc((size_t)source_count * sizeof *mapping) : NULL;
+	opt_vec2_t* values = source_count ? (opt_vec2_t*)malloc((size_t)source_count * sizeof *values) : NULL;
+	int32_t* mapping = source_count ? (int32_t*)malloc((size_t)source_count * sizeof *mapping) : NULL;
 	if (source_count && (!values || !mapping)) {
 		free(values);
 		free(mapping);
@@ -313,9 +313,9 @@ static int canonicalize_vec2(OptImageBuilder* builder, const opt_vec2_t* source,
 			values[count++] = source[index];
 		mapping[index] = canonical;
 	}
-	*output       = values;
+	*output = values;
 	*output_count = count;
-	*index_map    = mapping;
+	*index_map = mapping;
 	return 1;
 }
 
@@ -342,7 +342,7 @@ static void append_vertex_extrema(OptCanonicalMesh* canonical) {
 	const int32_t count = canonical->vertex_count;
 	if (count < 2 || !vec3_equal(canonical->vertices[count - 2], minimum) ||
 		!vec3_equal(canonical->vertices[count - 1], maximum)) {
-		canonical->vertices[count]     = minimum;
+		canonical->vertices[count] = minimum;
 		canonical->vertices[count + 1] = maximum;
 		canonical->vertex_count += 2;
 	}
@@ -381,26 +381,26 @@ static uint32_t build_face_node(OptImageBuilder* builder, const opt_face_group_t
 		builder_fail(builder, "invalid version-1 OPT face group");
 		return 0;
 	}
-	const size_t face_count   = (size_t)group->face_count;
+	const size_t face_count = (size_t)group->face_count;
 	const size_t payload_size = 4 + face_count * (64 + 12 + 24);
-	const size_t offset       = builder_reserve(builder, payload_size, 4);
+	const size_t offset = builder_reserve(builder, payload_size, 4);
 	if (builder->failed)
 		return 0;
 	uint8_t* payload = builder->data + offset;
 	write_u32(payload, (uint32_t)group->edges_count);
-	uint8_t* records   = payload + 4;
-	uint8_t* normals   = records + face_count * 64;
+	uint8_t* records = payload + 4;
+	uint8_t* normals = records + face_count * 64;
 	uint8_t* gradients = normals + face_count * 12;
 	for (size_t face = 0; face < face_count; ++face) {
 		const opt_face_t* input = &group->faces[face];
-		int32_t           indices[16];
+		int32_t indices[16];
 		for (int corner = 0; corner < 4; ++corner)
 			indices[corner] = remap_index(builder, input->verts[corner], canonical->vertex_map,
 										  source_mesh->vertex_count, "vertex");
 		memcpy(indices + 4, input->edges, 4 * sizeof(int32_t));
 		for (int corner = 0; corner < 4; ++corner) {
-			indices[8 + corner]  = remap_index(builder, input->uvs[corner], canonical->uv_map,
-											   source_mesh->uv_count, "texture coordinate");
+			indices[8 + corner] = remap_index(builder, input->uvs[corner], canonical->uv_map,
+											  source_mesh->uv_count, "texture coordinate");
 			indices[12 + corner] = remap_index(builder, input->normals[corner], canonical->normal_map,
 											   source_mesh->normal_count, "normal");
 		}
@@ -423,7 +423,7 @@ static uint32_t build_lod_node(OptImageBuilder* builder, const opt_lod_t* lod, c
 		return 0;
 	}
 	const size_t capacity = (size_t)lod->group_count * 2;
-	uint32_t*    children = capacity ? (uint32_t*)malloc(capacity * sizeof *children) : NULL;
+	uint32_t* children = capacity ? (uint32_t*)malloc(capacity * sizeof *children) : NULL;
 	if (capacity && !children) {
 		builder_fail(builder, "out of memory building canonical OPT LOD");
 		return 0;
@@ -522,7 +522,7 @@ static uint32_t build_mesh_root(OptImageBuilder* builder, const opt_mesh_t* mesh
 	if (!canonical_mesh_build(builder, mesh, &canonical))
 		return 0;
 	const size_t child_capacity = 6u + (size_t)(mesh->hardpoint_count > 0 ? mesh->hardpoint_count : 0);
-	uint32_t*    children       = (uint32_t*)malloc(child_capacity * sizeof *children);
+	uint32_t* children = (uint32_t*)malloc(child_capacity * sizeof *children);
 	if (!children) {
 		canonical_mesh_free(&canonical);
 		builder_fail(builder, "out of memory building canonical OPT mesh");
@@ -533,14 +533,14 @@ static uint32_t build_mesh_root(OptImageBuilder* builder, const opt_mesh_t* mesh
 		children[count++] = build_descriptor_node(builder, &mesh->descriptor);
 	if (mesh->has_rotation_scale) {
 		const uint32_t payload = builder_blob(builder, &mesh->rotation_scale, 48, 4);
-		children[count++]      = builder_node(builder, NULL, OPT_NODE_ROTATION_SCALE, 1, payload, NULL, 0);
+		children[count++] = builder_node(builder, NULL, OPT_NODE_ROTATION_SCALE, 1, payload, NULL, 0);
 	}
 	for (int32_t index = 0; index < mesh->hardpoint_count; ++index) {
 		uint8_t payload[16];
 		write_u32(payload, (uint32_t)mesh->hardpoints[index].type);
 		memcpy(payload + 4, &mesh->hardpoints[index].pos, 12);
 		const uint32_t address = builder_blob(builder, payload, sizeof payload, 4);
-		children[count++]      = builder_node(builder, NULL, OPT_NODE_HARDPOINT, 1, address, NULL, 0);
+		children[count++] = builder_node(builder, NULL, OPT_NODE_HARDPOINT, 1, address, NULL, 0);
 	}
 	children[count++] = build_data_node(builder, OPT_NODE_MESH_VERTICES, canonical.vertices,
 										canonical.vertex_count, sizeof(opt_vec3_t));
@@ -586,7 +586,7 @@ static int build_texture_nodes(OptImageBuilder* builder, const opt_file_t* model
 			break;
 		}
 		const size_t payload_size = 24u + (size_t)texture->mip_chain_bytes;
-		const size_t offset       = builder_reserve(builder, payload_size, 4);
+		const size_t offset = builder_reserve(builder, payload_size, 4);
 		if (builder->failed)
 			break;
 		uint8_t* payload = builder->data + offset;
@@ -628,10 +628,10 @@ int opt_upgrade_v1_memory(const void* source, size_t source_size, uint8_t** outp
 		return 0;
 	}
 
-	OptImageBuilder builder    = { .error = error };
-	const size_t    container  = builder_reserve(&builder, 14, 1);
-	const size_t    root_table = builder_reserve(&builder, (size_t)model->mesh_count * sizeof(uint32_t), 4);
-	uint32_t*       texture_nodes =
+	OptImageBuilder builder = { .error = error };
+	const size_t container = builder_reserve(&builder, 14, 1);
+	const size_t root_table = builder_reserve(&builder, (size_t)model->mesh_count * sizeof(uint32_t), 4);
+	uint32_t* texture_nodes =
 		model->texture_count ? (uint32_t*)calloc((size_t)model->texture_count, sizeof *texture_nodes) : NULL;
 	if (model->texture_count && !texture_nodes)
 		builder_fail(&builder, "out of memory building canonical OPT textures");
@@ -659,7 +659,7 @@ int opt_upgrade_v1_memory(const void* source, size_t source_size, uint8_t** outp
 				write_u32(image, (uint32_t)-2);
 				write_u32(image + 4, (uint32_t)builder.size);
 				memcpy(image + 8, builder.data, builder.size);
-				*output      = image;
+				*output = image;
 				*output_size = builder.size + 8;
 			}
 		}

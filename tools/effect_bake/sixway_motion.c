@@ -20,16 +20,16 @@ static const double LUMINANCE[3] = { 0.2126, 0.7152, 0.0722 };
 
 /* Blurs a pixels^2 picture of `channels` channels with a separable Gaussian, treating the outside as 0. */
 typedef struct BlurRows {
-	const float*  in;
-	float*        out;
+	const float* in;
+	float* out;
 	const double* kernel;
-	int           pixels, channels, radius, along_y;
+	int pixels, channels, radius, along_y;
 } BlurRows;
 
 static void blur_row(void* context, int y, int thread) {
 	(void)thread;
-	const BlurRows* blur   = context;
-	const int       pixels = blur->pixels, channels = blur->channels, radius = blur->radius;
+	const BlurRows* blur = context;
+	const int pixels = blur->pixels, channels = blur->channels, radius = blur->radius;
 	for (int x = 0; x < pixels; ++x)
 		for (int c = 0; c < channels; ++c) {
 			double sum = 0;
@@ -44,8 +44,8 @@ static void blur_row(void* context, int y, int thread) {
 
 static void blur_picture(float* picture, int pixels, int channels, double sigma) {
 	const int radius = (int)ceil(3 * sigma);
-	double*   kernel = malloc(sizeof(double) * (size_t)(2 * radius + 1));
-	double    sum    = 0;
+	double* kernel = malloc(sizeof(double) * (size_t)(2 * radius + 1));
+	double sum = 0;
 	for (int i = -radius; i <= radius; ++i)
 		sum += kernel[i + radius] = exp(-0.5 * i * i / (sigma * sigma));
 	for (int i = 0; i <= 2 * radius; ++i)
@@ -75,11 +75,11 @@ static void columns_at_pixels(const SixwayGrid* grid, const float* columns, cons
 				(((c + 0.5) / pixels - 0.5) * 2 * pictures->half - grid->origin[0]) / grid->voxel;
 			const double gy =
 				(-((r + 0.5) / pixels - 0.5) * 2 * pictures->half - grid->origin[2]) / grid->voxel;
-			const int    x0 = (int)floor(gx), y0 = (int)floor(gy);
+			const int x0 = (int)floor(gx), y0 = (int)floor(gy);
 			const double fx = gx - x0, fy = gy - y0;
-			float*       o = out + ((size_t)r * pixels + c) * 3;
+			float* o = out + ((size_t)r * pixels + c) * 3;
 			for (int j = 0; j < 4; ++j) {
-				const int    x = x0 + (j & 1), y = y0 + (j >> 1);
+				const int x = x0 + (j & 1), y = y0 + (j >> 1);
 				const double weight = ((j & 1) ? fx : 1 - fx) * ((j >> 1) ? fy : 1 - fy);
 				if (x < 0 || y < 0 || x >= n || y >= n)
 					continue;
@@ -92,7 +92,7 @@ static void columns_at_pixels(const SixwayGrid* grid, const float* columns, cons
 void sixway_front_velocity(const float* columns, const SixwayGrid* grid, const SixwayPictures* pictures,
 						   float* out) {
 	const int pixels = pictures->pixels;
-	float*    sharp  = calloc((size_t)pixels * pixels * 3, sizeof(float));
+	float* sharp = calloc((size_t)pixels * pixels * 3, sizeof(float));
 	columns_at_pixels(grid, columns, pictures, sharp);
 	float* blurred = malloc(sizeof(float) * (size_t)pixels * pixels * 3);
 	memcpy(blurred, sharp, sizeof(float) * (size_t)pixels * pixels * 3);
@@ -100,10 +100,10 @@ void sixway_front_velocity(const float* columns, const SixwayGrid* grid, const S
 	blur_picture(blurred, pixels, 3, FILL_M * pixels_per_m);
 	/* pixels with little smoke take their velocity from the blur */
 	for (size_t p = 0; p < (size_t)pixels * pixels; ++p) {
-		const float* a           = sharp + p * 3;
-		const float* b           = blurred + p * 3;
-		const double keep        = fmin(fmax(a[2] / 0.2, 0.0), 1.0);
-		double       velocity[2] = { 0, 0 };
+		const float* a = sharp + p * 3;
+		const float* b = blurred + p * 3;
+		const double keep = fmin(fmax(a[2] / 0.2, 0.0), 1.0);
+		double velocity[2] = { 0, 0 };
 		if (b[2] > 1e-5)
 			for (int e = 0; e < 2; ++e)
 				velocity[e] = a[e] / fmax(a[2], 1e-6) * keep + b[e] / fmax(b[2], 1e-6) * (1 - keep);
@@ -120,14 +120,14 @@ void sixway_front_velocity(const float* columns, const SixwayGrid* grid, const S
  * plus an ambient light, and the alpha. The colour is ignored. */
 void sixway_test_image(const float* maps, int pixels, float* out) {
 	/* sun from (1, 0, -1): half +X and half -Z in squared weights; ambient light brighter on top */
-	static const double sun[6]     = { 0.5, 0, 0, 0, 0, 0.5 },
+	static const double sun[6] = { 0.5, 0, 0, 0, 0, 0.5 },
 						ambient[6] = { 0.025, 0.025, 0.045, 0.005, 0.025, 0.025 };
 	for (size_t p = 0; p < (size_t)pixels * pixels; ++p) {
 		const float* m = maps + p * MAP_CHANNELS;
-		double       l =
+		double l =
 			m[MAP_FIRE] * LUMINANCE[0] + m[MAP_FIRE + 1] * LUMINANCE[1] + m[MAP_FIRE + 2] * LUMINANCE[2];
 		for (int d = 0; d < 6; ++d) {
-			const float* rgb  = m + MAP_LIGHT + d * 3;
+			const float* rgb = m + MAP_LIGHT + d * 3;
 			const double grey = rgb[0] * LUMINANCE[0] + rgb[1] * LUMINANCE[1] + rgb[2] * LUMINANCE[2];
 			l += grey * (sun[d] + ambient[d]);
 		}
@@ -163,9 +163,9 @@ static double rebuild_error(const SixwayFrame* a, const SixwayFrame* b, const Si
 /* Returns the mean error of rebuilding every other frame of the first fifth from its neighbours at
  * `scale`. */
 static double scale_error(const SixwayFrame* frames, int count, int pixels, double scale, float* scratch) {
-	const int last  = 1 + (count - 2) / 5 > 2 ? 1 + (count - 2) / 5 : 2;
-	double    sum   = 0;
-	int       tried = 0;
+	const int last = 1 + (count - 2) / 5 > 2 ? 1 + (count - 2) / 5 : 2;
+	double sum = 0;
+	int tried = 0;
 	for (int i = 1; i < last && i + 1 < count; i += 2, ++tried)
 		sum += rebuild_error(&frames[i - 1], &frames[i], &frames[i + 1], scale, pixels, scratch);
 	return sum / (tried > 0 ? tried : 1);
@@ -176,7 +176,7 @@ double sixway_fit_velocity_scale(const SixwayFrame* frames, int count, int pixel
 	float* scratch = malloc(sizeof(float) * (size_t)pixels * pixels * 6);
 	double best = 1, best_error = INFINITY;
 	double scales[16];
-	int    scale_count = 0;
+	int scale_count = 0;
 	for (double scale = 0.5; scale <= 128; scale *= 2)
 		scales[scale_count++] = scale;
 	for (int round = 0; round < 2; ++round) {
@@ -199,8 +199,8 @@ double sixway_fit_velocity_scale(const SixwayFrame* frames, int count, int pixel
 /* The velocity flows of the gaps that frame picking tries. */
 typedef struct VelocityGaps {
 	const SixwayFrame* frames;
-	double             scale;
-	int                pixels;
+	double scale;
+	int pixels;
 } VelocityGaps;
 
 static void velocity_gap(void* context, int from, int to, float* flow) {
@@ -212,7 +212,7 @@ double* sixway_gap_errors(const SixwayFrame* frames, int count, double scale, in
 	FlipbookFrame* shared = malloc(sizeof(FlipbookFrame) * (size_t)count);
 	for (int i = 0; i < count; ++i)
 		shared[i] = as_flipbook_frame(&frames[i]);
-	VelocityGaps  gaps = { frames, scale, pixels };
+	VelocityGaps gaps = { frames, scale, pixels };
 	double* const errors =
 		flipbook_gap_errors(shared, count, velocity_gap, &gaps, pixels, pixels, FLOW_RANGE * pixels);
 	free(shared);

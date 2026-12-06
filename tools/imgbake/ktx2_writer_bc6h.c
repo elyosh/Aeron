@@ -25,7 +25,7 @@ static float* box_downsample_2x_rgb_f32(const float* src, int sw, int sh, int* o
 	for (int y = 0; y < dh; y++) {
 		const float* r0 = src + ((size_t)(2 * y) * (size_t)sw) * 3u;
 		const float* r1 = src + ((size_t)(2 * y + 1) * (size_t)sw) * 3u;
-		float*       d  = dst + ((size_t)y * (size_t)dw) * 3u;
+		float* d = dst + ((size_t)y * (size_t)dw) * 3u;
 		for (int x = 0; x < dw; x++) {
 			const float* p00 = r0 + (size_t)(2 * x) * 3u;
 			const float* p10 = r0 + (size_t)(2 * x + 1) * 3u;
@@ -69,21 +69,21 @@ bool write_ktx2_bc6h_cubemap_with_generated_mips(const char* path, int face_size
 	bc6h_codec_init();
 	Bc6hQuality bcq = bc6h_quality_map(quality);
 
-	int          widths[KTX2_MAX_LEVELS]       = { 0 };
-	int          heights[KTX2_MAX_LEVELS]      = { 0 };
-	float*       rgb_owned[KTX2_MAX_LEVELS][6] = { { 0 } };
-	const float* rgb_view[KTX2_MAX_LEVELS][6]  = { { 0 } };
-	uint8_t*     level_blob[KTX2_MAX_LEVELS]   = { 0 };
-	int          n                             = 1;
+	int widths[KTX2_MAX_LEVELS] = { 0 };
+	int heights[KTX2_MAX_LEVELS] = { 0 };
+	float* rgb_owned[KTX2_MAX_LEVELS][6] = { { 0 } };
+	const float* rgb_view[KTX2_MAX_LEVELS][6] = { { 0 } };
+	uint8_t* level_blob[KTX2_MAX_LEVELS] = { 0 };
+	int n = 1;
 
-	widths[0]  = face_size;
+	widths[0] = face_size;
 	heights[0] = face_size;
 	for (int f = 0; f < 6; ++f)
 		rgb_view[0][f] = faces[f];
 
 	int w = face_size, h = face_size;
 	while (ktx2_block_chain_continues(w, h) && n < KTX2_MAX_LEVELS) {
-		int  dw = 0, dh = 0;
+		int dw = 0, dh = 0;
 		bool ok = true;
 		for (int f = 0; f < 6; ++f) {
 			float* down = box_downsample_2x_rgb_f32(rgb_view[n - 1][f], w, h, &dw, &dh);
@@ -92,23 +92,23 @@ bool write_ktx2_bc6h_cubemap_with_generated_mips(const char* path, int face_size
 				break;
 			}
 			rgb_owned[n][f] = down;
-			rgb_view[n][f]  = down;
+			rgb_view[n][f] = down;
 		}
 		if (!ok)
 			break;
-		widths[n]  = dw;
+		widths[n] = dw;
 		heights[n] = dh;
-		w          = dw;
-		h          = dh;
+		w = dw;
+		h = dh;
 		++n;
 	}
 
 	Ktx2WriteLevel levels[KTX2_MAX_LEVELS] = { 0 };
-	bool           ok                      = true;
+	bool ok = true;
 	for (int i = 0; i < n && ok; ++i) {
-		size_t face_bytes  = bc6h_codec_image_size(widths[i], heights[i]);
+		size_t face_bytes = bc6h_codec_image_size(widths[i], heights[i]);
 		size_t total_bytes = face_bytes * 6u;
-		level_blob[i]      = (uint8_t*)malloc(total_bytes);
+		level_blob[i] = (uint8_t*)malloc(total_bytes);
 		if (!level_blob[i]) {
 			ok = false;
 			break;
@@ -119,10 +119,10 @@ bool write_ktx2_bc6h_cubemap_with_generated_mips(const char* path, int face_size
 			if (got != face_bytes)
 				ok = false;
 		}
-		levels[i].width  = widths[i];
+		levels[i].width = widths[i];
 		levels[i].height = heights[i];
-		levels[i].data   = level_blob[i];
-		levels[i].size   = total_bytes;
+		levels[i].data = level_blob[i];
+		levels[i].size = total_bytes;
 	}
 
 	if (ok) {

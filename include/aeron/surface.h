@@ -15,14 +15,14 @@ typedef struct AeronSurface AeronSurface;
 /* Surface flags; CPU_LOCKABLE and COLOR_KEY affect current behavior, others are stored usage hints. */
 typedef enum AeronSurfaceFlags {
 	AERON_SURFACE_CPU_LOCKABLE = 1u << 0,
-	AERON_SURFACE_PRESENTABLE  = 1u << 1,
-	AERON_SURFACE_OFFSCREEN    = 1u << 2,
-	AERON_SURFACE_COLOR_KEY    = 1u << 3
+	AERON_SURFACE_PRESENTABLE = 1u << 1,
+	AERON_SURFACE_OFFSCREEN = 1u << 2,
+	AERON_SURFACE_COLOR_KEY = 1u << 3
 } AeronSurfaceFlags;
 
 /* Optional behavior flags for AeronSurface_Blit. */
 typedef enum AeronSurfaceBlitFlags {
-	AERON_SURFACE_BLIT_NONE      = 0,
+	AERON_SURFACE_BLIT_NONE = 0,
 	AERON_SURFACE_BLIT_COLOR_KEY = 1u << 0
 } AeronSurfaceBlitFlags;
 

@@ -35,10 +35,10 @@ static void write_count(FILE* f, const char* key, long long value) {
 }
 
 bool XwauObjectLimits_Write(FILE* f, const char* game) {
-	char       dll[1024];
-	const bool crafts            = enabled_dll(game, dll, sizeof dll);
-	long long  weapons           = STOCK_PLAYER_PROJECTILES;
-	char       rate_source[1100] = "hook_weapon_rate.cfg";
+	char dll[1024];
+	const bool crafts = enabled_dll(game, dll, sizeof dll);
+	long long weapons = STOCK_PLAYER_PROJECTILES;
+	char rate_source[1100] = "hook_weapon_rate.cfg";
 	if (Xwau_DllHasText(game, "hook_weapon_rate.dll", "WeaponsCount")) {
 		XwauSection settings;
 		if (XwauSection_ReadHook(game, "hook_weapon_rate", &settings)) {
@@ -89,9 +89,9 @@ bool XwauObjectLimits_ReadMission(const char* game, const char* base, XwauMissio
 		XwauSection_Free(&mission);
 		return true;
 	}
-	out->craft          = XwauSection_IntOr(&mission, "CraftsCount", 0);
+	out->craft = XwauSection_IntOr(&mission, "CraftsCount", 0);
 	out->ai_projectiles = XwauSection_IntOr(&mission, "ProjectilesCount", 0);
-	out->explosions     = XwauSection_IntOr(&mission, "ExplosionsCount", 0);
+	out->explosions = XwauSection_IntOr(&mission, "ExplosionsCount", 0);
 	XwauSection_Free(&mission);
 	/* XWAU can't use a count below 0 or above INT32_MAX. */
 	long long* counts[] = { &out->craft, &out->ai_projectiles, &out->explosions };
@@ -109,9 +109,9 @@ bool XwauObjectLimits_Any(const XwauMissionLimits* limits) {
 void XwauObjectLimits_WriteMission(FILE* f, const XwauMissionLimits* limits) {
 	if (!XwauObjectLimits_Any(limits))
 		return;
-	const char* const names[]  = { "craft_per_region", "ai_projectiles_per_region", "explosions_per_region" };
-	const long long   values[] = { limits->craft, limits->ai_projectiles, limits->explosions };
-	bool              open     = false;
+	const char* const names[] = { "craft_per_region", "ai_projectiles_per_region", "explosions_per_region" };
+	const long long values[] = { limits->craft, limits->ai_projectiles, limits->explosions };
+	bool open = false;
 	for (size_t i = 0; i < sizeof values / sizeof values[0]; ++i) {
 		if (values[i] <= 0)
 			continue;

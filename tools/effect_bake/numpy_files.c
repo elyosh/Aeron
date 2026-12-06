@@ -19,9 +19,9 @@
 uint16_t float_to_half(float value) {
 	uint32_t bits;
 	memcpy(&bits, &value, 4);
-	const uint32_t sign     = (bits >> 16) & 0x8000;
-	const int      exponent = (int)((bits >> 23) & 0xff) - 127 + 15;
-	uint32_t       mantissa = bits & 0x7fffff;
+	const uint32_t sign = (bits >> 16) & 0x8000;
+	const int exponent = (int)((bits >> 23) & 0xff) - 127 + 15;
+	uint32_t mantissa = bits & 0x7fffff;
 	if (((bits >> 23) & 0xff) == 0xff) /* infinity or NaN */
 		return (uint16_t)(sign | 0x7c00 | (mantissa ? 0x200 : 0));
 	if (exponent >= 31) /* too large: infinity */
@@ -31,14 +31,14 @@ uint16_t float_to_half(float value) {
 		if (exponent < -10)
 			return (uint16_t)sign;
 		mantissa |= 0x800000;
-		const int      shift     = 14 - exponent;
-		uint32_t       half      = mantissa >> shift;
+		const int shift = 14 - exponent;
+		uint32_t half = mantissa >> shift;
 		const uint32_t remainder = mantissa & ((1u << shift) - 1), midpoint = 1u << (shift - 1);
 		if (remainder > midpoint || (remainder == midpoint && (half & 1)))
 			++half;
 		return (uint16_t)(sign | half);
 	}
-	uint32_t       half      = (uint32_t)exponent << 10 | mantissa >> 13;
+	uint32_t half = (uint32_t)exponent << 10 | mantissa >> 13;
 	const uint32_t remainder = mantissa & 0x1fff;
 	/* round to nearest, ties to even; a carry into the exponent is correct */
 	if (remainder > 0x1000 || (remainder == 0x1000 && (half & 1)))
@@ -49,13 +49,13 @@ uint16_t float_to_half(float value) {
 float half_to_float(uint16_t half) {
 	const uint32_t sign = (uint32_t)(half & 0x8000) << 16, exponent = (half >> 10) & 0x1f,
 				   mantissa = half & 0x3ff;
-	uint32_t       bits;
+	uint32_t bits;
 	if (exponent == 0 && !mantissa)
 		bits = sign;
 	else if (exponent == 0) {
 		/* a subnormal half is a normal float: shift the mantissa until its leading 1 drops out */
-		int      shifts = -1;
-		uint32_t m      = mantissa;
+		int shifts = -1;
+		uint32_t m = mantissa;
 		do {
 			++shifts;
 			m <<= 1;
@@ -88,8 +88,8 @@ static void npy_prefix(uint8_t out[10], int header_length) {
 }
 
 static int write_npy(const char* path, const char* type, const char* shape, const void* data, size_t bytes) {
-	char      header[256];
-	uint8_t   prefix[10];
+	char header[256];
+	uint8_t prefix[10];
 	const int length = npy_header(header, sizeof header, type, shape);
 	npy_prefix(prefix, length);
 	FILE* file = fopen(path, "wb");
@@ -102,8 +102,8 @@ static int write_npy(const char* path, const char* type, const char* shape, cons
 }
 
 int write_npy_cube_f16(const char* path, const float* values, int n) {
-	const size_t count  = (size_t)n * n * n;
-	uint16_t*    halves = malloc(count * 2);
+	const size_t count = (size_t)n * n * n;
+	uint16_t* halves = malloc(count * 2);
 	if (!halves)
 		return 0;
 	for (size_t i = 0; i < count; ++i)
@@ -117,25 +117,25 @@ int write_npy_cube_f16(const char* path, const float* values, int n) {
 
 float* load_npy_cube(const char* path, int* n) {
 	size_t size = 0;
-	char*  data = read_file(path, &size);
+	char* data = read_file(path, &size);
 	if (!data)
 		return NULL;
 	float* out = NULL;
 	if (size > 10 && !memcmp(data, "\x93NUMPY", 6)) {
-		const int    major = (unsigned char)data[6];
+		const int major = (unsigned char)data[6];
 		const size_t header_length =
 			major == 1 ? (size_t)((unsigned char)data[8] | (unsigned char)data[9] << 8)
 					   : (size_t)((unsigned char)data[8] | (unsigned char)data[9] << 8 |
 								  (unsigned char)data[10] << 16 | (size_t)(unsigned char)data[11] << 24);
-		const char*  header = data + (major == 1 ? 10 : 12);
-		const size_t start  = (major == 1 ? 10 : 12) + header_length;
-		const char*  shape  = strstr(header, "'shape': (");
-		int          a = 0, b = 0, c = 0;
+		const char* header = data + (major == 1 ? 10 : 12);
+		const size_t start = (major == 1 ? 10 : 12) + header_length;
+		const char* shape = strstr(header, "'shape': (");
+		int a = 0, b = 0, c = 0;
 		if (strstr(header, "'<f2'") && strstr(header, "'fortran_order': False") && shape &&
 			sscanf(shape, "'shape': (%d, %d, %d)", &a, &b, &c) == 3 && a == b && b == c && a > 1 &&
 			start + (size_t)a * a * a * 2 <= size) {
 			const size_t count = (size_t)a * a * a;
-			out                = malloc(count * sizeof(float));
+			out = malloc(count * sizeof(float));
 			for (size_t i = 0; out && i < count; ++i) {
 				uint16_t half;
 				memcpy(&half, data + start + 2 * i, 2);
@@ -154,7 +154,7 @@ float* load_npy_cube(const char* path, int* n) {
 
 static uint32_t crc32_of(const uint8_t* bytes, size_t count) {
 	static uint32_t table[256];
-	static int      ready = 0;
+	static int ready = 0;
 	if (!ready) {
 		for (uint32_t i = 0; i < 256; ++i) {
 			uint32_t c = i;
@@ -189,12 +189,12 @@ static uint8_t* npz_member(const NpyArray* array, size_t* size) {
 		snprintf(shape, sizeof shape, "(%d,)", array->shape[0]);
 	else
 		snprintf(shape, sizeof shape, "(%d, %d)", array->shape[0], array->shape[1]);
-	const int    length = npy_header(header, sizeof header, "<f8", shape);
-	const size_t count  = array->dimensions == 0   ? 1
-						  : array->dimensions == 1 ? (size_t)array->shape[0]
-												   : (size_t)array->shape[0] * array->shape[1];
-	*size               = 10 + (size_t)length + count * 8;
-	uint8_t* member     = malloc(*size);
+	const int length = npy_header(header, sizeof header, "<f8", shape);
+	const size_t count = array->dimensions == 0   ? 1
+						 : array->dimensions == 1 ? (size_t)array->shape[0]
+												  : (size_t)array->shape[0] * array->shape[1];
+	*size = 10 + (size_t)length + count * 8;
+	uint8_t* member = malloc(*size);
 	npy_prefix(member, length);
 	memcpy(member + 10, header, (size_t)length);
 	memcpy(member + 10 + length, array->values, count * 8);
@@ -223,13 +223,13 @@ int write_npz(const char* path, const NpyArray* arrays, int count) {
 	if (!file)
 		return 0;
 	uint32_t offsets[NPZ_MAX_ARRAYS], crcs[NPZ_MAX_ARRAYS], sizes[NPZ_MAX_ARRAYS];
-	char     names[NPZ_MAX_ARRAYS][64];
+	char names[NPZ_MAX_ARRAYS][64];
 	for (int a = 0; a < count; ++a) {
-		size_t   size   = 0;
+		size_t size = 0;
 		uint8_t* member = npz_member(&arrays[a], &size);
 		snprintf(names[a], sizeof names[a], "%s.npy", arrays[a].name);
-		sizes[a]   = (uint32_t)size;
-		crcs[a]    = crc32_of(member, size);
+		sizes[a] = (uint32_t)size;
+		crcs[a] = crc32_of(member, size);
 		offsets[a] = (uint32_t)ftell(file);
 		put32(file, 0x04034b50); /* local file header */
 		put_entry_fields(file, crcs[a], sizes[a], names[a]);
@@ -282,13 +282,13 @@ static uint64_t zip64_compressed_size(const uint8_t* extra, size_t length, uint6
  * another type or more than max values. */
 static int read_npy_values(const char* npy, uint64_t size, double* out, int max) {
 	const size_t header_length = (unsigned char)npy[8] | (unsigned char)npy[9] << 8;
-	const char*  header        = npy + 10;
-	const char*  f8            = strstr(header, "'<f8'");
-	const char*  f4            = strstr(header, "'<f4'");
-	const int    is_f8         = f8 && f8 < header + header_length;
-	const int    is_f4         = f4 && f4 < header + header_length;
-	const size_t bytes         = size - 10 - header_length;
-	const int    count         = (int)(bytes / (is_f8 ? 8 : 4));
+	const char* header = npy + 10;
+	const char* f8 = strstr(header, "'<f8'");
+	const char* f4 = strstr(header, "'<f4'");
+	const int is_f8 = f8 && f8 < header + header_length;
+	const int is_f4 = f4 && f4 < header + header_length;
+	const size_t bytes = size - 10 - header_length;
+	const int count = (int)(bytes / (is_f8 ? 8 : 4));
 	if ((!is_f8 && !is_f4) || count > max)
 		return -1;
 	const char* data = header + header_length;
@@ -306,22 +306,22 @@ static int read_npy_values(const char* npy, uint64_t size, double* out, int max)
 
 int read_npz_array(const char* path, const char* name, double* out, int max) {
 	size_t size = 0;
-	char*  data = read_file(path, &size);
+	char* data = read_file(path, &size);
 	if (!data)
 		return -1;
 	char wanted[64];
 	snprintf(wanted, sizeof wanted, "%s.npy", name);
-	int    result = -1;
-	size_t at     = 0;
+	int result = -1;
+	size_t at = 0;
 	/* walk the local file headers in order */
 	while (at + 30 <= size && !memcmp(data + at, "PK\x03\x04", 4)) {
 		const uint8_t* header = (const uint8_t*)data + at;
 		const unsigned method = header[8] | header[9] << 8;
-		uint64_t stored_size  = header[18] | header[19] << 8 | header[20] << 16 | (uint32_t)header[21] << 24;
-		const unsigned name_length  = header[26] | header[27] << 8,
+		uint64_t stored_size = header[18] | header[19] << 8 | header[20] << 16 | (uint32_t)header[21] << 24;
+		const unsigned name_length = header[26] | header[27] << 8,
 					   extra_length = header[28] | header[29] << 8;
-		const char*    entry_name   = data + at + 30;
-		const size_t   payload      = at + 30 + name_length + extra_length;
+		const char* entry_name = data + at + 30;
+		const size_t payload = at + 30 + name_length + extra_length;
 		if (stored_size == 0xffffffffu)
 			stored_size = zip64_compressed_size(header + 30 + name_length, extra_length, stored_size);
 		if (name_length == strlen(wanted) && !memcmp(entry_name, wanted, name_length) && method == 0 &&

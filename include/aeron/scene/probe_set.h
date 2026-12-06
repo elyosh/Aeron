@@ -23,7 +23,7 @@ extern "C" {
 /* ---- probe cells ------------------------------------------------------ */
 
 enum {
-	AERON_PROBE_CELL_PROBES   = 4,  /* probes kept per cell */
+	AERON_PROBE_CELL_PROBES = 4,    /* probes kept per cell */
 	AERON_PROBE_CELL_MAX_AXIS = 64, /* cells per axis */
 };
 
@@ -38,12 +38,12 @@ enum {
  * one word: byte k holds the index + 1 of the k-th probe, or 0 when there
  * is none. */
 typedef struct AeronProbeCells {
-	float     min[3];    /* model frame, metres */
-	float     cell_size; /* metres */
-	uint32_t  dims[3];
-	uint32_t* words;          /* dims[0] * dims[1] * dims[2]; x fastest, then y, then z */
-	uint32_t  most_probes;    /* most influence boxes overlapping one cell */
-	uint32_t  overflow_cells; /* cells overlapped by more than four boxes; the four smallest are kept */
+	float min[3];    /* model frame, metres */
+	float cell_size; /* metres */
+	uint32_t dims[3];
+	uint32_t* words;         /* dims[0] * dims[1] * dims[2]; x fastest, then y, then z */
+	uint32_t most_probes;    /* most influence boxes overlapping one cell */
+	uint32_t overflow_cells; /* cells overlapped by more than four boxes; the four smallest are kept */
 } AeronProbeCells;
 
 /* Builds the cells of a layout. Returns false when the layout has no probes
@@ -81,18 +81,18 @@ typedef struct AeronProbeSet {
 	 * described above. */
 	AeronTexture* cubes;
 	AeronTexture* grid;
-	AeronBuffer*  buffer;
+	AeronBuffer* buffer;
 	AeronSampler* sampler; /* clamp-to-edge trilinear */
-	uint32_t      mip_count;
+	uint32_t mip_count;
 	/* Extent of the set in the model frame, in metres. It covers the probes'
 	 * influence boxes and the grid box plus the grid fade margin. */
-	float    bounds_min[3];
-	float    bounds_max[3];
+	float bounds_min[3];
+	float bounds_max[3];
 	uint64_t bytes; /* total size of the textures and the buffer */
 	uint32_t overflow_cells;
 	/* The model's reflective floor, which reflects the objects inside the
 	 * grid (AeronScene_SetPlanarReflection). */
-	bool                       has_reflection_plane;
+	bool has_reflection_plane;
 	AeronFlightReflectionPlane reflection_plane;
 } AeronProbeSet;
 
@@ -101,7 +101,7 @@ typedef struct AeronProbeSet {
  * BC6H or RGBA16F, and logs the failure with `name`. */
 AeronProbeSet* AeronProbeSet_Create(AeronCommandBuffer* cmd, const AeronFlightProbes* probes,
 									const AeronFlightReflectionPlane* reflection_plane, const char* name);
-void           AeronProbeSet_Destroy(AeronProbeSet* set);
+void AeronProbeSet_Destroy(AeronProbeSet* set);
 
 #ifdef __cplusplus
 }

@@ -47,13 +47,13 @@ typedef struct AeronFlipbookPool AeronFlipbookPool;
 /* A page of a flat flipbook, BC7 in sRGB with premultiplied alpha: a KTX2 file, or its levels in memory. */
 typedef struct AeronFlatPage {
 	/* the file, in `vfs` at `root`; NULL for a page in memory */
-	AeronVfs*    vfs;
+	AeronVfs* vfs;
 	AeronVfsRoot root;
-	const char*  ktx2_path;
+	const char* ktx2_path;
 	/* in memory: the page's size, and its first `levels` levels' blocks, level 0 at that size */
-	int            width, height, levels;
+	int width, height, levels;
 	const uint8_t* level_data[AERON_FLAT_PAGE_LEVELS];
-	uint32_t       level_size[AERON_FLAT_PAGE_LEVELS];
+	uint32_t level_size[AERON_FLAT_PAGE_LEVELS];
 } AeronFlatPage;
 
 /* A picture of a flat flipbook: its page, and its rectangle there in texels. */
@@ -64,19 +64,19 @@ typedef struct AeronFlatFrame {
 
 /* A flat flipbook: its pages and its pictures, in the order they play. */
 typedef struct AeronFlatFlipbook {
-	const char*           name; /* for messages */
-	const AeronFlatPage*  pages;
-	int                   page_count;
+	const char* name; /* for messages */
+	const AeronFlatPage* pages;
+	int page_count;
 	const AeronFlatFrame* frames;
-	int                   frame_count;
+	int frame_count;
 } AeronFlatFlipbook;
 
 /* Where a flipbook of a pool is read from: a flipbook file in a VFS, a six-way or a flat flipbook as its
  * `kind` says; or, when `flat` isn't NULL, a flat flipbook in memory. */
 typedef struct AeronFlipbookPoolSource {
-	AeronVfs*                vfs;
-	AeronVfsRoot             root;
-	const char*              yaml_path;
+	AeronVfs* vfs;
+	AeronVfsRoot root;
+	const char* yaml_path;
 	const AeronFlatFlipbook* flat;
 } AeronFlipbookPoolSource;
 

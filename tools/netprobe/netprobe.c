@@ -13,7 +13,7 @@ enum { PROBE_PINGS = 10, PROBE_PACKET_SIZE = 64, PROBE_RECEIVE_SIZE = 8192 };
 
 typedef enum ProbePacketType { PROBE_PING = 1, PROBE_PONG = 2 } ProbePacketType;
 
-static const char g_version[]   = "aeron-netprobe-1";
+static const char g_version[] = "aeron-netprobe-1";
 static const GUID g_application = {
 	0x09438c20, 0xe06a, 0x11ce, { 0x86, 0x81, 0, 0xaa, 0, 0x6c, 0x5d, 0x57 }
 };
@@ -21,14 +21,14 @@ static const GUID g_application = {
 static const GUID g_play_iid = {
 	0x9d460580, 0xa822, 0x11cf, { 0x96, 0x0c, 0, 0x80, 0xc7, 0x53, 0x4e, 0x82 }
 };
-static volatile sig_atomic_t       g_stop;
-static IDirectPlay2A*              g_play;
-static DPID                        g_player;
-static char                        g_room_name[AERON_DPLAY_DIRECTORY_NAME_CAPACITY];
+static volatile sig_atomic_t g_stop;
+static IDirectPlay2A* g_play;
+static DPID g_player;
+static char g_room_name[AERON_DPLAY_DIRECTORY_NAME_CAPACITY];
 static AeronDplayDirectorySnapshot g_snapshot;
-static SDL_Mutex*                  g_wake_mutex;
-static SDL_Condition*              g_wake_condition;
-static int                         g_wake_pending;
+static SDL_Mutex* g_wake_mutex;
+static SDL_Condition* g_wake_condition;
+static int g_wake_pending;
 
 static void Wake(void* user) {
 	(void)user;
@@ -41,7 +41,7 @@ static void Wake(void* user) {
 }
 
 static void Wait(uint64_t deadline) {
-	uint64_t now   = Aeron_NowUs();
+	uint64_t now = Aeron_NowUs();
 	uint64_t delay = AeronDplay_NextWakeDelayUs();
 	/* Keep Ctrl+C responsive without calling thread primitives from a signal
 	 * handler. Network notifications interrupt the wait immediately. */
@@ -73,26 +73,26 @@ static int DplayResult(const char* action, HRESULT result) {
 
 static int DirectoryResult(const char* action, AeronDplayDirectoryError error) {
 	static const char* const names[] = {
-		[AERON_DPLAY_DIRECTORY_ERROR_INVALID_REQUEST]        = "invalid request or configuration",
-		[AERON_DPLAY_DIRECTORY_ERROR_UNAUTHORIZED]           = "unauthorized",
-		[AERON_DPLAY_DIRECTORY_ERROR_NOT_FOUND]              = "room or connection not found",
-		[AERON_DPLAY_DIRECTORY_ERROR_CONFLICT]               = "conflict",
-		[AERON_DPLAY_DIRECTORY_ERROR_INCOMPATIBLE]           = "incompatible version",
-		[AERON_DPLAY_DIRECTORY_ERROR_FULL]                   = "room full",
-		[AERON_DPLAY_DIRECTORY_ERROR_NOT_JOINABLE]           = "room not joinable",
-		[AERON_DPLAY_DIRECTORY_ERROR_CLOSED]                 = "room closed",
-		[AERON_DPLAY_DIRECTORY_ERROR_BODY_TOO_LARGE]         = "request too large",
+		[AERON_DPLAY_DIRECTORY_ERROR_INVALID_REQUEST] = "invalid request or configuration",
+		[AERON_DPLAY_DIRECTORY_ERROR_UNAUTHORIZED] = "unauthorized",
+		[AERON_DPLAY_DIRECTORY_ERROR_NOT_FOUND] = "room or connection not found",
+		[AERON_DPLAY_DIRECTORY_ERROR_CONFLICT] = "conflict",
+		[AERON_DPLAY_DIRECTORY_ERROR_INCOMPATIBLE] = "incompatible version",
+		[AERON_DPLAY_DIRECTORY_ERROR_FULL] = "room full",
+		[AERON_DPLAY_DIRECTORY_ERROR_NOT_JOINABLE] = "room not joinable",
+		[AERON_DPLAY_DIRECTORY_ERROR_CLOSED] = "room closed",
+		[AERON_DPLAY_DIRECTORY_ERROR_BODY_TOO_LARGE] = "request too large",
 		[AERON_DPLAY_DIRECTORY_ERROR_UNSUPPORTED_MEDIA_TYPE] = "unsupported media type",
-		[AERON_DPLAY_DIRECTORY_ERROR_RATE_LIMITED]           = "rate limited",
-		[AERON_DPLAY_DIRECTORY_ERROR_CAPACITY]               = "service capacity reached",
-		[AERON_DPLAY_DIRECTORY_ERROR_UNAVAILABLE]            = "service unavailable or invalid response",
-		[AERON_DPLAY_DIRECTORY_ERROR_METHOD_NOT_ALLOWED]     = "method not allowed",
-		[AERON_DPLAY_DIRECTORY_ERROR_CONNECTION_FAILED]      = "ICE connection failed",
-		[AERON_DPLAY_DIRECTORY_ERROR_NETWORK]                = "HTTPS request failed (network or TLS)",
-		[AERON_DPLAY_DIRECTORY_ERROR_TIMEOUT]                = "timed out",
-		[AERON_DPLAY_DIRECTORY_ERROR_NO_MEMORY]              = "out of memory",
-		[AERON_DPLAY_DIRECTORY_ERROR_NOT_CONFIGURED]         = "directory not configured",
-		[AERON_DPLAY_DIRECTORY_ERROR_BUSY]                   = "operation busy"
+		[AERON_DPLAY_DIRECTORY_ERROR_RATE_LIMITED] = "rate limited",
+		[AERON_DPLAY_DIRECTORY_ERROR_CAPACITY] = "service capacity reached",
+		[AERON_DPLAY_DIRECTORY_ERROR_UNAVAILABLE] = "service unavailable or invalid response",
+		[AERON_DPLAY_DIRECTORY_ERROR_METHOD_NOT_ALLOWED] = "method not allowed",
+		[AERON_DPLAY_DIRECTORY_ERROR_CONNECTION_FAILED] = "ICE connection failed",
+		[AERON_DPLAY_DIRECTORY_ERROR_NETWORK] = "HTTPS request failed (network or TLS)",
+		[AERON_DPLAY_DIRECTORY_ERROR_TIMEOUT] = "timed out",
+		[AERON_DPLAY_DIRECTORY_ERROR_NO_MEMORY] = "out of memory",
+		[AERON_DPLAY_DIRECTORY_ERROR_NOT_CONFIGURED] = "directory not configured",
+		[AERON_DPLAY_DIRECTORY_ERROR_BUSY] = "operation busy"
 	};
 	if (!error)
 		return 1;
@@ -123,8 +123,8 @@ static void PrintGuid(const GUID* id) {
 }
 
 static int Configure(const char* path) {
-	char        root[1024] = ".";
-	const char* file       = path;
+	char root[1024] = ".";
+	const char* file = path;
 	for (const char* p = path; *p; ++p)
 		if (*p == '/' || *p == '\\')
 			file = p + 1;
@@ -146,18 +146,18 @@ static int Configure(const char* path) {
 		return 0;
 	}
 	AeronConfigFile* document = NULL;
-	AeronConfigError error    = { 0 };
-	int              loaded = AeronConfigFile_LoadYamlEx(vfs, AERON_VFS_ROOT_ASSET, file, &document, &error);
+	AeronConfigError error = { 0 };
+	int loaded = AeronConfigFile_LoadYamlEx(vfs, AERON_VFS_ROOT_ASSET, file, &document, &error);
 	AeronVfs_Destroy(vfs);
 	if (!loaded) {
 		fprintf(stderr, "%s:%d: %s\n", path, error.line, error.message);
 		return 0;
 	}
-	const char*               origin = AeronConfigFile_GetString(document, "lobby_url", NULL);
-	const char*               name   = AeronConfigFile_GetString(document, "room_name", NULL);
+	const char* origin = AeronConfigFile_GetString(document, "lobby_url", NULL);
+	const char* name = AeronConfigFile_GetString(document, "room_name", NULL);
 	AeronDplayDirectoryConfig config = { 0 };
-	int                       valid  = origin && name && *name && strlen(origin) < sizeof(config.lobby_url) &&
-									   strlen(name) < sizeof(g_room_name);
+	int valid = origin && name && *name && strlen(origin) < sizeof(config.lobby_url) &&
+				strlen(name) < sizeof(g_room_name);
 	if (valid) {
 		strcpy(config.lobby_url, origin);
 		strcpy(config.game_version, g_version);
@@ -208,7 +208,7 @@ static int List(void) {
 
 static int OpenPlayer(DPSESSIONDESC2* desc, int host) {
 	uint64_t deadline = Aeron_NowUs() + 30000000;
-	HRESULT  result;
+	HRESULT result;
 	for (;;) {
 		result = g_play->lpVtbl->Open(g_play, desc, host ? DPOPEN_CREATE : DPOPEN_JOIN);
 		if (result != DPERR_PENDING && result != DPERR_BUSY)
@@ -263,9 +263,9 @@ static void Packet(unsigned char* packet, ProbePacketType type, unsigned sequenc
 /* Skip DirectPlay system messages and accept only our fixed diagnostic payload. */
 static int Receive(unsigned char* packet, DPID peer, ProbePacketType type) {
 	for (unsigned n = 0; n < 64; ++n) {
-		DPID     from, to;
-		uint32_t size   = PROBE_RECEIVE_SIZE;
-		HRESULT  result = g_play->lpVtbl->Receive(g_play, &from, &to, DPRECEIVE_ALL, packet, &size);
+		DPID from, to;
+		uint32_t size = PROBE_RECEIVE_SIZE;
+		HRESULT result = g_play->lpVtbl->Receive(g_play, &from, &to, DPRECEIVE_ALL, packet, &size);
 		if (result == DPERR_NOMESSAGES)
 			return 0;
 		if (!DplayResult("Receive", result))
@@ -284,9 +284,9 @@ static int Receive(unsigned char* packet, DPID peer, ProbePacketType type) {
 }
 
 static int Host(void) {
-	DPSESSIONDESC2 desc = { .dwSize           = sizeof(desc),
-							.guidApplication  = g_application,
-							.dwMaxPlayers     = 2,
+	DPSESSIONDESC2 desc = { .dwSize = sizeof(desc),
+							.guidApplication = g_application,
+							.dwMaxPlayers = 2,
 							.lpszSessionNameA = g_room_name };
 	if (!OpenPlayer(&desc, 1))
 		return 0;
@@ -296,9 +296,9 @@ static int Host(void) {
 	strcpy(metadata.roster[1].name, "client");
 	if (!DirectoryResult("Register room", AeronDplayDirectory_StartHosting(&desc.guidInstance, &metadata)))
 		return 0;
-	uint64_t deadline   = Aeron_NowUs() + 30000000;
-	int      registered = 0, path_printed = 0;
-	DPID     previous = 0;
+	uint64_t deadline = Aeron_NowUs() + 30000000;
+	int registered = 0, path_printed = 0;
+	DPID previous = 0;
 	while (!g_stop) {
 		AeronDplayDirectoryStatus status;
 		AeronDplayDirectory_GetHostStatus(&status);
@@ -309,14 +309,14 @@ static int Host(void) {
 			PrintGuid(&desc.guidInstance);
 			printf("). Waiting for a client; Ctrl+C stops the host.\n");
 			registered = 1;
-			deadline   = UINT64_MAX;
+			deadline = UINT64_MAX;
 		}
 		DPID peer = Peer();
 		if (peer != previous) {
 			printf(peer ? "Player %u connected\n" : "Player %u disconnected\n", peer ? peer : previous);
-			previous          = peer;
-			path_printed      = 0;
-			metadata.players  = peer ? 2 : 1;
+			previous = peer;
+			path_printed = 0;
+			metadata.players = peer ? 2 : 1;
 			metadata.joinable = peer ? 0 : 1;
 			if (!DirectoryResult("Update room", AeronDplayDirectory_UpdateHost(&metadata)))
 				return 0;
@@ -324,11 +324,11 @@ static int Host(void) {
 		if (peer && !path_printed)
 			path_printed = PrintPath(peer);
 		unsigned char packet[PROBE_RECEIVE_SIZE];
-		int           received = Receive(packet, peer, PROBE_PING);
+		int received = Receive(packet, peer, PROBE_PING);
 		if (received < 0)
 			return 0;
 		if (received) {
-			packet[4]      = PROBE_PONG;
+			packet[4] = PROBE_PONG;
 			HRESULT result = g_play->lpVtbl->Send(g_play, g_player, peer, 0, packet, PROBE_PACKET_SIZE);
 			if (result != DPERR_BUSY && !DplayResult("Echo", result))
 				return 0;
@@ -347,12 +347,12 @@ static int Ping(DPID peer) {
 	uint64_t sent_at[PROBE_PINGS] = { 0 }, sum = 0, maximum = 0;
 	unsigned sent = 0, replies = 0, seen = 0;
 	uint64_t start = Aeron_NowUs(), finish = start + (PROBE_PINGS + 3) * UINT64_C(1000000);
-	int      path_printed = 0;
+	int path_printed = 0;
 	while (!g_stop && Aeron_NowUs() < finish && replies < PROBE_PINGS) {
 		if (!path_printed)
 			path_printed = PrintPath(peer);
 		unsigned char packet[PROBE_RECEIVE_SIZE];
-		uint64_t      now = Aeron_NowUs();
+		uint64_t now = Aeron_NowUs();
 		if (sent < PROBE_PINGS && now >= start + sent * UINT64_C(1000000)) {
 			Packet(packet, PROBE_PING, sent);
 			HRESULT result = g_play->lpVtbl->Send(g_play, g_player, peer, 0, packet, PROBE_PACKET_SIZE);
@@ -419,9 +419,9 @@ static int Join(void) {
 			return 0;
 	}
 	printf("ICE connected; opening DirectPlay session...\n");
-	DPSESSIONDESC2 desc = { .dwSize          = sizeof(desc),
+	DPSESSIONDESC2 desc = { .dwSize = sizeof(desc),
 							.guidApplication = g_application,
-							.guidInstance    = selected->room_id };
+							.guidInstance = selected->room_id };
 	if (!OpenPlayer(&desc, 0))
 		return 0;
 	AeronDplayDirectory_FinishJoin();
@@ -443,7 +443,7 @@ int main(int argc, char** argv) {
 		fprintf(stderr, "SDL initialization failed: %s\n", SDL_GetError());
 		return 1;
 	}
-	g_wake_mutex     = SDL_CreateMutex();
+	g_wake_mutex = SDL_CreateMutex();
 	g_wake_condition = SDL_CreateCondition();
 	if (!g_wake_mutex || !g_wake_condition) {
 		fprintf(stderr, "Cannot create network wait: %s\n", SDL_GetError());
@@ -461,7 +461,7 @@ int main(int argc, char** argv) {
 		ok = List();
 	} else if (ok) {
 		IDirectPlay* legacy = NULL;
-		ok                  = DplayResult("Create DirectPlay", DirectPlayCreate(NULL, &legacy, NULL));
+		ok = DplayResult("Create DirectPlay", DirectPlayCreate(NULL, &legacy, NULL));
 		if (ok) {
 			ok = DplayResult("Get DirectPlay2",
 							 legacy->lpVtbl->QueryInterface(legacy, &g_play_iid, (void**)&g_play));

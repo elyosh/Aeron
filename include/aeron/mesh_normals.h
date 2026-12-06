@@ -10,16 +10,16 @@ extern "C" {
 #endif
 
 typedef struct AeronMeshNormalsInput {
-	const float*    positions;
-	size_t          position_stride;
-	uint32_t        position_count;
+	const float* positions;
+	size_t position_stride;
+	uint32_t position_count;
 	const uint32_t* triangle_position_indices;
-	uint32_t        triangle_count;
-	float           smooth_angle_degrees;
+	uint32_t triangle_count;
+	float smooth_angle_degrees;
 } AeronMeshNormalsInput;
 
 typedef struct AeronMeshNormalsError {
-	int  code;
+	int code;
 	char message[192];
 } AeronMeshNormalsError;
 

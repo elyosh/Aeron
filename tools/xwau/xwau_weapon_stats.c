@@ -58,11 +58,11 @@ static const char* const kStatNames[STATS] = {
 };
 
 enum {
-	STAT_DURATION_SECONDS  = 0,
+	STAT_DURATION_SECONDS = 0,
 	STAT_DURATION_FRACTION = 1,
-	STAT_PRECISE           = 10,
-	STAT_SIDE              = 15,
-	STAT_SIDE_MODEL        = 16
+	STAT_PRECISE = 10,
+	STAT_SIDE = 15,
+	STAT_SIDE_MODEL = 16
 };
 
 /* The names of Side values 0 and 1. */
@@ -79,16 +79,16 @@ static const XwauUnit kStatUnits[STATS] = {
 };
 
 /* The forms of a stat, in the order that the game numbers them. */
-static const char* const kForms[FORMS]     = { "",      "_Player",      "_Easy",          "_Medium",
-											   "_Hard", "_Player_Easy", "_Player_Medium", "_Player_Hard" };
+static const char* const kForms[FORMS] = { "",      "_Player",      "_Easy",          "_Medium",
+										   "_Hard", "_Player_Easy", "_Player_Medium", "_Player_Hard" };
 static const char* const kFormNames[FORMS] = { "",     "player",      "easy",          "medium",
 											   "hard", "player_easy", "player_medium", "player_hard" };
 
 static const char* const kEnergyNames[2] = { "all", "player" };
 
-static const char* const kLinkingKeys[LINKING_KEYS]  = { "LaserLink", "PreventAILasersIonWhenDisabling",
-														 "PreventAIIonWhenNotDisabling",
-														 "PreventPlayerLinkedLasersIon" };
+static const char* const kLinkingKeys[LINKING_KEYS] = { "LaserLink", "PreventAILasersIonWhenDisabling",
+														"PreventAIIonWhenNotDisabling",
+														"PreventPlayerLinkedLasersIon" };
 static const char* const kLinkingNames[LINKING_KEYS] = { "laser_link", "prevent_ai_lasers_ion_when_disabling",
 														 "prevent_ai_ion_when_not_disabling",
 														 "prevent_player_linked_lasers_ion" };
@@ -107,9 +107,9 @@ static const char* const kRankKeys[XWAU_WEAPON_STATS_RANKS] = { "_Novice", "_Off
 
 static const char* const kChoiceSections[XWAU_WEAPON_STATS_GROUPS] = { "WeaponProfiles", "WarheadProfiles",
 																	   "EnergyProfiles", "LinkingProfiles" };
-static const char* const kChoiceKeys[XWAU_WEAPON_STATS_GROUPS]  = { "WeaponProfile_fg_", "WarheadProfile_fg_",
-																	"EnergyProfile_fg_",
-																	"LinkingProfile_fg_" };
+static const char* const kChoiceKeys[XWAU_WEAPON_STATS_GROUPS] = { "WeaponProfile_fg_", "WarheadProfile_fg_",
+																   "EnergyProfile_fg_",
+																   "LinkingProfile_fg_" };
 static const char* const kChoiceNames[XWAU_WEAPON_STATS_GROUPS] = { "weapon_profile", "warhead_profile",
 																	"energy_profile", "linking_profile" };
 
@@ -129,7 +129,7 @@ static bool key_profile(const char* key, size_t at, char* out, bool* too_long) {
 	size_t length = at - 1;
 	if (length >= XWAU_WEAPON_STATS_NAME_MAX) {
 		*too_long = true;
-		length    = XWAU_WEAPON_STATS_NAME_MAX - 1;
+		length = XWAU_WEAPON_STATS_NAME_MAX - 1;
 	}
 	for (size_t i = 0; i < length; ++i)
 		out[i] = Xwau_Lower(key[i]);
@@ -165,8 +165,8 @@ static bool parse_weapon_key(const char* key, XwauWeaponStatsValue* out, bool* t
 					continue;
 				out->group = XWAU_WEAPON_STATS_STATS;
 				out->index = weapon;
-				out->form  = form;
-				out->stat  = stat;
+				out->form = form;
+				out->stat = stat;
 				return true;
 			}
 		}
@@ -180,7 +180,7 @@ static bool parse_warhead_key(const char* key, XwauWeaponStatsValue* out, bool* 
 	for (size_t at = 0; at + 7 < length; ++at) {
 		if (strncasecmp(key + at, "Warhead", 7) != 0 || !key_profile(key, at, out->profile, too_long))
 			continue;
-		char*      end  = NULL;
+		char* end = NULL;
 		const long type = strtol(key + at + 7, &end, 10);
 		if (end == key + at + 7 || key[at + 7] == '-' || key[at + 7] == '+' ||
 			strcasecmp(end, "_CapacityPercent") != 0)
@@ -243,9 +243,9 @@ static bool read_section(const XwauSection* section, int group, bool global, Xwa
 						 XwauWeaponStats* unset, bool report) {
 	const char* source = section->source;
 	for (size_t i = 0; i < section->lines.count; ++i) {
-		char                 key[256], text[256];
+		char key[256], text[256];
 		XwauWeaponStatsValue value;
-		bool                 too_long = false;
+		bool too_long = false;
 		memset(&value, 0, sizeof value);
 		if (!Xwau_SplitLine(section->lines.items[i], XWAU_RULES_CPP, key, sizeof key, text, sizeof text))
 			continue;
@@ -327,7 +327,7 @@ static bool read_section(const XwauSection* section, int group, bool global, Xwa
 		}
 		if (find_value(out, &value) || find_value(unset, &value))
 			continue;
-		value.value                 = number;
+		value.value = number;
 		XwauWeaponStatsValue* added = ARRAY_PUSH(out->items, out->count);
 		if (!added)
 			return false;
@@ -379,7 +379,7 @@ static void value_key(const XwauWeaponStatsValue* value, char* out, size_t cap) 
 
 /* Reads the global sections of `group` without reports, into `out`. */
 static bool read_global_section(const char* game, int group, XwauWeaponStats* out) {
-	XwauSection     section;
+	XwauSection section;
 	XwauWeaponStats unset = { 0 };
 	if (!XwauSection_ReadGlobal(game, kSections[group], XWAU_RULES_CPP, &section))
 		return false;
@@ -394,9 +394,9 @@ bool XwauWeaponStats_Read(const char* game, const char* model, XwauWeaponStats* 
 	char path[1024];
 	if (!Xwau_FindFile(game, "hook_weapon_rate.dll", path, sizeof path))
 		return true;
-	const bool      enabled = stats_enabled(game);
-	bool            ok      = true;
-	XwauWeaponStats unset   = { 0 };
+	const bool enabled = stats_enabled(game);
+	bool ok = true;
+	XwauWeaponStats unset = { 0 };
 	for (int group = 0; ok && group < XWAU_WEAPON_STATS_GROUPS + 1; ++group) {
 		const char* name = group < XWAU_WEAPON_STATS_GROUPS ? kSections[group] : "WeaponHardpointTypes";
 		XwauSection section;
@@ -410,10 +410,10 @@ bool XwauWeaponStats_Read(const char* game, const char* model, XwauWeaponStats* 
 		   SideModel. */
 		if (group == XWAU_WEAPON_STATS_STATS && !enabled) {
 			for (size_t i = 0; i < section.lines.count; ++i) {
-				char                 key[256], text[256];
+				char key[256], text[256];
 				XwauWeaponStatsValue value;
-				bool                 too_long = false;
-				long long            number   = 0;
+				bool too_long = false;
+				long long number = 0;
 				if (Xwau_SplitLine(section.lines.items[i], XWAU_RULES_CPP, key, sizeof key, text,
 								   sizeof text) &&
 					parse_weapon_key(key, &value, &too_long) &&
@@ -429,7 +429,7 @@ bool XwauWeaponStats_Read(const char* game, const char* model, XwauWeaponStats* 
 		}
 		if (group < XWAU_WEAPON_STATS_GROUPS) {
 			const size_t before = unset.count;
-			ok                  = read_section(&section, group, model == NULL, out, &unset, true);
+			ok = read_section(&section, group, model == NULL, out, &unset, true);
 			/* A model's -1 hides the global line with the same key. The game
 			   has no way to do that, so it would use the global value. */
 			XwauWeaponStats global = { 0 };
@@ -453,17 +453,17 @@ bool XwauWeaponStats_Read(const char* game, const char* model, XwauWeaponStats* 
 	/* The factor sets, in the order of XwauWeaponStatsFactors: all, player,
 	   each rank, then each rank of a player's craft. */
 	for (int at = 0; ok && model && at < XWAU_WEAPON_STATS_FACTOR_SETS; ++at) {
-		char        name[80];
+		char name[80];
 		XwauSection section;
-		const int   rank   = at < 2 ? -1 : (at - 2) % XWAU_WEAPON_STATS_RANKS;
-		const bool  player = at == 1 || at >= 2 + XWAU_WEAPON_STATS_RANKS;
+		const int rank = at < 2 ? -1 : (at - 2) % XWAU_WEAPON_STATS_RANKS;
+		const bool player = at == 1 || at >= 2 + XWAU_WEAPON_STATS_RANKS;
 		snprintf(name, sizeof name, "WeaponStatsModifiers%s%s", player ? "_Player" : "",
 				 rank < 0 ? "" : kRankKeys[rank]);
 		ok = XwauSection_ReadModel(game, model, name, XWAU_RULES_CPP, &section);
 		if (!ok)
 			break;
 		XwauWeaponStatsFactors* factors = &out->factors[at];
-		factors->present                = section.lines.count != 0;
+		factors->present = section.lines.count != 0;
 		out->has_factors |= factors->present;
 		for (int key = 0; factors->present && key < XWAU_WEAPON_STATS_FACTORS; ++key)
 			factors->set[key] =
@@ -475,7 +475,7 @@ bool XwauWeaponStats_Read(const char* game, const char* model, XwauWeaponStats* 
 	   can use them. */
 	if (ok && model && enabled) {
 		XwauWeaponStats global = { 0 };
-		ok                     = read_global_section(game, XWAU_WEAPON_STATS_STATS, &global);
+		ok = read_global_section(game, XWAU_WEAPON_STATS_STATS, &global);
 		for (size_t i = 0; ok && i < global.count; ++i) {
 			const XwauWeaponStatsValue* v = &global.items[i];
 			if (v->group != XWAU_WEAPON_STATS_STATS ||
@@ -497,7 +497,7 @@ bool XwauWeaponStats_Read(const char* game, const char* model, XwauWeaponStats* 
 		XwauWeaponStats global = { 0 };
 		read_kinds(&section, &global);
 		XwauSection_Free(&section);
-		out->has_global_hardpoint_kinds  = global.has_hardpoint_kinds;
+		out->has_global_hardpoint_kinds = global.has_hardpoint_kinds;
 		out->global_hardpoint_kind_count = global.hardpoint_kind_count;
 		memcpy(out->global_hardpoint_kinds, global.hardpoint_kinds, sizeof global.hardpoint_kinds);
 		for (int i = 0;
@@ -635,7 +635,7 @@ static void write_weapon(FILE* f, const XwauNames* names, const XwauStockValues*
 			if (form && !form_open) {
 				fprintf(f, "%s%s: {", first ? "" : ", ", kFormNames[form]);
 				form_open = true;
-				first     = true;
+				first = true;
 			}
 			fprintf(f, "%s%s: ", first ? "" : ", ", kStatNames[stat]);
 			if (stat == STAT_DURATION_SECONDS)
@@ -697,7 +697,7 @@ void XwauWeaponStats_Write(FILE* f, const XwauNames* names, const XwauStockValue
 				continue;
 			}
 			fputs(" {", f);
-			bool      first = true;
+			bool first = true;
 			const int count = group == XWAU_WEAPON_STATS_WARHEADS ? WARHEAD_TYPES
 							  : group == XWAU_WEAPON_STATS_ENERGY ? 2
 																  : LINKING_KEYS;
@@ -756,7 +756,7 @@ void XwauWeaponStats_Write(FILE* f, const XwauNames* names, const XwauStockValue
 	if (stats->has_hardpoint_kinds) {
 		bool first = true;
 		for (int type = 0; type < XWAU_WEAPON_STATS_HARDPOINT_TYPES; ++type) {
-			const int   kind = type < stats->hardpoint_kind_count ? stats->hardpoint_kinds[type] & 0xFF : 0;
+			const int kind = type < stats->hardpoint_kind_count ? stats->hardpoint_kinds[type] & 0xFF : 0;
 			const char* kind_name = XwauNames_Name(&names->hardpoint_kinds, kind);
 			if (kind == fallback_kind(stats, stock, type))
 				continue;
@@ -821,7 +821,7 @@ bool XwauWeaponStats_ReadChoices(const char* game, const char* base, XwauWeaponP
 			return false;
 		}
 		const size_t prefix = strlen(kChoiceKeys[group]);
-		bool         seen[192];
+		bool seen[192];
 		memset(seen, 0, sizeof seen);
 		/* The hook doesn't read lines without a key or with other keys, and
 		   the first line of a key wins. */
@@ -830,11 +830,11 @@ bool XwauWeaponStats_ReadChoices(const char* game, const char* base, XwauWeaponP
 			if (!Xwau_SplitLine(section.lines.items[i], XWAU_RULES_CPP, key, sizeof key, value, sizeof value))
 				continue;
 			const char* digits = key + prefix;
-			char*       end    = NULL;
-			const long  fg     = strncasecmp(key, kChoiceKeys[group], prefix) == 0 && digits[0] >= '0' &&
-										 digits[0] <= '9' && (digits[0] != '0' || digits[1] == '\0')
-									 ? strtol(digits, &end, 10)
-									 : -1;
+			char* end = NULL;
+			const long fg = strncasecmp(key, kChoiceKeys[group], prefix) == 0 && digits[0] >= '0' &&
+									digits[0] <= '9' && (digits[0] != '0' || digits[1] == '\0')
+								? strtol(digits, &end, 10)
+								: -1;
 			if (fg < 0 || *end || fg >= 192)
 				continue;
 			if (seen[fg])

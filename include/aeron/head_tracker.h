@@ -40,7 +40,7 @@ int Aeron_HeadTrackerAvailable(AeronHeadTrackerKind kind);
 /* Chooses the tracker, and stops reading the one chosen before. It can be
  * called at any time. `udp_port` is the port that OpenTrack sends to; the
  * other kinds don't use it. A kind that isn't available is treated as none. */
-void                   Aeron_SetHeadTracker(AeronHeadTrackerKind kind, int udp_port);
+void Aeron_SetHeadTracker(AeronHeadTrackerKind kind, int udp_port);
 AeronHeadTrackerStatus Aeron_HeadTrackerStatus(void);
 /* Why the tracker can't be read, as a sentence to show the user. NULL when
  * the status isn't AERON_HEAD_TRACKER_FAILED. */

@@ -50,15 +50,15 @@
 enum { XWAU_GUNNER_SEAT_MAX = 2 };
 
 typedef struct XwauGunnerSeat {
-	int  x, y, z, mount_angle_a, mount_angle_b, aim_limit_a, aim_limit_b;
+	int x, y, z, mount_angle_a, mount_angle_b, aim_limit_a, aim_limit_b;
 	bool inverted;
 	char cockpit[256]; /* the cockpit's model name */
 } XwauGunnerSeat;
 
 typedef struct XwauGunnerSeats {
-	bool           has; /* the model has the section, or seats in its record */
-	bool           forward_fire;
-	size_t         count;
+	bool has; /* the model has the section, or seats in its record */
+	bool forward_fire;
+	size_t count;
 	XwauGunnerSeat seats[XWAU_GUNNER_SEAT_MAX];
 } XwauGunnerSeats;
 

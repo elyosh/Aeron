@@ -82,9 +82,9 @@ void AeronScenePresent_SetAgxPunchySaturation(float v) {
 }
 
 static float s_agx_highlight_saturation = 2.5f;
-static float s_agx_highlight_ev_start   = -2.0f;
-static float s_agx_highlight_ev_end     = 2.0f;
-static float s_agx_highlight_hue        = 0.6f;
+static float s_agx_highlight_ev_start = -2.0f;
+static float s_agx_highlight_ev_end = 2.0f;
+static float s_agx_highlight_hue = 0.6f;
 
 float AeronScenePresent_AgxHighlightHue(void) { return s_agx_highlight_hue; }
 
@@ -112,7 +112,7 @@ void AeronScenePresent_SetAgxHighlightSaturation(float v) {
 
 void AeronScenePresent_AgxHighlightRange(float* start, float* end) {
 	*start = s_agx_highlight_ev_start;
-	*end   = s_agx_highlight_ev_end;
+	*end = s_agx_highlight_ev_end;
 }
 
 void AeronScenePresent_SetAgxHighlightRange(float start, float end) {
@@ -120,7 +120,7 @@ void AeronScenePresent_SetAgxHighlightRange(float start, float end) {
 		end = start + 0.1f;
 	}
 	s_agx_highlight_ev_start = start;
-	s_agx_highlight_ev_end   = end;
+	s_agx_highlight_ev_end = end;
 }
 
 static int s_bloom_kernel = AERON_SCENE_BLOOM_KERNEL_4_TAP;
@@ -186,10 +186,10 @@ void AeronScenePresent_ApplySettings(const AeronSceneTonemapSettings* settings) 
 /* ===== Present chain ================================================ */
 
 struct AeronScenePresentChain {
-	AeronTextureFormat     target_format;
-	AeronShader*           vs;
-	AeronShader*           ps_sdr;
-	AeronShader*           ps_hdr;
+	AeronTextureFormat target_format;
+	AeronShader* vs;
+	AeronShader* ps_sdr;
+	AeronShader* ps_hdr;
 	AeronGraphicsPipeline* pipeline_sdr;
 	AeronGraphicsPipeline* pipeline_hdr;
 	AeronScenePresentDebug debug;
@@ -197,18 +197,18 @@ struct AeronScenePresentChain {
 
 static AeronGraphicsPipeline* present_pipeline(AeronShader* vs, AeronShader* ps, AeronTextureFormat fmt) {
 	AeronBlendStateDesc pma = { 0 };
-	pma.enabled             = 1;
-	pma.src_color           = AERON_BLEND_ONE;
-	pma.dst_color           = AERON_BLEND_ONE_MINUS_SRC_ALPHA;
-	pma.color_op            = AERON_BLEND_OP_ADD;
-	pma.src_alpha           = AERON_BLEND_ONE;
-	pma.dst_alpha           = AERON_BLEND_ONE_MINUS_SRC_ALPHA;
-	pma.alpha_op            = AERON_BLEND_OP_ADD;
+	pma.enabled = 1;
+	pma.src_color = AERON_BLEND_ONE;
+	pma.dst_color = AERON_BLEND_ONE_MINUS_SRC_ALPHA;
+	pma.color_op = AERON_BLEND_OP_ADD;
+	pma.src_alpha = AERON_BLEND_ONE;
+	pma.dst_alpha = AERON_BLEND_ONE_MINUS_SRC_ALPHA;
+	pma.alpha_op = AERON_BLEND_OP_ADD;
 	return AeronSceneInternal_CreateFullscreenPipeline(&(AeronGraphicsPipelineDesc) {
-		.vertex_shader   = vs,
+		.vertex_shader = vs,
 		.fragment_shader = ps,
-		.color_format    = fmt,
-		.blend           = pma,
+		.color_format = fmt,
+		.blend = pma,
 	});
 }
 
@@ -218,7 +218,7 @@ AeronScenePresentChain* AeronScenePresentChain_Create(AeronTextureFormat target_
 		return NULL;
 	}
 	c->target_format = target_format;
-	c->vs     = AeronSceneInternal_CompileShader("scene_present.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0);
+	c->vs = AeronSceneInternal_CompileShader("scene_present.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 0);
 	c->ps_sdr = AeronSceneInternal_CompileShader("scene_tonemap.frag", AERON_SHADER_STAGE_FRAGMENT, 4, 1, 0);
 	c->ps_hdr =
 		AeronSceneInternal_CompileShader("scene_tonemap_hdr.frag", AERON_SHADER_STAGE_FRAGMENT, 4, 1, 0);
@@ -288,7 +288,7 @@ void AeronScenePresentChain_Draw(AeronScenePresentChain* c, AeronRenderPass* pas
 	/* The weight view needs the scene's depth; without it, it shows the
 	 * image. */
 	const AeronScenePresentDebug* debug = &c->debug;
-	float                         view  = (float)debug->view;
+	float view = (float)debug->view;
 	if (debug->view == AERON_SCENE_PRESENT_METER_WEIGHT && !debug->depth)
 		view = 0.0f;
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 3, debug->depth ? debug->depth : scene_tex,

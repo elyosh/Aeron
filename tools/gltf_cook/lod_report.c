@@ -71,8 +71,8 @@ static int usage(void) {
 
 int main(int argc, char** argv) {
 	AeronLodGenerateOptions options = aeron_lod_default_options();
-	bool                    measure = false;
-	int                     first   = 1;
+	bool measure = false;
+	int first = 1;
 	for (; first < argc && strncmp(argv[first], "--", 2) == 0; first++) {
 		if (!strcmp(argv[first], "--errors") && first + 1 < argc) {
 			options.level_count = sscanf(argv[++first], "%f,%f,%f", &options.relative_errors[0],
@@ -112,8 +112,8 @@ int main(int argc, char** argv) {
 		   "levels: triangles (share of level 0), error in m and % of radius");
 	int failures = 0;
 	for (int i = first; i < argc; i++) {
-		size_t           size = 0;
-		void*            data = read_file(argv[i], &size);
+		size_t size = 0;
+		void* data = read_file(argv[i], &size);
 		AeronFlightModel model;
 		memset(&model, 0, sizeof model);
 		if (!data || !Aeron_FlightModelBuildMemory(data, size, argv[i], &model)) {
@@ -124,10 +124,10 @@ int main(int argc, char** argv) {
 		}
 		free(data);
 		const AeronGltfModel* render = &model.render;
-		AeronLodLevel         levels[AERON_LOD_MAX_GENERATED];
-		const clock_t         start = clock();
-		const int             count = aeron_lod_generate(render, &options, levels);
-		const double          ms    = 1000.0 * (double)(clock() - start) / CLOCKS_PER_SEC;
+		AeronLodLevel levels[AERON_LOD_MAX_GENERATED];
+		const clock_t start = clock();
+		const int count = aeron_lod_generate(render, &options, levels);
+		const double ms = 1000.0 * (double)(clock() - start) / CLOCKS_PER_SEC;
 		if (count < 0) {
 			fprintf(stderr, "%s: out of memory\n", argv[i]);
 			Aeron_FlightModelFree(&model);

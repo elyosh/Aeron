@@ -53,15 +53,15 @@ int DpDirectory_Text(const char* text, size_t capacity, int controls) {
 		if (c >= 0xc2 && c <= 0xdf) {
 			c &= 31;
 			continuation = 1;
-			minimum      = 0x80;
+			minimum = 0x80;
 		} else if (c >= 0xe0 && c <= 0xef) {
 			c &= 15;
 			continuation = 2;
-			minimum      = 0x800;
+			minimum = 0x800;
 		} else if (c >= 0xf0 && c <= 0xf4) {
 			c &= 7;
 			continuation = 3;
-			minimum      = 0x10000;
+			minimum = 0x10000;
 		} else if (c >= 0x80)
 			return 0;
 		if (continuation > n - i)
@@ -98,18 +98,18 @@ int DpDirectory_Metadata(const AeronDplayRoomMetadata* in, AeronDplayRoomMetadat
 		return 0;
 	memset(out, 0, sizeof(*out));
 	strcpy(out->name, in->name);
-	out->players           = in->players;
-	out->max_players       = in->max_players;
+	out->players = in->players;
+	out->max_players = in->max_players;
 	out->password_required = in->password_required;
-	out->joinable          = in->joinable;
-	out->state             = in->state;
+	out->joinable = in->joinable;
+	out->state = in->state;
 	if (in->mission.present) {
 		if (in->mission.directory > 5 || in->mission.id < 0 ||
 			!DpDirectory_Text(in->mission.name, sizeof(in->mission.name), 0))
 			return 0;
-		out->mission.present   = 1;
+		out->mission.present = 1;
 		out->mission.directory = in->mission.directory;
-		out->mission.id        = in->mission.id;
+		out->mission.id = in->mission.id;
 		strcpy(out->mission.name, in->mission.name);
 	}
 	for (unsigned i = 0; i < in->players; ++i) {
@@ -176,7 +176,7 @@ static int Guid(const cJSON* value, GUID* out) {
 static int Timestamp(const cJSON* value, int64_t* out) {
 	if (!cJSON_IsString(value) || strlen(value->valuestring) != 20)
 		return 0;
-	const char* s       = value->valuestring;
+	const char* s = value->valuestring;
 	const char* pattern = "0000-00-00T00:00:00Z";
 	for (unsigned i = 0; i < 20; ++i)
 		if (pattern[i] == '0' ? s[i] < '0' || s[i] > '9' : s[i] != pattern[i])
@@ -186,7 +186,7 @@ static int Timestamp(const cJSON* value, int64_t* out) {
 		m > 12 || h > 23 || min > 59 || sec > 59)
 		return 0;
 	const int month[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
-	int       leap    = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+	int leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
 	if (d < 1 || d > month[m - 1] + (m == 2 && leap))
 		return 0;
 	int64_t days =
@@ -199,9 +199,9 @@ static int Timestamp(const cJSON* value, int64_t* out) {
 
 int DpDirectory_ReadRoom(const cJSON* json, AeronDplayDirectoryRoom* room) {
 	AeronDplayRoomMetadata metadata = { 0 };
-	int                    revision, protocol, players, maximum, n;
-	const cJSON *          mission = Field(json, "mission"), *roster = Field(json, "roster");
-	const cJSON *          password = Field(json, "password_required"), *joinable = Field(json, "joinable"),
+	int revision, protocol, players, maximum, n;
+	const cJSON *mission = Field(json, "mission"), *roster = Field(json, "roster");
+	const cJSON *password = Field(json, "password_required"), *joinable = Field(json, "joinable"),
 				*state = Field(json, "state");
 	memset(room, 0, sizeof(*room));
 	if (!Fields(json, 13) || !Guid(Field(json, "room_id"), &room->room_id) ||
@@ -215,12 +215,12 @@ int DpDirectory_ReadRoom(const cJSON* json, AeronDplayDirectoryRoom* room) {
 		!Number(Field(json, "max_players"), 1, 8, &maximum) || !cJSON_IsBool(password) ||
 		!cJSON_IsBool(joinable) || !cJSON_IsString(state) || !mission || !cJSON_IsArray(roster))
 		return 0;
-	room->revision             = (uint32_t)revision;
-	room->protocol             = (uint32_t)protocol;
-	metadata.players           = (uint8_t)players;
-	metadata.max_players       = (uint8_t)maximum;
+	room->revision = (uint32_t)revision;
+	room->protocol = (uint32_t)protocol;
+	metadata.players = (uint8_t)players;
+	metadata.max_players = (uint8_t)maximum;
 	metadata.password_required = (uint8_t)cJSON_IsTrue(password);
-	metadata.joinable          = (uint8_t)cJSON_IsTrue(joinable);
+	metadata.joinable = (uint8_t)cJSON_IsTrue(joinable);
 	if (!strcmp(state->valuestring, "flight"))
 		metadata.state = AERON_DPLAY_ROOM_FLIGHT;
 	else if (strcmp(state->valuestring, "lobby"))
@@ -232,7 +232,7 @@ int DpDirectory_ReadRoom(const cJSON* json, AeronDplayDirectoryRoom* room) {
 		metadata.mission.directory = (uint8_t)n;
 		if (!Number(Field(mission, "id"), 0, INT32_MAX, &n) || !name)
 			return 0;
-		metadata.mission.id      = n;
+		metadata.mission.id = n;
 		metadata.mission.present = 1;
 		if (!cJSON_IsNull(name) && !Text(name, metadata.mission.name, sizeof(metadata.mission.name), 0, 0))
 			return 0;
@@ -366,23 +366,23 @@ int DpDirectory_ReadHostSignals(const cJSON* json, DpDirectoryHostSignals* signa
 }
 
 AeronDplayDirectoryError DpDirectory_ReadError(const cJSON* json) {
-	const cJSON* error   = Field(json, "error");
-	const char*  names[] = { "",
-							 "invalid_request",
-							 "unauthorized",
-							 "not_found",
-							 "conflict",
-							 "incompatible",
-							 "full",
-							 "not_joinable",
-							 "closed",
-							 "body_too_large",
-							 "unsupported_media_type",
-							 "rate_limited",
-							 "capacity",
-							 "unavailable",
-							 "method_not_allowed",
-							 "connection_failed" };
+	const cJSON* error = Field(json, "error");
+	const char* names[] = { "",
+							"invalid_request",
+							"unauthorized",
+							"not_found",
+							"conflict",
+							"incompatible",
+							"full",
+							"not_joinable",
+							"closed",
+							"body_too_large",
+							"unsupported_media_type",
+							"rate_limited",
+							"capacity",
+							"unavailable",
+							"method_not_allowed",
+							"connection_failed" };
 	if (Fields(json, 1) && cJSON_IsString(error))
 		for (unsigned i = 1; i < sizeof(names) / sizeof(names[0]); ++i)
 			if (!strcmp(error->valuestring, names[i]))
@@ -392,7 +392,7 @@ AeronDplayDirectoryError DpDirectory_ReadError(const cJSON* json) {
 
 char* DpDirectory_RoomJSON(const AeronDplayRoomMetadata* m, uint32_t revision, const char* version) {
 	cJSON *root = cJSON_CreateObject(), *mission = NULL, *roster = NULL;
-	char*  result = NULL;
+	char* result = NULL;
 	if (!root || !cJSON_AddNumberToObject(root, "revision", revision) ||
 		!cJSON_AddNumberToObject(root, "protocol", 2) ||
 		!cJSON_AddStringToObject(root, "game_version", version) ||
@@ -434,8 +434,8 @@ done:
 }
 
 char* DpDirectory_ConnectionJSON(const char* version) {
-	cJSON* root   = cJSON_CreateObject();
-	char*  result = NULL;
+	cJSON* root = cJSON_CreateObject();
+	char* result = NULL;
 	if (root && cJSON_AddNumberToObject(root, "protocol", 2) &&
 		cJSON_AddStringToObject(root, "game_version", version))
 		result = cJSON_PrintUnformatted(root);
@@ -444,11 +444,11 @@ char* DpDirectory_ConnectionJSON(const char* version) {
 }
 
 char* DpDirectory_DescriptionJSON(const char* sdp, AeronDplayDirectoryError rejection) {
-	const char* error  = rejection == AERON_DPLAY_DIRECTORY_ERROR_FULL           ? "full"
-						 : rejection == AERON_DPLAY_DIRECTORY_ERROR_NOT_JOINABLE ? "not_joinable"
-																				 : "connection_failed";
-	cJSON*      root   = cJSON_CreateObject();
-	char*       result = NULL;
+	const char* error = rejection == AERON_DPLAY_DIRECTORY_ERROR_FULL           ? "full"
+						: rejection == AERON_DPLAY_DIRECTORY_ERROR_NOT_JOINABLE ? "not_joinable"
+																				: "connection_failed";
+	cJSON* root = cJSON_CreateObject();
+	char* result = NULL;
 	if (root && cJSON_AddStringToObject(root, rejection ? "error" : "sdp", rejection ? error : sdp))
 		result = cJSON_PrintUnformatted(root);
 	cJSON_Delete(root);

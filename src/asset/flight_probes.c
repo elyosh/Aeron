@@ -40,7 +40,7 @@ static bool json_finite(const cJSON* value, double min, double max, float* out) 
 static bool json_optional(const cJSON* object, const char* field, double min, double max, float fallback,
 						  float* out) {
 	const cJSON* value = cJSON_GetObjectItemCaseSensitive(object, field);
-	*out               = fallback;
+	*out = fallback;
 	return !value || json_finite(value, min, max, out);
 }
 
@@ -120,7 +120,7 @@ static bool parse_layout(const cJSON* object, AeronFlightProbeLayout* out, char*
 	}
 
 	const cJSON* probes = cJSON_GetObjectItemCaseSensitive(object, "probes");
-	const int    count  = cJSON_GetArraySize(probes);
+	const int count = cJSON_GetArraySize(probes);
 	if (!cJSON_IsArray(probes) || count < 1 || count > AERON_FLIGHT_MAX_PROBES)
 		return probes_error(error, error_size, "probes must hold 1 to %d probes", AERON_FLIGHT_MAX_PROBES);
 	for (int index = 0; index < count; ++index)
@@ -135,15 +135,15 @@ bool Aeron_FlightProbeLayoutParse(const char* json, size_t size, AeronFlightProb
 								  size_t error_size) {
 	if (!json || !out)
 		return probes_error(error, error_size, "no probe layout");
-	cJSON*     object = cJSON_ParseWithLength(json, size);
-	const bool ok     = object ? parse_layout(object, out, error, error_size)
-							   : probes_error(error, error_size, "the probe layout is not valid JSON");
+	cJSON* object = cJSON_ParseWithLength(json, size);
+	const bool ok = object ? parse_layout(object, out, error, error_size)
+						   : probes_error(error, error_size, "the probe layout is not valid JSON");
 	cJSON_Delete(object);
 	return ok;
 }
 
 typedef struct JsonOut {
-	char*  out;
+	char* out;
 	size_t size;
 	size_t length;
 } JsonOut;
@@ -152,7 +152,7 @@ static void json_printf(JsonOut* j, const char* format, ...) {
 	va_list args;
 	va_start(args, format);
 	const size_t remaining = j->length < j->size ? j->size - j->length : 0;
-	const int    written   = vsnprintf(remaining ? j->out + j->length : NULL, remaining, format, args);
+	const int written = vsnprintf(remaining ? j->out + j->length : NULL, remaining, format, args);
 	va_end(args);
 	if (written > 0)
 		j->length += (size_t)written;
@@ -236,8 +236,8 @@ size_t Aeron_FlightProbeLayoutFormat(const AeronFlightProbeLayout* l, char* out,
 /* ---- KTX2 headers ---------------------------------------------------------- */
 
 enum {
-	KTX2_HEADER_SIZE      = 48,
-	VK_FORMAT_RGBA16F     = 97,
+	KTX2_HEADER_SIZE = 48,
+	VK_FORMAT_RGBA16F = 97,
 	VK_FORMAT_BC6H_UFLOAT = 143,
 	VK_FORMAT_BC6H_SFLOAT = 144,
 };
@@ -256,11 +256,11 @@ static bool ktx2_header(const uint8_t* bytes, size_t size, Ktx2Header* out) {
 	if (!bytes || size < KTX2_HEADER_SIZE || memcmp(bytes, identifier, sizeof identifier) != 0)
 		return false;
 	out->format = read_u32(bytes + 12);
-	out->width  = read_u32(bytes + 20);
+	out->width = read_u32(bytes + 20);
 	out->height = read_u32(bytes + 24);
-	out->depth  = read_u32(bytes + 28);
+	out->depth = read_u32(bytes + 28);
 	out->layers = read_u32(bytes + 32);
-	out->faces  = read_u32(bytes + 36);
+	out->faces = read_u32(bytes + 36);
 	out->levels = read_u32(bytes + 40);
 	return true;
 }
@@ -291,13 +291,13 @@ static bool check_images(const AeronFlightProbeLayout* l, const uint8_t* cubes, 
 static bool copy_images(AeronFlightProbes* out, const uint8_t* cubes, size_t cubes_size, const uint8_t* grid,
 						size_t grid_size) {
 	out->cubes = malloc(cubes_size);
-	out->grid  = malloc(grid_size);
+	out->grid = malloc(grid_size);
 	if (!out->cubes || !out->grid)
 		return false;
 	memcpy(out->cubes, cubes, cubes_size);
 	memcpy(out->grid, grid, grid_size);
 	out->cubes_size = cubes_size;
-	out->grid_size  = grid_size;
+	out->grid_size = grid_size;
 	return true;
 }
 
@@ -343,11 +343,11 @@ static const uint8_t* view_bytes(const cgltf_data* data, const cJSON* index, siz
 
 bool Aeron_FlightProbesFromExtension(const cgltf_data* data, const cJSON* extension, AeronFlightProbes** out,
 									 char* error, size_t error_size) {
-	*out                    = NULL;
+	*out = NULL;
 	const cJSON* probe_data = cJSON_GetObjectItemCaseSensitive(extension, "probeData");
-	const cJSON* version    = cJSON_GetObjectItemCaseSensitive(probe_data, "version");
-	size_t       cubes_size = 0;
-	size_t       grid_size  = 0;
+	const cJSON* version = cJSON_GetObjectItemCaseSensitive(probe_data, "version");
+	size_t cubes_size = 0;
+	size_t grid_size = 0;
 	if (!probe_data)
 		return true;
 	if (!cJSON_IsObject(probe_data) || !cJSON_IsNumber(version) || version->valuedouble != 1.0)

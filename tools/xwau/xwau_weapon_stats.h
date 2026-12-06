@@ -114,49 +114,49 @@ enum {
 
 enum {
 	XWAU_WEAPON_STATS_HARDPOINT_TYPES = 40,
-	XWAU_WEAPON_STATS_NAME_MAX        = 48,
-	XWAU_WEAPON_STATS_RANKS           = 6,
+	XWAU_WEAPON_STATS_NAME_MAX = 48,
+	XWAU_WEAPON_STATS_RANKS = 6,
 	/* all, player, each rank, then each rank of a player's craft */
 	XWAU_WEAPON_STATS_FACTOR_SETS = 2 + 2 * XWAU_WEAPON_STATS_RANKS,
-	XWAU_WEAPON_STATS_FACTORS     = 9
+	XWAU_WEAPON_STATS_FACTORS = 9
 };
 
 /* One [WeaponStatsModifiers*] section. */
 typedef struct XwauWeaponStatsFactors {
-	bool  present; /* the section has lines */
-	bool  set[XWAU_WEAPON_STATS_FACTORS];
+	bool present; /* the section has lines */
+	bool set[XWAU_WEAPON_STATS_FACTORS];
 	float value[XWAU_WEAPON_STATS_FACTORS];
 } XwauWeaponStatsFactors;
 
 /* One value read from a section. */
 typedef struct XwauWeaponStatsValue {
-	char      profile[XWAU_WEAPON_STATS_NAME_MAX]; /* in lower case, "" when there is no profile */
-	int       group;                               /* XWAU_WEAPON_STATS_* */
-	int       index; /* the weapon type, the warhead type, all (0) or player (1), or the linking key */
-	int       form;  /* the stat's form: plain, player, easy... */
-	int       stat;
+	char profile[XWAU_WEAPON_STATS_NAME_MAX]; /* in lower case, "" when there is no profile */
+	int group;                                /* XWAU_WEAPON_STATS_* */
+	int index; /* the weapon type, the warhead type, all (0) or player (1), or the linking key */
+	int form;  /* the stat's form: plain, player, easy... */
+	int stat;
 	long long value;
 } XwauWeaponStatsValue;
 
 typedef struct XwauWeaponStats {
 	XwauWeaponStatsValue* items;
-	size_t                count;
+	size_t count;
 	/* The kinds of the hardpoint type lines. */
-	int  hardpoint_kinds[XWAU_WEAPON_STATS_HARDPOINT_TYPES];
-	int  hardpoint_kind_count;
+	int hardpoint_kinds[XWAU_WEAPON_STATS_HARDPOINT_TYPES];
+	int hardpoint_kind_count;
 	bool has_hardpoint_kinds;
 	/* For a model with hardpoint kinds, the global kinds. The game uses them
 	   for the hardpoint types that the model's map leaves out. */
-	int  global_hardpoint_kinds[XWAU_WEAPON_STATS_HARDPOINT_TYPES];
-	int  global_hardpoint_kind_count;
+	int global_hardpoint_kinds[XWAU_WEAPON_STATS_HARDPOINT_TYPES];
+	int global_hardpoint_kind_count;
 	bool has_global_hardpoint_kinds;
 	/* For a model, the duration parts of the global section. The game uses
 	   them when the model doesn't set a part. */
 	XwauWeaponStatsValue* global_durations;
-	size_t                global_duration_count;
+	size_t global_duration_count;
 	/* For a model, its [WeaponStatsModifiers*] sections. */
 	XwauWeaponStatsFactors factors[XWAU_WEAPON_STATS_FACTOR_SETS];
-	bool                   has_factors;
+	bool has_factors;
 } XwauWeaponStats;
 
 /* Reads the sections of model `model` ("TieFighter") in the installation
@@ -181,13 +181,13 @@ bool XwauWeaponStats_HasProfile(const char* game, const char* model, int group, 
 
 /* The profiles that a mission picks for a flight group. */
 typedef struct XwauWeaponProfileChoice {
-	int  fg;
+	int fg;
 	char name[XWAU_WEAPON_STATS_GROUPS][XWAU_WEAPON_STATS_NAME_MAX]; /* "" for none */
 } XwauWeaponProfileChoice;
 
 typedef struct XwauWeaponProfileChoices {
 	XwauWeaponProfileChoice* items; /* sorted by flight group */
-	size_t                   count;
+	size_t count;
 } XwauWeaponProfileChoices;
 
 /* Reads the profiles that mission `base` ("Missions/1b7m2tftc-R") picks.

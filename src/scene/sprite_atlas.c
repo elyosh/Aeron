@@ -37,8 +37,8 @@ static bool config_light(const AeronConfigNode* frame, float* out) {
 	if (AeronConfigNode_Type(light) != AERON_CONFIG_SEQUENCE || AeronConfigNode_SequenceCount(light) != 3)
 		return false;
 	for (size_t i = 0; i < 3; ++i) {
-		const AeronConfigNode*    value = AeronConfigNode_SequenceGet(light, i);
-		const AeronConfigNodeType type  = AeronConfigNode_Type(value);
+		const AeronConfigNode* value = AeronConfigNode_SequenceGet(light, i);
+		const AeronConfigNodeType type = AeronConfigNode_Type(value);
 		if (type != AERON_CONFIG_INT && type != AERON_CONFIG_FLOAT) {
 			out[0] = out[1] = out[2] = -1.0f;
 			return false;
@@ -51,15 +51,15 @@ static bool config_light(const AeronConfigNode* frame, float* out) {
 /* Allocates the per-frame arrays of `count` frames. */
 static bool allocate_frame_arrays(AeronSpriteAtlas* out, size_t count) {
 	out->frames = calloc(count, sizeof *out->frames);
-	out->ids    = calloc(count, sizeof *out->ids);
-	out->pages  = calloc(count, sizeof *out->pages);
-	out->size   = calloc(count * 2, sizeof *out->size);
+	out->ids = calloc(count, sizeof *out->ids);
+	out->pages = calloc(count, sizeof *out->pages);
+	out->size = calloc(count * 2, sizeof *out->size);
 	out->offset = calloc(count * 2, sizeof *out->offset);
-	out->light  = calloc(count * 3, sizeof *out->light);
+	out->light = calloc(count * 3, sizeof *out->light);
 	if (!out->frames || !out->ids || !out->pages || !out->size || !out->offset || !out->light)
 		return false;
 	for (size_t i = 0; i < count; ++i) {
-		out->ids[i]       = -1;
+		out->ids[i] = -1;
 		out->light[i * 3] = out->light[i * 3 + 1] = out->light[i * 3 + 2] = -1.0f;
 	}
 	return true;
@@ -68,7 +68,7 @@ static bool allocate_frame_arrays(AeronSpriteAtlas* out, size_t count) {
 /* Frees the optional arrays that no frame uses, and sets the counts. */
 static void free_unused_frame_arrays(AeronSpriteAtlas* out, int frame_count) {
 	bool have_ids = false, have_size = false, have_offset = false, have_light = false;
-	int  max_page = 0;
+	int max_page = 0;
 	for (int i = 0; i < frame_count; ++i) {
 		have_ids |= out->ids[i] >= 0;
 		have_size |= out->size[i * 2] != 0.0f || out->size[i * 2 + 1] != 0.0f;
@@ -98,7 +98,7 @@ static void free_unused_frame_arrays(AeronSpriteAtlas* out, int frame_count) {
 		out->light = NULL;
 	}
 	out->frame_count = frame_count;
-	out->page_count  = max_page + 1;
+	out->page_count = max_page + 1;
 }
 
 /* Reads `units`: design (the default) or game. */
@@ -115,8 +115,8 @@ static bool read_number_pair(const AeronConfigNode* frame, const char* key, floa
 	if (AeronConfigNode_Type(pair) != AERON_CONFIG_SEQUENCE || AeronConfigNode_SequenceCount(pair) != 2)
 		return false;
 	for (size_t i = 0; i < 2; ++i) {
-		const AeronConfigNode*    value = AeronConfigNode_SequenceGet(pair, i);
-		const AeronConfigNodeType type  = AeronConfigNode_Type(value);
+		const AeronConfigNode* value = AeronConfigNode_SequenceGet(pair, i);
+		const AeronConfigNodeType type = AeronConfigNode_Type(value);
 		if (type != AERON_CONFIG_INT && type != AERON_CONFIG_FLOAT)
 			return false;
 		out[i] = (float)AeronConfigNode_Float(value, 0.0);
@@ -130,17 +130,17 @@ bool Aeron_SpriteAtlasLoadVfs(AeronSpriteAtlas* out, AeronVfs* vfs, AeronVfsRoot
 		return false;
 	memset(out, 0, sizeof *out);
 	AeronConfigFile* document = NULL;
-	AeronConfigError error    = { 0 };
+	AeronConfigError error = { 0 };
 	if (!AeronConfigFile_LoadYamlEx(vfs, root, yaml_path, &document, &error)) {
 		Aeron_LogError("aeron.scene", "[atlas] %s:%d: %s", yaml_path, error.line, error.message);
 		return false;
 	}
 	const AeronConfigNode* document_root = AeronConfigFile_Root(document);
-	const AeronConfigNode* atlas         = AeronConfigNode_MapGet(document_root, "atlas");
-	const AeronConfigNode* frames        = AeronConfigNode_MapGet(document_root, "frames");
-	const size_t           frame_count   = AeronConfigNode_SequenceCount(frames);
-	out->atlas_w                         = config_int(atlas, "w", 0);
-	out->atlas_h                         = config_int(atlas, "h", 0);
+	const AeronConfigNode* atlas = AeronConfigNode_MapGet(document_root, "atlas");
+	const AeronConfigNode* frames = AeronConfigNode_MapGet(document_root, "frames");
+	const size_t frame_count = AeronConfigNode_SequenceCount(frames);
+	out->atlas_w = config_int(atlas, "w", 0);
+	out->atlas_h = config_int(atlas, "h", 0);
 	if (AeronConfigNode_Type(document_root) != AERON_CONFIG_MAP ||
 		AeronConfigNode_Type(atlas) != AERON_CONFIG_MAP ||
 		AeronConfigNode_Type(frames) != AERON_CONFIG_SEQUENCE || frame_count == 0 || frame_count > INT_MAX ||
@@ -158,9 +158,9 @@ bool Aeron_SpriteAtlasLoadVfs(AeronSpriteAtlas* out, AeronVfs* vfs, AeronVfsRoot
 	}
 	for (size_t index = 0; index < frame_count; ++index) {
 		const AeronConfigNode* frame = AeronConfigNode_SequenceGet(frames, index);
-		int                    x = config_int(frame, "x", -1), y = config_int(frame, "y", -1);
-		int                    w = config_int(frame, "w", -1), h = config_int(frame, "h", -1);
-		int                    page = config_int(frame, "page", 0);
+		int x = config_int(frame, "x", -1), y = config_int(frame, "y", -1);
+		int w = config_int(frame, "w", -1), h = config_int(frame, "h", -1);
+		int page = config_int(frame, "page", 0);
 		if (AeronConfigNode_Type(frame) != AERON_CONFIG_MAP || x < 0 || y < 0 || w <= 0 || h <= 0 ||
 			page < 0 || page > INT16_MAX || x > out->atlas_w - w || y > out->atlas_h - h ||
 			!read_number_pair(frame, "size", &out->size[index * 2]) ||
@@ -171,8 +171,8 @@ bool Aeron_SpriteAtlasLoadVfs(AeronSpriteAtlas* out, AeronVfs* vfs, AeronVfsRoot
 			return false;
 		}
 		out->frames[index] = (AeronSpriteRect) { x, y, w, h };
-		out->ids[index]    = config_int(frame, "id", -1);
-		out->pages[index]  = (int16_t)page;
+		out->ids[index] = config_int(frame, "id", -1);
+		out->pages[index] = (int16_t)page;
 		config_light(frame, &out->light[index * 3]);
 	}
 	free_unused_frame_arrays(out, (int)frame_count);
@@ -195,7 +195,7 @@ static int node_int(const yaml_document_t* doc, int node_id) {
 
 static float node_float(const yaml_document_t* doc, int node_id) {
 	const char* s = node_scalar(doc, node_id);
-	double      value;
+	double value;
 	return s && Aeron_ParseAsciiDouble(s, strlen(s), &value) ? (float)value : 0.0f;
 }
 
@@ -262,7 +262,7 @@ bool Aeron_SpriteAtlasLoad(AeronSpriteAtlas* out, const char* yaml_path) {
 		return false;
 	}
 
-	yaml_parser_t   parser;
+	yaml_parser_t parser;
 	yaml_document_t doc;
 	if (!yaml_parser_initialize(&parser)) {
 		fclose(fp);
@@ -288,7 +288,7 @@ bool Aeron_SpriteAtlasLoad(AeronSpriteAtlas* out, const char* yaml_path) {
 
 	/* The order of the keys in the file doesn't matter. */
 	for (yaml_node_pair_t* kv = root->data.mapping.pairs.start; kv < root->data.mapping.pairs.top; kv++) {
-		const char*  k = node_scalar(&doc, kv->key);
+		const char* k = node_scalar(&doc, kv->key);
 		yaml_node_t* v = yaml_document_get_node(&doc, kv->value);
 		if (!k || !v)
 			continue;
@@ -378,7 +378,7 @@ bool Aeron_SpriteAtlasSave(const AeronSpriteAtlas* a, const char* yaml_path, cha
 	/* tmp path = "<yaml_path>.tmp". Atomic rename keeps the source-of-
 	 * truth intact when fprintf fails partway through. */
 	char tmp_path[1100];
-	int  n = snprintf(tmp_path, sizeof tmp_path, "%s.tmp", yaml_path);
+	int n = snprintf(tmp_path, sizeof tmp_path, "%s.tmp", yaml_path);
 	if (n < 0 || n >= (int)sizeof tmp_path) {
 		if (err && errsz)
 			snprintf(err, errsz, "path too long");
@@ -397,8 +397,8 @@ bool Aeron_SpriteAtlasSave(const AeronSpriteAtlas* a, const char* yaml_path, cha
 		goto io_err;
 	for (int i = 0; i < a->frame_count; i++) {
 		const AeronSpriteRect* r = &a->frames[i];
-		char                   head[48], tail[160];
-		int                    hn = 0, tn = 0;
+		char head[48], tail[160];
+		int hn = 0, tn = 0;
 		head[0] = tail[0] = '\0';
 		if (a->ids)
 			hn += snprintf(head + hn, sizeof head - (size_t)hn, "id: %d, ", (int)a->ids[i]);

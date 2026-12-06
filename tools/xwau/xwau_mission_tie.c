@@ -34,7 +34,7 @@ static bool number(const XwauLines* words, size_t index, long long* out) {
 static bool read_fg_line(XwauMissionTie* tie, const XwauLines* words, size_t line_number) {
 	if (words->count < 4)
 		return true;
-	long long   fg  = 0;
+	long long fg = 0;
 	const char* key = words->items[2];
 	if (!number(words, 1, &fg))
 		return true;
@@ -60,7 +60,7 @@ static bool read_fg_line(XwauMissionTie* tie, const XwauLines* words, size_t lin
 		return true;
 	}
 	const bool markings = Xwau_SameName(key, "markings"), iff = Xwau_SameName(key, "iff");
-	const bool voice  = Xwau_SameName(key, "pilotvoice");
+	const bool voice = Xwau_SameName(key, "pilotvoice");
 	const bool sfoils = Xwau_SameName(key, "close_SFoils"), gear = Xwau_SameName(key, "open_LandingGears");
 	if (!markings && !iff && !voice && !sfoils && !gear) {
 		/* No hook reads other keys. */
@@ -74,10 +74,10 @@ static bool read_fg_line(XwauMissionTie* tie, const XwauLines* words, size_t lin
 		return false;
 	if (markings) {
 		entry->has_markings = true;
-		entry->markings     = (int)value;
+		entry->markings = (int)value;
 	} else if (iff) {
 		entry->has_iff = true;
-		entry->iff     = (int)value;
+		entry->iff = (int)value;
 	} else if (voice) {
 		entry->has_pilot_voice = true;
 		snprintf(entry->pilot_voice, sizeof entry->pilot_voice, "%s", words->items[3]);
@@ -91,17 +91,17 @@ static bool read_fg_line(XwauMissionTie* tie, const XwauLines* words, size_t lin
 
 bool XwauMissionTie_Read(const char* game, const char* base, XwauMissionTie* out) {
 	memset(out, 0, sizeof *out);
-	char        txt[1100], ini[1100];
+	char txt[1100], ini[1100];
 	XwauSection section;
 	if (!PathFormat(txt, sizeof txt, "%s.txt", base) || !PathFormat(ini, sizeof ini, "%s.ini", base) ||
 		!XwauSection_Read(game, txt, ini, "mission_tie", XWAU_RULES_CPP, &section))
 		return false;
-	bool ok             = true;
+	bool ok = true;
 	out->settings.rules = XWAU_RULES_CPP;
 	snprintf(out->settings.source, sizeof out->settings.source, "%s", section.source);
 	for (size_t i = 0; ok && i < section.lines.count; ++i) {
 		const char* line = section.lines.items[i];
-		XwauLines   words;
+		XwauLines words;
 		if (!(ok = Xwau_Tokenize(line, XWAU_RULES_CPP, &words)))
 			break;
 		if (words.count && Xwau_SameName(words.items[0], "fg"))

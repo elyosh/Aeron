@@ -40,12 +40,12 @@ typedef int (*XwauDynamicCockpitFindFile)(void* context, const char* relative, c
 typedef struct XwauDynamicCockpitCover XwauDynamicCockpitCover;
 
 typedef struct XwauDynamicCockpit {
-	OptGltfScreen*            screens; /* one per OPT texture */
-	int32_t                   texture_count;
-	bool                      has_hologram_offset;
-	float                     hologram_offset[3]; /* OPT units */
+	OptGltfScreen* screens; /* one per OPT texture */
+	int32_t texture_count;
+	bool has_hologram_offset;
+	float hologram_offset[3]; /* OPT units */
 	XwauDynamicCockpitCover** covers;
-	size_t                    cover_count;
+	size_t cover_count;
 } XwauDynamicCockpit;
 
 /* Reads `dc_path` for the OPT `basename` (its file name without the

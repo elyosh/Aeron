@@ -16,7 +16,7 @@ static bool image_error(char* error, size_t error_size, const char* message, con
  * (RGB565). Debris and texture-slot code finds a texture under each mesh. */
 static opt_wnode_t placeholder_texture(opt_writer_t* writer) {
 	static const uint8_t texels[64] = { 0 };
-	uint16_t*            palette    = malloc(16u * 256u * sizeof *palette);
+	uint16_t* palette = malloc(16u * 256u * sizeof *palette);
 	if (!palette)
 		return 0;
 	for (uint32_t entry = 0; entry < 16u * 256u; ++entry)
@@ -30,19 +30,19 @@ static opt_wnode_t placeholder_texture(opt_writer_t* writer) {
 static opt_wnode_t mesh_root(opt_writer_t* writer, const AeronOptSimMesh* mesh, bool v5, opt_wnode_t texture,
 							 opt_wnode_t* stub) {
 	static const float origin_uv[1][2] = { { 0.0f, 0.0f } };
-	static const float always[1]       = { 0.0f };
+	static const float always[1] = { 0.0f };
 	/* Stub FaceData: no faces in the image. Faces live in the simulation
 	 * model's side data; any FaceData reader added to a game later sees an
 	 * empty mesh for replacement models and must read the side data. */
-	*stub                         = opt_w_face_data_stub(writer);
+	*stub = opt_w_face_data_stub(writer);
 	const opt_wnode_t lod_items[] = { texture, *stub };
-	const opt_wnode_t lod0     = texture ? opt_w_group(writer, lod_items, 2) : opt_w_group(writer, stub, 1);
+	const opt_wnode_t lod0 = texture ? opt_w_group(writer, lod_items, 2) : opt_w_group(writer, stub, 1);
 	const opt_wnode_t grouping = opt_w_face_grouping(writer, always, &lod0, 1);
 	const opt_wnode_t faces_group = opt_w_group(writer, (const opt_wnode_t[]) { 0, 0, 0, grouping }, 4);
 
 	const uint32_t glow_count = v5 ? mesh->glow_count : 0;
-	const uint32_t count      = 5 + mesh->hardpoint_count + glow_count + 2;
-	opt_wnode_t*   children   = malloc((size_t)count * sizeof *children);
+	const uint32_t count = 5 + mesh->hardpoint_count + glow_count + 2;
+	opt_wnode_t* children = malloc((size_t)count * sizeof *children);
 	if (!children)
 		return 0;
 	uint32_t child = 0;
@@ -56,8 +56,8 @@ static opt_wnode_t mesh_root(opt_writer_t* writer, const AeronOptSimMesh* mesh, 
 		children[child++] = opt_w_hardpoint(writer, &mesh->hardpoints[index]);
 	for (uint32_t index = 0; index < glow_count; ++index)
 		children[child++] = opt_w_engine_glow(writer, &mesh->glows[index]);
-	children[child++]      = opt_w_rot_scale(writer, &mesh->rot_scale);
-	children[child++]      = faces_group;
+	children[child++] = opt_w_rot_scale(writer, &mesh->rot_scale);
+	children[child++] = faces_group;
 	const opt_wnode_t root = opt_w_group(writer, children, (int)child);
 	free(children);
 	return root;
@@ -72,11 +72,11 @@ bool Aeron_OptSimModelWriteImage(const AeronOptSimModel* model, const AeronOptIm
 		if (!model->meshes[index].vertices || !model->meshes[index].normals)
 			return image_error(error, error_size, "OPT simulation model was trimmed before writing its image",
 							   NULL);
-	const bool    v5     = options->profile == AERON_OPT_IMAGE_PROFILE_V5;
+	const bool v5 = options->profile == AERON_OPT_IMAGE_PROFILE_V5;
 	opt_writer_t* writer = opt_writer_create(v5 ? OPT_WRITE_PROFILE_V5 : OPT_WRITE_PROFILE_V2);
-	opt_wnode_t*  roots  = malloc((size_t)model->mesh_count * sizeof *roots);
-	opt_wnode_t*  stubs  = malloc((size_t)model->mesh_count * sizeof *stubs);
-	bool          ok     = false;
+	opt_wnode_t* roots = malloc((size_t)model->mesh_count * sizeof *roots);
+	opt_wnode_t* stubs = malloc((size_t)model->mesh_count * sizeof *stubs);
+	bool ok = false;
 	if (!writer || !roots || !stubs) {
 		image_error(error, error_size, "out of memory writing OPT image", NULL);
 		goto done;

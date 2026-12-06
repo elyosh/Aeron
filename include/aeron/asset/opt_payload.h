@@ -16,18 +16,18 @@ extern "C" {
  * OPT face record: { a, b, c, -1 }. */
 typedef struct AeronOptFace {
 	int32_t vertex_index[4];
-	float   normal[3]; /* unit, outward, OPT frame */
+	float normal[3]; /* unit, outward, OPT frame */
 } AeronOptFace;
 
 typedef struct AeronOptMeshDescriptor {
 	int32_t mesh_type;
 	int32_t explosion_type;
-	float   span[3];
-	float   center[3];
-	float   box_min[3];
-	float   box_max[3];
+	float span[3];
+	float center[3];
+	float box_min[3];
+	float box_max[3];
 	int32_t target_id;
-	float   target[3];
+	float target[3];
 } AeronOptMeshDescriptor;
 
 /* Axes are Q15-scaled floats (32767 ~= 1.0), as all OPT versions store them. */
@@ -40,18 +40,18 @@ typedef struct AeronOptRotScale {
 
 typedef struct AeronOptHardpoint {
 	int32_t type;
-	float   position[3];
+	float position[3];
 } AeronOptHardpoint;
 
 typedef struct AeronOptEngineGlow {
-	int32_t  is_disabled;
+	int32_t is_disabled;
 	uint32_t core_color;  /* 0xAARRGGBB */
 	uint32_t outer_color; /* 0xAARRGGBB */
-	float    dimensions[3];
-	float    position[3];
-	float    look[3]; /* unit */
-	float    up[3];
-	float    right[3];
+	float dimensions[3];
+	float position[3];
+	float look[3]; /* unit */
+	float up[3];
+	float right[3];
 } AeronOptEngineGlow;
 
 #ifdef __cplusplus

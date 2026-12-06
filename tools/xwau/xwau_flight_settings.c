@@ -25,7 +25,7 @@
 
 /* The headlight settings of ddraw's SSAO.cfg. */
 typedef struct Headlights {
-	bool   ssao_enabled, auto_turn_on, has_distance, has_ambient;
+	bool ssao_enabled, auto_turn_on, has_distance, has_ambient;
 	double position[3], color[3], angle_degrees;
 } Headlights;
 
@@ -33,7 +33,7 @@ typedef struct Headlights {
  * found in any case. */
 static void read_headlight_setting(const char* key, const char* value, void* data) {
 	Headlights* out = data;
-	double      number[3];
+	double number[3];
 	if (strcasecmp(key, "ssao_enabled") == 0 && Xwau_ReadSettingNumbers(value, 1, number))
 		out->ssao_enabled = number[0] != 0.0;
 	else if (strcasecmp(key, "headlights_pos") == 0 || strcasecmp(key, "headlights_col") == 0) {
@@ -55,9 +55,9 @@ static void read_headlight_setting(const char* key, const char* value, void* dat
  * headlights are off. */
 static void read_headlights(const char* game, Headlights* out) {
 	/* ddraw's defaults. Its default angle is given by its cosine, 0.25. */
-	*out = (Headlights) { .auto_turn_on  = true,
-						  .position      = { 0.0, 0.0, 20.0 },
-						  .color         = { 0.85, 0.85, 0.9 },
+	*out = (Headlights) { .auto_turn_on = true,
+						  .position = { 0.0, 0.0, 20.0 },
+						  .color = { 0.85, 0.85, 0.9 },
 						  .angle_degrees = acos(0.25) / 0.01745 };
 	Xwau_ReadSettings(game, "SSAO.cfg", read_headlight_setting, out);
 }
@@ -96,7 +96,7 @@ static bool write_headlights(FILE* f, const char* game) {
 /* The settings of ddraw's SSAO.cfg and Bloom.cfg that the `suns` section
  * uses. */
 typedef struct Suns {
-	bool  procedural_suns, ssao_enabled, bloom_enabled, has_mask;
+	bool procedural_suns, ssao_enabled, bloom_enabled, has_mask;
 	float flare_intensity;
 } Suns;
 
@@ -104,7 +104,7 @@ typedef struct Suns {
  * LoadSSAOParams does: the value is read with atof, and a switch is on when
  * its value isn't 0. */
 static void read_suns_setting(const char* key, const char* value, void* data) {
-	Suns*       out    = data;
+	Suns* out = data;
 	const float number = (float)atof(value);
 	if (strcasecmp(key, "procedural_suns") == 0)
 		out->procedural_suns = number != 0.0f;
@@ -134,7 +134,7 @@ static bool find_ddraw(const char* game, char* out, size_t cap) {
 		return false;
 	if (!Xwau_FileHasText(out, "DDrawType.cfg"))
 		return true;
-	char      path[1024], type[64] = "", name[96];
+	char path[1024], type[64] = "", name[96];
 	XwauLines lines = { 0 };
 	if (Xwau_FindFile(game, "DDrawType.cfg", path, sizeof path) &&
 		XwauLines_Read(path, "", XWAU_RULES_CPP, &lines))
@@ -153,8 +153,8 @@ static void report_sun_models(const char* game) {
 	if (!Xwau_FindDir(game, "FlightModels", dir, sizeof dir))
 		return;
 	static const char* const words[] = { "Sole", "Star3D", "Cielo", "Skydome" };
-	size_t                   count   = 0;
-	char**                   names   = ListDir(dir, true, &count);
+	size_t count = 0;
+	char** names = ListDir(dir, true, &count);
 	for (size_t i = 0; i < count; ++i) {
 		if (!EndsWithNoCase(names[i], ".opt"))
 			continue;
@@ -203,9 +203,9 @@ static bool write_projectiles(FILE* f, const XwauNames* names, const XwauProject
 							  const XwauProjectileTables* stock) {
 	bool section = false;
 	for (int i = 0; i < XWAU_GAME_PROJECTILE_TYPES; ++i) {
-		const int   weapon = 280 + i;
-		const char* name   = XwauNames_WeaponType(names, weapon);
-		bool        entry  = false;
+		const int weapon = 280 + i;
+		const char* name = XwauNames_WeaponType(names, weapon);
+		bool entry = false;
 		if (!name) {
 			ReportUnsupported("weapon type %d in the projectile tables of XWINGALLIANCE.EXE", weapon);
 			continue;
@@ -267,7 +267,7 @@ static bool write_projectiles(FILE* f, const XwauNames* names, const XwauProject
 	}
 	bool homing = false;
 	for (int row = 0; row < XWAU_GAME_HOMING_RATES / 7; ++row) {
-		const uint16_t* turn  = mod->homing_turn_rates + 7 * row;
+		const uint16_t* turn = mod->homing_turn_rates + 7 * row;
 		const uint16_t* speed = mod->homing_speed_rates + 7 * row;
 		if (memcmp(turn, stock->homing_turn_rates + 7 * row, 7 * sizeof *turn) == 0 &&
 			memcmp(speed, stock->homing_speed_rates + 7 * row, 7 * sizeof *speed) == 0)
@@ -292,7 +292,7 @@ static bool write_formations(FILE* f, const XwauGameExe* exe, const XwauStockVal
 	if (!stock->formation_divisors || !exe)
 		return false;
 	int16_t positions[3][SLOTS], divisors[XWAU_GAME_FORMATIONS];
-	bool    ok = read_int16s(exe, XWAU_GAME_FORMATION_DIVISORS, divisors, XWAU_GAME_FORMATIONS);
+	bool ok = read_int16s(exe, XWAU_GAME_FORMATION_DIVISORS, divisors, XWAU_GAME_FORMATIONS);
 	for (int axis = 0; ok && axis < 3; ++axis)
 		ok = read_int16s(exe, addresses[axis], positions[axis], SLOTS);
 	if (!ok) {
@@ -301,8 +301,8 @@ static bool write_formations(FILE* f, const XwauGameExe* exe, const XwauStockVal
 	}
 	bool wrote = false;
 	for (int formation = 0; formation < XWAU_GAME_FORMATIONS; ++formation) {
-		const size_t first   = (size_t)formation * XWAU_GAME_FORMATION_SLOTS;
-		bool         changed = divisors[formation] != stock->formation_divisors[formation];
+		const size_t first = (size_t)formation * XWAU_GAME_FORMATION_SLOTS;
+		bool changed = divisors[formation] != stock->formation_divisors[formation];
 		for (int axis = 0; !changed && axis < 3; ++axis)
 			changed = memcmp(positions[axis] + first, stock->formation_positions[axis] + first,
 							 XWAU_GAME_FORMATION_SLOTS * sizeof(int16_t)) != 0;
@@ -348,15 +348,15 @@ static bool write_suns(FILE* f, const char* game) {
 
 /* The speed effect settings of ddraw's SSAO.cfg. */
 typedef struct SpeedEffect {
-	bool  enabled, has_look;
+	bool enabled, has_look;
 	float intensity, particles;
 } SpeedEffect;
 
 /* Reads one setting of SSAO.cfg for the `speed_effect` section, as ddraw's
  * LoadSSAOParams does. */
 static void read_speed_effect_setting(const char* key, const char* value, void* data) {
-	SpeedEffect* out    = data;
-	const float  number = (float)atof(value);
+	SpeedEffect* out = data;
+	const float number = (float)atof(value);
 	if (strcasecmp(key, "enable_speed_shader") == 0)
 		out->enabled = number != 0.0f;
 	else if (strcasecmp(key, "speed_shader_max_intensity") == 0)
@@ -434,22 +434,22 @@ static void write_weapon_profile_settings(FILE* f, const XwauNames* names, const
 	};
 	static const float rank_defaults[] = { 4.0f, 3.0f, 2.0f, 2.0f, 1.0f, 1.0f };
 	write_factors(f, dll, settings, "fire_ratio_by_rank", &names->ranks, rank_keys, rank_defaults, 6);
-	static const char* const difficulty_keys[]     = { "DamagesMultiplicatorForDifficulty0",
-													   "DamagesMultiplicatorForDifficulty1",
-													   "DamagesMultiplicatorForDifficulty2" };
-	static const float       difficulty_defaults[] = { 0.5f, 0.25f, 1.0f };
+	static const char* const difficulty_keys[] = { "DamagesMultiplicatorForDifficulty0",
+												   "DamagesMultiplicatorForDifficulty1",
+												   "DamagesMultiplicatorForDifficulty2" };
+	static const float difficulty_defaults[] = { 0.5f, 0.25f, 1.0f };
 	write_factors(f, dll, settings, "damage_by_difficulty", &names->difficulties, difficulty_keys,
 				  difficulty_defaults, 3);
 	if (Xwau_FileHasText(dll, "LimitLinkedWarheadFireRate") &&
 		XwauSection_IntOr(settings, "LimitLinkedWarheadFireRate", 0) != 0)
 		fputs("  limit_linked_warhead_fire_rate: true\n", f);
-	static const char* const linking_keys[]  = { "PreventAILasersIonWhenDisabling",
-												 "PreventAIIonWhenNotDisabling",
-												 "PreventPlayerLinkedLasersIon" };
+	static const char* const linking_keys[] = { "PreventAILasersIonWhenDisabling",
+												"PreventAIIonWhenNotDisabling",
+												"PreventPlayerLinkedLasersIon" };
 	static const char* const linking_names[] = { "prevent_ai_lasers_ion_when_disabling",
 												 "prevent_ai_ion_when_not_disabling",
 												 "prevent_player_linked_lasers_ion" };
-	bool                     open            = false;
+	bool open = false;
 	for (int i = 0; i < 3 && Xwau_FileHasText(dll, linking_keys[i]); ++i) {
 		if (XwauSection_IntOr(settings, linking_keys[i], 0) == 0)
 			continue;
@@ -469,9 +469,9 @@ static void write_weapon_profile_settings(FILE* f, const XwauNames* names, const
 static void write_weapons(FILE* f, const XwauNames* names, const XwauStockValues* stock, const char* game,
 						  bool* impact, bool* rates) {
 	uint32_t colors[XWAU_CRAFT_WEAPONS];
-	char     path[1024];
+	char path[1024];
 	*impact = XwauCraft_ReadGlobalImpactColors(game, colors);
-	*rates  = Xwau_FindFile(game, "hook_weapon_rate.dll", path, sizeof path);
+	*rates = Xwau_FindFile(game, "hook_weapon_rate.dll", path, sizeof path);
 	if (!*impact && !*rates)
 		return;
 	fputs("weapons:\n", f);
@@ -560,7 +560,7 @@ static bool write_docking(FILE* f, const char* game) {
 
 /* The settings of Hook_CockpitLook that the `camera` section uses. */
 typedef struct CockpitLook {
-	bool  cockpit_inertia_enabled, external_inertia_enabled, inertia_in_hangar, inertia_in_map;
+	bool cockpit_inertia_enabled, external_inertia_enabled, inertia_in_hangar, inertia_in_map;
 	float cockpit_inertia, cockpit_max_inertia, cockpit_speed_inertia;
 	float external_inertia, external_max_inertia, external_dist_inertia, external_tilt;
 	float units_to_meters;
@@ -570,8 +570,8 @@ typedef struct CockpitLook {
  * are found in any case, the value is read with atof, and a switch is on
  * when its value isn't 0. */
 static void read_cockpit_look_setting(const char* key, const char* value, void* data) {
-	CockpitLook* out    = data;
-	const float  number = (float)atof(value);
+	CockpitLook* out = data;
+	const float number = (float)atof(value);
 	if (strcasecmp(key, "cockpit_inertia_enabled") == 0)
 		out->cockpit_inertia_enabled = number != 0.0f;
 	else if (strcasecmp(key, "cockpit_inertia") == 0)
@@ -615,8 +615,8 @@ static void write_camera_number(FILE* f, const char* key, double value, double m
 /* Writes the `camera` section, when the mod installs Hook_CockpitLook.dll or
  * hook_exterior.dll. */
 static bool write_camera(FILE* f, const char* game) {
-	char       path[1024];
-	const bool look     = Xwau_FindFile(game, "Hook_CockpitLook.dll", path, sizeof path);
+	char path[1024];
+	const bool look = Xwau_FindFile(game, "Hook_CockpitLook.dll", path, sizeof path);
 	const bool exterior = Xwau_FindFile(game, "hook_exterior.dll", path, sizeof path);
 	if (!look && !exterior)
 		return false;
@@ -626,13 +626,13 @@ static bool write_camera(FILE* f, const char* game) {
 		return true;
 	}
 	/* The hook's defaults. */
-	CockpitLook c = { .cockpit_inertia       = 0.35f,
-					  .cockpit_max_inertia   = 0.2f,
+	CockpitLook c = { .cockpit_inertia = 0.35f,
+					  .cockpit_max_inertia = 0.2f,
 					  .cockpit_speed_inertia = 0.005f,
-					  .external_inertia      = 1.0f,
-					  .external_max_inertia  = 0.025f,
-					  .external_tilt         = -10.0f,
-					  .units_to_meters       = 25.0f };
+					  .external_inertia = 1.0f,
+					  .external_max_inertia = 0.025f,
+					  .external_tilt = -10.0f,
+					  .units_to_meters = 25.0f };
 	Xwau_ReadSettings(game, "CockpitLook.cfg", read_cockpit_look_setting, &c);
 	/* These only change the camera when its lag is on. */
 	if (c.external_inertia_enabled) {
@@ -651,7 +651,7 @@ static bool write_camera(FILE* f, const char* game) {
 	 * metres. */
 	const double lag = (double)c.cockpit_inertia * c.external_inertia;
 	fprintf(f, "  exterior_lag: %s\n", c.external_inertia_enabled ? "true" : "false");
-	const bool ext  = c.external_inertia_enabled;
+	const bool ext = c.external_inertia_enabled;
 	const bool sway = c.cockpit_inertia_enabled;
 	write_camera_number(f, "exterior_lag_strength", lag * 3.14159265358979 / 2.0, 0.0, 2.0, ext);
 	write_camera_number(f, "exterior_lag_max", (double)c.external_max_inertia * c.external_inertia * 90.0,
@@ -674,8 +674,8 @@ static bool write_camera(FILE* f, const char* game) {
 
 bool XwauFlightSettings_Write(const char* game, const XwauNames* names, const XwauStockValues* stock,
 							  const char* path) {
-	char               found[1024];
-	const bool         extra_planets = Xwau_FindFile(game, "hook_backdrops.dll", found, sizeof found);
+	char found[1024];
+	const bool extra_planets = Xwau_FindFile(game, "hook_backdrops.dll", found, sizeof found);
 	XwauSettingsConfig config;
 	if (!XwauSettingsConfig_Read(game, &config)) {
 		XwauSettingsConfig_Free(&config);
@@ -695,55 +695,55 @@ bool XwauFlightSettings_Write(const char* game, const XwauNames* names, const Xw
 	fputs("# Made by the OpenXWA mod importer.\n", f);
 	if (extra_planets)
 		fputs("backdrops:\n  extra_planets:\n    - { ids: [104, 255], image_groups: [6304, 6455] }\n", f);
-	const bool settings   = XwauMissionSettings_WriteDefaults(f, &config);
+	const bool settings = XwauMissionSettings_WriteDefaults(f, &config);
 	const bool headlights = write_headlights(f, game);
-	bool       impact, rates;
+	bool impact, rates;
 	/* The weapon stats fall back on the mod's projectile tables, as the hook
 	   does. */
 	XwauProjectileTables mod_projectiles;
-	XwauStockValues      weapon_stock    = *stock;
-	const bool           has_projectiles = exe && XwauGameExe_ReadProjectiles(exe, &mod_projectiles);
+	XwauStockValues weapon_stock = *stock;
+	const bool has_projectiles = exe && XwauGameExe_ReadProjectiles(exe, &mod_projectiles);
 	if (has_projectiles)
 		weapon_stock.projectiles = &mod_projectiles;
 	write_weapons(f, names, &weapon_stock, game, &impact, &rates);
-	const bool shields     = write_shield_recharge(f, game);
-	const bool docking     = write_docking(f, game);
-	const bool limits      = XwauObjectLimits_Write(f, game);
-	const bool hangar      = XwauHangarCrafts_Write(f, game, names);
-	const bool films       = XwauOriginalFilms_Write(f, game);
-	const bool camera      = write_camera(f, game);
-	const bool suns        = write_suns(f, game);
-	const bool speed       = write_speed_effect(f, game);
-	const bool hyperspace  = XwauHyperspace_WriteFlightSettings(f, &config.hyperspace);
-	const bool formations  = write_formations(f, exe, stock);
+	const bool shields = write_shield_recharge(f, game);
+	const bool docking = write_docking(f, game);
+	const bool limits = XwauObjectLimits_Write(f, game);
+	const bool hangar = XwauHangarCrafts_Write(f, game, names);
+	const bool films = XwauOriginalFilms_Write(f, game);
+	const bool camera = write_camera(f, game);
+	const bool suns = write_suns(f, game);
+	const bool speed = write_speed_effect(f, game);
+	const bool hyperspace = XwauHyperspace_WriteFlightSettings(f, &config.hyperspace);
+	const bool formations = write_formations(f, exe, stock);
 	const bool projectiles = has_projectiles && stock->projectiles &&
 							 write_projectiles(f, names, &mod_projectiles, stock->projectiles);
 	XwauGameExe_Free(exe);
-	bool       ai_attack, mag_pulse, warhead_lock;
+	bool ai_attack, mag_pulse, warhead_lock;
 	const bool weapon_lock_ok = XwauWeaponLock_WriteFlightSettings(
 		f, game, names, config.exe_patches.mag_pulse_drain_only, &ai_attack, &mag_pulse, &warhead_lock);
 	XwauSettingsConfig_Free(&config);
-	const bool        ok        = !ferror(f) && fclose(f) == 0 && weapon_lock_ok;
-	char              what[512] = "";
-	const char* const parts[]   = { extra_planets ? "backdrop ids 104 to 255 are planets" : NULL,
-									settings ? "the mission rules and defaults" : NULL,
-									headlights ? "the headlights" : NULL,
-									impact ? "the impact colours" : NULL,
-									rates ? "the laser rates" : NULL,
-									shields ? "the shield recharge rules" : NULL,
-									docking ? "the docking rules" : NULL,
-									limits ? "the object counts" : NULL,
-									hangar ? "the hangar craft lists" : NULL,
-									films ? "the craft records of its films" : NULL,
-									ai_attack ? "the AI attack ranges" : NULL,
-									mag_pulse ? "the mag pulse hits" : NULL,
-									warhead_lock ? "the AI warhead lock ranges" : NULL,
-									camera ? "the camera" : NULL,
-									suns ? "the suns" : NULL,
-									speed ? "the speed effect" : NULL,
-									hyperspace ? "the hyperspace speeds" : NULL,
-									formations ? "the formations" : NULL,
-									projectiles ? "the projectile tables" : NULL };
+	const bool ok = !ferror(f) && fclose(f) == 0 && weapon_lock_ok;
+	char what[512] = "";
+	const char* const parts[] = { extra_planets ? "backdrop ids 104 to 255 are planets" : NULL,
+								  settings ? "the mission rules and defaults" : NULL,
+								  headlights ? "the headlights" : NULL,
+								  impact ? "the impact colours" : NULL,
+								  rates ? "the laser rates" : NULL,
+								  shields ? "the shield recharge rules" : NULL,
+								  docking ? "the docking rules" : NULL,
+								  limits ? "the object counts" : NULL,
+								  hangar ? "the hangar craft lists" : NULL,
+								  films ? "the craft records of its films" : NULL,
+								  ai_attack ? "the AI attack ranges" : NULL,
+								  mag_pulse ? "the mag pulse hits" : NULL,
+								  warhead_lock ? "the AI warhead lock ranges" : NULL,
+								  camera ? "the camera" : NULL,
+								  suns ? "the suns" : NULL,
+								  speed ? "the speed effect" : NULL,
+								  hyperspace ? "the hyperspace speeds" : NULL,
+								  formations ? "the formations" : NULL,
+								  projectiles ? "the projectile tables" : NULL };
 	for (size_t i = 0; i < sizeof parts / sizeof parts[0]; ++i) {
 		if (parts[i])
 			snprintf(what + strlen(what), sizeof what - strlen(what), "%s%s", what[0] ? ", " : "", parts[i]);

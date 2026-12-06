@@ -19,9 +19,9 @@
 #define AERON_FNT_MAGIC 0x544E4654u /* 'TFNT' */
 
 typedef struct FontMetrics {
-	int             atlas_w, atlas_h;
-	uint16_t        first_char, glyph_count;
-	uint16_t        cell_w, cell_h, baseline;
+	int atlas_w, atlas_h;
+	uint16_t first_char, glyph_count;
+	uint16_t cell_w, cell_h, baseline;
 	AeronFontGlyph* glyphs;
 } FontMetrics;
 
@@ -51,16 +51,16 @@ static int font_metrics_valid(const FontMetrics* metrics) {
 }
 
 static void font_atlas_assign(AeronFontAtlas* out, AeronTexture* texture, FontMetrics* metrics) {
-	out->texture    = texture;
-	out->atlas_w    = metrics->atlas_w;
-	out->atlas_h    = metrics->atlas_h;
+	out->texture = texture;
+	out->atlas_w = metrics->atlas_w;
+	out->atlas_h = metrics->atlas_h;
 	out->first_char = metrics->first_char;
-	out->num_chars  = metrics->glyph_count;
-	out->cell_w     = metrics->cell_w;
-	out->cell_h     = metrics->cell_h;
-	out->baseline   = metrics->baseline;
-	out->glyphs     = metrics->glyphs;
-	out->loaded     = 1;
+	out->num_chars = metrics->glyph_count;
+	out->cell_w = metrics->cell_w;
+	out->cell_h = metrics->cell_h;
+	out->baseline = metrics->baseline;
+	out->glyphs = metrics->glyphs;
+	out->loaded = 1;
 	metrics->glyphs = NULL;
 }
 
@@ -75,13 +75,13 @@ static int font_metrics_parse(const uint8_t* fnt, size_t size, const char* label
 		Aeron_LogError("aeron.scene", "font: '%s' unsupported version %u", label, version);
 		return 0;
 	}
-	out->first_char  = rd_u16le(fnt + 6);
+	out->first_char = rd_u16le(fnt + 6);
 	out->glyph_count = rd_u16le(fnt + 8);
-	out->atlas_w     = rd_u16le(fnt + 10);
-	out->atlas_h     = rd_u16le(fnt + 12);
-	out->cell_w      = rd_u16le(fnt + 14);
-	out->cell_h      = rd_u16le(fnt + 16);
-	out->baseline    = rd_u16le(fnt + 18);
+	out->atlas_w = rd_u16le(fnt + 10);
+	out->atlas_h = rd_u16le(fnt + 12);
+	out->cell_w = rd_u16le(fnt + 14);
+	out->cell_h = rd_u16le(fnt + 16);
+	out->baseline = rd_u16le(fnt + 18);
 	if (!out->glyph_count || size != 24u + (size_t)out->glyph_count * 10u) {
 		Aeron_LogError("aeron.scene", "font: '%s' invalid record length", label);
 		return 0;
@@ -91,7 +91,7 @@ static int font_metrics_parse(const uint8_t* fnt, size_t size, const char* label
 		return 0;
 	for (uint16_t index = 0; index < out->glyph_count; ++index) {
 		const uint8_t* record = fnt + 24u + (size_t)index * 10u;
-		out->glyphs[index]    = (AeronFontGlyph) {
+		out->glyphs[index] = (AeronFontGlyph) {
 			.atlas_x = rd_u16le(record),
 			.atlas_y = rd_u16le(record + 2),
 			.atlas_w = rd_u16le(record + 4),
@@ -117,14 +117,14 @@ int AeronFontAtlas_InitRgba8(AeronFontAtlas* out, AeronCommandBuffer* cmd,
 		(desc->format != AERON_TEXTURE_FORMAT_RGBA8_UNORM && desc->format != AERON_TEXTURE_FORMAT_RGBA8_SRGB))
 		return 0;
 	FontMetrics metrics = {
-		.atlas_w     = desc->width,
-		.atlas_h     = desc->height,
-		.first_char  = desc->first_char,
+		.atlas_w = desc->width,
+		.atlas_h = desc->height,
+		.first_char = desc->first_char,
 		.glyph_count = desc->glyph_count,
-		.cell_w      = desc->cell_w,
-		.cell_h      = desc->cell_h,
-		.baseline    = desc->baseline,
-		.glyphs      = (AeronFontGlyph*)desc->glyphs,
+		.cell_w = desc->cell_w,
+		.cell_h = desc->cell_h,
+		.baseline = desc->baseline,
+		.glyphs = (AeronFontGlyph*)desc->glyphs,
 	};
 	if (!font_metrics_valid(&metrics))
 		return 0;
@@ -175,7 +175,7 @@ static int load_png_bytes(AeronFontAtlas* out, AeronCommandBuffer* cmd, const ui
 	FontMetrics metrics;
 	if (!font_metrics_parse(fnt, fnt_size, label, &metrics))
 		return 0;
-	int      width = 0, height = 0, channels = 0;
+	int width = 0, height = 0, channels = 0;
 	uint8_t* pixels = stbi_load_from_memory(png, (int)png_size, &width, &height, &channels, 4);
 	if (!pixels || width != metrics.atlas_w || height != metrics.atlas_h) {
 		Aeron_LogError("aeron.scene", "font: PNG '%s' missing or dimensions mismatch", label);
@@ -184,21 +184,21 @@ static int load_png_bytes(AeronFontAtlas* out, AeronCommandBuffer* cmd, const ui
 		return 0;
 	}
 	const AeronFontAtlasRgba8Desc desc = {
-		.pixels        = pixels,
-		.width         = width,
-		.height        = height,
-		.pitch         = (size_t)width * 4,
-		.first_char    = metrics.first_char,
-		.cell_w        = metrics.cell_w,
-		.cell_h        = metrics.cell_h,
-		.baseline      = metrics.baseline,
-		.glyphs        = metrics.glyphs,
-		.glyph_count   = metrics.glyph_count,
-		.format        = AERON_TEXTURE_FORMAT_RGBA8_UNORM,
-		.color_space   = AERON_COLOR_SPACE_SRGB,
-		.alpha_mode    = AERON_IMAGE_ALPHA_PREMULTIPLIED,
+		.pixels = pixels,
+		.width = width,
+		.height = height,
+		.pitch = (size_t)width * 4,
+		.first_char = metrics.first_char,
+		.cell_w = metrics.cell_w,
+		.cell_h = metrics.cell_h,
+		.baseline = metrics.baseline,
+		.glyphs = metrics.glyphs,
+		.glyph_count = metrics.glyph_count,
+		.format = AERON_TEXTURE_FORMAT_RGBA8_UNORM,
+		.color_space = AERON_COLOR_SPACE_SRGB,
+		.alpha_mode = AERON_IMAGE_ALPHA_PREMULTIPLIED,
 		.generate_mips = false,
-		.debug_name    = label,
+		.debug_name = label,
 	};
 	const int initialized = AeronFontAtlas_InitRgba8(out, cmd, &desc);
 	stbi_image_free(pixels);
@@ -235,7 +235,7 @@ static int load_files(AeronFontAtlas* out, AeronCommandBuffer* cmd, const char* 
 					  const char* image_extension, int ktx2) {
 	if (!out || !cmd || !basename)
 		return 0;
-	char   path[1024];
+	char path[1024];
 	size_t fnt_size = 0, image_size = 0;
 	if (snprintf(path, sizeof path, "%s.fnt", basename) >= (int)sizeof path)
 		return 0;
@@ -244,7 +244,7 @@ static int load_files(AeronFontAtlas* out, AeronCommandBuffer* cmd, const char* 
 		free(fnt);
 		return 0;
 	}
-	uint8_t*  image  = read_file(path, &image_size);
+	uint8_t* image = read_file(path, &image_size);
 	const int result = image ? (ktx2 ? load_ktx2_bytes(out, cmd, fnt, fnt_size, image, image_size, basename)
 									 : load_png_bytes(out, cmd, fnt, fnt_size, image, image_size, basename))
 							 : 0;
@@ -257,9 +257,9 @@ static int load_vfs(AeronFontAtlas* out, AeronCommandBuffer* cmd, AeronVfs* vfs,
 					const char* basename, size_t maximum_file_size, const char* image_extension, int ktx2) {
 	if (!out || !cmd || !vfs || !basename || !maximum_file_size)
 		return 0;
-	char     path[1024];
+	char path[1024];
 	uint8_t *fnt = NULL, *image = NULL;
-	size_t   fnt_size = 0, image_size = 0;
+	size_t fnt_size = 0, image_size = 0;
 	if (snprintf(path, sizeof path, "%s.fnt", basename) >= (int)sizeof path ||
 		!AeronVfs_ReadAll(vfs, root, path, maximum_file_size, &fnt, &fnt_size))
 		return 0;

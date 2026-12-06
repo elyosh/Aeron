@@ -15,9 +15,9 @@ static inline void rgb565_to_rgb8(uint16_t w, uint8_t* r, uint8_t* g, uint8_t* b
 	uint8_t r5 = (w >> 11) & 0x1F;
 	uint8_t g6 = (w >> 5) & 0x3F;
 	uint8_t b5 = w & 0x1F;
-	*r         = (uint8_t)((r5 << 3) | (r5 >> 2));
-	*g         = (uint8_t)((g6 << 2) | (g6 >> 4));
-	*b         = (uint8_t)((b5 << 3) | (b5 >> 2));
+	*r = (uint8_t)((r5 << 3) | (r5 >> 2));
+	*g = (uint8_t)((g6 << 2) | (g6 >> 4));
+	*b = (uint8_t)((b5 << 3) | (b5 >> 2));
 }
 
 /* Decodes the base mip of an OPT texture into RGBA8, using palette shade
@@ -30,7 +30,7 @@ uint8_t* OptGltf_DecodeTexture(const opt_texture_t* t, int shade) {
 	if (!t || !t->pixels || t->width <= 0 || t->height <= 0)
 		return NULL;
 	const size_t base_bytes = (size_t)t->width * (size_t)t->height;
-	uint8_t*     out        = (uint8_t*)malloc(base_bytes * 4);
+	uint8_t* out = (uint8_t*)malloc(base_bytes * 4);
 	if (!out)
 		return NULL;
 	if (t->bytes_per_texel == 4) {
@@ -45,9 +45,9 @@ uint8_t* OptGltf_DecodeTexture(const opt_texture_t* t, int shade) {
 	const uint8_t* src = t->pixels;
 	const uint8_t* pal = t->palette + ((size_t)shade * OPT_PALETTE_COLORS * OPT_PALETTE_BPP);
 	for (size_t i = 0; i < base_bytes; ++i) {
-		uint8_t  idx = src[i];
-		uint16_t w   = (uint16_t)pal[idx * 2] | (uint16_t)((uint16_t)pal[idx * 2 + 1] << 8);
-		uint8_t  r, g, b;
+		uint8_t idx = src[i];
+		uint16_t w = (uint16_t)pal[idx * 2] | (uint16_t)((uint16_t)pal[idx * 2 + 1] << 8);
+		uint8_t r, g, b;
 		rgb565_to_rgb8(w, &r, &g, &b);
 		out[i * 4 + 0] = r;
 		out[i * 4 + 1] = g;
@@ -101,11 +101,11 @@ static uint8_t* decode_texture_emissive_rgba8(const opt_file_t* opt, const opt_t
 		return NULL;
 	}
 
-	const int      glow_shade = xwa ? OPT_XWA_GLOW_SHADE : shade;
-	const size_t   base_bytes = (size_t)t->width * (size_t)t->height;
-	const uint8_t* src        = t->pixels;
-	const uint8_t* pal        = t->palette + ((size_t)glow_shade * OPT_PALETTE_COLORS * OPT_PALETTE_BPP);
-	uint8_t*       out        = NULL;
+	const int glow_shade = xwa ? OPT_XWA_GLOW_SHADE : shade;
+	const size_t base_bytes = (size_t)t->width * (size_t)t->height;
+	const uint8_t* src = t->pixels;
+	const uint8_t* pal = t->palette + ((size_t)glow_shade * OPT_PALETTE_COLORS * OPT_PALETTE_BPP);
+	uint8_t* out = NULL;
 	for (size_t i = 0; i < base_bytes; ++i) {
 		uint8_t idx = src[i];
 		if (!lit[idx]) {
@@ -123,7 +123,7 @@ static uint8_t* decode_texture_emissive_rgba8(const opt_file_t* opt, const opt_t
 				return NULL;
 		}
 		uint16_t w = (uint16_t)pal[idx * 2] | (uint16_t)((uint16_t)pal[idx * 2 + 1] << 8);
-		uint8_t  r, g, b;
+		uint8_t r, g, b;
 		rgb565_to_rgb8(w, &r, &g, &b);
 		out[i * 4 + 0] = r;
 		out[i * 4 + 1] = g;
@@ -161,20 +161,20 @@ cgltf_material* opt_gltf_promoted_material(GltfBuild* build, cgltf_material* bas
 	if (*slot)
 		return *slot;
 	cgltf_material* copy = &build->materials[build->materials_count++];
-	*copy                = *base;
-	copy->name           = opt_gltf_keep_string(
+	*copy = *base;
+	copy->name = opt_gltf_keep_string(
 		build, xprintf_dup("%s_%s", base->name ? base->name : "Mat", rank == 2 ? "Blend" : "Mask"));
 	if (rank == 2) {
 		copy->alpha_mode = cgltf_alpha_mode_blend;
 	} else {
-		copy->alpha_mode   = cgltf_alpha_mode_mask;
+		copy->alpha_mode = cgltf_alpha_mode_mask;
 		copy->alpha_cutoff = 0.5f;
 	}
 	if (build->material_anim) {
-		build->material_anim[copy - build->materials]   = build->material_anim[index];
+		build->material_anim[copy - build->materials] = build->material_anim[index];
 		build->material_screen[copy - build->materials] = build->material_screen[index];
 		build->material_buttons[copy - build->materials] = build->material_buttons[index];
-		build->material_given[copy - build->materials]  = build->material_given[index];
+		build->material_given[copy - build->materials] = build->material_given[index];
 	}
 	*slot = copy;
 	return copy;
@@ -313,21 +313,21 @@ bool opt_gltf_validate_alpha_overrides(const OptGltfBuildOptions* options, opt_e
  * material, owned by the caller, or NULL. */
 static char* screen_json(const OptGltfScreen* s) {
 	cJSON* object = cJSON_CreateObject();
-	bool   ok     = OptJson_Add(object, "cover", cJSON_CreateBool(s->cover_base.rgba && !s->hologram)) &&
-					OptJson_Add(object, "transparent", cJSON_CreateBool(s->transparent)) &&
-					OptJson_Add(object, "alwaysVisible", cJSON_CreateBool(s->always_visible)) &&
-					OptJson_Add(object, "hologram", cJSON_CreateBool(s->hologram)) &&
-					OptJson_Add(object, "noisy", cJSON_CreateBool(s->noisy));
-	cJSON* hide   = ok && s->hide_count ? OptJson_AddArray(object, "hide") : NULL;
-	ok            = ok && (hide || !s->hide_count);
+	bool ok = OptJson_Add(object, "cover", cJSON_CreateBool(s->cover_base.rgba && !s->hologram)) &&
+			  OptJson_Add(object, "transparent", cJSON_CreateBool(s->transparent)) &&
+			  OptJson_Add(object, "alwaysVisible", cJSON_CreateBool(s->always_visible)) &&
+			  OptJson_Add(object, "hologram", cJSON_CreateBool(s->hologram)) &&
+			  OptJson_Add(object, "noisy", cJSON_CreateBool(s->noisy));
+	cJSON* hide = ok && s->hide_count ? OptJson_AddArray(object, "hide") : NULL;
+	ok = ok && (hide || !s->hide_count);
 	for (uint32_t i = 0; ok && i < s->hide_count; ++i)
 		ok = OptJson_Add(hide, NULL, cJSON_CreateString(s->hide[i]));
 	cJSON* rects = ok ? OptJson_AddArray(object, "rects") : NULL;
-	ok           = rects != NULL;
+	ok = rects != NULL;
 	for (uint32_t i = 0; ok && i < s->rect_count; ++i) {
-		const OptGltfScreenRect* r      = &s->rects[i];
-		cJSON*                   rect   = OptJson_AddObject(rects, NULL);
-		cJSON*                   layers = cJSON_CreateArray();
+		const OptGltfScreenRect* r = &s->rects[i];
+		cJSON* rect = OptJson_AddObject(rects, NULL);
+		cJSON* layers = cJSON_CreateArray();
 		for (uint32_t bit = 0; layers && bit < AERON_FLIGHT_SCREEN_LAYER_COUNT; ++bit)
 			if (r->layers & (1u << bit))
 				cJSON_AddItemToArray(layers,
@@ -357,21 +357,21 @@ static bool screen_apply(GltfBuild* build, cgltf_material* mat, const OptGltfScr
 		return false;
 	build->material_screen[mat - build->materials] = opt_gltf_keep_string(build, screen);
 
-	mat->normal_texture.texture                                    = NULL;
+	mat->normal_texture.texture = NULL;
 	mat->pbr_metallic_roughness.metallic_roughness_texture.texture = NULL;
-	mat->pbr_metallic_roughness.metallic_factor                    = 0.0f;
-	mat->pbr_metallic_roughness.roughness_factor                   = 1.0f;
-	const bool cover                                               = cover_base && !s->hologram;
+	mat->pbr_metallic_roughness.metallic_factor = 0.0f;
+	mat->pbr_metallic_roughness.roughness_factor = 1.0f;
+	const bool cover = cover_base && !s->hologram;
 	for (int channel = 0; channel < 3; ++channel) {
 		mat->pbr_metallic_roughness.base_color_factor[channel] = cover ? 1.0f : 0.0f;
-		mat->emissive_factor[channel]                          = cover && cover_emissive ? 1.0f : 0.0f;
+		mat->emissive_factor[channel] = cover && cover_emissive ? 1.0f : 0.0f;
 	}
-	mat->pbr_metallic_roughness.base_color_factor[3]       = 1.0f;
+	mat->pbr_metallic_roughness.base_color_factor[3] = 1.0f;
 	mat->pbr_metallic_roughness.base_color_texture.texture = cover ? cover_base : NULL;
-	mat->emissive_texture.texture                          = cover ? cover_emissive : NULL;
-	mat->has_emissive_strength                             = cover && cover_emissive;
+	mat->emissive_texture.texture = cover ? cover_emissive : NULL;
+	mat->has_emissive_strength = cover && cover_emissive;
 	mat->emissive_strength.emissive_strength = cover && cover_emissive ? s->cover_emissive_strength : 1.0f;
-	mat->alpha_mode   = s->transparent || s->hologram ? cgltf_alpha_mode_blend : cgltf_alpha_mode_opaque;
+	mat->alpha_mode = s->transparent || s->hologram ? cgltf_alpha_mode_blend : cgltf_alpha_mode_opaque;
 	mat->alpha_cutoff = 0.5f;
 	return true;
 }
@@ -381,7 +381,7 @@ static bool screen_apply(GltfBuild* build, cgltf_material* mat, const OptGltfScr
 static const char* const kAnimEnergies[] = { "shields", "tractor", "jamming" };
 
 static unsigned energy_bits(const cJSON* entry) {
-	unsigned     bits = 0;
+	unsigned bits = 0;
 	const cJSON* name;
 	cJSON_ArrayForEach(name, cJSON_GetObjectItemCaseSensitive(entry, "energy")) {
 		for (unsigned e = 0; e < 3; ++e)
@@ -395,7 +395,7 @@ static unsigned energy_bits(const cJSON* entry) {
  * false when out of memory. */
 bool opt_gltf_add_energy(cJSON* object, unsigned bits) {
 	cJSON* list = OptJson_AddArray(object, "energy");
-	bool   ok   = list != NULL;
+	bool ok = list != NULL;
 	for (unsigned e = 0; ok && e < 3; ++e)
 		if (bits & 1u << e)
 			ok = OptJson_Add(list, NULL, cJSON_CreateString(kAnimEnergies[e]));
@@ -407,20 +407,20 @@ bool opt_gltf_add_energy(cJSON* object, unsigned bits) {
 static bool skins_json(const OptGltfDocument* document, cJSON* entry, const OptGltfMaterial* given,
 					   const cgltf_material* mat) {
 	cJSON* skins = OptJson_AddObject(entry, "skins");
-	bool   ok    = skins != NULL;
+	bool ok = skins != NULL;
 	for (size_t l = 0; ok && l < given->skin_count; ++l) {
-		const OptGltfSkinLayer*  layer   = &given->skins[l];
-		static const char* const keys[]  = { "baseColorTexture", "emissiveTexture",
-											 "metallicRoughnessTexture" };
-		const OptGltfImage*      skin[3] = { &layer->base, &layer->emissive, &layer->metallic_roughness };
-		cJSON*                   object  = OptJson_AddObject(skins, layer->skin);
-		ok                               = object != NULL;
+		const OptGltfSkinLayer* layer = &given->skins[l];
+		static const char* const keys[] = { "baseColorTexture", "emissiveTexture",
+											"metallicRoughnessTexture" };
+		const OptGltfImage* skin[3] = { &layer->base, &layer->emissive, &layer->metallic_roughness };
+		cJSON* object = OptJson_AddObject(skins, layer->skin);
+		ok = object != NULL;
 		for (int k = 0; ok && k < 3; ++k) {
 			if (!skin[k]->view.rgba)
 				continue;
 			const int texture = opt_gltf_texture_of_pixels(document, skin[k]->view.rgba);
-			cJSON*    info    = texture >= 0 ? OptJson_AddObject(object, keys[k]) : NULL;
-			ok                = info && OptJson_Add(info, "index", cJSON_CreateNumber(texture));
+			cJSON* info = texture >= 0 ? OptJson_AddObject(object, keys[k]) : NULL;
+			ok = info && OptJson_Add(info, "index", cJSON_CreateNumber(texture));
 		}
 		/* A layer without a strength takes the material's, which is 1
 		 * when the material has no emission. */
@@ -446,7 +446,7 @@ static bool flipbooks_radiance(cJSON* entry, float radiance) {
 			!cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(flipbook, "frames")))
 			continue;
 		const cJSON* strength = cJSON_GetObjectItemCaseSensitive(flipbook, "emissiveStrength");
-		const double value    = cJSON_IsNumber(strength) ? strength->valuedouble : 1.0;
+		const double value = cJSON_IsNumber(strength) ? strength->valuedouble : 1.0;
 		cJSON_DeleteItemFromObjectCaseSensitive(flipbook, "emissiveStrength");
 		if (!OptJson_Add(flipbook, "emissiveStrength", cJSON_CreateNumber(value * radiance)))
 			return false;
@@ -463,16 +463,16 @@ static bool flipbooks_radiance(cJSON* entry, float radiance) {
  * own `energy`, which is `[]` when they have no effect. This includes the
  * materials without an animation object, such as the untextured one. */
 bool opt_gltf_material_extensions(OptGltfDocument* document, unsigned* common_energy) {
-	GltfBuild*   gb       = &document->gb;
-	const size_t count    = gb->materials_count;
-	cJSON**      entries  = (cJSON**)calloc(count ? count : 1, sizeof *entries);
-	unsigned     tally[8] = { 0 };
-	bool         ok       = entries != NULL;
+	GltfBuild* gb = &document->gb;
+	const size_t count = gb->materials_count;
+	cJSON** entries = (cJSON**)calloc(count ? count : 1, sizeof *entries);
+	unsigned tally[8] = { 0 };
+	bool ok = entries != NULL;
 	for (size_t m = 0; ok && m < count; ++m) {
 		const char* anim = gb->material_anim ? gb->material_anim[m] : NULL;
 		if (anim) {
 			entries[m] = cJSON_Parse(anim);
-			ok         = entries[m] != NULL && flipbooks_radiance(entries[m], gb->emission_radiance);
+			ok = entries[m] != NULL && flipbooks_radiance(entries[m], gb->emission_radiance);
 		}
 		tally[energy_bits(entries[m])]++;
 	}
@@ -482,8 +482,8 @@ bool opt_gltf_material_extensions(OptGltfDocument* document, unsigned* common_en
 			common = bits;
 	for (size_t m = 0; ok && m < count; ++m) {
 		cJSON* entry = entries[m] ? entries[m] : cJSON_CreateObject();
-		entries[m]   = entry;
-		ok           = entry != NULL;
+		entries[m] = entry;
+		ok = entry != NULL;
 		if (ok && common) {
 			const unsigned bits = energy_bits(entry);
 			cJSON_DeleteItemFromObjectCaseSensitive(entry, "energy");
@@ -508,13 +508,13 @@ bool opt_gltf_material_extensions(OptGltfDocument* document, unsigned* common_en
 			ok = tags && OptJson_Add(tags, NULL, cJSON_CreateString(given->tags[t]));
 		}
 		if (ok && entry->child) {
-			char*            printed   = cJSON_PrintUnformatted(entry);
+			char* printed = cJSON_PrintUnformatted(entry);
 			cgltf_extension* extension = (cgltf_extension*)calloc(1, sizeof *extension);
-			ok                         = printed && extension;
+			ok = printed && extension;
 			if (ok) {
-				extension->name                   = (char*)"AERON_flight_model";
-				extension->data                   = opt_gltf_keep_string(gb, printed);
-				gb->materials[m].extensions       = extension;
+				extension->name = (char*)"AERON_flight_model";
+				extension->data = opt_gltf_keep_string(gb, printed);
+				gb->materials[m].extensions = extension;
 				gb->materials[m].extensions_count = 1;
 			} else {
 				free(printed);
@@ -581,9 +581,9 @@ static bool see_pixels(const uint8_t** seen, size_t* count, const uint8_t* pixel
  * textures, which are already counted. Each distinct image is counted once.
  * The texture materials come first, then the variant materials. */
 static bool count_given_images(Build* b, size_t* images) {
-	const opt_file_t* opt      = b->opt;
-	const size_t      variants = b->variants ? b->variants->material_count : 0;
-	const uint8_t**   seen =
+	const opt_file_t* opt = b->opt;
+	const size_t variants = b->variants ? b->variants->material_count : 0;
+	const uint8_t** seen =
 		(const uint8_t**)malloc(((size_t)opt->texture_count + variants) * 5 * sizeof *seen + 1);
 	size_t count = 0;
 	if (!seen)
@@ -604,8 +604,8 @@ static bool count_given_images(Build* b, size_t* images) {
 		for (int k = 1; b->materials[i].base.view.rgba && k < 5; ++k)
 			*images += list[k]->view.rgba && see_pixels(seen, &count, list[k]->view.rgba);
 		for (size_t l = 0; b->materials[i].base.view.rgba && l < b->materials[i].skin_count; ++l) {
-			const OptGltfSkinLayer* layer   = &b->materials[i].skins[l];
-			const OptGltfImage*     skin[3] = { &layer->base, &layer->emissive, &layer->metallic_roughness };
+			const OptGltfSkinLayer* layer = &b->materials[i].skins[l];
+			const OptGltfImage* skin[3] = { &layer->base, &layer->emissive, &layer->metallic_roughness };
 			for (int k = 0; k < 3; ++k)
 				*images += skin[k]->view.rgba && see_pixels(seen, &count, skin[k]->view.rgba);
 		}
@@ -622,15 +622,15 @@ static bool count_given_images(Build* b, size_t* images) {
 
 /* Counts the cover images of screen surfaces, once for each cover. */
 static bool find_screen_covers(Build* b, size_t* images) {
-	const opt_file_t*    opt     = b->opt;
+	const opt_file_t* opt = b->opt;
 	const OptGltfScreen* screens = b->screens;
-	b->screen_cover_image        = (int32_t*)malloc((opt->texture_count ? (size_t)opt->texture_count : 1) *
-													sizeof *b->screen_cover_image);
+	b->screen_cover_image = (int32_t*)malloc((opt->texture_count ? (size_t)opt->texture_count : 1) *
+											 sizeof *b->screen_cover_image);
 	if (!b->screen_cover_image)
 		return opt_gltf_build_fail(b, "out of memory (screens)");
 	for (int32_t i = 0; i < opt->texture_count; ++i) {
 		b->screen_cover_image[i] = -1;
-		const OptGltfScreen* s   = &screens[i];
+		const OptGltfScreen* s = &screens[i];
 		if (!s->present || s->hologram || !s->cover_base.rgba)
 			continue;
 		bool shared = false;
@@ -644,15 +644,15 @@ static bool find_screen_covers(Build* b, size_t* images) {
 }
 
 bool opt_gltf_prepare_textures(Build* b) {
-	const opt_file_t* opt    = b->opt;
-	GltfBuild*        gb     = b->gb;
-	size_t            images = (size_t)opt->texture_count;
-	b->base_shade            = opt_palette_base_shade(opt);
+	const opt_file_t* opt = b->opt;
+	GltfBuild* gb = b->gb;
+	size_t images = (size_t)opt->texture_count;
+	b->base_shade = opt_palette_base_shade(opt);
 	if (!find_stock_emissive(b, &images) || (b->materials && !count_given_images(b, &images)) ||
 		(b->screens && !find_screen_covers(b, &images)))
 		return false;
 
-	gb->images   = (cgltf_image*)calloc(images ? images : 1, sizeof *gb->images);
+	gb->images = (cgltf_image*)calloc(images ? images : 1, sizeof *gb->images);
 	gb->textures = (cgltf_texture*)calloc(images ? images : 1, sizeof *gb->textures);
 	/* Room for the base materials (one per texture, the untextured one, then
 	 * the variant materials), followed by up to two alpha-promoted copies of
@@ -660,15 +660,15 @@ bool opt_gltf_prepare_textures(Build* b) {
 	 * array, so it is never reallocated. */
 	const size_t materials =
 		((size_t)opt->texture_count + 1 + (b->variants ? b->variants->material_count : 0)) * 3;
-	gb->materials       = (cgltf_material*)calloc(materials, sizeof *gb->materials);
-	gb->material_anim   = (const char**)calloc(materials, sizeof *gb->material_anim);
+	gb->materials = (cgltf_material*)calloc(materials, sizeof *gb->materials);
+	gb->material_anim = (const char**)calloc(materials, sizeof *gb->material_anim);
 	gb->material_screen = (const char**)calloc(materials, sizeof *gb->material_screen);
 	gb->material_buttons = (const char**)calloc(materials, sizeof *gb->material_buttons);
-	gb->material_given  = (const OptGltfMaterial**)calloc(materials, sizeof *gb->material_given);
+	gb->material_given = (const OptGltfMaterial**)calloc(materials, sizeof *gb->material_given);
 	b->document->image_pixels =
 		(OptGltfOwnedImage*)calloc(images ? images : 1, sizeof *b->document->image_pixels);
 	b->document->image_pixels_count = images;
-	b->image_count                  = images;
+	b->image_count = images;
 	if (!gb->images || !gb->textures || !gb->materials || !gb->material_anim || !gb->material_screen ||
 		!gb->material_buttons || !gb->material_given || !b->document->image_pixels)
 		return opt_gltf_build_fail(b, "out of memory (textures)");
@@ -682,12 +682,12 @@ bool opt_gltf_prepare_textures(Build* b) {
  * classifying the alpha of the texture. A given material uses the alpha of
  * its base image when it sets alpha_from_base, and is opaque otherwise. */
 static bool material_alpha(Build* b, int32_t i, cgltf_material* mat, const uint8_t* rgba) {
-	const opt_texture_t* t               = &b->opt->textures[i];
-	AlphaHistogram       alpha_histogram = { 0, 0, 0 };
-	uint8_t*             given_alpha     = NULL;
+	const opt_texture_t* t = &b->opt->textures[i];
+	AlphaHistogram alpha_histogram = { 0, 0, 0 };
+	uint8_t* given_alpha = NULL;
 	if (b->materials && rgba && b->materials[i].alpha_from_base) {
 		const size_t n = (size_t)t->width * (size_t)t->height;
-		given_alpha    = (uint8_t*)malloc(n);
+		given_alpha = (uint8_t*)malloc(n);
 		if (!given_alpha)
 			return opt_gltf_build_fail(b, "out of memory (alpha)");
 		for (size_t k = 0; k < n; ++k)
@@ -696,7 +696,7 @@ static bool material_alpha(Build* b, int32_t i, cgltf_material* mat, const uint8
 	OptGltfAlphaMode alpha_mode = classify_alpha(b->materials ? given_alpha : t->alpha,
 												 (size_t)t->width * (size_t)t->height, &alpha_histogram);
 	free(given_alpha);
-	float                       alpha_cutoff   = 0.5f;
+	float alpha_cutoff = 0.5f;
 	const OptGltfAlphaOverride* alpha_override = find_alpha_override(b->options, t, i);
 	if (alpha_override_match_count(b->options, t, i) > 1)
 		return opt_gltf_build_fail(b, "several alpha overrides match texture '%s'", t->name);
@@ -706,7 +706,7 @@ static bool material_alpha(Build* b, int32_t i, cgltf_material* mat, const uint8
 			alpha_override->alpha_cutoff < 0.0f || alpha_override->alpha_cutoff > 1.0f ||
 			(alpha_override->alpha_mode != OPT_GLTF_ALPHA_OPAQUE && !t->alpha))
 			return opt_gltf_build_fail(b, "invalid alpha override for texture '%s'", t->name);
-		alpha_mode   = alpha_override->alpha_mode;
+		alpha_mode = alpha_override->alpha_mode;
 		alpha_cutoff = alpha_override->alpha_cutoff;
 	}
 	if (t->alpha)
@@ -718,7 +718,7 @@ static bool material_alpha(Build* b, int32_t i, cgltf_material* mat, const uint8
 					 (unsigned long long)alpha_histogram.full_count,
 					 (unsigned long long)alpha_histogram.intermediate_count, (double)alpha_cutoff);
 	if (alpha_mode == OPT_GLTF_ALPHA_MASK) {
-		mat->alpha_mode   = cgltf_alpha_mode_mask;
+		mat->alpha_mode = cgltf_alpha_mode_mask;
 		mat->alpha_cutoff = alpha_cutoff;
 	} else if (alpha_mode == OPT_GLTF_ALPHA_BLEND) {
 		mat->alpha_mode = cgltf_alpha_mode_blend;
@@ -733,9 +733,9 @@ static bool material_alpha(Build* b, int32_t i, cgltf_material* mat, const uint8
  * 1 on a lit texel. So the base colour is set to black under them, and the
  * standard lit + emission result looks the same. */
 static void stock_emissive(Build* b, int32_t i, cgltf_material* mat) {
-	const opt_texture_t* t  = &b->opt->textures[i];
-	uint8_t*             em = decode_texture_emissive_rgba8(b->opt, t, b->base_shade, OPT_EMISSIVE_SHADE_TOL);
-	uint8_t*             base_rgba = b->document->image_pixels[i].rgba;
+	const opt_texture_t* t = &b->opt->textures[i];
+	uint8_t* em = decode_texture_emissive_rgba8(b->opt, t, b->base_shade, OPT_EMISSIVE_SHADE_TOL);
+	uint8_t* base_rgba = b->document->image_pixels[i].rgba;
 	if (em && base_rgba) {
 		for (size_t k = 0; k < (size_t)t->width * (size_t)t->height; ++k)
 			if (em[k * 4 + 3])
@@ -766,9 +766,9 @@ static uint8_t linear_to_srgb8(float c) {
  * multiplying it by alpha again, so mip levels average the light itself.
  * Returns false when out of memory. */
 static bool fullbright_emissive(Build* b, int32_t i, cgltf_material* mat, const uint8_t* rgba) {
-	const opt_texture_t* t  = &b->opt->textures[i];
-	const size_t         n  = (size_t)t->width * (size_t)t->height;
-	uint8_t*             em = (uint8_t*)malloc(n * 4);
+	const opt_texture_t* t = &b->opt->textures[i];
+	const size_t n = (size_t)t->width * (size_t)t->height;
+	uint8_t* em = (uint8_t*)malloc(n * 4);
 	if (!em)
 		return opt_gltf_build_fail(b, "out of memory (emissive)");
 	for (size_t k = 0; k < n; ++k) {
@@ -810,25 +810,25 @@ static void given_material(Build* b, cgltf_material* mat, const OptGltfMaterial*
 		mat->emissive_texture.texture = given_image(b, &in->emissive);
 	set_color(mat->emissive_factor, in->emissive_factor[0], in->emissive_factor[1], in->emissive_factor[2]);
 	if (in->emissive_strength > 0.0f) {
-		mat->has_emissive_strength               = 1;
+		mat->has_emissive_strength = 1;
 		mat->emissive_strength.emissive_strength = in->emissive_strength;
 	}
 	if (in->metallic_roughness.view.rgba)
 		mat->pbr_metallic_roughness.metallic_roughness_texture.texture =
 			given_image(b, &in->metallic_roughness);
-	mat->pbr_metallic_roughness.metallic_factor  = in->metallic;
+	mat->pbr_metallic_roughness.metallic_factor = in->metallic;
 	mat->pbr_metallic_roughness.roughness_factor = in->roughness;
 	if (in->transmission.view.rgba) {
-		mat->has_transmission                          = 1;
-		mat->transmission.transmission_factor          = 1.0f;
+		mat->has_transmission = 1;
+		mat->transmission.transmission_factor = 1.0f;
 		mat->transmission.transmission_texture.texture = given_image(b, &in->transmission);
 	}
 	if (in->normal.view.rgba) {
 		mat->normal_texture.texture = given_image(b, &in->normal);
-		mat->normal_texture.scale   = 1.0f;
+		mat->normal_texture.scale = 1.0f;
 	}
 	if (in->specular) {
-		mat->has_specular             = 1;
+		mat->has_specular = 1;
 		mat->specular.specular_factor = 1.0f;
 		set_color(mat->specular.specular_color_factor, in->specular_color, in->specular_color,
 				  in->specular_color);
@@ -836,8 +836,8 @@ static void given_material(Build* b, cgltf_material* mat, const OptGltfMaterial*
 	b->gb->material_anim[mat - b->gb->materials] = in->json;
 	/* The skin layers' images; opt_gltf_material_extensions writes `skins`. */
 	for (size_t l = 0; l < in->skin_count; ++l) {
-		const OptGltfSkinLayer* layer   = &in->skins[l];
-		const OptGltfImage*     skin[3] = { &layer->base, &layer->emissive, &layer->metallic_roughness };
+		const OptGltfSkinLayer* layer = &in->skins[l];
+		const OptGltfImage* skin[3] = { &layer->base, &layer->emissive, &layer->metallic_roughness };
 		for (int k = 0; k < 3; ++k)
 			if (skin[k]->view.rgba)
 				given_image(b, skin[k]);
@@ -849,10 +849,10 @@ static void given_material(Build* b, cgltf_material* mat, const OptGltfMaterial*
 /* Replaces the textures of a screen surface's material (opt_gltf.h) with
  * the images of its cover. The images of each cover are written once. */
 static bool screen_material(Build* b, int32_t i, cgltf_material* mat) {
-	const OptGltfScreen* s       = &b->screens[i];
-	cgltf_texture*       base    = NULL;
-	cgltf_texture*       glow    = NULL;
-	int32_t              sharing = -1;
+	const OptGltfScreen* s = &b->screens[i];
+	cgltf_texture* base = NULL;
+	cgltf_texture* glow = NULL;
+	int32_t sharing = -1;
 	for (int32_t j = 0; j < i && sharing < 0 && s->cover_base.rgba && !s->hologram; ++j)
 		if (b->screen_cover_image[j] >= 0 && b->screens[j].cover_base.rgba == s->cover_base.rgba)
 			sharing = j;
@@ -860,14 +860,14 @@ static bool screen_material(Build* b, int32_t i, cgltf_material* mat) {
 		b->screen_cover_image[i] = b->screen_cover_image[sharing];
 	} else if (s->cover_base.rgba && !s->hologram) {
 		const OptGltfImageView* views[2] = { &s->cover_base, &s->cover_emissive };
-		const char*             kinds[2] = { "base", "emissive" };
-		const char*             cover    = s->cover_name ? s->cover_name : "cover";
-		b->screen_cover_image[i]         = (int32_t)b->image_slot;
+		const char* kinds[2] = { "base", "emissive" };
+		const char* cover = s->cover_name ? s->cover_name : "cover";
+		b->screen_cover_image[i] = (int32_t)b->image_slot;
 		for (int k = 0; k < 2; ++k) {
 			if (!views[k]->rgba)
 				continue;
 			const size_t bytes = (size_t)views[k]->width * views[k]->height * 4u;
-			uint8_t*     copy  = (uint8_t*)malloc(bytes);
+			uint8_t* copy = (uint8_t*)malloc(bytes);
 			if (!copy)
 				return opt_gltf_build_fail(b, "out of memory (screen cover)");
 			memcpy(copy, views[k]->rgba, bytes);
@@ -887,8 +887,8 @@ static bool screen_material(Build* b, int32_t i, cgltf_material* mat) {
 
 /* Writes the image (slot i) and the material (material i) of texture `i`. */
 static bool texture_material(Build* b, int32_t i) {
-	const opt_texture_t*   t     = &b->opt->textures[i];
-	GltfBuild*             gb    = b->gb;
+	const opt_texture_t* t = &b->opt->textures[i];
+	GltfBuild* gb = b->gb;
 	const OptGltfMaterial* given = b->materials ? &b->materials[i] : NULL;
 	uint8_t* rgba = given ? (uint8_t*)given->base.view.rgba : OptGltf_DecodeTexture(t, b->base_shade);
 	if (rgba) {
@@ -897,21 +897,21 @@ static bool texture_material(Build* b, int32_t i) {
 						   xprintf_dup("%s_Tex%02d.png", b->basename, (int)i));
 		b->document->image_pixels[i].borrowed = given != NULL;
 	} else {
-		gb->images[i].name      = opt_gltf_keep_string(gb, xprintf_dup("Tex%02d (missing pixels)", (int)i));
-		gb->textures[i].image   = &gb->images[i];
+		gb->images[i].name = opt_gltf_keep_string(gb, xprintf_dup("Tex%02d (missing pixels)", (int)i));
+		gb->textures[i].image = &gb->images[i];
 		gb->textures[i].sampler = &gb->sampler;
-		gb->textures[i].name    = gb->images[i].name;
+		gb->textures[i].name = gb->images[i].name;
 	}
 
 	/* PBR material with only baseColorTexture. By default, metallic is 0
 	 * and roughness is 1. */
-	cgltf_material* mat             = &gb->materials[i];
-	mat->name                       = opt_gltf_keep_string(gb, xprintf_dup("Mat_Tex%02d", (int)i));
+	cgltf_material* mat = &gb->materials[i];
+	mat->name = opt_gltf_keep_string(gb, xprintf_dup("Mat_Tex%02d", (int)i));
 	mat->has_pbr_metallic_roughness = 1;
 	set_color(mat->pbr_metallic_roughness.base_color_factor, 1.0f, 1.0f, 1.0f);
-	mat->pbr_metallic_roughness.base_color_factor[3]       = 1.0f;
-	mat->pbr_metallic_roughness.metallic_factor            = 0.0f;
-	mat->pbr_metallic_roughness.roughness_factor           = 1.0f;
+	mat->pbr_metallic_roughness.base_color_factor[3] = 1.0f;
+	mat->pbr_metallic_roughness.metallic_factor = 0.0f;
+	mat->pbr_metallic_roughness.roughness_factor = 1.0f;
 	mat->pbr_metallic_roughness.base_color_texture.texture = &gb->textures[i];
 	if (!material_alpha(b, i, mat, rgba))
 		return false;
@@ -921,13 +921,13 @@ static bool texture_material(Build* b, int32_t i) {
 	 * base texture. */
 	if (b->fullbright) {
 		set_color(mat->pbr_metallic_roughness.base_color_factor, 0.0f, 0.0f, 0.0f);
-		mat->has_specular             = 1;
+		mat->has_specular = 1;
 		mat->specular.specular_factor = 0.0f;
 		mat->emissive_texture.texture = &gb->textures[i];
 		if (t->alpha && rgba && !fullbright_emissive(b, i, mat, rgba))
 			return false;
 		set_color(mat->emissive_factor, 1.0f, 1.0f, 1.0f);
-		mat->has_emissive_strength               = 1;
+		mat->has_emissive_strength = 1;
 		mat->emissive_strength.emissive_strength = b->fullbright_strength;
 	}
 	if (b->tex_emissive[i])
@@ -960,22 +960,22 @@ static void report_unused_alpha_overrides(const Build* b) {
 
 /* The material of untextured face groups (texture_index -1). */
 static void untextured_material(Build* b) {
-	cgltf_material* untex             = &b->gb->materials[b->opt->texture_count];
-	untex->name                       = opt_gltf_keep_string(b->gb, xstrdup("Mat_Untextured"));
+	cgltf_material* untex = &b->gb->materials[b->opt->texture_count];
+	untex->name = opt_gltf_keep_string(b->gb, xstrdup("Mat_Untextured"));
 	untex->has_pbr_metallic_roughness = 1;
 	set_color(untex->pbr_metallic_roughness.base_color_factor, 0.6f, 0.6f, 0.6f);
 	untex->pbr_metallic_roughness.base_color_factor[3] = 1.0f;
-	untex->pbr_metallic_roughness.metallic_factor      = 0.0f;
-	untex->pbr_metallic_roughness.roughness_factor     = 1.0f;
+	untex->pbr_metallic_roughness.metallic_factor = 0.0f;
+	untex->pbr_metallic_roughness.roughness_factor = 1.0f;
 	if (b->fullbright) {
 		for (int channel = 0; channel < 3; ++channel) {
 			untex->emissive_factor[channel] = untex->pbr_metallic_roughness.base_color_factor[channel];
 			untex->pbr_metallic_roughness.base_color_factor[channel] = 0.0f;
 		}
-		untex->has_emissive_strength               = 1;
+		untex->has_emissive_strength = 1;
 		untex->emissive_strength.emissive_strength = b->fullbright_strength;
-		untex->has_specular                        = 1;
-		untex->specular.specular_factor            = 0.0f;
+		untex->has_specular = 1;
+		untex->specular.specular_factor = 0.0f;
 	}
 	if (b->materials) {
 		/* Use the given factors. Images are ignored. */
@@ -985,45 +985,45 @@ static void untextured_material(Build* b) {
 		set_color(untex->emissive_factor, um->emissive_factor[0], um->emissive_factor[1],
 				  um->emissive_factor[2]);
 		if (um->emissive_strength > 0.0f) {
-			untex->has_emissive_strength               = 1;
+			untex->has_emissive_strength = 1;
 			untex->emissive_strength.emissive_strength = um->emissive_strength;
 		}
-		untex->pbr_metallic_roughness.metallic_factor  = um->metallic;
+		untex->pbr_metallic_roughness.metallic_factor = um->metallic;
 		untex->pbr_metallic_roughness.roughness_factor = um->roughness;
 		if (um->specular) {
-			untex->has_specular             = 1;
+			untex->has_specular = 1;
 			untex->specular.specular_factor = 1.0f;
 			set_color(untex->specular.specular_color_factor, um->specular_color, um->specular_color,
 					  um->specular_color);
 		}
 	}
 	b->gb->materials_count = (size_t)b->opt->texture_count + 1;
-	b->untextured          = (size_t)b->opt->texture_count;
+	b->untextured = (size_t)b->opt->texture_count;
 }
 
 /* Builds variant material `m`, at index untextured + 1 + m. Its name is the
  * name of its texture's material plus the variant suffix, and it copies the
  * alpha mode of that material. All its other inputs are its own. */
 static void variant_material(Build* b, size_t m) {
-	GltfBuild*                    gb  = b->gb;
-	const OptGltfVariantMaterial* in  = &b->variants->materials[m];
-	const cgltf_material*         of  = &gb->materials[in->texture];
-	cgltf_material*               mat = &gb->materials[gb->materials_count++];
-	mat->name                         = opt_gltf_keep_string(gb, xprintf_dup("%s%s", of->name, in->suffix));
-	mat->has_pbr_metallic_roughness   = 1;
-	mat->pbr_metallic_roughness.base_color_factor[3]       = 1.0f;
+	GltfBuild* gb = b->gb;
+	const OptGltfVariantMaterial* in = &b->variants->materials[m];
+	const cgltf_material* of = &gb->materials[in->texture];
+	cgltf_material* mat = &gb->materials[gb->materials_count++];
+	mat->name = opt_gltf_keep_string(gb, xprintf_dup("%s%s", of->name, in->suffix));
+	mat->has_pbr_metallic_roughness = 1;
+	mat->pbr_metallic_roughness.base_color_factor[3] = 1.0f;
 	mat->pbr_metallic_roughness.base_color_texture.texture = given_image(b, &in->material.base);
-	mat->alpha_mode                                        = of->alpha_mode;
-	mat->alpha_cutoff                                      = of->alpha_cutoff;
-	OptGltfMaterial own                                    = in->material;
-	own.name                                               = NULL;
+	mat->alpha_mode = of->alpha_mode;
+	mat->alpha_cutoff = of->alpha_cutoff;
+	OptGltfMaterial own = in->material;
+	own.name = NULL;
 	given_material(b, mat, &own);
 }
 
 /* Multiplies the emission strength of every material that emits by the
  * emission radiance. */
 static void emission_radiance(Build* b) {
-	const float radiance     = b->options->material.emission_radiance;
+	const float radiance = b->options->material.emission_radiance;
 	b->gb->emission_radiance = radiance > 0.0f ? radiance : 1.0f;
 	if (b->gb->emission_radiance == 1.0f)
 		return;
@@ -1033,7 +1033,7 @@ static void emission_radiance(Build* b) {
 			  mat->emissive_factor[2] > 0.0f))
 			continue;
 		const float strength = mat->has_emissive_strength ? mat->emissive_strength.emissive_strength : 1.0f;
-		mat->has_emissive_strength               = 1;
+		mat->has_emissive_strength = 1;
 		mat->emissive_strength.emissive_strength = strength * b->gb->emission_radiance;
 	}
 }
@@ -1047,7 +1047,7 @@ bool opt_gltf_build_materials(Build* b) {
 	for (size_t m = 0; b->variants && m < b->variants->material_count; ++m)
 		variant_material(b, m);
 	emission_radiance(b);
-	b->gb->images_count   = b->image_slot;
+	b->gb->images_count = b->image_slot;
 	b->gb->textures_count = b->image_slot;
 	return true;
 }

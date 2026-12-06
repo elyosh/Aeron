@@ -11,24 +11,24 @@
 typedef enum SlotState { HTTP_FREE, HTTP_QUEUED, HTTP_ACTIVE, HTTP_DONE } SlotState;
 
 typedef struct HttpSlot {
-	SlotState     state;
-	int           cancelled;
+	SlotState state;
+	int cancelled;
 	DpHttpRequest request;
-	DpHttpResult  result;
+	DpHttpResult result;
 	/* Worker-owned until completion is published under the mutex. */
-	CURL*              easy;
+	CURL* easy;
 	struct curl_slist* headers;
-	size_t             capacity;
+	size_t capacity;
 } HttpSlot;
 
 struct DpHttp {
-	AeronMutex*  mutex;
+	AeronMutex* mutex;
 	AeronThread* thread;
-	CURLM*       multi;
-	char         origin[AERON_DPLAY_DIRECTORY_URL_CAPACITY];
-	uint64_t     next_id, stop_at;
-	int          failed;
-	HttpSlot     slots[DP_HTTP_SLOTS];
+	CURLM* multi;
+	char origin[AERON_DPLAY_DIRECTORY_URL_CAPACITY];
+	uint64_t next_id, stop_at;
+	int failed;
+	HttpSlot slots[DP_HTTP_SLOTS];
 };
 
 int DpHttp_Origin(const char* input, char output[AERON_DPLAY_DIRECTORY_URL_CAPACITY]) {
@@ -40,15 +40,15 @@ int DpHttp_Origin(const char* input, char output[AERON_DPLAY_DIRECTORY_URL_CAPAC
 	for (size_t i = 0; i < n; ++i)
 		if ((unsigned char)input[i] <= 32 || (unsigned char)input[i] >= 127 || strchr("?#@\\", input[i]))
 			return 0;
-	CURLU* url   = curl_url();
-	char*  host  = NULL;
-	char*  path  = NULL;
-	int    valid = url && curl_url_set(url, CURLUPART_URL, input, 0) == CURLUE_OK &&
-				   curl_url_get(url, CURLUPART_HOST, &host, 0) == CURLUE_OK && host[0] &&
-				   curl_url_get(url, CURLUPART_PATH, &path, 0) == CURLUE_OK && !strcmp(path, "/");
+	CURLU* url = curl_url();
+	char* host = NULL;
+	char* path = NULL;
+	int valid = url && curl_url_set(url, CURLUPART_URL, input, 0) == CURLUE_OK &&
+				curl_url_get(url, CURLUPART_HOST, &host, 0) == CURLUE_OK && host[0] &&
+				curl_url_get(url, CURLUPART_PATH, &path, 0) == CURLUE_OK && !strcmp(path, "/");
 	/* Reject normalized dot paths as well as actual non-origin paths. */
 	const char* slash = strchr(input + 8, '/');
-	valid             = valid && (!slash || slash == input + n - 1);
+	valid = valid && (!slash || slash == input + n - 1);
 	if (valid) {
 		memcpy(output, input, n + 1);
 		if (output[n - 1] == '/')
@@ -82,7 +82,7 @@ static size_t HttpBody(char* bytes, size_t size, size_t count, void* user) {
 			return 0;
 		}
 		slot->result.body = body;
-		slot->capacity    = capacity;
+		slot->capacity = capacity;
 	}
 	memcpy(slot->result.body + slot->result.size, bytes, n);
 	slot->result.size += n;
@@ -104,8 +104,8 @@ static size_t HttpHeader(char* bytes, size_t size, size_t count, void* user) {
 	size_t i = 12;
 	while (i < n && (bytes[i] == ' ' || bytes[i] == '\t'))
 		++i;
-	uint64_t value  = 0;
-	int      digits = 0;
+	uint64_t value = 0;
+	int digits = 0;
 	while (i < n && bytes[i] >= '0' && bytes[i] <= '9') {
 		value = value * 10 + (unsigned)(bytes[i++] - '0');
 		if (value > UINT32_MAX)
@@ -120,10 +120,10 @@ static size_t HttpHeader(char* bytes, size_t size, size_t count, void* user) {
 }
 
 static int HttpStart(DpHttp* http, HttpSlot* slot) {
-	char           url[AERON_DPLAY_DIRECTORY_URL_CAPACITY + DP_HTTP_PATH];
-	char           authorization[80];
-	DpHttpRequest* r         = &slot->request;
-	const char*    methods[] = { "GET", "PUT", "DELETE" };
+	char url[AERON_DPLAY_DIRECTORY_URL_CAPACITY + DP_HTTP_PATH];
+	char authorization[80];
+	DpHttpRequest* r = &slot->request;
+	const char* methods[] = { "GET", "PUT", "DELETE" };
 	snprintf(url, sizeof(url), "%s%s", http->origin, r->path);
 	slot->easy = curl_easy_init();
 	if (!slot->easy)
@@ -212,13 +212,13 @@ static void HttpFail(DpHttp* http) {
 static int HttpWorker(void* user) {
 	DpHttp* http = user;
 	for (;;) {
-		int      active = 0;
-		uint64_t now    = Aeron_NowUs(), stop;
+		int active = 0;
+		uint64_t now = Aeron_NowUs(), stop;
 		for (unsigned i = 0; i < DP_HTTP_SLOTS; ++i) {
 			HttpSlot* slot = &http->slots[i];
 			Aeron_MutexLock(http->mutex);
 			SlotState state = slot->state;
-			stop            = http->stop_at;
+			stop = http->stop_at;
 			int cancel = slot->cancelled || (stop && (now >= stop || slot->request.method != DP_HTTP_DELETE));
 			if (state == HTTP_QUEUED)
 				slot->state = HTTP_ACTIVE;
@@ -240,9 +240,9 @@ static int HttpWorker(void* user) {
 		Aeron_MutexUnlock(http->mutex);
 		if (stop && !active)
 			break;
-		int       running, remaining;
+		int running, remaining;
 		CURLMcode code = curl_multi_perform(http->multi, &running);
-		CURLMsg*  message;
+		CURLMsg* message;
 		while ((message = curl_multi_info_read(http->multi, &remaining))) {
 			if (message->msg == CURLMSG_DONE) {
 				HttpSlot* slot = NULL;
@@ -256,7 +256,7 @@ static int HttpWorker(void* user) {
 		}
 		int delay = INT_MAX;
 		if (stop) {
-			now   = Aeron_NowUs();
+			now = Aeron_NowUs();
 			delay = now >= stop ? 0 : (int)((stop - now + 999) / 1000);
 		}
 		if (curl_multi_poll(http->multi, NULL, 0, delay, NULL) != CURLM_OK) {
@@ -293,22 +293,22 @@ DpHttp* DpHttp_Create(const char* origin) {
 }
 
 uint64_t DpHttp_Submit(DpHttp* http, const DpHttpRequest* request) {
-	uint64_t id        = 0;
-	int      completed = 0;
+	uint64_t id = 0;
+	int completed = 0;
 	Aeron_MutexLock(http->mutex);
 	for (unsigned i = 0; !http->stop_at && i < DP_HTTP_SLOTS; ++i) {
 		HttpSlot* slot = &http->slots[i];
 		if (slot->state != HTTP_FREE)
 			continue;
 		memset(slot, 0, sizeof(*slot));
-		slot->request   = *request;
-		id              = ++http->next_id;
+		slot->request = *request;
+		id = ++http->next_id;
 		slot->result.id = id;
-		slot->state     = HTTP_QUEUED;
+		slot->state = HTTP_QUEUED;
 		if (http->failed) {
 			slot->result.error = AERON_DPLAY_DIRECTORY_ERROR_UNAVAILABLE;
-			slot->state        = HTTP_DONE;
-			completed          = 1;
+			slot->state = HTTP_DONE;
+			completed = 1;
 		}
 		break;
 	}
@@ -338,10 +338,10 @@ int DpHttp_Take(DpHttp* http, DpHttpResult* result) {
 		HttpSlot* slot = &http->slots[i];
 		if (slot->state != HTTP_DONE)
 			continue;
-		*result           = slot->result;
+		*result = slot->result;
 		slot->result.body = NULL;
-		slot->state       = HTTP_FREE;
-		found             = 1;
+		slot->state = HTTP_FREE;
+		found = 1;
 		break;
 	}
 	Aeron_MutexUnlock(http->mutex);

@@ -20,8 +20,8 @@ extern "C" {
  * vertex, drawn as a triangle list. */
 typedef struct AeronSceneFullscreenMesh {
 	AeronBuffer* vertices;
-	uint32_t     first;
-	uint32_t     count;
+	uint32_t first;
+	uint32_t count;
 } AeronSceneFullscreenMesh;
 
 /* The mesh that covers the whole target: two triangles. It is created on

@@ -27,32 +27,32 @@ extern const double EXTINCTION_FACTOR[EXTINCTION_FACTORS];
 
 /* Fit settings, plus what was measured from the export and the asset. */
 typedef struct FitSettings {
-	int       pixels; /* view size used for the fit, in pixels (--resolution) */
-	double    step;   /* ray march step, in metres */
-	double    smooth_fire, smooth_albedo, ridge, joint;
-	double    view_half; /* half the view width, in metres */
-	double    ray_reach; /* distance from the view centre where rays start and end, in metres */
+	int pixels;  /* view size used for the fit, in pixels (--resolution) */
+	double step; /* ray march step, in metres */
+	double smooth_fire, smooth_albedo, ridge, joint;
+	double view_half; /* half the view width, in metres */
+	double ray_reach; /* distance from the view centre where rays start and end, in metres */
 	TableAxes axes;
-	int       factor_index[4]; /* extinction factor 1 (for the light mix), then each channel's */
-	double    direction[VIEWS][3], right[VIEWS][3], up[VIEWS][3];
-	char      vdb_prefix[256]; /* VDB grids only: file name prefix before the frame number */
+	int factor_index[4]; /* extinction factor 1 (for the light mix), then each channel's */
+	double direction[VIEWS][3], right[VIEWS][3], up[VIEWS][3];
+	char vdb_prefix[256]; /* VDB grids only: file name prefix before the frame number */
 } FitSettings;
 
 /* Grids of one frame, n^3 with index 0 at origin. The optical depth toward +X and the glow blurs are filled
  * in when the light is needed. */
 typedef struct FitGrids {
-	int    n;
+	int n;
 	double origin[3], voxel, densest;
 	float *density, *temperature, *flames, *depth_x, *glow[GLOW_BLURS];
 } FitGrids;
 
 /* Views, equations and tables of one frame. */
 typedef struct FitFrame {
-	int    number, has_explosion;
-	double k;              /* extinction per unit of density and metre */
-	float  fire_threshold; /* pixels are fitted if their alpha is over 0.01 or their fire over this */
-	long   pixels;         /* number of fitted pixels */
-	float* views[VIEWS];   /* pixels^2 x VIEW_CHANNELS each */
+	int number, has_explosion;
+	double k;             /* extinction per unit of density and metre */
+	float fire_threshold; /* pixels are fitted if their alpha is over 0.01 or their fire over this */
+	long pixels;          /* number of fitted pixels */
+	float* views[VIEWS];  /* pixels^2 x VIEW_CHANNELS each */
 	/* normal equations of each table: A^T A, A^T y, y^T y, and the typical size of A's columns. The fire
 	 * channels share one matrix. The light mix is fitted on the luminance at extinction factor 1, and the
 	 * tints per channel at the channel's own factor. */
@@ -71,7 +71,7 @@ typedef struct FitFrame {
 
 /* Loads a frame's density, temperature and flames, from VDB files if settings->vdb_prefix is set, or else
  * from .npy grids. Returns 0 after printing an error. */
-int  load_grids(const FitSettings* settings, const char* dir, int frame, FitGrids* grids);
+int load_grids(const FitSettings* settings, const char* dir, int frame, FitGrids* grids);
 void free_grids(FitGrids* grids);
 
 /* Computes the optical depth toward +X (the grids' first axis), including half of each voxel's own, and the
@@ -83,8 +83,8 @@ int load_views(const FitSettings* settings, FitFrame* frame, const char* export_
 
 /* Per-thread sums of the march passes. */
 typedef struct FitSums FitSums;
-FitSums*               fit_sums_create(void);
-void                   fit_sums_free(FitSums* sums);
+FitSums* fit_sums_create(void);
+void fit_sums_free(FitSums* sums);
 
 /* Estimates k as the median of -log(1 - alpha) divided by the density integrated along the ray, over pixels
  * with alpha between 0.05 and 0.95. Returns NAN if there are none. */

@@ -31,7 +31,7 @@ static void mat_multiply(const float a[12], const float b[12], float out[12]) {
 /* Inverts a matrix made of a rotation, a uniform scale and a translation. */
 static void mat_invert(const float m[12], float out[12]) {
 	const float scale2 = m[0] * m[0] + m[4] * m[4] + m[8] * m[8];
-	const float k      = scale2 > 0.0f ? 1.0f / scale2 : 0.0f;
+	const float k = scale2 > 0.0f ? 1.0f / scale2 : 0.0f;
 	for (int row = 0; row < 3; row++) {
 		for (int column = 0; column < 3; column++)
 			out[row * 4 + column] = m[column * 4 + row] * k;
@@ -41,16 +41,16 @@ static void mat_invert(const float m[12], float out[12]) {
 
 static void mat_from_trs(const float t[3], const float q[4], float scale, float out[12]) {
 	const float x = q[0], y = q[1], z = q[2], w = q[3];
-	out[0]  = scale * (1.0f - 2.0f * (y * y + z * z));
-	out[1]  = scale * 2.0f * (x * y - w * z);
-	out[2]  = scale * 2.0f * (x * z + w * y);
-	out[3]  = t[0];
-	out[4]  = scale * 2.0f * (x * y + w * z);
-	out[5]  = scale * (1.0f - 2.0f * (x * x + z * z));
-	out[6]  = scale * 2.0f * (y * z - w * x);
-	out[7]  = t[1];
-	out[8]  = scale * 2.0f * (x * z - w * y);
-	out[9]  = scale * 2.0f * (y * z + w * x);
+	out[0] = scale * (1.0f - 2.0f * (y * y + z * z));
+	out[1] = scale * 2.0f * (x * y - w * z);
+	out[2] = scale * 2.0f * (x * z + w * y);
+	out[3] = t[0];
+	out[4] = scale * 2.0f * (x * y + w * z);
+	out[5] = scale * (1.0f - 2.0f * (x * x + z * z));
+	out[6] = scale * 2.0f * (y * z - w * x);
+	out[7] = t[1];
+	out[8] = scale * 2.0f * (x * z - w * y);
+	out[9] = scale * 2.0f * (y * z + w * x);
 	out[10] = scale * (1.0f - 2.0f * (x * x + y * y));
 	out[11] = t[2];
 }
@@ -62,7 +62,7 @@ static bool mat_to_trs(const float m[12], float t[3], float q[4], float* scale) 
 	for (int column = 0; column < 3; column++)
 		lengths[column] =
 			sqrtf(m[column] * m[column] + m[4 + column] * m[4 + column] + m[8 + column] * m[8 + column]);
-	const float s           = (lengths[0] + lengths[1] + lengths[2]) / 3.0f;
+	const float s = (lengths[0] + lengths[1] + lengths[2]) / 3.0f;
 	const float determinant = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) +
 							  m[2] * (m[4] * m[9] - m[5] * m[8]);
 	if (!(s > 1e-6f) || determinant <= 0.0f)
@@ -70,37 +70,37 @@ static bool mat_to_trs(const float m[12], float t[3], float q[4], float* scale) 
 	for (int column = 0; column < 3; column++)
 		if (fabsf(lengths[column] - s) > 1e-3f * s)
 			return false;
-	const float r[9]  = { m[0] / s, m[1] / s, m[2] / s, m[4] / s, m[5] / s,
-						  m[6] / s, m[8] / s, m[9] / s, m[10] / s };
+	const float r[9] = { m[0] / s, m[1] / s, m[2] / s, m[4] / s, m[5] / s,
+						 m[6] / s, m[8] / s, m[9] / s, m[10] / s };
 	const float trace = r[0] + r[4] + r[8];
 	if (trace > 0.0f) {
 		const float k = sqrtf(trace + 1.0f) * 2.0f;
-		q[3]          = 0.25f * k;
-		q[0]          = (r[7] - r[5]) / k;
-		q[1]          = (r[2] - r[6]) / k;
-		q[2]          = (r[3] - r[1]) / k;
+		q[3] = 0.25f * k;
+		q[0] = (r[7] - r[5]) / k;
+		q[1] = (r[2] - r[6]) / k;
+		q[2] = (r[3] - r[1]) / k;
 	} else if (r[0] > r[4] && r[0] > r[8]) {
 		const float k = sqrtf(1.0f + r[0] - r[4] - r[8]) * 2.0f;
-		q[3]          = (r[7] - r[5]) / k;
-		q[0]          = 0.25f * k;
-		q[1]          = (r[1] + r[3]) / k;
-		q[2]          = (r[2] + r[6]) / k;
+		q[3] = (r[7] - r[5]) / k;
+		q[0] = 0.25f * k;
+		q[1] = (r[1] + r[3]) / k;
+		q[2] = (r[2] + r[6]) / k;
 	} else if (r[4] > r[8]) {
 		const float k = sqrtf(1.0f + r[4] - r[0] - r[8]) * 2.0f;
-		q[3]          = (r[2] - r[6]) / k;
-		q[0]          = (r[1] + r[3]) / k;
-		q[1]          = 0.25f * k;
-		q[2]          = (r[5] + r[7]) / k;
+		q[3] = (r[2] - r[6]) / k;
+		q[0] = (r[1] + r[3]) / k;
+		q[1] = 0.25f * k;
+		q[2] = (r[5] + r[7]) / k;
 	} else {
 		const float k = sqrtf(1.0f + r[8] - r[0] - r[4]) * 2.0f;
-		q[3]          = (r[3] - r[1]) / k;
-		q[0]          = (r[2] + r[6]) / k;
-		q[1]          = (r[5] + r[7]) / k;
-		q[2]          = 0.25f * k;
+		q[3] = (r[3] - r[1]) / k;
+		q[0] = (r[2] + r[6]) / k;
+		q[1] = (r[5] + r[7]) / k;
+		q[2] = 0.25f * k;
 	}
-	t[0]   = m[3];
-	t[1]   = m[7];
-	t[2]   = m[11];
+	t[0] = m[3];
+	t[1] = m[7];
+	t[2] = m[11];
 	*scale = s;
 	return true;
 }
@@ -162,18 +162,18 @@ static void strip_extensions(cJSON* item) {
 /* The images of the file, decoded when the cook asks for them. */
 typedef struct PlainImages {
 	const uint8_t* bin;
-	size_t         bin_size;
-	int            count;
+	size_t bin_size;
+	int count;
 
 	struct {
-		size_t   offset, size;
+		size_t offset, size;
 		uint8_t* rgba;
 	} images[64];
 } PlainImages;
 
 static bool plain_image(void* context, const char* uri, AeronGltfCookImageView* out) {
 	PlainImages* images = context;
-	int          index  = -1;
+	int index = -1;
 	if (sscanf(uri, "plain_image_%d.png", &index) != 1 || index < 0 || index >= images->count)
 		return false;
 	int width = 0, height = 0;
@@ -184,15 +184,15 @@ static bool plain_image(void* context, const char* uri, AeronGltfCookImageView* 
 		return false; /* the cook asks for each image once */
 	if (!images->images[index].rgba)
 		return false;
-	out->rgba   = images->images[index].rgba;
-	out->width  = width;
+	out->rgba = images->images[index].rgba;
+	out->width = width;
 	out->height = height;
 	return true;
 }
 
 static cJSON* flight_extension(const char* role, bool component) {
 	cJSON* extensions = cJSON_CreateObject();
-	cJSON* object     = cJSON_AddObjectToObject(extensions, "AERON_flight_model");
+	cJSON* object = cJSON_AddObjectToObject(extensions, "AERON_flight_model");
 	cJSON_AddStringToObject(object, "role", role);
 	if (component)
 		cJSON_AddStringToObject(object, "meshType", "default");
@@ -211,12 +211,12 @@ bool Aeron_FlightModelBuildPlainGlb(const uint8_t* glb, size_t size, const char*
 	const uint32_t json_size = read_u32(glb + 12);
 	if (read_u32(glb + 16) != 0x4e4f534au || (size_t)json_size > size - 20)
 		return fail(error, error_size, "the file has no JSON part");
-	const uint8_t* bin      = NULL;
-	size_t         bin_size = 0;
-	const size_t   bin_at   = 20 + (size_t)json_size;
+	const uint8_t* bin = NULL;
+	size_t bin_size = 0;
+	const size_t bin_at = 20 + (size_t)json_size;
 	if (bin_at + 8 <= size && read_u32(glb + bin_at + 4) == 0x004e4942u) {
 		bin_size = read_u32(glb + bin_at);
-		bin      = glb + bin_at + 8;
+		bin = glb + bin_at + 8;
 		if (bin_size > size - bin_at - 8)
 			return fail(error, error_size, "the file's binary part is cut short");
 	}
@@ -224,20 +224,20 @@ bool Aeron_FlightModelBuildPlainGlb(const uint8_t* glb, size_t size, const char*
 	if (!root)
 		return fail(error, error_size, "the file's JSON part can't be read");
 
-	bool         ok           = true;
-	const char*  problem      = NULL;
-	PlainImages* images       = (PlainImages*)calloc(1, sizeof *images);
-	float (*rest)[12]         = (float (*)[12])calloc(AERON_PLAIN_GLTF_MAX_NODES, sizeof *rest);
-	cJSON*       file_nodes   = cJSON_GetObjectItemCaseSensitive(root, "nodes");
-	const cJSON* required     = cJSON_GetObjectItemCaseSensitive(root, "extensionsRequired");
-	const cJSON* buffers      = cJSON_GetObjectItemCaseSensitive(root, "buffers");
+	bool ok = true;
+	const char* problem = NULL;
+	PlainImages* images = (PlainImages*)calloc(1, sizeof *images);
+	float (*rest)[12] = (float (*)[12])calloc(AERON_PLAIN_GLTF_MAX_NODES, sizeof *rest);
+	cJSON* file_nodes = cJSON_GetObjectItemCaseSensitive(root, "nodes");
+	const cJSON* required = cJSON_GetObjectItemCaseSensitive(root, "extensionsRequired");
+	const cJSON* buffers = cJSON_GetObjectItemCaseSensitive(root, "buffers");
 	const cJSON* buffer_views = cJSON_GetObjectItemCaseSensitive(root, "bufferViews");
-	const cJSON* scenes       = cJSON_GetObjectItemCaseSensitive(root, "scenes");
-	const cJSON* scene_index  = cJSON_GetObjectItemCaseSensitive(root, "scene");
-	const int    node_count   = cJSON_GetArraySize(file_nodes);
+	const cJSON* scenes = cJSON_GetObjectItemCaseSensitive(root, "scenes");
+	const cJSON* scene_index = cJSON_GetObjectItemCaseSensitive(root, "scene");
+	const int node_count = cJSON_GetArraySize(file_nodes);
 #define REQUIRE(condition, message)                                                                          \
 	if (ok && !(condition)) {                                                                                \
-		ok      = false;                                                                                     \
+		ok = false;                                                                                          \
 		problem = message;                                                                                   \
 	}
 	REQUIRE(images && rest, "out of memory");
@@ -247,11 +247,11 @@ bool Aeron_FlightModelBuildPlainGlb(const uint8_t* glb, size_t size, const char*
 
 	/* The node tree: names, parents and transforms at rest. */
 	for (int n = 0; ok && n < node_count; n++) {
-		const cJSON*        node = cJSON_GetArrayItem(file_nodes, n);
-		const cJSON*        name = cJSON_GetObjectItemCaseSensitive(node, "name");
+		const cJSON* node = cJSON_GetArrayItem(file_nodes, n);
+		const cJSON* name = cJSON_GetObjectItemCaseSensitive(node, "name");
 		AeronPlainGltfNode* info = &nodes->nodes[n];
 		snprintf(info->name, sizeof info->name, "%s", cJSON_IsString(name) ? name->valuestring : "");
-		info->parent    = -1;
+		info->parent = -1;
 		info->component = -1;
 		node_local(node, info->local);
 		info->scale = sqrtf(info->local[0] * info->local[0] + info->local[4] * info->local[4] +
@@ -282,7 +282,7 @@ bool Aeron_FlightModelBuildPlainGlb(const uint8_t* glb, size_t size, const char*
 
 	/* The nodes of the scene that have a mesh become the parts. */
 	const cJSON* scene = cJSON_GetArrayItem(scenes, cJSON_IsNumber(scene_index) ? scene_index->valueint : 0);
-	uint8_t*     in_scene = (uint8_t*)calloc((size_t)(node_count > 0 ? node_count : 1), 1);
+	uint8_t* in_scene = (uint8_t*)calloc((size_t)(node_count > 0 ? node_count : 1), 1);
 	REQUIRE(scene && in_scene, "the file has no scene");
 	const cJSON* scene_root;
 	cJSON_ArrayForEach(scene_root, cJSON_GetObjectItemCaseSensitive(scene, "nodes")) {
@@ -296,21 +296,21 @@ bool Aeron_FlightModelBuildPlainGlb(const uint8_t* glb, size_t size, const char*
 			in_scene[n] = in_scene[up];
 	}
 	cJSON* new_nodes = cJSON_CreateArray();
-	cJSON* model     = cJSON_CreateObject();
-	cJSON* children  = cJSON_AddArrayToObject(model, "children");
+	cJSON* model = cJSON_CreateObject();
+	cJSON* children = cJSON_AddArrayToObject(model, "children");
 	cJSON_AddStringToObject(model, "name", label);
 	cJSON_AddItemToObject(model, "extensions", flight_extension("model", false));
 	cJSON_AddItemToArray(new_nodes, model);
 	for (int n = 0; ok && n < node_count; n++) {
 		const cJSON* mesh = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(file_nodes, n), "mesh");
-		float        t[3], q[4], s;
+		float t[3], q[4], s;
 		if (!in_scene[n] || !cJSON_IsNumber(mesh))
 			continue;
 		REQUIRE(nodes->component_count < AERON_MAX_MESH_COMPONENTS, "the file has too many meshes");
 		REQUIRE(mat_to_trs(rest[n], t, q, &s), "a mesh of the file is under a scale that isn't uniform");
 		if (!ok)
 			break;
-		char   name[32];
+		char name[32];
 		cJSON* part = cJSON_CreateObject();
 		snprintf(name, sizeof name, "part%d", nodes->component_count);
 		cJSON_AddStringToObject(part, "name", name);
@@ -348,7 +348,7 @@ bool Aeron_FlightModelBuildPlainGlb(const uint8_t* glb, size_t size, const char*
 		char uri[40];
 		snprintf(uri, sizeof uri, "plain_image_%d.png", images->count);
 		images->images[images->count].offset = at;
-		images->images[images->count].size   = (size_t)length->valuedouble;
+		images->images[images->count].size = (size_t)length->valuedouble;
 		images->count++;
 		cJSON_DeleteItemFromObjectCaseSensitive(image, "bufferView");
 		cJSON_DeleteItemFromObjectCaseSensitive(image, "mimeType");
@@ -398,7 +398,7 @@ bool Aeron_FlightModelBuildPlainGlb(const uint8_t* glb, size_t size, const char*
 		cJSON_DeleteItemFromObjectCaseSensitive(root, dropped[i]);
 	cJSON_ReplaceItemInObjectCaseSensitive(root, "nodes", new_nodes);
 	cJSON* new_scenes = cJSON_AddArrayToObject(root, "scenes");
-	cJSON* new_scene  = cJSON_CreateObject();
+	cJSON* new_scene = cJSON_CreateObject();
 	cJSON* scene_list = cJSON_AddArrayToObject(new_scene, "nodes");
 	cJSON_AddItemToArray(scene_list, cJSON_CreateNumber(0));
 	cJSON_AddItemToArray(new_scenes, new_scene);
@@ -407,36 +407,36 @@ bool Aeron_FlightModelBuildPlainGlb(const uint8_t* glb, size_t size, const char*
 	cJSON_AddItemToArray(used, cJSON_CreateString("AERON_flight_model"));
 #undef REQUIRE
 
-	char*    json        = ok ? cJSON_PrintUnformatted(root) : NULL;
-	uint8_t* cooked      = NULL;
-	size_t   cooked_size = 0;
+	char* json = ok ? cJSON_PrintUnformatted(root) : NULL;
+	uint8_t* cooked = NULL;
+	size_t cooked_size = 0;
 	cJSON_Delete(root);
 	if (ok && !json) {
-		ok      = false;
+		ok = false;
 		problem = "out of memory";
 	}
 	if (ok) {
 		AeronGltfCookOptions options;
 		aeron_gltf_cook_default_options(&options);
-		options.encoding               = AERON_GLTF_COOK_ENCODING_RGBA8;
-		options.zstd_supercompress     = false;
-		options.verbose                = false;
-		images->bin                    = bin;
-		images->bin_size               = bin_size;
+		options.encoding = AERON_GLTF_COOK_ENCODING_RGBA8;
+		options.zstd_supercompress = false;
+		options.verbose = false;
+		images->bin = bin;
+		images->bin_size = bin_size;
 		const AeronGltfCookInput input = {
-			.json           = json,
-			.json_size      = strlen(json),
-			.label          = label,
-			.bin            = bin,
-			.bin_size       = bin_size,
-			.images         = plain_image,
+			.json = json,
+			.json_size = strlen(json),
+			.label = label,
+			.bin = bin,
+			.bin_size = bin_size,
+			.images = plain_image,
 			.images_context = images,
 		};
 		if (!aeron_gltf_cook_glb(&input, &options, &cooked, &cooked_size)) {
-			ok      = false;
+			ok = false;
 			problem = "the file couldn't be prepared for the game";
 		} else if (!Aeron_FlightModelBuildMemory(cooked, cooked_size, label, out)) {
-			ok      = false;
+			ok = false;
 			problem = "the prepared file couldn't be loaded";
 		}
 	}
@@ -463,7 +463,7 @@ int AeronPlainGltf_FindNode(const AeronPlainGltfNodes* nodes, const char* name) 
 void AeronPlainGltf_Pose(const AeronPlainGltfNodes* nodes, const AeronViewPose* const* poses,
 						 const uint8_t* hidden, AeronSceneMeshTable* table) {
 	/* The mesh holds (-x, -z, y) of the file's (x, y, z). */
-	static const float to_mesh[12]   = { -1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0 };
+	static const float to_mesh[12] = { -1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0 };
 	static const float from_mesh[12] = { -1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0 };
 	memset(table, 0, sizeof *table);
 	table->component_count = (uint32_t)nodes->component_count;
@@ -474,7 +474,7 @@ void AeronPlainGltf_Pose(const AeronPlainGltfNodes* nodes, const AeronViewPose* 
 		/* The node's transform to the model's space now, then what it adds
 		 * to the transform at rest, which the mesh already holds. */
 		float now[12];
-		int   shown = 1;
+		int shown = 1;
 		memcpy(now, kIdentity, sizeof now);
 		for (int up = n; up >= 0; up = nodes->nodes[up].parent) {
 			float local[12];

@@ -3,7 +3,7 @@
 
 #include "internal.h"
 
-static AeronBuffer*             s_whole_buffer;
+static AeronBuffer* s_whole_buffer;
 static AeronSceneFullscreenMesh s_whole;
 
 static void fullscreen_release_whole(void) {
@@ -11,7 +11,7 @@ static void fullscreen_release_whole(void) {
 		Aeron_DestroyBuffer(s_whole_buffer);
 	}
 	s_whole_buffer = NULL;
-	s_whole        = (AeronSceneFullscreenMesh) { 0 };
+	s_whole = (AeronSceneFullscreenMesh) { 0 };
 }
 
 const AeronSceneFullscreenMesh* AeronSceneFullscreen_Whole(void) {
@@ -24,9 +24,9 @@ const AeronSceneFullscreenMesh* AeronSceneFullscreen_Whole(void) {
 	 * blur) then give slightly different pixels. */
 	static const float positions[12] = { -1.0f, -1.0f, 1.0f,  -1.0f, -1.0f, 1.0f,
 										 1.0f,  -1.0f, -1.0f, 1.0f,  1.0f,  1.0f };
-	AeronBuffer*       buffer        = Aeron_CreateBuffer(&(AeronBufferDesc) {
-		.size       = sizeof positions,
-		.usage      = AERON_BUFFER_USAGE_VERTEX,
+	AeronBuffer* buffer = Aeron_CreateBuffer(&(AeronBufferDesc) {
+		.size = sizeof positions,
+		.usage = AERON_BUFFER_USAGE_VERTEX,
 		.debug_name = "scene.fullscreen_whole",
 	});
 	if (!buffer) {
@@ -37,7 +37,7 @@ const AeronSceneFullscreenMesh* AeronSceneFullscreen_Whole(void) {
 		return NULL;
 	}
 	s_whole_buffer = buffer;
-	s_whole        = (AeronSceneFullscreenMesh) { .vertices = buffer, .first = 0, .count = 6 };
+	s_whole = (AeronSceneFullscreenMesh) { .vertices = buffer, .first = 0, .count = 6 };
 	Aeron_AddRenderShutdownHook(fullscreen_release_whole);
 	return &s_whole;
 }
@@ -58,15 +58,15 @@ void AeronSceneFullscreen_Draw(AeronRenderPass* pass, const AeronSceneFullscreen
 }
 
 AeronGraphicsPipeline* AeronSceneInternal_CreateFullscreenPipeline(const AeronGraphicsPipelineDesc* desc) {
-	static const AeronVertexBufferLayoutDesc layout    = { .slot = 0, .stride = 2 * sizeof(float) };
-	static const AeronVertexAttributeDesc    attribute = { 0, 0, AERON_VERTEX_FORMAT_FLOAT2, 0 };
-	AeronGraphicsPipelineDesc                full      = *desc;
-	full.primitive_type                                = AERON_PRIMITIVE_TRIANGLES;
-	full.cull_mode                                     = AERON_CULL_NONE;
-	full.vertex_buffers                                = &layout;
-	full.vertex_buffer_count                           = 1;
-	full.attributes                                    = &attribute;
-	full.attribute_count                               = 1;
+	static const AeronVertexBufferLayoutDesc layout = { .slot = 0, .stride = 2 * sizeof(float) };
+	static const AeronVertexAttributeDesc attribute = { 0, 0, AERON_VERTEX_FORMAT_FLOAT2, 0 };
+	AeronGraphicsPipelineDesc full = *desc;
+	full.primitive_type = AERON_PRIMITIVE_TRIANGLES;
+	full.cull_mode = AERON_CULL_NONE;
+	full.vertex_buffers = &layout;
+	full.vertex_buffer_count = 1;
+	full.attributes = &attribute;
+	full.attribute_count = 1;
 	/* The whole-target mesh is created here, outside of any render pass, so
 	 * that a draw never has to upload it. */
 	(void)AeronSceneFullscreen_Whole();

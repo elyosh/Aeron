@@ -33,9 +33,9 @@ typedef struct TrackIRFrame {
 	/* Changes when the frame is new. */
 	uint16_t signature;
 	uint32_t io_data;
-	float    roll, pitch, yaw;
-	float    x, y, z;
-	float    raw[3], delta[3], smooth[3];
+	float roll, pitch, yaw;
+	float x, y, z;
+	float raw[3], delta[3], smooth[3];
 } TrackIRFrame;
 
 #pragma pack(pop)
@@ -46,22 +46,22 @@ typedef int(__stdcall* TrackIRSendWord)(unsigned short value);
 typedef int(__stdcall* TrackIRGetData)(TrackIRFrame* frame);
 
 static struct {
-	HMODULE               module;
+	HMODULE module;
 	TrackIRRegisterWindow register_window;
-	TrackIRCall           unregister_window;
-	TrackIRSendWord       register_program;
-	TrackIRSendWord       request_data;
-	TrackIRCall           start_data;
-	TrackIRCall           stop_data;
-	TrackIRGetData        get_data;
+	TrackIRCall unregister_window;
+	TrackIRSendWord register_program;
+	TrackIRSendWord request_data;
+	TrackIRCall start_data;
+	TrackIRCall stop_data;
+	TrackIRGetData get_data;
 	/* The DLL may not have these two. */
 	TrackIRCall stop_cursor;
 	TrackIRCall start_cursor;
-	int         registered;
-	int         attempted;
-	uint64_t    next_attempt_us;
-	int         has_signature;
-	uint16_t    signature;
+	int registered;
+	int attempted;
+	uint64_t next_attempt_us;
+	int has_signature;
+	uint16_t signature;
 	/* The reason for the last failed connection, so that it is logged once
 	 * and not at every retry. */
 	const char* logged_problem;
@@ -77,7 +77,7 @@ static void (*trackir_function(const char* name))(void) {
  * NULL when the DLL is loaded. */
 static const char* trackir_load(void) {
 	wchar_t path[MAX_PATH + 16];
-	DWORD   size = (DWORD)(MAX_PATH * sizeof(wchar_t));
+	DWORD size = (DWORD)(MAX_PATH * sizeof(wchar_t));
 	if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\NaturalPoint\\NATURALPOINT\\NPClient Location", L"Path",
 					 RRF_RT_REG_SZ, NULL, path, &size) != ERROR_SUCCESS ||
 		path[0] == L'\0')
@@ -96,15 +96,15 @@ static const char* trackir_load(void) {
 	if (!g_trackir.module)
 		return "NPClient64.dll could not be loaded";
 
-	g_trackir.register_window   = (TrackIRRegisterWindow)trackir_function("NP_RegisterWindowHandle");
+	g_trackir.register_window = (TrackIRRegisterWindow)trackir_function("NP_RegisterWindowHandle");
 	g_trackir.unregister_window = (TrackIRCall)trackir_function("NP_UnregisterWindowHandle");
-	g_trackir.register_program  = (TrackIRSendWord)trackir_function("NP_RegisterProgramProfileID");
-	g_trackir.request_data      = (TrackIRSendWord)trackir_function("NP_RequestData");
-	g_trackir.start_data        = (TrackIRCall)trackir_function("NP_StartDataTransmission");
-	g_trackir.stop_data         = (TrackIRCall)trackir_function("NP_StopDataTransmission");
-	g_trackir.get_data          = (TrackIRGetData)trackir_function("NP_GetData");
-	g_trackir.stop_cursor       = (TrackIRCall)trackir_function("NP_StopCursor");
-	g_trackir.start_cursor      = (TrackIRCall)trackir_function("NP_StartCursor");
+	g_trackir.register_program = (TrackIRSendWord)trackir_function("NP_RegisterProgramProfileID");
+	g_trackir.request_data = (TrackIRSendWord)trackir_function("NP_RequestData");
+	g_trackir.start_data = (TrackIRCall)trackir_function("NP_StartDataTransmission");
+	g_trackir.stop_data = (TrackIRCall)trackir_function("NP_StopDataTransmission");
+	g_trackir.get_data = (TrackIRGetData)trackir_function("NP_GetData");
+	g_trackir.stop_cursor = (TrackIRCall)trackir_function("NP_StopCursor");
+	g_trackir.start_cursor = (TrackIRCall)trackir_function("NP_StartCursor");
 	if (!g_trackir.register_window || !g_trackir.unregister_window || !g_trackir.register_program ||
 		!g_trackir.request_data || !g_trackir.start_data || !g_trackir.stop_data || !g_trackir.get_data) {
 		FreeLibrary(g_trackir.module);
@@ -143,9 +143,9 @@ static const char* trackir_register(HWND window) {
 static int trackir_connect(HWND window, uint64_t now_us) {
 	if (g_trackir.attempted && now_us < g_trackir.next_attempt_us)
 		return 0;
-	g_trackir.attempted       = 1;
+	g_trackir.attempted = 1;
 	g_trackir.next_attempt_us = now_us + TRACKIR_RETRY_US;
-	const char* problem       = g_trackir.module ? NULL : trackir_load();
+	const char* problem = g_trackir.module ? NULL : trackir_load();
 	if (!problem)
 		problem = trackir_register(window);
 	if (problem) {
@@ -157,8 +157,8 @@ static int trackir_connect(HWND window, uint64_t now_us) {
 	}
 	Aeron_LogInfo("aeron.head", "TrackIR: connected");
 	g_trackir.logged_problem = NULL;
-	g_trackir.registered     = 1;
-	g_trackir.has_signature  = 0;
+	g_trackir.registered = 1;
+	g_trackir.has_signature = 0;
 	return 1;
 }
 
@@ -179,13 +179,13 @@ int AeronHeadTrackIR_Read(void* window, uint64_t now_us, float values[6]) {
 	if (g_trackir.has_signature && frame.signature == g_trackir.signature)
 		return 0;
 	g_trackir.has_signature = 1;
-	g_trackir.signature     = frame.signature;
-	values[0]               = frame.roll;
-	values[1]               = frame.pitch;
-	values[2]               = frame.yaw;
-	values[3]               = frame.x;
-	values[4]               = frame.y;
-	values[5]               = frame.z;
+	g_trackir.signature = frame.signature;
+	values[0] = frame.roll;
+	values[1] = frame.pitch;
+	values[2] = frame.yaw;
+	values[3] = frame.x;
+	values[4] = frame.y;
+	values[5] = frame.z;
 	return 1;
 }
 

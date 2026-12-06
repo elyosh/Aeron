@@ -26,7 +26,7 @@ static int mode_value(const XwauSection* section, int low, int fallback) {
 
 int XwauHyperspace_MissionMode(const char* game, const char* base, const XwauHyperspaceModes* modes) {
 	XwauSection section;
-	int         mode = -1;
+	int mode = -1;
 	if (XwauSection_ReadMission(game, base, "Hyperspace", XWAU_RULES_CPP, &section))
 		mode = mode_value(&section, -1, -1);
 	XwauSection_Free(&section);
@@ -36,8 +36,8 @@ int XwauHyperspace_MissionMode(const char* game, const char* base, const XwauHyp
 bool XwauHyperspace_ReadModes(const char* game, XwauHyperspaceModes* out) {
 	char path[1024];
 	memset(out, 0, sizeof *out);
-	out->interdictor       = Xwau_FindFile(game, "hook_interdictor.dll", path, sizeof path);
-	out->hyperspace        = Xwau_FindFile(game, "hook_hyperspace.dll", path, sizeof path);
+	out->interdictor = Xwau_FindFile(game, "hook_interdictor.dll", path, sizeof path);
+	out->hyperspace = Xwau_FindFile(game, "hook_hyperspace.dll", path, sizeof path);
 	out->interdiction_look = Xwau_DllHasText(game, "ddraw_effects.dll", "[Interdiction]");
 	if (!out->hyperspace)
 		return true;
@@ -96,7 +96,7 @@ bool XwauHyperspace_WriteFlightSettings(FILE* f, const XwauHyperspaceModes* mode
 /* Reads `key`, a speed of the [Hyperspace] section, into `out`. A missing
  * key, and -1, which the hook reads as "use the default", leave `out` at 0. */
 static void read_speed(const XwauSection* section, const char* key, int* out) {
-	long long       value;
+	long long value;
 	const XwauValue result = XwauSection_Int(section, key, &value);
 	if (result != XWAU_VALUE_SET || value == -1)
 		return;
@@ -125,8 +125,8 @@ void XwauHyperspace_ReadModel(const XwauHyperspaceModes* modes, const char* mode
 			/* A value that isn't a number would crash XWAU, so the section
 			   is then left out. Without the key, the hook reads 0. */
 			const XwauValue result = XwauSection_Int(&section, "IsInterdictor", &value);
-			out->has_gravity_well  = result != XWAU_VALUE_BAD;
-			out->gravity_well      = result == XWAU_VALUE_SET && value != 0;
+			out->has_gravity_well = result != XWAU_VALUE_BAD;
+			out->gravity_well = result == XWAU_VALUE_SET && value != 0;
 		}
 		XwauSection_Free(&section);
 	}
@@ -192,7 +192,7 @@ bool XwauHyperspace_DdrawRegions(const char* game, const char* base, unsigned* r
 			continue;
 		if (line[0] == '[') {
 			const bool was_in = in_section;
-			in_section        = has_text_no_case(line, "[Interdiction]");
+			in_section = has_text_no_case(line, "[Interdiction]");
 			found |= in_section;
 			if (was_in && !in_section)
 				break;

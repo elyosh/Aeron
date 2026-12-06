@@ -26,11 +26,11 @@ int volume_grids(const char* src, const char* out, const int* frames, int count)
 #define PACK_DEFAULT_CUTOFF 0.0045
 
 typedef struct PackJob {
-	const char *      grids_dir, *tables_dir, *out_dir, *name;
-	const int*        frames;
-	int               count;
+	const char *grids_dir, *tables_dir, *out_dir, *name;
+	const int* frames;
+	int count;
 	const SixwayLook* look; /* the look fitted from the export */
-	double            playback_fps, cutoff;
+	double playback_fps, cutoff;
 } PackJob;
 
 /* Writes OUT_DIR/NAME.volume and NAME.yaml. Returns 1, or 0 after printing an error. */

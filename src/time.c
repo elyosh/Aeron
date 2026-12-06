@@ -22,15 +22,15 @@ static uint64_t Aeron_PresentationIntervalUs(void) {
 }
 
 void Aeron_RefreshPresentationTiming(void) {
-	SDL_DisplayID          display_id;
+	SDL_DisplayID display_id;
 	const SDL_DisplayMode* mode;
-	double                 refresh_hz;
+	double refresh_hz;
 
 	if (!g_aeron.window) {
 		return;
 	}
 	display_id = SDL_GetDisplayForWindow(g_aeron.window);
-	mode       = display_id ? SDL_GetCurrentDisplayMode(display_id) : NULL;
+	mode = display_id ? SDL_GetCurrentDisplayMode(display_id) : NULL;
 	refresh_hz = Aeron_DisplayModeRefreshRate(mode);
 	if ((refresh_hz < 1.0 || refresh_hz > 1000.0) && display_id) {
 		refresh_hz = Aeron_DisplayModeRefreshRate(SDL_GetDesktopDisplayMode(display_id));
@@ -40,7 +40,7 @@ void Aeron_RefreshPresentationTiming(void) {
 		Aeron_LogWarn("aeron", "display refresh unavailable; using 60 Hz for presentation pacing");
 	}
 	g_aeron.presentation_display_id = display_id;
-	g_aeron.display_refresh_hz      = refresh_hz;
+	g_aeron.display_refresh_hz = refresh_hz;
 	g_aeron.presentation_next_frame_us =
 		Aeron_PresentationVsyncDivisor() == 2 ? Aeron_NowUs() + Aeron_PresentationIntervalUs() : 0;
 	Aeron_ResetPacing();
@@ -84,7 +84,7 @@ void Aeron_WaitForNextFrame(uint64_t app_wake_delay_us) {
 					  : g_aeron.last_frame_us + app_wake_delay_us;
 	if (Aeron_PresentationVsyncDivisor() == 2) {
 		const uint64_t frame_interval_us = Aeron_PresentationIntervalUs();
-		now_us                           = Aeron_NowUs();
+		now_us = Aeron_NowUs();
 		if (!g_aeron.presentation_next_frame_us) {
 			g_aeron.presentation_next_frame_us = now_us + frame_interval_us;
 		} else if (g_aeron.presentation_next_frame_us <= now_us) {
@@ -118,7 +118,7 @@ void Aeron_WaitForNextFrame(uint64_t app_wake_delay_us) {
  * equal. A display that is faster than the headset is always late for the
  * next refresh, so the window then draws every frame. */
 int Aeron_XrWindowFrameDue(void) {
-	const uint64_t now_us      = Aeron_NowUs();
+	const uint64_t now_us = Aeron_NowUs();
 	const uint64_t interval_us = Aeron_PresentationIntervalUs();
 
 	if (now_us + AeronXr_FramePeriodUs() / 2u < g_aeron.xr_window_next_us) {
@@ -144,7 +144,7 @@ int Aeron_XrWindowFrameDue(void) {
 #define AERON_PACING_HOLD_FRAMES 60u
 
 void Aeron_ResetPacing(void) {
-	g_aeron.pacing.delay_us    = 0;
+	g_aeron.pacing.delay_us = 0;
 	g_aeron.pacing.hold_frames = AERON_PACING_HOLD_FRAMES;
 }
 
@@ -154,25 +154,25 @@ int Aeron_PacingActive(void) {
 }
 
 void Aeron_NotePacingPresent(uint64_t acquire_wait_us, int gpu_done, uint64_t present_us) {
-	AeronPacingState* p           = &g_aeron.pacing;
-	const uint64_t    interval_us = Aeron_PresentationIntervalUs();
-	const int         late =
+	AeronPacingState* p = &g_aeron.pacing;
+	const uint64_t interval_us = Aeron_PresentationIntervalUs();
+	const int late =
 		p->last_present_us && present_us - p->last_present_us > interval_us * 3u / 2u && !p->app_delayed;
 	const uint32_t i = p->history_next;
 
-	p->present_us[i]      = present_us;
+	p->present_us[i] = present_us;
 	p->acquire_wait_us[i] = acquire_wait_us > UINT32_MAX ? UINT32_MAX : (uint32_t)acquire_wait_us;
-	p->late[i]            = (uint8_t)late;
-	p->busy[i]            = (uint8_t)!gpu_done;
+	p->late[i] = (uint8_t)late;
+	p->busy[i] = (uint8_t)!gpu_done;
 	p->gpu_late_count += late && !gpu_done;
-	p->history_next       = (i + 1u) % AERON_PACING_HISTORY;
+	p->history_next = (i + 1u) % AERON_PACING_HISTORY;
 	if (p->history_count < AERON_PACING_HISTORY) {
 		p->history_count++;
 	}
 	p->last_present_us = present_us;
 
 	if (!Aeron_PacingActive()) {
-		p->delay_us    = 0;
+		p->delay_us = 0;
 		p->hold_frames = 0;
 		return;
 	}
@@ -213,14 +213,14 @@ static int Aeron_CompareU32(const void* a, const void* b) {
 
 void Aeron_GetPacingStats(AeronPacingStats* out) {
 	const AeronPacingState* p = &g_aeron.pacing;
-	uint32_t                waits[AERON_PACING_HISTORY];
-	const uint64_t          now_us = Aeron_NowUs();
+	uint32_t waits[AERON_PACING_HISTORY];
+	const uint64_t now_us = Aeron_NowUs();
 
 	if (!out) {
 		return;
 	}
 	SDL_zerop(out);
-	out->active   = Aeron_PacingActive();
+	out->active = Aeron_PacingActive();
 	out->delay_us = p->delay_us;
 	for (uint32_t i = 0; i < p->history_count; ++i) {
 		waits[i] = p->acquire_wait_us[i];
@@ -237,6 +237,6 @@ void Aeron_GetPacingStats(AeronPacingStats* out) {
 		const uint32_t last = (p->history_next + AERON_PACING_HISTORY - 1u) % AERON_PACING_HISTORY;
 
 		out->last_acquire_wait_us = p->acquire_wait_us[last];
-		out->last_gpu_busy        = p->busy[last];
+		out->last_gpu_busy = p->busy[last];
 	}
 }

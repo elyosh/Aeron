@@ -49,7 +49,7 @@ double json_number_at(const char* json, const char* key, int index) {
 		}
 	} else if (index)
 		return NAN;
-	char*        end;
+	char* end;
 	const double value = strtod(at, &end);
 	return end == at ? NAN : value;
 }
@@ -57,12 +57,12 @@ double json_number_at(const char* json, const char* key, int index) {
 int parse_list(const char* text, double* out, int max) {
 	int count = 0;
 	while (*text) {
-		char*        end;
+		char* end;
 		const double value = strtod(text, &end);
 		if (end == text || count == max)
 			return -1;
 		out[count++] = value;
-		text         = end;
+		text = end;
 		if (*text == ',')
 			++text;
 		else if (*text)
@@ -78,7 +78,7 @@ int parse_frames(const char* text, int* frames, int max) {
 			frames[count++] = frame;
 		return count;
 	}
-	double    list[1024];
+	double list[1024];
 	const int listed = parse_list(text, list, max < 1024 ? max : 1024);
 	for (int i = 0; i < listed; ++i)
 		frames[count++] = (int)list[i];

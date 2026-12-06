@@ -27,7 +27,7 @@ typedef struct AeronFlightTag {
 #define AERON_FLIGHT_TAG_GROUP_MAX 32
 
 typedef struct AeronFlightTagGroups {
-	uint32_t       count;
+	uint32_t count;
 	AeronFlightTag names[AERON_FLIGHT_TAG_GROUP_MAX];
 } AeronFlightTagGroups;
 

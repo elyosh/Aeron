@@ -43,7 +43,8 @@ static const AeronConfigNode* node_at(const AeronConfigNode* n, const char* key)
 
 /* A list of `count` integers; 0 when it isn't one. */
 static int node_ints(const AeronConfigNode* n, int* out, int count) {
-	if (!n || AeronConfigNode_Type(n) != AERON_CONFIG_SEQUENCE || (int)AeronConfigNode_SequenceCount(n) != count)
+	if (!n || AeronConfigNode_Type(n) != AERON_CONFIG_SEQUENCE ||
+		(int)AeronConfigNode_SequenceCount(n) != count)
 		return 0;
 	for (int i = 0; i < count; ++i)
 		out[i] = (int)AeronConfigNode_Int(AeronConfigNode_SequenceGet(n, (size_t)i), 0);
@@ -57,7 +58,7 @@ static int hdr_format(AeronTextureFormat f) {
 Ktx2* AeronSixwayInternal_OpenMap(AeronVfs* vfs, AeronVfsRoot root, const char* path, int m,
 								  const AeronSixwayFlipbook* a, uint8_t** bytes) {
 	size_t size = 0;
-	*bytes      = NULL;
+	*bytes = NULL;
 	if (!AeronVfs_ReadAll(vfs, root, path, MAX_MAP_BYTES, bytes, &size)) {
 		Aeron_LogError(SIXWAY_LOG, "%s: can't read it", path);
 		return NULL;
@@ -69,14 +70,14 @@ Ktx2* AeronSixwayInternal_OpenMap(AeronVfs* vfs, AeronVfsRoot root, const char* 
 		*bytes = NULL;
 		return NULL;
 	}
-	const AeronTextureFormat f       = ktx2_format(ktx);
-	const int                is_flow = m == MAP_FLOW;
-	const int                side    = is_flow ? a->flow_size : a->page_size;
-	const int                layers  = is_flow ? a->flow_pages : m == MAP_FIRE ? a->fire_pages : a->pages;
-	const int                levels  = is_flow ? 1 : a->levels;
+	const AeronTextureFormat f = ktx2_format(ktx);
+	const int is_flow = m == MAP_FLOW;
+	const int side = is_flow ? a->flow_size : a->page_size;
+	const int layers = is_flow ? a->flow_pages : m == MAP_FIRE ? a->fire_pages : a->pages;
+	const int levels = is_flow ? 1 : a->levels;
 	/* a flat flipbook's colour is BC7 in sRGB */
-	const int srgb      = a->flat && !is_flow;
-	const int bc7       = m == MAP_SHARES || m == MAP_SHAPE;
+	const int srgb = a->flat && !is_flow;
+	const int bc7 = m == MAP_SHARES || m == MAP_SHAPE;
 	const int format_ok = srgb      ? f == AERON_TEXTURE_FORMAT_BC7_RGBA_SRGB
 						  : bc7     ? f == AERON_TEXTURE_FORMAT_BC7_RGBA_UNORM
 						  : is_flow ? f == AERON_TEXTURE_FORMAT_BC5_RG_UNORM
@@ -104,22 +105,22 @@ Ktx2* AeronSixwayInternal_OpenMap(AeronVfs* vfs, AeronVfsRoot root, const char* 
 	return ktx;
 }
 
-/* The cells (`file` beside the YAML file): "SIXCELL1", then little-endian uint32 values: the version (1), a cell's
- * size in pixels, the cells across the picture, the frames, the rectangles; per frame its first rectangle and how
- * many; then the rectangles, four bytes each: x0, y0, x1, y1 in cells, the ends excluded. The rectangles go to a
- * storage buffer, uploaded with `cmd`, which the vertex shader reads. */
-static int load_cells(AeronVfs* vfs, AeronVfsRoot root, const char* folder, const char* file, AeronSixwayFlipbook* a,
-					  AeronCommandBuffer* cmd) {
+/* The cells (`file` beside the YAML file): "SIXCELL1", then little-endian uint32 values: the version (1), a
+ * cell's size in pixels, the cells across the picture, the frames, the rectangles; per frame its first
+ * rectangle and how many; then the rectangles, four bytes each: x0, y0, x1, y1 in cells, the ends excluded.
+ * The rectangles go to a storage buffer, uploaded with `cmd`, which the vertex shader reads. */
+static int load_cells(AeronVfs* vfs, AeronVfsRoot root, const char* folder, const char* file,
+					  AeronSixwayFlipbook* a, AeronCommandBuffer* cmd) {
 	char path[512];
 	snprintf(path, sizeof path, "%s%s", folder, file);
 	uint8_t* bytes = NULL;
-	size_t   size  = 0;
+	size_t size = 0;
 	if (!AeronVfs_ReadAll(vfs, root, path, MAX_MAP_BYTES, &bytes, &size)) {
 		Aeron_LogError(SIXWAY_LOG, "%s: can't read it", path);
 		return 0;
 	}
 	uint32_t head[5] = { 0 };
-	int      ok      = size >= 28 && !memcmp(bytes, "SIXCELL1", 8);
+	int ok = size >= 28 && !memcmp(bytes, "SIXCELL1", 8);
 	if (ok)
 		memcpy(head, bytes + 8, sizeof head);
 	const size_t table = 28, rects = table + (size_t)a->frames * 8;
@@ -135,23 +136,24 @@ static int load_cells(AeronVfs* vfs, AeronVfsRoot root, const char* folder, cons
 		ok = q[0] < q[2] && q[1] < q[3] && q[2] <= head[2] && q[3] <= head[2];
 	}
 	for (int f = 0; ok && f < a->frames; ++f) {
-		SixFrame* fr    = &a->frame[f];
+		SixFrame* fr = &a->frame[f];
 		fr->cell_box[0] = fr->cell_box[1] = 255, fr->cell_box[2] = fr->cell_box[3] = 0;
 		for (uint32_t r = 0; r < fr->cell_count; ++r) {
 			const uint8_t* q = bytes + rects + (size_t)(fr->cell_first + r) * 4;
 			for (int t = 0; t < 2; ++t) {
-				fr->cell_box[t]     = q[t] < fr->cell_box[t] ? q[t] : fr->cell_box[t];
+				fr->cell_box[t] = q[t] < fr->cell_box[t] ? q[t] : fr->cell_box[t];
 				fr->cell_box[2 + t] = q[2 + t] > fr->cell_box[2 + t] ? q[2 + t] : fr->cell_box[2 + t];
 			}
 		}
 	}
 	if (!ok) {
-		Aeron_LogError(SIXWAY_LOG, "%s: not cells for these %d frames of %d pixels", path, a->frames, a->pixels);
+		Aeron_LogError(SIXWAY_LOG, "%s: not cells for these %d frames of %d pixels", path, a->frames,
+					   a->pixels);
 		free(bytes);
 		return 0;
 	}
 	a->cell_size = (int)head[1];
-	a->cells     = Aeron_CreateBuffer(&(AeronBufferDesc) {
+	a->cells = Aeron_CreateBuffer(&(AeronBufferDesc) {
 		.size = head[4] * 4, .usage = AERON_BUFFER_USAGE_STORAGE, .debug_name = "six-way cells" });
 	ok = a->cells && Aeron_UploadBufferDataCmd(cmd, a->cells, 0, bytes + rects, head[4] * 4);
 	free(bytes);
@@ -163,32 +165,38 @@ static int load_cells(AeronVfs* vfs, AeronVfsRoot root, const char* folder, cons
 /* Frame f of the YAML file's `frames`; 0 when it doesn't fit the pages. */
 static int read_frame(const AeronConfigNode* n, AeronSixwayFlipbook* a, int f) {
 	SixFrame* fr = &a->frame[f];
-	fr->time     = (float)AeronConfigNode_Float(node_at(n, "time"), -1.0);
-	fr->smoke_m  = (float)AeronConfigNode_Float(node_at(n, "smoke_m"), 0.0);
-	fr->page     = (int)AeronConfigNode_Int(node_at(n, "page"), -2);
+	fr->time = (float)AeronConfigNode_Float(node_at(n, "time"), -1.0);
+	fr->smoke_m = (float)AeronConfigNode_Float(node_at(n, "smoke_m"), 0.0);
+	fr->page = (int)AeronConfigNode_Int(node_at(n, "page"), -2);
 	fr->flow_page = -1;
-	if (!node_ints(node_at(n, "rect"), fr->rect, 4) || !node_ints(node_at(n, "at"), fr->at, 2) || fr->page < -1 ||
-		fr->page >= a->pages || !(fr->time >= 0.0f) || (f > 0 && !(fr->time > a->frame[f - 1].time)))
+	if (!node_ints(node_at(n, "rect"), fr->rect, 4) || !node_ints(node_at(n, "at"), fr->at, 2) ||
+		fr->page < -1 || fr->page >= a->pages || !(fr->time >= 0.0f) ||
+		(f > 0 && !(fr->time > a->frame[f - 1].time)))
 		return 0;
-	if (fr->page >= 0 && (fr->rect[2] <= 8 || fr->rect[3] <= 8 || fr->rect[0] < 0 || fr->rect[1] < 0 ||
-						  fr->rect[0] + fr->rect[2] > a->page_size || fr->rect[1] + fr->rect[3] > a->page_size))
+	if (fr->page >= 0 &&
+		(fr->rect[2] <= 8 || fr->rect[3] <= 8 || fr->rect[0] < 0 || fr->rect[1] < 0 ||
+		 fr->rect[0] + fr->rect[2] > a->page_size || fr->rect[1] + fr->rect[3] > a->page_size))
 		return 0;
-	fr->fire_page              = -1;
+	fr->fire_page = -1;
 	const AeronConfigNode* ff = node_at(n, "fire_page");
 	if (ff) {
 		fr->fire_page = (int)AeronConfigNode_Int(ff, -1);
-		if (!node_ints(node_at(n, "fire_rect"), fr->fire_rect, 4) || !node_ints(node_at(n, "fire_at"), fr->fire_at, 2) ||
-			fr->fire_page < 0 || fr->fire_page >= a->fire_pages || fr->fire_rect[2] <= 8 || fr->fire_rect[3] <= 8 ||
-			fr->fire_rect[0] < 0 || fr->fire_rect[1] < 0 || fr->fire_rect[0] + fr->fire_rect[2] > a->page_size ||
+		if (!node_ints(node_at(n, "fire_rect"), fr->fire_rect, 4) ||
+			!node_ints(node_at(n, "fire_at"), fr->fire_at, 2) || fr->fire_page < 0 ||
+			fr->fire_page >= a->fire_pages || fr->fire_rect[2] <= 8 || fr->fire_rect[3] <= 8 ||
+			fr->fire_rect[0] < 0 || fr->fire_rect[1] < 0 ||
+			fr->fire_rect[0] + fr->fire_rect[2] > a->page_size ||
 			fr->fire_rect[1] + fr->fire_rect[3] > a->page_size)
 			return 0;
 	}
 	const AeronConfigNode* fp = node_at(n, "flow_page");
 	if (fp) {
 		fr->flow_page = (int)AeronConfigNode_Int(fp, -1);
-		if (!node_ints(node_at(n, "flow_rect"), fr->flow_rect, 4) || !node_ints(node_at(n, "flow_at"), fr->flow_at, 2) ||
-			fr->flow_page < 0 || fr->flow_page >= a->flow_pages || fr->flow_rect[2] < 1 || fr->flow_rect[3] < 1 ||
-			fr->flow_rect[0] < 0 || fr->flow_rect[1] < 0 || fr->flow_rect[0] + fr->flow_rect[2] > a->flow_size ||
+		if (!node_ints(node_at(n, "flow_rect"), fr->flow_rect, 4) ||
+			!node_ints(node_at(n, "flow_at"), fr->flow_at, 2) || fr->flow_page < 0 ||
+			fr->flow_page >= a->flow_pages || fr->flow_rect[2] < 1 || fr->flow_rect[3] < 1 ||
+			fr->flow_rect[0] < 0 || fr->flow_rect[1] < 0 ||
+			fr->flow_rect[0] + fr->flow_rect[2] > a->flow_size ||
 			fr->flow_rect[1] + fr->flow_rect[3] > a->flow_size)
 			return 0;
 	}
@@ -197,7 +205,7 @@ static int read_frame(const AeronConfigNode* n, AeronSixwayFlipbook* a, int f) {
 
 /* The folder of `yaml_path`, with its last '/', in `folder`; "" without one. */
 static void folder_of(const char* yaml_path, char folder[512]) {
-	folder[0]         = '\0';
+	folder[0] = '\0';
 	const char* slash = strrchr(yaml_path, '/');
 	if (slash && (size_t)(slash - yaml_path + 1) < 512) {
 		memcpy(folder, yaml_path, (size_t)(slash - yaml_path + 1));
@@ -210,7 +218,7 @@ static void folder_of(const char* yaml_path, char folder[512]) {
 static int map_path(const AeronConfigNode* maps, const char* key, const char* folder, const char* yaml_path,
 					char out[512]) {
 	const AeronConfigNode* file = node_at(maps, key);
-	const char*            name = file ? AeronConfigNode_String(file, NULL) : NULL;
+	const char* name = file ? AeronConfigNode_String(file, NULL) : NULL;
 	if (!name || strchr(name, '/') || strchr(name, '\\')) {
 		Aeron_LogError(SIXWAY_LOG, "%s: maps needs %s, a file name in the same folder", yaml_path, key);
 		return 0;
@@ -221,9 +229,9 @@ static int map_path(const AeronConfigNode* maps, const char* key, const char* fo
 
 /* The rest of flat flipbook `a` after its frames: its maps' files. Returns 0 after logging why. */
 static int read_flat(const AeronConfigNode* r, AeronSixwayFlipbook* a, const char* yaml_path,
-					   char map_paths[MAP_COUNT][512]) {
+					 char map_paths[MAP_COUNT][512]) {
 	const AeronConfigNode* maps = node_at(r, "maps");
-	char                   folder[512];
+	char folder[512];
 	folder_of(yaml_path, folder);
 	map_paths[MAP_FLOW][0] = '\0';
 	return map_path(maps, "colour", folder, yaml_path, map_paths[0]) &&
@@ -231,7 +239,7 @@ static int read_flat(const AeronConfigNode* r, AeronSixwayFlipbook* a, const cha
 }
 
 AeronSixwayFlipbook* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, const char* yaml_path,
-												 AeronCommandBuffer* cmd, char map_paths[MAP_COUNT][512]) {
+											  AeronCommandBuffer* cmd, char map_paths[MAP_COUNT][512]) {
 	AeronConfigFile* cfg = NULL;
 	AeronConfigError err;
 	memset(&err, 0, sizeof err);
@@ -240,18 +248,18 @@ AeronSixwayFlipbook* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, 
 		return NULL;
 	}
 	AeronSixwayFlipbook* a = calloc(1, sizeof *a);
-	const AeronConfigNode*  r = AeronConfigFile_Root(cfg);
+	const AeronConfigNode* r = AeronConfigFile_Root(cfg);
 	if (!a) {
 		AeronConfigFile_Destroy(cfg);
 		return NULL;
 	}
-	const AeronConfigNode* pages  = node_at(r, "pages");
+	const AeronConfigNode* pages = node_at(r, "pages");
 	const AeronConfigNode* fpages = node_at(r, "flow_pages");
-	const AeronConfigNode* firep  = node_at(r, "fire_pages");
+	const AeronConfigNode* firep = node_at(r, "fire_pages");
 	const AeronConfigNode* frames = node_at(r, "frames");
-	const AeronConfigNode* maps   = node_at(r, "maps");
-	const AeronConfigNode* kind      = node_at(r, "kind");
-	const char*            kind_name = kind ? AeronConfigNode_String(kind, NULL) : NULL;
+	const AeronConfigNode* maps = node_at(r, "maps");
+	const AeronConfigNode* kind = node_at(r, "kind");
+	const char* kind_name = kind ? AeronConfigNode_String(kind, NULL) : NULL;
 	if (!kind_name || (strcmp(kind_name, "sixway") != 0 && strcmp(kind_name, "flat") != 0)) {
 		Aeron_LogError(SIXWAY_LOG, "%s: kind must be sixway or flat", yaml_path);
 		AeronConfigFile_Destroy(cfg);
@@ -264,26 +272,28 @@ AeronSixwayFlipbook* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, 
 		int size[2] = { 0, 0 };
 		node_ints(node_at(r, "pixels"), size, 2);
 		a->pixels = size[0], a->height = size[1];
-		a->box_px     = (int)AeronConfigNode_Int(node_at(r, "box_px"), 0);
+		a->box_px = (int)AeronConfigNode_Int(node_at(r, "box_px"), 0);
 		a->brightness = (float)AeronConfigNode_Float(node_at(r, "brightness"), 1.0);
 	} else {
 		a->pixels = a->height = (int)AeronConfigNode_Int(node_at(r, "pixels"), 0);
 	}
-	a->picture_m  = (float)AeronConfigNode_Float(node_at(r, "picture_m"), 0.0);
-	a->box_m      = (float)AeronConfigNode_Float(node_at(r, "box_m"), 0.0);
-	a->duration   = (float)AeronConfigNode_Float(node_at(r, "duration_s"), 0.0);
-	a->page_size  = (int)AeronConfigNode_Int(node_at(pages, "size"), 0);
-	a->pages      = (int)AeronConfigNode_Int(node_at(pages, "count"), 0);
-	a->levels     = (int)AeronConfigNode_Int(node_at(pages, "levels"), 0);
-	a->flow_size  = (int)AeronConfigNode_Int(node_at(fpages, "size"), 0);
+	a->picture_m = (float)AeronConfigNode_Float(node_at(r, "picture_m"), 0.0);
+	a->box_m = (float)AeronConfigNode_Float(node_at(r, "box_m"), 0.0);
+	a->duration = (float)AeronConfigNode_Float(node_at(r, "duration_s"), 0.0);
+	a->page_size = (int)AeronConfigNode_Int(node_at(pages, "size"), 0);
+	a->pages = (int)AeronConfigNode_Int(node_at(pages, "count"), 0);
+	a->levels = (int)AeronConfigNode_Int(node_at(pages, "levels"), 0);
+	a->flow_size = (int)AeronConfigNode_Int(node_at(fpages, "size"), 0);
 	a->flow_pages = (int)AeronConfigNode_Int(node_at(fpages, "count"), 0);
 	a->flow_range = (float)AeronConfigNode_Float(node_at(fpages, "range"), 0.0);
 	a->fire_pages = (int)AeronConfigNode_Int(node_at(firep, "count"), 0);
-	a->frames     = frames && AeronConfigNode_Type(frames) == AERON_CONFIG_SEQUENCE ? (int)AeronConfigNode_SequenceCount(frames) : 0;
+	a->frames = frames && AeronConfigNode_Type(frames) == AERON_CONFIG_SEQUENCE
+					? (int)AeronConfigNode_SequenceCount(frames)
+					: 0;
 	/* both kinds: the frames, their pages and their times; a flat flipbook's flows are optional */
 	const int flows_ok = a->flow_size > 0 && a->flow_pages > 0 && a->flow_range > 0.0f;
-	int       ok = a->pixels > 0 && a->height > 0 && a->duration > 0.0f && a->page_size > 0 && a->pages > 0 &&
-				   a->levels >= 1 && a->frames >= 1 && maps && (flows_ok || (a->flat && !fpages));
+	int ok = a->pixels > 0 && a->height > 0 && a->duration > 0.0f && a->page_size > 0 && a->pages > 0 &&
+			 a->levels >= 1 && a->frames >= 1 && maps && (flows_ok || (a->flat && !fpages));
 	if (ok && a->flat)
 		ok = a->box_px > 0 && a->brightness > 0.0f;
 	else if (ok)
@@ -298,15 +308,17 @@ AeronSixwayFlipbook* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, 
 			yaml_path);
 	else if (!ok)
 		Aeron_LogError(SIXWAY_LOG,
-					   "%s: it needs pixels, picture_m, duration_s, pages, fire_pages (the pages' size and levels), flow_pages, maps "
+					   "%s: it needs pixels, picture_m, duration_s, pages, fire_pages (the pages' size and "
+					   "levels), flow_pages, maps "
 					   "and frames",
 					   yaml_path);
 	a->frame = ok ? calloc((size_t)a->frames, sizeof *a->frame) : NULL;
-	ok       = ok && a->frame;
+	ok = ok && a->frame;
 	for (int f = 0; ok && f < a->frames; ++f)
 		if (!read_frame(AeronConfigNode_SequenceGet(frames, (size_t)f), a, f)) {
-			Aeron_LogError(SIXWAY_LOG, "%s: frame %d doesn't fit: its time must come after the frame before's, and its "
-									"rectangles inside their pages",
+			Aeron_LogError(SIXWAY_LOG,
+						   "%s: frame %d doesn't fit: its time must come after the frame before's, and its "
+						   "rectangles inside their pages",
 						   yaml_path, f);
 			ok = 0;
 		}
@@ -321,20 +333,25 @@ AeronSixwayFlipbook* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, 
 	}
 	/* the light curve: one RGB value per frame */
 	const AeronConfigNode* light = node_at(r, "light");
-	a->light_peak                = (float)AeronConfigNode_Float(node_at(r, "light_peak_fit_units"), 0.0);
-	a->fire_peak                 = fmaxf((float)AeronConfigNode_Float(node_at(r, "fire_peak"), 0.0), 0.0f);
-	a->has_light = ok && light && a->light_peak > 0.0f && (int)AeronConfigNode_SequenceCount(light) == a->frames;
+	a->light_peak = (float)AeronConfigNode_Float(node_at(r, "light_peak_fit_units"), 0.0);
+	a->fire_peak = fmaxf((float)AeronConfigNode_Float(node_at(r, "fire_peak"), 0.0), 0.0f);
+	a->has_light =
+		ok && light && a->light_peak > 0.0f && (int)AeronConfigNode_SequenceCount(light) == a->frames;
 	for (int f = 0; a->has_light && f < a->frames; ++f) {
 		const AeronConfigNode* v = AeronConfigNode_SequenceGet(light, (size_t)f);
 		if (AeronConfigNode_SequenceCount(v) != 3) {
-			Aeron_LogWarn(SIXWAY_LOG, "%s: the light's frame %d isn't three numbers; the explosion casts no light", yaml_path, f);
+			Aeron_LogWarn(SIXWAY_LOG,
+						  "%s: the light's frame %d isn't three numbers; the explosion casts no light",
+						  yaml_path, f);
 			a->has_light = 0;
 			break;
 		}
 		for (int c = 0; c < 3; ++c)
-			a->frame[f].light[c] = (float)AeronConfigNode_Float(AeronConfigNode_SequenceGet(v, (size_t)c), 0.0);
+			a->frame[f].light[c] =
+				(float)AeronConfigNode_Float(AeronConfigNode_SequenceGet(v, (size_t)c), 0.0);
 	}
-	if (ok && AeronColourTreatment_Read(&a->treatment, node_at(r, "colour_treatment"), yaml_path, SIXWAY_LOG) &&
+	if (ok &&
+		AeronColourTreatment_Read(&a->treatment, node_at(r, "colour_treatment"), yaml_path, SIXWAY_LOG) &&
 		!AeronColourTreatment_MakeTables(&a->treatment, &a->treatment_tables)) {
 		Aeron_LogError(SIXWAY_LOG, "%s: the colour treatment's tables can't be made", yaml_path);
 		ok = 0;
@@ -345,13 +362,14 @@ AeronSixwayFlipbook* AeronSixwayInternal_Read(AeronVfs* vfs, AeronVfsRoot root, 
 		folder_of(yaml_path, folder);
 		/* the maps before light, shares and shape */
 		if (node_at(maps, "responses_a")) {
-			Aeron_LogError(SIXWAY_LOG, "%s: baked in an older format; bake it again with effect_bake sixway", yaml_path);
+			Aeron_LogError(SIXWAY_LOG, "%s: baked in an older format; bake it again with effect_bake sixway",
+						   yaml_path);
 			ok = 0;
 		}
 		for (int m = 0; ok && m < MAP_COUNT; ++m)
 			ok = map_path(maps, MAP_NAMES[m], folder, yaml_path, map_paths[m]);
 		const AeronConfigNode* cells = node_at(maps, "cells");
-		const char*            cells_name = cells ? AeronConfigNode_String(cells, NULL) : NULL;
+		const char* cells_name = cells ? AeronConfigNode_String(cells, NULL) : NULL;
 		if (ok && (!cells_name || strchr(cells_name, '/') || strchr(cells_name, '\\'))) {
 			Aeron_LogError(SIXWAY_LOG, "%s: maps needs cells, a file name in the same folder", yaml_path);
 			ok = 0;
@@ -379,17 +397,11 @@ void AeronSixwayInternal_Free(AeronSixwayFlipbook* a) {
 
 float AeronSixwayFlipbook_FirePeak(const AeronSixwayFlipbook* a) { return a ? a->fire_peak : 0.0f; }
 
-float AeronSixwayFlipbook_Duration(const AeronSixwayFlipbook* a) {
-	return a ? a->duration : 0.0f;
-}
+float AeronSixwayFlipbook_Duration(const AeronSixwayFlipbook* a) { return a ? a->duration : 0.0f; }
 
-float AeronSixwayFlipbook_PictureSize(const AeronSixwayFlipbook* a) {
-	return a ? a->picture_m : 0.0f;
-}
+float AeronSixwayFlipbook_PictureSize(const AeronSixwayFlipbook* a) { return a ? a->picture_m : 0.0f; }
 
-float AeronSixwayFlipbook_BoxSize(const AeronSixwayFlipbook* a) {
-	return a ? a->box_m : 0.0f;
-}
+float AeronSixwayFlipbook_BoxSize(const AeronSixwayFlipbook* a) { return a ? a->box_m : 0.0f; }
 
 SixTimes AeronSixwayInternal_Times(const AeronSixwayFlipbook* a) {
 	return (SixTimes) { &a->frame[0].time, sizeof a->frame[0], a->frames, a->duration, 0 };
@@ -407,7 +419,7 @@ static void frames_at(const SixTimes* t, float time, int* fa, float* s) {
 	while (i + 1 < t->frames && time_of(t, i + 1) <= time)
 		++i;
 	*fa = i;
-	*s  = 0.0f;
+	*s = 0.0f;
 	if (!t->hold && i + 1 < t->frames && time > time_of(t, i))
 		*s = fminf((time - time_of(t, i)) / (time_of(t, i + 1) - time_of(t, i)), 1.0f);
 }
@@ -416,7 +428,7 @@ static void frames_at(const SixTimes* t, float time, int* fa, float* s) {
 static SixMoment moment_at(const SixTimes* t, float time) {
 	SixMoment m;
 	frames_at(t, time, &m.a, &m.s);
-	m.b    = m.a + 1 < t->frames ? m.a + 1 : m.a;
+	m.b = m.a + 1 < t->frames ? m.a + 1 : m.a;
 	m.flow = 1;
 	if (m.a == m.b)
 		m.s = 0.0f;
@@ -425,7 +437,7 @@ static SixMoment moment_at(const SixTimes* t, float time) {
 
 int AeronSixwayInternal_Loop(const SixTimes* t, const AeronSixwayFlipbookLoop* loop, float* from, float* to,
 							 int* last_frame, int* from_frame) {
-	const float end   = fminf(loop->to, t->duration);
+	const float end = fminf(loop->to, t->duration);
 	const float start = fmaxf(loop->from, 0.0f);
 	if (!(end > start))
 		return 0;
@@ -444,10 +456,10 @@ int AeronSixwayInternal_Loop(const SixTimes* t, const AeronSixwayFlipbookLoop* l
 
 float AeronSixwayInternal_Picture(const SixTimes* t, float time, const AeronSixwayFlipbookLoop* loop,
 								  SixMoment* now, SixMoment* earlier) {
-	*earlier         = (SixMoment) { 0 };
-	const float to      = fminf(loop->to, t->duration);
-	float       from    = fmaxf(loop->from, 0.0f);
-	float       loop_to = to;
+	*earlier = (SixMoment) { 0 };
+	const float to = fminf(loop->to, t->duration);
+	float from = fmaxf(loop->from, 0.0f);
+	float loop_to = to;
 	if (!(to > from)) {
 		*now = moment_at(t, time);
 		return 0.0f;
@@ -457,8 +469,8 @@ float AeronSixwayInternal_Picture(const SixTimes* t, float time, const AeronSixw
 	const float blend = fminf(fminf(loop->blend, from), to - from);
 	if (blend > 0.0f) {
 		const float length = to - from;
-		const float at     = time < to ? time : from + fmodf(time - from, length);
-		*now               = moment_at(t, at);
+		const float at = time < to ? time : from + fmodf(time - from, length);
+		*now = moment_at(t, at);
 		if (!(at > to - blend))
 			return 0.0f;
 		*earlier = moment_at(t, at - length);
@@ -477,8 +489,8 @@ float AeronSixwayInternal_Picture(const SixTimes* t, float time, const AeronSixw
 		return 0.0f;
 	}
 	/* a loop of one stored frame holds it */
-	now->a    = k;
-	now->b    = f;
+	now->a = k;
+	now->b = f;
 	now->flow = 0;
 	now->s =
 		k == f || t->hold ? 0.0f : fminf(fmaxf((at - time_of(t, k)) / (loop_to - time_of(t, k)), 0.0f), 1.0f);
@@ -493,18 +505,18 @@ static float moment_light(const AeronSixwayFlipbook* a, const SixMoment* m, floa
 }
 
 int AeronSixwayFlipbook_Light(const AeronSixwayFlipbook* a, float time, const AeronSixwayFlipbookLoop* loop,
-							float rgb[3], float* radius) {
+							  float rgb[3], float* radius) {
 	if (!a || !a->has_light || !rgb)
 		return 0;
 	static const AeronSixwayFlipbookLoop none = { 0.0f, 0.0f, 0.0f };
-	const SixTimes                       times = AeronSixwayInternal_Times(a);
-	SixMoment                          now, earlier;
+	const SixTimes times = AeronSixwayInternal_Times(a);
+	SixMoment now, earlier;
 	const float w = AeronSixwayInternal_Picture(&times, time, loop ? loop : &none, &now, &earlier);
-	float                              lit[3], lit_earlier[3] = { 0.0f, 0.0f, 0.0f };
-	float                              half = moment_light(a, &now, lit);
+	float lit[3], lit_earlier[3] = { 0.0f, 0.0f, 0.0f };
+	float half = moment_light(a, &now, lit);
 	if (w > 0.0f) {
 		const float half_earlier = moment_light(a, &earlier, lit_earlier);
-		half                     = w < 0.5f ? half : half_earlier;
+		half = w < 0.5f ? half : half_earlier;
 	}
 	/* the fire's radiance in the units the sprite is drawn in: times the colour treatment's exposure */
 	const float scale = a->light_peak * AeronColourTreatment_Exposure(&a->treatment);

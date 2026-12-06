@@ -40,7 +40,7 @@ typedef struct AeronEnvironmentBuilderDesc {
 
 /* Creates the textures and pipelines. Returns NULL and logs on failure. */
 AeronEnvironmentBuilder* AeronEnvironmentBuilder_Create(const AeronEnvironmentBuilderDesc* desc);
-void                     AeronEnvironmentBuilder_Destroy(AeronEnvironmentBuilder* b);
+void AeronEnvironmentBuilder_Destroy(AeronEnvironmentBuilder* b);
 
 /* Records face `face` (0 to 5, +X to -Z) from `rendered`, a size x size
  * RGBA16F texture such as a scene's colour target. With `mirror_x`, its

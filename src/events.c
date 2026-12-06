@@ -21,19 +21,19 @@ static int Aeron_ScaleAxisToLogical(int value, int source_size, int target_size)
 }
 
 static void Aeron_ClearMouseActivity(AeronInputSnapshot* input) {
-	input->mouse.relative_x             = 0.0f;
-	input->mouse.relative_y             = 0.0f;
-	input->mouse.buttons                = 0;
-	input->mouse.pressed_buttons        = 0;
-	input->mouse.released_buttons       = 0;
+	input->mouse.relative_x = 0.0f;
+	input->mouse.relative_y = 0.0f;
+	input->mouse.buttons = 0;
+	input->mouse.pressed_buttons = 0;
+	input->mouse.released_buttons = 0;
 	input->mouse.double_clicked_buttons = 0;
 }
 
 static int Aeron_UpdateRawMouseFromPlatform(AeronInputSnapshot* input) {
 	float global_x;
 	float global_y;
-	int   window_x;
-	int   window_y;
+	int window_x;
+	int window_y;
 
 	SDL_GetGlobalMouseState(&global_x, &global_y);
 	if (!SDL_GetWindowPosition(g_aeron.window, &window_x, &window_y)) {
@@ -81,8 +81,8 @@ static void Aeron_UpdateLogicalMouse(AeronInputSnapshot* input, const SDL_Rect* 
 
 	content_mouse_x = input->mouse.raw_x - content_rect->x;
 	content_mouse_y = input->mouse.raw_y - content_rect->y;
-	input->mouse.x  = Aeron_ScaleAxisToLogical(content_mouse_x, content_rect->w, g_aeron.logical_width);
-	input->mouse.y  = Aeron_ScaleAxisToLogical(content_mouse_y, content_rect->h, g_aeron.logical_height);
+	input->mouse.x = Aeron_ScaleAxisToLogical(content_mouse_x, content_rect->w, g_aeron.logical_width);
+	input->mouse.y = Aeron_ScaleAxisToLogical(content_mouse_y, content_rect->h, g_aeron.logical_height);
 	/* relative_x/y stay the event-accumulated raw deltas in both pointer
 	 * modes; consumers wanting logical-space deltas diff x/y instead. */
 }
@@ -92,8 +92,8 @@ static void Aeron_UpdateLogicalMouse(AeronInputSnapshot* input, const SDL_Rect* 
  * pointer is kept inside the picture while the window has the focus. */
 static void Aeron_UpdateMouseConfinement(const SDL_Rect* content_rect) {
 	const int window_focus = (SDL_GetWindowFlags(g_aeron.window) & SDL_WINDOW_INPUT_FOCUS) != 0;
-	const int confine      = Aeron_XrSessionRunning() && window_focus && !g_aeron.relative_mouse_enabled &&
-							 content_rect->w > 0 && content_rect->h > 0;
+	const int confine = Aeron_XrSessionRunning() && window_focus && !g_aeron.relative_mouse_enabled &&
+						content_rect->w > 0 && content_rect->h > 0;
 
 	if (!confine) {
 		if (g_aeron.mouse_confined) {
@@ -106,7 +106,7 @@ static void Aeron_UpdateMouseConfinement(const SDL_Rect* content_rect) {
 		return;
 	}
 	if (SDL_SetWindowMouseRect(g_aeron.window, content_rect)) {
-		g_aeron.mouse_confined     = 1;
+		g_aeron.mouse_confined = 1;
 		g_aeron.mouse_confine_rect = *content_rect;
 	}
 }
@@ -129,8 +129,8 @@ void Aeron_PumpEvents(void) {
 int32_t Aeron_BeginFrame(void) {
 	SDL_Rect content_rect;
 	uint64_t window_flags;
-	int      has_platform_position;
-	int      has_mouse_position;
+	int has_platform_position;
+	int has_mouse_position;
 	uint64_t now_us;
 	uint64_t delta_us;
 
@@ -166,20 +166,20 @@ int32_t Aeron_BeginFrame(void) {
 	Aeron_UpdatePresentationPixelSize();
 	SDL_GetWindowSize(g_aeron.window, &g_aeron.input.window_width, &g_aeron.input.window_height);
 	Aeron_ComputePresentationRect(g_aeron.input.window_width, g_aeron.input.window_height, &content_rect);
-	window_flags            = SDL_GetWindowFlags(g_aeron.window);
+	window_flags = SDL_GetWindowFlags(g_aeron.window);
 	/* A VR player who only uses the controllers may never click the desktop
 	 * window. So the application has the focus while the window has it, or
 	 * while the headset has the user's input focus. Keys still only arrive
 	 * while the window has the focus. */
 	g_aeron.input.has_focus = (window_flags & SDL_WINDOW_INPUT_FOCUS) != 0 || Aeron_XrFocused();
-	has_platform_position   = Aeron_UpdateRawMouseFromPlatform(&g_aeron.input);
-	has_mouse_position      = has_platform_position && Aeron_RawMouseInsideWindow(&g_aeron.input);
+	has_platform_position = Aeron_UpdateRawMouseFromPlatform(&g_aeron.input);
+	has_mouse_position = has_platform_position && Aeron_RawMouseInsideWindow(&g_aeron.input);
 	Aeron_UpdateLogicalMouse(&g_aeron.input, &content_rect, has_mouse_position);
 	Aeron_UpdateMouseConfinement(&content_rect);
 	AeronXr_UpdatePointer(&g_aeron.input);
 	Aeron_DebugUiFilterInput(&g_aeron.input);
 
-	now_us   = Aeron_NowUs();
+	now_us = Aeron_NowUs();
 	delta_us = now_us - g_aeron.last_frame_us;
 	if (delta_us > AERON_MAX_DELTA_US) {
 		delta_us = AERON_MAX_DELTA_US;

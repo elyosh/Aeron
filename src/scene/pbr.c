@@ -48,9 +48,9 @@
 /* Per-instance VS cbuffer (b0 space1) — mirrors `cbuffer
  * GltfMeshVSUniforms` in scene_pbr_mesh.vert.hlsl. */
 typedef struct AeronScenePbrVsBlock {
-	float    view_proj[16];
-	float    unjittered_view_proj[16];
-	float    model_to_world[16];
+	float view_proj[16];
+	float unjittered_view_proj[16];
+	float model_to_world[16];
 	uint32_t variant_row_base;
 	uint32_t variant_group_count;
 	uint32_t material_count;
@@ -63,8 +63,8 @@ typedef struct AeronScenePbrVsBlock {
 	uint32_t receiver_local_shadow;
 	uint32_t hidden_tag_groups;
 	uint32_t table_component_count;
-	float    prev_view_proj[16];
-	float    prev_model_to_world[16];
+	float prev_view_proj[16];
+	float prev_model_to_world[16];
 	/* The instance takes its mesh's emissive light (AeronScenePreparedInstance). */
 	uint32_t emissive_light;
 	uint32_t _pad[3];
@@ -75,14 +75,14 @@ typedef char AeronScenePbrVsBlockSizeCheck[sizeof(AeronScenePbrVsBlock) == 384 ?
 /* Animation FS cbuffer (b3 space3), per instance — mirrors `cbuffer
  * PbrAnimFS` in scene_pbr_mesh_impl.hlsli. */
 typedef struct AeronScenePbrAnimBlock {
-	float    time;            /* animation time, seconds */
-	float    page_size;       /* effect atlas page, texels */
-	float    meters_per_unit; /* the scene's metres per world unit, for detail fades */
-	float    _pad;
+	float time;            /* animation time, seconds */
+	float page_size;       /* effect atlas page, texels */
+	float meters_per_unit; /* the scene's metres per world unit, for detail fades */
+	float _pad;
 	uint32_t state_mask, seed, damage_stage, energy;
-	float    energy_start;
-	float    _pad1[3];
-	float    onset[32];
+	float energy_start;
+	float _pad1[3];
+	float onset[32];
 } AeronScenePbrAnimBlock; /* 176 B */
 
 typedef char AeronScenePbrAnimBlockSizeCheck[sizeof(AeronScenePbrAnimBlock) == 176 ? 1 : -1];
@@ -92,9 +92,9 @@ typedef char AeronScenePbrAnimBlockSizeCheck[sizeof(AeronScenePbrAnimBlock) == 1
  * instances' values are in their records (AeronScenePbrInstanceRecord, VS
  * storage 1). */
 typedef struct AeronScenePbrBatchVsBlock {
-	float    view_proj[16];
-	float    unjittered_view_proj[16];
-	float    moving_prev_view_proj[16];
+	float view_proj[16];
+	float unjittered_view_proj[16];
+	float moving_prev_view_proj[16];
 	uint32_t variant_group_count;
 	uint32_t material_count;
 	uint32_t camera_mb;
@@ -119,7 +119,7 @@ typedef struct AeronScenePbrEmissionVsBlock {
 	float _pad0;
 	float width_axis_b[3];
 	float _pad1;
-	float            depth_map[4]; /* only for the bloom draw */
+	float depth_map[4]; /* only for the bloom draw */
 	AeronSceneFogGPU fog;
 } AeronScenePbrEmissionVsBlock; /* 304 B */
 
@@ -133,9 +133,9 @@ typedef char AeronScenePbrInstanceRecordSizeCheck[sizeof(AeronScenePbrInstanceRe
 
 static AeronShader* pbr_shader(const char* name, AeronShaderStage stage, uint32_t samplers, uint32_t ubs,
 							   uint32_t sbs) {
-	AeronShader* sh = Aeron_CreateShader(&(AeronShaderDesc) { .name                 = name,
-															  .stage                = stage,
-															  .sampler_count        = samplers,
+	AeronShader* sh = Aeron_CreateShader(&(AeronShaderDesc) { .name = name,
+															  .stage = stage,
+															  .sampler_count = samplers,
 															  .uniform_buffer_count = ubs,
 															  .storage_buffer_count = sbs });
 	if (!sh) {
@@ -148,11 +148,11 @@ static AeronShader* pbr_shader(const char* name, AeronShaderStage stage, uint32_
  * (AeronSceneFogVolume_Bind). */
 static AeronShader* pbr_shader_with_storage_textures(const char* name, uint32_t samplers, uint32_t ubs,
 													 uint32_t sbs, uint32_t storage_textures) {
-	AeronShader* sh = Aeron_CreateShader(&(AeronShaderDesc) { .name          = name,
-															  .stage         = AERON_SHADER_STAGE_FRAGMENT,
+	AeronShader* sh = Aeron_CreateShader(&(AeronShaderDesc) { .name = name,
+															  .stage = AERON_SHADER_STAGE_FRAGMENT,
 															  .sampler_count = samplers,
-															  .uniform_buffer_count  = ubs,
-															  .storage_buffer_count  = sbs,
+															  .uniform_buffer_count = ubs,
+															  .storage_buffer_count = sbs,
 															  .storage_texture_count = storage_textures });
 	if (!sh) {
 		Aeron_LogError("aeron.scene", "PBR shader load failed: %s", name);
@@ -166,21 +166,21 @@ static AeronShader* pbr_shader_with_storage_textures(const char* name, uint32_t 
  * shaders/scene_pbr_mesh.variants lists every shader and explains the
  * words. */
 typedef enum PbrMeshFeature {
-	AERON_PBR_FEATURE_MASK    = 1 << 0,
-	AERON_PBR_FEATURE_BLEND   = 1 << 1,
-	AERON_PBR_FEATURE_SCREEN  = 1 << 2,
-	AERON_PBR_FEATURE_IBL     = 1 << 3,
-	AERON_PBR_FEATURE_PROBES  = 1 << 4,
-	AERON_PBR_FEATURE_MIRROR  = 1 << 5,
-	AERON_PBR_FEATURE_ANIM    = 1 << 6,
+	AERON_PBR_FEATURE_MASK = 1 << 0,
+	AERON_PBR_FEATURE_BLEND = 1 << 1,
+	AERON_PBR_FEATURE_SCREEN = 1 << 2,
+	AERON_PBR_FEATURE_IBL = 1 << 3,
+	AERON_PBR_FEATURE_PROBES = 1 << 4,
+	AERON_PBR_FEATURE_MIRROR = 1 << 5,
+	AERON_PBR_FEATURE_ANIM = 1 << 6,
 	AERON_PBR_FEATURE_DETAILS = 1 << 7,
-	AERON_PBR_FEATURE_LIST    = 1 << 8,
-	AERON_PBR_FEATURE_DEBUG   = 1 << 9,
+	AERON_PBR_FEATURE_LIST = 1 << 8,
+	AERON_PBR_FEATURE_DEBUG = 1 << 9,
 } PbrMeshFeature;
 
 typedef struct PbrMeshVariant {
 	const char* name;
-	uint32_t    features;
+	uint32_t features;
 } PbrMeshVariant;
 
 /* Every model fragment shader in this build. CMake generates this list from
@@ -204,9 +204,9 @@ static AeronShader* pbr_mesh_shader(uint32_t features) {
 		 * 3 uniform blocks and 7 storage buffers. Animation adds 2 textures,
 		 * 1 uniform block and 1 storage buffer. Probes add 2 textures. Debug
 		 * views add 1 texture (the lightmap at t12) and 1 uniform block. */
-		const uint32_t anim   = (features & (AERON_PBR_FEATURE_ANIM | AERON_PBR_FEATURE_DETAILS)) != 0;
+		const uint32_t anim = (features & (AERON_PBR_FEATURE_ANIM | AERON_PBR_FEATURE_DETAILS)) != 0;
 		const uint32_t probes = (features & (AERON_PBR_FEATURE_PROBES | AERON_PBR_FEATURE_MIRROR)) != 0;
-		const uint32_t debug  = (features & AERON_PBR_FEATURE_DEBUG) != 0;
+		const uint32_t debug = (features & AERON_PBR_FEATURE_DEBUG) != 0;
 		/* storage textures: the fog volume and the effects' opacity targets */
 		return pbr_shader_with_storage_textures(k_pbr_mesh_variants[i].name,
 												12 + 2 * anim + 2 * probes + debug, 3 + anim + debug,
@@ -225,36 +225,36 @@ static uint32_t pbr_variant_features(int variant) {
 }
 
 static void pbr_vertex_input(AeronVertexAttributeDesc attrs[6], AeronVertexBufferLayoutDesc* vbd) {
-	attrs[0] = (AeronVertexAttributeDesc) { .location    = 0,
+	attrs[0] = (AeronVertexAttributeDesc) { .location = 0,
 											.buffer_slot = 0,
-											.format      = AERON_VERTEX_FORMAT_FLOAT3,
-											.offset      = (uint32_t)offsetof(AeronGltfVertex, pos) };
-	attrs[1] = (AeronVertexAttributeDesc) { .location    = 1,
+											.format = AERON_VERTEX_FORMAT_FLOAT3,
+											.offset = (uint32_t)offsetof(AeronGltfVertex, pos) };
+	attrs[1] = (AeronVertexAttributeDesc) { .location = 1,
 											.buffer_slot = 0,
-											.format      = AERON_VERTEX_FORMAT_FLOAT3,
-											.offset      = (uint32_t)offsetof(AeronGltfVertex, normal) };
-	attrs[2] = (AeronVertexAttributeDesc) { .location    = 2,
+											.format = AERON_VERTEX_FORMAT_FLOAT3,
+											.offset = (uint32_t)offsetof(AeronGltfVertex, normal) };
+	attrs[2] = (AeronVertexAttributeDesc) { .location = 2,
 											.buffer_slot = 0,
-											.format      = AERON_VERTEX_FORMAT_FLOAT4,
-											.offset      = (uint32_t)offsetof(AeronGltfVertex, tangent) };
-	attrs[3] = (AeronVertexAttributeDesc) { .location    = 3,
+											.format = AERON_VERTEX_FORMAT_FLOAT4,
+											.offset = (uint32_t)offsetof(AeronGltfVertex, tangent) };
+	attrs[3] = (AeronVertexAttributeDesc) { .location = 3,
 											.buffer_slot = 0,
-											.format      = AERON_VERTEX_FORMAT_FLOAT2,
-											.offset      = (uint32_t)offsetof(AeronGltfVertex, uv) };
-	attrs[4] = (AeronVertexAttributeDesc) { .location    = 4,
+											.format = AERON_VERTEX_FORMAT_FLOAT2,
+											.offset = (uint32_t)offsetof(AeronGltfVertex, uv) };
+	attrs[4] = (AeronVertexAttributeDesc) { .location = 4,
 											.buffer_slot = 0,
-											.format      = AERON_VERTEX_FORMAT_FLOAT,
-											.offset      = (uint32_t)offsetof(AeronGltfVertex, component) };
-	attrs[5] = (AeronVertexAttributeDesc) { .location    = 5,
+											.format = AERON_VERTEX_FORMAT_FLOAT,
+											.offset = (uint32_t)offsetof(AeronGltfVertex, component) };
+	attrs[5] = (AeronVertexAttributeDesc) { .location = 5,
 											.buffer_slot = 0,
-											.format      = AERON_VERTEX_FORMAT_UINT,
-											.offset      = (uint32_t)offsetof(AeronGltfVertex, prim_id) };
-	*vbd     = (AeronVertexBufferLayoutDesc) { .slot = 0, .stride = (uint32_t)sizeof(AeronGltfVertex) };
+											.format = AERON_VERTEX_FORMAT_UINT,
+											.offset = (uint32_t)offsetof(AeronGltfVertex, prim_id) };
+	*vbd = (AeronVertexBufferLayoutDesc) { .slot = 0, .stride = (uint32_t)sizeof(AeronGltfVertex) };
 }
 
 typedef struct PbrTargetDesc {
 	AeronTextureFormat format;
-	uint8_t            write_mask; /* 0 = declared-but-masked */
+	uint8_t write_mask; /* 0 = declared-but-masked */
 } PbrTargetDesc;
 
 /* The `blend` argument of pbr_pipeline: 0 is off, 1 is the usual alpha
@@ -266,18 +266,18 @@ static AeronGraphicsPipeline* pbr_pipeline_rasterized(AeronShader* vs, AeronShad
 													  const PbrTargetDesc* targets, uint32_t num_targets,
 													  int depth_test, int depth_write, AeronCompareOp compare,
 													  AeronCullMode cull, int blend,
-													  AeronSampleCount                sample_count,
+													  AeronSampleCount sample_count,
 													  const AeronRasterizerStateDesc* rasterizer) {
-	AeronVertexAttributeDesc    attrs[6];
+	AeronVertexAttributeDesc attrs[6];
 	AeronVertexBufferLayoutDesc vbd;
 	pbr_vertex_input(attrs, &vbd);
 
 	AeronColorTargetStateDesc cts[3] = { 0 };
 	for (uint32_t i = 0; i < num_targets; ++i) {
-		cts[i].format                        = targets[i].format;
-		cts[i].blend.enabled                 = 0;
+		cts[i].format = targets[i].format;
+		cts[i].blend.enabled = 0;
 		cts[i].blend.color_write_mask_enable = 1;
-		cts[i].blend.color_write_mask        = targets[i].write_mask;
+		cts[i].blend.color_write_mask = targets[i].write_mask;
 	}
 	if (blend) {
 		/* Alpha-BLEND range (canopy glass): classic transparent OPT
@@ -285,30 +285,30 @@ static AeronGraphicsPipeline* pbr_pipeline_rasterized(AeronShader* vs, AeronShad
 		 * blends; dst alpha keeps coverage (ONE / INV_SRC_ALPHA). With
 		 * PBR_BLEND_PREMULTIPLIED, the colour already holds the light the
 		 * face adds, which isn't multiplied by alpha again. */
-		cts[0].blend.enabled   = 1;
+		cts[0].blend.enabled = 1;
 		cts[0].blend.src_color = blend == PBR_BLEND_PREMULTIPLIED ? AERON_BLEND_ONE : AERON_BLEND_SRC_ALPHA;
 		cts[0].blend.dst_color = AERON_BLEND_ONE_MINUS_SRC_ALPHA;
-		cts[0].blend.color_op  = AERON_BLEND_OP_ADD;
+		cts[0].blend.color_op = AERON_BLEND_OP_ADD;
 		cts[0].blend.src_alpha = AERON_BLEND_ONE;
 		cts[0].blend.dst_alpha = AERON_BLEND_ONE_MINUS_SRC_ALPHA;
-		cts[0].blend.alpha_op  = AERON_BLEND_OP_ADD;
+		cts[0].blend.alpha_op = AERON_BLEND_OP_ADD;
 	}
 
 	return Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
-		.vertex_shader       = vs,
-		.fragment_shader     = ps,
-		.primitive_type      = AERON_PRIMITIVE_TRIANGLES,
-		.cull_mode           = cull,
-		.rasterizer          = *rasterizer,
-		.vertex_buffers      = &vbd,
+		.vertex_shader = vs,
+		.fragment_shader = ps,
+		.primitive_type = AERON_PRIMITIVE_TRIANGLES,
+		.cull_mode = cull,
+		.rasterizer = *rasterizer,
+		.vertex_buffers = &vbd,
 		.vertex_buffer_count = 1,
-		.attributes          = attrs,
-		.attribute_count     = 6,
-		.depth_format        = AERON_TEXTURE_FORMAT_D32_FLOAT,
-		.depth               = { .depth_test = depth_test, .depth_write = depth_write, .compare = compare },
-		.color_target_count  = num_targets,
-		.color_targets       = cts,
-		.sample_count        = sample_count,
+		.attributes = attrs,
+		.attribute_count = 6,
+		.depth_format = AERON_TEXTURE_FORMAT_D32_FLOAT,
+		.depth = { .depth_test = depth_test, .depth_write = depth_write, .compare = compare },
+		.color_target_count = num_targets,
+		.color_targets = cts,
+		.sample_count = sample_count,
 	});
 }
 
@@ -387,13 +387,13 @@ static AeronGraphicsPipeline* pbr_stamp_pipeline(AeronShader* vs, AeronShader* f
 static AeronGraphicsPipeline* pbr_pipeline_create(struct AeronScene3D* s, int kind, AeronCullMode cull,
 												  AeronShader* color_vs, AeronShader* color_fs) {
 	const PbrTargetDesc normal_rw = { AERON_TEXTURE_FORMAT_R16G16_SNORM, 0xF };
-	const PbrTargetDesc vel_rw    = { AERON_TEXTURE_FORMAT_R16G16_FLOAT, 0xF };
-	const PbrTargetDesc depth_rw  = { AERON_TEXTURE_FORMAT_R32_FLOAT, 0x1 };
-	const PbrTargetDesc color_rw  = { s->color_format, 0xF };
+	const PbrTargetDesc vel_rw = { AERON_TEXTURE_FORMAT_R16G16_FLOAT, 0xF };
+	const PbrTargetDesc depth_rw = { AERON_TEXTURE_FORMAT_R32_FLOAT, 0x1 };
+	const PbrTargetDesc color_rw = { s->color_format, 0xF };
 	const PbrTargetDesc planar_rw = { AERON_TEXTURE_FORMAT_RGBA16_FLOAT, 0xF };
-	const PbrTargetDesc pre1[1]   = { normal_rw };
-	const PbrTargetDesc pre2[2]   = { normal_rw, vel_rw };
-	const PbrTargetDesc pre3[3]   = { normal_rw, vel_rw, depth_rw };
+	const PbrTargetDesc pre1[1] = { normal_rw };
+	const PbrTargetDesc pre2[2] = { normal_rw, vel_rw };
+	const PbrTargetDesc pre3[3] = { normal_rw, vel_rw, depth_rw };
 	/* The MSAA depth kinds draw in the colour pass and write no colour. */
 	const PbrTargetDesc color_none = { s->color_format, 0x0 };
 	/* The forward pass finds its depth already drawn, except with MSAA and
@@ -470,9 +470,9 @@ static AeronGraphicsPipeline* pbr_pipeline_create(struct AeronScene3D* s, int ki
 		 * hides what is drawn later behind the model (engine glows,
 		 * billboards, transparent meshes). */
 		case AERON_PBR_PIPE_BACKFACE_FILL: {
-			const AeronRasterizerStateDesc bias = { .depth_bias                 = 1,
+			const AeronRasterizerStateDesc bias = { .depth_bias = 1,
 													.depth_bias_constant_factor = -16.0f,
-													.depth_bias_slope_factor    = -2.0f };
+													.depth_bias_slope_factor = -2.0f };
 			return s->pbr_backface_vs && s->pbr_backface_fs
 					   ? pbr_pipeline_rasterized(s->pbr_backface_vs, s->pbr_backface_fs, &color_rw, 1, 1, 1,
 												 AERON_COMPARE_GREATER, cull, 0, s->sample_count, &bias)
@@ -580,8 +580,8 @@ static int pbr_anim_level(const struct AeronScene3D* s, const AeronSceneMesh* me
  * material, so the plain shaders draw the same image for less. Meshes with
  * detail layers always use their shaders. */
 static int pbr_instance_anim_level(const struct AeronScene3D* s, const AeronSceneMeshInstance* in) {
-	const AeronSceneMesh* mesh  = in ? in->mesh : NULL;
-	const int             level = pbr_anim_level(s, mesh);
+	const AeronSceneMesh* mesh = in ? in->mesh : NULL;
+	const int level = pbr_anim_level(s, mesh);
 	if (level != 1)
 		return level;
 	if ((mesh->anim_states & (1u << AERON_ANIM_STATE_ALWAYS)) != 0u)
@@ -687,7 +687,7 @@ static AeronGraphicsPipeline* pbr_list_pipeline(struct AeronScene3D* s, int fami
 	if (family < 0 || family >= AERON_PBR_LIST_FAMILY_COUNT || !pbr_color_kind(kind)) {
 		return NULL;
 	}
-	const int variant  = pbr_color_variant(kind);
+	const int variant = pbr_color_variant(kind);
 	const int animated = family != PBR_LIST_PLAIN && family != PBR_LIST_IBL && family != PBR_LIST_PROBES;
 	if (!s->pbr_list_tried[family]) {
 		s->pbr_list_tried[family] = 1;
@@ -696,11 +696,11 @@ static AeronGraphicsPipeline* pbr_list_pipeline(struct AeronScene3D* s, int fami
 		/* Some entries stay NULL: the probe families have no screen
 		 * shaders. */
 		for (int v = 0; v < 5; ++v) {
-			s->pbr_list_fs[family][v] = pbr_mesh_shader(family_features[family] | pbr_variant_features(v) |
-														AERON_PBR_FEATURE_LIST);
+			s->pbr_list_fs[family][v] =
+				pbr_mesh_shader(family_features[family] | pbr_variant_features(v) | AERON_PBR_FEATURE_LIST);
 		}
 	}
-	AeronShader* vs     = animated ? s->pbr_anim_vs : s->pbr_vs;
+	AeronShader* vs = animated ? s->pbr_anim_vs : s->pbr_vs;
 	AeronShader* shader = s->pbr_list_fs[family][variant];
 	if (!vs || !shader) {
 		return NULL;
@@ -737,10 +737,10 @@ int AeronScenePbr_PrepareMesh(struct AeronScene3D* s, const AeronSceneMesh* mesh
 	};
 	const uint32_t screens[3] = { mesh->opaque_screen_index_count, mesh->mask_screen_index_count,
 								  mesh->blend_screen_index_count };
-	const uint32_t plain[3]   = { mesh->opaque_index_count - screens[0], mesh->mask_index_count - screens[1],
-								  mesh->blend_index_count - screens[2] };
-	const int      anim       = pbr_anim_level(s, mesh);
-	int            ok         = pbr_prepare_cull(s, cull);
+	const uint32_t plain[3] = { mesh->opaque_index_count - screens[0], mesh->mask_index_count - screens[1],
+								mesh->blend_index_count - screens[2] };
+	const int anim = pbr_anim_level(s, mesh);
+	int ok = pbr_prepare_cull(s, cull);
 	/* Instances of an animated mesh draw without animation while nothing on
 	 * them animates (pbr_instance_anim_level). Both levels are created here,
 	 * so that a switch during flight doesn't compile a pipeline. */
@@ -805,10 +805,10 @@ static AeronGraphicsPipeline* pbr_probe_pipeline(struct AeronScene3D* s, int kin
 	}
 	AeronShader* vs = anim ? s->pbr_anim_vs : s->pbr_vs;
 	/* The floor's mirrored view takes its own, lighter variants. */
-	const int    variant = kind == AERON_PBR_PIPE_PLANAR        ? 3
-						   : kind == AERON_PBR_PIPE_PLANAR_MASK ? 4
-																: pbr_color_variant(kind);
-	AeronShader* shader  = s->pbr_probe_fs[anim][variant];
+	const int variant = kind == AERON_PBR_PIPE_PLANAR        ? 3
+						: kind == AERON_PBR_PIPE_PLANAR_MASK ? 4
+															 : pbr_color_variant(kind);
+	AeronShader* shader = s->pbr_probe_fs[anim][variant];
 	if (!vs || !shader) {
 		return NULL;
 	}
@@ -834,7 +834,7 @@ static AeronGraphicsPipeline* pbr_debug_pipeline(struct AeronScene3D* s, int kin
 	if (!s->pbr_debug_tried) {
 		s->pbr_debug_tried = 1;
 		/* The debug shaders have a fourth uniform block, PbrDebugFS. */
-		s->pbr_debug_fs      = pbr_mesh_shader(AERON_PBR_FEATURE_DEBUG);
+		s->pbr_debug_fs = pbr_mesh_shader(AERON_PBR_FEATURE_DEBUG);
 		s->pbr_mask_debug_fs = pbr_mesh_shader(AERON_PBR_FEATURE_DEBUG | AERON_PBR_FEATURE_MASK);
 	}
 	if (!s->pbr_debug_fs || !s->pbr_mask_debug_fs) {
@@ -880,7 +880,7 @@ static void pbr_bind_lightmap(struct AeronScene3D* s, AeronRenderPass* pass,
 /* Starts a colour walk's lightmaps: they go at t12 in the debug shaders,
  * else at t6, and zeros are bound until an instance binds its own. */
 static void pbr_begin_lightmaps(struct AeronScene3D* s, AeronRenderPass* pass, int debug_shaders) {
-	s->pbr_lightmap_slot  = debug_shaders ? 12u : 6u;
+	s->pbr_lightmap_slot = debug_shaders ? 12u : 6u;
 	s->pbr_lightmap_bound = NULL;
 	pbr_bind_lightmap(s, pass, NULL);
 }
@@ -986,7 +986,7 @@ static AeronGraphicsPipeline* pbr_emission_bloom_pipeline(struct AeronScene3D* s
 	AeronGraphicsPipeline** pipe = &s->pbr_emission_bloom_pipes[cull];
 	if (*pipe || !s->pbr_emission_bloom_vs || !s->pbr_emission_bloom_fs)
 		return *pipe;
-	AeronVertexAttributeDesc    attrs[6];
+	AeronVertexAttributeDesc attrs[6];
 	AeronVertexBufferLayoutDesc vbd;
 	pbr_vertex_input(attrs, &vbd);
 	*pipe = Aeron_CreateGraphicsPipeline(&(AeronGraphicsPipelineDesc) {
@@ -1028,27 +1028,27 @@ static void pbr_push_emission_uniforms(const struct AeronScene3D* s, AeronRender
 	AeronScenePbrEmissionVsBlock block;
 	memset(&block, 0, sizeof block);
 	float extent[3];
-	int   longest = 0;
+	int longest = 0;
 	for (int axis = 0; axis < 3; ++axis) {
-		extent[axis]       = m->bound_max[axis] - m->bound_min[axis];
+		extent[axis] = m->bound_max[axis] - m->bound_min[axis];
 		block.center[axis] = 0.5f * (m->bound_min[axis] + m->bound_max[axis]);
 		if (extent[axis] > extent[longest])
 			longest = axis;
 	}
-	const int a           = (longest + 1) % 3;
-	const int b           = (longest + 2) % 3;
-	block.half_width_a    = 0.5f * extent[a];
+	const int a = (longest + 1) % 3;
+	const int b = (longest + 2) % 3;
+	block.half_width_a = 0.5f * extent[a];
 	block.width_axis_a[a] = 1.0f;
-	block.half_width_b    = 0.5f * extent[b];
+	block.half_width_b = 0.5f * extent[b];
 	block.width_axis_b[b] = 1.0f;
-	const int has_width   = block.half_width_a > 0.0f || block.half_width_b > 0.0f;
+	const int has_width = block.half_width_a > 0.0f || block.half_width_b > 0.0f;
 	/* A mesh without a width has nothing to widen or fade. */
-	block.min_width_px   = has_width ? min_width_px : 0.0f;
-	block.fade_width_px  = has_width ? p->fade_width_px : 0.0f;
-	block.fade_power     = p->fade_power;
+	block.min_width_px = has_width ? min_width_px : 0.0f;
+	block.fade_width_px = has_width ? p->fade_width_px : 0.0f;
+	block.fade_power = p->fade_power;
 	block.render_size[0] = (float)s->render_w;
 	block.render_size[1] = (float)s->render_h;
-	block.max_widen      = PBR_EMISSION_MAX_WIDEN;
+	block.max_widen = PBR_EMISSION_MAX_WIDEN;
 	block.emissive_scale = AeronScene_EmissiveScale() * scale;
 	if (bloom)
 		memcpy(block.depth_map, bloom->depth_map, sizeof block.depth_map);
@@ -1111,30 +1111,30 @@ int AeronScenePbr_Ensure(struct AeronScene3D* s) {
 	s->pbr_tried = 1;
 
 	/* The colour vertex shaders also read the lightmap UVs. */
-	s->pbr_vs               = pbr_shader("scene_pbr_mesh.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 3);
-	s->pbr_prepass_vs       = pbr_shader("scene_pbr_prepass.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
-	s->pbr_prepass_mask_vs  = pbr_shader("scene_pbr_prepass_mask.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
+	s->pbr_vs = pbr_shader("scene_pbr_mesh.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 3);
+	s->pbr_prepass_vs = pbr_shader("scene_pbr_prepass.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
+	s->pbr_prepass_mask_vs = pbr_shader("scene_pbr_prepass_mask.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
 	s->pbr_prepass_stamp_vs = pbr_shader("scene_pbr_prepass_stamp.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
-	s->pbr_fs             = pbr_mesh_shader(0);
-	s->pbr_mask_fs        = pbr_mesh_shader(AERON_PBR_FEATURE_MASK);
-	s->pbr_blend_fs       = pbr_mesh_shader(AERON_PBR_FEATURE_BLEND);
-	s->pbr_screen_fs      = pbr_mesh_shader(AERON_PBR_FEATURE_SCREEN);
+	s->pbr_fs = pbr_mesh_shader(0);
+	s->pbr_mask_fs = pbr_mesh_shader(AERON_PBR_FEATURE_MASK);
+	s->pbr_blend_fs = pbr_mesh_shader(AERON_PBR_FEATURE_BLEND);
+	s->pbr_screen_fs = pbr_mesh_shader(AERON_PBR_FEATURE_SCREEN);
 	s->pbr_mask_screen_fs = pbr_mesh_shader(AERON_PBR_FEATURE_MASK | AERON_PBR_FEATURE_SCREEN);
-	s->pbr_ibl_fs         = pbr_mesh_shader(AERON_PBR_FEATURE_IBL);
-	s->pbr_mask_ibl_fs    = pbr_mesh_shader(AERON_PBR_FEATURE_MASK | AERON_PBR_FEATURE_IBL);
-	s->pbr_blend_ibl_fs   = pbr_mesh_shader(AERON_PBR_FEATURE_BLEND | AERON_PBR_FEATURE_IBL);
-	s->pbr_screen_ibl_fs  = pbr_mesh_shader(AERON_PBR_FEATURE_SCREEN | AERON_PBR_FEATURE_IBL);
+	s->pbr_ibl_fs = pbr_mesh_shader(AERON_PBR_FEATURE_IBL);
+	s->pbr_mask_ibl_fs = pbr_mesh_shader(AERON_PBR_FEATURE_MASK | AERON_PBR_FEATURE_IBL);
+	s->pbr_blend_ibl_fs = pbr_mesh_shader(AERON_PBR_FEATURE_BLEND | AERON_PBR_FEATURE_IBL);
+	s->pbr_screen_ibl_fs = pbr_mesh_shader(AERON_PBR_FEATURE_SCREEN | AERON_PBR_FEATURE_IBL);
 	s->pbr_mask_screen_ibl_fs =
 		pbr_mesh_shader(AERON_PBR_FEATURE_MASK | AERON_PBR_FEATURE_SCREEN | AERON_PBR_FEATURE_IBL);
-	s->pbr_prepass_fs      = pbr_shader("scene_pbr_prepass.frag", AERON_SHADER_STAGE_FRAGMENT, 0, 0, 0);
+	s->pbr_prepass_fs = pbr_shader("scene_pbr_prepass.frag", AERON_SHADER_STAGE_FRAGMENT, 0, 0, 0);
 	s->pbr_prepass_mask_fs = pbr_shader("scene_pbr_prepass_mask.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 0, 2);
-	s->pbr_msaa_depth_vs   = pbr_shader("scene_pbr_msaa_depth.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
+	s->pbr_msaa_depth_vs = pbr_shader("scene_pbr_msaa_depth.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
 	s->pbr_msaa_depth_mask_vs =
 		pbr_shader("scene_pbr_msaa_depth_mask.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
 	s->pbr_msaa_depth_fs = pbr_shader("scene_pbr_msaa_depth.frag", AERON_SHADER_STAGE_FRAGMENT, 0, 0, 0);
 	s->pbr_msaa_depth_mask_fs =
 		pbr_shader("scene_pbr_msaa_depth_mask.frag", AERON_SHADER_STAGE_FRAGMENT, 1, 0, 2);
-	s->pbr_backface_vs     = pbr_shader("scene_pbr_backface.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
+	s->pbr_backface_vs = pbr_shader("scene_pbr_backface.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
 	/* It reads the scene lighting block and the specular cube that the
 	 * opaque draws bound (slots 2 and 8), for the fog. */
 	s->pbr_backface_fs = pbr_shader_with_storage_textures("scene_pbr_backface.frag", 9, 3, 0, 1);
@@ -1163,14 +1163,14 @@ int AeronScenePbr_Ensure(struct AeronScene3D* s) {
 	 * emission_only instances draw with the other shaders. */
 	s->pbr_emission_vs = AeronSceneInternal_CompileFogShader("scene_pbr_emission_instanced.vert",
 															 AERON_SHADER_STAGE_VERTEX, 0, 2, 3, 1);
-	s->pbr_emission_fs =
-		pbr_shader_with_storage_textures("scene_pbr_emission.frag", 2, 1, 2, AERON_SCENE_EFFECTS_OPACITY_SLOTS);
+	s->pbr_emission_fs = pbr_shader_with_storage_textures("scene_pbr_emission.frag", 2, 1, 2,
+														  AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	s->pbr_emission_stamp_vs =
 		pbr_shader("scene_pbr_emission_stamp_instanced.vert", AERON_SHADER_STAGE_VERTEX, 0, 2, 3);
 	s->pbr_emission_bloom_vs = AeronSceneInternal_CompileFogShader("scene_pbr_emission_bloom_instanced.vert",
 																   AERON_SHADER_STAGE_VERTEX, 0, 2, 3, 1);
-	s->pbr_emission_bloom_fs =
-		pbr_shader_with_storage_textures("scene_pbr_emission_bloom.frag", 3, 1, 2, AERON_SCENE_EFFECTS_OPACITY_SLOTS);
+	s->pbr_emission_bloom_fs = pbr_shader_with_storage_textures("scene_pbr_emission_bloom.frag", 3, 1, 2,
+																AERON_SCENE_EFFECTS_OPACITY_SLOTS);
 	/* The cull-NONE batch, emission and depth pipelines too, so that the
 	 * first draws don't wait for them. Meshes prepare their own cull mode
 	 * (AeronScenePbr_PrepareMesh). */
@@ -1263,7 +1263,7 @@ void AeronScenePbr_Release(struct AeronScene3D* s) {
 				s->pbr_anim_fs[details][ibl][v] = NULL;
 			}
 		}
-		s->pbr_anim_tried[details]  = 0;
+		s->pbr_anim_tried[details] = 0;
 		s->pbr_probe_tried[details] = 0;
 	}
 	for (int anim = 0; anim < 3; ++anim) {
@@ -1336,14 +1336,14 @@ void AeronScenePbr_Release(struct AeronScene3D* s) {
 		Aeron_DestroyShader(s->pbr_emission_bloom_vs);
 	if (s->pbr_emission_bloom_fs)
 		Aeron_DestroyShader(s->pbr_emission_bloom_fs);
-	s->pbr_emission_bloom_vs  = NULL;
-	s->pbr_emission_bloom_fs  = NULL;
-	s->pbr_instanced_vs       = NULL;
+	s->pbr_emission_bloom_vs = NULL;
+	s->pbr_emission_bloom_fs = NULL;
+	s->pbr_instanced_vs = NULL;
 	s->pbr_instanced_stamp_vs = NULL;
-	s->pbr_emission_vs        = NULL;
-	s->pbr_emission_fs        = NULL;
-	s->pbr_emission_stamp_vs  = NULL;
-	s->pbr_instanced_tried    = 0;
+	s->pbr_emission_vs = NULL;
+	s->pbr_emission_fs = NULL;
+	s->pbr_emission_stamp_vs = NULL;
+	s->pbr_instanced_tried = 0;
 	if (s->pbr_anim_vs)
 		Aeron_DestroyShader(s->pbr_anim_vs);
 	s->pbr_anim_vs = NULL;
@@ -1352,9 +1352,9 @@ void AeronScenePbr_Release(struct AeronScene3D* s) {
 		Aeron_DestroyShader(s->pbr_debug_fs);
 	if (s->pbr_mask_debug_fs)
 		Aeron_DestroyShader(s->pbr_mask_debug_fs);
-	s->pbr_debug_fs      = NULL;
+	s->pbr_debug_fs = NULL;
 	s->pbr_mask_debug_fs = NULL;
-	s->pbr_debug_tried   = 0;
+	s->pbr_debug_tried = 0;
 #endif
 }
 
@@ -1363,15 +1363,15 @@ const AeronSceneMeshTable* AeronScenePbr_IdentityTable(void);
 
 const AeronSceneMeshTable* AeronScenePbr_IdentityTable(void) {
 	static AeronSceneMeshTable t;
-	static int                 built;
+	static int built;
 	if (!built) {
 		t.component_count = AERON_MAX_MESH_COMPONENTS;
 		for (int mi = 0; mi < AERON_MAX_MESH_COMPONENTS; ++mi) {
-			t.rows[mi][0][0]                     = 1.0f;
-			t.rows[mi][1][1]                     = 1.0f;
-			t.rows[mi][2][2]                     = 1.0f;
+			t.rows[mi][0][0] = 1.0f;
+			t.rows[mi][1][1] = 1.0f;
+			t.rows[mi][2][2] = 1.0f;
 			t.visibility_packed[mi >> 2][mi & 3] = 1.0f;
-			t.emissive_packed[mi >> 2][mi & 3]   = 1.0f;
+			t.emissive_packed[mi >> 2][mi & 3] = 1.0f;
 		}
 		built = 1;
 	}
@@ -1385,8 +1385,8 @@ const AeronSceneMeshTable* AeronScenePbr_IdentityTable(void) {
  * main camera, and its shaders have no point lights. */
 static void pbr_set_light_list(struct AeronScene3D* s, AeronRenderPass* pass,
 							   const AeronScenePreparedInstance* prepared) {
-	uint32_t              list[4]    = { 0u, 0u, 0u, 0u };
-	uint32_t              indices[4] = { 0u, 0u, 0u, 0u };
+	uint32_t list[4] = { 0u, 0u, 0u, 0u };
+	uint32_t indices[4] = { 0u, 0u, 0u, 0u };
 	AeronSceneFarLightGPU far[AERON_SCENE_LIGHT_LIST_FAR_MAX];
 	memset(far, 0, sizeof far);
 	if (!s->cluster_ready) {
@@ -1422,7 +1422,7 @@ static void pbr_push_instance_uniforms(struct AeronScene3D* s, AeronRenderPass* 
 									   const AeronSceneMeshInstance* in, const AeronSceneMesh* m,
 									   const AeronScenePreparedInstance* prepared, int velocity,
 									   int depth_only, int screen_shadow) {
-	const int            vel = velocity && !in->zero_velocity;
+	const int vel = velocity && !in->zero_velocity;
 	AeronScenePbrVsBlock vsb;
 	memset(&vsb, 0, sizeof vsb);
 	/* The floor's mirrored view draws through its own camera. */
@@ -1439,22 +1439,22 @@ static void pbr_push_instance_uniforms(struct AeronScene3D* s, AeronRenderPass* 
 	if (variant >= m->variant_rows) {
 		variant = m->variant_rows ? m->variant_rows - 1u : 0u;
 	}
-	vsb.variant_row_base     = variant * m->variant_groups_per_row;
-	vsb.variant_group_count  = m->variant_groups_per_row;
-	vsb.material_count       = m->material_count;
-	vsb.camera_mb            = (velocity && (s->temporal_active || s->post.mb_camera_blur)) ? 1u : 0u;
-	vsb.receive_shadow       = (in->shadow_flags & AERON_SCENE_INSTANCE_NO_RECEIVE_SHADOW) == 0 ? 1u : 0u;
+	vsb.variant_row_base = variant * m->variant_groups_per_row;
+	vsb.variant_group_count = m->variant_groups_per_row;
+	vsb.material_count = m->material_count;
+	vsb.camera_mb = (velocity && (s->temporal_active || s->post.mb_camera_blur)) ? 1u : 0u;
+	vsb.receive_shadow = (in->shadow_flags & AERON_SCENE_INSTANCE_NO_RECEIVE_SHADOW) == 0 ? 1u : 0u;
 	const int receiver_local = (in->shadow_flags & AERON_SCENE_INSTANCE_USE_RECEIVER_LOCAL_SHADOW) != 0;
 	/* Opaque receivers read the half-resolution screen pass, which takes
 	 * receiver-local pixels from their own map by the prepass's flag. */
-	vsb.screen_shadow         = screen_shadow && vsb.receive_shadow ? 1u : 0u;
+	vsb.screen_shadow = screen_shadow && vsb.receive_shadow ? 1u : 0u;
 	vsb.receiver_local_shadow = vsb.receive_shadow && receiver_local ? 1u : 0u;
-	vsb.current_table_base    = prepared->current_table_base;
-	vsb.previous_table_base   = vel ? prepared->previous_table_base : prepared->current_table_base;
+	vsb.current_table_base = prepared->current_table_base;
+	vsb.previous_table_base = vel ? prepared->previous_table_base : prepared->current_table_base;
 	vsb.table_component_count = prepared->table_component_count;
-	vsb.hidden_tag_groups     = in->hidden_tag_groups;
-	vsb.dark_tag_groups       = in->dark_tag_groups;
-	vsb.emissive_light        = prepared->emissive_light;
+	vsb.hidden_tag_groups = in->hidden_tag_groups;
+	vsb.dark_tag_groups = in->dark_tag_groups;
+	vsb.emissive_light = prepared->emissive_light;
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &vsb, sizeof vsb);
 	if (!depth_only) {
 		pbr_set_light_list(s, pass, prepared);
@@ -1473,14 +1473,14 @@ static void pbr_push_instance_uniforms(struct AeronScene3D* s, AeronRenderPass* 
 	if (!depth_only && pbr_instance_anim_level(s, in) != 0) {
 		AeronScenePbrAnimBlock anim;
 		memset(&anim, 0, sizeof anim);
-		anim.time            = s->animation_time;
-		anim.page_size       = (float)AeronEffectAtlas_PageSize(s->effect_atlas);
+		anim.time = s->animation_time;
+		anim.page_size = (float)AeronEffectAtlas_PageSize(s->effect_atlas);
 		anim.meters_per_unit = s->view_space_to_meters;
 		if (in->anim) {
-			anim.state_mask   = in->anim->state_mask;
-			anim.seed         = in->anim->seed;
+			anim.state_mask = in->anim->state_mask;
+			anim.seed = in->anim->seed;
 			anim.damage_stage = in->anim->damage_stage;
-			anim.energy       = in->anim->energy;
+			anim.energy = in->anim->energy;
 			anim.energy_start = in->anim->energy_start;
 			memcpy(anim.onset, in->anim->onset, sizeof anim.onset);
 		}
@@ -1512,9 +1512,9 @@ static void pbr_push_batch_uniforms(struct AeronScene3D* s, AeronRenderPass* pas
 	memcpy(block.moving_prev_view_proj, velocity ? s->mb_prev_view_proj : unjittered,
 		   sizeof block.moving_prev_view_proj);
 	block.variant_group_count = batch->mesh->variant_groups_per_row;
-	block.material_count      = batch->mesh->material_count;
-	block.camera_mb           = (velocity && (s->temporal_active || s->post.mb_camera_blur)) ? 1u : 0u;
-	block.instance_base       = batch->first;
+	block.material_count = batch->mesh->material_count;
+	block.camera_mb = (velocity && (s->temporal_active || s->post.mb_camera_blur)) ? 1u : 0u;
+	block.instance_base = batch->first;
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &block, sizeof block);
 	Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_VERTEX, 1, s->instance_record_buffer);
 	Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_VERTEX, 2, batch->mesh->tag_group_buffer);
@@ -1708,8 +1708,8 @@ static int pbr_bind_draw(struct AeronScene3D* s, AeronRenderPass* pass, int kind
 						 const AeronSceneMeshInstance* in, int set_key, int listed,
 						 AeronGraphicsPipeline** bound, int* bound_set) {
 	AeronGraphicsPipeline* probe = NULL;
-	const int              anim  = pbr_instance_anim_level(s, in);
-	const int              set   = set_key >= 0 ? set_key >> 1 : -1;
+	const int anim = pbr_instance_anim_level(s, in);
+	const int set = set_key >= 0 ? set_key >> 1 : -1;
 	if (set >= 0) {
 #ifdef AERON_DEBUG_UI
 		if (!pbr_debug_pipeline(s, kind, cull))
@@ -1760,8 +1760,8 @@ static int pbr_bind_draw(struct AeronScene3D* s, AeronRenderPass* pass, int kind
 		s->pbr_occlusion_in_effect_slot |= !anim;
 	}
 	if (set_key != *bound_set) {
-		const AeronSceneProbeSet* p      = &s->probe_sets[set];
-		const AeronProbeSet*      probes = p->probes;
+		const AeronSceneProbeSet* p = &s->probe_sets[set];
+		const AeronProbeSet* probes = p->probes;
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 10, probes->cubes, probes->sampler);
 		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 11, probes->grid, probes->sampler);
 		Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_FRAGMENT, 4, probes->buffer);
@@ -1813,21 +1813,21 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 	}
 
 	AeronSampler* atlas_sampler = s->mesh_sampler ? s->mesh_sampler : s->pbr_sampler;
-	const int     screen_kind   = depth_only ? -1 : pbr_screen_kind(pipe_kind);
-	const int     screen_shadow = !depth_only && pipe_kind == AERON_PBR_PIPE_FORWARD && ao_tex &&
-								  s->shadow_stats.active && !s->directional_shadow.debug_cascades;
+	const int screen_kind = depth_only ? -1 : pbr_screen_kind(pipe_kind);
+	const int screen_shadow = !depth_only && pipe_kind == AERON_PBR_PIPE_FORWARD && ao_tex &&
+							  s->shadow_stats.active && !s->directional_shadow.debug_cascades;
 
-	const AeronSceneMesh* bound_mesh                  = NULL;
-	int                   bound_receiver_local_shadow = 0;
-	int                   bound_set                   = -1;
+	const AeronSceneMesh* bound_mesh = NULL;
+	int bound_receiver_local_shadow = 0;
+	int bound_set = -1;
 	/* The floor's mirrored view draws its own instances. */
 	const uint16_t* order = s->planar_reflection.drawing ? s->planar_reflection.order : s->camera_order;
-	const int       order_count =
+	const int order_count =
 		s->planar_reflection.drawing ? s->planar_reflection.order_count : s->camera_order_count;
 	for (int k = 0; k < order_count; ++k) {
-		const int                     i  = order[k];
+		const int i = order[k];
 		const AeronSceneMeshInstance* in = &s->instances[i];
-		const AeronSceneMesh*         m  = in->mesh;
+		const AeronSceneMesh* m = in->mesh;
 		/* A mesh without opaque faces, such as a laser bolt, draws nothing
 		 * here. */
 		if (!m || !m->vbo || !m->ibo || m->opaque_index_count == 0) {
@@ -1860,8 +1860,8 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 
 		/* Per-instance cull variant. */
 		const AeronCullMode cull = (AeronCullMode)in->cull_mode;
-		const int           set  = depth_only ? -1 : pbr_set_key(s, i);
-		const int           listed = !depth_only && pbr_instance_listed(s, i);
+		const int set = depth_only ? -1 : pbr_set_key(s, i);
+		const int listed = !depth_only && pbr_instance_listed(s, i);
 		if (!pbr_bind_draw(s, pass, pipe_kind, cull, in, set, listed, &bound, &bound_set)) {
 			return 0;
 		}
@@ -1884,7 +1884,7 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 		/* Opaque range only. Mask and blend ranges use their own sweeps.
 		 * Colour passes draw the screen tail with the screen pipeline. */
 		const uint32_t screen_count = screen_kind >= 0 ? m->opaque_screen_index_count : 0u;
-		const uint32_t plain_count  = m->opaque_index_count - screen_count;
+		const uint32_t plain_count = m->opaque_index_count - screen_count;
 		if (plain_count != 0) {
 			Aeron_DrawIndexed(pass, plain_count, 0, 0);
 		}
@@ -1899,14 +1899,14 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 	/* Masked geometry is opaque after its material cutoff, but requires base
 	 * alpha and variant lookup in every depth/color pass. Colour passes draw
 	 * the screen tail with the mask-screen pipeline. */
-	const int mask_kind        = pbr_mask_kind(pipe_kind);
+	const int mask_kind = pbr_mask_kind(pipe_kind);
 	const int mask_screen_kind = depth_only || mask_kind < 0 ? -1 : pbr_screen_kind(mask_kind);
 	if (mask_kind >= 0) {
 		bound_mesh = NULL;
 		for (int k = 0; k < order_count; ++k) {
-			const int                     i  = order[k];
+			const int i = order[k];
 			const AeronSceneMeshInstance* in = &s->instances[i];
-			const AeronSceneMesh*         m  = in->mesh;
+			const AeronSceneMesh* m = in->mesh;
 			if (!m || !m->vbo || !m->ibo || m->mask_index_count == 0) {
 				continue;
 			}
@@ -1918,11 +1918,11 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 					bound_receiver_local_shadow = receiver_local_shadow;
 				}
 			}
-			const AeronCullMode cull         = (AeronCullMode)in->cull_mode;
-			const uint32_t      screen_count = mask_screen_kind >= 0 ? m->mask_screen_index_count : 0u;
-			const uint32_t      plain_count  = m->mask_index_count - screen_count;
-			const int           set          = depth_only ? -1 : pbr_set_key(s, i);
-			const int           listed       = !depth_only && pbr_instance_listed(s, i);
+			const AeronCullMode cull = (AeronCullMode)in->cull_mode;
+			const uint32_t screen_count = mask_screen_kind >= 0 ? m->mask_screen_index_count : 0u;
+			const uint32_t plain_count = m->mask_index_count - screen_count;
+			const int set = depth_only ? -1 : pbr_set_key(s, i);
+			const int listed = !depth_only && pbr_instance_listed(s, i);
 			if (!pbr_bind_draw(s, pass, plain_count != 0 ? mask_kind : mask_screen_kind, cull, in, set,
 							   listed, &bound, &bound_set)) {
 				return 0;
@@ -1956,9 +1956,9 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 		bound_mesh = NULL;
 		pbr_reset_batches(s);
 		for (int k = 0; k < order_count; ++k) {
-			const int                     i  = order[k];
+			const int i = order[k];
 			const AeronSceneMeshInstance* in = &s->instances[i];
-			const AeronSceneMesh*         m  = in->mesh;
+			const AeronSceneMesh* m = in->mesh;
 			if (!m || !m->vbo || !m->ibo ||
 				(m->blend_index_count == 0 && !s->prepared_instances[i].emission)) {
 				continue;
@@ -2006,10 +2006,10 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 				continue;
 			}
 			/* A batch draws all its instances where its first one comes. */
-			const int32_t          batch_index = s->prepared_instances[i].batch;
-			AeronScenePbrBatch*    batch       = batch_index >= 0 ? &s->pbr_batches[batch_index] : NULL;
-			AeronGraphicsPipeline* instanced   = NULL;
-			int                    emission    = 0;
+			const int32_t batch_index = s->prepared_instances[i].batch;
+			AeronScenePbrBatch* batch = batch_index >= 0 ? &s->pbr_batches[batch_index] : NULL;
+			AeronGraphicsPipeline* instanced = NULL;
+			int emission = 0;
 			if (batch) {
 				if (batch->drawn) {
 					continue;
@@ -2018,7 +2018,7 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 				 * (AeronScene_SetEmissionMinWidth). */
 				if (batch->emission) {
 					instanced = pbr_emission_stamp_pipeline(s, (AeronCullMode)in->cull_mode);
-					emission  = instanced != NULL;
+					emission = instanced != NULL;
 				}
 				if (!instanced) {
 					instanced =
@@ -2074,12 +2074,12 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 static int pbr_draw_emission_batch(struct AeronScene3D* s, AeronRenderPass* pass,
 								   const AeronScenePbrBatch* batch, int blend_kind, int opaque,
 								   AeronSampler* atlas_sampler, AeronGraphicsPipeline** bound) {
-	const AeronSceneMesh*  m        = batch->mesh;
+	const AeronSceneMesh* m = batch->mesh;
 	AeronGraphicsPipeline* pipeline = pbr_emission_pipeline(s, blend_kind, (AeronCullMode)batch->cull_mode);
 	if (!pipeline) {
 		return 0;
 	}
-	const uint32_t count  = opaque ? m->opaque_index_count : m->blend_index_count;
+	const uint32_t count = opaque ? m->opaque_index_count : m->blend_index_count;
 	const uint32_t offset = opaque ? 0u : m->blend_index_offset;
 	if (count == 0) {
 		return 1;
@@ -2112,15 +2112,15 @@ static int pbr_draw_emission_batch(struct AeronScene3D* s, AeronRenderPass* pass
  * directional shadow block, bound once for the pass. Binds the fog volume
  * again, and has the next instance bind its shadow block and the next
  * emission batch its own bindings again. */
-static void pbr_after_emission_batch(struct AeronScene3D* s, AeronRenderPass* pass, AeronGraphicsPipeline** bound,
-									 int* bound_receiver_local_shadow) {
+static void pbr_after_emission_batch(struct AeronScene3D* s, AeronRenderPass* pass,
+									 AeronGraphicsPipeline** bound, int* bound_receiver_local_shadow) {
 	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
 	*bound_receiver_local_shadow = -1;
-	*bound                       = NULL;
+	*bound = NULL;
 }
 
 int AeronScenePbr_DrawEmissionBloom(struct AeronScene3D* s, AeronRenderPass* pass,
-									const AeronSceneEmissionParams*    p,
+									const AeronSceneEmissionParams* p,
 									const AeronSceneEmissionBloomDraw* draw) {
 	AeronTexture* depth = s->depth_rt ? Aeron_DepthTargetGetTexture(s->depth_rt) : NULL;
 	if (!s->storage_ready || !depth) {
@@ -2131,9 +2131,9 @@ int AeronScenePbr_DrawEmissionBloom(struct AeronScene3D* s, AeronRenderPass* pas
 			.min_filter = AERON_FILTER_NEAREST,
 			.mag_filter = AERON_FILTER_NEAREST,
 			.mip_filter = AERON_FILTER_NEAREST,
-			.address_u  = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.address_v  = AERON_ADDRESS_CLAMP_TO_EDGE,
-			.address_w  = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.address_v = AERON_ADDRESS_CLAMP_TO_EDGE,
+			.address_w = AERON_ADDRESS_CLAMP_TO_EDGE,
 		});
 		if (!s->pbr_emission_bloom_depth_sampler) {
 			return 0;
@@ -2144,11 +2144,11 @@ int AeronScenePbr_DrawEmissionBloom(struct AeronScene3D* s, AeronRenderPass* pas
 	/* Bindings persist across pipelines and draws in a pass. */
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 2, depth,
 							 s->pbr_emission_bloom_depth_sampler);
-	AeronSampler*          atlas_sampler = s->mesh_sampler ? s->mesh_sampler : s->pbr_sampler;
-	AeronGraphicsPipeline* bound         = NULL;
+	AeronSampler* atlas_sampler = s->mesh_sampler ? s->mesh_sampler : s->pbr_sampler;
+	AeronGraphicsPipeline* bound = NULL;
 	for (uint32_t b = 0; b < s->pbr_batch_count; ++b) {
 		const AeronScenePbrBatch* batch = &s->pbr_batches[b];
-		const AeronSceneMesh*     m     = batch->mesh;
+		const AeronSceneMesh* m = batch->mesh;
 		if (!batch->emission || m->opaque_index_count + m->blend_index_count == 0 ||
 			!pbr_batch_in_view(s, batch)) {
 			continue;
@@ -2160,11 +2160,13 @@ int AeronScenePbr_DrawEmissionBloom(struct AeronScene3D* s, AeronRenderPass* pas
 		if (pipeline != bound) {
 			Aeron_BindGraphicsPipeline(pass, pipeline);
 			bound = pipeline;
+
 			/* the effects' opacity targets, which fade the bloom behind the effects */
 			struct {
 				AeronSceneFogGPU fog;
-				float            render_size[4];
+				float render_size[4];
 			} fu;
+
 			memset(&fu, 0, sizeof fu);
 			AeronSceneInternal_FogGPU(s, &fu.fog);
 			fu.render_size[0] = (float)s->render_w;
@@ -2207,11 +2209,11 @@ int AeronScenePbr_DrawTransparentInstances(struct AeronScene3D* s, AeronRenderPa
 	const int debug_shaders = pbr_debug_drawing(s);
 	AeronSceneDirectionalShadow_Bind(s, pass, debug_shaders);
 	pbr_begin_lightmaps(s, pass, debug_shaders);
-	AeronSampler*          atlas_sampler               = s->mesh_sampler ? s->mesh_sampler : s->pbr_sampler;
-	const AeronSceneMesh*  bound_mesh                  = NULL;
-	AeronGraphicsPipeline* bound                       = NULL;
-	int                    bound_receiver_local_shadow = 0;
-	int                    bound_set                   = -1;
+	AeronSampler* atlas_sampler = s->mesh_sampler ? s->mesh_sampler : s->pbr_sampler;
+	const AeronSceneMesh* bound_mesh = NULL;
+	AeronGraphicsPipeline* bound = NULL;
+	int bound_receiver_local_shadow = 0;
+	int bound_set = -1;
 	pbr_reset_batches(s);
 	/* Draw the opaque faces of emission batches, such as warheads,
 	 * first. Blended faces in front of them, such as a nearer laser bolt,
@@ -2231,9 +2233,9 @@ int AeronScenePbr_DrawTransparentInstances(struct AeronScene3D* s, AeronRenderPa
 	 * batch draws all its instances, far to near, where its farthest one
 	 * comes. */
 	for (int k = s->camera_order_count - 1; k >= 0; --k) {
-		const int                     i  = s->camera_order[k];
+		const int i = s->camera_order[k];
 		const AeronSceneMeshInstance* in = &s->instances[i];
-		const AeronSceneMesh*         m  = in->mesh;
+		const AeronSceneMesh* m = in->mesh;
 		if (!m || !m->vbo || !m->ibo || m->blend_index_count == 0 || !pbr_instance_in_view(s, i)) {
 			continue;
 		}
@@ -2249,8 +2251,8 @@ int AeronScenePbr_DrawTransparentInstances(struct AeronScene3D* s, AeronRenderPa
 			AeronSceneDirectionalShadow_BindForInstance(s, pass, in->shadow_flags, debug_shaders);
 			bound_receiver_local_shadow = receiver_local_shadow;
 		}
-		const AeronCullMode cull        = (AeronCullMode)in->cull_mode;
-		const int32_t       batch_index = s->prepared_instances[i].batch;
+		const AeronCullMode cull = (AeronCullMode)in->cull_mode;
+		const int32_t batch_index = s->prepared_instances[i].batch;
 		if (batch_index >= 0) {
 			AeronScenePbrBatch* batch = &s->pbr_batches[batch_index];
 			if (batch->drawn) {
@@ -2259,7 +2261,7 @@ int AeronScenePbr_DrawTransparentInstances(struct AeronScene3D* s, AeronRenderPa
 			if (batch->emission &&
 				pbr_draw_emission_batch(s, pass, batch, blend_kind, /*opaque=*/0, atlas_sampler, &bound)) {
 				pbr_after_emission_batch(s, pass, &bound, &bound_receiver_local_shadow);
-				bound_mesh   = NULL;
+				bound_mesh = NULL;
 				batch->drawn = 1;
 				continue;
 			}
@@ -2323,11 +2325,11 @@ int AeronScenePbr_DrawBackfaceFill(struct AeronScene3D* s, AeronRenderPass* pass
 	}
 	Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_VERTEX, 0, s->mesh_table_buffer);
 	const AeronSceneMesh* bound_mesh = NULL;
-	AeronCullMode         bound_cull = AERON_CULL_NONE;
+	AeronCullMode bound_cull = AERON_CULL_NONE;
 	for (int k = 0; k < s->camera_order_count; ++k) {
-		const int                     i  = s->camera_order[k];
+		const int i = s->camera_order[k];
 		const AeronSceneMeshInstance* in = &s->instances[i];
-		const AeronSceneMesh*         m  = in->mesh;
+		const AeronSceneMesh* m = in->mesh;
 		/* Two-sided instances already draw their back faces. */
 		if (!m || !m->vbo || !m->ibo || m->opaque_index_count == 0 || in->cull_mode == AERON_CULL_NONE ||
 			!pbr_instance_in_view(s, i)) {

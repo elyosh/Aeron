@@ -19,10 +19,10 @@
 
 namespace {
 
-AeronEnvironmentLibrary*    g_library;
+AeronEnvironmentLibrary* g_library;
 AeronEnvironmentDebugRowsFn g_rows;
-void*                       g_rows_user;
-bool                        g_registered;
+void* g_rows_user;
+bool g_registered;
 
 const EnvTexture* find_texture(const AeronEnvironmentLibrary* library, const char* path) {
 	for (uint32_t i = 0; i < library->texture_count; ++i)
@@ -52,7 +52,7 @@ void copy_yaml(const EnvSlot* slot) {
 	if (slot->reference.has_rotation)
 		memcpy(d->rotation_degrees, slot->prepared.definition->rotation_degrees, sizeof d->rotation_degrees);
 	const size_t length = AeronEnvironment_FormatDefinitionYaml(d, nullptr, 0);
-	char*        text   = static_cast<char*>(malloc(length + 256));
+	char* text = static_cast<char*>(malloc(length + 256));
 	if (text) {
 		AeronEnvironment_FormatDefinitionYaml(d, text, length + 1);
 		if (slot->reference.has_rotation) {
@@ -68,10 +68,10 @@ void copy_yaml(const EnvSlot* slot) {
 }
 
 bool light_editor(EnvSlot* slot, uint32_t index) {
-	AeronEnvironmentDefinition*      s       = &slot->prepared.settings;
-	AeronEnvironmentLightDefinition* d       = &s->lights[index];
-	const AeronEnvironmentLight*     l       = &slot->prepared.lights[index];
-	bool                             changed = false;
+	AeronEnvironmentDefinition* s = &slot->prepared.settings;
+	AeronEnvironmentLightDefinition* d = &s->lights[index];
+	const AeronEnvironmentLight* l = &slot->prepared.lights[index];
+	bool changed = false;
 	ImGui::PushID(static_cast<int>(index));
 	if (ImGui::TreeNodeEx("light", ImGuiTreeNodeFlags_DefaultOpen, "%s%s", d->name,
 						  d->primary ? " (primary)" : "")) {
@@ -125,10 +125,10 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 		return false;
 	if (ImGui::Checkbox("Enabled##fog", &fog->enabled)) {
 		if (fog->enabled && !(fog->visibility_m >= AERON_ENV_FOG_MIN_VISIBILITY)) {
-			fog->visibility_m   = 10000.0f;
+			fog->visibility_m = 10000.0f;
 			fog->color_from_sky = has_specular;
-			fog->start_m        = AERON_ENV_FOG_DEFAULT_START;
-			fog->lights         = AERON_ENV_FOG_DEFAULT_LIGHTS;
+			fog->start_m = AERON_ENV_FOG_DEFAULT_START;
+			fog->lights = AERON_ENV_FOG_DEFAULT_LIGHTS;
 		}
 		changed = true;
 	}
@@ -140,7 +140,7 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 	bool from_sky = fog->color_from_sky && has_specular;
 	if (ImGui::Checkbox("Color from the sky", &from_sky)) {
 		fog->color_from_sky = from_sky;
-		changed             = true;
+		changed = true;
 	}
 	ImGui::EndDisabled();
 	ImGui::BeginDisabled(fog->color_from_sky && has_specular);
@@ -167,11 +167,11 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 	AeronEnvironmentFogClouds* clouds = &fog->clouds;
 	if (ImGui::Checkbox("Clouds", &clouds->enabled)) {
 		if (clouds->enabled && !(clouds->size_m >= AERON_ENV_FOG_MIN_CLOUD_SIZE)) {
-			clouds->opacity  = AERON_ENV_FOG_DEFAULT_OPACITY;
+			clouds->opacity = AERON_ENV_FOG_DEFAULT_OPACITY;
 			clouds->coverage = AERON_ENV_FOG_DEFAULT_COVERAGE;
-			clouds->range_m  = AERON_ENV_FOG_DEFAULT_CLOUD_RANGE;
-			clouds->size_m   = 400.0f;
-			clouds->detail   = AERON_ENV_FOG_DEFAULT_DETAIL;
+			clouds->range_m = AERON_ENV_FOG_DEFAULT_CLOUD_RANGE;
+			clouds->size_m = 400.0f;
+			clouds->detail = AERON_ENV_FOG_DEFAULT_DETAIL;
 		}
 		changed = true;
 	}
@@ -199,8 +199,8 @@ bool fog_editor(AeronEnvironmentFog* fog, bool has_specular) {
 }
 
 void slot_editor(AeronEnvironmentLibrary* library, EnvSlot* slot) {
-	AeronEnvironmentDefinition* s       = &slot->prepared.settings;
-	bool                        changed = false;
+	AeronEnvironmentDefinition* s = &slot->prepared.settings;
+	bool changed = false;
 	changed |= ImGui::SliderFloat("Intensity", &s->intensity, 0.0f, AERON_ENV_MAX_RADIANCE, "%.3f",
 								  ImGuiSliderFlags_Logarithmic);
 	ImGui::SetItemTooltip("Scales the sky and the light it gives together.");
@@ -275,7 +275,7 @@ void draw_window(void* user) {
 	/* A renderer setting for every environment (AeronScene_SetFogQuality),
 	 * so it isn't part of the fog's settings. */
 	static const char* volume_names[] = { "Low", "Medium", "High", "Very High" };
-	int                volume         = AeronScene_FogQuality();
+	int volume = AeronScene_FogQuality();
 	if (ImGui::Combo("Fog quality", &volume, volume_names, 4))
 		AeronScene_SetFogQuality(volume);
 	ImGui::SetItemTooltip("Medium and up add the clouds, the fog's start, and the light of\n"
@@ -289,9 +289,9 @@ void draw_window(void* user) {
 		ImGui::SetTooltip("Reads the environment files again, after a new bake.");
 
 	for (uint32_t i = 0; i < library->slot_count; ++i) {
-		EnvSlot*   slot   = &library->slots[i];
+		EnvSlot* slot = &library->slots[i];
 		const bool active = library->active == static_cast<int32_t>(i);
-		char       header[160];
+		char header[160];
 		snprintf(header, sizeof header, "%u: %s%s%s%s###slot%u", i, slot->reference.environment,
 				 slot->reference.has_rotation ? " (rotated)" : "", active ? " [active]" : "",
 				 !slot->available ? " [unavailable]" : (slot->overridden ? " [edited]" : ""), i);
@@ -325,24 +325,24 @@ void draw_window(void* user) {
 
 extern "C" void env_debug_detach(AeronEnvironmentLibrary* library) {
 	if (g_library == library) {
-		g_library   = nullptr;
-		g_rows      = nullptr;
+		g_library = nullptr;
+		g_rows = nullptr;
 		g_rows_user = nullptr;
 	}
 }
 
-extern "C" void AeronEnvironmentLibrary_RegisterDebugTool(AeronEnvironmentLibrary*    library,
+extern "C" void AeronEnvironmentLibrary_RegisterDebugTool(AeronEnvironmentLibrary* library,
 														  AeronEnvironmentDebugRowsFn rows, void* user) {
-	g_library   = library;
-	g_rows      = rows;
+	g_library = library;
+	g_rows = rows;
 	g_rows_user = user;
 	if (!g_registered && Aeron_DebugUiAvailable()) {
 		AeronDebugWindowDesc desc = {};
-		desc.menu                 = "Lighting";
-		desc.title                = "Environment";
-		desc.draw                 = draw_window;
-		desc.width                = 520.0f;
-		desc.height               = 560.0f;
+		desc.menu = "Lighting";
+		desc.title = "Environment";
+		desc.draw = draw_window;
+		desc.width = 520.0f;
+		desc.height = 560.0f;
 		Aeron_DebugAddWindow(&desc);
 		g_registered = true;
 	}
