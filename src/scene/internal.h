@@ -1276,7 +1276,7 @@ void AeronSceneClusteredLights_Release(struct AeronScene3D* s);
  * occluder changed, before the visibility pass and the colour passes read
  * them; it switches the feature off rather than fail the frame. */
 void AeronSceneProbeOcclusion_Update(struct AeronScene3D* s, AeronCommandBuffer* cmd);
-/* Fills the lightmap of the instance that gets the emissive light this
+/* Updates the lightmap of the instance that gets the emissive light this
  * frame (AeronScenePreparedInstance.emissive_light), with the colour pass
  * and the lightmap pass. Does nothing while the strength is 0. Runs
  * outside a render pass, after the storage upload. */

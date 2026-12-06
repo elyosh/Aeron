@@ -908,7 +908,7 @@ typedef enum AeronSceneEmissiveLightState {
 	AERON_SCENE_EMISSIVE_LIGHT_EMPTY,
 	/* The compute shaders didn't load, or the passes didn't start. */
 	AERON_SCENE_EMISSIVE_LIGHT_FAILED,
-	/* The passes filled the lightmap. */
+	/* The passes updated the lightmap. */
 	AERON_SCENE_EMISSIVE_LIGHT_ON,
 } AeronSceneEmissiveLightState;
 

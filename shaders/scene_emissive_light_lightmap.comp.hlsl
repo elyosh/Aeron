@@ -3,6 +3,10 @@
  * threads per tile. Each texel adds up the baked light of the emitters that
  * reach its tile, multiplied by their colours from the colour pass.
  *
+ * The lightmap keeps its light between runs. A run only computes the tiles
+ * that an emitter whose colour changed reaches: the groups of the other
+ * tiles leave at once.
+ *
  * A thread computes a 2 x 2 block of texels, so that one gather reads its
  * light. The two halves of the group take every other entry of the tile, and
  * the first half then adds the second half's sums. So the work of each entry
@@ -19,6 +23,9 @@ cbuffer EmissiveLightLightmap : register(b0, space2)
      * tiles per side of a layer of the light textures, w: asfloat, 1 / the
      * texels per side of a layer. */
     uint4 counts;
+    /* x: the words of each tile's emitter mask, y: 1 to compute every
+     * tile. */
+    uint4 masks;
 };
 
 /* The entries' light (aeron/asset/flight_emissive_light.h): BC4 for the
@@ -38,6 +45,10 @@ StructuredBuffer<uint4> g_tiles : register(t2, space0);
 StructuredBuffer<uint> g_entries : register(t3, space0);
 /* rgb: the emitter's colour. */
 StructuredBuffer<float4> g_colours : register(t4, space0);
+/* For each tile, masks.x words: bit e is set when emitter e reaches it. */
+StructuredBuffer<uint> g_tile_emitters : register(t5, space0);
+/* 8 words: bit e is set when emitter e's colour changed. */
+StructuredBuffer<uint> g_changed : register(t6, space0);
 RWTexture2D<float4> g_lightmap : register(u0, space1);
 
 /* The second half's sums, for the first half: the four texels of each
@@ -68,6 +79,11 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex)
     uint t = group.y * counts.y + group.x;
     /* The whole group leaves together, before the barrier. */
     if (t >= counts.x)
+        return;
+    bool changed = masks.y != 0u;
+    for (uint w = 0u; w < masks.x && !changed; ++w)
+        changed = (g_tile_emitters[t * masks.x + w] & g_changed[w]) != 0u;
+    if (!changed)
         return;
     uint4 tile = g_tiles[t];
     uint half_index = index >> 4;

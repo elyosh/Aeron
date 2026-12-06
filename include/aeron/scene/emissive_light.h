@@ -15,10 +15,12 @@
  * the model's vertices, then copies of those whose corners need other UVs.
  * The model, its hashes and its CPU copy keep the original vertices.
  *
- * Each frame, two compute passes fill the lightmap of the instance that
+ * Each frame, two compute passes update the lightmap of the instance that
  * gets the light (AeronSceneEmissiveLight_Update). The colour pass computes
- * the colour of each emitter. The lightmap pass adds up the baked light at
- * each texel, multiplied by those colours.
+ * the colour of each emitter, and finds the emitters whose colour changed
+ * since the last update. The lightmap pass adds up the baked light at each
+ * texel of the tiles that these emitters reach, multiplied by the colours.
+ * The other tiles keep their light.
  */
 
 #include <stdbool.h>
@@ -34,7 +36,8 @@ extern "C" {
 typedef struct AeronEmissiveLightSet {
 	/* RGBA16F, width x height texels: the light in rgb, as irradiance / pi.
 	 * The PBR shaders sample it with `sampler`, linear and clamped to the
-	 * edge. */
+	 * edge. It starts at 0, which is the light of emitters whose colour is
+	 * 0. */
 	AeronTexture* lightmap;
 	AeronSampler* sampler;
 	uint32_t width;
@@ -61,14 +64,25 @@ typedef struct AeronEmissiveLightSet {
 	AeronBuffer* tiles;
 	AeronBuffer* entries;
 	uint32_t tile_count;
+	/* For each tile, mask_words u32: bit e is set when emitter e reaches
+	 * the tile. */
+	AeronBuffer* tile_emitters;
+	uint32_t mask_words;
 	/* The entries' light: texture arrays of the block's BC4 and BC6H tiles,
 	 * or NULL when it has no tiles of that kind. emissive_light.c gives the
 	 * layout. */
 	AeronTexture* bc4_light;
 	AeronTexture* bc6h_light;
-	/* One float4 per emitter, written by the colour pass and read by the
-	 * lightmap pass. */
+	/* One float4 per emitter: the colour that the lightmap holds the light
+	 * of. It starts at 0. The colour pass updates it, and the lightmap pass
+	 * reads it. */
 	AeronBuffer* colours;
+	/* 8 u32, written by the colour pass: bit e is set when emitter e's
+	 * colour changed in its last run. */
+	AeronBuffer* changed;
+	/* Set when the lightmap may not hold the light of `colours`: the next
+	 * lightmap pass then updates every tile. */
+	bool refresh;
 	/* The component of each optional part, which a profile can hide.
 	 * Emitters on a hidden part give no light. */
 	uint32_t part_count;

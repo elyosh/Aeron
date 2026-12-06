@@ -1,7 +1,9 @@
 /* The emissive light's colour pass (emissive_light.c). It computes the
  * colour of each emitter for this frame, and the lightmap pass multiplies
- * the baked light by it. One thread per emitter. The colours follow what
- * the PBR shader draws:
+ * the baked light by it. It runs as one group, with one thread per emitter.
+ * It also finds the emitters whose colour changed since its last run, so
+ * that the lightmap pass only updates the tiles that they reach. The colours
+ * follow what the PBR shader draws:
  * - a static emitter gets the emissive scale;
  * - a lamp group gets the light in its material's frame table for the
  *   frame that plays;
@@ -49,8 +51,13 @@ StructuredBuffer<uint4> g_emitters : register(t4, space0);
 StructuredBuffer<uint> g_tables : register(t5, space0);
 StructuredBuffer<GltfMaterial> g_materials : register(t6, space0);
 StructuredBuffer<uint4> g_anim_records : register(t7, space0);
-/* rgb: the colour, w: 0. */
+/* rgb: the colour, w: 0. It holds the colours of the last run until this
+ * one writes them. */
 RWStructuredBuffer<float4> g_colours : register(u0, space1);
+/* 8 words: bit e is set when emitter e's colour changed. */
+RWStructuredBuffer<uint> g_changed : register(u1, space1);
+
+groupshared uint s_changed[8];
 
 #define AERON_ANIM_RECORD(i) g_anim_records[i]
 #define AERON_ANIM_ONSET(s) onsets[(s) >> 2u][(s) & 3u]
@@ -176,12 +183,9 @@ float3 screen_colour(uint4 a, uint4 b)
     return sum * (asfloat(b.y) * emission.x);
 }
 
-[numthreads(64, 1, 1)]
-void main(uint3 id : SV_DispatchThreadID)
+/* The colour of emitter e. */
+float3 emitter_colour(uint e)
 {
-    uint e = id.x;
-    if (e >= counts.x)
-        return;
     uint4 a    = g_emitters[2u * e];
     uint4 b    = g_emitters[2u * e + 1u];
     uint  kind = a.x & 0xFFu;
@@ -196,5 +200,23 @@ void main(uint3 id : SV_DispatchThreadID)
         else if (kind == EMITTER_SCREEN)
             c = screen_colour(a, b);
     }
-    g_colours[e] = float4(c, 0.0f);
+    return c;
+}
+
+/* 256 threads: AERON_FLIGHT_EMISSIVE_LIGHT_MAX_EMITTERS. */
+[numthreads(256, 1, 1)]
+void main(uint e : SV_GroupIndex)
+{
+    if (e < 8u)
+        s_changed[e] = 0u;
+    GroupMemoryBarrierWithGroupSync();
+    if (e < counts.x) {
+        float3 c = emitter_colour(e);
+        if (any(c != g_colours[e].rgb))
+            InterlockedOr(s_changed[e >> 5], 1u << (e & 31u));
+        g_colours[e] = float4(c, 0.0f);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (e < 8u)
+        g_changed[e] = s_changed[e];
 }
