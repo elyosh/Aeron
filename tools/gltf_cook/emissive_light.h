@@ -102,8 +102,8 @@ typedef struct AeronEmissiveLightReport {
 	uint32_t texels; /* the texels whose centre is inside a triangle */
 	uint32_t tiles;
 	uint32_t entries;    /* the (tile, emitter) pairs with light */
-	uint64_t data_bytes; /* the size of the baked light in the block */
-	size_t block_size;
+	uint64_t data_bytes; /* the size of the baked light in the unpacked block */
+	size_t block_size;   /* the size of the block in the GLB, packed */
 } AeronEmissiveLightReport;
 
 typedef enum AeronEmissiveLightResult {

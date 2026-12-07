@@ -71,7 +71,7 @@ if(AERON_BUILD_TOOLS)
     target_link_libraries(aeron_gltf_cook_tool
         PUBLIC aeron_gltf_cook_lib
         PRIVATE aeron_effect_library aeron_flight_model aeron_collision aeron_cjson aeron_yaml_json
-            aeron_tool_log aeron_lod_generate aeron_scene aeron_xatlas imgbake_bc6h SDL3::SDL3)
+            aeron_tool_log aeron_lod_generate aeron_scene aeron_xatlas imgbake_bc6h ${AERON_ZSTD} SDL3::SDL3)
 
     # The compute shaders of the emissive light bake on the GPU, in every
     # shader format of the build, and the weights of its denoiser

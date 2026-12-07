@@ -1214,6 +1214,7 @@ target_link_libraries(aeron_flight_model
         aeron_opt
         aeron_cgltf
         aeron_cjson
+        ${AERON_ZSTD}
 )
 
 # Simulation data derived here must be bit-identical across compilers and

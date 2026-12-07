@@ -21,10 +21,12 @@
  * stored block-compressed, so that the GPU decodes it: BC4 for the emitters
  * with one channel, BC6H for the RGB ones.
  *
- * The block is one little-endian blob, with 4-byte alignment:
+ * The block is one little-endian blob, with 4-byte alignment. zstd packs
+ * everything after the header as one frame. The layout below is the block
+ * once unpacked:
  *
  *   header (80 bytes):
- *     char magic[4] = "AEML", u32 version = 3,
+ *     char magic[4] = "AEML", u32 version = 4,
  *     u32 width, u32 height        lightmap texels, multiples of 8, 8 to 2048
  *     f32 texel_size               the base texel size, in metres
  *     u32 tile_count, u32 emitter_count, u32 point_count, u32 entry_count,
@@ -69,7 +71,7 @@ extern "C" {
 #endif
 
 #define AERON_FLIGHT_EMISSIVE_LIGHT_MAGIC "AEML"
-#define AERON_FLIGHT_EMISSIVE_LIGHT_VERSION 3u
+#define AERON_FLIGHT_EMISSIVE_LIGHT_VERSION 4u
 #define AERON_FLIGHT_EMISSIVE_LIGHT_HEADER_SIZE 80u
 /* The largest lightmap width and height, in texels. */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE 2048u

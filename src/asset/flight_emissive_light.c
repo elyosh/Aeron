@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <zstd.h>
 
 static uint32_t read_u32(const uint8_t* p) {
 	return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
@@ -80,6 +81,8 @@ typedef struct Reader {
 	uint32_t* material_anim;
 	/* For each flipbook frame, the material that owns its flipbook. */
 	uint32_t* frame_material;
+	/* The block after its header, unpacked. */
+	uint8_t* unpacked;
 } Reader;
 
 static AeronFlightEmissiveLightResult fail(Reader* r, AeronFlightEmissiveLightResult result,
@@ -512,6 +515,29 @@ static AeronFlightEmissiveLightResult read_header(Reader* r) {
 	return AERON_FLIGHT_EMISSIVE_LIGHT_OK;
 }
 
+/* Unpacks the rest of the block, after the header, which zstd packed as one
+ * frame. The next reads come from the unpacked bytes. */
+static AeronFlightEmissiveLightResult unpack(Reader* r) {
+	const uint8_t* packed = r->bytes + r->at;
+	const size_t packed_size = r->size - r->at;
+	const unsigned long long size = ZSTD_getFrameContentSize(packed, packed_size);
+	if (size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size >= UINT32_MAX)
+		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
+					"the header isn't followed by a zstd frame of known size");
+	const size_t frame = ZSTD_findFrameCompressedSize(packed, packed_size);
+	if (ZSTD_isError(frame) || frame != packed_size)
+		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "the block doesn't end with its zstd frame");
+	ALLOC(r, r->unpacked, size);
+	const size_t got = ZSTD_decompress(r->unpacked, (size_t)size, packed, packed_size);
+	if (ZSTD_isError(got) || got != size)
+		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "the block doesn't unpack (%s)",
+					ZSTD_isError(got) ? ZSTD_getErrorName(got) : "wrong size");
+	r->bytes = r->unpacked;
+	r->size = (size_t)size;
+	r->at = 0;
+	return AERON_FLIGHT_EMISSIVE_LIGHT_OK;
+}
+
 /* Finds the material of each flipbook frame, and sets each material's
  * animated material to NONE until read_anim_materials fills it. */
 static AeronFlightEmissiveLightResult map_model(Reader* r) {
@@ -541,9 +567,9 @@ static AeronFlightEmissiveLightResult read_all(Reader* r) {
 	const AeronFlightEmissiveLightResult ok = AERON_FLIGHT_EMISSIVE_LIGHT_OK;
 	AeronFlightEmissiveLightResult result;
 	uint64_t table_words = 0;
-	if ((result = read_header(r)) != ok || (result = map_model(r)) != ok || (result = read_parts(r)) != ok ||
-		(result = read_emitters(r)) != ok || (result = read_points(r)) != ok ||
-		(result = read_anim_materials(r, &table_words)) != ok ||
+	if ((result = read_header(r)) != ok || (result = unpack(r)) != ok || (result = map_model(r)) != ok ||
+		(result = read_parts(r)) != ok || (result = read_emitters(r)) != ok ||
+		(result = read_points(r)) != ok || (result = read_anim_materials(r, &table_words)) != ok ||
 		(result = read_table(r, table_words)) != ok || (result = read_frame_rows(r)) != ok ||
 		(result = read_corner_uvs(r)) != ok || (result = read_tiles(r)) != ok ||
 		(result = check_emitters(r)) != ok || (result = read_entries(r)) != ok ||
@@ -579,6 +605,7 @@ AeronFlightEmissiveLightResult Aeron_FlightEmissiveLightRead(const void* bytes, 
 	const AeronFlightEmissiveLightResult result = read_all(&r);
 	free(r.material_anim);
 	free(r.frame_material);
+	free(r.unpacked);
 	if (result != AERON_FLIGHT_EMISSIVE_LIGHT_OK)
 		Aeron_FlightEmissiveLightFree(out);
 	return result;
