@@ -34,10 +34,10 @@ extern "C" {
 #endif
 
 typedef struct AeronEmissiveLightSet {
-	/* RGBA16F, width x height texels: the light in rgb, as irradiance / pi.
-	 * The PBR shaders sample it with `sampler`, linear and clamped to the
-	 * edge. It starts at 0, which is the light of emitters whose colour is
-	 * 0. */
+	/* RGBA16F, width x height texels: the light in rgb, as irradiance / pi,
+	 * and the sky visibility in alpha. The PBR shaders sample it with
+	 * `sampler`, linear and clamped to the edge. Its light starts at 0,
+	 * which is the light of emitters whose colour is 0. */
 	AeronTexture* lightmap;
 	AeronSampler* sampler;
 	uint32_t width;
@@ -80,6 +80,10 @@ typedef struct AeronEmissiveLightSet {
 	/* 8 u32, written by the colour pass: bit e is set when emitter e's
 	 * colour changed in its last run. */
 	AeronBuffer* changed;
+	/* The block's sky visibility, for the lightmap pass: 64 u8 per tile.
+	 * Without it (has_sky false), the lightmap's alpha is 1. */
+	AeronBuffer* sky;
+	bool has_sky;
 	/* Set when the lightmap may not hold the light of `colours`: the next
 	 * lightmap pass then updates every tile. */
 	bool refresh;

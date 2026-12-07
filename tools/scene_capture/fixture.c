@@ -866,7 +866,8 @@ static void set_game_lighting(AeronScene3D* scene, const CaptureConfig* config) 
 	AeronScene_SetProbeOcclusion(scene, game->probe_occlusion);
 	AeronScene_SetPlanarReflection(scene, game->planar_reflection);
 	AeronScene_SetEmissiveLightSettings(
-		scene, &(AeronSceneEmissiveLightSettings) { .strength = game->emissive_light_strength });
+		scene, &(AeronSceneEmissiveLightSettings) { .strength = game->emissive_light_strength,
+													.sky_occlusion = game->emissive_light_sky_occlusion });
 	/* As the game's debug view of one PBR term. */
 	if (game->isolate)
 		AeronScene_SetPbrDebugViews(scene, 1);

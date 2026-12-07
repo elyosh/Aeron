@@ -15,15 +15,16 @@
 Texture2D<float4> g_emissive_light : register(AERON_EMISSIVE_LIGHT_TEXTURE_REGISTER, space2);
 SamplerState g_emissive_light_sampler : register(AERON_EMISSIVE_LIGHT_SAMPLER_REGISTER, space2);
 
-/* The light the surface takes, times the strength, or zero where it takes
- * none. */
-float3 emissive_light_diffuse(uint surface_flags, float2 lightmap_uv)
+/* Returns the light the surface takes, times the strength, in rgb, and in
+ * a, the share of the light from outside the model that reaches it, after
+ * the sky occlusion's strength. (0, 0, 0, 1) where it takes no emissive
+ * light. */
+float4 emissive_light_sample(uint surface_flags, float2 lightmap_uv)
 {
-    if ((surface_flags & PBR_SURFACE_EMISSIVE_LIGHT) == 0u || fs_emissive_light_strengths.x <= 0.0f ||
-        lightmap_uv.x < 0.0f)
-        return float3(0.0f, 0.0f, 0.0f);
-    return fs_emissive_light_strengths.x *
-           g_emissive_light.SampleLevel(g_emissive_light_sampler, lightmap_uv, 0.0f).rgb;
+    if ((surface_flags & PBR_SURFACE_EMISSIVE_LIGHT) == 0u || lightmap_uv.x < 0.0f)
+        return float4(0.0f, 0.0f, 0.0f, 1.0f);
+    float4 lm = g_emissive_light.SampleLevel(g_emissive_light_sampler, lightmap_uv, 0.0f);
+    return float4(fs_emissive_light_strengths.x * lm.rgb, lerp(1.0f, lm.a, fs_emissive_light_strengths.z));
 }
 
 /* Isolate mode 12: the lightmap's texels as a checker, so their size and

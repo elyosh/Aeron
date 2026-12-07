@@ -898,9 +898,16 @@ typedef struct AeronSceneEmissiveLightSettings {
 	 * surfaces as they are drawn, and 0 turns the light off. From 0 to
 	 * AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH. */
 	float strength;
+	/* How much the model's walls hide the light from outside it: the
+	 * environment, its reflections and the world ambient. It uses the sky
+	 * visibility that the bake stores. 1 hides all the light that the walls
+	 * block, and 0 turns it off. From 0 to 1. It doesn't depend on the
+	 * strength. */
+	float sky_occlusion;
 } AeronSceneEmissiveLightSettings;
 
-/* Persists across frames. The strength is 1 by default. */
+/* Persists across frames. The strength and the sky occlusion are 1 by
+ * default. */
 void AeronScene_SetEmissiveLightSettings(AeronScene3D* scene,
 										 const AeronSceneEmissiveLightSettings* settings);
 

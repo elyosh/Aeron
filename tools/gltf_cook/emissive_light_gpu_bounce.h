@@ -14,9 +14,16 @@
 /* The rays per texel. */
 #define EMISSIVE_BOUNCE_RAYS 64u
 
-/* Takes the hits of tiles [first, end): for each texel of each tile,
- * EMISSIVE_BOUNCE_RAYS lightmap texels, as y * width + x, or UINT32_MAX for
- * a ray that finds no light. */
+/* What a ray hits when it isn't the front of a surface with texels. */
+#define EMISSIVE_BOUNCE_BLOCKED UINT32_MAX    /* the back of a triangle, or a triangle without texels */
+#define EMISSIVE_BOUNCE_SKY (UINT32_MAX - 1u) /* nothing: the ray leaves the model */
+/* The ray points below the triangle of its texel, so it isn't cast. Texels
+ * that no triangle reads give it for all their rays. */
+#define EMISSIVE_BOUNCE_BELOW (UINT32_MAX - 2u)
+
+/* Takes the hits of tiles [first, end): for each texel of each tile, what
+ * its EMISSIVE_BOUNCE_RAYS rays hit, as a lightmap texel y * width + x or
+ * one of the values above. */
 typedef void (*EmissiveGpuHitsFn)(void* context, uint32_t first, uint32_t end, const uint32_t* hits);
 
 typedef struct EmissiveGpuBounceInput {

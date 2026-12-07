@@ -23,6 +23,30 @@ static uint32_t float_bits(float f) {
 	return u;
 }
 
+/* Returns the half float of unorm8 value v. */
+static uint16_t unorm8_half(uint8_t v) {
+	if (!v)
+		return 0;
+	const uint32_t bits = float_bits((float)v / 255.0f);
+	const uint32_t mantissa = bits & 0x7FFFFFu;
+	/* Rounds to nearest. A carry out of the mantissa raises the exponent. */
+	return (uint16_t)(((((bits >> 23) & 0xFFu) - 112u) << 10 | mantissa >> 13) + ((mantissa >> 12) & 1u));
+}
+
+/* Writes the sky visibility of the block's texels into the alpha of the
+ * lightmap's RGBA16F texels, 1 without it. */
+static void fill_sky(const AeronFlightEmissiveLight* light, uint16_t* texels) {
+	const uint32_t side = AERON_FLIGHT_EMISSIVE_LIGHT_TILE;
+	for (uint32_t t = 0; t < light->tile_count; ++t)
+		for (uint32_t k = 0; k < AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS; ++k) {
+			const uint32_t x = light->tiles[t].x * side + k % side, y = light->tiles[t].y * side + k / side;
+			const uint8_t v = light->sky_visibility
+								  ? light->sky_visibility[t * AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS + k]
+								  : 255u;
+			texels[((size_t)y * light->width + x) * 4u + 3u] = unorm8_half(v);
+		}
+}
+
 /* Creates one of the set's buffers, named after the mesh. A buffer can't
  * have size 0, so an empty one gets 16 bytes. */
 static AeronBuffer* create_buffer(const char* name, const char* what, uint64_t size, uint32_t usage) {
@@ -276,14 +300,13 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 	}
 	AeronEmissiveLightSet* set = calloc(1, sizeof *set);
 	uint32_t* uvs = NULL;
-	/* Zeros for the lightmap and the colours. */
-	const size_t zero_count = (size_t)light->width * light->height * 4u;
-	uint16_t* zero = calloc(zero_count > 2048u ? zero_count : 2048u, sizeof *zero);
-	if (!set || !zero || !build_geometry(render, light, geometry, &uvs)) {
+	/* The lightmap's first texels: no light, and the sky visibility. */
+	uint16_t* texels = calloc((size_t)light->width * light->height * 4u + 1u, sizeof *texels);
+	if (!set || !texels || !build_geometry(render, light, geometry, &uvs)) {
 		Aeron_LogWarn("aeron.scene", "%s: out of memory for the emissive light; the model draws without it",
 					  name);
 		free(set);
-		free(zero);
+		free(texels);
 		return NULL;
 	}
 	const uint32_t mask_words = light->emitter_count > 32u ? (light->emitter_count + 31u) / 32u : 1u;
@@ -295,7 +318,7 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 		free(emitters);
 		free(tile_emitters);
 		free(uvs);
-		free(zero);
+		free(texels);
 		free(set);
 		AeronEmissiveLightGeometry_Free(geometry);
 		return NULL;
@@ -330,6 +353,8 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 	const uint32_t mask_bytes = light->tile_count * mask_words * (uint32_t)sizeof *tile_emitters;
 	const uint32_t colour_bytes = light->emitter_count * 4u * (uint32_t)sizeof(float);
 	const uint32_t changed_bytes = 8u * (uint32_t)sizeof(uint32_t);
+	const uint32_t sky_bytes =
+		light->sky_visibility ? light->tile_count * AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS : 0u;
 	const uint32_t read_write = read | AERON_BUFFER_USAGE_COMPUTE_STORAGE_WRITE;
 	set->emitters = create_buffer(name, "emitters", emitter_bytes, read);
 	set->tiles = create_buffer(name, "tiles", tile_bytes, read);
@@ -337,31 +362,36 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 	set->tile_emitters = create_buffer(name, "tile_emitters", mask_bytes, read);
 	set->colours = create_buffer(name, "colours", colour_bytes, read_write);
 	set->changed = create_buffer(name, "changed", changed_bytes, read_write);
-	/* The colours start at 0, as the lightmap. */
-	const AeronBufferUploadDesc uploads[6] = {
+	set->sky = create_buffer(name, "sky", sky_bytes, read);
+	set->has_sky = light->sky_visibility != NULL;
+	fill_sky(light, texels);
+	/* The colours start at 0, as the lightmap's light. */
+	static const float zero_colours[4 * AERON_FLIGHT_EMISSIVE_LIGHT_MAX_EMITTERS];
+	const AeronBufferUploadDesc uploads[7] = {
 		{ set->uvs, 0, uvs, uv_bytes },
 		{ set->emitters, 0, emitters, emitter_bytes },
 		{ set->tiles, 0, light->tiles, tile_bytes },
 		{ set->entries, 0, light->entries, entry_bytes },
 		{ set->tile_emitters, 0, tile_emitters, mask_bytes },
-		{ set->colours, 0, zero, colour_bytes },
+		{ set->colours, 0, zero_colours, colour_bytes },
+		{ set->sky, 0, light->sky_visibility, sky_bytes },
 	};
 	/* Empty buffers aren't uploaded. */
-	AeronBufferUploadDesc batch[6];
+	AeronBufferUploadDesc batch[7];
 	uint32_t batch_count = 0;
 	bool ok = set->lightmap && set->sampler && set->changed;
-	for (uint32_t k = 0; k < 6u; ++k) {
+	for (uint32_t k = 0; k < 7u; ++k) {
 		ok = ok && uploads[k].buffer;
 		if (uploads[k].size)
 			batch[batch_count++] = uploads[k];
 	}
-	const uint32_t lightmap_bytes = light->width * light->height * 4u * (uint32_t)sizeof *zero;
+	const uint32_t lightmap_bytes = light->width * light->height * 4u * (uint32_t)sizeof *texels;
 	ok = ok && Aeron_UploadBufferBatchCmd(cmd, batch, batch_count) &&
 		 Aeron_UploadTextureDataCmd(cmd, &(AeronTextureUploadDesc) {
 											 .texture = set->lightmap,
 											 .width = (int)light->width,
 											 .height = (int)light->height,
-											 .raw_data = zero,
+											 .raw_data = texels,
 											 .raw_size = lightmap_bytes,
 										 });
 	uint64_t light_bytes = 0;
@@ -370,7 +400,7 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 	set->bc6h_light = create_light_texture(cmd, &bc6h_desc, light->bc6h_tiles, light->bc6h_tile_count,
 										   AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES, &light_bytes, &ok);
 	free(uvs);
-	free(zero);
+	free(texels);
 	free(emitters);
 	free(tile_emitters);
 	if (!ok) {
@@ -381,7 +411,7 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 		return NULL;
 	}
 	set->bytes = (uint64_t)lightmap_bytes + uv_bytes + emitter_bytes + tile_bytes + entry_bytes + mask_bytes +
-				 light_bytes + colour_bytes + changed_bytes;
+				 light_bytes + colour_bytes + changed_bytes + sky_bytes;
 	return set;
 }
 
@@ -436,6 +466,7 @@ void AeronEmissiveLightSet_Destroy(AeronEmissiveLightSet* set) {
 	Aeron_DestroyTexture(set->bc6h_light);
 	Aeron_DestroyBuffer(set->colours);
 	Aeron_DestroyBuffer(set->changed);
+	Aeron_DestroyBuffer(set->sky);
 	free(set);
 }
 
@@ -489,7 +520,7 @@ static bool ensure_pipelines(AeronScene3D* s) {
 		s->emissive_light_lightmap = Aeron_CreateComputePipeline(&(AeronComputePipelineDesc) {
 			.name = "scene_emissive_light_lightmap.comp",
 			.sampler_count = 2,
-			.readonly_storage_buffer_count = 5,
+			.readonly_storage_buffer_count = 6,
 			.readwrite_storage_texture_count = 1,
 			.uniform_buffer_count = 1,
 			.thread_count_x = LIGHTMAP_THREADS,
@@ -586,6 +617,7 @@ static bool lightmap_pass(AeronCommandBuffer* cmd, AeronScene3D* s, AeronEmissiv
 		set->tile_count,   per_row,
 		LIGHT_LAYER_SHIFT, float_bits(1.0f / (float)(LIGHT_LAYER_TILES * AERON_FLIGHT_EMISSIVE_LIGHT_TILE)),
 		set->mask_words,   set->refresh,
+		set->has_sky,
 	};
 	/* The pass only writes the tiles that an emitter whose colour changed
 	 * reaches, so the lightmap keeps its contents. */
@@ -611,6 +643,7 @@ static bool lightmap_pass(AeronCommandBuffer* cmd, AeronScene3D* s, AeronEmissiv
 	Aeron_BindComputeStorageBuffer(pass, 2, set->colours);
 	Aeron_BindComputeStorageBuffer(pass, 3, set->tile_emitters);
 	Aeron_BindComputeStorageBuffer(pass, 4, set->changed);
+	Aeron_BindComputeStorageBuffer(pass, 5, set->sky);
 	Aeron_BindComputeUniformData(pass, 0, counts, sizeof counts);
 	Aeron_DispatchCompute(pass, per_row, (set->tile_count + per_row - 1u) / per_row, 1);
 	Aeron_EndComputePass(pass);

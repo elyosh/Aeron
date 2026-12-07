@@ -1182,9 +1182,14 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     }
 #endif
     /* The light of the model's lit surfaces, which no shadow or occlusion
-     * above applies to: the bake already traced it. */
-    const float3 emissive_light_rgb = emissive_light_diffuse(i.surface_flags, i.lightmap_uv);
-    environment_diffuse_rgb += emissive_light_rgb;
+     * above applies to: the bake already traced it. The model's walls hide
+     * the light from outside it: the environment, the world ambient, and
+     * below, the environment's reflections. */
+    const float4 emissive_light = emissive_light_sample(i.surface_flags, i.lightmap_uv);
+    const float3 emissive_light_rgb = emissive_light.rgb;
+    const float  sky_visibility = emissive_light.a;
+    environment_diffuse_rgb = environment_diffuse_rgb * sky_visibility + emissive_light_rgb;
+    ambient_rgb *= sky_visibility;
     float3 base_rgb = albedo *
         ((key_color * lambert_term * shadow_visibility + extra_rgb) * ao_direct + ambient_rgb * ao_ambient);
 
@@ -1334,6 +1339,7 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
         environment_diffuse_weight = 1.0f - F_ss;
     }
 #endif
+    spec_ibl_rgb *= sky_visibility;
     float3 environment_diffuse_term =
         albedo * (1.0f - metallic) * environment_diffuse_rgb * environment_diffuse_weight * ao_ambient;
     base_rgb += environment_diffuse_term;
@@ -1428,6 +1434,9 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     /* The emissive light alone, before the surface's colour: comparable to
      * Cycles' Diffuse Direct pass of a scene lit only by its emission. */
     else if (isolate == 13) lit = emissive_light_rgb;
+    /* The share of the light from outside the model that reaches the
+     * surface, after the sky occlusion's strength. */
+    else if (isolate == 14) lit = sky_visibility.xxx;
     if (isolate >= 4) { _out.color = float4(lit, 1.0f); return _out; }
 #endif
 

@@ -15,7 +15,10 @@
  *
  * Emitters whose colour is zero are skipped, so their light isn't read.
  * Tiles that the block doesn't list are never sampled, so they aren't
- * written. */
+ * written.
+ *
+ * Alpha holds the block's sky visibility, or 1 without it. The lightmap
+ * starts with it, and a run writes it again with the light. */
 
 cbuffer EmissiveLightLightmap : register(b0, space2)
 {
@@ -24,7 +27,7 @@ cbuffer EmissiveLightLightmap : register(b0, space2)
      * texels per side of a layer. */
     uint4 counts;
     /* x: the words of each tile's emitter mask, y: 1 to compute every
-     * tile. */
+     * tile, z: 1 when g_sky holds the sky visibility. */
     uint4 masks;
 };
 
@@ -49,6 +52,9 @@ StructuredBuffer<float4> g_colours : register(t4, space0);
 StructuredBuffer<uint> g_tile_emitters : register(t5, space0);
 /* 8 words: bit e is set when emitter e's colour changed. */
 StructuredBuffer<uint> g_changed : register(t6, space0);
+/* The sky visibility: unorm8, 64 per tile in row order, 4 in each word with
+ * the first in the low bits. */
+StructuredBuffer<uint> g_sky : register(t7, space0);
 RWTexture2D<float4> g_lightmap : register(u0, space1);
 
 /* The second half's sums, for the first half: the four texels of each
@@ -133,9 +139,18 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex)
     GroupMemoryBarrierWithGroupSync();
     if (half_index == 1u)
         return;
+    /* The block's two texels of a row share a word, as block.x is even. */
+    float4 sky = float4(1.0f, 1.0f, 1.0f, 1.0f);
+    if (masks.z != 0u) {
+        uint top    = g_sky[t * 16u + block.y * 2u + block.x / 4u];
+        uint bottom = g_sky[t * 16u + block.y * 2u + 2u + block.x / 4u];
+        uint shift  = (block.x & 3u) * 8u;
+        uint4 bytes = uint4(top >> shift, top >> (shift + 8u), bottom >> shift, bottom >> (shift + 8u));
+        sky = float4(bytes & 0xFFu) / 255.0f;
+    }
     uint2 texel = uint2(tile.x & 0xFFFFu, tile.x >> 16) * 8u + block;
-    g_lightmap[texel] = float4(sums[0] + s_sums[index][0], 1.0f);
-    g_lightmap[texel + uint2(1u, 0u)] = float4(sums[1] + s_sums[index][1], 1.0f);
-    g_lightmap[texel + uint2(0u, 1u)] = float4(sums[2] + s_sums[index][2], 1.0f);
-    g_lightmap[texel + uint2(1u, 1u)] = float4(sums[3] + s_sums[index][3], 1.0f);
+    g_lightmap[texel] = float4(sums[0] + s_sums[index][0], sky.x);
+    g_lightmap[texel + uint2(1u, 0u)] = float4(sums[1] + s_sums[index][1], sky.y);
+    g_lightmap[texel + uint2(0u, 1u)] = float4(sums[2] + s_sums[index][2], sky.z);
+    g_lightmap[texel + uint2(1u, 1u)] = float4(sums[3] + s_sums[index][3], sky.w);
 }

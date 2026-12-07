@@ -449,8 +449,8 @@ typedef struct AeronSceneLightingUniformGPU {
 	uint32_t light_list_indices[4];
 	AeronSceneFarLightGPU far_lights[AERON_SCENE_LIGHT_LIST_FAR_MAX];
 	AeronSceneFogGPU fog;
-	/* The emissive light's strength (AeronSceneEmissiveLightSettings), 0
-	 * when off, then 0, 0, 0. */
+	/* AeronSceneEmissiveLightSettings: the strength, 0, the sky
+	 * occlusion, 0. */
 	float emissive_light_strengths[4];
 } AeronSceneLightingUniformGPU;
 

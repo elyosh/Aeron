@@ -228,6 +228,7 @@ void AeronSceneClusteredLights_Bind(AeronScene3D* s, AeronRenderPass* pass) {
 	lighting.render_size[3] = 1.0f / (float)s->render_h;
 	AeronSceneInternal_FogGPU(s, &lighting.fog);
 	lighting.emissive_light_strengths[0] = s->emissive_light.strength;
+	lighting.emissive_light_strengths[2] = s->emissive_light.sky_occlusion;
 	s->lighting_uniform = lighting;
 	/* This block has no probe set and no light list. A draw that needs one
 	 * sends the block again with its own. */

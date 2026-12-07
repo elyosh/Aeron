@@ -32,6 +32,10 @@
  * (1 - metallic). Lamp groups and screens have one light channel, so their
  * bounce uses the luminance of that colour.
  *
+ * The bake also stores the sky visibility of each texel: the share of the
+ * light from outside the model that reaches it, which the walls hide in a
+ * cockpit.
+ *
  * The bake runs on a GPU (aeron_emissive_light_gpu_open): the light takes
  * 256 samples per texel, and Open Image Denoise's lightmap network removes
  * their noise. Without a GPU, models get no emissive light. */
@@ -115,7 +119,7 @@ typedef enum AeronEmissiveLightResult {
  * the denoiser or the block format, changes the light baked for the same
  * model. The mod importer then bakes the models again instead of reusing
  * the light from the previous import. */
-#define EMISSIVE_LIGHT_BAKE_VERSION 2
+#define EMISSIVE_LIGHT_BAKE_VERSION 3
 
 /* Computes a hash of everything that a bake of the cooked GLB `glb` reads:
  * the model, the effect library files that it names, the hints, `force`,

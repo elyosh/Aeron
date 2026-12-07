@@ -425,6 +425,7 @@ AeronScene3D* AeronScene_Create(const AeronScene3DDesc* desc) {
 	s->exposure = 1.0f;
 	s->image_radiance = 1.0f;
 	s->emissive_light.strength = 1.0f;
+	s->emissive_light.sky_occlusion = 1.0f;
 	if (!scene_calculate_render_dims(s, s->temporal_active_mode, &s->render_w, &s->render_h)) {
 		free(s);
 		return NULL;
@@ -1845,6 +1846,8 @@ void AeronScene_SetEmissiveLightSettings(AeronScene3D* s, const AeronSceneEmissi
 	const float strength = settings->strength;
 	s->emissive_light.strength =
 		isfinite(strength) ? fminf(fmaxf(strength, 0.0f), AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH) : 0.0f;
+	const float sky = settings->sky_occlusion;
+	s->emissive_light.sky_occlusion = isfinite(sky) ? fminf(fmaxf(sky, 0.0f), 1.0f) : 0.0f;
 }
 
 void AeronScene_SetPbrEnvironment(AeronScene3D* s, const AeronScenePbrEnvironment* environment) {

@@ -1,11 +1,13 @@
 // The rays of the emissive light's bounce (emissive_light_gpu_bounce.c).
 // Each texel casts BOUNCE_RAYS rays, spread by the cosine around its normal,
 // and each thread casts one of them. gather_tile in
-// emissive_light_lightmap.c adds up the light that they find. A ray gives
-// the lightmap texel that holds the front face that it hits, as
-// y * width + x, or NONE when it leaves below the texel's
-// triangle, hits nothing, hits the back of a triangle, or hits a triangle
-// without texels. The texels come in batches of tiles.
+// emissive_light_lightmap.c adds up the light that they find, and the share
+// of the rays that leave the model. A ray gives the lightmap texel that holds
+// the front face that it hits, as y * width + x. Otherwise it gives SKY when
+// it hits nothing, BELOW when it points below the texel's triangle, and NONE
+// when it hits the back of a triangle or a triangle without texels
+// (EMISSIVE_BOUNCE_* in emissive_light_gpu_bounce.h). The texels come in
+// batches of tiles.
 
 StructuredBuffer<float4> g_texels : register(t0, space0);  // 4 per texel of the batch, as the light step's
 StructuredBuffer<uint> g_corner_uvs : register(t1, space0); // the block's corner UVs, 3 per triangle
@@ -32,6 +34,8 @@ cbuffer Params : register(b0, space2) {
 #define LIFT 0.00005f
 #define BOUNCE_RAYS 64u
 #define NONE 0xFFFFFFFFu
+#define SKY 0xFFFFFFFEu
+#define BELOW 0xFFFFFFFDu
 #define NO_UV 0xFFFFFFFFu
 // Farther than any surface of a model.
 #define BOUNCE_LENGTH 1000.0f
@@ -59,7 +63,7 @@ void main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex) {
 	GroupMemoryBarrierWithGroupSync();
 	uint pair = id.x + id.y * g_stride;
 	uint texel = pair / BOUNCE_RAYS, ray = pair % BOUNCE_RAYS;
-	uint result = NONE;
+	uint result = BELOW;
 	if (texel < g_texel_count) {
 		float4 t0 = g_texels[4u * texel], t1 = g_texels[4u * texel + 1u], t2 = g_texels[4u * texel + 2u];
 		float3 front = t1.xyz, normal = t2.xyz;
@@ -73,12 +77,12 @@ void main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex) {
 			InterlockedAdd(g_group_rays, 1u);
 			uint record;
 			float2 weights;
+			result = SKY;
 			if (closest(t0.xyz + LIFT * front, direction, BOUNCE_LENGTH, asuint(t1.w), record, weights)) {
 				float4 ab = g_bvh[g_tris_at + 3u * record + 1u], ac = g_bvh[g_tris_at + 3u * record + 2u];
 				uint flags = asuint(g_bvh[g_tris_at + 3u * record].w);
 				float3 hit_front = cross(ab.xyz, ac.xyz) * ((flags & FLAG_FLIPPED) != 0u ? -1.0f : 1.0f);
-				if (dot(direction, hit_front) < 0.0f)
-					result = hit_texel(asuint(ac.w), weights.x, weights.y);
+				result = dot(direction, hit_front) < 0.0f ? hit_texel(asuint(ac.w), weights.x, weights.y) : NONE;
 			}
 		}
 		g_out[pair] = result;
