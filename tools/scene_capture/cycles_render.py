@@ -12,13 +12,15 @@ For a hangar, as the probes bake: no light from outside the model (the world
 is black), only the .blend's lights and emission.
 
 For a cockpit, only the cockpit's own emission lights it, as in the bake: the
-other objects and the lights are hidden, and only direct light is traced.
-Each material is set up as scene.json says: a white diffuse surface, so that
-the combined image holds the light before the surface colour, which is what
-scene_capture's isolate 13 shows; the emission that the game shows; and
-light and camera rays going through the materials that the bake's shadow rays
-go through. Camera rays go through back faces, as the game culls them. The
-material index is 1 on the materials that aren't compared.
+other objects and the lights are hidden, and Cycles traces the direct light
+and one diffuse bounce, as the bake does. Each material is set up as
+scene.json says: a diffuse surface with the base colour times
+(1 - metallic), the colour that the bake's bounce uses; the emission that
+the game shows; and light and camera rays going through the materials that
+the bake's shadow rays go through. The Diffuse Direct and Indirect passes
+then hold the light before the surface colour, which is what scene_capture's
+isolate 13 shows. Camera rays go through back faces, as the game culls them.
+The material index is 1 on the materials that aren't compared.
 
 The camera keeps its position and direction but takes scene.json's vertical
 field of view. The .blend is never saved."""
@@ -99,7 +101,25 @@ def set_up_cockpit_material(material, setup):
         links.new(nodes.new("ShaderNodeHoldout").outputs[0], hold.inputs[2])
         surface = hold.outputs[0]
     else:
-        for name, value in (("Base Color", (1.0, 1.0, 1.0, 1.0)), ("Metallic", 0.0), ("Roughness", 1.0),
+        # The colour of the bake's bounce, base colour * (1 - metallic), on a diffuse surface.
+        metallic = feeds(bsdf.inputs["Metallic"])
+        dielectric = nodes.new("ShaderNodeMath")
+        dielectric.operation = 'SUBTRACT'
+        dielectric.use_clamp = True
+        dielectric.inputs[0].default_value = 1.0
+        link_or_set(tree, metallic, dielectric.inputs[1])
+        diffuse = nodes.new("ShaderNodeMix")
+        diffuse.data_type = 'RGBA'
+        diffuse.blend_type = 'MULTIPLY'
+        diffuse.clamp_result = True
+        diffuse.inputs["Factor"].default_value = 1.0
+        base = feeds(bsdf.inputs["Base Color"])
+        link_or_set(tree, base if isinstance(base, bpy.types.NodeSocket) else tuple(base), diffuse.inputs[6])
+        links.new(dielectric.outputs[0], diffuse.inputs[7])
+        for link in list(bsdf.inputs["Base Color"].links):
+            links.remove(link)
+        links.new(diffuse.outputs[2], bsdf.inputs["Base Color"])
+        for name, value in (("Metallic", 0.0), ("Roughness", 1.0),
                             ("Specular IOR Level", 0.0), ("Coat Weight", 0.0), ("Sheen Weight", 0.0),
                             ("Transmission Weight", 0.0), ("Subsurface Weight", 0.0), ("Normal", None)):
             for link in list(bsdf.inputs[name].links):
@@ -139,7 +159,11 @@ def set_up_cockpit(scene, scene_info, camera):
             setup = setups.get(re.sub(r"\.\d{3}$", "", material.name))
             compared = bool(setup and material.node_tree and set_up_cockpit_material(material, setup))
             material.pass_index = 0 if compared and setup["compared"] else 1
-    scene.cycles.max_bounces = 0
+    scene.cycles.max_bounces = 1
+    scene.cycles.diffuse_bounces = 1
+    scene.cycles.glossy_bounces = 0
+    scene.cycles.transmission_bounces = 0
+    scene.cycles.volume_bounces = 0
     scene.cycles.transparent_max_bounces = 16
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []

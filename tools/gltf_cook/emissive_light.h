@@ -27,11 +27,14 @@
  * The bake reads the light of flipbook frames from the effect libraries.
  * Without them, it uses the material's static emission for every frame.
  *
- * With a GPU (aeron_emissive_light_gpu_open), the light takes 256 samples
- * per texel on the GPU, and Open Image Denoise's lightmap network removes
- * their noise, also on the GPU. Without one, it takes 1024 samples per
- * texel on the CPU and a small blur removes some of their noise, which is
- * many times slower and leaves more noise. */
+ * The light includes one bounce: the light that the surfaces with lightmap
+ * texels reflect onto each other, coloured by their base colour times
+ * (1 - metallic). Lamp groups and screens have one light channel, so their
+ * bounce uses the luminance of that colour.
+ *
+ * The bake runs on a GPU (aeron_emissive_light_gpu_open): the light takes
+ * 256 samples per texel, and Open Image Denoise's lightmap network removes
+ * their noise. Without a GPU, models get no emissive light. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -65,7 +68,7 @@ typedef struct AeronEmissiveLightGpu AeronEmissiveLightGpu;
 
 /* Opens a GPU for the bake, and starts SDL's video subsystem if it isn't
  * running. Returns NULL, with a warning in the tool log, when there is no
- * GPU that the bake can use. */
+ * GPU that the bake can use: then models get no emissive light. */
 AeronEmissiveLightGpu* aeron_emissive_light_gpu_open(void);
 void aeron_emissive_light_gpu_close(AeronEmissiveLightGpu* gpu);
 
@@ -74,15 +77,16 @@ typedef struct AeronEmissiveLightReport {
 	double emitter_seconds; /* finding the emitters, texture decoding included */
 	double sight_seconds;   /* the sight test */
 	double xatlas_seconds;  /* the charts and every packing */
-	double light_seconds;   /* the light of the texels, denoising and compression included */
+	double light_seconds;   /* the light of the texels, bounce, denoising and compression included */
+	double bounce_seconds;  /* the bounce */
 	double denoise_seconds; /* the denoising */
-	bool gpu;               /* the light was baked on the GPU */
 	uint32_t emitters;
 	uint32_t static_emitters, lamp_groups, screens;
 	uint32_t animated_materials; /* the materials with lamp groups */
 	/* Flipbook frames missing from their library. */
 	uint32_t missing_frames;
 	uint64_t light_rays;
+	uint64_t bounce_rays;
 	/* The share of the eye's directions that see a cockpit surface's front
 	 * face, or -1 without an eye. */
 	double surface_share;
@@ -111,23 +115,23 @@ typedef enum AeronEmissiveLightResult {
  * the denoiser or the block format, changes the light baked for the same
  * model. The mod importer then bakes the models again instead of reusing
  * the light from the previous import. */
-#define EMISSIVE_LIGHT_BAKE_VERSION 1
+#define EMISSIVE_LIGHT_BAKE_VERSION 2
 
 /* Computes a hash of everything that a bake of the cooked GLB `glb` reads:
  * the model, the effect library files that it names, the hints, `force`,
- * whether the bake runs on a GPU, and EMISSIVE_LIGHT_BAKE_VERSION. Two bakes
- * with the same hash give the same light. Returns false if the GLB can't be
- * parsed or a file can't be read. */
+ * and EMISSIVE_LIGHT_BAKE_VERSION. Two bakes with the same hash give the
+ * same light. Returns false if the GLB can't be parsed or a file can't be
+ * read. */
 bool aeron_emissive_light_input_hash(const uint8_t* glb, size_t size, const char* effects_dir,
-									 const AeronEmissiveLightHints* hints, bool gpu, bool force,
-									 uint64_t hash[2]);
+									 const AeronEmissiveLightHints* hints, bool force, uint64_t hash[2]);
 
-/* Bakes the emissive light of the cooked GLB `glb` on up to `jobs` threads,
- * and on `gpu` when it isn't NULL. `effects_dir`, which may be NULL, is the
- * folder of the effect libraries that the materials use. With `force`, a model without the `emissiveLight`
- * key is baked with the default settings. An old block is replaced. On
- * AERON_EMISSIVE_LIGHT_EMPTY and AERON_EMISSIVE_LIGHT_BAKED, *out is the new
- * GLB, which the caller frees. Messages go to the tool log. */
+/* Bakes the emissive light of the cooked GLB `glb` on `gpu`, which can't be
+ * NULL, and on up to `jobs` threads. `effects_dir`, which may be NULL, is the
+ * folder of the effect libraries that the materials use. With `force`, a
+ * model without the `emissiveLight` key is baked with the default settings.
+ * An old block is replaced. On AERON_EMISSIVE_LIGHT_EMPTY and
+ * AERON_EMISSIVE_LIGHT_BAKED, *out is the new GLB, which the caller frees.
+ * Messages go to the tool log. */
 AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size_t size,
 														const char* effects_dir,
 														const AeronEmissiveLightHints* hints, int jobs,

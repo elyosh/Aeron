@@ -39,8 +39,6 @@
 /* The share of a texel's brightest image that P adds to its usual light. */
 #define POWER_FLOOR 0.1f
 
-static float luminance(const float rgb[3]) { return 0.2126f * rgb[0] + 0.7152f * rgb[1] + 0.0722f * rgb[2]; }
-
 static float max3(const float v[3]) {
 	const float m = v[0] > v[1] ? v[0] : v[1];
 	return m > v[2] ? m : v[2];
@@ -121,7 +119,7 @@ bool emissive_lamp_groups(const EmissiveLampInput* in, EmissiveLampGroups* out) 
 	for (uint32_t t = 0; t < texels; ++t) {
 		brightest[t] = 0.0f;
 		for (uint32_t i = 0; i < images; ++i) {
-			const float v = luminance(&in->light[3 * ((size_t)t * images + i)]) * in->image_scale[i];
+			const float v = emissive_luminance(&in->light[3 * ((size_t)t * images + i)]) * in->image_scale[i];
 			lum[(size_t)t * images + i] = v;
 			if (in->shows[i])
 				brightest[t] = v > brightest[t] ? v : brightest[t];
@@ -263,45 +261,10 @@ done:
 
 /* ---- The model's textures ------------------------------------------------ */
 
-typedef struct ModelTexels {
-	DecodedPages* base_colour;
-	DecodedPages* emissive;
-	bool warned_base_colour, warned_emissive;
-} ModelTexels;
-
-/* The texel that material `m` shows at `uv` in `channel`, sampled as the
- * shader samples its atlas (offset + frac(uv) * scale). White when the
- * material has no texture there or its page can't be read. Returns false
- * when out of memory. */
-static bool material_texel(ModelTexels* texels, const AeronGltfMaterial* m, int channel, const float uv[2],
-						   float rgba[4]) {
-	rgba[0] = rgba[1] = rgba[2] = rgba[3] = 1.0f;
-	const float* x = m->uv_xform[channel];
-	if (x[2] == 0.0f || x[3] == 0.0f)
-		return true;
-	DecodedPages* pages = channel == AERON_GLTF_CHANNEL_EMISSIVE ? texels->emissive : texels->base_colour;
-	bool* warned =
-		channel == AERON_GLTF_CHANNEL_EMISSIVE ? &texels->warned_emissive : &texels->warned_base_colour;
-	const int decoded = pages ? decoded_pages_decode(pages, m->atlas_page[channel]) : 0;
-	if (decoded < 0)
-		return false;
-	if (decoded == 0) {
-		if (!*warned)
-			ToolLog_Write(TOOL_LOG_WARNING,
-						  LOG_PREFIX "can't read the model's %s textures, so the bake counts them as white",
-						  channel == AERON_GLTF_CHANNEL_EMISSIVE ? "emissive" : "base colour");
-		*warned = true;
-		return true;
-	}
-	decoded_pages_texel(pages, m->atlas_page[channel], x[0] + (uv[0] - floorf(uv[0])) * x[2],
-						x[1] + (uv[1] - floorf(uv[1])) * x[3], rgba);
-	return true;
-}
-
 /* The material's own emission at `uv`, as the shader draws it. */
 static bool static_light(ModelTexels* texels, const AeronGltfMaterial* m, const float uv[2], float rgb[3]) {
 	float tex[4];
-	if (!material_texel(texels, m, AERON_GLTF_CHANNEL_EMISSIVE, uv, tex))
+	if (!model_texels_sample(texels, m, AERON_GLTF_CHANNEL_EMISSIVE, uv, tex))
 		return false;
 	for (int c = 0; c < 3; ++c)
 		rgb[c] = m->emissive_factor[c] * tex[c] * m->emissive_strength;
@@ -310,7 +273,7 @@ static bool static_light(ModelTexels* texels, const AeronGltfMaterial* m, const 
 
 /* The material's base colour at `uv`, its factor included. */
 static bool base_colour(ModelTexels* texels, const AeronGltfMaterial* m, const float uv[2], float rgba[4]) {
-	if (!material_texel(texels, m, AERON_GLTF_CHANNEL_BASE_COLOR, uv, rgba))
+	if (!model_texels_sample(texels, m, AERON_GLTF_CHANNEL_BASE_COLOR, uv, rgba))
 		return false;
 	for (int c = 0; c < 4; ++c)
 		rgba[c] *= m->base_color_factor[c];
@@ -418,7 +381,7 @@ typedef struct Pending {
 typedef struct Builder {
 	const EmissiveEmitterInput* input;
 	const AeronGltfModel* render;
-	ModelTexels texels;
+	ModelTexels* texels;
 	EffectTexels* library;
 	Pending* pending;
 	uint32_t pending_count, pending_capacity;
@@ -552,7 +515,7 @@ static bool build_static(Builder* b) {
 		for (uint32_t t = 0; t < triangle_count; ++t)
 			if (key_of[t] == k)
 				list[n++] = t;
-		ok = spread_points(b->input->model, b->input->parts, &b->texels, list, n, b->input->texel,
+		ok = spread_points(b->input->model, b->input->parts, b->texels, list, n, b->input->texel,
 						   0x5747u + k, &b->raw);
 		const AeronFlightEmissiveEmitter block = {
 			.kind = AERON_FLIGHT_EMISSIVE_STATIC,
@@ -569,7 +532,7 @@ static bool build_static(Builder* b) {
 			const RawPoint* raw = &b->raw.items[i];
 			const uint32_t material = emissive_triangle_material(b->render, raw->triangle);
 			float rgb[3];
-			ok = static_light(&b->texels, &render->materials[material], raw->uv, rgb);
+			ok = static_light(b->texels, &render->materials[material], raw->uv, rgb);
 			const float scale = raw->area * material_scale(b, material);
 			for (int c = 0; c < 3; ++c)
 				rgb[c] *= scale;
@@ -709,7 +672,7 @@ static bool image_light(Builder* b, const AeronGltfMaterial* m, const Image* ima
 	float rgba[4];
 	switch (image->kind) {
 		case IMAGE_STATIC:
-			return static_light(&b->texels, m, uv, rgb);
+			return static_light(b->texels, m, uv, rgb);
 		case IMAGE_EMISSIVE:
 			effect_texels_sample(&image->texels, EFFECT_TEXELS_EMISSIVE, uv, rgba);
 			for (int c = 0; c < 3; ++c)
@@ -717,7 +680,7 @@ static bool image_light(Builder* b, const AeronGltfMaterial* m, const Image* ima
 			return true;
 		default: {
 			float base[4];
-			if (!base_colour(&b->texels, m, uv, base))
+			if (!base_colour(b->texels, m, uv, base))
 				return false;
 			effect_texels_sample(&image->texels, EFFECT_TEXELS_LAYER, uv, rgba);
 			for (int c = 0; c < 3; ++c)
@@ -733,7 +696,7 @@ static void image_texels(Builder* b, const AeronGltfMaterial* m, const Image* im
 	const float* rect = NULL;
 	float own_rect[4];
 	if (image->kind == IMAGE_STATIC) {
-		pages = b->texels.emissive;
+		pages = b->texels->pages[AERON_GLTF_CHANNEL_EMISSIVE];
 		own_rect[2] = m->uv_xform[AERON_GLTF_CHANNEL_EMISSIVE][2];
 		own_rect[3] = m->uv_xform[AERON_GLTF_CHANNEL_EMISSIVE][3];
 		rect = own_rect;
@@ -762,7 +725,7 @@ static bool build_animated(Builder* b, uint32_t material, Image* images, uint32_
 		return false;
 	const uint32_t* triangles = &b->material_triangles[b->material_first[material]];
 	const uint32_t triangle_count = b->material_first[material + 1] - b->material_first[material];
-	if (!spread_points(b->input->model, b->input->parts, &b->texels, triangles, triangle_count,
+	if (!spread_points(b->input->model, b->input->parts, b->texels, triangles, triangle_count,
 					   b->input->texel, 0xA417u + material, &b->raw))
 		return false;
 	RawPoints* raw = &b->raw;
@@ -960,7 +923,7 @@ static bool build_screen(Builder* b, uint32_t material) {
 	EmissiveEmitters* out = b->out;
 	const uint32_t* triangles = &b->material_triangles[b->material_first[material]];
 	const uint32_t triangle_count = b->material_first[material + 1] - b->material_first[material];
-	if (!spread_points(b->input->model, b->input->parts, &b->texels, triangles, triangle_count,
+	if (!spread_points(b->input->model, b->input->parts, b->texels, triangles, triangle_count,
 					   b->input->texel, 0x5C4Eu + material, &b->raw))
 		return false;
 	const RawPoints* raw = &b->raw;
@@ -1149,14 +1112,9 @@ bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters
 	memset(out, 0, sizeof *out);
 	const AeronGltfModel* render = &input->model->render;
 	const uint32_t triangle_count = render->index_count / 3;
-	Builder b = { .input = input, .render = render, .out = out };
+	Builder b = { .input = input, .render = render, .texels = input->texels, .out = out };
 	const uint32_t image_capacity = render->flipbook_frame_count + 1;
 	Image* images = malloc(image_capacity * sizeof *images);
-	b.texels.base_colour =
-		decoded_pages_open(render->channels[AERON_GLTF_CHANNEL_BASE_COLOR].data,
-						   render->channels[AERON_GLTF_CHANNEL_BASE_COLOR].size, "base colour");
-	b.texels.emissive = decoded_pages_open(render->channels[AERON_GLTF_CHANNEL_EMISSIVE].data,
-										   render->channels[AERON_GLTF_CHANNEL_EMISSIVE].size, "emissive");
 	b.library = effect_texels_open(input->effects_dir);
 	b.material_first = calloc((size_t)render->material_count + 2, sizeof *b.material_first);
 	b.material_triangles = malloc(((size_t)triangle_count + 1) * sizeof *b.material_triangles);
@@ -1199,8 +1157,6 @@ bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters
 	free(b.material_first);
 	free(b.material_triangles);
 	effect_texels_close(b.library);
-	decoded_pages_close(b.texels.base_colour);
-	decoded_pages_close(b.texels.emissive);
 	free(images);
 	if (!ok)
 		emissive_emitters_free(out);

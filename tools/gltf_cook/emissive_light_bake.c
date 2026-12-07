@@ -303,6 +303,8 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 	uint8_t* scales = malloc(per_triangle);
 	const float fine = settings->texel / (float)(1u << FINE_LEVELS);
 	EmissiveEmitters emitters = { 0 };
+	ModelTexels texels;
+	model_texels_open(&texels, render);
 	EmissiveTracer* tracer = NULL;
 	EmissiveSight sight = { 0 };
 	EmissiveCharts* charts = NULL;
@@ -321,6 +323,7 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 		.model = model,
 		.parts = slots,
 		.material_scales = settings->material_scales,
+		.texels = &texels,
 		.effects_dir = settings->effects_dir,
 		.texel = fine,
 	};
@@ -383,6 +386,7 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 		.emitters = &emitters,
 		.parts = slots,
 		.scales = scales,
+		.texels = &texels,
 		.texel = fine,
 		.jobs = settings->jobs,
 		.gpu = settings->gpu,
@@ -455,10 +459,8 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 			start = Aeron_NowUs();
 			ok = emissive_lightmap_bake(lightmap, out, &light_report);
 			report->light_seconds += (double)(Aeron_NowUs() - start) / 1e6;
-			if (!ok) {
-				ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
+			if (!ok)
 				break;
-			}
 			const uint64_t bytes = Aeron_FlightEmissiveLightDataBytes(out);
 			fits = bytes <= MAX_DATA_BYTES;
 			ToolLog_Write(TOOL_LOG_DETAIL, LOG_PREFIX "base texels of %.2f cm: %.1f MiB of light",
@@ -501,8 +503,9 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 	report->entries = out->entry_count;
 	report->data_bytes = Aeron_FlightEmissiveLightDataBytes(out);
 	report->light_rays = light_report.rays;
+	report->bounce_rays = light_report.bounce_rays;
+	report->bounce_seconds = light_report.bounce_seconds;
 	report->denoise_seconds = light_report.denoise_seconds;
-	report->gpu = light_report.gpu;
 
 done:
 	if (!ok || !packing.chart_count)
@@ -513,6 +516,7 @@ done:
 	emissive_sight_free(&sight);
 	emissive_trace_free(tracer);
 	emissive_emitters_free(&emitters);
+	model_texels_close(&texels);
 	free(slots);
 	free(wanted);
 	free(scales);

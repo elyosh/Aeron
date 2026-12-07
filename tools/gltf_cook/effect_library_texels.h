@@ -13,6 +13,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "aeron/scene/gltf_mesh.h"
+
 #define DECODED_PAGES_WIDTH 1024u
 
 typedef struct DecodedPages DecodedPages;
@@ -34,6 +36,28 @@ void decoded_pages_size(const DecodedPages* pages, uint32_t* width, uint32_t* he
  * alpha. x and y are fractions of the page size. Returns zero when the page
  * isn't decoded. */
 void decoded_pages_texel(const DecodedPages* pages, uint32_t page, float x, float y, float rgba[4]);
+
+/* ---- A model's atlases --------------------------------------------------- */
+
+/* The decoded pages of a model's base colour, metallic-roughness and
+ * emissive atlases. A channel whose atlas can't be read has no pages. */
+typedef struct ModelTexels {
+	DecodedPages* pages[AERON_GLTF_CHANNEL_COUNT];
+	bool warned[AERON_GLTF_CHANNEL_COUNT];
+} ModelTexels;
+
+/* Opens the atlases of `model`, which must stay in memory until they are
+ * closed. */
+void model_texels_open(ModelTexels* texels, const AeronGltfModel* model);
+void model_texels_close(ModelTexels* texels);
+
+/* Reads into `rgba` the texel that material `m` shows at `uv` in `channel`,
+ * sampled the way the shader samples its atlas (offset + frac(uv) * scale).
+ * Gives white when the material has no texture there or its page can't be
+ * read, with a warning the first time. It decodes each page on first use,
+ * so it isn't thread-safe. Returns false when out of memory. */
+bool model_texels_sample(ModelTexels* texels, const AeronGltfMaterial* m, uint32_t channel, const float uv[2],
+						 float rgba[4]);
 
 /* ---- Effect libraries ---------------------------------------------------- */
 

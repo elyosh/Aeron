@@ -32,9 +32,12 @@ typedef struct EmissiveLightmapInput {
 	const uint8_t* parts;
 	const uint8_t* scales;
 	const int32_t* charts;
+	/* The model's atlases, for the colour of the surfaces that the bounce
+	 * reflects off. */
+	ModelTexels* texels;
 	float texel; /* the size of the texels of scale 0, in metres */
 	int jobs;
-	AeronEmissiveLightGpu* gpu; /* or NULL */
+	AeronEmissiveLightGpu* gpu;
 } EmissiveLightmapInput;
 
 /* The reach test: clears wanted[t] for each triangle that no emitter can
@@ -64,15 +67,17 @@ uint64_t emissive_lightmap_data_estimate(const EmissiveLightmap* lightmap);
 
 typedef struct EmissiveLightmapReport {
 	uint64_t rays;
+	uint64_t bounce_rays;
 	uint32_t entries;
+	double bounce_seconds; /* the bounce's rays and their light, and the hot sources' light step */
 	double denoise_seconds;
-	bool gpu; /* the light was baked on the GPU */
 } EmissiveLightmapReport;
 
-/* Bakes the light of each emitter that reaches each tile, and removes its
- * noise: on the GPU with the denoiser when the input has a GPU that has room
- * for the bake, else on the CPU with a blur. Then writes the entries of
- * `light` and their compressed light. Returns false when out of memory. */
+/* Bakes the light of each emitter that reaches each tile on the GPU, adds
+ * the light that the lit surfaces reflect once (the bounce), and removes
+ * the noise with the denoiser. Then writes the entries of `light` and their
+ * compressed light. Returns false, with a message in the tool log, when out
+ * of memory or when the GPU has no room for the bake. */
 bool emissive_lightmap_bake(EmissiveLightmap* lightmap, AeronFlightEmissiveLight* light,
 							EmissiveLightmapReport* report);
 

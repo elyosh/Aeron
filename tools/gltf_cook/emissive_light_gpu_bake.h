@@ -2,14 +2,15 @@
 #define AERON_GLTF_COOK_EMISSIVE_LIGHT_GPU_BAKE_H
 
 /* The light step of the emissive light bake on the GPU: the light that each
- * emitter that reaches a tile gives each texel of the tile, as bake_tile in
- * emissive_light_lightmap.c finds it on the CPU
- * (shaders/emissive_light_common.hlsli). */
+ * emitter that reaches a tile gives each texel of the tile
+ * (shaders/emissive_light_common.hlsli). The bounce runs it again on the
+ * brightest lit surfaces, as emitters of their own. */
 
 #include "emissive_light_emitters.h"
 #include "emissive_light_gpu.h"
 #include "emissive_light_trace.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -36,7 +37,11 @@ typedef struct EmissiveGpuLightInput {
 	const uint32_t* reach;
 	/* Per entry: where its light starts in `values`, 64 per channel. */
 	const size_t* offset;
-	uint32_t samples, min_samples; /* as SAMPLES and MIN_SAMPLES of bake_tile */
+	/* Samples per texel, and the minimum that each emitter that can light
+	 * the texel gets. */
+	uint32_t samples, min_samples;
+	/* Adds the light to `values` instead of writing it. */
+	bool add;
 	/* Fills the texels of a batch while the GPU works on the batch before. */
 	EmissiveGpuTexelFn texels;
 	void* context;
@@ -48,8 +53,8 @@ typedef enum EmissiveGpuResult {
 	EMISSIVE_GPU_OUT_OF_MEMORY,
 } EmissiveGpuResult;
 
-/* Writes the light of every entry into `values` and adds the shadow rays
- * that it traces to *rays. The caller holds the GPU. */
+/* Writes or adds the light of every entry into `values`, and adds the
+ * shadow rays that it traces to *rays. The caller holds the GPU. */
 EmissiveGpuResult emissive_gpu_light(AeronEmissiveLightGpu* gpu, const EmissiveGpuLightInput* in,
 									 float* values, uint64_t* rays);
 

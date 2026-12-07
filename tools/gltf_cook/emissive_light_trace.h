@@ -53,18 +53,16 @@ uint32_t emissive_trace_part_count(const EmissiveTracer* tracer);
 bool emissive_trace_closest(const EmissiveTracer* tracer, const float origin[3], const float direction[3],
 							float max_distance, uint32_t shown_parts, EmissiveHit* hit);
 
-/* The shadow-ray query: true when the ray hits a triangle between 0 and
- * max_distance, both excluded. It skips and tests triangles as
- * emissive_trace_closest does. */
-bool emissive_trace_occluded(const EmissiveTracer* tracer, const float origin[3], const float direction[3],
-							 float max_distance, uint32_t shown_parts);
-
-/* The triangles of the shadow rays of the bake on the GPU, in the layout of
- * shaders/emissive_light_common.hlsli, as float4s: the nodes of a BVH over
+/* The triangles that the bake's rays meet on the GPU, in the layout of
+ * shaders/emissive_light_trace.hlsli, as float4s: the nodes of a BVH over
  * them (emissive_light_gpu_bvh.h), 2 each; the triangles, 3 each; the
  * masked triangles' materials, 4 each; then the alpha of the masked
  * materials' pages, 16 bytes per float4. The triangles that rays go through
  * are left out. */
+/* Set in a triangle's flags when its front face is on the side that ac x ab
+ * points to. */
+#define EMISSIVE_TRACE_GPU_FLIPPED 0x10000u
+
 typedef struct EmissiveTraceGpuScene {
 	float* data;
 	uint64_t size; /* float4s */

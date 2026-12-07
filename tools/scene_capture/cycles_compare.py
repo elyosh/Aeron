@@ -24,12 +24,17 @@ Writes DIR/compare/:
 
 For a cockpit (cycles_match.py --cockpit), compares the light term instead:
 DIR/captures/light, the game's emissive light before the surface colour,
-with Cycles' combined image of white diffuse surfaces. Only the surfaces
-that are compared count: not those that give light themselves, nor the
-materials with material index 1, and not within 2 pixels of their edges.
-Writes cycles_light.png, game_light.png, ratio_light.png (grey where nothing
-is compared), align_edges.png, and regions.txt for all the compared
-surfaces, those facing up, sideways and down, and each --box."""
+with Cycles' Diffuse Direct and Indirect passes, which hold the direct light
+and its bounce before the surface colour. Only the surfaces that are
+compared count: not those that give light themselves, nor the materials with
+material index 1, nor surfaces without diffuse colour, such as fully
+metallic ones, where Cycles' passes are black, and not within 2 pixels of
+their edges. Writes cycles_light.png,
+cycles_direct.png (Cycles' direct light alone), game_light.png,
+ratio_light.png (grey where nothing is compared), align_edges.png, and
+regions.txt for all the compared surfaces, those facing up, sideways and
+down, and each --box. regions.txt also gives the share of Cycles' light
+that comes from the bounce."""
 
 import json
 import os
@@ -175,18 +180,21 @@ def masked_mean(a, mask, radius=4):
 
 
 def compare_cockpit(root, channels, boxes):
-    combined = get_pass(channels, "combined", "RGB")
+    direct = get_pass(channels, "diffuse_direct", "RGB")
+    indirect = get_pass(channels, "diffuse_indirect", "RGB")
+    colour = get_pass(channels, "diffuse_color", "RGB")
     alpha = get_pass(channels, "combined", "A")
     material = get_pass(channels, "material", "X")
     emit = get_pass(channels, "emit", "RGB")
     normal = get_pass(channels, "normal", "XYZ")
-    if alpha is None or material is None or emit is None or normal is None:
-        sys.exit("cycles_compare.py: cycles.exr lacks the alpha, material index, emission or normal pass")
+    if any(p is None for p in (direct, indirect, colour, alpha, material, emit, normal)):
+        sys.exit("cycles_compare.py: cycles.exr lacks the diffuse, alpha, material index, emission or normal pass")
+    light = direct + indirect
     game = read_pfm(os.path.join(root, "captures", "light", "frame_000_sharp.pfm"))
-    if game.shape != combined.shape:
-        sys.exit(f"cycles_compare.py: sizes differ: game {game.shape}, Cycles {combined.shape}")
+    if game.shape != light.shape:
+        sys.exit(f"cycles_compare.py: sizes differ: game {game.shape}, Cycles {light.shape}")
     mask = ((alpha[..., 0] > 0.999) & (material[..., 0] < 0.5) & (emit @ LUMINANCE < 1e-4) &
-            np.isfinite(game).all(-1))
+            (colour @ LUMINANCE > 1e-3) & np.isfinite(game).all(-1))
     # Leave out the pixels within 2 of an edge, where the two views can show different surfaces.
     mask = box_mean(mask.astype(np.float64), 2) > 0.999
     if not mask.any():
@@ -194,14 +202,15 @@ def compare_cockpit(root, channels, boxes):
 
     out = os.path.join(root, "compare")
     os.makedirs(out, exist_ok=True)
-    cycles_l, game_l = combined @ LUMINANCE, game @ LUMINANCE
+    cycles_l, direct_l, game_l = light @ LUMINANCE, direct @ LUMINANCE, game @ LUMINANCE
     exposure = 0.5 / max(np.percentile(cycles_l[mask], 90), 1e-6)
     grey = np.array([0.05, 0.06, 0.12])
-    save(os.path.join(out, "cycles_light.png"), np.where(mask[..., None], combined * exposure, grey))
+    save(os.path.join(out, "cycles_light.png"), np.where(mask[..., None], light * exposure, grey))
+    save(os.path.join(out, "cycles_direct.png"), np.where(mask[..., None], direct * exposure, grey))
     save(os.path.join(out, "game_light.png"), np.where(mask[..., None], game * exposure, grey))
     ratio = ratio_image(masked_mean(game_l, mask), masked_mean(cycles_l, mask))
     save(os.path.join(out, "ratio_light.png"), np.where(mask[..., None], ratio, grey ** 2.2))
-    overlay = np.stack([edges(game), edges(combined), np.zeros(mask.shape)], -1)
+    overlay = np.stack([edges(game), edges(light), np.zeros(mask.shape)], -1)
     save(os.path.join(out, "align_edges.png"), overlay ** 2.2)
 
     rows, cols = np.mgrid[0:mask.shape[0], 0:mask.shape[1]]
@@ -211,11 +220,14 @@ def compare_cockpit(root, channels, boxes):
     for name, x0, y0, x1, y1 in boxes:
         masks[f"surfaces in {name}"] = mask & (cols >= x0) & (cols < x1) & (rows >= y0) & (rows < y1)
     lines = [f"exposure {exposure:.4g}",
-             f"{'region':40s} {'term':8s} {'Cycles':>9s} {'game':>9s} {'game/Cycles':>12s} {'pixels':>8s}"]
+             f"{'region':40s} {'term':8s} {'Cycles':>9s} {'game':>9s} {'game/Cycles':>12s} {'bounce':>7s} "
+             f"{'pixels':>8s}"]
     for name, region in masks.items():
         if region.any():
             c, g = cycles_l[region].mean(), game_l[region].mean()
-            lines.append(f"{name:40s} {'light':8s} {c:9.4f} {g:9.4f} {g / max(c, 1e-6):12.2f} {int(region.sum()):8d}")
+            bounce = 1 - direct_l[region].mean() / max(c, 1e-6)
+            lines.append(f"{name:40s} {'light':8s} {c:9.4f} {g:9.4f} {g / max(c, 1e-6):12.2f} {bounce:7.0%} "
+                         f"{int(region.sum()):8d}")
     text = "\n".join(lines) + "\n"
     open(os.path.join(out, "regions.txt"), "w").write(text)
     print(text, end="")

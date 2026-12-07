@@ -41,6 +41,7 @@ static const PipelineInfo PIPELINES[EMISSIVE_PIPELINE_COUNT] = {
 	[EMISSIVE_PIPELINE_ESTIMATE] = { "emissive_light_estimate", NULL, 7, 64, 1 },
 	[EMISSIVE_PIPELINE_TOTAL] = { "emissive_light_total", NULL, 7, 64, 1 },
 	[EMISSIVE_PIPELINE_SAMPLE] = { "emissive_light_sample", NULL, 7, 64, 1 },
+	[EMISSIVE_PIPELINE_BOUNCE] = { "emissive_light_bounce", NULL, 3, 64, 1 },
 	[EMISSIVE_PIPELINE_DENOISE_INPUT] = { "emissive_light_denoise_input", NULL, 1, 64, 1 },
 	[EMISSIVE_PIPELINE_DENOISE_CONV] = { "emissive_light_denoise_conv", "emissive_light_denoise_conv_half", 4,
 										 8, 8 },
@@ -91,6 +92,32 @@ void emissive_gpu_release(AeronEmissiveLightGpu* gpu, SDL_GPUBuffer* buffer) {
 void emissive_gpu_release_transfer(AeronEmissiveLightGpu* gpu, SDL_GPUTransferBuffer* buffer) {
 	if (buffer)
 		SDL_ReleaseGPUTransferBuffer(gpu->device, buffer);
+}
+
+SDL_GPUBuffer* emissive_gpu_upload(AeronEmissiveLightGpu* gpu, const void* data, uint64_t size) {
+	SDL_GPUBuffer* buffer = emissive_gpu_buffer(gpu, size, false);
+	SDL_GPUTransferBuffer* transfer = buffer ? emissive_gpu_transfer(gpu, size, true) : NULL;
+	void* mapped = transfer ? SDL_MapGPUTransferBuffer(gpu->device, transfer, false) : NULL;
+	bool ok = mapped != NULL;
+	if (ok) {
+		memcpy(mapped, data, size);
+		SDL_UnmapGPUTransferBuffer(gpu->device, transfer);
+		SDL_GPUCommandBuffer* commands = SDL_AcquireGPUCommandBuffer(gpu->device);
+		ok = commands != NULL;
+		if (ok) {
+			SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(commands);
+			SDL_UploadToGPUBuffer(copy, &(SDL_GPUTransferBufferLocation) { transfer, 0 },
+								  &(SDL_GPUBufferRegion) { buffer, 0, (uint32_t)size }, false);
+			SDL_EndGPUCopyPass(copy);
+			ok = emissive_gpu_wait(gpu, emissive_gpu_submit(gpu, commands));
+		}
+	}
+	emissive_gpu_release_transfer(gpu, transfer);
+	if (!ok) {
+		emissive_gpu_release(gpu, buffer);
+		return NULL;
+	}
+	return buffer;
 }
 
 void emissive_gpu_dispatch(AeronEmissiveLightGpu* gpu, SDL_GPUCommandBuffer* commands,
@@ -228,33 +255,6 @@ static float tza_value(const TzaTensor* t, uint64_t i) {
 	return f;
 }
 
-/* Uploads `size` bytes to a new read-only buffer. */
-static SDL_GPUBuffer* upload_buffer(AeronEmissiveLightGpu* gpu, const void* data, uint32_t size) {
-	SDL_GPUBuffer* buffer = emissive_gpu_buffer(gpu, size, false);
-	SDL_GPUTransferBuffer* transfer = emissive_gpu_transfer(gpu, size, true);
-	void* mapped = transfer ? SDL_MapGPUTransferBuffer(gpu->device, transfer, false) : NULL;
-	SDL_GPUCommandBuffer* commands = mapped ? SDL_AcquireGPUCommandBuffer(gpu->device) : NULL;
-	bool ok = buffer && commands;
-	if (mapped) {
-		memcpy(mapped, data, size);
-		SDL_UnmapGPUTransferBuffer(gpu->device, transfer);
-	}
-	if (commands) {
-		SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(commands);
-		if (buffer)
-			SDL_UploadToGPUBuffer(copy, &(SDL_GPUTransferBufferLocation) { transfer, 0 },
-								  &(SDL_GPUBufferRegion) { buffer, 0, size }, false);
-		SDL_EndGPUCopyPass(copy);
-		ok = emissive_gpu_wait(gpu, emissive_gpu_submit(gpu, commands)) && ok;
-	}
-	emissive_gpu_release_transfer(gpu, transfer);
-	if (!ok) {
-		emissive_gpu_release(gpu, buffer);
-		return NULL;
-	}
-	return buffer;
-}
-
 /* The input and output channels of each layer. A layer that follows an
  * upsampling takes the upsampled channels, then the skip connection's. */
 static const uint32_t LAYER_CHANNELS[EMISSIVE_DENOISE_LAYERS][2] = {
@@ -294,8 +294,8 @@ static bool load_weights(AeronEmissiveLightGpu* gpu) {
 		layer->oc = oc;
 		if (ok) {
 			layer->weight =
-				upload_buffer(gpu, weights, (uint32_t)((size_t)ic * 9 * padded * sizeof *weights));
-			layer->bias = upload_buffer(gpu, biases, padded * (uint32_t)sizeof *biases);
+				emissive_gpu_upload(gpu, weights, (uint64_t)ic * 9 * padded * sizeof *weights);
+			layer->bias = emissive_gpu_upload(gpu, biases, (uint64_t)padded * sizeof *biases);
 			ok = layer->weight && layer->bias;
 		}
 		free(weights);
@@ -400,7 +400,7 @@ AeronEmissiveLightGpu* aeron_emissive_light_gpu_open(void) {
 	return gpu;
 fail:
 	ToolLog_Write(TOOL_LOG_WARNING,
-				  LOG_PREFIX "no GPU (%s), so the bake runs on the CPU, which is many times slower",
+				  LOG_PREFIX "no GPU that the bake can use (%s), so models get no emissive light",
 				  problem && *problem ? problem : "unknown error");
 	aeron_emissive_light_gpu_close(gpu);
 	return NULL;

@@ -1,8 +1,10 @@
 // The light step, pass 3: each pair's samples. The pair gets its share of the
-// texel's samples, as in bake_tile, and builds its cut again. Then each
-// sample picks a node or point of the cut, walks down to a leaf and picks one
-// of its points, as emissive_tree_pick_cut does, and adds the point's light
-// with its shadow ray.
+// texel's samples, by its estimate, and builds its cut again. Then each
+// sample picks a node or point of the cut in proportion to its importance.
+// From a node, it walks down to a leaf, taking each child in proportion to
+// its importance with what is left of its random number, and picks one of
+// the leaf's points the same way. It adds the point's light, divided by the
+// chance of picking the point, with its shadow ray. Samples are stratified.
 #include "emissive_light_common.hlsli"
 
 [numthreads(64, 1, 1)]
@@ -33,7 +35,7 @@ void main(uint3 id : SV_DispatchThreadID) {
 		float floor_squared = t0.w;
 		uint shown = asuint(t1.w) | asuint(e1.x);
 
-		// The cut, as emissive_tree_estimate builds it.
+		// The cut, as the estimate builds it.
 		uint cut_index[CUT_SIZE];
 		float cut_importance[CUT_SIZE];
 		uint cut_count = 0;

@@ -1,6 +1,7 @@
 #include "emissive_light_trace.h"
 
 #include "emissive_light_gpu_bvh.h"
+#include "emissive_light_model.h"
 
 #include "aeron/scene/ktx2_reader.h"
 #include "tool_log.h"
@@ -348,11 +349,16 @@ bool emissive_trace_gpu_scene(const EmissiveTracer* tracer, EmissiveTraceGpuScen
 		for (uint32_t i = 0; i < count; ++i) {
 			const TraceTriangle* t = &tracer->triangles[kept[bvh.order[i]]];
 			float* d = &out->data[4 * ((size_t)out->tris_at + 3 * (size_t)i)];
-			const uint32_t flags = (uint32_t)t->kind | (uint32_t)t->part << 8;
+			float front[3], n[3];
+			emissive_triangle_front(tracer->model, t->triangle, front);
+			cross3(t->ab, t->ac, n);
+			const uint32_t flags = (uint32_t)t->kind | (uint32_t)t->part << 8 |
+								   (dot3(n, front) < 0.0f ? EMISSIVE_TRACE_GPU_FLIPPED : 0u);
 			memcpy(d, t->a, 3 * sizeof *d);
 			memcpy(&d[3], &flags, 4);
 			memcpy(&d[4], t->ab, 3 * sizeof *d);
 			memcpy(&d[8], t->ac, 3 * sizeof *d);
+			memcpy(&d[11], &t->triangle, 4);
 			if (t->kind != TRACE_MASKED)
 				continue;
 			memcpy(&d[7], &next_masked, 4);
@@ -495,37 +501,6 @@ bool emissive_trace_closest(const EmissiveTracer* tracer, const float origin[3],
 		}
 	}
 	return hit->triangle != EMISSIVE_TRACE_NO_HIT;
-}
-
-bool emissive_trace_occluded(const EmissiveTracer* tracer, const float origin[3], const float direction[3],
-							 float max_distance, uint32_t shown_parts) {
-	const AeronFaceBvh* bvh = tracer->bvh;
-	Ray ray;
-	ray_init(&ray, origin, direction);
-	uint32_t stack[TRACE_STACK];
-	int depth = 0;
-	float enter = 0.0f;
-	if (ray_box(&ray, &bvh->nodes[0], max_distance, &enter))
-		stack[depth++] = 0;
-	while (depth) {
-		const AeronFaceBvhNode* node = &bvh->nodes[stack[--depth]];
-		if (!node->count) {
-			push_children(bvh, &ray, node, max_distance, stack, &depth);
-			continue;
-		}
-		for (uint32_t k = node->first_or_child; k < node->first_or_child + node->count; ++k) {
-			const TraceTriangle* t = &tracer->triangles[k];
-			float distance, u, v;
-			if (t->kind == TRACE_PASS ||
-				(t->part != EMISSIVE_TRACE_NO_PART && !(shown_parts & (1u << t->part))) ||
-				!ray_triangle(&ray, t, &distance, &u, &v) || !(distance > 0.0f) ||
-				!(distance < max_distance) ||
-				(t->kind == TRACE_MASKED && !masked_solid(tracer, t->triangle, u, v)))
-				continue;
-			return true;
-		}
-	}
-	return false;
 }
 
 void emissive_trace_sight(const EmissiveTracer* tracer, const float origin[3], const float direction[3],

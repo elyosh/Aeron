@@ -1,5 +1,8 @@
 // The light step, pass 1: each pair's estimate, the emitter's peak times the
-// total importance of its cut (emissive_tree_estimate).
+// total importance of its cut. The cut is the nodes of the emitter's tree
+// ESTIMATE_DEPTH levels below its root, and the points of the leaves above
+// them, that can light the texel. Its total is closer to the light than the
+// root's importance, and also 0 only when no point can light the texel.
 #include "emissive_light_common.hlsli"
 
 [numthreads(64, 1, 1)]

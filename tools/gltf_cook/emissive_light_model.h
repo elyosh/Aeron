@@ -46,6 +46,11 @@ static inline float emissive_triangle_front(const AeronGltfModel* render, uint32
 	return 0.5f * length;
 }
 
+/* Returns the luminance of linear Rec. 709 RGB. */
+static inline float emissive_luminance(const float rgb[3]) {
+	return 0.2126f * rgb[0] + 0.7152f * rgb[1] + 0.0722f * rgb[2];
+}
+
 /* PCG32 (O'Neill), so that each piece of work has its own sequence. */
 typedef struct EmissiveRandom {
 	uint64_t state;
@@ -68,12 +73,6 @@ static inline EmissiveRandom emissive_random_seed(uint64_t a, uint64_t b) {
 /* A float in [0, 1). */
 static inline float emissive_random_float(EmissiveRandom* r) {
 	return (float)(emissive_random_next(r) >> 8) * (1.0f / 16777216.0f);
-}
-
-/* A double in [0, 1), with 53 random bits. */
-static inline double emissive_random_double(EmissiveRandom* r) {
-	const uint64_t high = emissive_random_next(r) >> 5, low = emissive_random_next(r) >> 6;
-	return (double)(high * 67108864u + low) * (1.0 / 9007199254740992.0);
 }
 
 #endif

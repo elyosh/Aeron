@@ -19,6 +19,8 @@
  * over the emitters' triangles, about four per texel of the smallest size, and
  * gives each the P of its texel. */
 
+#include "effect_library_texels.h"
+
 #include "aeron/asset/flight_emissive_light.h"
 #include "aeron/asset/flight_model.h"
 
@@ -117,6 +119,7 @@ typedef struct EmissiveEmitterInput {
 	const uint8_t* parts;
 	/* Per material, its emissiveLightScale: 0 leaves it out. */
 	const float* material_scales;
+	ModelTexels* texels;     /* the model's atlases */
 	const char* effects_dir; /* NULL without libraries */
 	/* The base texel size, in metres: points are half of it apart. */
 	float texel;

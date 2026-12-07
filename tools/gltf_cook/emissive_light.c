@@ -264,8 +264,7 @@ static bool find_libraries(const cJSON* node, const char*** names, size_t* count
 }
 
 bool aeron_emissive_light_input_hash(const uint8_t* glb, size_t size, const char* effects_dir,
-									 const AeronEmissiveLightHints* hints, bool gpu, bool force,
-									 uint64_t hash[2]) {
+									 const AeronEmissiveLightHints* hints, bool force, uint64_t hash[2]) {
 	Glb g = { 0 };
 	const char** libraries = NULL;
 	size_t library_count = 0;
@@ -273,8 +272,8 @@ bool aeron_emissive_light_input_hash(const uint8_t* glb, size_t size, const char
 	bool ok = state && XXH3_128bits_reset(state) == XXH_OK && glb_parse(glb, size, &g) &&
 			  find_libraries(g.json, &libraries, &library_count);
 	if (ok) {
-		const uint32_t numbers[] = { EMISSIVE_LIGHT_BAKE_VERSION, AERON_FLIGHT_EMISSIVE_LIGHT_VERSION, gpu,
-									 force, hints->has_eye };
+		const uint32_t numbers[] = { EMISSIVE_LIGHT_BAKE_VERSION, AERON_FLIGHT_EMISSIVE_LIGHT_VERSION, force,
+									 hints->has_eye };
 		XXH3_128bits_update(state, numbers, sizeof numbers);
 		XXH3_128bits_update(state, hints->eye, sizeof hints->eye);
 		XXH3_128bits_update(state, hints->optional_parts, sizeof hints->optional_parts);

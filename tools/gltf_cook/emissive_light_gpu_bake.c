@@ -72,33 +72,6 @@ static void set_batch(Light* light, Slot* slot, uint32_t first, uint32_t end) {
 	slot->value_count = value_offset(light, slot->entry_base + slot->entry_count) - slot->value_base;
 }
 
-/* Uploads `size` bytes to a new read-only buffer and waits. */
-static SDL_GPUBuffer* upload_now(AeronEmissiveLightGpu* gpu, const void* data, uint64_t size) {
-	SDL_GPUBuffer* buffer = emissive_gpu_buffer(gpu, size, false);
-	SDL_GPUTransferBuffer* transfer = buffer ? emissive_gpu_transfer(gpu, size, true) : NULL;
-	void* mapped = transfer ? SDL_MapGPUTransferBuffer(gpu->device, transfer, false) : NULL;
-	bool ok = mapped != NULL;
-	if (ok) {
-		memcpy(mapped, data, size);
-		SDL_UnmapGPUTransferBuffer(gpu->device, transfer);
-		SDL_GPUCommandBuffer* commands = SDL_AcquireGPUCommandBuffer(gpu->device);
-		ok = commands != NULL;
-		if (ok) {
-			SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(commands);
-			SDL_UploadToGPUBuffer(copy, &(SDL_GPUTransferBufferLocation) { transfer, 0 },
-								  &(SDL_GPUBufferRegion) { buffer, 0, (uint32_t)size }, false);
-			SDL_EndGPUCopyPass(copy);
-			ok = emissive_gpu_wait(gpu, emissive_gpu_submit(gpu, commands));
-		}
-	}
-	emissive_gpu_release_transfer(gpu, transfer);
-	if (!ok) {
-		emissive_gpu_release(gpu, buffer);
-		return NULL;
-	}
-	return buffer;
-}
-
 /* The emitters (2 float4 each), the tree nodes (3) and the points (3), in
  * the layout of the shaders. */
 static float* scene_data(const EmissiveEmitters* emitters, uint32_t* nodes_at, uint32_t* points_at,
@@ -164,9 +137,9 @@ static EmissiveGpuResult upload_scene(Light* light) {
 	}
 	memcpy(tree, emitters->tree_points, (size_t)emitters->point_count * sizeof *tree);
 	memcpy(tree + emitters->point_count, in->reach_first, ((size_t)in->tile_count + 1) * sizeof *tree);
-	light->scene = upload_now(light->gpu, scene, scene_bytes);
-	light->tree = upload_now(light->gpu, tree, tree_count * sizeof *tree);
-	light->bvh = upload_now(light->gpu, bvh.data, bvh.size * 16);
+	light->scene = emissive_gpu_upload(light->gpu, scene, scene_bytes);
+	light->tree = emissive_gpu_upload(light->gpu, tree, tree_count * sizeof *tree);
+	light->bvh = emissive_gpu_upload(light->gpu, bvh.data, bvh.size * 16);
 	free(scene);
 	free(tree);
 	free(bvh.data);
@@ -288,14 +261,20 @@ static bool submit_batch(Light* light, Slot* slot) {
 	return slot->fence != NULL;
 }
 
-/* Waits for the batch and copies its light into `values`. */
+/* Waits for the batch and copies or adds its light into `values`. */
 static bool read_batch(Light* light, Slot* slot, float* values, uint64_t* rays) {
 	const bool done = emissive_gpu_wait(light->gpu, slot->fence);
 	slot->fence = NULL;
 	const uint8_t* mapped = done ? SDL_MapGPUTransferBuffer(light->gpu->device, slot->download, false) : NULL;
 	if (!mapped)
 		return false;
-	memcpy(values + slot->value_base, mapped, slot->value_count * sizeof *values);
+	if (light->in->add) {
+		const float* batch = (const float*)mapped;
+		for (size_t i = 0; i < slot->value_count; ++i)
+			values[slot->value_base + i] += batch[i];
+	} else {
+		memcpy(values + slot->value_base, mapped, slot->value_count * sizeof *values);
+	}
 	uint32_t batch_rays;
 	memcpy(&batch_rays, mapped + slot->value_count * 4, 4);
 	*rays += batch_rays;

@@ -385,6 +385,10 @@ static int bake_emissive_light(int argc, char** argv) {
 	size_t out_size = 0;
 	AeronEmissiveLightReport report;
 	AeronEmissiveLightGpu* gpu = aeron_emissive_light_gpu_open();
+	if (!gpu) {
+		free(bytes);
+		return 1;
+	}
 	const AeronEmissiveLightResult result = aeron_gltf_cook_emissive_light(
 		bytes, size, effects_dir, &hints, threads, gpu, force, &out, &out_size, &report);
 	aeron_emissive_light_gpu_close(gpu);
@@ -416,11 +420,11 @@ static int bake_emissive_light(int argc, char** argv) {
 			report.data_bytes / 1048576.0, report.block_size / 1048576.0);
 		ToolLog_Write(
 			TOOL_LOG_INFO,
-			"[aeron_gltf_cook] %s: emitters %.2f s, sight test %.2f s, xatlas %.2f s, light %.2f s on the %s "
-			"(%llu rays, denoising %.2f s), %.2f s in all",
+			"[aeron_gltf_cook] %s: emitters %.2f s, sight test %.2f s, xatlas %.2f s, light %.2f s (%llu rays, "
+			"bounce %.2f s with %llu rays, denoising %.2f s), %.2f s in all",
 			model, report.emitter_seconds, report.sight_seconds, report.xatlas_seconds, report.light_seconds,
-			report.gpu ? "GPU" : "CPU", (unsigned long long)report.light_rays, report.denoise_seconds,
-			report.seconds);
+			(unsigned long long)report.light_rays, report.bounce_seconds, (unsigned long long)report.bounce_rays,
+			report.denoise_seconds, report.seconds);
 		if (report.missing_frames)
 			ToolLog_Write(
 				TOOL_LOG_WARNING,

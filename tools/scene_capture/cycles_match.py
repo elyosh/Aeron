@@ -21,8 +21,9 @@ grid.ktx2), instead of the probes in its GLB.
 
 With --cockpit, the scene is one cockpit lit only by its own lit surfaces, to
 compare the light that its bake gives (the emissive light) with Cycles' direct
-light. Blender can't read the cooked GLB, so the .blend holds the cockpit
-imported from the .gltf in the mod importer's authoring folder. The camera is
+light and its first bounce. Blender can't read the cooked GLB, so the .blend
+holds the cockpit imported from the .gltf in the mod importer's authoring
+folder. The camera is
 the pilot's eye, and it can't be rolled. EFFECTS is the effects folder, under
 ROOT, that the GLB's flipbooks read in the game. AUTHORING_EFFECTS is the
 authoring folder's effects folder, which holds the same frames as PNG images.

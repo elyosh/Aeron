@@ -19,6 +19,7 @@ typedef enum EmissivePipeline {
 	EMISSIVE_PIPELINE_ESTIMATE,
 	EMISSIVE_PIPELINE_TOTAL,
 	EMISSIVE_PIPELINE_SAMPLE,
+	EMISSIVE_PIPELINE_BOUNCE,
 	EMISSIVE_PIPELINE_DENOISE_INPUT,
 	EMISSIVE_PIPELINE_DENOISE_CONV,
 	EMISSIVE_PIPELINE_DENOISE_CONV_POOL,
@@ -79,6 +80,9 @@ SDL_GPUBuffer* emissive_gpu_buffer(AeronEmissiveLightGpu* gpu, uint64_t size, bo
 /* Makes a transfer buffer, for uploads or for downloads. Returns NULL when
  * it is larger than EMISSIVE_GPU_MAX_BUFFER or when there is no room. */
 SDL_GPUTransferBuffer* emissive_gpu_transfer(AeronEmissiveLightGpu* gpu, uint64_t size, bool upload);
+/* Uploads `size` bytes to a new read-only buffer and waits. Returns NULL
+ * when the GPU has no room for it or the upload fails. */
+SDL_GPUBuffer* emissive_gpu_upload(AeronEmissiveLightGpu* gpu, const void* data, uint64_t size);
 void emissive_gpu_release(AeronEmissiveLightGpu* gpu, SDL_GPUBuffer* buffer);
 void emissive_gpu_release_transfer(AeronEmissiveLightGpu* gpu, SDL_GPUTransferBuffer* buffer);
 

@@ -119,6 +119,52 @@ void decoded_pages_texel(const DecodedPages* pages, uint32_t page, float x, floa
 	rgba[3] = (float)code[3] / 255.0f;
 }
 
+/* ---- A model's atlases --------------------------------------------------- */
+
+/* The atlases that the bake reads, and their names in warnings. */
+static const char* const k_channel_names[AERON_GLTF_CHANNEL_COUNT] = {
+	[AERON_GLTF_CHANNEL_BASE_COLOR] = "base colour",
+	[AERON_GLTF_CHANNEL_METALLIC_ROUGHNESS] = "metallic-roughness",
+	[AERON_GLTF_CHANNEL_EMISSIVE] = "emissive",
+};
+
+void model_texels_open(ModelTexels* texels, const AeronGltfModel* model) {
+	memset(texels, 0, sizeof *texels);
+	for (uint32_t c = 0; c < AERON_GLTF_CHANNEL_COUNT; ++c)
+		if (k_channel_names[c])
+			texels->pages[c] =
+				decoded_pages_open(model->channels[c].data, model->channels[c].size, k_channel_names[c]);
+}
+
+void model_texels_close(ModelTexels* texels) {
+	for (uint32_t c = 0; c < AERON_GLTF_CHANNEL_COUNT; ++c)
+		decoded_pages_close(texels->pages[c]);
+	memset(texels, 0, sizeof *texels);
+}
+
+bool model_texels_sample(ModelTexels* texels, const AeronGltfMaterial* m, uint32_t channel, const float uv[2],
+						 float rgba[4]) {
+	rgba[0] = rgba[1] = rgba[2] = rgba[3] = 1.0f;
+	const float* x = m->uv_xform[channel];
+	if (x[2] == 0.0f || x[3] == 0.0f)
+		return true;
+	DecodedPages* pages = texels->pages[channel];
+	const int decoded = pages ? decoded_pages_decode(pages, m->atlas_page[channel]) : 0;
+	if (decoded < 0)
+		return false;
+	if (decoded == 0) {
+		if (!texels->warned[channel])
+			ToolLog_Write(TOOL_LOG_WARNING,
+						  LOG_PREFIX "can't read the model's %s textures, so the bake counts them as white",
+						  k_channel_names[channel] ? k_channel_names[channel] : "other");
+		texels->warned[channel] = true;
+		return true;
+	}
+	decoded_pages_texel(pages, m->atlas_page[channel], x[0] + (uv[0] - floorf(uv[0])) * x[2],
+						x[1] + (uv[1] - floorf(uv[1])) * x[3], rgba);
+	return true;
+}
+
 /* ---- Effect libraries ---------------------------------------------------- */
 
 typedef struct Library {

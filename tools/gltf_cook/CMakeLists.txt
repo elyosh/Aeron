@@ -63,7 +63,7 @@ if(AERON_BUILD_TOOLS)
         emissive_light.c emissive_light_bake.c emissive_light_blob.c emissive_light_charts.c
         emissive_light_sight.c emissive_light_trace.c emissive_light_emitters.c emissive_light_lightmap.c
         emissive_light_tree.c emissive_light_compress.c emissive_light_gpu.c emissive_light_gpu_bvh.c
-        emissive_light_gpu_bake.c emissive_light_denoise.c
+        emissive_light_gpu_bake.c emissive_light_gpu_bounce.c emissive_light_denoise.c
         effect_library_texels.c)
     target_include_directories(aeron_gltf_cook_tool PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     target_include_directories(aeron_gltf_cook_tool PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/bcdec
@@ -81,9 +81,9 @@ if(AERON_BUILD_TOOLS)
     # The _half shaders are the denoiser's convolutions with 16-bit values,
     # for GPUs that have 16-bit shader types (emissive_light_gpu.c).
     set(emissive_shader_names
-        emissive_light_estimate emissive_light_total emissive_light_sample emissive_light_denoise_input
-        emissive_light_denoise_conv emissive_light_denoise_conv_pool emissive_light_denoise_conv_concat
-        emissive_light_denoise_output)
+        emissive_light_estimate emissive_light_total emissive_light_sample emissive_light_bounce
+        emissive_light_denoise_input emissive_light_denoise_conv emissive_light_denoise_conv_pool
+        emissive_light_denoise_conv_concat emissive_light_denoise_output)
     set(emissive_half_shader_names
         emissive_light_denoise_conv_half emissive_light_denoise_conv_pool_half
         emissive_light_denoise_conv_concat_half)
