@@ -889,6 +889,7 @@ static void set_game_effects(AeronScene3D* scene, const CaptureConfig* config, i
 								  .ssao_min_screen_frac = ssao->ssao_min_screen_frac,
 								  .ssao_max_screen_frac = ssao->ssao_max_screen_frac,
 								  .ssao_sample_jitter = ssao->ssao_sample_jitter,
+								  .ssao_debug_viz = ssao->ssao_debug_viz,
 								  .mb_quality = blur ? config->quality : 0,
 								  .mb_shutter = (float)(config->shutter * .032 * config->fps),
 								  .mb_camera_blur = 1,

@@ -893,12 +893,19 @@ struct AeronScene3D {
 	int scene_rt_out_borrowed;
 	int post_ssao_tried;
 	int post_mb_tried;
-	AeronShader* fullscreen_vs;        /* scene_fullscreen_quad.vert, shared */
-	AeronSampler* post_point_sampler;  /* NEAREST clamp (depth/velocity) */
-	AeronSampler* post_linear_sampler; /* LINEAR clamp (ao/color) */
-	/* Half-resolution SSAO + opaque directional-shadow visibility. */
+	/* All post passes share this vertex shader (scene_fullscreen_quad.vert). */
+	AeronShader* fullscreen_vs;
+	/* This sampler reads depth and motion vectors, with point filtering and
+	 * clamped edges. */
+	AeronSampler* post_point_sampler;
+	/* This sampler reads AO and colour, with linear filtering and clamped
+	 * edges. */
+	AeronSampler* post_linear_sampler;
+	/* These compute the AO and the opaque directional shadow at half
+	 * resolution. */
 	AeronShader* ssao_ps;
-	AeronShader* ssao_receiver_local_ps; /* receiver-local shadow, G only */
+	/* This shader writes the receiver-local shadow, in G only. */
+	AeronShader* ssao_receiver_local_ps;
 	AeronShader* ssao_blur_ps;
 	AeronShader* ssao_blur_lq_ps;
 	AeronGraphicsPipeline* ssao_pipeline;
@@ -908,23 +915,30 @@ struct AeronScene3D {
 	AeronRenderTarget* ao_rt;
 	AeronRenderTarget* ao_blur_rt;
 	int ao_rt_w, ao_rt_h;
-	/* GTAO's depth levels: view-space depth at 1/2 to 1/16 of the depth
-	 * buffer's size, in four mips (scene_ssao_depth_mips.comp). */
+	/* GTAO's depth levels hold the view-space depth at 1/2 to 1/16 of the
+	 * depth buffer's size, in four mips (scene_ssao_depth_mips.comp). */
 	AeronComputePipeline* ssao_depth_mips_pipeline;
 	AeronTexture* ao_depth_mips;
-	/* GTAO's history (scene_ssao_history.frag): for each view, two targets
-	 * that take turns, the one to read, and the frame that wrote it (0:
-	 * none). */
-	AeronShader* ssao_history_ps;
-	AeronGraphicsPipeline* ssao_history_pipeline;
+	/* GTAO's history (scene_ssao_history.hlsli) runs in the horizontal blur
+	 * pass, so it has its own blur shaders and pipelines, in high and low
+	 * quality. Each view has two history targets and two noise variance
+	 * targets. The pass reads one pair and writes the other, then they
+	 * swap. ao_history_read is the pair to read, and ao_history_frame the
+	 * frame that wrote it (0 if none). */
+	AeronShader* ssao_blur_history_ps;
+	AeronShader* ssao_blur_lq_history_ps;
+	AeronGraphicsPipeline* ssao_blur_history_pipeline;
+	AeronGraphicsPipeline* ssao_blur_lq_history_pipeline;
 	AeronRenderTarget* ao_history[AERON_MAX_VIEWS][2];
+	AeronRenderTarget* ao_history_noise[AERON_MAX_VIEWS][2];
 	int ao_history_read[AERON_MAX_VIEWS];
 	uint64_t ao_history_frame[AERON_MAX_VIEWS];
-	/* The temporal upscaler's jitter of the frame that wrote it, in UV. */
+	/* This holds the temporal upscaler's jitter in UV, for the frame that
+	 * wrote the history. */
 	float ao_history_jitter[AERON_MAX_VIEWS][2];
-	/* Counts the frames, from 1; it varies GTAO's noise. */
+	/* This counts the frames from 1. GTAO's noise changes with it. */
 	uint64_t ao_frame;
-	/* Nonzero when the prepass wrote the motion vectors this frame. */
+	/* This is nonzero when the prepass wrote the motion vectors this frame. */
 	int ao_velocity_fresh;
 	AeronTexture* ssao_noise_tex;
 #ifdef AERON_DEBUG_UI

@@ -545,9 +545,10 @@ set(AERON_SHADER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ssao.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ssao_receiver_local.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ssao_blur.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ssao_blur_history.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ssao_blur_lq.frag.hlsl
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ssao_blur_lq_history.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ssao_depth_mips.comp.hlsl
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_ssao_history.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_mb_camera_fill.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_mb_velocity_viz.frag.hlsl
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_mb_fsr_tilemax.comp.hlsl

@@ -1,53 +1,55 @@
-/*
- * Half-resolution visibility: screen-space ambient occlusion and the opaque
- * receivers' directional shadow. The AO uses the prepass's normals and one
- * of two methods (visibility_params.w): points in a hemisphere around the
- * normal (main), or GTAO (gtao_visibility), whose output then goes through
- * its denoiser in the blur passes and its history (post.c).
+/* This file computes the visibility at half resolution: the screen-space
+ * ambient occlusion and the directional shadow of opaque receivers. The AO
+ * uses the prepass's normals and one of two methods, chosen by
+ * visibility_params.w. The hemisphere method tests points in a hemisphere
+ * around the normal (main). GTAO (gtao_visibility) then goes through its
+ * denoiser in the blur passes, and through its history (post.c).
  *
- * Two passes share this file. scene_ssao.frag writes AO (when enabled) and
- * the cascade shadow; with AERON_SSAO_RECEIVER_LOCAL_PASS,
- * scene_ssao_receiver_local.frag then rewrites the shadow (G only) of the
- * pixels the prepass flagged as receiver-local (the cockpit) from that map,
- * which the first pass skips while it is active.
+ * Two passes share this file. scene_ssao.frag writes the AO, when it is
+ * on, and the cascade shadow. Built with AERON_SSAO_RECEIVER_LOCAL_PASS,
+ * scene_ssao_receiver_local.frag then writes the shadow (G only) of the
+ * pixels that the prepass flagged as receiver-local (the cockpit), from the
+ * receiver-local shadow map. The first pass skips those pixels while the
+ * second pass runs.
  *
  * Inputs:
- *   t0 — flight depth RT (D32_FLOAT, reverse-Z: 1 at near, 0 at far)
- *   t1 — flight normal RT (R16G16_SNORM, octahedral-encoded world
- *        normal — produced by mesh FSes in the geometry sub-pass)
- *   s0 — NEAREST sampler with CLAMP_TO_EDGE (shared)
- *   b0 — SSAOUniforms: scalar projection params + SSAO knobs +
- *        world→view rotation 3×3 + pass switches
- *   b1, t2/t3 — the directional shadow: cascades in the first pass, the
- *        receiver-local map in the second
+ *   - t0 is the depth buffer (D32_FLOAT, reverse-Z: 1 at the near plane, 0
+ *     at the far plane).
+ *   - t1 holds the world normals (R16G16_SNORM, octahedral encoding), which
+ *     the mesh shaders write in the geometry pass.
+ *   - s0 is a point sampler that clamps at the edges.
+ *   - b0 holds SSAOUniforms.
+ *   - b1, t2 and t3 hold the directional shadow: the cascades in the first
+ *     pass, and the receiver-local map in the second.
  *
- * Output:
- *   RGBA16F visibility. R is ambient occlusion; G is main
- *   directional-shadow visibility for opaque forward shading; B, with probe
- *   occlusion (occupancy_dims.w), what a cone along the mirror direction
- *   meets in the occupancy; else, while the key light is in the probes
- *   (visibility_params.z, the distance of 1 m), its shadow 1 m out along
- *   the normal, for surfaces in shadow turning away from it; else G
- *   (scene_pbr_mesh_impl.hlsli's probe light). R, G and B are in [0, 1]. A
- *   is the reverse-Z depth of the source pixel, 0 for the sky.
+ * The output is RGBA16F:
+ *   - R is the AO.
+ *   - G is the directional shadow's visibility, for opaque forward shading.
+ *   - B depends on the probes. With probe occlusion (occupancy_dims.w), it
+ *     is what a cone along the mirror direction meets in the occupancy.
+ *     Otherwise, while the key light is in the probes (visibility_params.z
+ *     gives 1 m), it is the key light's shadow 1 m out along the normal,
+ *     used for surfaces in shadow that turn away from the light. Otherwise
+ *     it is G (scene_pbr_mesh_impl.hlsli's probe light).
+ *   - A is the reverse-Z depth of the source pixel, 0 for the sky.
+ * R, G and B are in [0, 1].
  *
- * Coordinate space: works in view space ("eye space") using
- * mat4_perspective_reverse_z_xy's projection. The G-buffer normal is
- * in WORLD space; we multiply by the world→view rotation 3×3 to land
- * in view space, then hemisphere-sample around it.
+ * Everything works in view space, with the projection of
+ * mat4_perspective_reverse_z_xy. view_rot rotates the world normals into
+ * view space.
  *
- * Pipeline:
- *   1. Sample depth. depth == 0 (reverse-Z far plane = sky) → return 1.
- *   2. Sample normal RT, octahedral decode, transform world → view.
- *   3. Reconstruct view-space position via the scalar projection params.
- *   4. Tangent basis around the normal, rotated per-pixel procedurally.
- *   5. For each of N tangent-space hemisphere offsets:
- *        sample_view = view_pos + radius * (TBN × offset).
- *        Forward-project sample_view → sample_uv.
- *        Compare actual surface view-Z against sample's view-Z.
- *        Range-attenuate so far samples don't false-positive on
- *        silhouettes.
- *   6. Visibility = 1 - average occlusion × intensity.
+ * The hemisphere method works like this:
+ *   1. Read the depth. A depth of 0 is the sky, which gets a visibility of
+ *      1.
+ *   2. Read the normal, decode it and rotate it into view space.
+ *   3. Rebuild the view-space position from the projection values.
+ *   4. Build a tangent basis around the normal, with a rotation that
+ *      changes from pixel to pixel.
+ *   5. For each hemisphere offset, place a point at
+ *      view_pos + radius * (TBN * offset), project it to the screen, and
+ *      compare its depth with the surface's depth there. A range test stops
+ *      far surfaces from adding occlusion at silhouettes.
+ *   6. The visibility is 1 - average occlusion * intensity.
  */
 
 #ifndef AERON_SSAO_RECEIVER_LOCAL_PASS
@@ -69,47 +71,49 @@
 
 cbuffer SSAOUniforms : register(b0, space3)
 {
-    /* Scalar projection params — same values mat4_perspective_reverse_z_xy
-     * encodes into the projection matrix. tan_h_half = 1/m[0] etc. */
+    /* These are the projection values that mat4_perspective_reverse_z_xy
+     * puts in the projection matrix: tan_h_half is 1 / m[0], and so on. */
     float tan_h_half;
     float tan_v_half;
     float near_z;
-    float proj_y_offset;      /* m[6] — reticle-aligned NDC Y bias */
-    /* SSAO knobs. radius/bias are in view-space units. */
+    /* This is m[6], which shifts NDC y to line up with the reticle. */
+    float proj_y_offset;
+    /* radius_view and bias_view are in view-space units. */
     float radius_view;
     float bias_view;
     float intensity;
-    /* 1.0 = LOW tier: 8 taps; 0.0 = HIGH tier: 16 taps. */
+    /* This is 1 in low quality (8 taps) and 0 in high quality (16 taps). */
     float low_quality;
-    float proj_x_offset;      /* m[2] — off-center NDC X bias */
-    /* Screen-space radius clamp (host: AeronScenePostDesc.ssao_*). Fractions
-     * of the NDC half-width; 0 = disabled. min raises the effective radius on
-     * distant surfaces (footprint floor) to kill the aliasing grid; max caps
-     * it on near surfaces to keep the finite tap set dense. */
+    /* This is m[2], which shifts NDC x for an off-centre view. */
+    float proj_x_offset;
+    /* These clamp the radius on screen (AeronScenePostDesc.ssao_*), as
+     * fractions of the NDC half-width. 0 turns them off. See main. */
     float min_screen_frac;
     float max_screen_frac;
-    /* Per-pixel kernel-radius jitter amount [0,1]. Breaks the discrete taps
-     * into blur-smoothable noise so a large footprint does not resolve into
-     * separate offset occlusions. 0 = off. */
+    /* This varies the kernel radius from pixel to pixel, from 0 (off) to 1.
+     * It turns the separate taps into noise that the blur can smooth, so
+     * that a large kernel doesn't show each tap's occlusion separately. */
     float sample_jitter;
-    /* World→view rotation 3×3, padded to vec4 rows for HLSL cbuffer
-     * 16-byte slot alignment (host packs as float[3][4] to match).
-     * Transforms the G-buffer world normal into view space. */
+    /* This rotates the world normals into view space. Each row is padded to
+     * 4 floats for the cbuffer's 16-byte alignment, and the host packs it
+     * as float[3][4] to match. */
     float4 view_rot[3];
-    /* x = AO enabled (else R is 1), y = receiver-local pixels skipped (the
-     * second pass writes their shadow), z = 1 m in scene units while the
-     * key light is in the probes (B), else 0, w = 1 for GTAO, 0 for the
-     * hemisphere kernel. */
+    /* x is 1 when the AO is on, otherwise R is 1. y is 1 when this pass
+     * skips the receiver-local pixels, whose shadow the second pass writes.
+     * z is 1 m in scene units while the key light is in the probes (B),
+     * otherwise 0. w is 1 for GTAO and 0 for the hemisphere method. */
     float4 visibility_params;
-    /* Probe occlusion (probe_occlusion.c): world to occupancy cells, and the
-     * occupancy's cells along x, y, z, w = 1 while it applies (B). */
+    /* Probe occlusion (probe_occlusion.c) uses these. The rows map world
+     * space to occupancy cells. occupancy_dims holds the number of cells
+     * along x, y and z, and w is 1 while probe occlusion applies (B). */
     float4 occupancy_rows[3];
     float4 occupancy_dims;
-    /* Up to four boxes in occupancy cells holding the occluders (lo, hi;
-     * lo.w = 1 when used): the cone runs only through them. */
+    /* These are up to four boxes around the occluders, in occupancy cells,
+     * as (lo, hi) pairs. lo.w is 1 when a box is used. The cone only runs
+     * through these boxes. */
     float4 occupancy_boxes[8];
-    /* x = GTAO's final power (ssao.power), y = its noise frame (0 to 63), z, w
-     * reserved. */
+    /* x holds GTAO's final power (ssao.power), y its noise frame (0 to 63)
+     * and z its slice count (post.c). w is unused. */
     float4 gtao_params;
 };
 
@@ -227,39 +231,43 @@ float evaluate_kernel_sample(float3 view_pos, float3 tangent, float3 bitangent,
 }
 
 #if !AERON_SSAO_RECEIVER_LOCAL_PASS
-/* View-space depth at 1/2, 1/4, 1/8 and 1/16 size (scene_ssao_depth_mips.comp):
- * texel c of mip k covers the depth pixels from c * 2^(k+1). */
+/* GTAO's depth levels hold the view-space depth at 1/2, 1/4, 1/8 and 1/16
+ * of the depth buffer's size (scene_ssao_depth_mips.comp). Texel c of mip k
+ * covers the depth pixels from c * 2^(k+1). */
 Texture2D<float> g_depth_mips : register(t5, space2);
 SamplerState g_depth_mips_sampler : register(s5, space2);
 
-/* GTAO (Jimenez et al. 2016, "Practical Real-Time Strategies for Accurate
- * Indirect Occlusion"), ported from Intel's XeGTAO (XeGTAO_MainPass, MIT
- * licence) with its default settings. Each slice is a plane through the
- * eye, the receiver and a screen direction. Along it, the highest point
- * seen on each side sets a horizon, and the cosine-weighted visibility
- * between the two horizons is integrated exactly.
+/* This is GTAO (Jimenez et al. 2016, "Practical Real-Time Strategies for
+ * Accurate Indirect Occlusion"), ported from Intel's XeGTAO
+ * (XeGTAO_MainPass, MIT licence) with its default settings. Each slice is
+ * a plane through the eye, the receiver and a screen direction. On each
+ * side of the receiver, the highest point in the slice sets a horizon. The
+ * cosine-weighted visibility between the two horizons is then integrated
+ * exactly.
  *
- * Differences from XeGTAO: it runs at half resolution, on the receiver of
- * each 2x2 block (main); the radius is ours (radius_view, clamped on
- * screen), without XeGTAO's 1.457 multiplier; the final power is the AO
- * power (ssao.power) instead of 2.2; and the result stays in a float
- * target instead of being packed in 8 bits.
+ * This port differs from XeGTAO in a few ways:
+ *   - It runs at half resolution, on one receiver per 2x2 block (main).
+ *   - It uses our radius (radius_view, clamped on screen), without
+ *     XeGTAO's 1.457 multiplier.
+ *   - The final power is the AO power (ssao.power) instead of 2.2.
+ *   - The result stays in a float target instead of being packed in 8
+ *     bits.
  *
- * View space here is x right, y down, z forward, as is the screen (y
- * down), so a screen direction (cos, sin) is the view direction
- * (cos, sin, 0). */
+ * View space here is x right, y down and z forward, and the screen's y
+ * also points down. So the screen direction (cos, sin) is the view
+ * direction (cos, sin, 0). */
 static const float kGtaoPi = 3.14159265f;
 /* Steps start this many full-resolution pixels away, past the receiver's
  * own pixel (XeGTAO's pixelTooCloseThreshold). */
 static const float kGtaoMinPixels = 1.3f;
-/* A step n pixels away reads the depth level log2(n) - this, rounded
+/* A step n pixels away reads depth level round(log2(n) - kGtaoLevelOffset)
  * (XeGTAO's DepthMIPSamplingOffset). Level 0 is the depth buffer. */
 static const float kGtaoLevelOffset = 3.3f;
-/* XeGTAO packs the AO in 8 bits divided by this, so a pixel's value can
- * go above 1 by this much before its denoiser averages it. */
+/* XeGTAO divides the AO by this before it packs it in 8 bits, so a
+ * pixel's AO can reach this value before the denoiser averages it. */
 static const float kGtaoTermScale = 1.5f;
 
-/* acos to about 1e-4 radians (XeGTAO_FastACos). */
+/* Approximates acos to about 1e-4 radians (XeGTAO_FastACos). */
 float gtao_acos(float x)
 {
     float a = abs(x);
@@ -267,11 +275,11 @@ float gtao_acos(float x)
     return x >= 0.0f ? r : kGtaoPi - r;
 }
 
-/* The slice angle and step offset of the AO pixel `pixel`: its index on a
- * Hilbert curve that fills 64x64 pixels drives the R2 sequence, so nearby
- * pixels get well-spread values. `frame` (0 to 63, or always 0 without a
- * temporal filter) moves the sequence on every frame (XeGTAO's
- * SpatioTemporalNoise). */
+/* Returns the slice angle and step offset of AO pixel `pixel` (XeGTAO's
+ * SpatioTemporalNoise). The pixel's index on a Hilbert curve over 64x64
+ * pixels feeds the R2 sequence, so nearby pixels get well-spread values.
+ * `frame` moves the sequence on every frame. It runs from 0 to 63, and
+ * stays 0 without a temporal filter. */
 float2 gtao_noise(uint2 pixel, uint frame)
 {
     uint x = pixel.x & 63u;
@@ -295,95 +303,145 @@ float2 gtao_noise(uint2 pixel, uint frame)
     return frac(0.5f + (float)index * float2(0.75487766624669276005f, 0.5698402909980532659114f));
 }
 
-/* The highest horizon cosine on one side of a slice. A step outside the
- * screen reads the edge pixel, as XeGTAO's clamped sampler does. `low` is
- * the side's tangent plane: a step beyond the radius falls back to it. */
-float gtao_horizon(int2 source_pixel, float2 offset, int2 last_pixel, float2 depth_size, float3 center,
-                   float3 view_vec, float falloff_mul, float falloff_add, float low, float horizon)
+/* Returns the view-space depth at `pixel` in depth level `level`, or
+ * kSsaoSkyDepth for the sky. Level 0 reads the depth buffer, and the
+ * others read the depth mips. */
+float gtao_depth(int2 pixel, float level)
 {
-    float level = clamp(round(log2(length(offset)) - kGtaoLevelOffset), 0.0f, 4.0f);
-    int2 pixel = clamp(source_pixel + int2(round(offset)), int2(0, 0), last_pixel);
-    float2 uv = (float2(pixel) + 0.5f) / depth_size;
-    float z;
     if (level == 0.0f) {
-        float depth = g_depth.SampleLevel(g_depth_sampler, uv, 0.0f).r;
-        if (depth <= 0.0f)
-            return horizon;
-        z = near_z / depth;
-    } else {
-        uint mip = (uint)level;
-        z = g_depth_mips.Load(int3(pixel >> mip, (int)mip - 1));
-        if (z >= kSsaoSkyDepth)
-            return horizon;
+        float depth = g_depth.Load(int3(pixel, 0)).r;
+        return depth > 0.0f ? near_z / depth : kSsaoSkyDepth;
     }
-    float3 delta = view_pos_at(uv, z) - center;
-    float dist = length(delta);
-    float weight = saturate(dist * falloff_mul + falloff_add);
-    return max(horizon, lerp(low, dot(delta, view_vec) / dist, weight));
+    uint mip = (uint)level;
+    return g_depth_mips.Load(int3(pixel >> mip, (int)mip - 1));
 }
 
-/* The AO of the receiver at `view_pos`, before the denoiser and with the
- * final power applied: 0.03 to kGtaoTermScale. */
-float gtao_visibility(uint2 source_pixel, uint2 depth_size, float3 view_pos, float3 view_normal, float radius,
-                      float2 noise, float final_power, bool low)
+/* Returns the highest horizon cosine on one side of a slice, after the
+ * step that reads view depth `z` at `pixel`. `ray` turns a pixel into the
+ * view direction (x / z, y / z) of its centre. `low` is the horizon of the
+ * side's tangent plane. A step beyond the radius falls back to it. So does
+ * the sky, because kSsaoSkyDepth is far beyond any radius. */
+float gtao_horizon(float2 pixel, float z, float4 ray, float3 center, float3 view_vec, float falloff_mul,
+                   float falloff_add, float low, float horizon)
 {
-    /* XeGTAO's presets: High has 3 slices of 3 steps per side, and the
-     * lower one 2 of 2. */
-    uint slice_count = low ? 2u : 3u;
-    uint step_count = low ? 2u : 3u;
-    /* Pulled toward the eye to avoid depth precision errors (XeGTAO's value
-     * for a 32-bit depth). */
+    float3 delta = float3((pixel * ray.xy + ray.zw) * z, z) - center;
+    float dist_squared = dot(delta, delta);
+    float inv_dist = rsqrt(dist_squared);
+    float weight = saturate(dist_squared * inv_dist * falloff_mul + falloff_add);
+    return max(horizon, lerp(low, dot(delta, view_vec) * inv_dist, weight));
+}
+
+/* The step arrays have room for this many steps on each side of a slice. */
+#define GTAO_MAX_STEPS 3
+
+/* Computes gtao_visibility with `slice_count` slices of `step_count` steps
+ * per side. Callers pass `step_count` as a constant so that the step loops
+ * unroll. Each slice then reads all its depths before it uses them, so the
+ * reads run in parallel. */
+float gtao_visibility_steps(uint2 source_pixel, uint2 depth_size, float3 view_pos, float3 view_normal, float radius,
+                            float2 noise, float final_power, uint slice_count, uint step_count)
+{
+    /* Pull the receiver toward the eye to avoid depth precision errors.
+     * XeGTAO uses this value for a 32-bit depth. */
     float3 center = view_pos * 0.99999f;
     float3 view_vec = normalize(-center);
-    /* Full-resolution pixels per view unit at the receiver's depth. Pixels
-     * are square, so one scale serves both axes. */
+    /* Convert the radius to full-resolution pixels at the receiver's depth.
+     * Pixels are square, so the horizontal scale works for both axes. */
     float screen_radius = radius * (float)depth_size.x * 0.5f / (tan_h_half * center.z);
     float min_step = kGtaoMinPixels / screen_radius;
+    /* A step at s * screen_radius pixels reads depth level
+     * round(log2(s) + level_offset). */
+    float level_offset = log2(screen_radius) - kGtaoLevelOffset;
     float falloff_mul = -1.0f / (radius * kSsaoFalloffRange);
     float falloff_add = (1.0f - kSsaoFalloffRange) / kSsaoFalloffRange + 1.0f;
-    int2 last_pixel = int2(depth_size) - 1;
+    float2 last_pixel = float2(depth_size) - 1.0f;
+    float2 source = float2(source_pixel);
+    /* The view direction (x / z, y / z) of pixel p's centre is
+     * p * ray.xy + ray.zw, as in view_pos_at. */
+    float2 size = float2(depth_size);
+    float4 ray = float4(2.0f * tan_h_half / size.x, 2.0f * tan_v_half / size.y,
+                        (1.0f / size.x - 1.0f - proj_x_offset) * tan_h_half,
+                        (1.0f / size.y - 1.0f + proj_y_offset) * tan_v_half);
 
-    /* Fades the AO out below a radius of 10 pixels. */
+    /* Slice k points at angle (k + noise.x) * pi / slice_count on screen.
+     * Each slice turns the previous direction by pi / slice_count, which
+     * saves a sin and a cos per slice. */
+    float phi = noise.x * kGtaoPi / (float)slice_count;
+    float2 omega = float2(cos(phi), sin(phi));
+    float2 turn = float2(cos(kGtaoPi / (float)slice_count), sin(kGtaoPi / (float)slice_count));
+
+    /* Fade the AO out when the radius is under 10 pixels. */
     float visibility = saturate((10.0f - screen_radius) / 100.0f) * 0.5f;
     [loop] for (uint slice = 0u; slice < slice_count; slice++) {
-        float phi = ((float)slice + noise.x) * kGtaoPi / (float)slice_count;
-        float2 omega = float2(cos(phi), sin(phi));
+        float2 pixels0[GTAO_MAX_STEPS];
+        float2 pixels1[GTAO_MAX_STEPS];
+        float z0[GTAO_MAX_STEPS];
+        float z1[GTAO_MAX_STEPS];
+        [unroll] for (uint step = 0u; step < step_count; step++) {
+            /* The R1 sequence spreads out the steps of the slices. Squaring
+             * puts more steps near the receiver. */
+            float step_noise = frac(noise.y + (float)(slice + step * step_count) * 0.6180339887498948482f);
+            float s = ((float)step + step_noise) / (float)step_count;
+            s = s * s + min_step;
+            float level = clamp(round(log2(s) + level_offset), 0.0f, 4.0f);
+            float2 offset = omega * (s * screen_radius);
+            /* A step outside the screen reads the edge pixel, as XeGTAO's
+             * clamped sampler does. */
+            pixels0[step] = clamp(source + round(offset), 0.0f, last_pixel);
+            pixels1[step] = clamp(source - round(offset), 0.0f, last_pixel);
+            z0[step] = gtao_depth(int2(pixels0[step]), level);
+            z1[step] = gtao_depth(int2(pixels1[step]), level);
+        }
+
         float3 direction = float3(omega, 0.0f);
         float3 ortho = direction - dot(direction, view_vec) * view_vec;
         float3 axis = normalize(cross(ortho, view_vec));
-        /* The normal projected on the slice, and its angle n from the view
+        /* Project the normal on the slice. n is its angle from the view
          * vector, positive toward `direction`. */
         float3 projected = view_normal - axis * dot(view_normal, axis);
         float projected_length = length(projected);
         float cos_n = saturate(dot(projected, view_vec) / projected_length);
-        float n = sign(dot(ortho, projected)) * gtao_acos(cos_n);
-        float low0 = cos(n + kGtaoPi * 0.5f);
-        float low1 = cos(n - kGtaoPi * 0.5f);
+        float sign_n = sign(dot(ortho, projected));
+        float n = sign_n * gtao_acos(cos_n);
+        float sin_n = sign_n * sqrt(1.0f - cos_n * cos_n);
+        /* These are the tangent plane's horizons, cos(n + pi / 2) and
+         * cos(n - pi / 2). */
+        float low0 = -sin_n;
+        float low1 = sin_n;
         float horizon0 = low0;
         float horizon1 = low1;
-        [loop] for (uint step = 0u; step < step_count; step++) {
-            /* The R1 sequence spreads the steps of the slices; squaring
-             * puts more of them near the receiver. */
-            float step_noise = frac(noise.y + (float)(slice + step * step_count) * 0.6180339887498948482f);
-            float s = ((float)step + step_noise) / (float)step_count;
-            s = s * s + min_step;
-            float2 offset = omega * (s * screen_radius);
-            horizon0 = gtao_horizon(int2(source_pixel), offset, last_pixel, float2(depth_size), center, view_vec,
-                                    falloff_mul, falloff_add, low0, horizon0);
-            horizon1 = gtao_horizon(int2(source_pixel), -offset, last_pixel, float2(depth_size), center,
-                                    view_vec, falloff_mul, falloff_add, low1, horizon1);
+        [unroll] for (uint step = 0u; step < step_count; step++) {
+            horizon0 = gtao_horizon(pixels0[step], z0[step], ray, center, view_vec, falloff_mul, falloff_add, low0,
+                                    horizon0);
+            horizon1 = gtao_horizon(pixels1[step], z1[step], ray, center, view_vec, falloff_mul, falloff_add, low1,
+                                    horizon1);
         }
-        /* XeGTAO's fudge against a slight darkening on steep slopes. */
+        /* XeGTAO adds this fudge to avoid a slight darkening on steep slopes. */
         projected_length = lerp(projected_length, 1.0f, 0.05f);
         float h0 = -gtao_acos(horizon1);
         float h1 = gtao_acos(horizon0);
-        float arc0 = (cos_n + 2.0f * h0 * sin(n) - cos(2.0f * h0 - n)) * 0.25f;
-        float arc1 = (cos_n + 2.0f * h1 * sin(n) - cos(2.0f * h1 - n)) * 0.25f;
+        float arc0 = (cos_n + 2.0f * h0 * sin_n - cos(2.0f * h0 - n)) * 0.25f;
+        float arc1 = (cos_n + 2.0f * h1 * sin_n - cos(2.0f * h1 - n)) * 0.25f;
         visibility += projected_length * (arc0 + arc1);
+        omega = float2(omega.x * turn.x - omega.y * turn.y, omega.x * turn.y + omega.y * turn.x);
     }
     visibility /= (float)slice_count;
     visibility = pow(max(visibility, 0.0f), final_power);
     return clamp(visibility, 0.03f, kGtaoTermScale);
+}
+
+/* Returns the AO of the receiver at `view_pos`, before the denoiser and
+ * after the final power, from 0.03 to kGtaoTermScale. It takes
+ * `slice_count` slices (post.c) with 3 steps per side, or 2 steps in low
+ * quality. */
+float gtao_visibility(uint2 source_pixel, uint2 depth_size, float3 view_pos, float3 view_normal, float radius,
+                      float2 noise, float final_power, uint slice_count, bool low)
+{
+    if (low)
+        return gtao_visibility_steps(source_pixel, depth_size, view_pos, view_normal, radius, noise, final_power,
+                                     slice_count, 2u);
+    return gtao_visibility_steps(source_pixel, depth_size, view_pos, view_normal, radius, noise, final_power,
+                                 slice_count, 3u);
 }
 #endif
 
@@ -508,7 +566,7 @@ float4 main(VSOut i) : SV_Target0
     float2 enc = g_normal.SampleLevel(g_normal_sampler, receiver_uv, 0.0f).rg;
     float3 world_normal = oct_decode(enc);
     bool receiver_local = oct_flag(enc);
-    /* Derivatives before any per-pixel branch. */
+    /* Take the derivatives before any branch that depends on the pixel. */
     float3 world_pos = world_pos_from_view(view_pos);
     float3 world_pos_dx = ddx(world_pos);
     float3 world_pos_dy = ddy(world_pos);
@@ -534,12 +592,11 @@ float4 main(VSOut i) : SV_Target0
     float rotation_noise;
     float radius_noise;
     if (low) {
-        /* Match the stochastic sequence to LOW's 5x5 resolve. Both linear
-         * transforms are invertible modulo five, so every 5x5 neighbourhood
-         * contains each of the 25 rotation and radius strata exactly once.
-         * The bilateral resolve therefore cancels the pattern on continuous
-         * surfaces instead of turning white-noise imbalance into broad
-         * screen-fixed clumps. */
+        /* Match the noise to the low-quality blur's 5x5 texels. Both linear
+         * maps are invertible modulo 5, so every 5x5 block holds each of
+         * the 25 rotation and radius values exactly once. The blur then
+         * cancels the pattern on continuous surfaces. With white noise, the
+         * uneven values would leave broad clumps fixed on the screen. */
         uint2 tile = (uint2)i.position.xy % 5u;
         uint rotation_index =
             ((tile.x + 2u * tile.y) % 5u)
@@ -550,8 +607,9 @@ float4 main(VSOut i) : SV_Target0
         rotation_noise = ((float)rotation_index + 0.5f) * (1.0f / 25.0f);
         radius_noise = ((float)radius_index + 0.5f) * (1.0f / 25.0f);
     } else {
-        /* Preserve the approved high-quality distribution exactly. Its wider
-         * separable denoiser removes this high-frequency IGN pattern. */
+        /* Keep this noise exactly as it is: it was tuned and approved. High
+         * quality's wider blur removes this high-frequency interleaved
+         * gradient noise. */
         rotation_noise = frac(52.9829189f *
                               frac(dot(i.position.xy,
                                        float2(0.06711056f, 0.00583715f))));
@@ -562,7 +620,7 @@ float4 main(VSOut i) : SV_Target0
         jh ^= jh >> 15;
         radius_noise = (float)jh * (1.0f / 4294967296.0f);
     }
-    float ang = rotation_noise * 6.2831853f;       /* 2π */
+    float ang = rotation_noise * 6.2831853f;
     float3 random_vec = float3(cos(ang), sin(ang), 0.0f);
     float3 T = normalize(random_vec - view_normal *
                                        dot(random_vec, view_normal));
@@ -570,31 +628,32 @@ float4 main(VSOut i) : SV_Target0
 
     int taps = low ? KERNEL_LOW_COUNT : KERNEL_COUNT;
 
-    /* Screen-space radius clamp.
+    /* Clamp the radius on screen.
      *
-     * The kernel radius is in WORLD/view units, so its projected screen
-     * footprint is radius_view / (tan_h_half * view_z): it shrinks with
-     * distance. Below ~1 texel every tap lands in the same depth texel, so
-     * the discrete kernel/rotation aliases against the texel grid as a fixed
-     * pattern (the grid on distant hulls). Above a few texels the field is
-     * well sampled; too far above it, the finite tap set separates into
-     * visibly offset occlusion copies on near surfaces.
+     * The kernel radius is in view units, so its size on screen is
+     * radius_view / (tan_h_half * view_z), and it shrinks with distance.
+     * Below about 1 texel, every tap lands in the same depth texel, and the
+     * kernel's rotation aliases against the texel grid as a fixed pattern
+     * (the grid on distant hulls). Above a few texels, the AO is well
+     * sampled. Far above that, the taps separate into visible offset copies
+     * of the occlusion on near surfaces.
      *
-     * Clamp the EFFECTIVE radius so its projected footprint stays in a sane
-     * band, distance-adaptively:
-     *   - min_screen_frac raises the radius on distant surfaces (footprint
-     *     floor) — this is what removes the grid. 0 = off.
-     *   - max_screen_frac caps it on near surfaces (footprint ceiling) to
-     *     keep the taps dense. 0 = off (near behaviour unchanged).
-     * Fractions are of the NDC half-width; footprint_texels ~= frac * ao_w.
-     * bias/range scale with the effective radius so the tuned ratio holds. */
+     * So the radius is clamped to keep its size on screen in a good range:
+     *   - min_screen_frac raises the radius on distant surfaces. This
+     *     removes the grid. 0 turns it off.
+     *   - max_screen_frac caps the radius on near surfaces to keep the taps
+     *     dense. 0 turns it off.
+     * Both are fractions of the NDC half-width, so the size in texels is
+     * about frac * ao_w. The bias and the range scale with the clamped
+     * radius, so their tuned ratio holds. */
     float r_eff = ssao_effective_radius(radius_view, min_screen_frac, max_screen_frac, tan_h_half, view_pos.z);
 
-    /* GTAO takes its own noise, and no radius jitter. Its output goes to
-     * the denoiser in the blur passes (scene_ssao_gtao_denoise.hlsli). */
+    /* GTAO uses its own noise and no radius jitter. The denoiser in the
+     * blur passes smooths its output (scene_ssao_gtao_denoise.hlsli). */
     if (visibility_params.w != 0.0f) {
         float visibility = gtao_visibility(source_pixel, depth_size, view_pos, view_normal, r_eff,
-                                           gtao_noise(visibility_pixel, (uint)gtao_params.y), gtao_params.x, low);
+                                           gtao_noise(visibility_pixel, (uint)gtao_params.y), gtao_params.x,
+                                           (uint)gtao_params.z, low);
         float gtao = max(1.0f - (1.0f - visibility) * intensity, 0.0f);
         return float4(gtao, saturate(shadow), saturate(key), depth);
     }
