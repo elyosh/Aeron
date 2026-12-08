@@ -6,10 +6,10 @@
  * dithering and color tints caused by the 256 colors of an RGB565 palette,
  * as in the 8-bit textures of OPT models. OpenXWA's mod importer runs it on
  * the textures of the models it converts. The network's design comes from
- * descreen, a network for inverse halftoning. OpenXWA trains the network
- * (see docs/cnn there), and its export_tza.py writes the weights as a TZA
- * file. texture_restore.tza holds the trained weights. The build copies it
- * to networks/ beside the programs, and OpenXWA ships it in
+ * descreen, a network for inverse halftoning. OpenXWA trains the network in
+ * PyTorch, and export_tza.py, next to this file, converts its weights to a
+ * TZA file. texture_restore.tza holds the trained weights. The build copies
+ * it to networks/ beside the programs, and OpenXWA ships it in
  * resources/aeron/networks/. Programs find it with cnn_network_path
  * (cnn.h).
  *
