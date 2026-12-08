@@ -849,11 +849,8 @@ static void set_game_lighting(AeronScene3D* scene, const CaptureConfig* config) 
 	float light[23][4] = {
 		[0] = { game->key_probe_shadow >= 0 ? 1.0f : 0.0f, fmaxf(game->key_probe_shadow, 0.0f),
 				(float)game->isolate, game->key_shadow_all_sides ? 0.0f : 1.0f },
-		/* GTAO applies the power in its own pass. */
-		[1] = { 0, game->ssao.ssao_intensity,
-				game->ssao.ssao_method == AERON_SCENE_SSAO_GTAO ? 1.0f : game->ssao.ssao_power,
-				0 },                               /* reserved, AO, reserved */
-		[2] = { 0, game->ssao.ssao_direct, 1, 0 }, /* reserved, AO, spec_geom_adapt */
+		[1] = { 0, game->ssao.ssao_intensity, game->ssao.ssao_power, 0 }, /* reserved, AO, reserved */
+		[2] = { 0, game->ssao.ssao_direct, 1, 0 },                        /* reserved, AO, spec_geom_adapt */
 	};
 	for (int k = 0; k < 3; ++k) {
 		light[4][k] = game->sun_direction[k];

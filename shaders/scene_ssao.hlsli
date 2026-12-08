@@ -112,8 +112,8 @@ cbuffer SSAOUniforms : register(b0, space3)
      * as (lo, hi) pairs. lo.w is 1 when a box is used. The cone only runs
      * through these boxes. */
     float4 occupancy_boxes[8];
-    /* x holds GTAO's final power (ssao.power), y its noise frame (0 to 63)
-     * and z its slice count (post.c). w is unused. */
+    /* y holds GTAO's noise frame (0 to 63) and z its slice count (post.c).
+     * x and w are unused. */
     float4 gtao_params;
 };
 
@@ -249,7 +249,9 @@ SamplerState g_depth_mips_sampler : register(s5, space2);
  *   - It runs at half resolution, on one receiver per 2x2 block (main).
  *   - It uses our radius (radius_view, clamped on screen), without
  *     XeGTAO's 1.457 multiplier.
- *   - The final power is the AO power (ssao.power) instead of 2.2.
+ *   - The mesh shaders apply the AO power (ssao.power) after the denoiser
+ *     and the history, instead of XeGTAO's 2.2 before them. The average AO
+ *     then doesn't depend on the number of slices.
  *   - The result stays in a float target instead of being packed in 8
  *     bits.
  *
@@ -339,7 +341,7 @@ float gtao_horizon(float2 pixel, float z, float4 ray, float3 center, float3 view
  * unroll. Each slice then reads all its depths before it uses them, so the
  * reads run in parallel. */
 float gtao_visibility_steps(uint2 source_pixel, uint2 depth_size, float3 view_pos, float3 view_normal, float radius,
-                            float2 noise, float final_power, uint slice_count, uint step_count)
+                            float2 noise, uint slice_count, uint step_count)
 {
     /* Pull the receiver toward the eye to avoid depth precision errors.
      * XeGTAO uses this value for a 32-bit depth. */
@@ -426,22 +428,19 @@ float gtao_visibility_steps(uint2 source_pixel, uint2 depth_size, float3 view_po
         omega = float2(omega.x * turn.x - omega.y * turn.y, omega.x * turn.y + omega.y * turn.x);
     }
     visibility /= (float)slice_count;
-    visibility = pow(max(visibility, 0.0f), final_power);
     return clamp(visibility, 0.03f, kGtaoTermScale);
 }
 
-/* Returns the AO of the receiver at `view_pos`, before the denoiser and
- * after the final power, from 0.03 to kGtaoTermScale. It takes
- * `slice_count` slices (post.c) with 3 steps per side, or 2 steps in low
- * quality. */
+/* Returns the AO of the receiver at `view_pos`, before the denoiser and the
+ * power, from 0.03 to kGtaoTermScale. It takes `slice_count` slices
+ * (post.c) with 3 steps per side, or 2 steps in low quality. */
 float gtao_visibility(uint2 source_pixel, uint2 depth_size, float3 view_pos, float3 view_normal, float radius,
-                      float2 noise, float final_power, uint slice_count, bool low)
+                      float2 noise, uint slice_count, bool low)
 {
     if (low)
-        return gtao_visibility_steps(source_pixel, depth_size, view_pos, view_normal, radius, noise, final_power,
-                                     slice_count, 2u);
-    return gtao_visibility_steps(source_pixel, depth_size, view_pos, view_normal, radius, noise, final_power,
-                                 slice_count, 3u);
+        return gtao_visibility_steps(source_pixel, depth_size, view_pos, view_normal, radius, noise, slice_count,
+                                     2u);
+    return gtao_visibility_steps(source_pixel, depth_size, view_pos, view_normal, radius, noise, slice_count, 3u);
 }
 #endif
 
@@ -652,8 +651,8 @@ float4 main(VSOut i) : SV_Target0
      * blur passes smooths its output (scene_ssao_gtao_denoise.hlsli). */
     if (visibility_params.w != 0.0f) {
         float visibility = gtao_visibility(source_pixel, depth_size, view_pos, view_normal, r_eff,
-                                           gtao_noise(visibility_pixel, (uint)gtao_params.y), gtao_params.x,
-                                           (uint)gtao_params.z, low);
+                                           gtao_noise(visibility_pixel, (uint)gtao_params.y), (uint)gtao_params.z,
+                                           low);
         float gtao = max(1.0f - (1.0f - visibility) * intensity, 0.0f);
         return float4(gtao, saturate(shadow), saturate(key), depth);
     }

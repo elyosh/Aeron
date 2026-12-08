@@ -813,14 +813,13 @@ int AeronScenePost_RunSsao(struct AeronScene3D* s, AeronCommandBuffer* cmd, int 
 				? 1.0f / s->probe_sets[0].metres_per_unit
 				: 0.0f;
 		su.visibility_params[3] = gtao ? 1.0f : 0.0f;
-		su.gtao_params[0] = s->post.ssao_power;
 		su.gtao_params[1] = gtao_temporal ? (float)(s->ao_frame % 64u) : 0.0f;
 		/* High uses XeGTAO's 3 slices of 3 steps per side, and Low 2 of 2.
 		 * With the history, High drops to 2 slices: the slices turn on
 		 * every frame, and the history averages them over many frames. The
-		 * AO comes out a little lighter, because the final power applies to
-		 * each frame before the average. High keeps 3 steps: each side
-		 * keeps its highest horizon, so fewer steps find less AO. */
+		 * mesh shaders apply the power after the history, so the average AO
+		 * stays the same. High keeps 3 steps: each side keeps its highest
+		 * horizon, so fewer steps find less AO. */
 		su.gtao_params[2] = low || gtao_history ? 2.0f : 3.0f;
 		AeronSceneProbeOcclusion_OccupancyMapping(s, su.occupancy_rows, su.occupancy_dims,
 												  su.occupancy_boxes);
@@ -951,8 +950,7 @@ int AeronScenePost_DebugVisualizeSsao(struct AeronScene3D* s, AeronCommandBuffer
 	}
 	const SsaoDebugUniforms uniforms = {
 		.intensity = s->post.ssao_intensity,
-		/* GTAO's AO already has its power. */
-		.power = s->post.ssao_method == AERON_SCENE_SSAO_GTAO ? 1.0f : s->post.ssao_power,
+		.power = s->post.ssao_power,
 	};
 	return AeronScenePost_Fullscreen(cmd, s->ssao_debug_pipeline, s->scene_rt_out, &visibility,
 									 &s->post_linear_sampler, 1, &uniforms, sizeof uniforms,
