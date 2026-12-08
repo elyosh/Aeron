@@ -984,7 +984,7 @@ static bool bake_xwau(Conversion* c, const ModelConversion* mc, const opt_file_t
 	XwauAnim_Report(c->anim);
 	c->has_baked =
 		XwauGltf_Bake(opt, basename, c->materials, &untextured, XwauAnim_Any(c->anim) ? c->anims : NULL,
-					  screens, c->skins.skins.variant_count ? &c->skins : NULL, &c->baked);
+					  screens, c->skins.skins.variant_count ? &c->skins : NULL, &mc->restore, &c->baked);
 	if (!c->has_baked)
 		return false;
 	OptGltfMaterialOptions* m = &c->options.material;
@@ -1087,8 +1087,10 @@ bool ModelConversion_Build(const ModelConversion* mc, const char* opt_path, cons
 	c->options.model.seen_close = seen_close(basename);
 	c->options.model.emissive_light = ModelConversion_GetsEmissiveLight(basename);
 	/* The classic emission of the model, as physical radiance. */
-	if (ok)
+	if (ok) {
 		c->options.material.emission_radiance = CLASSIC_RADIANCE;
+		c->options.material.restore = mc->restore;
+	}
 	ok = ok && OptGltf_Build(opt, basename, &c->options, opt_path, &model->document);
 	if (ok && mc->xwau)
 		XwauGltf_ReportSkins(&c->baked, basename);

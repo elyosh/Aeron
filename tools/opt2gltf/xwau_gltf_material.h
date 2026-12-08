@@ -149,11 +149,15 @@ typedef struct XwauGltfMaterials {
  * texture, and `anims` may be NULL. `screens` has one entry per texture or
  * is NULL. Screen surfaces get no skins. `skins` may be NULL. The skins
  * become skin layers and skin variants (xwau_gltf_skins.h). Image files are
- * named after `basename`.
- * Returns false when out of memory or when the skins are invalid. */
+ * named after `basename`. `restore` may be NULL. If it is set, the colors
+ * of each 8-bit texture are restored before the bake. A skin replaces the
+ * colors of its texture, so its layer doesn't need restored colors.
+ * Returns false when out of memory, when the skins are invalid or when a
+ * restoration fails. */
 bool XwauGltf_Bake(const opt_file_t* opt, const char* basename, const XwauGltfMaterial* materials,
 				   const XwauGltfMaterial* untextured, const XwauGltfAnim* anims,
-				   const OptGltfScreen* screens, const struct XwauSkins* skins, XwauGltfMaterials* out);
+				   const OptGltfScreen* screens, const struct XwauSkins* skins, const OptGltfRestore* restore,
+				   XwauGltfMaterials* out);
 
 /* Writes the counts of skin variants and layers as a detail line. */
 void XwauGltf_ReportSkins(const XwauGltfMaterials* materials, const char* basename);

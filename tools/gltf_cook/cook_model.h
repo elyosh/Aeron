@@ -12,6 +12,12 @@
 
 #include "gltf_cook.h"
 
+/* Raise this version number when a change, including to the texture
+ * encoders (imgbake), the LODs or the flight data, changes the GLB cooked
+ * from the same glTF. The mod importer then converts the models again
+ * instead of reusing the ones from the previous import. */
+#define GLTF_COOK_VERSION 1
+
 /* Cooks `input` into the GLB `glb`, then adds the cooked flight data, with
  * the probes bake in `probes_dir` when it is set. Both are done in memory,
  * and the GLB is written once, as <glb>.tmp, then renamed, so `glb` is never

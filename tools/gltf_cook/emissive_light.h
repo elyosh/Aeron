@@ -38,7 +38,8 @@
  *
  * The bake runs on a GPU (aeron_emissive_light_gpu_open): the light takes
  * 256 samples per texel, and Open Image Denoise's lightmap network removes
- * their noise. Without a GPU, models get no emissive light. */
+ * their noise. The bake needs a GPU, and the network's weights file
+ * (AERON_EMISSIVE_LIGHT_DENOISER). */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -70,10 +71,17 @@ void aeron_emissive_light_eye_from_craft_type(const float cockpit_eye_m[3], Aero
  * threads can share it, and they take turns on it. */
 typedef struct AeronEmissiveLightGpu AeronEmissiveLightGpu;
 
+/* Names the denoiser's weights file, for cnn_network_path (cnn.h). The file
+ * holds the weights of Open Image Denoise's lightmap network
+ * (third_party/oidn-weights). */
+#define AERON_EMISSIVE_LIGHT_DENOISER "rtlightmap_hdr.tza"
+
 /* Opens a GPU for the bake, and starts SDL's video subsystem if it isn't
- * running. Returns NULL, with a warning in the tool log, when there is no
- * GPU that the bake can use: then models get no emissive light. */
-AeronEmissiveLightGpu* aeron_emissive_light_gpu_open(void);
+ * running. `denoiser` points to the `size` bytes of the denoiser's weights
+ * file. The caller can free them after the call. Returns NULL, with an
+ * error in the tool log, when there is no GPU that the bake can use or the
+ * weights don't load. */
+AeronEmissiveLightGpu* aeron_emissive_light_gpu_open(const void* denoiser, size_t size);
 void aeron_emissive_light_gpu_close(AeronEmissiveLightGpu* gpu);
 
 typedef struct AeronEmissiveLightReport {
@@ -121,13 +129,14 @@ typedef enum AeronEmissiveLightResult {
  * the light from the previous import. */
 #define EMISSIVE_LIGHT_BAKE_VERSION 3
 
-/* Computes a hash of everything that a bake of the cooked GLB `glb` reads:
- * the model, the effect library files that it names, the hints, `force`,
- * and EMISSIVE_LIGHT_BAKE_VERSION. Two bakes with the same hash give the
- * same light. Returns false if the GLB can't be parsed or a file can't be
- * read. */
-bool aeron_emissive_light_input_hash(const uint8_t* glb, size_t size, const char* effects_dir,
-									 const AeronEmissiveLightHints* hints, bool force, uint64_t hash[2]);
+/* Computes a hash of everything that a bake of the cooked GLB `glb` on
+ * `gpu` reads: the model, the effect library files that it names, the
+ * hints, `force`, the denoiser's weights and EMISSIVE_LIGHT_BAKE_VERSION.
+ * Two bakes with the same hash give the same light. Returns false if the
+ * GLB can't be parsed or a file can't be read. */
+bool aeron_emissive_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* glb, size_t size,
+									 const char* effects_dir, const AeronEmissiveLightHints* hints,
+									 bool force, uint64_t hash[2]);
 
 /* Bakes the emissive light of the cooked GLB `glb` on `gpu`, which can't be
  * NULL, and on up to `jobs` threads. `effects_dir`, which may be NULL, is the

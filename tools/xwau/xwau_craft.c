@@ -10,6 +10,7 @@
 
 #include "aeron/asset/flight_names.h"
 #include "cJSON.h"
+#include "gltf_json.h"
 #include "util.h"
 #include "xwau_config.h"
 #include "xwau_game_tables.h"
@@ -1278,34 +1279,21 @@ static void write_weapons(FILE* f, const XwauNames* names, const XwauStockValues
    header and the JSON chunk are read, not the buffers. A missing or
    malformed file has none. */
 static bool glb_material_has_tag(const char* path, const char* tag) {
-	FILE* f = fopen(path, "rb");
-	if (!f)
-		return false;
-	unsigned char header[20];
-	char* json = NULL;
+	size_t size = 0;
+	char* json = GltfJson_Read(path, &size);
+	cJSON* document = json ? cJSON_ParseWithLength(json, size) : NULL;
+	free(json);
 	bool found = false;
-	if (fread(header, 1, sizeof header, f) == sizeof header && memcmp(header, "glTF", 4) == 0 &&
-		memcmp(header + 16, "JSON", 4) == 0) {
-		const uint32_t length = (uint32_t)header[12] | (uint32_t)header[13] << 8 |
-								(uint32_t)header[14] << 16 | (uint32_t)header[15] << 24;
-		json = length ? (char*)malloc(length) : NULL;
-		if (json && fread(json, 1, length, f) == length) {
-			cJSON* document = cJSON_ParseWithLength(json, length);
-			const cJSON* materials = cJSON_GetObjectItemCaseSensitive(document, "materials");
-			const cJSON* material;
-			cJSON_ArrayForEach(material, materials) {
-				const cJSON* own = cJSON_GetObjectItemCaseSensitive(
-					cJSON_GetObjectItemCaseSensitive(material, "extensions"), "AERON_flight_model");
-				const cJSON* name;
-				cJSON_ArrayForEach(name, cJSON_GetObjectItemCaseSensitive(own, "tags")) {
-					found |= cJSON_IsString(name) && strcmp(name->valuestring, tag) == 0;
-				}
-			}
-			cJSON_Delete(document);
+	const cJSON* material;
+	cJSON_ArrayForEach(material, cJSON_GetObjectItemCaseSensitive(document, "materials")) {
+		const cJSON* own = cJSON_GetObjectItemCaseSensitive(
+			cJSON_GetObjectItemCaseSensitive(material, "extensions"), "AERON_flight_model");
+		const cJSON* name;
+		cJSON_ArrayForEach(name, cJSON_GetObjectItemCaseSensitive(own, "tags")) {
+			found |= cJSON_IsString(name) && strcmp(name->valuestring, tag) == 0;
 		}
 	}
-	free(json);
-	fclose(f);
+	cJSON_Delete(document);
 	return found;
 }
 

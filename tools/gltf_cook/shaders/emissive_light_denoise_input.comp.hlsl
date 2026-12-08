@@ -1,15 +1,16 @@
-// The denoiser's input transform, Open Image Denoise's for HDR colour with
-// its log transfer function: times the input scale, clamped to [0, max
-// float], then log(x + 1) / log(65505). It writes the network's input, which
-// is padded to a multiple of 16 with zeros, as half floats: red and green in
-// the first plane, then blue and zero (emissive_light_denoise_conv.hlsli).
+// Applies the denoiser's input transform, which is Open Image Denoise's
+// transform for HDR color with its log transfer function. It multiplies by
+// the input scale, clamps to [0, max float], then computes
+// log(x + 1) / log(65505). It writes the network's input as half floats,
+// padded to a multiple of 16 with zeros: red and green in the first plane,
+// then blue and zero (a tensor of 3 channels: cnn.h).
 StructuredBuffer<float> g_color : register(t0, space0); // RGB per texel, top row first
 RWStructuredBuffer<uint> g_dst : register(u0, space1);
 
 cbuffer Params : register(b0, space2) {
 	uint g_h, g_w; // padded
 	uint g_image_h, g_image_w;
-	float g_scale; // the input scale
+	float g_scale; // scales the input
 	float g_norm;  // 1 / log(65505)
 	uint g_stride; // threads per row of the dispatch
 	uint g_pad;

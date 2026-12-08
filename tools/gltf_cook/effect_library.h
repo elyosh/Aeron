@@ -27,11 +27,13 @@ extern "C" {
 
 struct cJSON;
 
-/* The version of what makes a library's files from its inputs: baking the
- * images by kind, packing and encoding them. Raise it with any change that
- * alters the files built from the same inputs, including in the encoder
- * (imgbake): the inputs hash a library's index records includes it, so the
- * tools rebuild every library once, and only then. */
+/* Raise this version number with any change that alters the files built
+ * from a library's inputs: baking the images by kind, packing them, or
+ * encoding them, including in the encoder (imgbake). Each library's index
+ * records an inputs hash that includes this number, so the tools then
+ * rebuild every library once. The cockpit light depends on the libraries,
+ * so the mod importer also converts the models again instead of reusing
+ * them with their light. */
 #define EFFECT_LIBRARY_BAKE_VERSION 5
 
 #define EFFECT_LIBRARY_PAGE_SIZE 2176

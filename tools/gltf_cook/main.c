@@ -21,6 +21,7 @@
  */
 
 #include "bc7_codec.h"
+#include "cnn.h"
 #include "cook_model.h"
 #include "effect_files.h"
 #include "effect_library.h"
@@ -127,12 +128,13 @@ static void usage(void) {
 					"\n"
 					"--emissive-light bakes the light that a cooked model's lit surfaces,\n"
 					"such as a cockpit's panels, cast on the model, and writes it into the\n"
-					"model. It needs a GPU, and the `emissiveLight` key on the model's root\n"
-					"(--force bakes any model). --craft gives the cockpit's craft model,\n"
-					"for the pilot's eye and the parts that profiles hide. --eye gives the\n"
-					"eye in metres; a pilot_eye hardpoint in the craft model wins over it.\n"
-					"--effects-dir gives the effect libraries of the flipbook frames;\n"
-					"without it, the bake uses the static emission.\n");
+					"model. It needs a GPU, the denoiser's weights (rtlightmap_hdr.tza in\n"
+					"networks/ beside the program), and the `emissiveLight` key on the\n"
+					"model's root (--force bakes any model). --craft gives the cockpit's\n"
+					"craft model, for the pilot's eye and the parts that profiles hide.\n"
+					"--eye gives the eye position in metres; a pilot_eye hardpoint in the\n"
+					"craft model overrides it. --effects-dir gives the effect libraries of the\n"
+					"flipbook frames; without it, the bake uses the static emission.\n");
 	exit(2);
 }
 
@@ -349,7 +351,20 @@ static int bake_emissive_light(int argc, char** argv) {
 	uint8_t* out = NULL;
 	size_t out_size = 0;
 	AeronEmissiveLightReport report;
-	AeronEmissiveLightGpu* gpu = aeron_emissive_light_gpu_open();
+	char denoiser_path[4096];
+	uint8_t* denoiser = NULL;
+	size_t denoiser_size = 0;
+	if (!cnn_network_path(AERON_EMISSIVE_LIGHT_DENOISER, denoiser_path, sizeof denoiser_path) ||
+		!read_whole_file(denoiser_path, &denoiser, &denoiser_size)) {
+		ToolLog_Write(TOOL_LOG_ERROR,
+					  "[aeron_gltf_cook] can't read the denoiser's weights, %s, in networks/ "
+					  "beside the program",
+					  AERON_EMISSIVE_LIGHT_DENOISER);
+		free(bytes);
+		return 1;
+	}
+	AeronEmissiveLightGpu* gpu = aeron_emissive_light_gpu_open(denoiser, denoiser_size);
+	free(denoiser);
 	if (!gpu) {
 		free(bytes);
 		return 1;

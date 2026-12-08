@@ -1,9 +1,10 @@
 #ifndef AERON_GLTF_COOK_EMISSIVE_LIGHT_DENOISE_H
 #define AERON_GLTF_COOK_EMISSIVE_LIGHT_DENOISE_H
 
-/* The denoiser of the emissive light bake on the GPU: the U-Net of Open
- * Image Denoise's RTLightmap filter for HDR lightmaps, with its weights
- * (third_party/oidn-weights), in compute shaders
+/* Denoises the emissive light bake on the GPU with the U-Net of Open Image
+ * Denoise's RTLightmap filter for HDR lightmaps and its weights
+ * (third_party/oidn-weights). It runs aeron_cnn's convolutions (cnn.h)
+ * between its own input and output shaders
  * (shaders/emissive_light_denoise_*.hlsl).
  *
  * It denoises the light of one emitter at a time, as an image the size of

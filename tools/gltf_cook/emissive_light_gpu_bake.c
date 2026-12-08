@@ -137,9 +137,9 @@ static EmissiveGpuResult upload_scene(Light* light) {
 	}
 	memcpy(tree, emitters->tree_points, (size_t)emitters->point_count * sizeof *tree);
 	memcpy(tree + emitters->point_count, in->reach_first, ((size_t)in->tile_count + 1) * sizeof *tree);
-	light->scene = emissive_gpu_upload(light->gpu, scene, scene_bytes);
-	light->tree = emissive_gpu_upload(light->gpu, tree, tree_count * sizeof *tree);
-	light->bvh = emissive_gpu_upload(light->gpu, bvh.data, bvh.size * 16);
+	light->scene = compute_gpu_upload(&light->gpu->compute, scene, scene_bytes);
+	light->tree = compute_gpu_upload(&light->gpu->compute, tree, tree_count * sizeof *tree);
+	light->bvh = compute_gpu_upload(&light->gpu->compute, bvh.data, bvh.size * 16);
 	free(scene);
 	free(tree);
 	free(bvh.data);
@@ -177,13 +177,13 @@ static bool make_slots(Light* light) {
 	for (int s = 0; s < 2; ++s) {
 		Slot* slot = &light->slots[s];
 		AeronEmissiveLightGpu* gpu = light->gpu;
-		slot->texels = emissive_gpu_buffer(gpu, texel_bytes, false);
-		slot->entries = emissive_gpu_buffer(gpu, entry_bytes, false);
-		slot->estimates = emissive_gpu_buffer(gpu, (uint64_t)most_entries * TILE_TEXELS * 4, true);
-		slot->totals = emissive_gpu_buffer(gpu, (uint64_t)most_tiles * TILE_TEXELS * 4, true);
-		slot->out = emissive_gpu_buffer(gpu, out_bytes, true);
-		slot->upload = emissive_gpu_transfer(gpu, texel_bytes + entry_bytes + 4, true);
-		slot->download = emissive_gpu_transfer(gpu, out_bytes, false);
+		slot->texels = compute_gpu_buffer(&gpu->compute, texel_bytes, false);
+		slot->entries = compute_gpu_buffer(&gpu->compute, entry_bytes, false);
+		slot->estimates = compute_gpu_buffer(&gpu->compute, (uint64_t)most_entries * TILE_TEXELS * 4, true);
+		slot->totals = compute_gpu_buffer(&gpu->compute, (uint64_t)most_tiles * TILE_TEXELS * 4, true);
+		slot->out = compute_gpu_buffer(&gpu->compute, out_bytes, true);
+		slot->upload = compute_gpu_transfer(&gpu->compute, texel_bytes + entry_bytes + 4, true);
+		slot->download = compute_gpu_transfer(&gpu->compute, out_bytes, false);
 		if (!slot->texels || !slot->entries || !slot->estimates || !slot->totals || !slot->out ||
 			!slot->upload || !slot->download)
 			return false;
@@ -195,7 +195,7 @@ static bool make_slots(Light* light) {
  * the ray counter's zero. */
 static bool fill_batch(Light* light, Slot* slot) {
 	const EmissiveGpuLightInput* in = light->in;
-	uint8_t* mapped = SDL_MapGPUTransferBuffer(light->gpu->device, slot->upload, false);
+	uint8_t* mapped = SDL_MapGPUTransferBuffer(light->gpu->compute.device, slot->upload, false);
 	if (!mapped)
 		return false;
 	in->texels(in->context, slot->tile_first, slot->tile_end, (EmissiveGpuTexel*)mapped);
@@ -209,14 +209,14 @@ static bool fill_batch(Light* light, Slot* slot) {
 			entry[3] = 0;
 		}
 	memset(mapped + light->zero_at, 0, 4);
-	SDL_UnmapGPUTransferBuffer(light->gpu->device, slot->upload);
+	SDL_UnmapGPUTransferBuffer(light->gpu->compute.device, slot->upload);
 	return true;
 }
 
 /* Uploads the batch, runs its three passes and downloads its light. */
 static bool submit_batch(Light* light, Slot* slot) {
 	AeronEmissiveLightGpu* gpu = light->gpu;
-	SDL_GPUCommandBuffer* commands = SDL_AcquireGPUCommandBuffer(gpu->device);
+	SDL_GPUCommandBuffer* commands = SDL_AcquireGPUCommandBuffer(gpu->compute.device);
 	if (!commands)
 		return false;
 	const uint32_t tiles = slot->tile_end - slot->tile_first;
@@ -239,17 +239,17 @@ static bool submit_batch(Light* light, Slot* slot) {
 	params.tile_count = tiles;
 	params.rays_at = (uint32_t)slot->value_count;
 	uint32_t gx, gy;
-	SDL_GPUBuffer* reads[7] = { slot->texels, slot->entries, light->scene, light->tree,
-								light->bvh,   gpu->empty,    gpu->empty };
-	emissive_gpu_groups(slot->entry_count, &gx, &gy, &params.stride);
+	SDL_GPUBuffer* reads[7] = { slot->texels, slot->entries,      light->scene,      light->tree,
+								light->bvh,   gpu->compute.empty, gpu->compute.empty };
+	compute_gpu_groups(slot->entry_count, &gx, &gy, &params.stride);
 	emissive_gpu_dispatch(gpu, commands, EMISSIVE_PIPELINE_ESTIMATE, reads, 7, slot->estimates, &params,
 						  sizeof params, gx, gy, 1);
 	reads[5] = slot->estimates;
-	emissive_gpu_groups(tiles, &gx, &gy, &params.stride);
+	compute_gpu_groups(tiles, &gx, &gy, &params.stride);
 	emissive_gpu_dispatch(gpu, commands, EMISSIVE_PIPELINE_TOTAL, reads, 7, slot->totals, &params,
 						  sizeof params, gx, gy, 1);
 	reads[6] = slot->totals;
-	emissive_gpu_groups(slot->entry_count, &gx, &gy, &params.stride);
+	compute_gpu_groups(slot->entry_count, &gx, &gy, &params.stride);
 	emissive_gpu_dispatch(gpu, commands, EMISSIVE_PIPELINE_SAMPLE, reads, 7, slot->out, &params,
 						  sizeof params, gx, gy, 1);
 
@@ -257,15 +257,16 @@ static bool submit_batch(Light* light, Slot* slot) {
 	SDL_DownloadFromGPUBuffer(copy, &(SDL_GPUBufferRegion) { slot->out, 0, value_bytes + 4 },
 							  &(SDL_GPUTransferBufferLocation) { slot->download, 0 });
 	SDL_EndGPUCopyPass(copy);
-	slot->fence = emissive_gpu_submit(gpu, commands);
+	slot->fence = compute_gpu_submit(commands);
 	return slot->fence != NULL;
 }
 
 /* Waits for the batch and copies or adds its light into `values`. */
 static bool read_batch(Light* light, Slot* slot, float* values, uint64_t* rays) {
-	const bool done = emissive_gpu_wait(light->gpu, slot->fence);
+	const bool done = compute_gpu_wait(&light->gpu->compute, slot->fence);
 	slot->fence = NULL;
-	const uint8_t* mapped = done ? SDL_MapGPUTransferBuffer(light->gpu->device, slot->download, false) : NULL;
+	const uint8_t* mapped =
+		done ? SDL_MapGPUTransferBuffer(light->gpu->compute.device, slot->download, false) : NULL;
 	if (!mapped)
 		return false;
 	if (light->in->add) {
@@ -278,7 +279,7 @@ static bool read_batch(Light* light, Slot* slot, float* values, uint64_t* rays) 
 	uint32_t batch_rays;
 	memcpy(&batch_rays, mapped + slot->value_count * 4, 4);
 	*rays += batch_rays;
-	SDL_UnmapGPUTransferBuffer(light->gpu->device, slot->download);
+	SDL_UnmapGPUTransferBuffer(light->gpu->compute.device, slot->download);
 	return true;
 }
 
@@ -306,17 +307,17 @@ EmissiveGpuResult emissive_gpu_light(AeronEmissiveLightGpu* gpu, const EmissiveG
 	for (int s = 0; s < 2; ++s) {
 		Slot* slot = &light.slots[s];
 		if (slot->fence)
-			emissive_gpu_wait(gpu, slot->fence);
-		emissive_gpu_release(gpu, slot->texels);
-		emissive_gpu_release(gpu, slot->entries);
-		emissive_gpu_release(gpu, slot->estimates);
-		emissive_gpu_release(gpu, slot->totals);
-		emissive_gpu_release(gpu, slot->out);
-		emissive_gpu_release_transfer(gpu, slot->upload);
-		emissive_gpu_release_transfer(gpu, slot->download);
+			compute_gpu_wait(&gpu->compute, slot->fence);
+		compute_gpu_release(&gpu->compute, slot->texels);
+		compute_gpu_release(&gpu->compute, slot->entries);
+		compute_gpu_release(&gpu->compute, slot->estimates);
+		compute_gpu_release(&gpu->compute, slot->totals);
+		compute_gpu_release(&gpu->compute, slot->out);
+		compute_gpu_release_transfer(&gpu->compute, slot->upload);
+		compute_gpu_release_transfer(&gpu->compute, slot->download);
 	}
-	emissive_gpu_release(gpu, light.scene);
-	emissive_gpu_release(gpu, light.tree);
-	emissive_gpu_release(gpu, light.bvh);
+	compute_gpu_release(&gpu->compute, light.scene);
+	compute_gpu_release(&gpu->compute, light.tree);
+	compute_gpu_release(&gpu->compute, light.bvh);
 	return result;
 }

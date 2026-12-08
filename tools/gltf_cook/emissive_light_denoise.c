@@ -19,19 +19,6 @@
 
 /* ---- The network --------------------------------------------------------- */
 
-/* The Params of shaders/emissive_light_denoise_conv.hlsli. */
-typedef struct ConvParams {
-	uint32_t h, w, c0, c1;
-	uint32_t oc, y0, y1, never;
-	int32_t src0_row0;
-	uint32_t src0_rows;
-	int32_t src1_row0;
-	uint32_t src1_rows;
-	int32_t dst_row0;
-	uint32_t dst_rows;
-	uint32_t pad[2];
-} ConvParams;
-
 typedef struct InputParams {
 	uint32_t h, w, image_h, image_w;
 	float scale, norm;
@@ -43,14 +30,6 @@ typedef struct OutputParams {
 	float output_scale, denorm;
 	uint32_t stride;
 } OutputParams;
-
-/* A tensor, or the band of one: `rows` rows from row `row0`. */
-typedef struct View {
-	SDL_GPUBuffer* buffer;
-	uint32_t channels;
-	int32_t row0;
-	uint32_t rows;
-} View;
 
 typedef struct Network {
 	AeronEmissiveLightGpu* gpu;
@@ -72,28 +51,27 @@ static bool make_network(Network* n, AeronEmissiveLightGpu* gpu, uint32_t image_
 	n->image_h = image_h;
 	n->w = (image_w + 15) / 16 * 16;
 	n->h = (image_h + 15) / 16 * 16;
-	/* The tensors hold half floats, two channels in each uint
-	 * (shaders/emissive_light_denoise_conv.hlsli). So a channel takes 2
-	 * bytes per texel, and the input's 3 channels take as much as 4. */
+	/* The tensors hold half floats (cnn.h). So a channel takes 2 bytes per
+	 * texel, and the input's 3 channels take as much space as 4. */
 	const uint64_t full = (uint64_t)n->w * n->h * 2, image = (uint64_t)image_w * image_h * 12;
 	const uint64_t row = (uint64_t)n->w * 2;
-	n->color = emissive_gpu_buffer(gpu, image, true);
-	n->input = emissive_gpu_buffer(gpu, 4 * full, true);
-	n->pool1 = emissive_gpu_buffer(gpu, 32 * full / 4, true);
-	n->pool2 = emissive_gpu_buffer(gpu, 48 * full / 16, true);
-	n->pool3 = emissive_gpu_buffer(gpu, 64 * full / 64, true);
-	n->pool4 = emissive_gpu_buffer(gpu, 80 * full / 256, true);
-	n->x = emissive_gpu_buffer(gpu, 96 * full / 16, true);
-	n->y = emissive_gpu_buffer(gpu, 96 * full / 16, true);
-	n->band0 = emissive_gpu_buffer(gpu, 32 * (2 * BAND + 2) * row, true);
-	n->band_a = emissive_gpu_buffer(gpu, 64 * (BAND + 6) * row / 2, true);
-	n->band_b = emissive_gpu_buffer(gpu, 64 * (BAND + 4) * row / 2, true);
-	n->band_c = emissive_gpu_buffer(gpu, 64 * (2 * BAND + 4) * row, true);
+	n->color = compute_gpu_buffer(&gpu->compute, image, true);
+	n->input = compute_gpu_buffer(&gpu->compute, 4 * full, true);
+	n->pool1 = compute_gpu_buffer(&gpu->compute, 32 * full / 4, true);
+	n->pool2 = compute_gpu_buffer(&gpu->compute, 48 * full / 16, true);
+	n->pool3 = compute_gpu_buffer(&gpu->compute, 64 * full / 64, true);
+	n->pool4 = compute_gpu_buffer(&gpu->compute, 80 * full / 256, true);
+	n->x = compute_gpu_buffer(&gpu->compute, 96 * full / 16, true);
+	n->y = compute_gpu_buffer(&gpu->compute, 96 * full / 16, true);
+	n->band0 = compute_gpu_buffer(&gpu->compute, 32 * (2 * BAND + 2) * row, true);
+	n->band_a = compute_gpu_buffer(&gpu->compute, 64 * (BAND + 6) * row / 2, true);
+	n->band_b = compute_gpu_buffer(&gpu->compute, 64 * (BAND + 4) * row / 2, true);
+	n->band_c = compute_gpu_buffer(&gpu->compute, 64 * (2 * BAND + 4) * row, true);
 	bool ok = n->color && n->input && n->pool1 && n->pool2 && n->pool3 && n->pool4 && n->x && n->y &&
 			  n->band0 && n->band_a && n->band_b && n->band_c;
 	for (int s = 0; s < 2 && ok; ++s) {
-		n->upload[s] = emissive_gpu_transfer(gpu, image, true);
-		n->download[s] = emissive_gpu_transfer(gpu, image, false);
+		n->upload[s] = compute_gpu_transfer(&gpu->compute, image, true);
+		n->download[s] = compute_gpu_transfer(&gpu->compute, image, false);
 		ok = n->upload[s] && n->download[s];
 	}
 	return ok;
@@ -104,50 +82,20 @@ static void free_network(Network* n) {
 	SDL_GPUBuffer* buffers[] = { n->color, n->input, n->pool1, n->pool2,  n->pool3,  n->pool4,
 								 n->x,     n->y,     n->band0, n->band_a, n->band_b, n->band_c };
 	for (size_t i = 0; i < sizeof buffers / sizeof *buffers; ++i)
-		emissive_gpu_release(gpu, buffers[i]);
+		compute_gpu_release(&gpu->compute, buffers[i]);
 	for (int s = 0; s < 2; ++s) {
-		emissive_gpu_release_transfer(gpu, n->upload[s]);
-		emissive_gpu_release_transfer(gpu, n->download[s]);
+		compute_gpu_release_transfer(&gpu->compute, n->upload[s]);
+		compute_gpu_release_transfer(&gpu->compute, n->download[s]);
 	}
 }
 
-static View whole(SDL_GPUBuffer* buffer, uint32_t channels, uint32_t rows) {
-	return (View) { buffer, channels, 0, rows };
-}
-
-static View band(SDL_GPUBuffer* buffer, uint32_t channels, int64_t row0, uint32_t rows) {
-	return (View) { buffer, channels, (int32_t)row0, rows };
-}
-
-/* Runs a layer at convolution size h x w on rows [y0, y1), clipped to the
+/* Runs `layer` at convolution size h x w on rows [y0, y1), clipped to the
  * tensor. */
 static void conv(const Network* n, SDL_GPUCommandBuffer* commands, EmissiveDenoiseLayer layer,
-				 EmissivePipeline pipeline, View src0, View src1, View dst, uint32_t h, uint32_t w,
+				 CnnConvKind kind, CnnTensor src0, CnnTensor src1, CnnTensor dst, uint32_t h, uint32_t w,
 				 int64_t y0, int64_t y1) {
-	y0 = y0 < 0 ? 0 : y0;
-	y1 = y1 > (int64_t)h ? (int64_t)h : y1;
-	if (y0 >= y1)
-		return;
-	const EmissiveConvWeights* weights = &n->gpu->layers[layer];
-	const ConvParams params = {
-		.h = h,
-		.w = w,
-		.c0 = src0.channels,
-		.c1 = src1.buffer ? src1.channels : 0,
-		.oc = weights->oc,
-		.y0 = (uint32_t)y0,
-		.y1 = (uint32_t)y1,
-		.src0_row0 = src0.row0,
-		.src0_rows = src0.rows,
-		.src1_row0 = src1.row0,
-		.src1_rows = src1.rows,
-		.dst_row0 = dst.row0,
-		.dst_rows = dst.rows,
-	};
-	SDL_GPUBuffer* reads[4] = { src0.buffer, src1.buffer ? src1.buffer : n->gpu->empty, weights->weight,
-								weights->bias };
-	emissive_gpu_dispatch(n->gpu, commands, pipeline, reads, 4, dst.buffer, &params, sizeof params,
-						  (w + 15) / 16, (uint32_t)(y1 - y0 + 15) / 16, (weights->oc + 7) / 8);
+	const CnnTensor none = { 0 };
+	cnn_conv(&n->gpu->denoiser, commands, kind, &n->gpu->layers[layer], src0, src1, none, dst, h, w, y0, y1);
 }
 
 /* Records the network on the image in `color`, with the input scale
@@ -157,44 +105,39 @@ static void record_network(const Network* n, SDL_GPUCommandBuffer* commands, flo
 						   const uint8_t* needed) {
 	AeronEmissiveLightGpu* gpu = n->gpu;
 	const uint32_t H = n->h, W = n->w;
-	const View none = { 0 };
+	const CnnTensor none = { 0 };
 	uint32_t gx, gy;
 	InputParams input = { H, W, n->image_h, n->image_w, scale, 1.0f / logf(65505.0f), 0, 0 };
-	emissive_gpu_groups((H * W + 63) / 64, &gx, &gy, &input.stride);
+	compute_gpu_groups((H * W + 63) / 64, &gx, &gy, &input.stride);
 	emissive_gpu_dispatch(gpu, commands, EMISSIVE_PIPELINE_DENOISE_INPUT, &n->color, 1, n->input, &input,
 						  sizeof input, gx, gy, 1);
-	const View in = whole(n->input, 3, H);
-	const View pool1 = whole(n->pool1, 32, H / 2), pool2 = whole(n->pool2, 48, H / 4);
-	const View pool3 = whole(n->pool3, 64, H / 8), pool4 = whole(n->pool4, 80, H / 16);
+	const CnnTensor in = cnn_tensor(n->input, 3, H);
+	const CnnTensor pool1 = cnn_tensor(n->pool1, 32, H / 2), pool2 = cnn_tensor(n->pool2, 48, H / 4);
+	const CnnTensor pool3 = cnn_tensor(n->pool3, 64, H / 8), pool4 = cnn_tensor(n->pool4, 80, H / 16);
 
 	/* The encoder's full size layers, a band at a time. */
 	for (int64_t b0 = 0; b0 < H / 2; b0 += BAND) {
 		const int64_t f0 = 2 * b0, f1 = f0 + 2 * BAND;
-		const View e0 = band(n->band0, 32, f0 - 1, 2 * BAND + 2);
-		conv(n, commands, EMISSIVE_ENC_CONV0, EMISSIVE_PIPELINE_DENOISE_CONV, in, none, e0, H, W, f0 - 1,
-			 f1 + 1);
-		conv(n, commands, EMISSIVE_ENC_CONV1, EMISSIVE_PIPELINE_DENOISE_CONV_POOL, e0, none, pool1, H, W, f0,
-			 f1);
+		const CnnTensor e0 = cnn_band(n->band0, 32, f0 - 1, 2 * BAND + 2);
+		conv(n, commands, EMISSIVE_ENC_CONV0, CNN_CONV, in, none, e0, H, W, f0 - 1, f1 + 1);
+		conv(n, commands, EMISSIVE_ENC_CONV1, CNN_CONV_POOL, e0, none, pool1, H, W, f0, f1);
 	}
-	conv(n, commands, EMISSIVE_ENC_CONV2, EMISSIVE_PIPELINE_DENOISE_CONV_POOL, pool1, none, pool2, H / 2,
-		 W / 2, 0, H / 2);
-	conv(n, commands, EMISSIVE_ENC_CONV3, EMISSIVE_PIPELINE_DENOISE_CONV_POOL, pool2, none, pool3, H / 4,
-		 W / 4, 0, H / 4);
-	conv(n, commands, EMISSIVE_ENC_CONV4, EMISSIVE_PIPELINE_DENOISE_CONV_POOL, pool3, none, pool4, H / 8,
-		 W / 8, 0, H / 8);
-	conv(n, commands, EMISSIVE_ENC_CONV5A, EMISSIVE_PIPELINE_DENOISE_CONV, pool4, none,
-		 whole(n->x, 96, H / 16), H / 16, W / 16, 0, H / 16);
-	conv(n, commands, EMISSIVE_ENC_CONV5B, EMISSIVE_PIPELINE_DENOISE_CONV, whole(n->x, 96, H / 16), none,
-		 whole(n->y, 96, H / 16), H / 16, W / 16, 0, H / 16);
-	conv(n, commands, EMISSIVE_DEC_CONV4A, EMISSIVE_PIPELINE_DENOISE_CONV_CONCAT, whole(n->y, 96, H / 16),
-		 pool3, whole(n->x, 112, H / 8), H / 8, W / 8, 0, H / 8);
-	conv(n, commands, EMISSIVE_DEC_CONV4B, EMISSIVE_PIPELINE_DENOISE_CONV, whole(n->x, 112, H / 8), none,
-		 whole(n->y, 112, H / 8), H / 8, W / 8, 0, H / 8);
-	conv(n, commands, EMISSIVE_DEC_CONV3A, EMISSIVE_PIPELINE_DENOISE_CONV_CONCAT, whole(n->y, 112, H / 8),
-		 pool2, whole(n->x, 96, H / 4), H / 4, W / 4, 0, H / 4);
-	conv(n, commands, EMISSIVE_DEC_CONV3B, EMISSIVE_PIPELINE_DENOISE_CONV, whole(n->x, 96, H / 4), none,
-		 whole(n->y, 96, H / 4), H / 4, W / 4, 0, H / 4);
-	const View d3b = whole(n->y, 96, H / 4);
+	conv(n, commands, EMISSIVE_ENC_CONV2, CNN_CONV_POOL, pool1, none, pool2, H / 2, W / 2, 0, H / 2);
+	conv(n, commands, EMISSIVE_ENC_CONV3, CNN_CONV_POOL, pool2, none, pool3, H / 4, W / 4, 0, H / 4);
+	conv(n, commands, EMISSIVE_ENC_CONV4, CNN_CONV_POOL, pool3, none, pool4, H / 8, W / 8, 0, H / 8);
+	conv(n, commands, EMISSIVE_ENC_CONV5A, CNN_CONV, pool4, none, cnn_tensor(n->x, 96, H / 16), H / 16,
+		 W / 16, 0, H / 16);
+	conv(n, commands, EMISSIVE_ENC_CONV5B, CNN_CONV, cnn_tensor(n->x, 96, H / 16), none,
+		 cnn_tensor(n->y, 96, H / 16), H / 16, W / 16, 0, H / 16);
+	conv(n, commands, EMISSIVE_DEC_CONV4A, CNN_CONV_UP_CAT, cnn_tensor(n->y, 96, H / 16), pool3,
+		 cnn_tensor(n->x, 112, H / 8), H / 8, W / 8, 0, H / 8);
+	conv(n, commands, EMISSIVE_DEC_CONV4B, CNN_CONV, cnn_tensor(n->x, 112, H / 8), none,
+		 cnn_tensor(n->y, 112, H / 8), H / 8, W / 8, 0, H / 8);
+	conv(n, commands, EMISSIVE_DEC_CONV3A, CNN_CONV_UP_CAT, cnn_tensor(n->y, 112, H / 8), pool2,
+		 cnn_tensor(n->x, 96, H / 4), H / 4, W / 4, 0, H / 4);
+	conv(n, commands, EMISSIVE_DEC_CONV3B, CNN_CONV, cnn_tensor(n->x, 96, H / 4), none,
+		 cnn_tensor(n->y, 96, H / 4), H / 4, W / 4, 0, H / 4);
+	const CnnTensor d3b = cnn_tensor(n->y, 96, H / 4);
 
 	/* The decoder's half and full size layers, a band at a time, where the
 	 * output is needed. Each layer computes the rows that the next one
@@ -203,27 +146,23 @@ static void record_network(const Network* n, SDL_GPUCommandBuffer* commands, flo
 		if (!needed[b])
 			continue;
 		const int64_t b1 = b0 + BAND < H / 2 ? b0 + BAND : H / 2;
-		const View d2a = band(n->band_a, 64, b0 - 3, BAND + 6);
-		const View d2b = band(n->band_b, 64, b0 - 2, BAND + 4);
-		const View d1a = band(n->band_c, 64, 2 * b0 - 2, 2 * BAND + 4);
-		const View d1b = band(n->band0, 32, 2 * b0 - 1, 2 * BAND + 2);
-		const View d0 = band(n->band_a, 3, 2 * b0, 2 * BAND);
-		conv(n, commands, EMISSIVE_DEC_CONV2A, EMISSIVE_PIPELINE_DENOISE_CONV_CONCAT, d3b, pool1, d2a, H / 2,
-			 W / 2, b0 - 3, b1 + 3);
-		conv(n, commands, EMISSIVE_DEC_CONV2B, EMISSIVE_PIPELINE_DENOISE_CONV, d2a, none, d2b, H / 2, W / 2,
-			 b0 - 2, b1 + 2);
-		conv(n, commands, EMISSIVE_DEC_CONV1A, EMISSIVE_PIPELINE_DENOISE_CONV_CONCAT, d2b, in, d1a, H, W,
-			 2 * b0 - 2, 2 * b1 + 2);
-		conv(n, commands, EMISSIVE_DEC_CONV1B, EMISSIVE_PIPELINE_DENOISE_CONV, d1a, none, d1b, H, W,
-			 2 * b0 - 1, 2 * b1 + 1);
-		conv(n, commands, EMISSIVE_DEC_CONV0, EMISSIVE_PIPELINE_DENOISE_CONV, d1b, none, d0, H, W, 2 * b0,
-			 2 * b1);
+		const CnnTensor d2a = cnn_band(n->band_a, 64, b0 - 3, BAND + 6);
+		const CnnTensor d2b = cnn_band(n->band_b, 64, b0 - 2, BAND + 4);
+		const CnnTensor d1a = cnn_band(n->band_c, 64, 2 * b0 - 2, 2 * BAND + 4);
+		const CnnTensor d1b = cnn_band(n->band0, 32, 2 * b0 - 1, 2 * BAND + 2);
+		const CnnTensor d0 = cnn_band(n->band_a, 3, 2 * b0, 2 * BAND);
+		conv(n, commands, EMISSIVE_DEC_CONV2A, CNN_CONV_UP_CAT, d3b, pool1, d2a, H / 2, W / 2, b0 - 3,
+			 b1 + 3);
+		conv(n, commands, EMISSIVE_DEC_CONV2B, CNN_CONV, d2a, none, d2b, H / 2, W / 2, b0 - 2, b1 + 2);
+		conv(n, commands, EMISSIVE_DEC_CONV1A, CNN_CONV_UP_CAT, d2b, in, d1a, H, W, 2 * b0 - 2, 2 * b1 + 2);
+		conv(n, commands, EMISSIVE_DEC_CONV1B, CNN_CONV, d1a, none, d1b, H, W, 2 * b0 - 1, 2 * b1 + 1);
+		conv(n, commands, EMISSIVE_DEC_CONV0, CNN_CONV, d1b, none, d0, H, W, 2 * b0, 2 * b1);
 		const int64_t rows = (2 * b1 < (int64_t)n->image_h ? 2 * b1 : (int64_t)n->image_h) - 2 * b0;
 		if (rows <= 0)
 			continue;
 		OutputParams output = { W,        n->image_w,   (uint32_t)(2 * b0), (uint32_t)rows,
 								2 * BAND, 1.0f / scale, logf(65505.0f),     0 };
-		emissive_gpu_groups((uint32_t)(((uint64_t)rows * n->image_w + 63) / 64), &gx, &gy, &output.stride);
+		compute_gpu_groups((uint32_t)(((uint64_t)rows * n->image_w + 63) / 64), &gx, &gy, &output.stride);
 		emissive_gpu_dispatch(gpu, commands, EMISSIVE_PIPELINE_DENOISE_OUTPUT, &n->band_a, 1, n->color,
 							  &output, sizeof output, gx, gy, 1);
 	}
@@ -504,12 +443,12 @@ static void copy_back(const Prep* p, uint32_t e, const float* image, float* valu
 static SDL_GPUFence* submit(const Network* n, const Prep* p, int s, float scale) {
 	AeronEmissiveLightGpu* gpu = n->gpu;
 	const uint32_t bytes = n->image_w * n->image_h * 12;
-	void* mapped = SDL_MapGPUTransferBuffer(gpu->device, n->upload[s], false);
+	void* mapped = SDL_MapGPUTransferBuffer(gpu->compute.device, n->upload[s], false);
 	if (!mapped)
 		return NULL;
 	memcpy(mapped, p->image, bytes);
-	SDL_UnmapGPUTransferBuffer(gpu->device, n->upload[s]);
-	SDL_GPUCommandBuffer* commands = SDL_AcquireGPUCommandBuffer(gpu->device);
+	SDL_UnmapGPUTransferBuffer(gpu->compute.device, n->upload[s]);
+	SDL_GPUCommandBuffer* commands = SDL_AcquireGPUCommandBuffer(gpu->compute.device);
 	if (!commands)
 		return NULL;
 	SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(commands);
@@ -521,18 +460,18 @@ static SDL_GPUFence* submit(const Network* n, const Prep* p, int s, float scale)
 	SDL_DownloadFromGPUBuffer(copy, &(SDL_GPUBufferRegion) { n->color, 0, bytes },
 							  &(SDL_GPUTransferBufferLocation) { n->download[s], 0 });
 	SDL_EndGPUCopyPass(copy);
-	return emissive_gpu_submit(gpu, commands);
+	return compute_gpu_submit(commands);
 }
 
 /* Waits for slot s and copies back the light of emitter e. */
 static bool finish(const Network* n, const Prep* p, int s, SDL_GPUFence* fence, uint32_t e, float* values) {
-	if (!emissive_gpu_wait(n->gpu, fence))
+	if (!compute_gpu_wait(&n->gpu->compute, fence))
 		return false;
-	const float* image = SDL_MapGPUTransferBuffer(n->gpu->device, n->download[s], false);
+	const float* image = SDL_MapGPUTransferBuffer(n->gpu->compute.device, n->download[s], false);
 	if (!image)
 		return false;
 	copy_back(p, e, image, values);
-	SDL_UnmapGPUTransferBuffer(n->gpu->device, n->download[s]);
+	SDL_UnmapGPUTransferBuffer(n->gpu->compute.device, n->download[s]);
 	return true;
 }
 
@@ -578,7 +517,7 @@ EmissiveGpuResult emissive_denoise(AeronEmissiveLightGpu* gpu, const EmissiveDen
 	}
 	for (int i = 0; i < 2; ++i)
 		if (fences[i])
-			emissive_gpu_wait(gpu, fences[i]);
+			compute_gpu_wait(&gpu->compute, fences[i]);
 	free_network(&n);
 	free_prep(&p);
 	return result;

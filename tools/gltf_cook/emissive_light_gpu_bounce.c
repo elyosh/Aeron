@@ -38,9 +38,9 @@ static EmissiveGpuResult upload_scene(Bounce* bounce) {
 	EmissiveTraceGpuScene bvh;
 	if (!emissive_trace_gpu_scene(in->tracer, &bvh))
 		return EMISSIVE_GPU_OUT_OF_MEMORY;
-	bounce->bvh = emissive_gpu_upload(bounce->gpu, bvh.data, bvh.size * 16);
-	bounce->corner_uvs =
-		emissive_gpu_upload(bounce->gpu, in->corner_uvs, (uint64_t)in->corner_count * sizeof *in->corner_uvs);
+	bounce->bvh = compute_gpu_upload(&bounce->gpu->compute, bvh.data, bvh.size * 16);
+	bounce->corner_uvs = compute_gpu_upload(&bounce->gpu->compute, in->corner_uvs,
+											(uint64_t)in->corner_count * sizeof *in->corner_uvs);
 	free(bvh.data);
 	bounce->base = (BounceParams) {
 		.width = in->width,
@@ -58,10 +58,10 @@ static bool make_slots(Bounce* bounce) {
 	for (int s = 0; s < 2; ++s) {
 		Slot* slot = &bounce->slots[s];
 		AeronEmissiveLightGpu* gpu = bounce->gpu;
-		slot->texels = emissive_gpu_buffer(gpu, texel_bytes, false);
-		slot->out = emissive_gpu_buffer(gpu, out_bytes, true);
-		slot->upload = emissive_gpu_transfer(gpu, texel_bytes + 4, true);
-		slot->download = emissive_gpu_transfer(gpu, out_bytes, false);
+		slot->texels = compute_gpu_buffer(&gpu->compute, texel_bytes, false);
+		slot->out = compute_gpu_buffer(&gpu->compute, out_bytes, true);
+		slot->upload = compute_gpu_transfer(&gpu->compute, texel_bytes + 4, true);
+		slot->download = compute_gpu_transfer(&gpu->compute, out_bytes, false);
 		if (!slot->texels || !slot->out || !slot->upload || !slot->download)
 			return false;
 	}
@@ -72,20 +72,20 @@ static bool make_slots(Bounce* bounce) {
  * the ray counter. */
 static bool fill_batch(Bounce* bounce, Slot* slot) {
 	const EmissiveGpuBounceInput* in = bounce->in;
-	uint8_t* mapped = SDL_MapGPUTransferBuffer(bounce->gpu->device, slot->upload, false);
+	uint8_t* mapped = SDL_MapGPUTransferBuffer(bounce->gpu->compute.device, slot->upload, false);
 	if (!mapped)
 		return false;
 	const uint32_t tiles = slot->tile_end - slot->tile_first;
 	in->texels(in->context, slot->tile_first, slot->tile_end, (EmissiveGpuTexel*)mapped);
 	memset(mapped + (size_t)tiles * TILE_TEXELS * sizeof(EmissiveGpuTexel), 0, 4);
-	SDL_UnmapGPUTransferBuffer(bounce->gpu->device, slot->upload);
+	SDL_UnmapGPUTransferBuffer(bounce->gpu->compute.device, slot->upload);
 	return true;
 }
 
 /* Uploads the batch, traces its rays and downloads their hits. */
 static bool submit_batch(Bounce* bounce, Slot* slot) {
 	AeronEmissiveLightGpu* gpu = bounce->gpu;
-	SDL_GPUCommandBuffer* commands = SDL_AcquireGPUCommandBuffer(gpu->device);
+	SDL_GPUCommandBuffer* commands = SDL_AcquireGPUCommandBuffer(gpu->compute.device);
 	if (!commands)
 		return false;
 	const uint32_t texels = (slot->tile_end - slot->tile_first) * TILE_TEXELS;
@@ -104,7 +104,7 @@ static bool submit_batch(Bounce* bounce, Slot* slot) {
 	params.rays_at = texels * EMISSIVE_BOUNCE_RAYS;
 	uint32_t gx, gy;
 	SDL_GPUBuffer* reads[3] = { slot->texels, bounce->corner_uvs, bounce->bvh };
-	emissive_gpu_groups(texels * EMISSIVE_BOUNCE_RAYS / 64u, &gx, &gy, &params.stride);
+	compute_gpu_groups(texels * EMISSIVE_BOUNCE_RAYS / 64u, &gx, &gy, &params.stride);
 	emissive_gpu_dispatch(gpu, commands, EMISSIVE_PIPELINE_BOUNCE, reads, 3, slot->out, &params, sizeof params,
 						  gx, gy, 1);
 
@@ -112,16 +112,17 @@ static bool submit_batch(Bounce* bounce, Slot* slot) {
 	SDL_DownloadFromGPUBuffer(copy, &(SDL_GPUBufferRegion) { slot->out, 0, hit_bytes + 4 },
 							  &(SDL_GPUTransferBufferLocation) { slot->download, 0 });
 	SDL_EndGPUCopyPass(copy);
-	slot->fence = emissive_gpu_submit(gpu, commands);
+	slot->fence = compute_gpu_submit(commands);
 	return slot->fence != NULL;
 }
 
 /* Waits for the batch and passes its hits to the input's `hits`. */
 static bool read_batch(Bounce* bounce, Slot* slot, uint64_t* rays) {
 	const EmissiveGpuBounceInput* in = bounce->in;
-	const bool done = emissive_gpu_wait(bounce->gpu, slot->fence);
+	const bool done = compute_gpu_wait(&bounce->gpu->compute, slot->fence);
 	slot->fence = NULL;
-	const uint8_t* mapped = done ? SDL_MapGPUTransferBuffer(bounce->gpu->device, slot->download, false) : NULL;
+	const uint8_t* mapped =
+		done ? SDL_MapGPUTransferBuffer(bounce->gpu->compute.device, slot->download, false) : NULL;
 	if (!mapped)
 		return false;
 	const size_t hits = (size_t)(slot->tile_end - slot->tile_first) * TILE_TEXELS * EMISSIVE_BOUNCE_RAYS;
@@ -129,7 +130,7 @@ static bool read_batch(Bounce* bounce, Slot* slot, uint64_t* rays) {
 	memcpy(&batch_rays, mapped + hits * 4, 4);
 	*rays += batch_rays;
 	in->hits(in->context, slot->tile_first, slot->tile_end, (const uint32_t*)mapped);
-	SDL_UnmapGPUTransferBuffer(bounce->gpu->device, slot->download);
+	SDL_UnmapGPUTransferBuffer(bounce->gpu->compute.device, slot->download);
 	return true;
 }
 
@@ -157,13 +158,13 @@ EmissiveGpuResult emissive_gpu_bounce(AeronEmissiveLightGpu* gpu, const Emissive
 	for (int s = 0; s < 2; ++s) {
 		Slot* slot = &bounce.slots[s];
 		if (slot->fence)
-			emissive_gpu_wait(gpu, slot->fence);
-		emissive_gpu_release(gpu, slot->texels);
-		emissive_gpu_release(gpu, slot->out);
-		emissive_gpu_release_transfer(gpu, slot->upload);
-		emissive_gpu_release_transfer(gpu, slot->download);
+			compute_gpu_wait(&gpu->compute, slot->fence);
+		compute_gpu_release(&gpu->compute, slot->texels);
+		compute_gpu_release(&gpu->compute, slot->out);
+		compute_gpu_release_transfer(&gpu->compute, slot->upload);
+		compute_gpu_release_transfer(&gpu->compute, slot->download);
 	}
-	emissive_gpu_release(gpu, bounce.corner_uvs);
-	emissive_gpu_release(gpu, bounce.bvh);
+	compute_gpu_release(&gpu->compute, bounce.corner_uvs);
+	compute_gpu_release(&gpu->compute, bounce.bvh);
 	return result;
 }

@@ -17,6 +17,7 @@
 #include "cJSON.h"
 #include "classic_radiance.h"
 #include "effect_files.h"
+#include "gltf_json.h"
 #include "png_write.h"
 #include "srgb8.h"
 #include "util.h"
@@ -184,12 +185,15 @@ static bool material_keys(const char* path, const cJSON* material) {
 	return ok;
 }
 
-/* Requests the library images used by the materials of a model .gltf. */
+/* Requests the library images used by the materials of a model .gltf or
+ * .glb. */
 static bool read_model(const char* path) {
-	char err[512];
-	cJSON* root = YamlJson_Load(path, err, sizeof err);
+	size_t size = 0;
+	char* json = GltfJson_Read(path, &size);
+	cJSON* root = json ? cJSON_ParseWithLength(json, size) : NULL;
+	free(json);
 	if (!root) {
-		Report(NULL, "%s", err);
+		Report(path, "can't be read as a glTF model");
 		return false;
 	}
 	bool ok = true;
@@ -203,8 +207,8 @@ static bool read_model(const char* path) {
 	return ok;
 }
 
-/* Reads a model .gltf, or every models/<key>/<key>.gltf of a project in name
- * order. */
+/* Reads a model .gltf or .glb, or every models/<key>/<key>.gltf of a
+ * project in name order. */
 static bool read_models(const char* path) {
 	if (IsFile(path))
 		return read_model(path);
@@ -231,7 +235,7 @@ static bool read_models(const char* path) {
 		FreeList(keys, count);
 		return ok;
 	}
-	Report(path, "not a model .gltf or a project");
+	Report(path, "isn't a model .gltf or .glb, or a project");
 	return false;
 }
 

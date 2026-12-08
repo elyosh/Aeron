@@ -59,6 +59,10 @@ uint8_t* OptGltf_DecodeTexture(const opt_texture_t* t, int shade) {
 	return out;
 }
 
+bool OptGltf_RestoreTexture(const OptGltfRestore* restore, const opt_texture_t* t, uint8_t* rgba) {
+	return !restore || !restore->run || t->bytes_per_texel != 1 || restore->run(restore->context, t, rgba);
+}
+
 /* Decodes the base mip into an emissive RGBA8 map. Self-illuminated texels
  * get their glow color and alpha 255. All other texels are transparent
  * black. The alpha is the classic lightmap coverage mask. gltf_cook
@@ -891,6 +895,10 @@ static bool texture_material(Build* b, int32_t i) {
 	GltfBuild* gb = b->gb;
 	const OptGltfMaterial* given = b->materials ? &b->materials[i] : NULL;
 	uint8_t* rgba = given ? (uint8_t*)given->base.view.rgba : OptGltf_DecodeTexture(t, b->base_shade);
+	if (rgba && !given && !OptGltf_RestoreTexture(&b->options->material.restore, t, rgba)) {
+		free(rgba);
+		return opt_gltf_build_fail(b, "the colors of texture %s couldn't be restored", t->name);
+	}
 	if (rgba) {
 		opt_gltf_set_image(b->document, (size_t)i, rgba, (uint32_t)t->width, (uint32_t)t->height,
 						   xprintf_dup("Tex%02d", (int)i),

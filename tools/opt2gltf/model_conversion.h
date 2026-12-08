@@ -99,6 +99,13 @@
 #include "xwau_names.h"
 #include "xwau_weapon_models.h"
 
+/* Raise this version number when a change, including to opt2gltf_lib, the
+ * XWAU materials, skins and cockpit screens, or the conversion options that
+ * the mod importer sets in models.c, changes the glTF made from the same
+ * OPT and installation. The mod importer then converts the models again
+ * instead of reusing the ones from the previous import. */
+#define MODEL_CONVERSION_VERSION 1
+
 /* The conversion mode. It is stock mode unless ModelConversion_InitXwau
  * initialized it. */
 typedef struct ModelConversion {
@@ -113,6 +120,9 @@ typedef struct ModelConversion {
 	/* The game's names. Without them, the cockpit screens are left out. Set
 	   them after ModelConversion_InitXwau. */
 	const XwauNames* names;
+	/* Restores the colors of the 8-bit textures (OptGltfRestore). It is
+	   optional, in both modes. */
+	OptGltfRestore restore;
 } ModelConversion;
 
 /* Sets XWAU mode for the installation `game`, and reads the global material,

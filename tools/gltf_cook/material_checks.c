@@ -17,6 +17,7 @@
 #include "cJSON.h"
 #include "cgltf.h"
 #include "effect_library.h"
+#include "gltf_json.h"
 #include "tool_log.h"
 #include "yaml_json.h"
 
@@ -455,9 +456,13 @@ static const char* flight_model_json(const cgltf_extension* extensions, cgltf_si
 }
 
 bool aeron_gltf_cook_check_materials(const char* path, const char* effects_dir, const char* project) {
+	/* Read only the JSON: the checks don't need a GLB's buffers. */
 	cgltf_options options = { 0 };
 	cgltf_data* data = NULL;
-	if (cgltf_parse_file(&options, path, &data) != cgltf_result_success) {
+	size_t size = 0;
+	char* text = GltfJson_Read(path, &size);
+	if (!text || cgltf_parse(&options, text, size, &data) != cgltf_result_success) {
+		free(text);
 		ToolLog_Write(TOOL_LOG_ERROR, TAG ": cannot parse %s", path);
 		return false;
 	}
@@ -487,5 +492,6 @@ bool aeron_gltf_cook_check_materials(const char* path, const char* effects_dir, 
 	free(c.indexes);
 	free(c.index_names);
 	cgltf_free(data);
+	free(text);
 	return ok;
 }

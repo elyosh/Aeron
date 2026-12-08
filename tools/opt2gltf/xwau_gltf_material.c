@@ -177,15 +177,22 @@ uint8_t* XwauGltf_RgbaDup(const uint8_t* rgba, size_t n) {
 }
 
 /* When `colour` is set, it receives a copy of the decoded colours before the
- * bake, or NULL when the texture has no pixels. */
-static bool xwau_bake_texture(const opt_texture_t* t, int base_shade, const XwauGltfMaterial* xm,
-							  XwauBaked* out, uint8_t** colour) {
+ * bake, or NULL when the texture has no pixels. Sets `*restored` to false
+ * when the colour restoration fails. */
+static bool xwau_bake_texture(const opt_texture_t* t, int base_shade, const OptGltfRestore* restore,
+							  const XwauGltfMaterial* xm, XwauBaked* out, uint8_t** colour, bool* restored) {
 	memset(out, 0, sizeof *out);
+	*restored = true;
 	if (colour)
 		*colour = NULL;
 	uint8_t* rgba = OptGltf_DecodeTexture(t, base_shade);
 	if (!rgba)
 		return true; /* no pixels: the caller emits the missing-image material */
+	if (!OptGltf_RestoreTexture(restore, t, rgba)) {
+		free(rgba);
+		*restored = false;
+		return false;
+	}
 	if (colour) {
 		*colour = XwauGltf_RgbaDup(rgba, (size_t)t->width * (size_t)t->height);
 		if (!*colour) {
@@ -509,7 +516,8 @@ static bool texture_material(struct XwauGltfBakeState* s, const opt_file_t* opt,
 
 bool XwauGltf_Bake(const opt_file_t* opt, const char* basename, const XwauGltfMaterial* materials,
 				   const XwauGltfMaterial* untextured, const XwauGltfAnim* anims,
-				   const OptGltfScreen* screens, const struct XwauSkins* skins, XwauGltfMaterials* out) {
+				   const OptGltfScreen* screens, const struct XwauSkins* skins, const OptGltfRestore* restore,
+				   XwauGltfMaterials* out) {
 	memset(out, 0, sizeof *out);
 	const size_t count = opt->texture_count ? (size_t)opt->texture_count : 1;
 	struct XwauGltfBakeState* s = (struct XwauGltfBakeState*)calloc(1, sizeof *s);
@@ -532,9 +540,13 @@ bool XwauGltf_Bake(const opt_file_t* opt, const char* basename, const XwauGltfMa
 		const opt_texture_t* t = &opt->textures[i];
 		const XwauGltfAnim* a = anims ? &anims[i] : NULL;
 		uint8_t* colour = NULL;
-		if (!xwau_bake_texture(t, base_shade, &materials[i], &s->baked[i],
-							   a && a->anim_base ? &colour : NULL)) {
-			Report(NULL, "out of memory (xwau bake)");
+		bool restored = true;
+		if (!xwau_bake_texture(t, base_shade, restore, &materials[i], &s->baked[i],
+							   a && a->anim_base ? &colour : NULL, &restored)) {
+			if (restored)
+				Report(NULL, "out of memory (xwau bake)");
+			else
+				Report(basename, "the colors of texture %s couldn't be restored", t->name);
 			ok = false;
 			break;
 		}

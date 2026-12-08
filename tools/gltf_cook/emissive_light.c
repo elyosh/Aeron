@@ -4,6 +4,7 @@
 #include "effect_library_texels.h"
 #include "emissive_light_bake.h"
 #include "emissive_light_blob.h"
+#include "emissive_light_gpu.h"
 
 #include "aeron/asset/flight_emissive_light.h"
 #include "aeron/asset/flight_model.h"
@@ -263,8 +264,9 @@ static bool find_libraries(const cJSON* node, const char*** names, size_t* count
 	return true;
 }
 
-bool aeron_emissive_light_input_hash(const uint8_t* glb, size_t size, const char* effects_dir,
-									 const AeronEmissiveLightHints* hints, bool force, uint64_t hash[2]) {
+bool aeron_emissive_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* glb, size_t size,
+									 const char* effects_dir, const AeronEmissiveLightHints* hints,
+									 bool force, uint64_t hash[2]) {
 	Glb g = { 0 };
 	const char** libraries = NULL;
 	size_t library_count = 0;
@@ -275,6 +277,7 @@ bool aeron_emissive_light_input_hash(const uint8_t* glb, size_t size, const char
 		const uint32_t numbers[] = { EMISSIVE_LIGHT_BAKE_VERSION, AERON_FLIGHT_EMISSIVE_LIGHT_VERSION, force,
 									 hints->has_eye };
 		XXH3_128bits_update(state, numbers, sizeof numbers);
+		XXH3_128bits_update(state, gpu->denoiser_hash, sizeof gpu->denoiser_hash);
 		XXH3_128bits_update(state, hints->eye, sizeof hints->eye);
 		XXH3_128bits_update(state, hints->optional_parts, sizeof hints->optional_parts);
 		const uint64_t glb_size = size;

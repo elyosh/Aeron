@@ -391,6 +391,16 @@ typedef enum OptGltfMaterialSource {
 	OPT_GLTF_MATERIALS_GIVEN,
 } OptGltfMaterialSource;
 
+/* Restores the colors of the 8-bit textures, for example with the network
+ * in tools/texture_restore/texture_restore.h. `run` gets `rgba`, the base
+ * level of `texture` that OptGltf_DecodeTexture decoded with the file's
+ * base shade (opt_palette_base_shade). It replaces the colors in place and
+ * keeps the alpha. If it returns false, the conversion fails. */
+typedef struct OptGltfRestore {
+	bool (*run)(void* context, const opt_texture_t* texture, uint8_t* rgba);
+	void* context;
+} OptGltfRestore;
+
 typedef struct OptGltfMaterialOptions {
 	OptGltfMaterialSource source;
 	bool emissive;                /* OPT_GLTF_MATERIALS_STOCK */
@@ -411,6 +421,10 @@ typedef struct OptGltfMaterialOptions {
 	 * the skin layers' and the emissive flipbooks'. 0 means 1, for a caller
 	 * that converts the classic values itself. */
 	float emission_radiance;
+	/* Restores the 8-bit textures' colors. It is optional, and used only
+	 * with OPT_GLTF_MATERIALS_STOCK and _FULLBRIGHT: given materials already
+	 * have their colors. */
+	OptGltfRestore restore;
 } OptGltfMaterialOptions;
 
 /* The model's AERON_flight_model data. */
@@ -475,6 +489,11 @@ typedef struct OptGltfAlphaOverride {
  * `shade`. opt_palette_base_shade gives the base-color row of the file.
  * Returns NULL when the texture has no pixels or when out of memory. */
 uint8_t* OptGltf_DecodeTexture(const opt_texture_t* t, int shade);
+
+/* If `t` is an 8-bit texture and `restore` has a function, runs it on
+ * `rgba`, the base level of `t` that OptGltf_DecodeTexture decoded with the
+ * base shade. Returns false when the restoration fails. */
+bool OptGltf_RestoreTexture(const OptGltfRestore* restore, const opt_texture_t* t, uint8_t* rgba);
 
 /* Classifies the alpha plane of the base level of an OPT texture. OPT
  * stores alpha samples but not how a material should use them, so the mode
