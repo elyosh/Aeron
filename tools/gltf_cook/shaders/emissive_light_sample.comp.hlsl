@@ -142,6 +142,13 @@ void main(uint3 id : SV_DispatchThreadID) {
 			float g = transfer(p, front, normal, smooth_offset, pt, shown, floor_squared, rays);
 			if (!(g > 0.0f))
 				continue;
+			// When u is 0 (about once in 16 million samples), the walk can
+			// pick a point with a tiny importance, and chance * importance
+			// becomes 0, so factor is infinite. g is about as small as the
+			// importance, so the sample would only bring about as much
+			// light as the others. Leave it out, so the light stays finite.
+			if (!(factor * g <= 3.402823466e38f))
+				continue;
 			sum += g_scene[g_points_at + 3 * pt + 2].xyz * factor * g;
 		}
 		sum /= (float)samples;
