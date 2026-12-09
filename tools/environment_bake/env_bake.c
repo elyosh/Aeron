@@ -974,7 +974,7 @@ static bool bake_probe_cubes(const EnvBakeProbesInput* in, EnvBakeProbesOutput* 
 	}
 	if (ok)
 		ToolLog_Write(
-			TOOL_LOG_INFO,
+			TOOL_LOG_DETAIL,
 			"cubes: %u probes, %d px, %d roughness levels, %d samples, %.2f MiB. The blur took %.2f s "
 			"and BC6H %.2f s",
 			count, size, levels, in->specular_samples, (double)out->cubes_size / (1024.0 * 1024.0),
@@ -1059,7 +1059,7 @@ static bool bake_probe_grid(const EnvBakeProbesInput* in, EnvBakeProbesOutput* o
 		char dark[64] = "";
 		if (unfilled)
 			snprintf(dark, sizeof dark, " (%u with no valid neighbour, left dark)", unfilled);
-		ToolLog_Write(TOOL_LOG_INFO, "grid: %ux%ux%u points, %u inside geometry%s, %.2f MiB", r[0], r[1],
+		ToolLog_Write(TOOL_LOG_DETAIL, "grid: %ux%ux%u points, %u inside geometry%s, %.2f MiB", r[0], r[1],
 					  r[2], invalid, dark, (double)out->grid_size / (1024.0 * 1024.0));
 	}
 	free(light);
@@ -1155,7 +1155,7 @@ EnvBakeResult EnvBake_ProbesFromMemory(const EnvBakeProbesInput* in, EnvBakeProb
 		EnvBake_ProbesFree(out);
 		return ENV_BAKE_FAILED;
 	}
-	ToolLog_Write(TOOL_LOG_INFO, "cells: %ux%ux%u of %.3g m, at most %u probes in one", cells.dims[0],
+	ToolLog_Write(TOOL_LOG_DETAIL, "cells: %ux%ux%u of %.3g m, at most %u probes in one", cells.dims[0],
 				  cells.dims[1], cells.dims[2], (double)cells.cell_size, cells.most_probes);
 	if (cells.overflow_cells)
 		ToolLog_Write(
