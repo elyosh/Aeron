@@ -1,0 +1,467 @@
+#include "interior.h"
+
+#include "cooked_glb.h"
+#include "emissive_light_model.h"
+#include "envmap.h"
+#include "tool_log.h"
+
+#include "aeron/asset/flight_names.h"
+#include "aeron/collision/face_bvh.h"
+#include "aeron/time.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define LOG_PREFIX "[interior] "
+
+/* The voxels' size, and the start's height above the floor point, in
+ * metres. */
+#define VOXEL 2.0f
+#define START_HEIGHT 3.0f
+/* A voxel's centre can be at most this far below the floor point. */
+#define BELOW_FLOOR 2.0f
+/* The rays that test a voxel, and the shares of them that may leave the
+ * model or hit the back of a face. Outside the door, a point next to the
+ * ship's hull sees about half of the sky. Near the door, the shares are
+ * close to their limits. With 32 rays, turning the directions moved some
+ * hangar bays' walls by several voxels, and let the Super Star Destroyer's
+ * fill leak out of its bay. With 64 rays, the boxes stay within a few voxels
+ * whatever the turn. */
+#define ESCAPE_RAYS 64
+#define ESCAPE_MAX 0.35f
+#define BACK_MAX 0.3f
+/* A ray that hits nothing within this distance leaves the model. */
+#define REACH 2000.0f
+/* The door rule. Each voxel keeps the highest escape share along its path
+ * from the start. Once that is above DOOR, the fill has passed an opening to
+ * the outside, such as a hangar's door, and it only moves to voxels whose
+ * escape share is at most DOOR_DROP lower: it doesn't enter another enclosed
+ * space beyond the interior. */
+#define DOOR 0.25f
+#define DOOR_DROP 0.05f
+/* The limits of interior_problems. */
+#define SPARSE_SHARE 0.25f
+#define WIDE_SIZE 600.0f
+
+/* Every optional part is shown. */
+#define ALL_PARTS 0xFFFFFFFFu
+#define NO_VOXEL 0xFFFFFFFFu
+
+enum {
+	VOXEL_CLASSIFIED = 1u << 0,
+	VOXEL_OPEN = 1u << 1, /* it can be part of the interior */
+	VOXEL_ACCEPTED = 1u << 2,
+	VOXEL_PROCESSED = 1u << 3, /* the fill moved on from it: it is in the interior */
+};
+
+typedef struct Voxel {
+	int32_t c[3];
+	uint32_t state;
+	float escape;
+	float peak;
+} Voxel;
+
+static const int32_t STEPS[6][3] = { { 1, 0, 0 },  { -1, 0, 0 }, { 0, 1, 0 },
+									 { 0, -1, 0 }, { 0, 0, 1 },  { 0, 0, -1 } };
+
+typedef struct Search {
+	const AeronGltfModel* render;
+	const EmissiveTracer* tracer;
+	float start[3];
+	float floor_z;
+	float dirs[ESCAPE_RAYS][3];
+
+	Voxel* voxels;
+	uint32_t count, capacity;
+	/* An open-addressing table of voxel indices, keyed by coordinates. */
+	uint32_t* table;
+	uint32_t table_size; /* a power of 2 */
+
+	/* The layer that the fill processes, and the next one. */
+	uint32_t *layer, *next;
+	uint32_t layer_count, next_count, layer_capacity, next_capacity;
+	/* For each voxel of the layer and step: 1 when no face lies between the
+	 * voxel and its neighbour, 0 when one does, 2 when the neighbour was
+	 * already accepted and wasn't tested. */
+	uint8_t* open_steps;
+	uint32_t open_capacity;
+	/* The voxels to classify. */
+	uint32_t* todo;
+	uint32_t todo_count, todo_capacity;
+} Search;
+
+static void center(const Search* s, const int32_t c[3], float p[3]) {
+	for (int k = 0; k < 3; ++k)
+		p[k] = s->start[k] + (float)c[k] * VOXEL;
+}
+
+static uint64_t key_hash(const int32_t c[3]) {
+	uint64_t h = (uint64_t)(uint32_t)c[0] * 0x9E3779B97F4A7C15ull;
+	h ^= (uint64_t)(uint32_t)c[1] * 0xC2B2AE3D27D4EB4Full + (h << 6) + (h >> 2);
+	h ^= (uint64_t)(uint32_t)c[2] * 0x165667B19E3779F9ull + (h << 6) + (h >> 2);
+	return h ^ (h >> 31);
+}
+
+static bool grow_table(Search* s) {
+	const uint32_t size = s->table_size ? 2 * s->table_size : 1u << 16;
+	uint32_t* table = malloc((size_t)size * sizeof *table);
+	if (!table)
+		return false;
+	memset(table, 0xFF, (size_t)size * sizeof *table);
+	for (uint32_t i = 0; i < s->count; ++i) {
+		uint32_t slot = (uint32_t)key_hash(s->voxels[i].c) & (size - 1);
+		while (table[slot] != NO_VOXEL)
+			slot = (slot + 1) & (size - 1);
+		table[slot] = i;
+	}
+	free(s->table);
+	s->table = table;
+	s->table_size = size;
+	return true;
+}
+
+/* The index of the voxel at `c`, or NO_VOXEL. */
+static uint32_t find_voxel(const Search* s, const int32_t c[3]) {
+	uint32_t slot = (uint32_t)key_hash(c) & (s->table_size - 1);
+	for (;;) {
+		const uint32_t i = s->table[slot];
+		if (i == NO_VOXEL)
+			return NO_VOXEL;
+		const Voxel* v = &s->voxels[i];
+		if (v->c[0] == c[0] && v->c[1] == c[1] && v->c[2] == c[2])
+			return i;
+		slot = (slot + 1) & (s->table_size - 1);
+	}
+}
+
+/* The index of the voxel at `c`, added when missing. NO_VOXEL when memory
+ * runs out. */
+static uint32_t add_voxel(Search* s, const int32_t c[3]) {
+	const uint32_t found = find_voxel(s, c);
+	if (found != NO_VOXEL)
+		return found;
+	if (2 * (s->count + 1) > s->table_size && !grow_table(s))
+		return NO_VOXEL;
+	if (s->count == s->capacity) {
+		const uint32_t capacity = s->capacity ? 2 * s->capacity : 4096;
+		Voxel* voxels = realloc(s->voxels, (size_t)capacity * sizeof *voxels);
+		if (!voxels)
+			return NO_VOXEL;
+		s->voxels = voxels;
+		s->capacity = capacity;
+	}
+	const uint32_t i = s->count++;
+	s->voxels[i] = (Voxel) { .c = { c[0], c[1], c[2] } };
+	uint32_t slot = (uint32_t)key_hash(c) & (s->table_size - 1);
+	while (s->table[slot] != NO_VOXEL)
+		slot = (slot + 1) & (s->table_size - 1);
+	s->table[slot] = i;
+	return i;
+}
+
+static bool reserve(uint32_t** array, uint32_t* capacity, uint32_t wanted) {
+	if (wanted <= *capacity)
+		return true;
+	uint32_t size = *capacity ? *capacity : 1024;
+	while (size < wanted)
+		size *= 2;
+	uint32_t* grown = realloc(*array, (size_t)size * sizeof *grown);
+	if (!grown)
+		return false;
+	*array = grown;
+	*capacity = size;
+	return true;
+}
+
+/* Tests whether a voxel can be part of the interior. */
+static void classify(const Search* s, Voxel* v) {
+	float p[3];
+	center(s, v->c, p);
+	uint32_t escape = 0, back = 0;
+	for (int k = 0; k < ESCAPE_RAYS; ++k) {
+		EmissiveHit hit;
+		if (!emissive_trace_closest(s->tracer, p, s->dirs[k], REACH, ALL_PARTS, &hit)) {
+			++escape;
+			continue;
+		}
+		float front[3];
+		emissive_triangle_front(s->render, hit.triangle, front);
+		if (front[0] * s->dirs[k][0] + front[1] * s->dirs[k][1] + front[2] * s->dirs[k][2] > 0.0f)
+			++back;
+	}
+	static const float up[3] = { 0.0f, 0.0f, 1.0f };
+	EmissiveHit hit;
+	const bool covered = emissive_trace_closest(s->tracer, p, up, REACH, ALL_PARTS, &hit);
+	v->escape = (float)escape / ESCAPE_RAYS;
+	const bool open = p[2] >= s->floor_z - BELOW_FLOOR && v->escape <= ESCAPE_MAX &&
+					  (float)back / ESCAPE_RAYS <= BACK_MAX && covered;
+	v->state |= VOXEL_CLASSIFIED | (open ? VOXEL_OPEN : 0u);
+}
+
+static void classify_task(void* context, int index) {
+	Search* s = context;
+	classify(s, &s->voxels[s->todo[index]]);
+}
+
+/* Tests whether a face lies between a layer voxel and its neighbour. */
+static void step_task(void* context, int index) {
+	Search* s = context;
+	if (s->open_steps[index] == 2)
+		return;
+	const Voxel* v = &s->voxels[s->layer[index / 6]];
+	const int32_t* step = STEPS[index % 6];
+	const float dir[3] = { (float)step[0], (float)step[1], (float)step[2] };
+	float p[3];
+	center(s, v->c, p);
+	EmissiveHit hit;
+	s->open_steps[index] = !emissive_trace_closest(s->tracer, p, dir, VOXEL, ALL_PARTS, &hit);
+}
+
+/* Directions spread evenly over the sphere (a Fibonacci set). */
+static void sphere_directions(float dirs[ESCAPE_RAYS][3]) {
+	const double golden = 3.14159265358979323846 * (3.0 - sqrt(5.0));
+	for (int i = 0; i < ESCAPE_RAYS; ++i) {
+		const double z = 1.0 - 2.0 * (i + 0.5) / ESCAPE_RAYS;
+		const double r = sqrt(1.0 - z * z);
+		dirs[i][0] = (float)(r * cos(golden * i));
+		dirs[i][1] = (float)(r * sin(golden * i));
+		dirs[i][2] = (float)z;
+	}
+}
+
+bool interior_hangar_floor(const AeronFlightModel* model, float floor[3]) {
+	const int type = Aeron_FlightNameFind(AERON_FLIGHT_HARDPOINT_TYPES, "inside_hangar");
+	for (uint32_t c = 0; c < model->component_count; ++c) {
+		const AeronFlightComponent* component = &model->components[c];
+		for (uint32_t h = 0; h < component->hardpoint_count; ++h) {
+			const AeronFlightHardpoint* hardpoint = &component->hardpoints[h];
+			if (hardpoint->type == type) {
+				floor[0] = hardpoint->position.x;
+				floor[1] = hardpoint->position.y;
+				floor[2] = hardpoint->position.z;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+static void free_search(Search* s) {
+	free(s->voxels);
+	free(s->table);
+	free(s->layer);
+	free(s->next);
+	free(s->open_steps);
+	free(s->todo);
+}
+
+/* Fills the interior from the start voxel. The layers of the fill are processed
+ * in order, and each layer's voxels in the order that they were accepted:
+ * only the ray tests run in parallel. */
+static bool fill(Search* s, int jobs, Interior* interior) {
+	uint32_t processed = 0;
+	s->layer[0] = 0;
+	s->layer_count = 1;
+	s->voxels[0].state |= VOXEL_ACCEPTED;
+	while (s->layer_count) {
+		/* The faces between the layer and its neighbours. */
+		const uint32_t steps = 6 * s->layer_count;
+		if (steps > s->open_capacity) {
+			uint8_t* grown = realloc(s->open_steps, steps);
+			if (!grown)
+				return false;
+			s->open_steps = grown;
+			s->open_capacity = steps;
+		}
+		for (uint32_t i = 0; i < steps; ++i) {
+			const Voxel* v = &s->voxels[s->layer[i / 6]];
+			const int32_t* step = STEPS[i % 6];
+			const int32_t n[3] = { v->c[0] + step[0], v->c[1] + step[1], v->c[2] + step[2] };
+			const uint32_t found = find_voxel(s, n);
+			s->open_steps[i] = found != NO_VOXEL && (s->voxels[found].state & VOXEL_ACCEPTED) ? 2 : 0;
+			if (s->open_steps[i] != 2)
+				++interior->rays;
+		}
+		envmap_parallel_for((int)steps, jobs, step_task, s);
+
+		/* The neighbours that the layer can reach. */
+		s->todo_count = 0;
+		for (uint32_t i = 0; i < steps; ++i) {
+			if (s->open_steps[i] != 1)
+				continue;
+			const Voxel* v = &s->voxels[s->layer[i / 6]];
+			const int32_t* step = STEPS[i % 6];
+			const int32_t n[3] = { v->c[0] + step[0], v->c[1] + step[1], v->c[2] + step[2] };
+			const uint32_t index = add_voxel(s, n);
+			if (index == NO_VOXEL || !reserve(&s->todo, &s->todo_capacity, s->todo_count + 1))
+				return false;
+			if (!(s->voxels[index].state & VOXEL_CLASSIFIED)) {
+				s->voxels[index].state |= VOXEL_CLASSIFIED; /* listed once */
+				s->todo[s->todo_count++] = index;
+			}
+		}
+		for (uint32_t i = 0; i < s->todo_count; ++i)
+			s->voxels[s->todo[i]].state &= ~VOXEL_CLASSIFIED;
+		envmap_parallel_for((int)s->todo_count, jobs, classify_task, s);
+		interior->rays += (uint64_t)s->todo_count * (ESCAPE_RAYS + 1);
+
+		/* Accept the neighbours, in order. */
+		s->next_count = 0;
+		for (uint32_t i = 0; i < s->layer_count; ++i) {
+			Voxel* v = &s->voxels[s->layer[i]];
+			v->state |= VOXEL_PROCESSED;
+			if (++processed > INTERIOR_MAX_VOXELS) {
+				interior->fill_limit = true;
+				return true;
+			}
+			const float top = fmaxf(v->peak, v->escape);
+			const int32_t c[3] = { v->c[0], v->c[1], v->c[2] };
+			for (int k = 0; k < 6; ++k) {
+				if (s->open_steps[6 * i + (uint32_t)k] != 1)
+					continue;
+				const int32_t n[3] = { c[0] + STEPS[k][0], c[1] + STEPS[k][1], c[2] + STEPS[k][2] };
+				const uint32_t index = find_voxel(s, n);
+				Voxel* neighbour = &s->voxels[index];
+				if ((neighbour->state & VOXEL_ACCEPTED) || !(neighbour->state & VOXEL_OPEN))
+					continue;
+				if (top > DOOR && neighbour->escape < top - DOOR_DROP)
+					continue;
+				neighbour->state |= VOXEL_ACCEPTED;
+				neighbour->peak = top;
+				if (!reserve(&s->next, &s->next_capacity, s->next_count + 1))
+					return false;
+				s->next[s->next_count++] = index;
+			}
+		}
+		uint32_t* swap = s->layer;
+		s->layer = s->next;
+		s->next = swap;
+		const uint32_t capacity = s->layer_capacity;
+		s->layer_capacity = s->next_capacity;
+		s->next_capacity = capacity;
+		s->layer_count = s->next_count;
+	}
+	return true;
+}
+
+InteriorResult interior_find(const AeronFlightModel* model, const EmissiveTracer* tracer,
+							 const float floor[3], int jobs, Interior* interior) {
+	const uint64_t begin = Aeron_NowUs();
+	memset(interior, 0, sizeof *interior);
+	memcpy(interior->floor, floor, sizeof interior->floor);
+	Search s;
+	memset(&s, 0, sizeof s);
+	s.render = &model->render;
+	s.tracer = tracer;
+	s.start[0] = interior->floor[0];
+	s.start[1] = interior->floor[1];
+	s.start[2] = interior->floor[2] + START_HEIGHT;
+	s.floor_z = interior->floor[2];
+	sphere_directions(s.dirs);
+	InteriorResult result = INTERIOR_FAILED;
+
+	const int32_t origin[3] = { 0, 0, 0 };
+	if (!grow_table(&s) || add_voxel(&s, origin) != 0 || !reserve(&s.layer, &s.layer_capacity, 1))
+		goto done;
+	classify(&s, &s.voxels[0]);
+	interior->rays = ESCAPE_RAYS + 1;
+	interior->start_escape = s.voxels[0].escape;
+	if (!(s.voxels[0].state & VOXEL_OPEN)) {
+		result = INTERIOR_OUTSIDE;
+		goto done;
+	}
+
+	if (!fill(&s, jobs, interior))
+		goto done;
+
+	float lo[3] = { INFINITY, INFINITY, INFINITY }, hi[3] = { -INFINITY, -INFINITY, -INFINITY };
+	uint32_t voxels = 0;
+	for (uint32_t i = 0; i < s.count; ++i) {
+		const Voxel* v = &s.voxels[i];
+		if (!(v->state & VOXEL_PROCESSED))
+			continue;
+		++voxels;
+		for (int k = 0; k < 3; ++k) {
+			lo[k] = fminf(lo[k], (float)v->c[k]);
+			hi[k] = fmaxf(hi[k], (float)v->c[k]);
+		}
+	}
+	double volume = 1.0;
+	for (int k = 0; k < 3; ++k) {
+		interior->min[k] = s.start[k] + lo[k] * VOXEL - 0.5f * VOXEL;
+		interior->max[k] = s.start[k] + hi[k] * VOXEL + 0.5f * VOXEL;
+		volume *= (double)(interior->max[k] - interior->min[k]);
+	}
+	interior->voxels = voxels;
+	interior->filled = (float)((double)voxels * VOXEL * VOXEL * VOXEL / volume);
+	result = INTERIOR_FOUND;
+
+done:
+	free_search(&s);
+	interior->seconds = (double)(Aeron_NowUs() - begin) / 1e6;
+	if (result == INTERIOR_FAILED)
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
+	return result;
+}
+
+uint32_t interior_problems(const Interior* interior) {
+	uint32_t problems = interior->fill_limit ? INTERIOR_FILL_LIMIT : 0u;
+	if (interior->filled < SPARSE_SHARE)
+		problems |= INTERIOR_SPARSE;
+	for (int k = 0; k < 3; ++k)
+		if (interior->max[k] - interior->min[k] > WIDE_SIZE)
+			problems |= INTERIOR_WIDE;
+	return problems;
+}
+
+InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, int jobs, Interior* interior,
+								 uint64_t* geometry_hash) {
+	AeronFlightModel model;
+	AeronFaceBvh* bvh = NULL;
+	EmissiveTracer* tracer = NULL;
+	InteriorResult result = INTERIOR_FAILED;
+	memset(interior, 0, sizeof *interior);
+	*geometry_hash = 0;
+	if (!glb_load_uncooked(bytes, size, &model)) {
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the model doesn't load");
+		return INTERIOR_FAILED;
+	}
+	/* The search uses level 0's triangles. The levels of detail don't
+	 * matter. */
+	const AeronGltfModel* render = &model.render;
+	const AeronFaceBvhGeometry geometry = {
+		.positions = render->vertex_count ? render->vertices[0].pos : NULL,
+		.position_stride = sizeof *render->vertices,
+		.position_count = render->vertex_count,
+		.triangles = render->indices,
+		.triangle_stride = 3 * sizeof *render->indices,
+		.triangle_count = render->index_count / 3,
+	};
+	*geometry_hash = AeronFaceBvh_MeshHash(&geometry);
+	if (render->index_count < 3) {
+		result = INTERIOR_OUTSIDE;
+		goto done;
+	}
+	char error[256];
+	if (!model.has_render_data ||
+		!AeronFaceBvh_LoadCookedBoxes(model.render_data, model.render_data_size, model.render_mesh_hash,
+									  &geometry, &bvh, error, sizeof error))
+		bvh = AeronFaceBvh_BuildBoxes(&geometry);
+	if (!bvh) {
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "can't build the render BVH");
+		goto done;
+	}
+	tracer = emissive_trace_create_solid(render, bvh);
+	if (!tracer)
+		goto done;
+	float floor[3];
+	result = interior_hangar_floor(&model, floor) ? interior_find(&model, tracer, floor, jobs, interior)
+												  : INTERIOR_NO_START;
+
+done:
+	emissive_trace_free(tracer);
+	AeronFaceBvh_Free(bvh);
+	Aeron_FlightModelFree(&model);
+	return result;
+}

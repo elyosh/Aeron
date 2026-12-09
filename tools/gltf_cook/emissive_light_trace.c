@@ -197,8 +197,8 @@ static int tree_depth(const AeronFaceBvh* bvh, uint32_t node) {
 	return 1 + (left > right ? left : right);
 }
 
-EmissiveTracer* emissive_trace_create(const AeronGltfModel* model, const AeronFaceBvh* bvh,
-									  const uint8_t* parts) {
+static EmissiveTracer* create(const AeronGltfModel* model, const AeronFaceBvh* bvh, const uint8_t* parts,
+							  bool solid) {
 	const uint32_t triangle_count = model->index_count / 3;
 	EmissiveTracer* tracer = calloc(1, sizeof *tracer);
 	bool too_deep = false;
@@ -229,16 +229,18 @@ EmissiveTracer* emissive_trace_create(const AeronGltfModel* model, const AeronFa
 											? AERON_GLTF_ALPHA_OPAQUE
 											: model->materials[material].alpha_mode;
 		t->triangle = k;
-		t->kind = mode == AERON_GLTF_ALPHA_BLEND  ? TRACE_PASS
-				  : mode == AERON_GLTF_ALPHA_MASK ? TRACE_MASKED
-												  : TRACE_SOLID;
+		t->kind = solid                            ? TRACE_SOLID
+				  : mode == AERON_GLTF_ALPHA_BLEND ? TRACE_PASS
+				  : mode == AERON_GLTF_ALPHA_MASK  ? TRACE_MASKED
+												   : TRACE_SOLID;
 		t->part = parts ? parts[k] : (uint8_t)EMISSIVE_TRACE_NO_PART;
 		t->reserved = 0;
 		if (t->part != EMISSIVE_TRACE_NO_PART && t->part + 1u > tracer->part_count)
 			tracer->part_count = t->part + 1u;
 	}
+	/* A solid tracer never tests alpha, so it doesn't need the pages. */
 	if (!AeronFaceBvh_ReorderToLeafOrder(tracer->bvh, tracer->triangles, sizeof *tracer->triangles, NULL) ||
-		!decode_alpha_pages(tracer))
+		(!solid && !decode_alpha_pages(tracer)))
 		goto fail;
 	return tracer;
 fail:
@@ -246,6 +248,15 @@ fail:
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] emissive light: out of memory");
 	emissive_trace_free(tracer);
 	return NULL;
+}
+
+EmissiveTracer* emissive_trace_create(const AeronGltfModel* model, const AeronFaceBvh* bvh,
+									  const uint8_t* parts) {
+	return create(model, bvh, parts, false);
+}
+
+EmissiveTracer* emissive_trace_create_solid(const AeronGltfModel* model, const AeronFaceBvh* bvh) {
+	return create(model, bvh, NULL, true);
 }
 
 void emissive_trace_free(EmissiveTracer* tracer) {
