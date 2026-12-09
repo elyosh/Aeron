@@ -4,6 +4,7 @@
 /* The emissive light bake of a loaded model (emissive_light.h). */
 
 #include "emissive_light.h"
+#include "emissive_light_charts.h"
 
 #include "aeron/asset/flight_model.h"
 
@@ -28,5 +29,10 @@ typedef struct EmissiveBakeSettings {
 bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 						 const EmissiveBakeSettings* settings, AeronFlightEmissiveLight* out,
 						 AeronEmissiveLightReport* report);
+
+/* Sets the lightmap's size and its corner UVs from a packing. out->corner_uvs
+ * must hold 3 * triangle_count UVs. */
+void emissive_bake_corner_uvs(const EmissivePacking* packing, uint32_t triangle_count,
+							  AeronFlightEmissiveLight* out);
 
 #endif

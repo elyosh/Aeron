@@ -252,9 +252,8 @@ static uint32_t encode_uv(float u, float v, uint32_t width, uint32_t height) {
 	return (uint32_t)code_u | (uint32_t)code_v << 16;
 }
 
-/* Sets the lightmap's size and its corner UVs from a packing. */
-static void set_corner_uvs(const EmissivePacking* packing, uint32_t triangle_count,
-						   AeronFlightEmissiveLight* out) {
+void emissive_bake_corner_uvs(const EmissivePacking* packing, uint32_t triangle_count,
+							  AeronFlightEmissiveLight* out) {
 	out->width = packing->width;
 	out->height = packing->height;
 	for (uint32_t t = 0; t < triangle_count; ++t)
@@ -431,7 +430,7 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 		bool fits = packing.width <= AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE &&
 					packing.height <= AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE;
 		if (fits) {
-			set_corner_uvs(&packing, triangle_count, out);
+			emissive_bake_corner_uvs(&packing, triangle_count, out);
 			lightmap_input.charts = packing.triangle_chart;
 			lightmap_input.texel = texel;
 			free(out->tiles);

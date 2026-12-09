@@ -24,7 +24,8 @@ cbuffer Params : register(b0, space2) {
 	uint g_alpha_at;    // where the alpha bytes start in g_bvh
 	uint g_stride;      // threads per row of the dispatch
 	uint g_rays_at;     // the ray counter in g_out
-	uint g_pad0, g_pad1, g_pad2;
+	uint g_pass;        // the bounce's pass: each pass casts other rays
+	uint g_pad1, g_pad2;
 };
 
 #include "emissive_light_random.hlsli"
@@ -67,7 +68,8 @@ void main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex) {
 	if (texel < g_texel_count) {
 		float4 t0 = g_texels[4u * texel], t1 = g_texels[4u * texel + 1u], t2 = g_texels[4u * texel + 2u];
 		float3 front = t1.xyz, normal = t2.xyz;
-		float u1 = random01(g_texel_base + texel, 2u * ray), u2 = random01(g_texel_base + texel, 2u * ray + 1u);
+		uint sample = 2u * (ray + g_pass * BOUNCE_RAYS);
+		float u1 = random01(g_texel_base + texel, sample), u2 = random01(g_texel_base + texel, sample + 1u);
 		float3 axis = abs(normal.x) < 0.9f ? float3(1.0f, 0.0f, 0.0f) : float3(0.0f, 1.0f, 0.0f);
 		float3 a = normalize(cross(normal, axis));
 		float3 b = cross(normal, a);

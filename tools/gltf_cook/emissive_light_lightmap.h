@@ -36,6 +36,10 @@ typedef struct EmissiveLightmapInput {
 	 * reflects off. */
 	ModelTexels* texels;
 	float texel; /* the size of the texels of scale 0, in metres */
+	/* Every tile takes every emitter, without the test of the emitter's
+	 * reach (emissive_emitter_bound). For an emitter that lights the whole
+	 * model, the test would only cost time. */
+	bool reach_all;
 	int jobs;
 	AeronEmissiveLightGpu* gpu;
 } EmissiveLightmapInput;
@@ -80,5 +84,17 @@ typedef struct EmissiveLightmapReport {
  * of memory or when the GPU has no room for the bake. */
 bool emissive_lightmap_bake(EmissiveLightmap* lightmap, AeronFlightEmissiveLight* light,
 							EmissiveLightmapReport* report);
+
+/* For the interior light bake: bakes the light like emissive_lightmap_bake,
+ * with `samples` samples per texel and `bounces` bounces, each one the
+ * light that the bounce before it reflects. Then writes each texel's light,
+ * irradiance / pi in RGB, to rgb[3 * (y * width + x)], and 0 for the texels
+ * that no triangle reads. Every emitter must be static, as
+ * EmissiveEmitterInput.average makes them. Returns false, with a message in
+ * the tool log, when out of memory or when the GPU has no room for the
+ * bake. */
+bool emissive_lightmap_bake_rgb(EmissiveLightmap* lightmap, const AeronFlightEmissiveLight* light,
+								uint32_t samples, uint32_t bounces, float* rgb,
+								EmissiveLightmapReport* report);
 
 #endif

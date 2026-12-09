@@ -32,6 +32,8 @@ typedef struct EmissiveGpuBounceInput {
 	uint32_t corner_count;
 	uint32_t width, height; /* the lightmap's */
 	uint32_t tile_count;
+	/* Each pass casts other rays from the same texels. */
+	uint32_t pass;
 	/* Fills the texels of a batch: the light step's texels, with their
 	 * points out of walls. */
 	EmissiveGpuTexelFn texels;

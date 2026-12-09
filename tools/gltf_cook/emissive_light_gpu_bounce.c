@@ -13,7 +13,7 @@
 typedef struct BounceParams {
 	uint32_t texel_base, texel_count, width, height;
 	uint32_t tris_at, masked_at, alpha_at, stride;
-	uint32_t rays_at, pad[3];
+	uint32_t rays_at, pass, pad[2];
 } BounceParams;
 
 /* The buffers of one batch. Two batches are in flight: one on the GPU, the
@@ -48,6 +48,7 @@ static EmissiveGpuResult upload_scene(Bounce* bounce) {
 		.tris_at = bvh.tris_at,
 		.masked_at = bvh.masked_at,
 		.alpha_at = bvh.alpha_at,
+		.pass = in->pass,
 	};
 	return bounce->bvh && bounce->corner_uvs ? EMISSIVE_GPU_DONE : EMISSIVE_GPU_NO_ROOM;
 }

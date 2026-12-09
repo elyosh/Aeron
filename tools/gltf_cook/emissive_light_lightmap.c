@@ -372,6 +372,8 @@ static int clip_polygon(const double (*in)[2], int n, double (*out)[2], int axis
  * bounce's rays find there. A texel on the edge of a chart only gets the
  * part of the chart that it covers, and a texel that only bilinear filtering
  * reads gets little or nothing. */
+#define MIN_TEXELS 1e-6
+
 static void find_areas(EmissiveLightmap* map, const AeronFlightEmissiveLight* light) {
 	const uint32_t w = map->width, h = map->height;
 	for (uint32_t t = 0; t < light->corner_count / 3; ++t) {
@@ -387,7 +389,10 @@ static void find_areas(EmissiveLightmap* map, const AeronFlightEmissiveLight* li
 										 (corner[1][1] - corner[0][1]) * (corner[2][0] - corner[0][0]));
 		float front[3];
 		const double area = emissive_triangle_front(map->in->render, t, front);
-		if (!(texels > 0.0) || !(area > 0.0))
+		/* Clipping adds rounding errors of about 1e-16 texels, so a triangle
+		 * with less UV area than MIN_TEXELS, whose corners are almost on a
+		 * line, would multiply its area by those errors. */
+		if (!(texels > MIN_TEXELS) || !(area > 0.0))
 			continue;
 		double lo[2], hi[2];
 		for (int a = 0; a < 2; ++a) {
@@ -536,8 +541,8 @@ EmissiveLightmap* emissive_lightmap_layout(const EmissiveLightmapInput* input,
 		if (!(box[0] <= box[3]))
 			continue;
 		for (uint32_t e = 0; ok && e < emitters->count; ++e) {
-			const float bound = emissive_emitter_bound(emitters, e, box, box + 3, floor_distance);
-			if (!(bound >= EMISSIVE_LIGHT_THRESHOLD))
+			if (!input->reach_all && !(emissive_emitter_bound(emitters, e, box, box + 3, floor_distance) >=
+									   EMISSIVE_LIGHT_THRESHOLD))
 				continue;
 			const uint32_t n = map->reach_first[i + 1];
 			if (n == capacity) {
@@ -599,6 +604,11 @@ typedef struct BakeJob {
 	 * denoiser works on it in place. */
 	size_t* offset;
 	float* values;
+	size_t value_count;
+	/* The light that the next pass of the bounce reflects, in the layout of
+	 * `values`: the light step's light for the first pass, then the light
+	 * that the pass before added. */
+	const float* sources;
 	uint64_t* rays; /* per tile */
 	/* Per texel of the lightmap: its point out of walls (leave_walls). The
 	 * first light step finds it, and the bounce and the hot sources' light
@@ -715,22 +725,24 @@ static void gpu_texels(void* context, uint32_t first, uint32_t end, EmissiveGpuT
 
 /* ---- The bounce ---------------------------------------------------------- */
 
-/* Returns the light of entry r, of emitter e, at texel k of its tile: the
- * largest of its channels, with the emitter at its brightest. */
-static float entry_light(const BakeJob* job, uint32_t e, uint32_t r, uint32_t k) {
+/* Returns the light that `values` holds for entry r (emitter e) at texel k
+ * of the tile. That is the largest channel, with the emitter at its
+ * brightest. */
+static float entry_light(const BakeJob* job, const float* values, uint32_t e, uint32_t r, uint32_t k) {
 	const EmissiveEmitters* emitters = job->map->in->emitters;
-	const float* v = &job->values[job->offset[r]];
+	const float* v = &values[job->offset[r]];
 	float most = 0.0f;
 	for (uint32_t c = 0; c < emitters->block[e].channels; ++c)
 		most = fmaxf(most, v[c * TILE_TEXELS + k]);
 	return most * emitters->emitters[e].peak;
 }
 
-/* Counts the sources of texel k of tile `index` into source_first[k + 1],
- * or with `write`, writes them from source_first[k]. A texel reflects the
- * light of the entries that are kept for it: those whose light, with every
- * emitter at its brightest, reaches the threshold and its share of the
- * texel's light. Weaker light is skipped, as its bounce would be pruned. */
+/* Counts the sources of texel k of tile `index` into source_first[k + 1].
+ * With `write`, writes them from source_first[k] instead. A texel reflects
+ * the light that job->sources holds for the entries kept for it. An entry
+ * is kept when its light, with every emitter at its brightest, reaches the
+ * threshold and its share of the texel's light. Weaker light is skipped,
+ * because its bounce would be pruned anyway. */
 static void tile_sources(BakeJob* job, int index, bool write) {
 	const EmissiveLightmap* map = job->map;
 	const EmissiveEmitters* emitters = map->in->emitters;
@@ -743,19 +755,19 @@ static void tile_sources(BakeJob* job, int index, bool write) {
 		if (map->owner[at] != NONE) {
 			float total = 0.0f;
 			for (uint32_t r = first; r < end; ++r)
-				total += entry_light(job, map->reach[r], r, k);
+				total += entry_light(job, job->sources, map->reach[r], r, k);
 			const float* albedo = &map->albedo[3 * at];
 			const float grey = emissive_luminance(albedo);
 			for (uint32_t r = first; r < end; ++r) {
 				const uint32_t e = map->reach[r];
-				const float light = entry_light(job, e, r, k);
+				const float light = entry_light(job, job->sources, e, r, k);
 				if (!(light >= EMISSIVE_LIGHT_THRESHOLD) || !(light >= EMISSIVE_LIGHT_SHARE * total))
 					continue;
 				const uint32_t channels = emitters->block[e].channels;
 				for (uint32_t c = 0; write && c < channels; ++c) {
 					job->source_emitter[n + c] = (uint8_t)e;
-					job->source_light[n + c] =
-						job->values[job->offset[r] + c * TILE_TEXELS + k] * (channels == 3 ? albedo[c] : grey);
+					job->source_light[n + c] = job->sources[job->offset[r] + c * TILE_TEXELS + k] *
+											   (channels == 3 ? albedo[c] : grey);
 				}
 				n += channels;
 			}
@@ -1101,13 +1113,17 @@ static EmissiveGpuResult denoise_sky(BakeJob* job, AeronEmissiveLightGpu* gpu,
 	return result;
 }
 
-/* Runs the light step, the bounce and the denoiser. The bounce starts from
- * the light step's light, before denoising: a texel's bounce is the mean of
- * many texels' light, so their noise matters little, and the denoiser then
- * removes the noise of both at once. Rays find the bounce of the cooler
- * sources, and the light step, run again with the hot sources as emitters,
- * adds theirs. */
-static EmissiveGpuResult bake_light(BakeJob* job, EmissiveLightmapReport* report) {
+/* Runs the light step with `samples` samples per texel, then `bounces`
+ * passes of the bounce, then the denoiser. With `sky`, it also denoises the
+ * sky visibility. The bounce starts from the light step's light before
+ * denoising. A texel's bounce is the mean of the light of many texels, so
+ * their noise matters little, and the denoiser removes all the noise at the
+ * end. In each pass, rays find the bounce from the cooler sources. Then the
+ * light step runs again with the hot sources as emitters and adds their
+ * bounce. Each pass after the first reflects the light that the pass before
+ * it added. */
+static EmissiveGpuResult bake_light(BakeJob* job, uint32_t samples, uint32_t bounces, bool sky,
+									EmissiveLightmapReport* report) {
 	EmissiveLightmap* map = job->map;
 	AeronEmissiveLightGpu* gpu = map->in->gpu;
 	const EmissiveGpuLightInput light_input = {
@@ -1117,7 +1133,7 @@ static EmissiveGpuResult bake_light(BakeJob* job, EmissiveLightmapReport* report
 		.reach_first = map->reach_first,
 		.reach = map->reach,
 		.offset = job->offset,
-		.samples = SAMPLES,
+		.samples = samples,
 		.min_samples = MIN_SAMPLES,
 		.texels = gpu_texels,
 		.context = job,
@@ -1127,7 +1143,7 @@ static EmissiveGpuResult bake_light(BakeJob* job, EmissiveLightmapReport* report
 	hot_input.samples = HOT_SAMPLES;
 	hot_input.min_samples = HOT_MIN_SAMPLES;
 	hot_input.add = true;
-	const EmissiveGpuBounceInput bounce_input = {
+	EmissiveGpuBounceInput bounce_input = {
 		.tracer = map->in->tracer,
 		.corner_uvs = job->light->corner_uvs,
 		.corner_count = job->light->corner_count,
@@ -1156,20 +1172,53 @@ static EmissiveGpuResult bake_light(BakeJob* job, EmissiveLightmapReport* report
 	if (result == EMISSIVE_GPU_DONE) {
 		const uint64_t start = Aeron_NowUs();
 		job->origin_set = true;
-		float thresholds[AERON_FLIGHT_EMISSIVE_LIGHT_MAX_EMITTERS];
-		result = find_sources(job) && hot_thresholds(job, thresholds) && hot_emitters(job, thresholds)
-					 ? emissive_gpu_bounce(gpu, &bounce_input, &report->bounce_rays)
-					 : EMISSIVE_GPU_OUT_OF_MEMORY;
-		free_sources(job);
-		if (result == EMISSIVE_GPU_DONE)
-			result = emissive_gpu_light(gpu, &hot_input, job->values, &report->bounce_rays);
-		free_hot(job);
+		job->sources = job->values;
+		/* The light before the pass, and what the pass before added. */
+		float* before = NULL;
+		float* added = NULL;
+		if (bounces > 1) {
+			before = malloc((job->value_count + 1) * sizeof *before);
+			added = malloc((job->value_count + 1) * sizeof *added);
+			if (!before || !added)
+				result = EMISSIVE_GPU_OUT_OF_MEMORY;
+		}
+		for (uint32_t pass = 0; result == EMISSIVE_GPU_DONE && pass < bounces; ++pass) {
+			if (pass > 0) {
+				for (size_t i = 0; i < job->value_count; ++i)
+					added[i] = job->values[i] - before[i];
+				job->sources = added;
+			}
+			if (before)
+				memcpy(before, job->values, job->value_count * sizeof *before);
+			bounce_input.pass = pass;
+			float thresholds[AERON_FLIGHT_EMISSIVE_LIGHT_MAX_EMITTERS];
+			result = find_sources(job) && hot_thresholds(job, thresholds) && hot_emitters(job, thresholds)
+						 ? emissive_gpu_bounce(gpu, &bounce_input, &report->bounce_rays)
+						 : EMISSIVE_GPU_OUT_OF_MEMORY;
+			free_sources(job);
+			if (result == EMISSIVE_GPU_DONE)
+				result = emissive_gpu_light(gpu, &hot_input, job->values, &report->bounce_rays);
+			free_hot(job);
+			if (bounces > 1 && result == EMISSIVE_GPU_DONE) {
+				double total = 0.0, previous = 0.0;
+				for (size_t i = 0; i < job->value_count; ++i) {
+					total += job->values[i];
+					previous += before[i];
+				}
+				ToolLog_Write(TOOL_LOG_DETAIL,
+							  "[aeron_gltf_cook] emissive light: bounce pass %u adds %.2f%% of the light",
+							  pass + 1, previous > 0.0 ? 100.0 * (total - previous) / previous : 0.0);
+			}
+		}
+		job->sources = NULL;
+		free(before);
+		free(added);
 		report->bounce_seconds += (double)(Aeron_NowUs() - start) / 1e6;
 	}
 	if (result == EMISSIVE_GPU_DONE) {
 		const uint64_t start = Aeron_NowUs();
 		result = emissive_denoise(gpu, &denoise_input, job->values);
-		if (result == EMISSIVE_GPU_DONE)
+		if (result == EMISSIVE_GPU_DONE && sky)
 			result = denoise_sky(job, gpu, &denoise_input);
 		report->denoise_seconds += (double)(Aeron_NowUs() - start) / 1e6;
 	}
@@ -1195,23 +1244,41 @@ static bool store_sky(const BakeJob* job, AeronFlightEmissiveLight* light) {
 	return true;
 }
 
+/* Makes the arrays of a bake. Returns false when out of memory. */
+static bool job_open(BakeJob* job, EmissiveLightmap* map, const AeronFlightEmissiveLight* light) {
+	const EmissiveEmitters* emitters = map->in->emitters;
+	const uint32_t entries = map->reach_first[map->tile_count];
+	*job = (BakeJob) { .map = map, .light = light };
+	job->offset = malloc(((size_t)entries + 1) * sizeof *job->offset);
+	job->rays = calloc((size_t)map->tile_count + 1, sizeof *job->rays);
+	size_t values = 0;
+	for (uint32_t r = 0; job->offset && r < entries; ++r) {
+		job->offset[r] = values;
+		values += (size_t)TILE_TEXELS * emitters->block[map->reach[r]].channels;
+	}
+	job->value_count = values;
+	job->values = calloc(values + 1, sizeof *job->values);
+	job->origin = calloc((size_t)map->width * map->height * 3 + 1, sizeof *job->origin);
+	job->sky = malloc(((size_t)map->tile_count * TILE_TEXELS + 1) * sizeof *job->sky);
+	return job->offset && job->rays && job->values && job->origin && job->sky;
+}
+
+static void job_close(BakeJob* job) {
+	free(job->offset);
+	free(job->rays);
+	free(job->values);
+	free(job->origin);
+	free(job->sky);
+}
+
 bool emissive_lightmap_bake(EmissiveLightmap* map, AeronFlightEmissiveLight* light,
 							EmissiveLightmapReport* report) {
 	const EmissiveEmitters* emitters = map->in->emitters;
 	const uint32_t entries = map->reach_first[map->tile_count];
-	BakeJob job = { .map = map, .light = light };
-	job.offset = malloc(((size_t)entries + 1) * sizeof *job.offset);
-	job.rays = calloc((size_t)map->tile_count + 1, sizeof *job.rays);
-	size_t values = 0;
-	for (uint32_t r = 0; job.offset && r < entries; ++r) {
-		job.offset[r] = values;
-		values += (size_t)TILE_TEXELS * emitters->block[map->reach[r]].channels;
-	}
-	job.values = calloc(values + 1, sizeof *job.values);
-	job.origin = calloc((size_t)map->width * map->height * 3 + 1, sizeof *job.origin);
-	job.sky = malloc(((size_t)map->tile_count * TILE_TEXELS + 1) * sizeof *job.sky);
-	bool ok = job.offset && job.rays && job.values && job.origin && job.sky;
-	const EmissiveGpuResult result = ok ? bake_light(&job, report) : EMISSIVE_GPU_OUT_OF_MEMORY;
+	BakeJob job;
+	bool ok = job_open(&job, map, light);
+	const EmissiveGpuResult result =
+		ok ? bake_light(&job, SAMPLES, 1, true, report) : EMISSIVE_GPU_OUT_OF_MEMORY;
 	ok = result == EMISSIVE_GPU_DONE;
 	for (uint32_t i = 0; ok && i < map->tile_count; ++i)
 		report->rays += job.rays[i];
@@ -1236,7 +1303,7 @@ bool emissive_lightmap_bake(EmissiveLightmap* map, AeronFlightEmissiveLight* lig
 		float texel_light[TILE_TEXELS] = { 0.0f };
 		for (uint32_t r = map->reach_first[i]; r < map->reach_first[i + 1]; ++r)
 			for (uint32_t k = 0; k < TILE_TEXELS; ++k)
-				texel_light[k] += entry_light(&job, map->reach[r], r, k);
+				texel_light[k] += entry_light(&job, job.values, map->reach[r], r, k);
 		/* The reach of a tile is at most one entry per emitter. */
 		bool keep[AERON_FLIGHT_EMISSIVE_LIGHT_MAX_EMITTERS];
 		for (uint32_t r = map->reach_first[i]; r < map->reach_first[i + 1]; ++r) {
@@ -1244,7 +1311,7 @@ bool emissive_lightmap_bake(EmissiveLightmap* map, AeronFlightEmissiveLight* lig
 			bool* keep_r = &keep[r - map->reach_first[i]];
 			*keep_r = false;
 			for (uint32_t k = 0; k < TILE_TEXELS && !*keep_r; ++k) {
-				const float light_k = entry_light(&job, e, r, k);
+				const float light_k = entry_light(&job, job.values, e, r, k);
 				*keep_r =
 					light_k >= EMISSIVE_LIGHT_THRESHOLD && light_k >= EMISSIVE_LIGHT_SHARE * texel_light[k];
 			}
@@ -1269,10 +1336,43 @@ bool emissive_lightmap_bake(EmissiveLightmap* map, AeronFlightEmissiveLight* lig
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] emissive light: out of memory");
 	report->entries = light->entry_count;
 	free(kept);
-	free(job.offset);
-	free(job.rays);
-	free(job.values);
-	free(job.origin);
-	free(job.sky);
+	job_close(&job);
+	return ok;
+}
+
+bool emissive_lightmap_bake_rgb(EmissiveLightmap* map, const AeronFlightEmissiveLight* light,
+								uint32_t samples, uint32_t bounces, float* rgb,
+								EmissiveLightmapReport* report) {
+	const EmissiveEmitters* emitters = map->in->emitters;
+	for (uint32_t e = 0; e < emitters->count; ++e)
+		if (emitters->block[e].kind != AERON_FLIGHT_EMISSIVE_STATIC) {
+			ToolLog_Write(TOOL_LOG_ERROR,
+						  "[aeron_gltf_cook] emissive light: the RGB bake takes only static emitters");
+			return false;
+		}
+	BakeJob job;
+	bool ok = job_open(&job, map, light);
+	const EmissiveGpuResult result =
+		ok ? bake_light(&job, samples, bounces, false, report) : EMISSIVE_GPU_OUT_OF_MEMORY;
+	ok = result == EMISSIVE_GPU_DONE;
+	for (uint32_t i = 0; ok && i < map->tile_count; ++i)
+		report->rays += job.rays[i];
+	if (ok) {
+		memset(rgb, 0, (size_t)map->width * map->height * 3 * sizeof *rgb);
+		for (uint32_t i = 0; i < map->tile_count; ++i)
+			for (uint32_t r = map->reach_first[i]; r < map->reach_first[i + 1]; ++r)
+				for (uint32_t k = 0; k < TILE_TEXELS; ++k) {
+					const size_t at = tile_texel(map, &light->tiles[i], k);
+					if (map->owner[at] == NONE)
+						continue;
+					for (uint32_t c = 0; c < 3; ++c)
+						rgb[3 * at + c] += job.values[job.offset[r] + c * TILE_TEXELS + k];
+				}
+	}
+	if (result == EMISSIVE_GPU_NO_ROOM)
+		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] emissive light: the GPU has no room for the bake");
+	else if (!ok)
+		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] emissive light: out of memory");
+	job_close(&job);
 	return ok;
 }

@@ -7,7 +7,7 @@
  *        aeron_gltf_cook --library-json <library>.yaml
  *        aeron_gltf_cook --library-from-json <in.json> <library>.yaml
  *        aeron_gltf_cook --emissive-light <model.glb> [options]
- *        aeron_gltf_cook --interior-light <model.glb> --find-only [options]
+ *        aeron_gltf_cook --interior-light <model.glb> [--find-only] [options]
  *
  * Cooks an artist-authored .gltf into a runtime-ready .glb with per-channel
  * KTX2 atlases (tools/extensions/AERON_flight_model_cooked, "Textures and
@@ -19,7 +19,9 @@
  * --library builds an effect library (animated_materials.md).
  * --emissive-light bakes the light of a cooked model's lit surfaces in place
  * (emissive_light.h).
- * --interior-light --find-only finds a model's interior (interior.h).
+ * --interior-light finds a model's interior (interior.h) and bakes the light
+ * of its surfaces (interior_light.h). With --find-only, it only finds the
+ * interior.
  */
 
 #include "bc7_codec.h"
@@ -30,6 +32,7 @@
 #include "emissive_light.h"
 #include "gltf_cook.h"
 #include "interior.h"
+#include "interior_light.h"
 #include "ktx2_writer.h"
 #include "material_checks.h"
 #include "project_build.h"
@@ -80,8 +83,8 @@ static void usage(void) {
 					"       aeron_gltf_cook --emissive-light <model.glb> [--effects-dir <dir>]\n"
 					"                       [--craft <craft.glb>] [--eye <right,forward,up>] [--force]\n"
 					"                       [--threads N] [--verbose]\n"
-					"       aeron_gltf_cook --interior-light <model.glb> --find-only [--settings FILE]\n"
-					"                       [--threads N]\n"
+					"       aeron_gltf_cook --interior-light <model.glb> [--find-only] [--settings FILE]\n"
+					"                       [--effects-dir <dir>] [--debug-dir <dir>] [--threads N]\n"
 					"\n"
 					"Cooks an artist-made .gltf into a .glb that the game loads. Its\n"
 					"textures become compressed atlases, and its skin layers become\n"
@@ -141,12 +144,13 @@ static void usage(void) {
 					"craft model overrides it. --effects-dir gives the effect libraries of the\n"
 					"flipbook frames; without it, the bake uses the static emission.\n"
 					"\n"
-					"--interior-light --find-only finds the interior of a cooked model: the\n"
-					"enclosed space around its inside_hangar hardpoint, such as a hangar bay.\n"
-					"It prints the result as an entry for\n"
-					"resources/remaster/interior_light.yaml. --settings reads that file. An\n"
-					"entry for the model there can set the box, which replaces the search,\n"
-					"or turn off the bake.\n");
+					"--interior-light finds the interior of a cooked model: the enclosed\n"
+					"space around its inside_hangar hardpoint, such as a hangar bay. It\n"
+					"prints the result as an entry for resources/remaster/interior_light.yaml.\n"
+					"--settings reads that file. An entry for the model there can set the\n"
+					"box, which replaces the search, or turn off the bake. Then it bakes the\n"
+					"light of the surfaces in the interior, unless --find-only is given.\n"
+					"--debug-dir writes images of that light there.\n");
 	exit(2);
 }
 
@@ -301,6 +305,25 @@ static bool read_eye(const char* text, float eye[3]) {
 	return true;
 }
 
+/* Opens the GPU of the light bakes, with the denoiser's weights from
+ * networks/ beside the program. Returns NULL on failure, with a message in
+ * the tool log. */
+static AeronEmissiveLightGpu* open_light_gpu(void) {
+	char path[4096];
+	uint8_t* denoiser = NULL;
+	size_t size = 0;
+	if (!cnn_network_path(AERON_EMISSIVE_LIGHT_DENOISER, path, sizeof path) ||
+		!read_whole_file(path, &denoiser, &size)) {
+		ToolLog_Write(TOOL_LOG_ERROR,
+					  "[aeron_gltf_cook] can't read the denoiser's weights, %s, in networks/ "
+					  "beside the program",
+					  AERON_EMISSIVE_LIGHT_DENOISER);
+		return NULL;
+	}
+	AeronEmissiveLightGpu* gpu = aeron_emissive_light_gpu_open(denoiser, size);
+	free(denoiser);
+	return gpu;
+}
 static int bake_emissive_light(int argc, char** argv) {
 	const char* model = argc > 2 ? argv[2] : NULL;
 	const char* effects_dir = NULL;
@@ -363,20 +386,7 @@ static int bake_emissive_light(int argc, char** argv) {
 	uint8_t* out = NULL;
 	size_t out_size = 0;
 	AeronEmissiveLightReport report;
-	char denoiser_path[4096];
-	uint8_t* denoiser = NULL;
-	size_t denoiser_size = 0;
-	if (!cnn_network_path(AERON_EMISSIVE_LIGHT_DENOISER, denoiser_path, sizeof denoiser_path) ||
-		!read_whole_file(denoiser_path, &denoiser, &denoiser_size)) {
-		ToolLog_Write(TOOL_LOG_ERROR,
-					  "[aeron_gltf_cook] can't read the denoiser's weights, %s, in networks/ "
-					  "beside the program",
-					  AERON_EMISSIVE_LIGHT_DENOISER);
-		free(bytes);
-		return 1;
-	}
-	AeronEmissiveLightGpu* gpu = aeron_emissive_light_gpu_open(denoiser, denoiser_size);
-	free(denoiser);
+	AeronEmissiveLightGpu* gpu = open_light_gpu();
 	if (!gpu) {
 		free(bytes);
 		return 1;
@@ -455,9 +465,29 @@ static const char* floor_reflection_text(InteriorFloorReflection reflection) {
 	return "automatic";
 }
 
+/* Bakes the interior light of the model at `path`. So far, only the surface
+ * light (interior_light.h). */
+static int bake_interior(const char* path, const char* name, const Interior* interior,
+						 const char* effects_dir, int threads, const char* debug_dir) {
+	uint8_t* bytes = NULL;
+	size_t size = 0;
+	if (!read_whole_file(path, &bytes, &size)) {
+		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] can't read %s", path);
+		return 1;
+	}
+	AeronEmissiveLightGpu* gpu = open_light_gpu();
+	const bool ok =
+		gpu && interior_light_surface_glb(bytes, size, name, interior, effects_dir, threads, gpu, debug_dir);
+	aeron_emissive_light_gpu_close(gpu);
+	free(bytes);
+	return ok ? 0 : 1;
+}
+
 static int find_interior(int argc, char** argv) {
 	const char* path = argc > 2 ? argv[2] : NULL;
 	const char* settings_path = NULL;
+	const char* effects_dir = NULL;
+	const char* debug_dir = NULL;
 	bool find_only = false;
 	int threads = Aeron_CpuThreadCount();
 	if (!path || path[0] == '-')
@@ -468,6 +498,10 @@ static int find_interior(int argc, char** argv) {
 			find_only = true;
 		} else if (strcmp(a, "--settings") == 0 && i + 1 < argc) {
 			settings_path = argv[++i];
+		} else if (strcmp(a, "--effects-dir") == 0 && i + 1 < argc) {
+			effects_dir = argv[++i];
+		} else if (strcmp(a, "--debug-dir") == 0 && i + 1 < argc) {
+			debug_dir = argv[++i];
 		} else if (strcmp(a, "--threads") == 0 && i + 1 < argc) {
 			threads = atoi(argv[++i]);
 			if (threads < 1) {
@@ -480,11 +514,6 @@ static int find_interior(int argc, char** argv) {
 			fprintf(stderr, "[aeron_gltf_cook] unknown arg '%s'\n", a);
 			usage();
 		}
-	}
-	if (!find_only) {
-		fprintf(stderr,
-				"[aeron_gltf_cook] --interior-light only finds the interior so far: add --find-only\n");
-		return 2;
 	}
 	InteriorSettings* settings = NULL;
 	if (settings_path) {
@@ -564,7 +593,7 @@ static int find_interior(int argc, char** argv) {
 			"[aeron_gltf_cook] %s: interior %.0f x %.0f x %.0f m from the settings file, bottom %.1f m "
 			"below the floor point",
 			name, size_m[0], size_m[1], size_m[2], below);
-		return 0;
+		return find_only ? 0 : bake_interior(path, name, &interior, effects_dir, threads, debug_dir);
 	}
 	ToolLog_Write(TOOL_LOG_INFO,
 				  "[aeron_gltf_cook] %s: interior %.0f x %.0f x %.0f m, bottom %.1f m below the floor point, "
@@ -594,7 +623,8 @@ static int find_interior(int argc, char** argv) {
 		"%s:\n  - geometry: \"%016llx\"\n    box: { center: [%.1f, %.1f, %.1f], size: [%.1f, %.1f, %.1f] }\n",
 		name, (unsigned long long)geometry, center_m[0], center_m[1], center_m[2], size_m[0], size_m[1],
 		size_m[2]);
-	return 0;
+	fflush(stdout);
+	return find_only ? 0 : bake_interior(path, name, &interior, effects_dir, threads, debug_dir);
 }
 
 int main(int argc, char** argv) {
