@@ -20,8 +20,13 @@
 #define GRID_SPACING 4.0
 /* Rays per grid point, for the light that the surfaces reflect. */
 #define GRID_RAYS 1024u
-/* Samples of the light step for each of the seven terms of a grid point. */
-#define GRID_SAMPLES 256u
+/* Samples of the light step for each of the seven terms of a grid point. The
+ * terms are sampled apart, so with too few samples they disagree: with 256,
+ * a point's mean could come out 45% above Cycles', and above what its six
+ * axis terms allow. Against Cycles, 1024 samples put most points within 3%,
+ * and points with under a tenth of the usual light within 25%. 4096 samples
+ * halve that, but take 13 s on the largest grid instead of 3.3 s. */
+#define GRID_SAMPLES 1024u
 #define GRID_MIN_SAMPLES 4u
 /* The squared distance floor between a grid point and an emitter point.
  * An emitter point stands for a square of 0.25 m, so its light is only
@@ -40,8 +45,11 @@
  * and the spacing of the points that it moves to when it is. */
 #define VALIDITY_RAYS 64u
 #define MOVE_STEP 2.0f
-/* Rays per texel of a probe's face: 2 x 2. */
-#define PROBE_SUBSAMPLES 4u
+/* Rays per texel of a probe's face: PROBE_SIDE x PROBE_SIDE, each at a
+ * random point of its cell. */
+#define PROBE_SIDE 2u
+#define PROBE_SUBSAMPLES (PROBE_SIDE * PROBE_SIDE)
+#define PROBE_SEED 0x9B0BE5u
 /* Rays go this far, in metres. */
 #define RAY_LENGTH 100000.0f
 /* The seed of the grid points' rotations. */
@@ -418,8 +426,11 @@ static void make_probe_rays(void* context, uint64_t first, uint32_t count, Emiss
 		const uint64_t face = index / face_rays, texel = index % face_rays / PROBE_SUBSAMPLES;
 		const uint64_t column = texel % size, row = texel / size;
 		const uint32_t sub = (uint32_t)(index % PROBE_SUBSAMPLES);
-		const float x = (float)column + ((sub & 1u) ? 0.75f : 0.25f);
-		const float y = (float)row + ((sub & 2u) ? 0.75f : 0.25f);
+		EmissiveRandom random = emissive_random_seed(PROBE_SEED, index);
+		const float x =
+			(float)column + ((float)(sub % PROBE_SIDE) + (float)emissive_random_float(&random)) / PROBE_SIDE;
+		const float y =
+			(float)row + ((float)(sub / PROBE_SIDE) + (float)emissive_random_float(&random)) / PROBE_SIDE;
 		float cube[3];
 		cube_direction((int)(face % 6), 2.0f * x / (float)size - 1.0f, 2.0f * y / (float)size - 1.0f, cube);
 		/* The cube's x, y and z are the model's x, z and y. */
