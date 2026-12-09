@@ -3,6 +3,7 @@
 #include "effect_library_texels.h"
 #include "emissive_light_model.h"
 #include "emissive_light_tree.h"
+#include "envmap.h"
 #include "tool_log.h"
 
 #include <math.h>
@@ -285,6 +286,7 @@ static bool base_colour(ModelTexels* texels, const AeronGltfMaterial* m, const f
 /* A point before it belongs to an emitter. */
 typedef struct RawPoint {
 	float pos[3], normal[3], uv[2];
+	float light[3]; /* a static emitter's light at the point */
 	float area;
 	uint32_t triangle;
 	uint8_t part, two_sided;
@@ -311,10 +313,14 @@ static bool raw_push(RawPoints* points, const RawPoint* p) {
 /* Spreads points over `triangles`, about four per texel of size `texel`
  * and at most MAX_POINTS, at random places by area. Each point stands for
  * an equal share of the triangles' area. Masked triangles get no points in
- * their holes. Returns false when out of memory. */
-static bool spread_points(const AeronFlightModel* model, const uint8_t* parts, ModelTexels* texels,
-						  const uint32_t* triangles, uint32_t triangle_count, float texel, uint64_t seed,
-						  RawPoints* out) {
+ * their holes. With `lit`, a point gets the material's own emission, and
+ * only the points that give light are kept. Returns false when out of
+ * memory. */
+static bool spread_points(const EmissiveEmitterInput* in, ModelTexels* texels, const uint32_t* triangles,
+						  uint32_t triangle_count, bool lit, uint64_t seed, RawPoints* out) {
+	const AeronFlightModel* model = in->model;
+	const uint8_t* parts = in->parts;
+	const float texel = in->texel;
 	const AeronGltfModel* render = &model->render;
 	out->count = 0;
 	double area = 0.0;
@@ -359,6 +365,10 @@ static bool spread_points(const AeronFlightModel* model, const uint8_t* parts, M
 				if (colour[3] < m->alpha_cutoff)
 					continue;
 			}
+			if (lit && !static_light(texels, m, p.uv, p.light))
+				return false;
+			if (lit && !(max3(p.light) > 0.0f))
+				continue;
 			if (!raw_push(out, &p))
 				return false;
 		}
@@ -368,12 +378,182 @@ static bool spread_points(const AeronFlightModel* model, const uint8_t* parts, M
 	return true;
 }
 
+/* The samples along each side of a square of spread_even. */
+#define EVEN_SAMPLES 4
+/* The tasks of spread_even, by area. */
+#define EVEN_TASKS 64u
+
+/* Places the even points of triangle t into `out`: see spread_even. */
+static bool even_triangle(const EmissiveEmitterInput* in, ModelTexels* texels, uint32_t t, uint64_t seed,
+						  RawPoints* out) {
+	const AeronGltfModel* render = &in->model->render;
+	const float side = 0.5f * in->texel, step = side / EVEN_SAMPLES;
+	float normal[3];
+	if (!(emissive_triangle_front(render, t, normal) > 0.0f))
+		return true;
+	const AeronGltfMaterial* m = &render->materials[emissive_triangle_material(render, t)];
+	/* The triangle in its plane: corner c[0] at (0, 0), corner c[1] at
+	 * (length, 0) along the longest edge, and corner c[2] at (cx, cy), with
+	 * cy > 0. */
+	const AeronGltfVertex* c[3];
+	float longest = -1.0f;
+	for (uint32_t e = 0; e < 3; ++e) {
+		const float* p = emissive_corner(render, t, e)->pos;
+		const float* q = emissive_corner(render, t, (e + 1) % 3)->pos;
+		const float d2 =
+			(q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]) + (q[2] - p[2]) * (q[2] - p[2]);
+		if (d2 > longest) {
+			longest = d2;
+			for (uint32_t i = 0; i < 3; ++i)
+				c[i] = emissive_corner(render, t, (e + i) % 3);
+		}
+	}
+	const float length = sqrtf(longest);
+	float x_axis[3], y_axis[3], oc[3];
+	for (int a = 0; a < 3; ++a) {
+		x_axis[a] = (c[1]->pos[a] - c[0]->pos[a]) / length;
+		oc[a] = c[2]->pos[a] - c[0]->pos[a];
+	}
+	const float cx = oc[0] * x_axis[0] + oc[1] * x_axis[1] + oc[2] * x_axis[2];
+	for (int a = 0; a < 3; ++a)
+		y_axis[a] = oc[a] - cx * x_axis[a];
+	const float cy = sqrtf(y_axis[0] * y_axis[0] + y_axis[1] * y_axis[1] + y_axis[2] * y_axis[2]);
+	if (!(cy > 0.0f))
+		return true;
+	const float x_min = cx < 0.0f ? cx : 0.0f, x_max = cx > length ? cx : length;
+	const uint32_t columns = (uint32_t)ceilf((x_max - x_min) / side);
+	const uint32_t rows = (uint32_t)ceilf(cy / side);
+	EmissiveRandom random = emissive_random_seed(seed, t);
+	for (uint32_t row = 0; row < rows; ++row)
+		for (uint32_t column = 0; column < columns; ++column) {
+			double light[3] = { 0.0, 0.0, 0.0 }, centre[3] = { 0.0, 0.0, 0.0 }, weight = 0.0;
+			uint32_t lit = 0;
+			for (uint32_t j = 0; j < EVEN_SAMPLES; ++j)
+				for (uint32_t i = 0; i < EVEN_SAMPLES; ++i) {
+					const float x =
+						x_min + ((float)(column * EVEN_SAMPLES + i) + emissive_random_float(&random)) * step;
+					const float y = ((float)(row * EVEN_SAMPLES + j) + emissive_random_float(&random)) * step;
+					const float w2 = y / cy, w1 = (x - w2 * cx) / length, w0 = 1.0f - w1 - w2;
+					if (w0 < 0.0f || w1 < 0.0f || w2 < 0.0f)
+						continue;
+					float uv[2], rgb[3];
+					for (int a = 0; a < 2; ++a)
+						uv[a] = w0 * c[0]->uv[a] + w1 * c[1]->uv[a] + w2 * c[2]->uv[a];
+					if (m->alpha_mode == AERON_GLTF_ALPHA_MASK) {
+						float colour[4];
+						if (!base_colour(texels, m, uv, colour))
+							return false;
+						if (colour[3] < m->alpha_cutoff)
+							continue;
+					}
+					if (!static_light(texels, m, uv, rgb))
+						return false;
+					const float brightness = max3(rgb);
+					if (!(brightness > 0.0f))
+						continue;
+					++lit;
+					weight += brightness;
+					for (int a = 0; a < 3; ++a) {
+						light[a] += rgb[a];
+						centre[a] += brightness * (w0 * c[0]->pos[a] + w1 * c[1]->pos[a] + w2 * c[2]->pos[a]);
+					}
+				}
+			if (!lit)
+				continue;
+			RawPoint p = { .triangle = t, .part = in->parts[t], .two_sided = m->double_sided != 0 };
+			for (int a = 0; a < 3; ++a) {
+				p.pos[a] = (float)(centre[a] / weight);
+				p.normal[a] = normal[a];
+				p.light[a] = (float)(light[a] / lit);
+			}
+			p.area = (float)lit * step * step;
+			if (!raw_push(out, &p))
+				return false;
+		}
+	return true;
+}
+
+/* A share of the triangles of spread_even, and its points. */
+typedef struct EvenTask {
+	const EmissiveEmitterInput* in;
+	ModelTexels* texels;
+	const uint32_t* triangles;
+	uint32_t first, end;
+	uint64_t seed;
+	RawPoints points;
+	bool ok;
+} EvenTask;
+
+static void even_task(void* context, int index) {
+	EvenTask* task = &((EvenTask*)context)[index];
+	task->ok = true;
+	for (uint32_t k = task->first; task->ok && k < task->end; ++k)
+		task->ok = even_triangle(task->in, task->texels, task->triangles[k], task->seed, &task->points);
+}
+
+/* Spreads the points of a static emitter evenly
+ * (EmissiveEmitterInput.even). Each triangle is cut into squares of half a
+ * texel, along its longest edge. Each square gets EVEN_SAMPLES x
+ * EVEN_SAMPLES samples, one at a random place in each of its small squares.
+ * The samples inside the triangle, outside masked holes and with light make
+ * one point. The point has their mean light and their area, and sits at
+ * the centre of their light. Each triangle has its own random numbers, so
+ * the points don't depend on the number of threads. Returns false when out
+ * of memory. */
+static bool spread_even(const EmissiveEmitterInput* in, ModelTexels* texels, const uint32_t* triangles,
+						uint32_t triangle_count, uint64_t seed, RawPoints* out) {
+	const AeronGltfModel* render = &in->model->render;
+	out->count = 0;
+	/* The pages are decoded here, so that the threads only read them. */
+	double area = 0.0;
+	for (uint32_t k = 0; k < triangle_count; ++k) {
+		const uint32_t t = triangles[k];
+		const AeronGltfMaterial* m = &render->materials[emissive_triangle_material(render, t)];
+		const float* uv = emissive_corner(render, t, 0)->uv;
+		float normal[3], rgba[4];
+		area += emissive_triangle_front(render, t, normal);
+		if (!model_texels_sample(texels, m, AERON_GLTF_CHANNEL_EMISSIVE, uv, rgba) ||
+			(m->alpha_mode == AERON_GLTF_ALPHA_MASK &&
+			 !model_texels_sample(texels, m, AERON_GLTF_CHANNEL_BASE_COLOR, uv, rgba)))
+			return false;
+	}
+	/* The tasks take about equal areas. */
+	EvenTask tasks[EVEN_TASKS];
+	uint32_t task_count = 0, first = 0;
+	double done = 0.0;
+	for (uint32_t k = 0; k < triangle_count; ++k) {
+		float normal[3];
+		done += emissive_triangle_front(render, triangles[k], normal);
+		if (k + 1 == triangle_count || done >= area * (task_count + 1) / EVEN_TASKS) {
+			tasks[task_count++] = (EvenTask) { in, texels, triangles, first, k + 1, seed, { 0 }, false };
+			first = k + 1;
+			if (task_count == EVEN_TASKS - 1)
+				break;
+		}
+	}
+	if (first < triangle_count)
+		tasks[task_count++] = (EvenTask) { in, texels, triangles, first, triangle_count, seed, { 0 }, false };
+	envmap_parallel_for((int)task_count, in->jobs > 1 ? in->jobs : 1, even_task, tasks);
+	bool ok = true;
+	for (uint32_t i = 0; i < task_count; ++i) {
+		const RawPoints* points = &tasks[i].points;
+		ok = ok && tasks[i].ok;
+		for (uint32_t k = 0; ok && k < points->count; ++k)
+			ok = raw_push(out, &points->items[k]);
+		free(points->items);
+	}
+	return ok;
+}
+
 /* ---- Building the emitters ----------------------------------------------- */
 
 /* An emitter and its points, before the points are sorted into cells. */
 typedef struct Pending {
 	AeronFlightEmissiveEmitter block;
 	float peak;
+	/* The average light per unit of the points' value: RGB, which
+	 * multiplies value[0] for the emitters with one channel. */
+	float average[3];
 	EmissivePoint* points;
 	uint32_t point_count;
 } Pending;
@@ -406,7 +586,7 @@ static EmissivePoint* pending_add(Builder* b, const AeronFlightEmissiveEmitter* 
 	EmissivePoint* points = malloc((point_count ? point_count : 1) * sizeof *points);
 	if (!points)
 		return NULL;
-	b->pending[b->pending_count++] = (Pending) { *block, peak, points, 0 };
+	b->pending[b->pending_count++] = (Pending) { *block, peak, { 1.0f, 1.0f, 1.0f }, points, 0 };
 	return points;
 }
 
@@ -515,8 +695,8 @@ static bool build_static(Builder* b) {
 		for (uint32_t t = 0; t < triangle_count; ++t)
 			if (key_of[t] == k)
 				list[n++] = t;
-		ok = spread_points(b->input->model, b->input->parts, b->texels, list, n, b->input->texel,
-						   0x5747u + k, &b->raw);
+		ok = b->input->even ? spread_even(b->input, b->texels, list, n, 0x5747u + k, &b->raw)
+							: spread_points(b->input, b->texels, list, n, true, 0x5747u + k, &b->raw);
 		const AeronFlightEmissiveEmitter block = {
 			.kind = AERON_FLIGHT_EMISSIVE_STATIC,
 			.channels = 3,
@@ -532,11 +712,10 @@ static bool build_static(Builder* b) {
 			const RawPoint* raw = &b->raw.items[i];
 			const uint32_t material = emissive_triangle_material(b->render, raw->triangle);
 			float rgb[3];
-			ok = static_light(b->texels, &render->materials[material], raw->uv, rgb);
 			const float scale = raw->area * material_scale(b, material);
 			for (int c = 0; c < 3; ++c)
-				rgb[c] *= scale;
-			if (ok && max3(rgb) > 0.0f)
+				rgb[c] = raw->light[c] * scale;
+			if (max3(rgb) > 0.0f)
 				points[b->pending[b->pending_count - 1].point_count++] = emitter_point(raw, rgb, max3(rgb));
 		}
 		if (ok && b->raw.count && !b->pending[b->pending_count - 1].point_count)
@@ -725,8 +904,7 @@ static bool build_animated(Builder* b, uint32_t material, Image* images, uint32_
 		return false;
 	const uint32_t* triangles = &b->material_triangles[b->material_first[material]];
 	const uint32_t triangle_count = b->material_first[material + 1] - b->material_first[material];
-	if (!spread_points(b->input->model, b->input->parts, b->texels, triangles, triangle_count,
-					   b->input->texel, 0xA417u + material, &b->raw))
+	if (!spread_points(b->input, b->texels, triangles, triangle_count, false, 0xA417u + material, &b->raw))
 		return false;
 	RawPoints* raw = &b->raw;
 
@@ -868,6 +1046,13 @@ static bool build_animated(Builder* b, uint32_t material, Image* images, uint32_
 				};
 				EmissivePoint* points = pending_add(b, &block, peak, n);
 				ok = points != NULL;
+				for (int c = 0; ok && c < 3; ++c) {
+					float* average = &b->pending[b->pending_count - 1].average[c];
+					*average = 0.0f;
+					for (uint32_t i = 0; i < image_count; ++i)
+						*average += usual[i] * scale[i] *
+									groups.table[3 * ((size_t)i * groups.group_count + g) + (size_t)c];
+				}
 				for (uint32_t k = 0; ok && k < raw->count; ++k) {
 					if (point_group[k] != (int32_t)g || raw->items[k].part != parts[p])
 						continue;
@@ -923,8 +1108,7 @@ static bool build_screen(Builder* b, uint32_t material) {
 	EmissiveEmitters* out = b->out;
 	const uint32_t* triangles = &b->material_triangles[b->material_first[material]];
 	const uint32_t triangle_count = b->material_first[material + 1] - b->material_first[material];
-	if (!spread_points(b->input->model, b->input->parts, b->texels, triangles, triangle_count,
-					   b->input->texel, 0x5C4Eu + material, &b->raw))
+	if (!spread_points(b->input, b->texels, triangles, triangle_count, false, 0x5C4Eu + material, &b->raw))
 		return false;
 	const RawPoints* raw = &b->raw;
 	uint8_t parts[256];
@@ -955,6 +1139,8 @@ static bool build_screen(Builder* b, uint32_t material) {
 		EmissivePoint* points = pending_add(b, &block, peak, n);
 		if (!points)
 			return false;
+		for (int c = 0; c < 3; ++c)
+			b->pending[b->pending_count - 1].average[c] = EMISSIVE_IMAGE_RADIANCE * DISPLAY_STRENGTH;
 		/* The colour points: evenly spread over the screen's area, as its
 		 * points are. */
 		uint32_t picked = 0, seen = 0;
@@ -1108,6 +1294,45 @@ static void drop_weakest(Builder* b) {
 				  max, dropped);
 }
 
+/* Merges all the emitters into one static emitter, at their average light
+ * (EmissiveEmitterInput.average). Returns false when out of memory. */
+static bool merge_average(Builder* b) {
+	if (!b->pending_count)
+		return true;
+	size_t total = 0;
+	for (uint32_t e = 0; e < b->pending_count; ++e)
+		total += b->pending[e].point_count;
+	EmissivePoint* points = malloc((total ? total : 1) * sizeof *points);
+	if (!points)
+		return false;
+	uint32_t count = 0;
+	for (uint32_t e = 0; e < b->pending_count; ++e) {
+		const Pending* pending = &b->pending[e];
+		const bool rgb = pending->block.channels == 3;
+		for (uint32_t k = 0; k < pending->point_count; ++k) {
+			EmissivePoint p = pending->points[k];
+			for (int c = 0; c < 3; ++c)
+				p.value[c] =
+					(rgb ? pending->points[k].value[c] : pending->points[k].value[0]) * pending->average[c];
+			p.weight = max3(p.value);
+			if (p.weight > 0.0f)
+				points[count++] = p;
+		}
+		free(pending->points);
+	}
+	const AeronFlightEmissiveEmitter block = {
+		.kind = AERON_FLIGHT_EMISSIVE_STATIC,
+		.channels = 3,
+		.part = AERON_FLIGHT_EMISSIVE_LIGHT_NO_PART,
+		.material = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
+		.group = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
+		.anim_material = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
+	};
+	b->pending[0] = (Pending) { block, 1.0f, { 1.0f, 1.0f, 1.0f }, points, count };
+	b->pending_count = 1;
+	return true;
+}
+
 bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters* out) {
 	memset(out, 0, sizeof *out);
 	const AeronGltfModel* render = &input->model->render;
@@ -1144,10 +1369,12 @@ bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters
 	for (uint32_t m = 0; ok && m < render->material_count; ++m)
 		if (material_scale(&b, m) > 0.0f && is_screen(&render->materials[m]))
 			ok = build_screen(&b, m);
-	if (ok) {
+	if (ok && input->average)
+		ok = merge_average(&b);
+	else if (ok)
 		drop_weakest(&b);
+	if (ok)
 		ok = make_cells(&b) && emissive_tree_build(out);
-	}
 	if (!ok)
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
 	for (uint32_t e = 0; e < b.pending_count; ++e)

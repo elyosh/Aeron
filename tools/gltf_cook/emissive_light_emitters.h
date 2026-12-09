@@ -123,6 +123,22 @@ typedef struct EmissiveEmitterInput {
 	const char* effects_dir; /* NULL without libraries */
 	/* The base texel size, in metres: points are half of it apart. */
 	float texel;
+	/* For the interior light bake, which bakes light that doesn't change:
+	 * when `average` is true, all the emitters merge into one static
+	 * emitter with RGB points, at their average light. A lamp group gives
+	 * its usual light, the light of each image times the share of time that
+	 * it shows. A screen gives white at the default display strength. The
+	 * merged emitter is on no optional part. */
+	bool average;
+	/* When `even` is true, static emitters place their points on a grid
+	 * instead of at random, with no limit on their number. Each triangle is
+	 * cut into squares half a texel wide. A square with light gets one
+	 * point, which carries all the light of the square and sits at the
+	 * centre of that light. So each light, even a small one, gives the
+	 * right amount of light. The interior light bake uses it. */
+	bool even;
+	/* The threads that place the even points, 0 or 1 for one. */
+	int jobs;
 } EmissiveEmitterInput;
 
 /* Finds the emitters of the model and spreads their points. A model can

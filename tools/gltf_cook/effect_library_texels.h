@@ -55,7 +55,8 @@ void model_texels_close(ModelTexels* texels);
  * sampled the way the shader samples its atlas (offset + frac(uv) * scale).
  * Gives white when the material has no texture there or its page can't be
  * read, with a warning the first time. It decodes each page on first use,
- * so it isn't thread-safe. Returns false when out of memory. */
+ * so it isn't thread-safe. Once a page has been sampled, several threads can
+ * sample it at the same time. Returns false when out of memory. */
 bool model_texels_sample(ModelTexels* texels, const AeronGltfMaterial* m, uint32_t channel, const float uv[2],
 						 float rgba[4]);
 

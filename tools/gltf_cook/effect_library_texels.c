@@ -153,11 +153,12 @@ bool model_texels_sample(ModelTexels* texels, const AeronGltfMaterial* m, uint32
 	if (decoded < 0)
 		return false;
 	if (decoded == 0) {
-		if (!texels->warned[channel])
+		if (!texels->warned[channel]) {
 			ToolLog_Write(TOOL_LOG_WARNING,
 						  LOG_PREFIX "can't read the model's %s textures, so the bake counts them as white",
 						  k_channel_names[channel] ? k_channel_names[channel] : "other");
-		texels->warned[channel] = true;
+			texels->warned[channel] = true;
+		}
 		return true;
 	}
 	decoded_pages_texel(pages, m->atlas_page[channel], x[0] + (uv[0] - floorf(uv[0])) * x[2],
