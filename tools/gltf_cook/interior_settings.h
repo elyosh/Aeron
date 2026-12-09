@@ -1,47 +1,48 @@
 #ifndef AERON_GLTF_COOK_INTERIOR_SETTINGS_H
 #define AERON_GLTF_COOK_INTERIOR_SETTINGS_H
 
-/* The settings file of the interior light bake, which OpenXWA ships as
+/* Reads the settings file of the interior light bake. OpenXWA ships it as
  * resources/remaster/interior_light.yaml (docs/interior_light_bake_plan.md,
- * 4.3). It sets the light strength of every model, and settings for single
- * models: a box that replaces the search, a light strength, the floor
- * reflection, or no bake at all.
+ * 4.3). The file sets the light strength for all models. It can also have
+ * settings for single models: a box that replaces the search, a light
+ * strength, the floor reflection, or turning off the bake.
  *
- * Two mods can ship different models with the same name, so each model name
- * holds a list of entries, and each entry is for the model whose geometry
- * hash it gives: the hash of its level-0 triangles (AeronFaceBvh_MeshHash).
- * Names are compared without case. */
+ * Two mods can ship different models with the same name. So each model name
+ * has a list of entries, and each entry has a geometry hash: the hash of the
+ * model's level-0 triangles (AeronFaceBvh_MeshHash). An entry only applies
+ * to the model with that hash. Names are not case sensitive. */
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-/* The highest light strength. The game takes it as the probe layout's
- * intensity, which can't be higher. */
+/* The maximum light strength. The game uses the light strength as the
+ * intensity of the probe layout, which can't be higher than this. */
 #define INTERIOR_MAX_LIGHT_STRENGTH 16.0f
 
 typedef enum InteriorFloorReflection {
-	/* The bake decides from the floor's roughness. */
+	/* The bake decides, based on how rough the floor is. */
 	INTERIOR_FLOOR_REFLECTION_AUTO,
 	INTERIOR_FLOOR_REFLECTION_ON,
 	INTERIOR_FLOOR_REFLECTION_OFF,
 } InteriorFloorReflection;
 
-/* The settings of one model. */
+/* Holds the settings for one model. */
 typedef struct InteriorEntry {
-	/* An entry matched the model's name and geometry. */
+	/* True when an entry matches both the model's name and its geometry. */
 	bool matched;
-	/* The entries under the model's name, whether one matched or not. */
+	/* How many entries the file has for the model's name, whether one of
+	 * them matches or not. */
 	uint32_t name_entries;
 	/* False when the entry says not to bake the model. */
 	bool bake;
-	/* The entry gives the interior's box, which replaces the search. It is
-	 * in the model frame (aeron axes, z up), in metres. */
+	/* True when the entry gives a box for the interior. The box replaces the
+	 * search. It is in metres, in the model frame (aeron axes, z up). */
 	bool has_box;
 	float box_min[3], box_max[3];
 	InteriorFloorReflection floor_reflection;
-	/* The factor on the light of the emissive surfaces: the entry's, else
-	 * the file's, else 1. */
+	/* Multiplies the light from the emissive surfaces. It comes from the
+	 * entry, or else from the file. Without either, it is 1. */
 	float light_strength;
 } InteriorEntry;
 
@@ -53,9 +54,10 @@ InteriorSettings* interior_settings_load(const char* path, char* error, size_t e
 
 void interior_settings_free(InteriorSettings* settings);
 
-/* The settings of the model called `name` (its file name without the
- * extension) whose level-0 triangles hash to `geometry`. With no settings
- * file (NULL), or no entry for the model, it gets the defaults. */
+/* Looks up the settings for a model. `name` is its file name without the
+ * extension, and `geometry` is the hash of its level-0 triangles. When
+ * `settings` is NULL or has no entry for the model, *entry gets the default
+ * settings. */
 void interior_settings_entry(const InteriorSettings* settings, const char* name, uint64_t geometry,
 							 InteriorEntry* entry);
 

@@ -41,10 +41,10 @@ typedef struct EmissiveTracer EmissiveTracer;
  * supports, with a message in the tool log. */
 EmissiveTracer* emissive_trace_create(const AeronGltfModel* model, const AeronFaceBvh* bvh,
 									  const uint8_t* parts);
-/* As emissive_trace_create, but every triangle stops rays, blended and
- * masked ones too, and no part is optional. The interior search uses it
- * (interior.h), because glass and grates bound an interior even though
- * light goes through them. */
+/* Like emissive_trace_create, but every triangle stops rays, including
+ * blended and masked ones, and no part is optional. The interior search uses
+ * it (interior.h), because glass and grates are walls of an interior, even
+ * though light goes through them. */
 EmissiveTracer* emissive_trace_create_solid(const AeronGltfModel* model, const AeronFaceBvh* bvh);
 void emissive_trace_free(EmissiveTracer* tracer);
 /* The highest part slot of a triangle plus one, or 0 when no triangle is on an

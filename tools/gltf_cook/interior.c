@@ -15,36 +15,37 @@
 
 #define LOG_PREFIX "[interior] "
 
-/* The voxels' size, and the start's height above the floor point, in
+/* The voxel size, and how high above the floor point the search starts, in
  * metres. */
 #define VOXEL 2.0f
 #define START_HEIGHT 3.0f
 /* A voxel's centre can be at most this far below the floor point. */
 #define BELOW_FLOOR 2.0f
-/* The rays that test a voxel, and the shares of them that may leave the
- * model or hit the back of a face. Outside the door, a point next to the
- * ship's hull sees about half of the sky. Near the door, the shares are
- * close to their limits. With 32 rays, turning the directions moved some
- * hangar bays' walls by several voxels, and let the Super Star Destroyer's
- * fill leak out of its bay. With 64 rays, the boxes stay within a few voxels
- * whatever the turn. */
+/* Each voxel is tested with ESCAPE_RAYS rays. At most ESCAPE_MAX of them may
+ * leave the model, and at most BACK_MAX may hit the back of a face. Outside
+ * the door, a point next to the hull sees about half of the sky, and near
+ * the door the counts are close to their limits. With 32 rays, rotating the
+ * directions moved some bay walls by several voxels, and let the fill leak
+ * out of the Super Star Destroyer bay. With 64 rays, the boxes stay within a
+ * few voxels for any rotation. */
 #define ESCAPE_RAYS 64
 #define ESCAPE_MAX 0.35f
 #define BACK_MAX 0.3f
 /* A ray that hits nothing within this distance leaves the model. */
 #define REACH 2000.0f
-/* The door rule. Each voxel keeps the highest escape share along its path
- * from the start. Once that is above DOOR, the fill has passed an opening to
- * the outside, such as a hangar's door, and it only moves to voxels whose
- * escape share is at most DOOR_DROP lower: it doesn't enter another enclosed
- * space beyond the interior. */
+/* The door rule. The escape share of a voxel is the part of its rays that
+ * leave the model. Each voxel records the highest escape share on its path
+ * from the start. When that is above DOOR, the fill has gone through an
+ * opening to the outside, such as a hangar door. From there, it only moves to
+ * voxels whose escape share is at most DOOR_DROP lower, so it doesn't go
+ * into another enclosed space. */
 #define DOOR 0.25f
 #define DOOR_DROP 0.05f
-/* The limits of interior_problems. */
+/* Limits for interior_problems. */
 #define SPARSE_SHARE 0.25f
 #define WIDE_SIZE 600.0f
 
-/* Every optional part is shown. */
+/* A part mask that shows every optional part. */
 #define ALL_PARTS 0xFFFFFFFFu
 #define NO_VOXEL 0xFFFFFFFFu
 
@@ -52,7 +53,7 @@ enum {
 	VOXEL_CLASSIFIED = 1u << 0,
 	VOXEL_OPEN = 1u << 1, /* it can be part of the interior */
 	VOXEL_ACCEPTED = 1u << 2,
-	VOXEL_PROCESSED = 1u << 3, /* the fill moved on from it: it is in the interior */
+	VOXEL_PROCESSED = 1u << 3, /* the fill has moved on from it, so it is in the interior */
 	VOXEL_COVERED = 1u << 4,   /* a ray straight up hits the model */
 };
 
@@ -76,19 +77,19 @@ typedef struct Search {
 
 	Voxel* voxels;
 	uint32_t count, capacity;
-	/* An open-addressing table of voxel indices, keyed by coordinates. */
+	/* Maps voxel coordinates to voxel indices, with open addressing. */
 	uint32_t* table;
 	uint32_t table_size; /* a power of 2 */
 
-	/* The layer that the fill processes, and the next one. */
+	/* The layer that the fill is working on, and the next one. */
 	uint32_t *layer, *next;
 	uint32_t layer_count, next_count, layer_capacity, next_capacity;
-	/* For each voxel of the layer and step: 1 when no face lies between the
-	 * voxel and its neighbour, 0 when one does, 2 when the neighbour was
-	 * already accepted and wasn't tested. */
+	/* Has one value for each layer voxel and each of the 6 steps: 1 when no
+	 * face lies between the voxel and that neighbour, 0 when a face does, and
+	 * 2 when the neighbour was already accepted, so it wasn't tested. */
 	uint8_t* open_steps;
 	uint32_t open_capacity;
-	/* The voxels to classify. */
+	/* Voxels that still need to be classified. */
 	uint32_t* todo;
 	uint32_t todo_count, todo_capacity;
 } Search;
@@ -123,7 +124,7 @@ static bool grow_table(Search* s) {
 	return true;
 }
 
-/* The index of the voxel at `c`, or NO_VOXEL. */
+/* Returns the index of the voxel at `c`, or NO_VOXEL when there is none. */
 static uint32_t find_voxel(const Search* s, const int32_t c[3]) {
 	uint32_t slot = (uint32_t)key_hash(c) & (s->table_size - 1);
 	for (;;) {
@@ -137,8 +138,8 @@ static uint32_t find_voxel(const Search* s, const int32_t c[3]) {
 	}
 }
 
-/* The index of the voxel at `c`, added when missing. NO_VOXEL when memory
- * runs out. */
+/* Returns the index of the voxel at `c`, and adds the voxel when it is
+ * missing. Returns NO_VOXEL when memory runs out. */
 static uint32_t add_voxel(Search* s, const int32_t c[3]) {
 	const uint32_t found = find_voxel(s, c);
 	if (found != NO_VOXEL)
@@ -221,7 +222,7 @@ static void step_task(void* context, int index) {
 	s->open_steps[index] = !emissive_trace_closest(s->tracer, p, dir, VOXEL, ALL_PARTS, &hit);
 }
 
-/* Directions spread evenly over the sphere (a Fibonacci set). */
+/* Spreads ESCAPE_RAYS directions evenly over the sphere (a Fibonacci set). */
 static void sphere_directions(float dirs[ESCAPE_RAYS][3]) {
 	const double golden = 3.14159265358979323846 * (3.0 - sqrt(5.0));
 	for (int i = 0; i < ESCAPE_RAYS; ++i) {
@@ -259,16 +260,16 @@ static void free_search(Search* s) {
 	free(s->todo);
 }
 
-/* Fills the interior from the start voxel. The layers of the fill are processed
- * in order, and each layer's voxels in the order that they were accepted:
- * only the ray tests run in parallel. */
+/* Fills the interior from the start voxel. It processes the layers in order,
+ * and the voxels of each layer in the order they were accepted. Only the ray
+ * tests run in parallel. */
 static bool fill(Search* s, int jobs, Interior* interior) {
 	uint32_t processed = 0;
 	s->layer[0] = 0;
 	s->layer_count = 1;
 	s->voxels[0].state |= VOXEL_ACCEPTED;
 	while (s->layer_count) {
-		/* The faces between the layer and its neighbours. */
+		/* Look for faces between the layer and its neighbours. */
 		const uint32_t steps = 6 * s->layer_count;
 		if (steps > s->open_capacity) {
 			uint8_t* grown = realloc(s->open_steps, steps);
@@ -288,7 +289,7 @@ static bool fill(Search* s, int jobs, Interior* interior) {
 		}
 		envmap_parallel_for((int)steps, jobs, step_task, s);
 
-		/* The neighbours that the layer can reach. */
+		/* List the neighbours that the layer can reach. */
 		s->todo_count = 0;
 		for (uint32_t i = 0; i < steps; ++i) {
 			if (s->open_steps[i] != 1)
@@ -436,8 +437,8 @@ InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, const Interi
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the model doesn't load");
 		return INTERIOR_FAILED;
 	}
-	/* The search uses level 0's triangles. The levels of detail don't
-	 * matter. */
+	/* The search uses the level-0 triangles. The other levels of detail
+	 * don't matter. */
 	const AeronGltfModel* render = &model.render;
 	const AeronFaceBvhGeometry geometry = {
 		.positions = render->vertex_count ? render->vertices[0].pos : NULL,

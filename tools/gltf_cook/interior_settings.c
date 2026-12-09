@@ -12,7 +12,7 @@
 typedef struct Entry {
 	char* name;
 	uint64_t geometry;
-	/* False when the file's light strength applies. */
+	/* False when the entry has no light strength, so the file's applies. */
 	bool has_light_strength;
 	InteriorEntry settings;
 } Entry;
@@ -23,7 +23,7 @@ struct InteriorSettings {
 	uint32_t count;
 };
 
-/* The keys of an entry, to find the ones given twice. */
+/* One bit for each key of an entry, to catch keys that are given twice. */
 enum {
 	KEY_GEOMETRY = 1u << 0,
 	KEY_BOX = 1u << 1,
@@ -68,8 +68,8 @@ static bool read_vector(const cJSON* item, float out[3]) {
 	return true;
 }
 
-/* A plain YAML scalar of digits only reads as a number, so the file writes
- * the hashes in quotes. */
+/* The file puts hashes in quotes, because YAML reads an unquoted hash made
+ * only of digits as a number. */
 static bool read_geometry(const cJSON* item, uint64_t* out) {
 	if (!cJSON_IsString(item) || strlen(item->valuestring) != 16)
 		return false;
@@ -97,7 +97,8 @@ static bool read_box(const cJSON* item, InteriorEntry* entry) {
 	return true;
 }
 
-/* Reads entry `index` of model `name`. `where` names the file. */
+/* Reads entry number `index` of the model `name`. `where` is the file name,
+ * for the error messages. */
 static bool read_entry(const cJSON* object, const char* where, const char* name, int index, Entry* entry,
 					   char* error, size_t error_cap) {
 	if (!cJSON_IsObject(object))
@@ -114,8 +115,8 @@ static bool read_entry(const cJSON* object, const char* where, const char* name,
 		if (strcmp(key, "geometry") == 0) {
 			bit = KEY_GEOMETRY;
 			ok = read_geometry(item, &entry->geometry);
-			rule = "geometry must be the 16 hex digits of the model's geometry hash, in quotes, as "
-				   "aeron_gltf_cook --interior-light --find-only prints it";
+			rule = "geometry must be a hash of 16 hex digits in quotes, as printed by aeron_gltf_cook "
+				   "--interior-light --find-only";
 		} else if (strcmp(key, "box") == 0) {
 			bit = KEY_BOX;
 			ok = read_box(item, &entry->settings);
@@ -150,8 +151,8 @@ static bool read_entry(const cJSON* object, const char* where, const char* name,
 	}
 	if (!(keys & KEY_GEOMETRY))
 		return fail(error, error_cap,
-					"%s: %s, entry %d: the entry needs the geometry hash of its model, as aeron_gltf_cook "
-					"--interior-light --find-only prints it",
+					"%s: %s, entry %d: the entry has no geometry hash. aeron_gltf_cook --interior-light "
+					"--find-only prints the hash of a model",
 					where, name, index + 1);
 	return true;
 }
@@ -165,7 +166,7 @@ static bool add_entries(InteriorSettings* settings, const cJSON* list, const cha
 						"%s: the model %s is listed twice. List all its entries under one name", where, name);
 	}
 	if (!cJSON_IsArray(list) || cJSON_GetArraySize(list) < 1)
-		return fail(error, error_cap, "%s: %s must hold a list of entries, each starting with '- geometry:'",
+		return fail(error, error_cap, "%s: %s must have a list of entries, each starting with '- geometry:'",
 					where, name);
 	const uint32_t first = settings->count;
 	const uint32_t count = (uint32_t)cJSON_GetArraySize(list);
@@ -214,7 +215,7 @@ static bool read_settings(InteriorSettings* settings, const cJSON* root, const c
 			}
 		} else {
 			return fail(error, error_cap,
-						"%s: '%s' isn't a setting. The file holds light_strength and models", where,
+						"%s: '%s' isn't a setting. The file can only have light_strength and models", where,
 						item->string);
 		}
 	}
@@ -222,7 +223,7 @@ static bool read_settings(InteriorSettings* settings, const cJSON* root, const c
 }
 
 InteriorSettings* interior_settings_load(const char* path, char* error, size_t error_cap) {
-	/* YamlJson_Load's message names the file. */
+	/* The message from YamlJson_Load already has the file name. */
 	cJSON* root = YamlJson_Load(path, error, error_cap);
 	if (!root)
 		return NULL;
