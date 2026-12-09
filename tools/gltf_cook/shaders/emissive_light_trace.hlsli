@@ -116,10 +116,12 @@ bool occluded(float3 origin, float3 direction, float length, uint shown) {
 
 // Finds the closest hit at a distance in (0, length), as
 // emissive_trace_closest does: the index of its triangle in g_bvh's
-// triangles, and the weights of the triangle's second and third corners. Of two hits at the same distance, the
-// one on the triangle with the lower index in the model wins. Returns false
-// when the ray hits nothing.
-bool closest(float3 origin, float3 direction, float length, uint shown, out uint record, out float2 weights) {
+// triangles, the weights of the triangle's second and third corners, and
+// the distance in multiples of `direction`. Of two hits at the same
+// distance, the one on the triangle with the lower index in the model wins.
+// Returns false when the ray hits nothing.
+bool closest_hit(float3 origin, float3 direction, float length, uint shown, out uint record,
+                 out float2 weights, out float hit_distance) {
 	float3 inverse = 1.0f / direction;
 	uint stack[TRACE_STACK];
 	int depth = 0;
@@ -185,5 +187,12 @@ bool closest(float3 origin, float3 direction, float length, uint shown, out uint
 			weights = float2(wb, wc);
 		}
 	}
+	hit_distance = distance;
 	return model_index != NO_HIT;
+}
+
+// closest_hit without the distance.
+bool closest(float3 origin, float3 direction, float length, uint shown, out uint record, out float2 weights) {
+	float hit_distance;
+	return closest_hit(origin, direction, length, shown, record, weights, hit_distance);
 }
