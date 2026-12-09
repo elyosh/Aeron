@@ -29,6 +29,7 @@
  */
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 
 #include "cube_faces.h"
@@ -84,6 +85,42 @@ typedef enum EnvBakeResult {
 	ENV_BAKE_INVALID_OPTIONS = 2,
 } EnvBakeResult;
 
+/* The input of a probes bake from memory. The caller makes the light
+ * itself, as aeron_gltf_cook's interior light bake does, instead of
+ * rendering panoramas. */
+typedef struct EnvBakeProbesInput {
+	/* The probes and the grid, in the model frame. */
+	const struct AeronFlightProbeLayout* layout;
+	/* Level 0 of each probe's radiance cube. Face f of probe k is
+	 * probe_faces[6 * k + f]: `size` x `size` RGB floats, top row first,
+	 * in the face order and texel directions of envmap.h. The cube's x, y
+	 * and z are the model's x, z and y, because the game samples the
+	 * cubes that way. */
+	const float* const* probe_faces;
+	/* The light of each grid point, x fastest, then y, then z: the
+	 * irradiance / pi toward the model's +x, -x, +y, -y, +z and -z, then
+	 * the mean radiance, in RGB. */
+	const float (*grid_light)[7][3];
+	/* Nonzero for the grid points inside geometry. Their own light is
+	 * ignored, and they get the average light of the valid points around
+	 * them. NULL when there are none. */
+	const unsigned char* grid_invalid;
+	int size;             /* the face size of the cubes: a power of two from 16 to 2048 */
+	int specular_samples; /* GGX samples per texel: 16 to 65536 */
+	int jobs;
+} EnvBakeProbesInput;
+
+/* The result of a probes bake from memory: the files that
+ * `environment_bake --probes` writes. Free it with EnvBake_ProbesFree. */
+typedef struct EnvBakeProbesOutput {
+	unsigned char* cubes; /* probes.ktx2: the cube array, probe k in layer k */
+	size_t cubes_size;
+	unsigned char* grid; /* grid.ktx2 */
+	size_t grid_size;
+	char* layout; /* bake.json: the probe layout, ended by a zero byte */
+	size_t layout_size;
+} EnvBakeProbesOutput;
+
 /* Sets the default sizes, samples, sprite format, LDR intensity and jobs,
  * and clears the rest. */
 void EnvBake_DefaultOptions(EnvBakeOptions* options);
@@ -96,6 +133,12 @@ EnvBakeResult EnvBake_Sky(const EnvBakeOptions* options);
 EnvBakeResult EnvBake_Overlay(const EnvBakeOptions* options);
 /* Bakes the probes job `probes_input`. */
 EnvBakeResult EnvBake_Probes(const EnvBakeOptions* options);
+/* Bakes probes from memory: it blurs the cubes with GGX and compresses
+ * them to BC6H, fills in the grid points inside geometry, and writes the
+ * grid and the layout. EnvBake_Probes does the same after it reads the
+ * panoramas. On failure, `output` is empty. */
+EnvBakeResult EnvBake_ProbesFromMemory(const EnvBakeProbesInput* input, EnvBakeProbesOutput* output);
+void EnvBake_ProbesFree(EnvBakeProbesOutput* output);
 /* Writes the labelled cube `diagnostic_out`. */
 EnvBakeResult EnvBake_Diagnostic(const EnvBakeOptions* options);
 /* Bakes the sun sprite `sprite_input` into `sprite_out`. */

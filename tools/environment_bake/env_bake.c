@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define BAKE_PI 3.14159265358979323846
 
@@ -84,11 +85,11 @@ static void encode_bc6h_task(void* context, int index) {
 								   BC6H_QUALITY_UBER);
 }
 
-/* Writes square RGB float images as BC6H (format "bc6h") or RGBA16F KTX2.
- * `face_count` counts every slice of a level: 6 per cube of a cube array
- * of `layer_count` cubes (0 for one image). */
-static bool write_levels(const char* path, const char* format, const float* const* images, const int* sizes,
-						 int face_count, int layer_count, int level_count, int jobs) {
+/* Encodes square RGB float images as a BC6H (format "bc6h") or RGBA16F
+ * KTX2 image in a new buffer. `face_count` counts every slice of a level:
+ * 6 per cube of a cube array of `layer_count` cubes (0 for one image). */
+static bool encode_levels(const char* format, const float* const* images, const int* sizes, int face_count,
+						  int layer_count, int level_count, int jobs, uint8_t** out, size_t* out_size) {
 	const bool bc6h = strcmp(format, "bc6h") == 0;
 	uint8_t* blobs[ENVMAP_MAX_LEVELS] = { 0 };
 	size_t face_bytes[ENVMAP_MAX_LEVELS] = { 0 };
@@ -146,15 +147,42 @@ static bool write_levels(const char* path, const char* format, const float* cons
 		levels[level].data = blobs[level];
 		levels[level].size = face_bytes[level] * (size_t)face_count;
 	}
+	*out = NULL;
+	*out_size = 0;
 	if (ok) {
 		const int faces = layer_count > 0 ? face_count / layer_count : face_count;
-		ok = bc6h ? write_ktx2_bc6h_levels(path, faces, layer_count, levels, level_count, true)
-				  : write_ktx2_rgba16f_levels(path, faces, layer_count, levels, level_count, true);
-		if (!ok)
-			ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: cannot write %s", path);
+		ok = bc6h ? write_ktx2_bc6h_levels_to_buffer(faces, layer_count, levels, level_count, true, out,
+													 out_size)
+				  : write_ktx2_rgba16f_levels_to_buffer(faces, layer_count, levels, level_count, true, out,
+														out_size);
 	}
+	if (!ok)
+		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: cannot make a KTX2 image");
 	for (int level = 0; level < level_count; ++level)
 		free(blobs[level]);
+	return ok;
+}
+
+static bool write_file(const char* path, const void* bytes, size_t size) {
+	FILE* f = fopen(path, "wb");
+	bool ok = f && fwrite(bytes, 1, size, f) == size;
+	if (f && fclose(f) != 0)
+		ok = false;
+	if (!ok)
+		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: cannot write %s", path);
+	return ok;
+}
+
+/* Writes square RGB float images as a KTX2 file, as encode_levels makes
+ * them. */
+static bool write_levels(const char* path, const char* format, const float* const* images, const int* sizes,
+						 int face_count, int layer_count, int level_count, int jobs) {
+	uint8_t* bytes = NULL;
+	size_t size = 0;
+	const bool ok =
+		encode_levels(format, images, sizes, face_count, layer_count, level_count, jobs, &bytes, &size) &&
+		write_file(path, bytes, size);
+	free(bytes);
 	return ok;
 }
 
@@ -902,36 +930,38 @@ static bool read_panorama(const char* path, float** rgb, int* w, int* h) {
 	return true;
 }
 
-/* Bakes each probe's panorama into GGX-prefiltered cubes and writes them
- * as one cube array, probe k in layer k. */
-static bool bake_probe_cubes(const EnvBakeOptions* o, const ProbeJob* job, int size) {
-	const uint32_t count = job->layout.probe_count;
+static double now_seconds(void) {
+	struct timespec t;
+	return timespec_get(&t, TIME_UTC) ? (double)t.tv_sec + (double)t.tv_nsec * 1e-9 : 0.0;
+}
+
+/* Blurs each probe's radiance cube with GGX, and encodes the cubes as one
+ * cube array, probe k in layer k. */
+static bool bake_probe_cubes(const EnvBakeProbesInput* in, EnvBakeProbesOutput* out) {
+	const uint32_t count = in->layout->probe_count;
+	const int size = in->size;
 	const int levels = envmap_mip_count(size);
+	const size_t face_bytes = (size_t)size * (size_t)size * 3u * sizeof(float);
 	EnvCube* cubes = (EnvCube*)calloc(count, sizeof *cubes);
 	const float** images = (const float**)malloc((size_t)levels * 6u * count * sizeof *images);
 	int sizes[ENVMAP_MAX_LEVELS];
+	const double start = now_seconds();
 	bool ok = cubes && images;
 	for (uint32_t p = 0; ok && p < count; ++p) {
-		float* pano = NULL;
-		int w = 0, h = 0;
 		EnvCube radiance;
 		memset(&radiance, 0, sizeof radiance);
-		ok = read_panorama(job->probe_panoramas[p], &pano, &w, &h) &&
-			 envmap_cube_alloc(&radiance, size, levels) && envmap_cube_alloc(&cubes[p], size, levels);
+		ok = envmap_cube_alloc(&radiance, size, levels) && envmap_cube_alloc(&cubes[p], size, levels);
 		if (ok) {
-			if ((double)w < BAKE_PI * (double)size)
-				ToolLog_Write(
-					TOOL_LOG_WARNING,
-					"environment_bake: warning: %s is below pi x %d wide; its reflections will be soft",
-					job->probe_panoramas[p], size);
-			envmap_from_equirect(&radiance, pano, w, h, o->jobs);
+			for (int face = 0; face < 6; ++face)
+				memcpy(radiance.faces[0][face], in->probe_faces[6u * p + (uint32_t)face], face_bytes);
 			envmap_build_box_mips(&radiance);
-			envmap_ggx_prefilter(&cubes[p], &radiance, o->specular_samples, o->jobs);
-			ToolLog_Write(TOOL_LOG_INFO, "probe %u %s: %dx%d", p, job->probe_panoramas[p], w, h);
+			envmap_ggx_prefilter(&cubes[p], &radiance, in->specular_samples, in->jobs);
 		}
-		free(pano);
 		envmap_cube_free(&radiance);
 	}
+	if (!ok)
+		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: out of memory");
+	const double blurred = now_seconds();
 	if (ok) {
 		for (int level = 0; level < levels; ++level) {
 			sizes[level] = envmap_level_size(&cubes[0], level);
@@ -939,12 +969,16 @@ static bool bake_probe_cubes(const EnvBakeOptions* o, const ProbeJob* job, int s
 				for (int face = 0; face < 6; ++face)
 					images[((size_t)level * count + p) * 6u + face] = cubes[p].faces[level][face];
 		}
-		ok = write_levels(o->cubes_out, "bc6h", images, sizes, 6 * (int)count, (int)count, levels, o->jobs);
-		if (ok)
-			ToolLog_Write(
-				TOOL_LOG_INFO, "cubes %s: %u probes, %d px, %d roughness levels, %d samples, %.2f MiB",
-				o->cubes_out, count, size, levels, o->specular_samples, file_size_mib(o->cubes_out));
+		ok = encode_levels("bc6h", images, sizes, 6 * (int)count, (int)count, levels, in->jobs, &out->cubes,
+						   &out->cubes_size);
 	}
+	if (ok)
+		ToolLog_Write(
+			TOOL_LOG_INFO,
+			"cubes: %u probes, %d px, %d roughness levels, %d samples, %.2f MiB. The blur took %.2f s "
+			"and BC6H %.2f s",
+			count, size, levels, in->specular_samples, (double)out->cubes_size / (1024.0 * 1024.0),
+			blurred - start, now_seconds() - blurred);
 	for (uint32_t p = 0; cubes && p < count; ++p)
 		envmap_cube_free(&cubes[p]);
 	free(cubes);
@@ -952,9 +986,221 @@ static bool bake_probe_cubes(const EnvBakeOptions* o, const ProbeJob* job, int s
 	return ok;
 }
 
-/* A grid point's light in the model frame: irradiance / pi toward +x, -x,
- * +y, -y, +z, -z, then the mean radiance, per RGB channel. */
+/* A grid point's light, as in EnvBakeProbesInput: the irradiance / pi
+ * toward 6 directions, then the mean radiance, per RGB channel. */
 enum { GRID_FACES = 6, GRID_TERMS = 7 };
+
+/* Gives each grid point inside geometry the average light of the valid
+ * points within 1 point, else within 2 points, else zero. Then encodes the
+ * grid as a 2D RGBA16F image, 6 rx wide and ry rz high. Point (x, y, z) is
+ * at column 6 x and row y + ry z. Its texel f holds the irradiance / pi
+ * toward +x, -x, +y, -y, +z and -z (model frame) in RGB, and the luminance
+ * of the mean radiance in A. */
+static bool bake_probe_grid(const EnvBakeProbesInput* in, EnvBakeProbesOutput* out) {
+	const uint32_t* r = in->layout->grid_resolution;
+	const uint32_t points = r[0] * r[1] * r[2];
+	const uint8_t* inside = in->grid_invalid;
+	float (*light)[GRID_TERMS][3] = malloc(points * sizeof *light);
+	const int width = GRID_FACES * (int)r[0], height = (int)(r[1] * r[2]);
+	uint16_t* texels = (uint16_t*)calloc((size_t)width * height * 4u, sizeof *texels);
+	bool ok = light && texels;
+	if (ok)
+		memcpy(light, in->grid_light, points * sizeof *light);
+	else
+		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: out of memory");
+	uint32_t invalid = 0, unfilled = 0;
+	for (uint32_t i = 0; ok && inside && i < points; ++i) {
+		if (!inside[i])
+			continue;
+		++invalid;
+		memset(light[i], 0, sizeof light[i]);
+		const int x = (int)(i % r[0]), y = (int)(i / r[0] % r[1]), z = (int)(i / (r[0] * r[1]));
+		int used = 0;
+		for (int radius = 1; radius <= 2 && used == 0; ++radius) {
+			for (int dz = -radius; dz <= radius; ++dz)
+				for (int dy = -radius; dy <= radius; ++dy)
+					for (int dx = -radius; dx <= radius; ++dx) {
+						const int nx = x + dx, ny = y + dy, nz = z + dz;
+						if (nx < 0 || ny < 0 || nz < 0 || nx >= (int)r[0] || ny >= (int)r[1] ||
+							nz >= (int)r[2])
+							continue;
+						const uint32_t n = (uint32_t)nx + r[0] * ((uint32_t)ny + r[1] * (uint32_t)nz);
+						if (inside[n])
+							continue;
+						for (int f = 0; f < GRID_TERMS; ++f)
+							for (int c = 0; c < 3; ++c)
+								light[i][f][c] += light[n][f][c];
+						++used;
+					}
+		}
+		for (int f = 0; f < GRID_TERMS; ++f)
+			for (int c = 0; c < 3; ++c)
+				light[i][f][c] = used ? light[i][f][c] / (float)used : 0.0f;
+		unfilled += used == 0;
+	}
+	for (uint32_t i = 0; ok && i < points; ++i) {
+		const uint32_t x = i % r[0], row = i / r[0];
+		const uint16_t mean = float_to_half(luminance(light[i][GRID_FACES]));
+		for (int f = 0; f < GRID_FACES; ++f) {
+			uint16_t* texel = texels + ((size_t)row * width + (size_t)GRID_FACES * x + (uint32_t)f) * 4u;
+			for (int c = 0; c < 3; ++c)
+				texel[c] = float_to_half(light[i][f][c]);
+			texel[3] = mean;
+		}
+	}
+	if (ok) {
+		const Ktx2WriteLevel level = { width, height, (const uint8_t*)texels,
+									   (size_t)width * height * 4u * sizeof *texels };
+		ok = write_ktx2_rgba16f_levels_to_buffer(1, 0, &level, 1, true, &out->grid, &out->grid_size);
+		if (!ok)
+			ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: cannot make the grid's KTX2 image");
+	}
+	if (ok) {
+		char dark[64] = "";
+		if (unfilled)
+			snprintf(dark, sizeof dark, " (%u with no valid neighbour, left dark)", unfilled);
+		ToolLog_Write(TOOL_LOG_INFO, "grid: %ux%ux%u points, %u inside geometry%s, %.2f MiB", r[0], r[1],
+					  r[2], invalid, dark, (double)out->grid_size / (1024.0 * 1024.0));
+	}
+	free(light);
+	free(texels);
+	return ok;
+}
+
+/* True when every value is finite and not negative. */
+static bool valid_light(const float* values, size_t count) {
+	for (size_t i = 0; i < count; ++i)
+		if (!isfinite(values[i]) || values[i] < 0.0f)
+			return false;
+	return true;
+}
+
+static bool check_probe_input(const EnvBakeProbesInput* in) {
+	const AeronFlightProbeLayout* layout = in->layout;
+	if (!layout || !in->probe_faces || !in->grid_light) {
+		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: a probes bake needs a layout, cubes and grid light");
+		return false;
+	}
+	if (layout->probe_count < 1 || layout->probe_count > AERON_FLIGHT_MAX_PROBES) {
+		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: a probes bake needs 1 to %d probes",
+					  AERON_FLIGHT_MAX_PROBES);
+		return false;
+	}
+	for (int axis = 0; axis < 3; ++axis)
+		if (layout->grid_resolution[axis] < AERON_FLIGHT_PROBE_GRID_MIN ||
+			layout->grid_resolution[axis] > AERON_FLIGHT_PROBE_GRID_MAX) {
+			ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: the grid needs %d to %d points on each axis",
+						  AERON_FLIGHT_PROBE_GRID_MIN, AERON_FLIGHT_PROBE_GRID_MAX);
+			return false;
+		}
+	if (!check_size("the cube size", in->size, 16, 2048))
+		return false;
+	if (in->specular_samples < 16 || in->specular_samples > 65536 || in->jobs < 1 ||
+		in->jobs > ENVMAP_MAX_JOBS) {
+		ToolLog_Write(TOOL_LOG_ERROR,
+					  "environment_bake: the samples must be 16 to 65536, and the jobs 1 to %d",
+					  ENVMAP_MAX_JOBS);
+		return false;
+	}
+	const size_t face_values = (size_t)in->size * (size_t)in->size * 3u;
+	for (uint32_t p = 0; p < layout->probe_count; ++p)
+		for (int face = 0; face < 6; ++face) {
+			const float* pixels = in->probe_faces[6u * p + (uint32_t)face];
+			if (!pixels || !valid_light(pixels, face_values)) {
+				ToolLog_Write(TOOL_LOG_ERROR,
+							  "environment_bake: face %d of probe %u is missing, or has a negative or "
+							  "non-finite pixel",
+							  face, p);
+				return false;
+			}
+		}
+	const uint32_t points =
+		layout->grid_resolution[0] * layout->grid_resolution[1] * layout->grid_resolution[2];
+	for (uint32_t i = 0; i < points; ++i)
+		if (!(in->grid_invalid && in->grid_invalid[i]) &&
+			!valid_light(in->grid_light[i][0], GRID_TERMS * 3)) {
+			ToolLog_Write(TOOL_LOG_ERROR,
+						  "environment_bake: grid point %u has a negative or non-finite value", i);
+			return false;
+		}
+	return true;
+}
+
+EnvBakeResult EnvBake_ProbesFromMemory(const EnvBakeProbesInput* in, EnvBakeProbesOutput* out) {
+	memset(out, 0, sizeof *out);
+	if (!check_probe_input(in))
+		return ENV_BAKE_INVALID_OPTIONS;
+
+	/* The layout is written first and parsed again with the parser that the
+	 * cooker and the game use, so a wrong layout fails before the bake. */
+	const size_t length = Aeron_FlightProbeLayoutFormat(in->layout, NULL, 0);
+	out->layout = (char*)malloc(length + 1);
+	if (!out->layout) {
+		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: out of memory");
+		return ENV_BAKE_FAILED;
+	}
+	Aeron_FlightProbeLayoutFormat(in->layout, out->layout, length + 1);
+	out->layout_size = length;
+	AeronFlightProbeLayout check;
+	char error[256] = "";
+	if (!Aeron_FlightProbeLayoutParse(out->layout, length, &check, error, sizeof error)) {
+		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: the probe layout is wrong: %s", error);
+		EnvBake_ProbesFree(out);
+		return ENV_BAKE_INVALID_OPTIONS;
+	}
+
+	AeronProbeCells cells;
+	if (!AeronProbeCells_Build(in->layout, &cells)) {
+		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: out of memory");
+		EnvBake_ProbesFree(out);
+		return ENV_BAKE_FAILED;
+	}
+	ToolLog_Write(TOOL_LOG_INFO, "cells: %ux%ux%u of %.3g m, at most %u probes in one", cells.dims[0],
+				  cells.dims[1], cells.dims[2], (double)cells.cell_size, cells.most_probes);
+	if (cells.overflow_cells)
+		ToolLog_Write(
+			TOOL_LOG_WARNING,
+			"environment_bake: warning: %u cells overlap more than %d probes. Those cells use only the %d "
+			"smallest",
+			cells.overflow_cells, AERON_PROBE_CELL_PROBES, AERON_PROBE_CELL_PROBES);
+	AeronProbeCells_Free(&cells);
+
+	if (!bake_probe_cubes(in, out) || !bake_probe_grid(in, out)) {
+		EnvBake_ProbesFree(out);
+		return ENV_BAKE_FAILED;
+	}
+	return ENV_BAKE_OK;
+}
+
+void EnvBake_ProbesFree(EnvBakeProbesOutput* out) {
+	free(out->cubes);
+	free(out->grid);
+	free(out->layout);
+	memset(out, 0, sizeof *out);
+}
+
+/* Reads each probe's panorama into level 0 of a radiance cube. */
+static bool read_probe_panoramas(const EnvBakeOptions* o, const ProbeJob* job, int size, EnvCube* radiance) {
+	for (uint32_t p = 0; p < job->layout.probe_count; ++p) {
+		float* pano = NULL;
+		int w = 0, h = 0;
+		if (!read_panorama(job->probe_panoramas[p], &pano, &w, &h))
+			return false;
+		if (!envmap_cube_alloc(&radiance[p], size, 1)) {
+			ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: out of memory");
+			free(pano);
+			return false;
+		}
+		if ((double)w < BAKE_PI * (double)size)
+			ToolLog_Write(TOOL_LOG_WARNING,
+						  "environment_bake: warning: %s is below pi x %d wide; its reflections will be soft",
+						  job->probe_panoramas[p], size);
+		envmap_from_equirect(&radiance[p], pano, w, h, o->jobs);
+		ToolLog_Write(TOOL_LOG_INFO, "probe %u %s: %dx%d", p, job->probe_panoramas[p], w, h);
+		free(pano);
+	}
+	return true;
+}
 
 typedef struct GridTask {
 	const ProbeJob* job;
@@ -986,83 +1232,23 @@ static void grid_point_task(void* context, int index) {
 	envmap_cube_free(&cube);
 }
 
-/* Gives every valid grid point its light on the faces of an axis-aligned
- * cube, each invalid point the average of the valid ones within 1, then 2
- * points, else zero, and writes the grid: a 2D RGBA16F image 6 rx wide and
- * ry rz high, point (x, y, z) at column 6 x, row y + ry z; texel f holds
- * the irradiance / pi toward +x, -x, +y, -y, +z, -z (model frame) in RGB,
- * and the luminance of the mean radiance in A. */
-static bool bake_probe_grid(const EnvBakeOptions* o, const ProbeJob* job) {
-	const uint32_t* r = job->layout.grid_resolution;
-	const uint32_t points = job->point_count;
-	GridTask t = { job, calloc(points, sizeof *t.light), calloc(points, 1) };
-	const int width = GRID_FACES * (int)r[0], height = (int)(r[1] * r[2]);
-	uint16_t* texels = (uint16_t*)calloc((size_t)width * height * 4u, sizeof *texels);
-	bool ok = t.light && t.failed && texels;
-	if (ok)
-		envmap_parallel_for((int)points, o->jobs, grid_point_task, &t);
-	for (uint32_t i = 0; ok && i < points; ++i)
+/* Reads the panorama of each valid grid point, and gives the point its
+ * light. */
+static bool read_grid_panoramas(const EnvBakeOptions* o, const ProbeJob* job, float (*light)[GRID_TERMS][3]) {
+	GridTask t = { job, light, calloc(job->point_count, 1) };
+	if (!t.failed) {
+		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: out of memory");
+		return false;
+	}
+	envmap_parallel_for((int)job->point_count, o->jobs, grid_point_task, &t);
+	bool ok = true;
+	for (uint32_t i = 0; ok && i < job->point_count; ++i)
 		if (t.failed[i]) {
 			ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: grid point %u: cannot use %s", i,
 						  job->grid_panoramas[i]);
 			ok = false;
 		}
-	uint32_t invalid = 0, unfilled = 0;
-	for (uint32_t i = 0; ok && i < points; ++i) {
-		if (!job->invalid[i])
-			continue;
-		++invalid;
-		const int x = (int)(i % r[0]), y = (int)(i / r[0] % r[1]), z = (int)(i / (r[0] * r[1]));
-		int used = 0;
-		for (int radius = 1; radius <= 2 && used == 0; ++radius) {
-			for (int dz = -radius; dz <= radius; ++dz)
-				for (int dy = -radius; dy <= radius; ++dy)
-					for (int dx = -radius; dx <= radius; ++dx) {
-						const int nx = x + dx, ny = y + dy, nz = z + dz;
-						if (nx < 0 || ny < 0 || nz < 0 || nx >= (int)r[0] || ny >= (int)r[1] ||
-							nz >= (int)r[2])
-							continue;
-						const uint32_t n = (uint32_t)nx + r[0] * ((uint32_t)ny + r[1] * (uint32_t)nz);
-						if (job->invalid[n])
-							continue;
-						for (int f = 0; f < GRID_TERMS; ++f)
-							for (int c = 0; c < 3; ++c)
-								t.light[i][f][c] += t.light[n][f][c];
-						++used;
-					}
-		}
-		for (int f = 0; f < GRID_TERMS; ++f)
-			for (int c = 0; c < 3; ++c)
-				t.light[i][f][c] = used ? t.light[i][f][c] / (float)used : 0.0f;
-		unfilled += used == 0;
-	}
-	for (uint32_t i = 0; ok && i < points; ++i) {
-		const uint32_t x = i % r[0], row = i / r[0];
-		const uint16_t mean = float_to_half(luminance(t.light[i][GRID_FACES]));
-		for (int f = 0; f < GRID_FACES; ++f) {
-			uint16_t* texel = texels + ((size_t)row * width + (size_t)GRID_FACES * x + (uint32_t)f) * 4u;
-			for (int c = 0; c < 3; ++c)
-				texel[c] = float_to_half(t.light[i][f][c]);
-			texel[3] = mean;
-		}
-	}
-	if (ok) {
-		const Ktx2WriteLevel level = { width, height, (const uint8_t*)texels,
-									   (size_t)width * height * 4u * sizeof *texels };
-		ok = write_ktx2_rgba16f_levels(o->grid_out, 1, 0, &level, 1, true);
-		if (!ok)
-			ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: cannot write %s", o->grid_out);
-	}
-	if (ok) {
-		char dark[64] = "";
-		if (unfilled)
-			snprintf(dark, sizeof dark, " (%u with no valid neighbour, left dark)", unfilled);
-		ToolLog_Write(TOOL_LOG_INFO, "grid %s: %ux%ux%u points, %u inside geometry%s, %.2f MiB", o->grid_out,
-					  r[0], r[1], r[2], invalid, dark, file_size_mib(o->grid_out));
-	}
-	free(t.light);
 	free(t.failed);
-	free(texels);
 	return ok;
 }
 
@@ -1083,53 +1269,43 @@ static int run_probes(const EnvBakeOptions* o) {
 	if (!load_probe_job(o->probes_input, &job))
 		return 2;
 
-	AeronProbeCells cells;
-	if (!AeronProbeCells_Build(&job.layout, &cells)) {
+	const uint32_t count = job.layout.probe_count;
+	EnvCube* radiance = (EnvCube*)calloc(count, sizeof *radiance);
+	const float** faces = (const float**)malloc((size_t)count * 6u * sizeof *faces);
+	float (*light)[GRID_TERMS][3] = calloc(job.point_count, sizeof *light);
+	int result = 1;
+	if (!radiance || !faces || !light) {
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: out of memory");
-		probe_job_free(&job);
-		return 1;
+	} else if (read_probe_panoramas(o, &job, size, radiance) && read_grid_panoramas(o, &job, light)) {
+		for (uint32_t p = 0; p < count; ++p)
+			for (int face = 0; face < 6; ++face)
+				faces[6u * p + (uint32_t)face] = radiance[p].faces[0][face];
+		const EnvBakeProbesInput input = {
+			.layout = &job.layout,
+			.probe_faces = faces,
+			.grid_light = (const float (*)[GRID_TERMS][3])light,
+			.grid_invalid = job.invalid,
+			.size = size,
+			.specular_samples = o->specular_samples,
+			.jobs = o->jobs,
+		};
+		EnvBakeProbesOutput output;
+		result = (int)EnvBake_ProbesFromMemory(&input, &output);
+		if (result == ENV_BAKE_OK && !(write_file(o->cubes_out, output.cubes, output.cubes_size) &&
+									   write_file(o->grid_out, output.grid, output.grid_size) &&
+									   write_file(o->bake_out, output.layout, output.layout_size)))
+			result = ENV_BAKE_FAILED;
+		if (result == ENV_BAKE_OK)
+			ToolLog_Write(TOOL_LOG_INFO, "wrote %s, %s and %s", o->cubes_out, o->grid_out, o->bake_out);
+		EnvBake_ProbesFree(&output);
 	}
-	ToolLog_Write(TOOL_LOG_INFO, "cells: %ux%ux%u of %.3g m, at most %u probes in one", cells.dims[0],
-				  cells.dims[1], cells.dims[2], (double)cells.cell_size, cells.most_probes);
-	if (cells.overflow_cells)
-		ToolLog_Write(
-			TOOL_LOG_WARNING,
-			"environment_bake: warning: %u cells overlap more than %d probes. Those cells use only the %d "
-			"smallest",
-			cells.overflow_cells, AERON_PROBE_CELL_PROBES, AERON_PROBE_CELL_PROBES);
-	AeronProbeCells_Free(&cells);
-
-	if (!bake_probe_cubes(o, &job, size) || !bake_probe_grid(o, &job)) {
-		probe_job_free(&job);
-		return 1;
-	}
-	/* Write the probe layout used for the bake. The cooker embeds it with
-	 * the images. The written text is parsed again with the parser that the
-	 * cooker and the game use. */
-	const size_t length = Aeron_FlightProbeLayoutFormat(&job.layout, NULL, 0);
-	char* text = (char*)malloc(length + 1);
-	FILE* f = fopen(o->bake_out, "wb");
-	bool ok = text && f;
-	if (ok) {
-		Aeron_FlightProbeLayoutFormat(&job.layout, text, length + 1);
-		ok = fwrite(text, 1, length, f) == length;
-	}
-	if (f && fclose(f) != 0)
-		ok = false;
-	AeronFlightProbeLayout check;
-	char error[256] = "";
-	if (ok && !Aeron_FlightProbeLayoutParse(text, length, &check, error, sizeof error)) {
-		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: written %s is invalid: %s", o->bake_out, error);
-		ok = false;
-	} else if (!ok) {
-		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: cannot write %s", o->bake_out);
-	}
-	free(text);
+	for (uint32_t p = 0; radiance && p < count; ++p)
+		envmap_cube_free(&radiance[p]);
+	free(radiance);
+	free(faces);
+	free(light);
 	probe_job_free(&job);
-	if (!ok)
-		return 1;
-	ToolLog_Write(TOOL_LOG_INFO, "layout %s", o->bake_out);
-	return 0;
+	return result;
 }
 
 /* ---- diagnostic cube ------------------------------------------------------- */

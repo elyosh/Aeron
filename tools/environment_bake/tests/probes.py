@@ -143,8 +143,8 @@ def main():
             if (layout["gridResolution"] != [3, 2, 2] or layout["keyLightShadow"] != 0.5 or
                     len(layout["probes"]) != len(probes) or "probePanoramas" in layout):
                 failures.append("bake.json: %s" % layout)
-            if "at most 4 probes in one" not in run.stdout:
-                failures.append("cell report: %s" % run.stdout)
+            if "at most 4 probes in one" not in run.stdout + run.stderr:
+                failures.append("cell report: %s" % run.stderr)
             if "warning" in run.stderr:
                 failures.append("unexpected warning: %s" % run.stderr)
 
@@ -156,7 +156,8 @@ def main():
                               "--grid-out", os.path.join(scratch, "g.ktx2"), "--bake-out",
                               os.path.join(scratch, "b.json"), "--specular-size", "16", "--specular-samples", "16"],
                              capture_output=True, text=True)
-        if run.returncode or "at most 5 probes in one" not in run.stdout or "overlap more than 4" not in run.stderr:
+        log = run.stdout + run.stderr
+        if run.returncode or "at most 5 probes in one" not in log or "overlap more than 4" not in log:
             failures.append("crowded cells not reported: %s %s" % (run.stdout, run.stderr))
 
         # Wrong jobs.

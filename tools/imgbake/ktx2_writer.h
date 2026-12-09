@@ -107,6 +107,13 @@ bool write_ktx2_bc6h_levels(const char* path, int face_count, int layer_count, c
 							int level_count, bool zstd);
 bool write_ktx2_rgba16f_levels(const char* path, int face_count, int layer_count,
 							   const Ktx2WriteLevel* levels, int level_count, bool zstd);
+/* The same two writers, but they return the KTX2 image in a new buffer,
+ * which the caller frees with free(). On failure, they return false and
+ * set *out_buf to NULL. */
+bool write_ktx2_bc6h_levels_to_buffer(int face_count, int layer_count, const Ktx2WriteLevel* levels,
+									  int level_count, bool zstd, uint8_t** out_buf, size_t* out_size);
+bool write_ktx2_rgba16f_levels_to_buffer(int face_count, int layer_count, const Ktx2WriteLevel* levels,
+										 int level_count, bool zstd, uint8_t** out_buf, size_t* out_size);
 /*   - bc7: BC7 blocks (16 bytes per 4×4), from bc7_codec_encode_image. */
 bool write_ktx2_bc7_levels(const char* path, int face_count, int layer_count, const Ktx2WriteLevel* levels,
 						   int level_count, Ktx2TransferFn tf, bool zstd, Ktx2AlphaEncoding alpha);
