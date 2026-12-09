@@ -86,7 +86,7 @@ void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfMo
 
 /* The version of the interior light bake, which its probes record. Raise it
  * when a change gives other probes for the same inputs. */
-#define INTERIOR_LIGHT_BAKE_VERSION 2
+#define INTERIOR_LIGHT_BAKE_VERSION 3
 
 typedef enum InteriorLightResult {
 	/* *out holds the GLB with its new probes. */

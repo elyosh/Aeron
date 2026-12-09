@@ -669,9 +669,14 @@ float probe_grid_luminance(float3 pm, float3 nm)
     return dot(max(probe_grid_light(uv, z, nm, mean), 0.0f), float3(0.2126f, 0.7152f, 0.0722f));
 }
 
-/* The far hit of the ray o + t d (o inside) with a box or ellipsoid of
- * half extent `half` around the origin; a point far along d when it misses,
- * which keeps the direction d. */
+/* Returns where the ray o + t d leaves a box or ellipsoid of half extent
+ * `half` around the origin. When the ray misses, it returns a point far
+ * along d, so the probe is read in the direction d. The interior light bake
+ * fits a probe's box to the walls around the probe, so the box can be
+ * smaller than the region the probe lights, and o can be outside it. When
+ * the ray heads back into the box, the exit point is still right. When it
+ * leads away, the exit point is behind o, so this also returns a point far
+ * along d. */
 float3 probe_parallax(float3 o, float3 d, float3 half, bool ellipsoid)
 {
     if (ellipsoid) {
@@ -682,7 +687,9 @@ float3 probe_parallax(float3 o, float3 d, float3 half, bool ellipsoid)
         return o + d * ((-b + sqrt(disc)) / a);
     }
     float3 t = max((half - o) / d, (-half - o) / d);
-    return o + d * min(min(t.x, t.y), t.z);
+    float  t_far = min(min(t.x, t.y), t.z);
+    if (t_far < 0.0f) return o + d * 1.0e4f;
+    return o + d * t_far;
 }
 
 /* Prefiltered radiance from the probes of the cell holding `pm`, smallest

@@ -45,6 +45,9 @@
  * and the spacing of the points that it moves to when it is. */
 #define VALIDITY_RAYS 64u
 #define MOVE_STEP 2.0f
+/* Rays per side of the grid that fits each face of a probe's parallax
+ * box. */
+#define FIT_SIDE 8
 /* Rays per texel of a probe's face: PROBE_SIDE x PROBE_SIDE, each at a
  * random point of its cell. */
 #define PROBE_SIDE 2u
@@ -116,6 +119,18 @@ static bool point_valid(const InteriorProbesInput* in, const float p[3]) {
 	return back <= INVALID_BACK_FACES * VALIDITY_RAYS;
 }
 
+/* True when no face lies between a and b. */
+static bool clear_between(const InteriorProbesInput* in, const float a[3], const float b[3]) {
+	float d[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+	const float length = sqrtf(dot3(d, d));
+	if (length < 1e-3f)
+		return true;
+	for (int k = 0; k < 3; ++k)
+		d[k] /= length;
+	EmissiveHit hit;
+	return !emissive_trace_closest(in->tracer, a, d, length, ~0u, &hit);
+}
+
 /* The grid: the interior's box, with points about GRID_SPACING apart. */
 static void place_grid(const Interior* interior, AeronFlightProbeLayout* layout) {
 	for (int a = 0; a < 3; ++a) {
@@ -176,11 +191,84 @@ static bool move_capture(const InteriorProbesInput* in, const float lo[3], const
 	return found;
 }
 
+/* The median of v[0, n), n > 0. Reorders v. */
+static float median(float* v, uint32_t n) {
+	for (uint32_t i = 1; i < n; ++i)
+		for (uint32_t j = i; j > 0 && v[j - 1] > v[j]; --j) {
+			const float t = v[j];
+			v[j] = v[j - 1];
+			v[j - 1] = t;
+		}
+	return n % 2 ? v[n / 2] : 0.5f * (v[n / 2 - 1] + v[n / 2]);
+}
+
+/* Finds where the face of a probe's parallax box on side `sign` of axis a
+ * goes. Rays along that side start from a FIT_SIDE x FIT_SIDE grid that
+ * spans range_u on axis u and range_v on axis v, on the plane through c,
+ * the probe's centre. Each ray whose start c can see, and which first hits
+ * the front of a face, gives that face's position on axis a. A ray that
+ * leaves the model counts as the bay's box. The face goes at the median of
+ * these positions, kept within the bay's box. */
+static float fit_face(const InteriorProbesInput* in, const float c[3], int a, float sign, int u,
+					  const float range_u[2], int v, const float range_v[2]) {
+	const Interior* interior = in->interior;
+	const float limit = sign > 0.0f ? interior->max[a] : interior->min[a];
+	float found[FIT_SIDE * FIT_SIDE];
+	uint32_t n = 0;
+	for (int i = 0; i < FIT_SIDE; ++i)
+		for (int j = 0; j < FIT_SIDE; ++j) {
+			float origin[3] = { c[0], c[1], c[2] };
+			origin[u] = range_u[0] + (range_u[1] - range_u[0]) * ((float)i + 0.5f) / FIT_SIDE;
+			origin[v] = range_v[0] + (range_v[1] - range_v[0]) * ((float)j + 0.5f) / FIT_SIDE;
+			if (!clear_between(in, c, origin))
+				continue;
+			float direction[3] = { 0.0f, 0.0f, 0.0f }, front[3];
+			direction[a] = sign;
+			EmissiveHit hit;
+			float at = limit;
+			if (emissive_trace_closest(in->tracer, origin, direction, RAY_LENGTH, ~0u, &hit)) {
+				emissive_triangle_front(&in->model->render, hit.triangle, front);
+				if (dot3(direction, front) > 0.0f)
+					continue;
+				at = origin[a] + sign * hit.distance;
+			}
+			found[n++] = fminf(fmaxf(at, interior->min[a]), interior->max[a]);
+		}
+	return n ? median(found, n) : limit;
+}
+
+/* Fits a probe's parallax box to the floor, ceiling and walls around its
+ * centre, where its cube is captured, over its tile from lo to hi. The
+ * bay's box takes in alcoves, side rooms and higher parts of the ceiling,
+ * so its faces can be far behind the walls that a probe sees. A reflection
+ * projected onto them points too high, and on a glossy floor the walls'
+ * reflections slide toward the walls. */
+static void fit_parallax(const InteriorProbesInput* in, AeronFlightProbe* probe, const float lo[3],
+						 const float hi[3]) {
+	const float* c = probe->center;
+	float box_lo[3], box_hi[3];
+	const float x_range[2] = { lo[0], hi[0] }, y_range[2] = { lo[1], hi[1] };
+	box_lo[2] = fit_face(in, c, 2, -1.0f, 0, x_range, 1, y_range);
+	box_hi[2] = fit_face(in, c, 2, 1.0f, 0, x_range, 1, y_range);
+	const float z_range[2] = { box_lo[2], box_hi[2] };
+	box_lo[0] = fit_face(in, c, 0, -1.0f, 1, y_range, 2, z_range);
+	box_hi[0] = fit_face(in, c, 0, 1.0f, 1, y_range, 2, z_range);
+	box_lo[1] = fit_face(in, c, 1, -1.0f, 0, x_range, 2, z_range);
+	box_hi[1] = fit_face(in, c, 1, 1.0f, 0, x_range, 2, z_range);
+	for (int a = 0; a < 3; ++a) {
+		/* The centre stays inside. */
+		box_lo[a] = fminf(box_lo[a], c[a] - 1.0f);
+		box_hi[a] = fmaxf(box_hi[a], c[a] + 1.0f);
+		probe->parallax_center[a] = 0.5f * (box_lo[a] + box_hi[a]);
+		probe->parallax_size[a] = box_hi[a] - box_lo[a];
+	}
+}
+
 /* The probes: Fill with Probes over the grid's box. Each probe is a tile of
  * the floor plan, as high as the box, with a falloff of FILL_FALLOFF over
- * its neighbours. Its reflections are projected onto the box. Its capture
- * point is the centre of the tile at half the height of the box. It moves
- * when it is inside geometry. */
+ * its neighbours. Its capture point is the centre of the tile at half the
+ * height of the box. It moves when it is inside geometry. Its reflections
+ * are projected onto a box fitted to the surfaces around it. */
 static void place_probes(const InteriorProbesInput* in, AeronFlightProbeLayout* layout,
 						 InteriorProbesReport* report) {
 	const float* size = layout->grid_size;
@@ -208,8 +296,6 @@ static void place_probes(const InteriorProbesInput* in, AeronFlightProbeLayout* 
 				hi[a] = lo[a] + tile_size[a];
 				probe->center[a] = 0.5f * (lo[a] + hi[a]);
 				probe->size[a] = tile_size[a] / (1.0f - FILL_FALLOFF);
-				probe->parallax_center[a] = layout->grid_center[a];
-				probe->parallax_size[a] = size[a];
 			}
 			probe->shape = AERON_FLIGHT_PROBE_BOX;
 			probe->parallax_shape = AERON_FLIGHT_PROBE_BOX;
@@ -230,6 +316,15 @@ static void place_probes(const InteriorProbesInput* in, AeronFlightProbeLayout* 
 								  count - 1, was[0], was[1], was[2]);
 				}
 			}
+			fit_parallax(in, probe, lo, hi);
+			ToolLog_Write(TOOL_LOG_DETAIL,
+						  LOG_PREFIX "probe %u: parallax box from (%.1f, %.1f, %.1f) to (%.1f, %.1f, %.1f) m",
+						  count - 1, probe->parallax_center[0] - 0.5f * probe->parallax_size[0],
+						  probe->parallax_center[1] - 0.5f * probe->parallax_size[1],
+						  probe->parallax_center[2] - 0.5f * probe->parallax_size[2],
+						  probe->parallax_center[0] + 0.5f * probe->parallax_size[0],
+						  probe->parallax_center[1] + 0.5f * probe->parallax_size[1],
+						  probe->parallax_center[2] + 0.5f * probe->parallax_size[2]);
 		}
 	layout->probe_count = count;
 }
