@@ -53,12 +53,14 @@ enum {
 	VOXEL_OPEN = 1u << 1, /* it can be part of the interior */
 	VOXEL_ACCEPTED = 1u << 2,
 	VOXEL_PROCESSED = 1u << 3, /* the fill moved on from it: it is in the interior */
+	VOXEL_COVERED = 1u << 4,   /* a ray straight up hits the model */
 };
 
 typedef struct Voxel {
 	int32_t c[3];
 	uint32_t state;
 	float escape;
+	float back;
 	float peak;
 } Voxel;
 
@@ -194,9 +196,10 @@ static void classify(const Search* s, Voxel* v) {
 	EmissiveHit hit;
 	const bool covered = emissive_trace_closest(s->tracer, p, up, REACH, ALL_PARTS, &hit);
 	v->escape = (float)escape / ESCAPE_RAYS;
-	const bool open = p[2] >= s->floor_z - BELOW_FLOOR && v->escape <= ESCAPE_MAX &&
-					  (float)back / ESCAPE_RAYS <= BACK_MAX && covered;
-	v->state |= VOXEL_CLASSIFIED | (open ? VOXEL_OPEN : 0u);
+	v->back = (float)back / ESCAPE_RAYS;
+	const bool open =
+		p[2] >= s->floor_z - BELOW_FLOOR && v->escape <= ESCAPE_MAX && v->back <= BACK_MAX && covered;
+	v->state |= VOXEL_CLASSIFIED | (open ? VOXEL_OPEN : 0u) | (covered ? VOXEL_COVERED : 0u);
 }
 
 static void classify_task(void* context, int index) {
@@ -367,6 +370,8 @@ InteriorResult interior_find(const AeronFlightModel* model, const EmissiveTracer
 	classify(&s, &s.voxels[0]);
 	interior->rays = ESCAPE_RAYS + 1;
 	interior->start_escape = s.voxels[0].escape;
+	interior->start_back = s.voxels[0].back;
+	interior->start_covered = (s.voxels[0].state & VOXEL_COVERED) != 0;
 	if (!(s.voxels[0].state & VOXEL_OPEN)) {
 		result = INTERIOR_OUTSIDE;
 		goto done;
@@ -406,6 +411,8 @@ done:
 }
 
 uint32_t interior_problems(const Interior* interior) {
+	if (interior->from_settings)
+		return 0;
 	uint32_t problems = interior->fill_limit ? INTERIOR_FILL_LIMIT : 0u;
 	if (interior->filled < SPARSE_SHARE)
 		problems |= INTERIOR_SPARSE;
@@ -415,7 +422,8 @@ uint32_t interior_problems(const Interior* interior) {
 	return problems;
 }
 
-InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, int jobs, Interior* interior,
+InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, const InteriorSettings* settings,
+								 const char* name, int jobs, Interior* interior, InteriorEntry* entry,
 								 uint64_t* geometry_hash) {
 	AeronFlightModel model;
 	AeronFaceBvh* bvh = NULL;
@@ -423,6 +431,7 @@ InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, int jobs, In
 	InteriorResult result = INTERIOR_FAILED;
 	memset(interior, 0, sizeof *interior);
 	*geometry_hash = 0;
+	interior_settings_entry(NULL, name, 0, entry);
 	if (!glb_load_uncooked(bytes, size, &model)) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the model doesn't load");
 		return INTERIOR_FAILED;
@@ -439,6 +448,22 @@ InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, int jobs, In
 		.triangle_count = render->index_count / 3,
 	};
 	*geometry_hash = AeronFaceBvh_MeshHash(&geometry);
+	interior_settings_entry(settings, name, *geometry_hash, entry);
+	if (!entry->bake) {
+		result = INTERIOR_NOT_BAKED;
+		goto done;
+	}
+	if (!interior_hangar_floor(&model, interior->floor)) {
+		result = INTERIOR_NO_START;
+		goto done;
+	}
+	if (entry->has_box) {
+		memcpy(interior->min, entry->box_min, sizeof interior->min);
+		memcpy(interior->max, entry->box_max, sizeof interior->max);
+		interior->from_settings = true;
+		result = INTERIOR_FOUND;
+		goto done;
+	}
 	if (render->index_count < 3) {
 		result = INTERIOR_OUTSIDE;
 		goto done;
@@ -456,8 +481,8 @@ InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, int jobs, In
 	if (!tracer)
 		goto done;
 	float floor[3];
-	result = interior_hangar_floor(&model, floor) ? interior_find(&model, tracer, floor, jobs, interior)
-												  : INTERIOR_NO_START;
+	memcpy(floor, interior->floor, sizeof floor);
+	result = interior_find(&model, tracer, floor, jobs, interior);
 
 done:
 	emissive_trace_free(tracer);

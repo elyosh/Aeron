@@ -17,6 +17,7 @@
  * enclosed space. The interior is the bounding box of the filled voxels. */
 
 #include "emissive_light_trace.h"
+#include "interior_settings.h"
 
 #include "aeron/asset/flight_model.h"
 
@@ -24,17 +25,22 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* The fill stops after this many voxels. */
-#define INTERIOR_MAX_VOXELS 400000u
+/* The fill stops after this many voxels: 8 million m³. The largest
+ * interiors of XWAU 2025, its asteroid base's cave and its space colony's
+ * bay, take 874,000 and 418,000. */
+#define INTERIOR_MAX_VOXELS 1000000u
 
 typedef enum InteriorResult {
 	INTERIOR_FOUND,
 	/* The model has no floor point to start from. */
 	INTERIOR_NO_START,
-	/* The model doesn't enclose the space above the floor point. */
+	/* The point above the floor point isn't in an interior: the model doesn't
+	 * enclose it, or it is inside the model's walls. */
 	INTERIOR_OUTSIDE,
 	/* The model doesn't load, or memory ran out. The tool log says why. */
 	INTERIOR_FAILED,
+	/* The model's settings entry says not to bake it. */
+	INTERIOR_NOT_BAKED,
 } InteriorResult;
 
 /* Bits of interior_problems: signs that the search went wrong. */
@@ -53,11 +59,17 @@ typedef struct Interior {
 	float floor[3];
 	/* The interior's box, in the model frame, in metres. */
 	float min[3], max[3];
+	/* The box comes from the settings file, without a search: the fields
+	 * below are 0. */
+	bool from_settings;
 	/* The filled voxels, and the share of the box that they fill. */
 	uint32_t voxels;
 	float filled;
-	/* The share of the rays from the start point that leave the model. */
-	float start_escape;
+	/* The shares of the rays from the start point that leave the model and
+	 * that hit the back of a face, and whether a ray straight up from it hits
+	 * the model. They say why a start point isn't in an interior. */
+	float start_escape, start_back;
+	bool start_covered;
 	bool fill_limit;
 	uint64_t rays;
 	double seconds;
@@ -73,15 +85,18 @@ InteriorResult interior_find(const AeronFlightModel* model, const EmissiveTracer
  * it has none. */
 bool interior_hangar_floor(const AeronFlightModel* model, float floor[3]);
 
-/* Loads a cooked GLB and finds its interior around its inside_hangar
- * hardpoint, the only floor point that the bake knows so far.
- * *geometry_hash receives the hash of its level-0 triangles
- * (AeronFaceBvh_MeshHash), which the interior light settings use to tell
- * models apart. */
-InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, int jobs, Interior* interior,
+/* Loads the cooked GLB of the model called `name` and finds its interior:
+ * the box of its entry in `settings`, which can be NULL, or else the search
+ * around its inside_hangar hardpoint, the only floor point that the bake
+ * knows so far. *entry receives the model's settings, and *geometry_hash the
+ * hash of its level-0 triangles (AeronFaceBvh_MeshHash), which tells the
+ * settings' entries apart. */
+InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, const InteriorSettings* settings,
+								 const char* name, int jobs, Interior* interior, InteriorEntry* entry,
 								 uint64_t* geometry_hash);
 
-/* The INTERIOR_* bits of a found interior's problems. */
+/* The INTERIOR_* bits of a found interior's problems. A box from the
+ * settings has none. */
 uint32_t interior_problems(const Interior* interior);
 
 #endif

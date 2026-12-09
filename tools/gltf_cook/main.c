@@ -80,7 +80,8 @@ static void usage(void) {
 					"       aeron_gltf_cook --emissive-light <model.glb> [--effects-dir <dir>]\n"
 					"                       [--craft <craft.glb>] [--eye <right,forward,up>] [--force]\n"
 					"                       [--threads N] [--verbose]\n"
-					"       aeron_gltf_cook --interior-light <model.glb> --find-only [--threads N]\n"
+					"       aeron_gltf_cook --interior-light <model.glb> --find-only [--settings FILE]\n"
+					"                       [--threads N]\n"
 					"\n"
 					"Cooks an artist-made .gltf into a .glb that the game loads. Its\n"
 					"textures become compressed atlases, and its skin layers become\n"
@@ -143,7 +144,9 @@ static void usage(void) {
 					"--interior-light --find-only finds the interior of a cooked model: the\n"
 					"space around its inside_hangar hardpoint that the model encloses, such\n"
 					"as a hangar's bay. It prints the interior as an entry of\n"
-					"resources/remaster/interior_light.yaml.\n");
+					"resources/remaster/interior_light.yaml. --settings reads that file:\n"
+					"the model's entry there can give its box instead of the search, or\n"
+					"skip it.\n");
 	exit(2);
 }
 
@@ -440,8 +443,21 @@ static void model_name(const char* path, char* out, size_t size) {
 		*dot = '\0';
 }
 
+static const char* floor_reflection_text(InteriorFloorReflection reflection) {
+	switch (reflection) {
+		case INTERIOR_FLOOR_REFLECTION_ON:
+			return "on";
+		case INTERIOR_FLOOR_REFLECTION_OFF:
+			return "off";
+		case INTERIOR_FLOOR_REFLECTION_AUTO:
+			break;
+	}
+	return "decided by the floor";
+}
+
 static int find_interior(int argc, char** argv) {
 	const char* path = argc > 2 ? argv[2] : NULL;
+	const char* settings_path = NULL;
 	bool find_only = false;
 	int threads = Aeron_CpuThreadCount();
 	if (!path || path[0] == '-')
@@ -450,6 +466,8 @@ static int find_interior(int argc, char** argv) {
 		const char* a = argv[i];
 		if (strcmp(a, "--find-only") == 0) {
 			find_only = true;
+		} else if (strcmp(a, "--settings") == 0 && i + 1 < argc) {
+			settings_path = argv[++i];
 		} else if (strcmp(a, "--threads") == 0 && i + 1 < argc) {
 			threads = atoi(argv[++i]);
 			if (threads < 1) {
@@ -468,46 +486,91 @@ static int find_interior(int argc, char** argv) {
 				"[aeron_gltf_cook] --interior-light only finds the interior so far: add --find-only\n");
 		return 2;
 	}
+	InteriorSettings* settings = NULL;
+	if (settings_path) {
+		char error[512];
+		settings = interior_settings_load(settings_path, error, sizeof error);
+		if (!settings) {
+			ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] %s", error);
+			return 1;
+		}
+	}
 	uint8_t* bytes = NULL;
 	size_t size = 0;
 	if (!read_whole_file(path, &bytes, &size)) {
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] can't read %s", path);
+		interior_settings_free(settings);
 		return 1;
 	}
 	char name[256];
 	model_name(path, name, sizeof name);
 	Interior interior;
+	InteriorEntry entry;
 	uint64_t geometry = 0;
-	const InteriorResult result = interior_find_glb(bytes, size, threads, &interior, &geometry);
+	const InteriorResult result =
+		interior_find_glb(bytes, size, settings, name, threads, &interior, &entry, &geometry);
 	free(bytes);
+	interior_settings_free(settings);
+	if (entry.matched && entry.bake) {
+		ToolLog_Write(
+			TOOL_LOG_INFO,
+			"[aeron_gltf_cook] %s: its settings entry (geometry %016llx) gives %s, a light strength "
+			"of %g, and a floor reflection %s",
+			name, (unsigned long long)geometry, entry.has_box ? "the box" : "no box", entry.light_strength,
+			floor_reflection_text(entry.floor_reflection));
+	} else if (!entry.matched && entry.name_entries > 0) {
+		ToolLog_Write(TOOL_LOG_WARNING,
+					  "[aeron_gltf_cook] %s: the settings have %u %s for this name, but none for its "
+					  "geometry %016llx, so it gets the defaults and the search",
+					  name, entry.name_entries, entry.name_entries == 1 ? "entry" : "entries",
+					  (unsigned long long)geometry);
+	}
 	switch (result) {
 		case INTERIOR_FAILED:
 			return 1;
+		case INTERIOR_NOT_BAKED:
+			ToolLog_Write(TOOL_LOG_INFO,
+						  "[aeron_gltf_cook] %s: not baked, as its settings entry (geometry %016llx) says",
+						  name, (unsigned long long)geometry);
+			return 0;
 		case INTERIOR_NO_START:
 			ToolLog_Write(TOOL_LOG_WARNING, "[aeron_gltf_cook] %s: the model has no inside_hangar hardpoint",
 						  name);
 			return 1;
 		case INTERIOR_OUTSIDE:
-			ToolLog_Write(
-				TOOL_LOG_WARNING,
-				"[aeron_gltf_cook] %s: no interior: %.0f%% of the rays from above the floor point leave the "
-				"model, so the model doesn't enclose it (%.2f s)",
-				name, 100.0 * interior.start_escape, interior.seconds);
+			ToolLog_Write(TOOL_LOG_WARNING,
+						  "[aeron_gltf_cook] %s: no interior above the floor point: %.0f%% of the rays from "
+						  "there leave the model, %.0f%% hit the back of a face, and a ray straight up %s. "
+						  "Its geometry is %016llx",
+						  name, 100.0 * interior.start_escape, 100.0 * interior.start_back,
+						  interior.start_covered ? "hits the model" : "leaves it",
+						  (unsigned long long)geometry);
 			return 1;
 		case INTERIOR_FOUND:
 			break;
 	}
 	float size_m[3], center_m[3];
+	/* Rounded first, so that a box floor a few centimetres above the floor
+	 * point doesn't print as -0.0. */
+	const float below = roundf(10.0f * (interior.floor[2] - interior.min[2])) / 10.0f + 0.0f;
 	for (int k = 0; k < 3; ++k) {
 		size_m[k] = interior.max[k] - interior.min[k];
 		center_m[k] = 0.5f * (interior.max[k] + interior.min[k]);
+	}
+	if (interior.from_settings) {
+		ToolLog_Write(
+			TOOL_LOG_INFO,
+			"[aeron_gltf_cook] %s: interior %.0f x %.0f x %.0f m from the settings, its floor %.1f m "
+			"below the floor point",
+			name, size_m[0], size_m[1], size_m[2], below);
+		return 0;
 	}
 	ToolLog_Write(
 		TOOL_LOG_INFO,
 		"[aeron_gltf_cook] %s: interior %.0f x %.0f x %.0f m, its floor %.1f m below the floor point, "
 		"%u voxels filling %.0f%% of it; %.1fM rays, %.2f s",
-		name, size_m[0], size_m[1], size_m[2], interior.floor[2] - interior.min[2], interior.voxels,
-		100.0 * interior.filled, interior.rays / 1e6, interior.seconds);
+		name, size_m[0], size_m[1], size_m[2], below, interior.voxels, 100.0 * interior.filled,
+		interior.rays / 1e6, interior.seconds);
 	const uint32_t problems = interior_problems(&interior);
 	if (problems & INTERIOR_FILL_LIMIT)
 		ToolLog_Write(
@@ -526,9 +589,10 @@ static int find_interior(int argc, char** argv) {
 					  "[aeron_gltf_cook] %s: check the interior, and give its box in "
 					  "resources/remaster/interior_light.yaml if it's wrong",
 					  name);
-	printf("%s:\n  - geometry: %016llx\n    box: { center: [%.1f, %.1f, %.1f], size: [%.1f, %.1f, %.1f] }\n",
-		   name, (unsigned long long)geometry, center_m[0], center_m[1], center_m[2], size_m[0], size_m[1],
-		   size_m[2]);
+	printf(
+		"%s:\n  - geometry: \"%016llx\"\n    box: { center: [%.1f, %.1f, %.1f], size: [%.1f, %.1f, %.1f] }\n",
+		name, (unsigned long long)geometry, center_m[0], center_m[1], center_m[2], size_m[0], size_m[1],
+		size_m[2]);
 	return 0;
 }
 

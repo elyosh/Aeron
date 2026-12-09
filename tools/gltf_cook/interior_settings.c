@@ -1,0 +1,277 @@
+#include "interior_settings.h"
+
+#include "yaml_json.h"
+
+#include <ctype.h>
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct Entry {
+	char* name;
+	uint64_t geometry;
+	/* False when the file's light strength applies. */
+	bool has_light_strength;
+	InteriorEntry settings;
+} Entry;
+
+struct InteriorSettings {
+	float light_strength;
+	Entry* entries;
+	uint32_t count;
+};
+
+/* The keys of an entry, to find the ones given twice. */
+enum {
+	KEY_GEOMETRY = 1u << 0,
+	KEY_BOX = 1u << 1,
+	KEY_BAKE = 1u << 2,
+	KEY_FLOOR_REFLECTION = 1u << 3,
+	KEY_LIGHT_STRENGTH = 1u << 4,
+};
+
+static bool fail(char* error, size_t error_cap, const char* format, ...) {
+	va_list args;
+	va_start(args, format);
+	vsnprintf(error, error_cap, format, args);
+	va_end(args);
+	return false;
+}
+
+static bool same_name(const char* a, const char* b) {
+	for (; *a && *b; ++a, ++b) {
+		if (tolower((unsigned char)*a) != tolower((unsigned char)*b))
+			return false;
+	}
+	return *a == *b;
+}
+
+static bool read_light_strength(const cJSON* item, float* out) {
+	if (!cJSON_IsNumber(item) || !(item->valuedouble > 0.0) ||
+		item->valuedouble > INTERIOR_MAX_LIGHT_STRENGTH)
+		return false;
+	*out = (float)item->valuedouble;
+	return true;
+}
+
+static bool read_vector(const cJSON* item, float out[3]) {
+	if (!cJSON_IsArray(item) || cJSON_GetArraySize(item) != 3)
+		return false;
+	int k = 0;
+	for (const cJSON* value = item->child; value; value = value->next, ++k) {
+		if (!cJSON_IsNumber(value) || !isfinite(value->valuedouble))
+			return false;
+		out[k] = (float)value->valuedouble;
+	}
+	return true;
+}
+
+/* A plain YAML scalar of digits only reads as a number, so the file writes
+ * the hashes in quotes. */
+static bool read_geometry(const cJSON* item, uint64_t* out) {
+	if (!cJSON_IsString(item) || strlen(item->valuestring) != 16)
+		return false;
+	for (const char* c = item->valuestring; *c; ++c) {
+		if (!isxdigit((unsigned char)*c))
+			return false;
+	}
+	*out = strtoull(item->valuestring, NULL, 16);
+	return true;
+}
+
+static bool read_box(const cJSON* item, InteriorEntry* entry) {
+	float center[3], size[3];
+	if (!cJSON_IsObject(item) || cJSON_GetArraySize(item) != 2 ||
+		!read_vector(cJSON_GetObjectItemCaseSensitive(item, "center"), center) ||
+		!read_vector(cJSON_GetObjectItemCaseSensitive(item, "size"), size))
+		return false;
+	for (int k = 0; k < 3; ++k) {
+		if (!(size[k] > 0.0f))
+			return false;
+		entry->box_min[k] = center[k] - 0.5f * size[k];
+		entry->box_max[k] = center[k] + 0.5f * size[k];
+	}
+	entry->has_box = true;
+	return true;
+}
+
+/* Reads entry `index` of model `name`. `where` names the file. */
+static bool read_entry(const cJSON* object, const char* where, const char* name, int index, Entry* entry,
+					   char* error, size_t error_cap) {
+	if (!cJSON_IsObject(object))
+		return fail(error, error_cap, "%s: %s, entry %d: an entry must be a map of settings", where, name,
+					index + 1);
+	entry->settings.bake = true;
+	entry->settings.floor_reflection = INTERIOR_FLOOR_REFLECTION_AUTO;
+	uint32_t keys = 0;
+	for (const cJSON* item = object->child; item; item = item->next) {
+		const char* key = item->string;
+		uint32_t bit = 0;
+		bool ok = true;
+		const char* rule = NULL;
+		if (strcmp(key, "geometry") == 0) {
+			bit = KEY_GEOMETRY;
+			ok = read_geometry(item, &entry->geometry);
+			rule = "geometry must be the 16 hex digits of the model's geometry hash, in quotes, as "
+				   "aeron_gltf_cook --interior-light --find-only prints it";
+		} else if (strcmp(key, "box") == 0) {
+			bit = KEY_BOX;
+			ok = read_box(item, &entry->settings);
+			rule = "box must be { center: [x, y, z], size: [x, y, z] }, with sizes above 0";
+		} else if (strcmp(key, "bake") == 0) {
+			bit = KEY_BAKE;
+			ok = cJSON_IsBool(item);
+			entry->settings.bake = cJSON_IsTrue(item);
+			rule = "bake must be true or false";
+		} else if (strcmp(key, "floor_reflection") == 0) {
+			bit = KEY_FLOOR_REFLECTION;
+			ok = cJSON_IsBool(item);
+			entry->settings.floor_reflection =
+				cJSON_IsTrue(item) ? INTERIOR_FLOOR_REFLECTION_ON : INTERIOR_FLOOR_REFLECTION_OFF;
+			rule = "floor_reflection must be true or false";
+		} else if (strcmp(key, "light_strength") == 0) {
+			bit = KEY_LIGHT_STRENGTH;
+			ok = read_light_strength(item, &entry->settings.light_strength);
+			entry->has_light_strength = true;
+			rule = "light_strength must be a number above 0 and at most 16";
+		} else {
+			return fail(error, error_cap,
+						"%s: %s, entry %d: '%s' isn't a setting. The settings are geometry, box, bake, "
+						"floor_reflection and light_strength",
+						where, name, index + 1, key);
+		}
+		if (keys & bit)
+			return fail(error, error_cap, "%s: %s, entry %d: %s is given twice", where, name, index + 1, key);
+		keys |= bit;
+		if (!ok)
+			return fail(error, error_cap, "%s: %s, entry %d: %s", where, name, index + 1, rule);
+	}
+	if (!(keys & KEY_GEOMETRY))
+		return fail(error, error_cap,
+					"%s: %s, entry %d: the entry needs the geometry hash of its model, as aeron_gltf_cook "
+					"--interior-light --find-only prints it",
+					where, name, index + 1);
+	return true;
+}
+
+static bool add_entries(InteriorSettings* settings, const cJSON* list, const char* where, char* error,
+						size_t error_cap) {
+	const char* name = list->string;
+	for (uint32_t i = 0; i < settings->count; ++i) {
+		if (same_name(settings->entries[i].name, name))
+			return fail(error, error_cap,
+						"%s: the model %s is listed twice. List all its entries under one name", where, name);
+	}
+	if (!cJSON_IsArray(list) || cJSON_GetArraySize(list) < 1)
+		return fail(error, error_cap, "%s: %s must hold a list of entries, each starting with '- geometry:'",
+					where, name);
+	const uint32_t first = settings->count;
+	const uint32_t count = (uint32_t)cJSON_GetArraySize(list);
+	Entry* entries = realloc(settings->entries, (size_t)(first + count) * sizeof *entries);
+	if (!entries)
+		return fail(error, error_cap, "%s: out of memory", where);
+	settings->entries = entries;
+	int index = 0;
+	for (const cJSON* item = list->child; item; item = item->next, ++index) {
+		Entry* entry = &entries[settings->count];
+		memset(entry, 0, sizeof *entry);
+		const size_t length = strlen(name);
+		entry->name = malloc(length + 1);
+		if (!entry->name)
+			return fail(error, error_cap, "%s: out of memory", where);
+		memcpy(entry->name, name, length + 1);
+		++settings->count;
+		if (!read_entry(item, where, name, index, entry, error, error_cap))
+			return false;
+		for (uint32_t i = first; i + 1 < settings->count; ++i) {
+			if (entries[i].geometry == entry->geometry)
+				return fail(error, error_cap, "%s: %s has two entries for the geometry %016llx", where, name,
+							(unsigned long long)entry->geometry);
+		}
+	}
+	return true;
+}
+
+static bool read_settings(InteriorSettings* settings, const cJSON* root, const char* where, char* error,
+						  size_t error_cap) {
+	if (!cJSON_IsObject(root))
+		return fail(error, error_cap, "%s: the file must be a map with light_strength and models", where);
+	for (const cJSON* item = root->child; item; item = item->next) {
+		if (strcmp(item->string, "light_strength") == 0) {
+			if (!read_light_strength(item, &settings->light_strength))
+				return fail(error, error_cap, "%s: light_strength must be a number above 0 and at most 16",
+							where);
+		} else if (strcmp(item->string, "models") == 0) {
+			if (cJSON_IsNull(item))
+				continue;
+			if (!cJSON_IsObject(item))
+				return fail(error, error_cap, "%s: models must be a map of model names", where);
+			for (const cJSON* list = item->child; list; list = list->next) {
+				if (!add_entries(settings, list, where, error, error_cap))
+					return false;
+			}
+		} else {
+			return fail(error, error_cap,
+						"%s: '%s' isn't a setting. The file holds light_strength and models", where,
+						item->string);
+		}
+	}
+	return true;
+}
+
+InteriorSettings* interior_settings_load(const char* path, char* error, size_t error_cap) {
+	/* YamlJson_Load's message names the file. */
+	cJSON* root = YamlJson_Load(path, error, error_cap);
+	if (!root)
+		return NULL;
+	InteriorSettings* settings = calloc(1, sizeof *settings);
+	if (!settings) {
+		snprintf(error, error_cap, "%s: out of memory", path);
+	} else {
+		settings->light_strength = 1.0f;
+		if (!read_settings(settings, root, path, error, error_cap)) {
+			interior_settings_free(settings);
+			settings = NULL;
+		}
+	}
+	cJSON_Delete(root);
+	return settings;
+}
+
+void interior_settings_free(InteriorSettings* settings) {
+	if (!settings)
+		return;
+	for (uint32_t i = 0; i < settings->count; ++i)
+		free(settings->entries[i].name);
+	free(settings->entries);
+	free(settings);
+}
+
+void interior_settings_entry(const InteriorSettings* settings, const char* name, uint64_t geometry,
+							 InteriorEntry* entry) {
+	memset(entry, 0, sizeof *entry);
+	entry->bake = true;
+	entry->floor_reflection = INTERIOR_FLOOR_REFLECTION_AUTO;
+	entry->light_strength = settings ? settings->light_strength : 1.0f;
+	if (!settings)
+		return;
+	const Entry* match = NULL;
+	uint32_t name_entries = 0;
+	for (uint32_t i = 0; i < settings->count; ++i) {
+		const Entry* e = &settings->entries[i];
+		if (!same_name(e->name, name))
+			continue;
+		++name_entries;
+		if (e->geometry == geometry)
+			match = e;
+	}
+	if (match) {
+		*entry = match->settings;
+		entry->matched = true;
+		if (!match->has_light_strength)
+			entry->light_strength = settings->light_strength;
+	}
+	entry->name_entries = name_entries;
+}
