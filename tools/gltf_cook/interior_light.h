@@ -88,6 +88,17 @@ void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfMo
  * when a change gives other probes for the same inputs. */
 #define INTERIOR_LIGHT_BAKE_VERSION 3
 
+/* Computes a hash of everything that a bake of the cooked GLB `glb` reads,
+ * except the light strength: the model, the effect library files that it
+ * names, the settings of `entry` that change the bake, the denoiser's
+ * weights and INTERIOR_LIGHT_BAKE_VERSION. A baked model gives the same hash
+ * as before its bake, as the hash leaves out the probes and the reflection
+ * plane that the bake wrote (aeron_gltf_cook_remove_interior_light). Two bakes
+ * with the same hash give the same probes, except for their intensity.
+ * Returns false if the GLB can't be parsed or a file can't be read. */
+bool interior_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* glb, size_t size,
+							   const char* effects_dir, const InteriorEntry* entry, uint64_t hash[2]);
+
 typedef enum InteriorLightResult {
 	/* *out holds the GLB with its new probes. */
 	INTERIOR_LIGHT_BAKED,
@@ -100,13 +111,22 @@ typedef enum InteriorLightResult {
 	INTERIOR_LIGHT_FAILED,
 } InteriorLightResult;
 
+typedef struct InteriorLightReport {
+	double seconds;
+	/* The result in a few words, for the caller's log line: the interior's
+	 * size, the grid, the probes, the lightmap, the floor light and the
+	 * reflection plane. */
+	char summary[384];
+} InteriorLightReport;
+
 /* Bakes the probes of the cooked GLB `glb` (named `name`) for its interior
- * `interior`, and logs a report. The light strength of `entry` becomes the
- * intensity of the probes. The model also gets a reflection plane on the
- * floor when enough of the floor is smooth, or when `entry` turns it on, and
- * loses any plane it had otherwise. On INTERIOR_LIGHT_BAKED, *out holds the
- * new GLB, and the caller frees it. A model with probes from another bake
- * keeps them, unless `force` is set.
+ * `interior`. The light strength of `entry` becomes the intensity of the
+ * probes. The model also gets a reflection plane on the floor when enough of
+ * the floor is smooth, or when `entry` turns it on, and loses any plane it
+ * had otherwise. On INTERIOR_LIGHT_BAKED, *out holds the new GLB, which the
+ * caller frees, and *report gives the result for the caller to log. The
+ * details go to the tool log. A model with probes from another bake keeps
+ * them, unless `force` is set.
  *
  * With `debug_dir`, it writes these images there:
  * - <name>_surface.png: the lightmap;
@@ -120,6 +140,6 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 											const Interior* interior, const InteriorEntry* entry,
 											const char* effects_dir, int jobs, AeronEmissiveLightGpu* gpu,
 											const char* debug_dir, bool force, uint8_t** out,
-											size_t* out_size);
+											size_t* out_size, InteriorLightReport* report);
 
 #endif

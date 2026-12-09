@@ -35,4 +35,10 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 void emissive_bake_corner_uvs(const EmissivePacking* packing, uint32_t triangle_count,
 							  AeronFlightEmissiveLight* out);
 
+/* Hashes the files in `effects_dir` of the effect libraries that the GLB
+ * `glb` names, with the libraries' names, for the input hash of a bake that
+ * reads them. A file that doesn't exist is hashed as missing. Returns false
+ * when the GLB can't be parsed or a file can't be read. */
+bool emissive_hash_libraries(const uint8_t* glb, size_t size, const char* effects_dir, uint64_t hash[2]);
+
 #endif

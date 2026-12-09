@@ -423,6 +423,36 @@ uint32_t interior_problems(const Interior* interior) {
 	return problems;
 }
 
+/* The level-0 triangles of a loaded model. The search uses them. The other
+ * levels of detail don't matter. */
+static AeronFaceBvhGeometry level0_geometry(const AeronGltfModel* render) {
+	const AeronFaceBvhGeometry geometry = {
+		.positions = render->vertex_count ? render->vertices[0].pos : NULL,
+		.position_stride = sizeof *render->vertices,
+		.position_count = render->vertex_count,
+		.triangles = render->indices,
+		.triangle_stride = 3 * sizeof *render->indices,
+		.triangle_count = render->index_count / 3,
+	};
+	return geometry;
+}
+
+bool interior_entry_glb(const uint8_t* bytes, size_t size, const InteriorSettings* settings, const char* name,
+						InteriorEntry* entry, uint64_t* geometry_hash) {
+	AeronFlightModel model;
+	*geometry_hash = 0;
+	interior_settings_entry(NULL, name, 0, entry);
+	if (!glb_load_uncooked(bytes, size, &model)) {
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the model doesn't load");
+		return false;
+	}
+	const AeronFaceBvhGeometry geometry = level0_geometry(&model.render);
+	*geometry_hash = AeronFaceBvh_MeshHash(&geometry);
+	interior_settings_entry(settings, name, *geometry_hash, entry);
+	Aeron_FlightModelFree(&model);
+	return true;
+}
+
 InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, const InteriorSettings* settings,
 								 const char* name, int jobs, Interior* interior, InteriorEntry* entry,
 								 uint64_t* geometry_hash) {
@@ -437,17 +467,8 @@ InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, const Interi
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the model doesn't load");
 		return INTERIOR_FAILED;
 	}
-	/* The search uses the level-0 triangles. The other levels of detail
-	 * don't matter. */
 	const AeronGltfModel* render = &model.render;
-	const AeronFaceBvhGeometry geometry = {
-		.positions = render->vertex_count ? render->vertices[0].pos : NULL,
-		.position_stride = sizeof *render->vertices,
-		.position_count = render->vertex_count,
-		.triangles = render->indices,
-		.triangle_stride = 3 * sizeof *render->indices,
-		.triangle_count = render->index_count / 3,
-	};
+	const AeronFaceBvhGeometry geometry = level0_geometry(render);
 	*geometry_hash = AeronFaceBvh_MeshHash(&geometry);
 	interior_settings_entry(settings, name, *geometry_hash, entry);
 	if (!entry->bake) {

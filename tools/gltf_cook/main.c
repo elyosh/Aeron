@@ -482,11 +482,23 @@ static int bake_interior(const char* path, const char* name, const Interior* int
 	AeronEmissiveLightGpu* gpu = open_light_gpu();
 	uint8_t* out = NULL;
 	size_t out_size = 0;
+	InteriorLightReport report;
 	InteriorLightResult result = INTERIOR_LIGHT_FAILED;
 	if (gpu)
 		result = interior_light_bake_glb(bytes, size, name, interior, entry, effects_dir, threads, gpu,
-										 debug_dir, force, &out, &out_size);
+										 debug_dir, force, &out, &out_size, &report);
 	aeron_emissive_light_gpu_close(gpu);
+	if (result == INTERIOR_LIGHT_KEPT)
+		ToolLog_Write(TOOL_LOG_INFO,
+					  "[aeron_gltf_cook] interior light: %s: the model already has probes from another bake, "
+					  "so it keeps them. Use --force to replace them.",
+					  name);
+	else if (result == INTERIOR_LIGHT_DARK)
+		ToolLog_Write(TOOL_LOG_INFO,
+					  "[aeron_gltf_cook] interior light: %s: no emissive surface lights the interior", name);
+	else if (result == INTERIOR_LIGHT_BAKED)
+		ToolLog_Write(TOOL_LOG_INFO, "[aeron_gltf_cook] interior light: %s: baked in %.1f s: %s", name,
+					  report.seconds, report.summary);
 	bool ok = result != INTERIOR_LIGHT_FAILED;
 	if (result == INTERIOR_LIGHT_BAKED) {
 		ok = aeron_gltf_cook_replace_file(path, out, out_size);

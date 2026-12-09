@@ -473,6 +473,19 @@ AeronCookedProbes aeron_gltf_cook_probe_source(const uint8_t* bytes, size_t size
 	return source;
 }
 
+/* Removes the `probeData` of the root's cooked object `cooked`. Its images
+ * go too when they end the file, as after an earlier bake: the grid's view,
+ * then the cubes' view. */
+static void remove_probes(Glb* glb, cJSON* cooked) {
+	const cJSON* old = cJSON_GetObjectItemCaseSensitive(cooked, "probeData");
+	const cJSON* cubes = cJSON_GetObjectItemCaseSensitive(old, "cubes");
+	const cJSON* grid = cJSON_GetObjectItemCaseSensitive(old, "grid");
+	if (cJSON_IsNumber(cubes) && cJSON_IsNumber(grid) && grid->valueint == cubes->valueint + 1 &&
+		drop_last_view(glb, grid->valueint))
+		drop_last_view(glb, cubes->valueint);
+	cJSON_DeleteItemFromObjectCaseSensitive(cooked, "probeData");
+}
+
 /* Sets the model root's `reflectionPlane` to `plane`, or removes it when
  * `plane` is NULL. The file holds the plane in glTF axes, its size along
  * glTF x and z (build_model_reflection_plane in flight_model.c). */
@@ -520,15 +533,7 @@ bool aeron_gltf_cook_replace_probes(const uint8_t* in, size_t in_size, const uin
 	if (!ok)
 		cook_error(error, error_size, "the file isn't a cooked AERON_flight_model GLB");
 	if (ok) {
-		/* The old probes' images go too when they end the file, as after an
-		 * earlier bake: the grid's view, then the cubes' view. */
-		const cJSON* old = cJSON_GetObjectItemCaseSensitive(cooked, "probeData");
-		const cJSON* cubes = cJSON_GetObjectItemCaseSensitive(old, "cubes");
-		const cJSON* grid = cJSON_GetObjectItemCaseSensitive(old, "grid");
-		if (cJSON_IsNumber(cubes) && cJSON_IsNumber(grid) && grid->valueint == cubes->valueint + 1 &&
-			drop_last_view(&glb, grid->valueint))
-			drop_last_view(&glb, cubes->valueint);
-		cJSON_DeleteItemFromObjectCaseSensitive(cooked, "probeData");
+		remove_probes(&glb, cooked);
 		ok = add_probe_bytes(&glb, cooked, "in memory", probe_bytes, probe_sizes, interior_light, error,
 							 error_size) &&
 			 (set_reflection_plane(&glb, plane) || cook_error(error, error_size, "out of memory")) &&
@@ -551,6 +556,76 @@ bool aeron_gltf_cook_replace_probes(const uint8_t* in, size_t in_size, const uin
 		free(*out);
 		*out = NULL;
 		*out_size = 0;
+	}
+	glb_free(&glb);
+	return ok;
+}
+
+bool aeron_gltf_cook_remove_interior_light(const uint8_t* in, size_t in_size, uint8_t** out, size_t* out_size,
+										   bool* removed, char* error, size_t error_size) {
+	Glb glb = { 0 };
+	*out = NULL;
+	*out_size = 0;
+	*removed = false;
+	if (!glb_parse(in, in_size, &glb))
+		return cook_error(error, error_size, "the file isn't a valid GLB");
+	cJSON* cooked = cooked_root(&glb);
+	bool ok = cooked != NULL;
+	if (!ok)
+		cook_error(error, error_size, "the file isn't a cooked AERON_flight_model GLB");
+	const cJSON* probe_data = cJSON_GetObjectItemCaseSensitive(cooked, "probeData");
+	if (ok && cJSON_GetObjectItemCaseSensitive(probe_data, "interiorLight")) {
+		remove_probes(&glb, cooked);
+		ok = set_reflection_plane(&glb, NULL) || cook_error(error, error_size, "out of memory");
+		*removed = true;
+	}
+	/* The buffer's length becomes the size of the binary chunk, which is
+	 * what removing the images sets. Otherwise the cooker's length, which
+	 * can be up to 3 bytes shorter, would remain in a GLB without a bake. */
+	cJSON* buffer = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(glb.json, "buffers"), 0);
+	if (ok && glb.bin && buffer && !cJSON_GetObjectItemCaseSensitive(buffer, "uri")) {
+		cJSON_DeleteItemFromObjectCaseSensitive(buffer, "byteLength");
+		ok = cJSON_AddNumberToObject(buffer, "byteLength", (double)glb.bin_size) ||
+			 cook_error(error, error_size, "out of memory");
+	}
+	ok = ok && (glb_serialize(&glb, out, out_size) || cook_error(error, error_size, "out of memory"));
+	glb_free(&glb);
+	return ok;
+}
+
+/* Returns `value` as the double of its shortest decimal text, so that the
+ * JSON holds "12.3" and not the float's exact value. */
+static double shortest_double(float value) {
+	char text[32];
+	for (int digits = 1; digits < 9; ++digits) {
+		snprintf(text, sizeof text, "%.*g", digits, (double)value);
+		if (strtof(text, NULL) == value)
+			return strtod(text, NULL);
+	}
+	return (double)value;
+}
+
+bool aeron_gltf_cook_set_probe_intensity(const uint8_t* in, size_t in_size, float intensity, uint8_t** out,
+										 size_t* out_size, char* error, size_t error_size) {
+	Glb glb = { 0 };
+	*out = NULL;
+	*out_size = 0;
+	if (!glb_parse(in, in_size, &glb))
+		return cook_error(error, error_size, "the file isn't a valid GLB");
+	cJSON* cooked = cooked_root(&glb);
+	bool ok = cooked != NULL;
+	if (!ok)
+		cook_error(error, error_size, "the file isn't a cooked AERON_flight_model GLB");
+	cJSON* probe_data = cJSON_GetObjectItemCaseSensitive(cooked, "probeData");
+	cJSON* item = cJSON_GetObjectItemCaseSensitive(probe_data, "intensity");
+	if (ok && probe_data && !(cJSON_IsNumber(item) && (float)item->valuedouble == intensity)) {
+		if (cJSON_IsNumber(item)) {
+			cJSON_SetNumberValue(item, shortest_double(intensity));
+		} else {
+			cJSON_DeleteItemFromObjectCaseSensitive(probe_data, "intensity");
+			ok = cJSON_AddNumberToObject(probe_data, "intensity", shortest_double(intensity)) != NULL;
+		}
+		ok = (ok && glb_serialize(&glb, out, out_size)) || cook_error(error, error_size, "out of memory");
 	}
 	glb_free(&glb);
 	return ok;

@@ -102,6 +102,11 @@ InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, const Interi
 								 const char* name, int jobs, Interior* interior, InteriorEntry* entry,
 								 uint64_t* geometry_hash);
 
+/* Loads a cooked GLB and looks up its settings like interior_find_glb, but
+ * doesn't search. Returns false when the model doesn't load. */
+bool interior_entry_glb(const uint8_t* bytes, size_t size, const InteriorSettings* settings, const char* name,
+						InteriorEntry* entry, uint64_t* geometry_hash);
+
 /* Returns INTERIOR_* bits for the problems of a found interior. A box from
  * the settings file has no problems. */
 uint32_t interior_problems(const Interior* interior);

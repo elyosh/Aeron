@@ -4,6 +4,7 @@
 #include "emissive_light_bake.h"
 #include "emissive_light_charts.h"
 #include "emissive_light_emitters.h"
+#include "emissive_light_gpu.h"
 #include "emissive_light_lightmap.h"
 #include "emissive_light_model.h"
 #include "env_bake.h"
@@ -15,6 +16,9 @@
 #include "aeron/collision/face_bvh.h"
 #include "aeron/time.h"
 #include "tool_log.h"
+
+#define XXH_INLINE_ALL
+#include "xxhash.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -742,22 +746,56 @@ static bool write_probes(const InteriorProbes* probes, const AeronFlightReflecti
 	return ok;
 }
 
+bool interior_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* glb, size_t size,
+							   const char* effects_dir, const InteriorEntry* entry, uint64_t hash[2]) {
+	uint8_t* bare = NULL;
+	size_t bare_size = 0;
+	bool removed = false;
+	uint64_t libraries[2] = { 0, 0 };
+	char error[256];
+	XXH3_state_t* state = XXH3_createState();
+	bool ok =
+		state && XXH3_128bits_reset(state) == XXH_OK &&
+		aeron_gltf_cook_remove_interior_light(glb, size, &bare, &bare_size, &removed, error, sizeof error) &&
+		(!effects_dir || emissive_hash_libraries(glb, size, effects_dir, libraries));
+	if (ok) {
+		/* The settings that change the bake. The light strength only sets
+		 * the probes' intensity. */
+		const uint32_t numbers[] = { INTERIOR_LIGHT_BAKE_VERSION, entry->bake, entry->has_box,
+									 (uint32_t)entry->floor_reflection };
+		float box[6] = { 0 };
+		if (entry->has_box) {
+			memcpy(box, entry->box_min, sizeof entry->box_min);
+			memcpy(box + 3, entry->box_max, sizeof entry->box_max);
+		}
+		const uint64_t glb_size = bare_size;
+		XXH3_128bits_update(state, numbers, sizeof numbers);
+		XXH3_128bits_update(state, box, sizeof box);
+		XXH3_128bits_update(state, gpu->denoiser_hash, sizeof gpu->denoiser_hash);
+		XXH3_128bits_update(state, libraries, sizeof libraries);
+		XXH3_128bits_update(state, &glb_size, sizeof glb_size);
+		XXH3_128bits_update(state, bare, bare_size);
+		const XXH128_hash_t digest = XXH3_128bits_digest(state);
+		hash[0] = digest.low64;
+		hash[1] = digest.high64;
+	}
+	free(bare);
+	XXH3_freeState(state);
+	return ok;
+}
+
 InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, const char* name,
 											const Interior* interior, const InteriorEntry* entry,
 											const char* effects_dir, int jobs, AeronEmissiveLightGpu* gpu,
 											const char* debug_dir, bool force, uint8_t** out,
-											size_t* out_size) {
+											size_t* out_size, InteriorLightReport* report) {
 	const uint64_t start = Aeron_NowUs();
 	*out = NULL;
 	*out_size = 0;
+	memset(report, 0, sizeof *report);
 	jobs = jobs > 0 ? jobs : 1;
-	if (!force && aeron_gltf_cook_probe_source(glb, size) == AERON_COOKED_PROBES_OTHER) {
-		ToolLog_Write(TOOL_LOG_INFO,
-					  LOG_PREFIX "%s: the model already has probes from another bake, so it keeps them. "
-								 "Use --force to replace them.",
-					  name);
+	if (!force && aeron_gltf_cook_probe_source(glb, size) == AERON_COOKED_PROBES_OTHER)
 		return INTERIOR_LIGHT_KEPT;
-	}
 	AeronFlightModel model;
 	if (!glb_load_uncooked(glb, size, &model)) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: the model doesn't load", name);
@@ -809,7 +847,6 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 		ok = interior_surface_bake(&input, &surface, &surface_report);
 	}
 	if (ok && !surface.width) {
-		ToolLog_Write(TOOL_LOG_INFO, LOG_PREFIX "%s: no emissive surface lights the interior", name);
 		result = INTERIOR_LIGHT_DARK;
 		ok = false;
 	} else if (ok) {
@@ -898,14 +935,14 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 		else
 			snprintf(plane_text, sizeof plane_text, "no reflection plane (%.0f%% of the floor is smooth)",
 					 100.0 * scan.smooth / scan.samples);
-		ToolLog_Write(TOOL_LOG_INFO,
-					  LOG_PREFIX
-					  "%s: baked in %.1f s: interior %.0f x %.0f x %.0f m, %u grid points (%u inside "
-					  "walls), %u probes, %.2fM texels of %.0f cm, %s at strength %g, %s",
-					  name, seconds_since(start), box_max[0] - box_min[0], box_max[1] - box_min[1],
-					  box_max[2] - box_min[2], probes_report.grid_points, probes_report.grid_invalid,
-					  probes_report.probes, (double)surface_report.texels / 1e6, 100.0 * surface.texel,
-					  floor_text, strength, plane_text);
+		report->seconds = seconds_since(start);
+		snprintf(report->summary, sizeof report->summary,
+				 "interior %.0f x %.0f x %.0f m, %u grid points (%u inside walls), %u probes, %.2fM texels "
+				 "of %.0f cm, %s at strength %g, %s",
+				 box_max[0] - box_min[0], box_max[1] - box_min[1], box_max[2] - box_min[2],
+				 probes_report.grid_points, probes_report.grid_invalid, probes_report.probes,
+				 (double)surface_report.texels / 1e6, 100.0 * surface.texel, floor_text, strength,
+				 plane_text);
 	}
 	if (ok && debug_dir)
 		ok = write_debug(&surface, render, &texels, tracer, interior, debug_dir, name, jobs) &&

@@ -44,4 +44,19 @@ bool aeron_gltf_cook_replace_probes(const uint8_t* in, size_t in_size, const uin
 									const AeronFlightReflectionPlane* plane, uint8_t** out, size_t* out_size,
 									char* error, size_t error_size);
 
+/* Removes what the interior light bake added to a cooked GLB: its probes and
+ * the reflection plane. *removed tells whether the GLB had them. *out is
+ * always written, even when nothing was removed, and buffer 0 gets the size
+ * of the binary chunk as its length. So a baked GLB and the same GLB before
+ * its bake give the same bytes, and an input hash can use them. On success,
+ * the caller frees *out. */
+bool aeron_gltf_cook_remove_interior_light(const uint8_t* in, size_t in_size, uint8_t** out, size_t* out_size,
+										   bool* removed, char* error, size_t error_size);
+
+/* Sets the intensity of the probes of a cooked GLB. Leaves *out NULL when
+ * the GLB has no probes or already has this intensity. Otherwise, on
+ * success, *out holds the new GLB and the caller frees it. */
+bool aeron_gltf_cook_set_probe_intensity(const uint8_t* in, size_t in_size, float intensity, uint8_t** out,
+										 size_t* out_size, char* error, size_t error_size);
+
 #endif

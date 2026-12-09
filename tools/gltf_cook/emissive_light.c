@@ -303,6 +303,32 @@ bool aeron_emissive_light_input_hash(const AeronEmissiveLightGpu* gpu, const uin
 	return ok;
 }
 
+bool emissive_hash_libraries(const uint8_t* glb, size_t size, const char* effects_dir, uint64_t hash[2]) {
+	Glb g = { 0 };
+	const char** libraries = NULL;
+	size_t library_count = 0;
+	XXH3_state_t* state = XXH3_createState();
+	bool ok = state && XXH3_128bits_reset(state) == XXH_OK && glb_parse(glb, size, &g) &&
+			  find_libraries(g.json, &libraries, &library_count);
+	for (size_t i = 0; ok && effects_dir && i < library_count; ++i) {
+		XXH3_128bits_update(state, libraries[i], strlen(libraries[i]) + 1);
+		for (int file = 0; ok && file < EFFECT_TEXELS_FILES; ++file) {
+			char path[4096];
+			ok = effect_texels_library_file(effects_dir, libraries[i], file, path, sizeof path) &&
+				 hash_file(state, path);
+		}
+	}
+	if (ok) {
+		const XXH128_hash_t digest = XXH3_128bits_digest(state);
+		hash[0] = digest.low64;
+		hash[1] = digest.high64;
+	}
+	free(libraries);
+	glb_free(&g);
+	XXH3_freeState(state);
+	return ok;
+}
+
 AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size_t size,
 														const char* effects_dir,
 														const AeronEmissiveLightHints* hints, int jobs,
