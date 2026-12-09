@@ -68,7 +68,8 @@ if(AERON_BUILD_TOOLS)
         emissive_light_sight.c emissive_light_trace.c emissive_light_emitters.c emissive_light_lightmap.c
         emissive_light_tree.c emissive_light_compress.c emissive_light_gpu.c emissive_light_gpu_bvh.c
         emissive_light_gpu_bake.c emissive_light_gpu_bounce.c emissive_light_gpu_rays.c
-        emissive_light_denoise.c effect_library_texels.c interior.c interior_light.c interior_settings.c)
+        emissive_light_denoise.c effect_library_texels.c interior.c interior_light.c interior_probes.c
+        interior_settings.c)
     target_include_directories(aeron_gltf_cook_tool PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     target_include_directories(aeron_gltf_cook_tool PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/bcdec
         ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/xxhash)
@@ -76,6 +77,7 @@ if(AERON_BUILD_TOOLS)
         PUBLIC aeron_gltf_cook_lib
         PRIVATE aeron_effect_library aeron_flight_model aeron_collision aeron_cjson aeron_yaml_json
             aeron_tool_log aeron_lod_generate aeron_scene aeron_xatlas imgbake_bc6h aeron_tza aeron_gltf_json
+            aeron_environment_bake_lib
             ${AERON_ZSTD}
             SDL3::SDL3)
 
@@ -84,7 +86,8 @@ if(AERON_BUILD_TOOLS)
     # aeron_cnn's convolutions, and the programs read its weights from a
     # file (../cnn/CMakeLists.txt).
     set(emissive_shader_names
-        emissive_light_estimate emissive_light_total emissive_light_sample emissive_light_bounce
+        emissive_light_estimate emissive_light_total emissive_light_sample emissive_light_estimate_omni
+        emissive_light_sample_omni emissive_light_bounce
         emissive_light_rays emissive_light_denoise_input emissive_light_denoise_output)
     set(emissive_shader_sources)
     foreach(name IN LISTS emissive_shader_names)

@@ -242,16 +242,18 @@ static bool submit_batch(Light* light, Slot* slot) {
 	SDL_GPUBuffer* reads[7] = { slot->texels, slot->entries,      light->scene,      light->tree,
 								light->bvh,   gpu->compute.empty, gpu->compute.empty };
 	compute_gpu_groups(slot->entry_count, &gx, &gy, &params.stride);
-	emissive_gpu_dispatch(gpu, commands, EMISSIVE_PIPELINE_ESTIMATE, reads, 7, slot->estimates, &params,
-						  sizeof params, gx, gy, 1);
+	emissive_gpu_dispatch(gpu, commands,
+						  light->in->omni ? EMISSIVE_PIPELINE_ESTIMATE_OMNI : EMISSIVE_PIPELINE_ESTIMATE,
+						  reads, 7, slot->estimates, &params, sizeof params, gx, gy, 1);
 	reads[5] = slot->estimates;
 	compute_gpu_groups(tiles, &gx, &gy, &params.stride);
 	emissive_gpu_dispatch(gpu, commands, EMISSIVE_PIPELINE_TOTAL, reads, 7, slot->totals, &params,
 						  sizeof params, gx, gy, 1);
 	reads[6] = slot->totals;
 	compute_gpu_groups(slot->entry_count, &gx, &gy, &params.stride);
-	emissive_gpu_dispatch(gpu, commands, EMISSIVE_PIPELINE_SAMPLE, reads, 7, slot->out, &params,
-						  sizeof params, gx, gy, 1);
+	emissive_gpu_dispatch(gpu, commands,
+						  light->in->omni ? EMISSIVE_PIPELINE_SAMPLE_OMNI : EMISSIVE_PIPELINE_SAMPLE, reads,
+						  7, slot->out, &params, sizeof params, gx, gy, 1);
 
 	copy = SDL_BeginGPUCopyPass(commands);
 	SDL_DownloadFromGPUBuffer(copy, &(SDL_GPUBufferRegion) { slot->out, 0, value_bytes + 4 },

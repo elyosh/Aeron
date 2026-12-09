@@ -17,4 +17,26 @@
 bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* probes_dir, uint8_t** out,
 								 size_t* out_size, bool* applied, char* error, size_t error_size);
 
+/* What made the probes of a cooked GLB. */
+typedef enum AeronCookedProbes {
+	AERON_COOKED_PROBES_NONE,
+	/* A bake from elsewhere, such as the Blender add-on's. */
+	AERON_COOKED_PROBES_OTHER,
+	/* The interior light bake, whose probeData has an `interiorLight` key. */
+	AERON_COOKED_PROBES_INTERIOR_LIGHT,
+} AeronCookedProbes;
+
+/* Returns what made the probes of a cooked GLB. */
+AeronCookedProbes aeron_gltf_cook_probe_source(const uint8_t* glb, size_t size);
+
+/* Replaces the `probeData` of a cooked GLB with a probes bake in memory:
+ * probe_bytes holds the text of bake.json, then probes.ktx2 and grid.ktx2.
+ * With `interior_light` above 0, probeData gets an `interiorLight` key with
+ * that version. The old probes' images are removed when they end the file.
+ * The rest of the GLB stays the same. Checks that the result loads with its
+ * probes. On success, the caller frees *out. */
+bool aeron_gltf_cook_replace_probes(const uint8_t* in, size_t in_size, const uint8_t* const probe_bytes[3],
+									const size_t probe_sizes[3], int interior_light, uint8_t** out,
+									size_t* out_size, char* error, size_t error_size);
+
 #endif

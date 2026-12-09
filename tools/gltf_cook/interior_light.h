@@ -2,14 +2,17 @@
 #define AERON_GLTF_COOK_INTERIOR_LIGHT_H
 
 /* The interior light bake of a hangar (docs/interior_light_bake_plan.md).
- * So far, the light of the surfaces in and around the bay: a lightmap that
- * only the bake uses. The rays of the probes and the grid read it where they
- * hit (interior_surface_radiance). */
+ * It bakes the light of the surfaces in and around the bay into a lightmap
+ * that only the bake uses. Then the rays of the probes and the grid
+ * (interior_probes.h) read that light where they hit
+ * (interior_surface_radiance). */
 
 #include "effect_library_texels.h"
 #include "emissive_light.h"
+#include "emissive_light_emitters.h"
 #include "emissive_light_trace.h"
 #include "interior.h"
+#include "interior_settings.h"
 
 #include "aeron/asset/flight_model.h"
 
@@ -29,6 +32,9 @@ typedef struct InteriorSurface {
 	uint32_t corner_count;
 	/* Per texel: the light that reaches it, irradiance / pi in RGB. */
 	float* light;
+	/* All the emitters of the model, merged into one at their average
+	 * light. The grid's light step uses them too. */
+	EmissiveEmitters emitters;
 } InteriorSurface;
 
 typedef struct InteriorSurfaceReport {
@@ -73,17 +79,45 @@ bool interior_surface_light(const InteriorSurface* surface, const EmissiveHit* h
 
 /* The light that leaves the front of a hit triangle toward the ray, as
  * radiance in RGB: its emission plus its diffuse colour times the light of
- * the surface there. A triangle without texels gives only its emission. */
+ * the surface there. A triangle without texels gives only its emission.
+ * Without `emission`, only the light that the triangle reflects. */
 void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfModel* render,
-							   ModelTexels* texels, const EmissiveHit* hit, float rgb[3]);
+							   ModelTexels* texels, const EmissiveHit* hit, bool emission, float rgb[3]);
 
-/* Bakes the surface light of the cooked GLB `glb` (named `name`), whose
- * interior is `interior`, and logs a report. With `debug_dir`, writes
- * images there: <name>_surface.png, the lightmap, and two panoramas from
- * 3 m above the floor point: <name>_view.png, what the probes will see, and
- * <name>_light.png, only the light that reaches the surfaces. */
-bool interior_light_surface_glb(const uint8_t* glb, size_t size, const char* name, const Interior* interior,
-								const char* effects_dir, int jobs, AeronEmissiveLightGpu* gpu,
-								const char* debug_dir);
+/* The version of the interior light bake, which its probes record. Raise it
+ * when a change gives other probes for the same inputs. */
+#define INTERIOR_LIGHT_BAKE_VERSION 1
+
+typedef enum InteriorLightResult {
+	/* *out holds the GLB with its new probes. */
+	INTERIOR_LIGHT_BAKED,
+	/* The model already has probes from another bake, such as Blender's,
+	 * and `force` isn't set. */
+	INTERIOR_LIGHT_KEPT,
+	/* No emissive surface lights the interior. */
+	INTERIOR_LIGHT_DARK,
+	/* The tool log says why. */
+	INTERIOR_LIGHT_FAILED,
+} InteriorLightResult;
+
+/* Bakes the probes of the cooked GLB `glb` (named `name`) for its interior
+ * `interior`, and logs a report. The light strength of `entry` becomes the
+ * intensity of the probes. On INTERIOR_LIGHT_BAKED, *out holds the new GLB,
+ * and the caller frees it. A model with probes from another bake keeps
+ * them, unless `force` is set.
+ *
+ * With `debug_dir`, it writes these images there:
+ * - <name>_surface.png: the lightmap;
+ * - <name>_view.png: what the probes see, as a panorama from 3 m above the
+ *   floor point;
+ * - <name>_light.png: the same panorama, with only the light that reaches
+ *   the surfaces;
+ * - <name>_probes.png: the six faces of each probe, one probe per row;
+ * - <name>_grid.png: the mean light of the grid, one block per layer. */
+InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, const char* name,
+											const Interior* interior, const InteriorEntry* entry,
+											const char* effects_dir, int jobs, AeronEmissiveLightGpu* gpu,
+											const char* debug_dir, bool force, uint8_t** out,
+											size_t* out_size);
 
 #endif

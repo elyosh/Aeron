@@ -8,6 +8,12 @@
 // shadow ray to it. Each thread handles one pair: an entry (a tile and an
 // emitter that reaches it) and one texel of the tile. The pairs come in
 // batches of tiles.
+//
+// The shaders that define OMNI (emissive_light_*_omni.comp.hlsl) are for
+// texels that take light from every direction, as if each one were a small
+// sphere: the cosine at the receiver is 1. The interior light bake finds the
+// mean light at its grid points with them. The other shaders are compiled
+// as before, so the cockpit bake gives the same result.
 
 StructuredBuffer<float4> g_texels : register(t0, space0);  // 4 per texel of the batch's tiles
 StructuredBuffer<uint4> g_entries : register(t1, space0);  // the batch's: tile, emitter, first value in g_out, 0
@@ -104,6 +110,9 @@ float node_importance(uint n, float3 p, float3 normal, float floor_squared) {
 				return 0.0f;
 		}
 	}
+#ifdef OMNI
+	return weight * emitted / distance_squared;
+#else
 	float cos_i = -dot(normal, w);
 	float received = 1.0f;
 	if (!(cos_i > cos_b)) {
@@ -112,6 +121,7 @@ float node_importance(uint n, float3 p, float3 normal, float floor_squared) {
 			return 0.0f;
 	}
 	return weight * emitted * received / distance_squared;
+#endif
 }
 
 // Returns the light that point x gives the receiver, without what may be in
@@ -126,10 +136,16 @@ float point_importance(uint x, float3 p, float3 normal, float floor_squared) {
 	w /= sqrt(d2);
 	float cos_x = -dot(w, x1.xyz);
 	cos_x = asuint(x1.w) != 0u ? abs(cos_x) : cos_x;
+#ifdef OMNI
+	if (!(cos_x > 0.0f))
+		return 0.0f;
+	return x0.w * cos_x / max(d2, floor_squared);
+#else
 	float cos_r = dot(w, normal);
 	if (!(cos_x > 0.0f) || !(cos_r > 0.0f))
 		return 0.0f;
 	return x0.w * cos_x * cos_r / max(d2, floor_squared);
+#endif
 }
 
 uint node_first(uint n) { return asuint(g_scene[g_nodes_at + 3 * n + 2].z); }
@@ -151,6 +167,9 @@ uint node_count(uint n) { return asuint(g_scene[g_nodes_at + 3 * n + 2].w); }
 // front of the triangle can't hit that triangle: Cycles leaves it out of
 // the ray's tests, and here the ray starts LIFT in front of it. A ray
 // toward the back of the triangle can hit it.
+//
+// With OMNI, the cosine at the receiver is 1, and the shadow ray starts at
+// the receiver's point.
 float transfer(float3 surface, float3 front, float3 shading, float3 smooth_offset, uint x, uint shown,
 			   float floor_squared, inout uint rays) {
 	float4 x0 = g_scene[g_points_at + 3 * x], x1 = g_scene[g_points_at + 3 * x + 1];
@@ -162,6 +181,14 @@ float transfer(float3 surface, float3 front, float3 shading, float3 smooth_offse
 	w /= d;
 	float cos_x = -dot(w, x1.xyz);
 	cos_x = asuint(x1.w) != 0u ? abs(cos_x) : cos_x;
+#ifdef OMNI
+	if (!(cos_x > 0.0f))
+		return 0.0f;
+	++rays;
+	if (d > 2.0f * LIFT && occluded(surface, w, d - LIFT, shown))
+		return 0.0f;
+	return cos_x / (PI * (d2 > floor_squared ? d2 : floor_squared));
+#else
 	float cos_receiver = dot(w, shading);
 	if (!(cos_x > 0.0f) || !(cos_receiver > 0.0f))
 		return 0.0f;
@@ -180,6 +207,7 @@ float transfer(float3 surface, float3 front, float3 shading, float3 smooth_offse
 	if (length > 2.0f * LIFT && occluded(origin, ray, length - LIFT, shown))
 		return 0.0f;
 	return cos_x * cos_receiver / (PI * (d2 > floor_squared ? d2 : floor_squared));
+#endif
 }
 
 // The pair of thread `id`: entry r and texel k of its tile.

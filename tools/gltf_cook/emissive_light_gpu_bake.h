@@ -42,6 +42,12 @@ typedef struct EmissiveGpuLightInput {
 	uint32_t samples, min_samples;
 	/* Adds the light to `values` instead of writing it. */
 	bool add;
+	/* The texels take light from every direction, as if each one were a
+	 * small sphere: the cosine at the receiver is 1. Their normal, front and
+	 * smooth offset are ignored, and their shadow rays start at their point.
+	 * The interior light bake finds the mean light at its grid points this
+	 * way. */
+	bool omni;
 	/* Fills the texels of a batch while the GPU works on the batch before. */
 	EmissiveGpuTexelFn texels;
 	void* context;

@@ -6,7 +6,10 @@
 #include "emissive_light_emitters.h"
 #include "emissive_light_lightmap.h"
 #include "emissive_light_model.h"
+#include "env_bake.h"
 #include "envmap.h"
+#include "flight_data.h"
+#include "interior_probes.h"
 #include "png_write.h"
 
 #include "aeron/collision/face_bvh.h"
@@ -73,7 +76,7 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	const size_t per_triangle = triangle_count ? triangle_count : 1;
 	uint8_t* parts = malloc(per_triangle);
 	uint8_t* scales = malloc(per_triangle);
-	EmissiveEmitters emitters = { 0 };
+	EmissiveEmitters* emitters = &out->emitters;
 	EmissiveCharts* charts = NULL;
 	EmissivePacking packing = { 0 };
 	EmissiveLightmap* map = NULL;
@@ -98,12 +101,12 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 		.even = true,
 		.jobs = in->jobs,
 	};
-	ok = emissive_emitters_build(&emitter_input, &emitters);
+	ok = emissive_emitters_build(&emitter_input, emitters);
 	report->emitter_seconds = seconds_since(step);
 	if (!ok)
 		goto done;
-	report->emitter_points = emitters.point_count;
-	if (!emitters.count)
+	report->emitter_points = emitters->point_count;
+	if (!emitters->count)
 		goto done;
 
 	/* The triangles that get texels. Rays go through blended ones. */
@@ -143,7 +146,7 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	EmissiveLightmapInput map_input = {
 		.render = render,
 		.tracer = in->tracer,
-		.emitters = &emitters,
+		.emitters = emitters,
 		.parts = parts,
 		.scales = scales,
 		.texels = in->texels,
@@ -229,7 +232,6 @@ done:
 	emissive_packing_free(&packing);
 	emissive_charts_free(charts);
 	Aeron_FlightEmissiveLightFree(&light);
-	emissive_emitters_free(&emitters);
 	free(parts);
 	free(scales);
 	report->seconds = seconds_since(start);
@@ -239,6 +241,7 @@ done:
 void interior_surface_free(InteriorSurface* surface) {
 	free(surface->corner_uvs);
 	free(surface->light);
+	emissive_emitters_free(&surface->emitters);
 	memset(surface, 0, sizeof *surface);
 }
 
@@ -293,7 +296,7 @@ bool interior_surface_light(const InteriorSurface* s, const EmissiveHit* hit, fl
 }
 
 void interior_surface_radiance(const InteriorSurface* s, const AeronGltfModel* render, ModelTexels* texels,
-							   const EmissiveHit* hit, float rgb[3]) {
+							   const EmissiveHit* hit, bool emission, float rgb[3]) {
 	rgb[0] = rgb[1] = rgb[2] = 0.0f;
 	const uint32_t t = hit->triangle;
 	const uint32_t material = emissive_triangle_material(render, t);
@@ -305,10 +308,12 @@ void interior_surface_radiance(const InteriorSurface* s, const AeronGltfModel* r
 	for (uint32_t c = 0; c < 3; ++c)
 		for (int a = 0; a < 2; ++a)
 			uv[a] += w[c] * emissive_corner(render, t, c)->uv[a];
-	float emission[4];
-	model_texels_sample(texels, m, AERON_GLTF_CHANNEL_EMISSIVE, uv, emission);
-	for (int c = 0; c < 3; ++c)
-		rgb[c] = m->emissive_factor[c] * emission[c] * m->emissive_strength;
+	if (emission) {
+		float emitted[4];
+		model_texels_sample(texels, m, AERON_GLTF_CHANNEL_EMISSIVE, uv, emitted);
+		for (int c = 0; c < 3; ++c)
+			rgb[c] = m->emissive_factor[c] * emitted[c] * m->emissive_strength;
+	}
 	float in[3];
 	if (!interior_surface_light(s, hit, in))
 		return;
@@ -362,7 +367,7 @@ static void view_row(void* context, int y) {
 		}
 		job->kind[at] =
 			interior_surface_light(job->surface, &hit, light) ? (uint8_t)VIEW_FRONT : (uint8_t)VIEW_NO_TEXELS;
-		interior_surface_radiance(job->surface, job->render, job->texels, &hit, rgb);
+		interior_surface_radiance(job->surface, job->render, job->texels, &hit, true, rgb);
 	}
 }
 
@@ -472,15 +477,172 @@ static bool write_debug(const InteriorSurface* surface, const AeronGltfModel* re
 	return ok;
 }
 
+/* Writes <name>_probes.png, with the six faces of each probe in a row, and
+ * <name>_grid.png, with the mean light of the grid: one block per layer,
+ * from the bottom up. Each grid point is a square of GRID_PIXEL pixels,
+ * purple when it is inside geometry. */
+static bool write_probe_debug(const InteriorProbes* probes, const char* dir, const char* name) {
+	char path[4096];
+	const int size = probes->size, count = (int)probes->layout.probe_count;
+	const size_t face = (size_t)size * size;
+	const int width = 6 * size, height = count * size;
+	float* rgb = malloc((size_t)width * height * 3 * sizeof *rgb);
+	uint8_t* use = malloc((size_t)width * height);
+	bool ok = rgb && use;
+	if (ok) {
+		for (int k = 0; k < count; ++k)
+			for (int f = 0; f < 6; ++f)
+				for (int y = 0; y < size; ++y)
+					memcpy(&rgb[3 * ((size_t)(k * size + y) * width + (size_t)f * size)],
+						   &probes->faces[3 * ((6 * (size_t)k + f) * face + (size_t)y * size)],
+						   (size_t)size * 3 * sizeof *rgb);
+		memset(use, 1, (size_t)width * height);
+		static const uint8_t black[1][3] = { { 0, 0, 0 } };
+		snprintf(path, sizeof path, "%s/%s_probes.png", dir, name);
+		ok = write_image(path, width, height, rgb, use, NULL, black,
+						 exposure(rgb, use, (size_t)width * height));
+	}
+	free(rgb);
+	free(use);
+	if (!ok) {
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "can't write %s", path);
+		return false;
+	}
+
+	enum { GRID_PIXEL = 4 };
+
+	const uint32_t* r = probes->layout.grid_resolution;
+	const uint32_t columns = (uint32_t)ceil(sqrt((double)r[2]));
+	const uint32_t rows = (r[2] + columns - 1) / columns;
+	const int grid_width = (int)(columns * (r[0] + 1) * GRID_PIXEL);
+	const int grid_height = (int)(rows * (r[1] + 1) * GRID_PIXEL);
+	const size_t pixels = (size_t)grid_width * grid_height;
+	rgb = calloc(pixels * 3, sizeof *rgb);
+	use = calloc(pixels, 1);
+	uint8_t* kind = calloc(pixels, 1);
+	ok = rgb && use && kind;
+	for (uint32_t j = 0; ok && j < probes->grid_count; ++j) {
+		const uint32_t x = j % r[0], y = j / r[0] % r[1], z = j / (r[0] * r[1]);
+		/* Image rows go down, and the grid's y goes up. */
+		const uint32_t left = (z % columns) * (r[0] + 1) + x,
+					   top = (z / columns) * (r[1] + 1) + (r[1] - 1 - y);
+		for (int dy = 0; dy < GRID_PIXEL; ++dy)
+			for (int dx = 0; dx < GRID_PIXEL; ++dx) {
+				const size_t at = (size_t)(top * GRID_PIXEL + dy) * grid_width + left * GRID_PIXEL + dx;
+				memcpy(&rgb[3 * at], probes->grid_light[j][6], 3 * sizeof *rgb);
+				use[at] = !probes->grid_invalid[j];
+				kind[at] = probes->grid_invalid[j] ? 1 : 2;
+			}
+	}
+	if (ok) {
+		static const uint8_t colours[3][3] = { { 0, 0, 0 }, { 110, 0, 110 }, { 0, 0, 0 } };
+		snprintf(path, sizeof path, "%s/%s_grid.png", dir, name);
+		ok = write_image(path, grid_width, grid_height, rgb, use, kind, colours, exposure(rgb, use, pixels));
+	}
+	free(rgb);
+	free(use);
+	free(kind);
+	if (!ok)
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "can't write %s", path);
+	return ok;
+}
+
 /* ---- A cooked GLB -------------------------------------------------------- */
 
-bool interior_light_surface_glb(const uint8_t* glb, size_t size, const char* name, const Interior* interior,
-								const char* effects_dir, int jobs, AeronEmissiveLightGpu* gpu,
-								const char* debug_dir) {
+/* The highest intensity that the game accepts (src/asset/flight_probes.c). */
+#define PROBE_MAX_INTENSITY 16.0f
+/* GGX samples per texel of the probes' blur. */
+#define PROBE_SPECULAR_SAMPLES 1024
+/* The floor light: rays straight down from FLOOR_ABOVE metres above the
+ * floor point's height, FLOOR_STEP metres apart over the interior's floor
+ * plan. A hit counts when it is the front of a face that looks up, within
+ * FLOOR_RANGE metres of the floor point's height. */
+#define FLOOR_ABOVE 2.0f
+#define FLOOR_STEP 2.0f
+#define FLOOR_RANGE 1.0f
+
+/* Returns the mean irradiance on the floor, in the game's units (W/m²), at
+ * light strength 1, or -1 when no ray finds the floor. */
+static double floor_light(const InteriorSurface* surface, const AeronGltfModel* render,
+						  const EmissiveTracer* tracer, const Interior* interior) {
+	const float down[3] = { 0.0f, 0.0f, -1.0f };
+	double sum = 0.0;
+	uint32_t hits = 0;
+	for (float y = interior->min[1] + 0.5f * FLOOR_STEP; y < interior->max[1]; y += FLOOR_STEP)
+		for (float x = interior->min[0] + 0.5f * FLOOR_STEP; x < interior->max[0]; x += FLOOR_STEP) {
+			const float origin[3] = { x, y, interior->floor[2] + FLOOR_ABOVE };
+			EmissiveHit hit;
+			float front[3], rgb[3];
+			if (!emissive_trace_closest(tracer, origin, down, FLOOR_ABOVE + FLOOR_RANGE, ~0u, &hit) ||
+				hit.distance < FLOOR_ABOVE - FLOOR_RANGE)
+				continue;
+			emissive_triangle_front(render, hit.triangle, front);
+			if (!(front[2] > 0.7f) || !interior_surface_light(surface, &hit, rgb))
+				continue;
+			sum += PI * emissive_luminance(rgb);
+			++hits;
+		}
+	return hits ? sum / hits : -1.0;
+}
+
+/* Blurs and compresses the probes, and puts them in the GLB. */
+static bool write_probes(const InteriorProbes* probes, const uint8_t* glb, size_t size, int jobs,
+						 uint8_t** out, size_t* out_size) {
+	const uint32_t face_count = 6 * probes->layout.probe_count;
+	const float** faces = malloc((face_count + 1) * sizeof *faces);
+	if (!faces) {
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
+		return false;
+	}
+	for (uint32_t f = 0; f < face_count; ++f)
+		faces[f] = probes->faces + (size_t)f * probes->size * probes->size * 3;
+	const EnvBakeProbesInput input = {
+		.layout = &probes->layout,
+		.probe_faces = faces,
+		.grid_light = (const float (*)[7][3])probes->grid_light,
+		.grid_invalid = probes->grid_invalid,
+		.size = probes->size,
+		.specular_samples = PROBE_SPECULAR_SAMPLES,
+		.jobs = jobs,
+	};
+	EnvBakeProbesOutput baked = { 0 };
+	bool ok = EnvBake_ProbesFromMemory(&input, &baked) == ENV_BAKE_OK;
+	free(faces);
+	if (!ok) {
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the probes' blur failed");
+		return false;
+	}
+	const uint8_t* const bytes[3] = { (const uint8_t*)baked.layout, baked.cubes, baked.grid };
+	const size_t sizes[3] = { strlen(baked.layout), baked.cubes_size, baked.grid_size };
+	char error[512];
+	ok = aeron_gltf_cook_replace_probes(glb, size, bytes, sizes, INTERIOR_LIGHT_BAKE_VERSION, out, out_size,
+										error, sizeof error);
+	if (!ok)
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s", error);
+	EnvBake_ProbesFree(&baked);
+	return ok;
+}
+
+InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, const char* name,
+											const Interior* interior, const InteriorEntry* entry,
+											const char* effects_dir, int jobs, AeronEmissiveLightGpu* gpu,
+											const char* debug_dir, bool force, uint8_t** out,
+											size_t* out_size) {
+	const uint64_t start = Aeron_NowUs();
+	*out = NULL;
+	*out_size = 0;
+	jobs = jobs > 0 ? jobs : 1;
+	if (!force && aeron_gltf_cook_probe_source(glb, size) == AERON_COOKED_PROBES_OTHER) {
+		ToolLog_Write(TOOL_LOG_INFO,
+					  LOG_PREFIX "%s: the model already has probes from another bake, so it keeps them. "
+								 "Use --force to replace them.",
+					  name);
+		return INTERIOR_LIGHT_KEPT;
+	}
 	AeronFlightModel model;
 	if (!glb_load_uncooked(glb, size, &model)) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: the model doesn't load", name);
-		return false;
+		return INTERIOR_LIGHT_FAILED;
 	}
 	const AeronGltfModel* render = &model.render;
 	const AeronFaceBvhGeometry geometry = {
@@ -496,6 +658,8 @@ bool interior_light_surface_glb(const uint8_t* glb, size_t size, const char* nam
 	ModelTexels texels;
 	model_texels_open(&texels, render);
 	InteriorSurface surface = { 0 };
+	InteriorProbes probes = { 0 };
+	InteriorLightResult result = INTERIOR_LIGHT_FAILED;
 	bool ok = render->index_count >= 3;
 	if (ok) {
 		char error[256];
@@ -511,7 +675,8 @@ bool interior_light_surface_glb(const uint8_t* glb, size_t size, const char* nam
 		tracer = emissive_trace_create(render, bvh, NULL);
 		ok = tracer != NULL;
 	}
-	InteriorSurfaceReport report;
+
+	InteriorSurfaceReport surface_report;
 	if (ok) {
 		const InteriorSurfaceInput input = {
 			.model = &model,
@@ -519,30 +684,97 @@ bool interior_light_surface_glb(const uint8_t* glb, size_t size, const char* nam
 			.interior = interior,
 			.texels = &texels,
 			.effects_dir = effects_dir,
-			.jobs = jobs > 0 ? jobs : 1,
+			.jobs = jobs,
 			.gpu = gpu,
 		};
-		ok = interior_surface_bake(&input, &surface, &report);
+		ok = interior_surface_bake(&input, &surface, &surface_report);
 	}
-	if (ok && !surface.width)
+	if (ok && !surface.width) {
 		ToolLog_Write(TOOL_LOG_INFO, LOG_PREFIX "%s: no emissive surface lights the interior", name);
-	else if (ok)
+		result = INTERIOR_LIGHT_DARK;
+		ok = false;
+	} else if (ok) {
+		ToolLog_Write(
+			TOOL_LOG_DETAIL,
+			LOG_PREFIX "%s: surface light: %u emitter points; %u triangles in %u charts, %u texels "
+					   "of %.0f cm in %u x %u. Emitters %.2f s, xatlas %.2f s, layout %.2f s, light "
+					   "step %.2f s (%.0fM rays), bounces %.2f s (%.0fM rays), denoising %.2f s, "
+					   "%.1f s in all",
+			name, surface_report.emitter_points, surface_report.triangles, surface_report.charts,
+			surface_report.texels, 100.0 * surface.texel, surface.width, surface.height,
+			surface_report.emitter_seconds, surface_report.xatlas_seconds, surface_report.layout_seconds,
+			surface_report.light_seconds, (double)surface_report.light_rays / 1e6,
+			surface_report.bounce_seconds, (double)surface_report.bounce_rays / 1e6,
+			surface_report.denoise_seconds, surface_report.seconds);
+		ok = interior_decode_pages(&texels, render);
+		if (!ok)
+			ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
+	}
+
+	float strength = entry->light_strength;
+	if (strength > PROBE_MAX_INTENSITY) {
+		ToolLog_Write(TOOL_LOG_WARNING,
+					  LOG_PREFIX
+					  "%s: the light strength %g is above the game's limit, so the probes use %g", name,
+					  strength, PROBE_MAX_INTENSITY);
+		strength = PROBE_MAX_INTENSITY;
+	}
+	InteriorProbesReport probes_report;
+	if (ok) {
+		const InteriorProbesInput input = {
+			.model = &model,
+			.tracer = tracer,
+			.interior = interior,
+			.surface = &surface,
+			.texels = &texels,
+			.intensity = strength,
+			.jobs = jobs,
+			.gpu = gpu,
+		};
+		ok = interior_probes_bake(&input, &probes, &probes_report);
+	}
+	uint64_t step = Aeron_NowUs();
+	if (ok)
+		ok = write_probes(&probes, glb, size, jobs, out, out_size);
+	const double write_seconds = seconds_since(step);
+	if (ok) {
+		result = INTERIOR_LIGHT_BAKED;
+		const double floor = floor_light(&surface, render, tracer, interior);
+		ToolLog_Write(TOOL_LOG_DETAIL,
+					  LOG_PREFIX
+					  "%s: grid light step %.2f s (%.0fM rays), grid rays %.2f s (%.0fM), probe rays "
+					  "%.2f s (%.0fM), blur and writing %.2f s",
+					  name, probes_report.direct_seconds, (double)probes_report.direct_rays / 1e6,
+					  probes_report.grid_seconds, (double)probes_report.grid_rays / 1e6,
+					  probes_report.probe_seconds, (double)probes_report.probe_rays / 1e6, write_seconds);
+		const float* box_min = interior->min;
+		const float* box_max = interior->max;
+		char floor_text[64] = "no floor found";
+		if (floor >= 0.0)
+			snprintf(floor_text, sizeof floor_text, "floor light %.0f W/m²", floor * strength);
 		ToolLog_Write(TOOL_LOG_INFO,
 					  LOG_PREFIX
-					  "%s: %u emitter points; %u triangles in %u charts, %u texels of %.0f cm in "
-					  "%u x %u. Emitters %.2f s, xatlas %.2f s, layout %.2f s, light step %.2f s "
-					  "(%.0fM rays), %u bounces %.2f s (%.0fM rays), denoising %.2f s, %.1f s in all",
-					  name, report.emitter_points, report.triangles, report.charts, report.texels,
-					  100.0 * surface.texel, surface.width, surface.height, report.emitter_seconds,
-					  report.xatlas_seconds, report.layout_seconds, report.light_seconds,
-					  (double)report.light_rays / 1e6, SURFACE_BOUNCES, report.bounce_seconds,
-					  (double)report.bounce_rays / 1e6, report.denoise_seconds, report.seconds);
-	if (ok && surface.width && debug_dir)
-		ok = write_debug(&surface, render, &texels, tracer, interior, debug_dir, name, jobs > 0 ? jobs : 1);
+					  "%s: baked in %.1f s: interior %.0f x %.0f x %.0f m, %u grid points (%u inside "
+					  "walls), %u probes, %.2fM texels of %.0f cm, %s at strength %g",
+					  name, seconds_since(start), box_max[0] - box_min[0], box_max[1] - box_min[1],
+					  box_max[2] - box_min[2], probes_report.grid_points, probes_report.grid_invalid,
+					  probes_report.probes, (double)surface_report.texels / 1e6, 100.0 * surface.texel,
+					  floor_text, strength);
+	}
+	if (ok && debug_dir)
+		ok = write_debug(&surface, render, &texels, tracer, interior, debug_dir, name, jobs) &&
+			 write_probe_debug(&probes, debug_dir, name);
+	if (!ok && result == INTERIOR_LIGHT_BAKED) {
+		result = INTERIOR_LIGHT_FAILED;
+		free(*out);
+		*out = NULL;
+		*out_size = 0;
+	}
+	interior_probes_free(&probes);
 	interior_surface_free(&surface);
 	emissive_trace_free(tracer);
 	AeronFaceBvh_Free(bvh);
 	model_texels_close(&texels);
 	Aeron_FlightModelFree(&model);
-	return ok;
+	return result;
 }

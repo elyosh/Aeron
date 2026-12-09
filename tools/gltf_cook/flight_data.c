@@ -85,31 +85,26 @@ static bool read_file(const char* dir, const char* name, uint8_t** bytes, size_t
 	return true;
 }
 
-/* Adds the probes bake in `dir` to the root extension as `probeData`. The
+/* Adds a probes bake to the root extension as `probeData`: its layout (the
+ * text of bake.json) and its two images (probes.ktx2 and grid.ktx2). The
  * layout is checked against the images, and the images are appended as
- * buffer views. */
-static bool add_probes(Glb* glb, cJSON* extension, const char* dir, char* error, size_t error_size) {
-	static const char* const names[3] = { "bake.json", "probes.ktx2", "grid.ktx2" };
-	uint8_t* bytes[3] = { NULL, NULL, NULL };
-	size_t sizes[3] = { 0, 0, 0 };
+ * buffer views. `source` names the bake in error messages. With
+ * `interior_light` above 0, probeData gets an `interiorLight` key with that
+ * version, which marks a bake of the interior light. */
+static bool add_probe_bytes(Glb* glb, cJSON* extension, const char* source, const uint8_t* const bytes[3],
+							const size_t sizes[3], int interior_light, char* error, size_t error_size) {
 	AeronFlightProbes probes;
 	cJSON* probe_data = NULL;
 	uint32_t views[2];
 	bool ok = extension != NULL;
 	memset(&probes, 0, sizeof probes);
-	for (int i = 0; ok && i < 3; ++i)
-		if (!read_file(dir, names[i], &bytes[i], &sizes[i])) {
-			char message[2304];
-			snprintf(message, sizeof message, "cannot read %s/%s", dir, names[i]);
-			ok = cook_error(error, error_size, message);
-		}
 	if (ok) {
 		char detail[256];
 		ok = Aeron_FlightProbesBuild((const char*)bytes[0], sizes[0], bytes[1], sizes[1], bytes[2], sizes[2],
 									 &probes, detail, sizeof detail);
 		if (!ok) {
 			char message[2400];
-			snprintf(message, sizeof message, "probes bake %s: %s", dir, detail);
+			snprintf(message, sizeof message, "probes bake %s: %s", source, detail);
 			cook_error(error, error_size, message);
 		}
 	}
@@ -121,9 +116,12 @@ static bool add_probes(Glb* glb, cJSON* extension, const char* dir, char* error,
 			cJSON_DeleteItemFromObjectCaseSensitive(probe_data, "version");
 			cJSON_DeleteItemFromObjectCaseSensitive(probe_data, "cubes");
 			cJSON_DeleteItemFromObjectCaseSensitive(probe_data, "grid");
+			cJSON_DeleteItemFromObjectCaseSensitive(probe_data, "interiorLight");
 			cJSON_AddNumberToObject(probe_data, "version", 1);
 			cJSON_AddNumberToObject(probe_data, "cubes", views[0]);
 			cJSON_AddNumberToObject(probe_data, "grid", views[1]);
+			if (interior_light > 0)
+				cJSON_AddNumberToObject(probe_data, "interiorLight", interior_light);
 			cJSON_AddItemToObject(extension, "probeData", probe_data);
 			probe_data = NULL;
 		} else {
@@ -132,6 +130,23 @@ static bool add_probes(Glb* glb, cJSON* extension, const char* dir, char* error,
 	}
 	cJSON_Delete(probe_data);
 	Aeron_FlightProbesFree(&probes);
+	return ok;
+}
+
+/* Adds the probes bake in `dir` to the root extension as `probeData`. */
+static bool add_probes(Glb* glb, cJSON* extension, const char* dir, char* error, size_t error_size) {
+	static const char* const names[3] = { "bake.json", "probes.ktx2", "grid.ktx2" };
+	uint8_t* bytes[3] = { NULL, NULL, NULL };
+	size_t sizes[3] = { 0, 0, 0 };
+	bool ok = true;
+	for (int i = 0; ok && i < 3; ++i)
+		if (!read_file(dir, names[i], &bytes[i], &sizes[i])) {
+			char message[2304];
+			snprintf(message, sizeof message, "cannot read %s/%s", dir, names[i]);
+			ok = cook_error(error, error_size, message);
+		}
+	ok =
+		ok && add_probe_bytes(glb, extension, dir, (const uint8_t* const*)bytes, sizes, 0, error, error_size);
 	for (int i = 0; i < 3; ++i)
 		free(bytes[i]);
 	return ok;
@@ -402,6 +417,103 @@ done:
 		Aeron_FlightModelFree(&model);
 	free(components);
 	free(stripped);
+	glb_free(&glb);
+	return ok;
+}
+
+/* ===== Probes from memory ============================================ */
+
+/* Removes buffer view `view` and its bytes when it is the last view and
+ * ends the binary chunk, as after an earlier bake. The chunk can end with up
+ * to 3 bytes of padding after it. Returns false when it isn't the last. */
+static bool drop_last_view(Glb* glb, int view) {
+	cJSON* views = cJSON_GetObjectItemCaseSensitive(glb->json, "bufferViews");
+	if (view != cJSON_GetArraySize(views) - 1)
+		return false;
+	const cJSON* last = cJSON_GetArrayItem(views, view);
+	const cJSON* offset = cJSON_GetObjectItemCaseSensitive(last, "byteOffset");
+	const cJSON* length = cJSON_GetObjectItemCaseSensitive(last, "byteLength");
+	const cJSON* buffer_index = cJSON_GetObjectItemCaseSensitive(last, "buffer");
+	cJSON* buffer = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(glb->json, "buffers"), 0);
+	if (!cJSON_IsNumber(offset) || !cJSON_IsNumber(length) || !buffer ||
+		offset->valuedouble + length->valuedouble > (double)glb->bin_size ||
+		offset->valuedouble + length->valuedouble + 4.0 <= (double)glb->bin_size ||
+		(buffer_index && (!cJSON_IsNumber(buffer_index) || buffer_index->valueint != 0)))
+		return false;
+	glb->bin_size = (size_t)offset->valuedouble;
+	cJSON_DeleteItemFromArray(views, view);
+	cJSON_DeleteItemFromObjectCaseSensitive(buffer, "byteLength");
+	cJSON_AddNumberToObject(buffer, "byteLength", (double)glb->bin_size);
+	return true;
+}
+
+/* The root's cooked extension, or NULL when the GLB isn't a flight model. */
+static cJSON* cooked_root(Glb* glb) {
+	int root = 0, count = 0;
+	int* components = NULL;
+	cJSON* cooked = NULL;
+	if (glb_uses_flight_extension(glb->json) && glb_flight_hierarchy(glb->json, &root, &components, &count))
+		cooked = glb_cooked_extension(glb->json, root);
+	free(components);
+	return cooked;
+}
+
+AeronCookedProbes aeron_gltf_cook_probe_source(const uint8_t* bytes, size_t size) {
+	Glb glb = { 0 };
+	AeronCookedProbes source = AERON_COOKED_PROBES_NONE;
+	if (glb_parse(bytes, size, &glb)) {
+		const cJSON* probe_data = cJSON_GetObjectItemCaseSensitive(cooked_root(&glb), "probeData");
+		if (probe_data)
+			source = cJSON_GetObjectItemCaseSensitive(probe_data, "interiorLight")
+						 ? AERON_COOKED_PROBES_INTERIOR_LIGHT
+						 : AERON_COOKED_PROBES_OTHER;
+	}
+	glb_free(&glb);
+	return source;
+}
+
+bool aeron_gltf_cook_replace_probes(const uint8_t* in, size_t in_size, const uint8_t* const probe_bytes[3],
+									const size_t probe_sizes[3], int interior_light, uint8_t** out,
+									size_t* out_size, char* error, size_t error_size) {
+	Glb glb = { 0 };
+	*out = NULL;
+	*out_size = 0;
+	if (!glb_parse(in, in_size, &glb))
+		return cook_error(error, error_size, "the file isn't a valid GLB");
+	cJSON* cooked = cooked_root(&glb);
+	bool ok = cooked != NULL;
+	if (!ok)
+		cook_error(error, error_size, "the file isn't a cooked AERON_flight_model GLB");
+	if (ok) {
+		/* The old probes' images go too when they end the file, as after an
+		 * earlier bake: the grid's view, then the cubes' view. */
+		const cJSON* old = cJSON_GetObjectItemCaseSensitive(cooked, "probeData");
+		const cJSON* cubes = cJSON_GetObjectItemCaseSensitive(old, "cubes");
+		const cJSON* grid = cJSON_GetObjectItemCaseSensitive(old, "grid");
+		if (cJSON_IsNumber(cubes) && cJSON_IsNumber(grid) && grid->valueint == cubes->valueint + 1 &&
+			drop_last_view(&glb, grid->valueint))
+			drop_last_view(&glb, cubes->valueint);
+		cJSON_DeleteItemFromObjectCaseSensitive(cooked, "probeData");
+		ok = add_probe_bytes(&glb, cooked, "in memory", probe_bytes, probe_sizes, interior_light, error,
+							 error_size) &&
+			 (glb_serialize(&glb, out, out_size) || cook_error(error, error_size, "out of memory"));
+	}
+	if (ok) {
+		AeronFlightModel model;
+		ok = Aeron_FlightModelBuildMemory(*out, *out_size, "probes", &model);
+		if (!ok) {
+			cook_error(error, error_size, "the model doesn't load with its probes");
+		} else {
+			if (!model.probes)
+				ok = cook_error(error, error_size, "the model loads without its probes");
+			Aeron_FlightModelFree(&model);
+		}
+	}
+	if (!ok) {
+		free(*out);
+		*out = NULL;
+		*out_size = 0;
+	}
 	glb_free(&glb);
 	return ok;
 }
