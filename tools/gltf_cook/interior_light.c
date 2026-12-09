@@ -295,6 +295,15 @@ bool interior_surface_light(const InteriorSurface* s, const EmissiveHit* hit, fl
 	return true;
 }
 
+/* The texture coordinates at a hit. */
+static void hit_uv(const AeronGltfModel* render, const EmissiveHit* hit, float uv[2]) {
+	const float w[3] = { 1.0f - hit->u - hit->v, hit->u, hit->v };
+	uv[0] = uv[1] = 0.0f;
+	for (uint32_t c = 0; c < 3; ++c)
+		for (int a = 0; a < 2; ++a)
+			uv[a] += w[c] * emissive_corner(render, hit->triangle, c)->uv[a];
+}
+
 void interior_surface_radiance(const InteriorSurface* s, const AeronGltfModel* render, ModelTexels* texels,
 							   const EmissiveHit* hit, bool emission, float rgb[3]) {
 	rgb[0] = rgb[1] = rgb[2] = 0.0f;
@@ -303,11 +312,8 @@ void interior_surface_radiance(const InteriorSurface* s, const AeronGltfModel* r
 	if (material == AERON_GLTF_NO_MATERIAL)
 		return;
 	const AeronGltfMaterial* m = &render->materials[material];
-	const float w[3] = { 1.0f - hit->u - hit->v, hit->u, hit->v };
-	float uv[2] = { 0.0f, 0.0f };
-	for (uint32_t c = 0; c < 3; ++c)
-		for (int a = 0; a < 2; ++a)
-			uv[a] += w[c] * emissive_corner(render, t, c)->uv[a];
+	float uv[2];
+	hit_uv(render, hit, uv);
 	if (emission) {
 		float emitted[4];
 		model_texels_sample(texels, m, AERON_GLTF_CHANNEL_EMISSIVE, uv, emitted);
@@ -585,9 +591,122 @@ static double floor_light(const InteriorSurface* surface, const AeronGltfModel* 
 	return hits ? sum / hits : -1.0;
 }
 
-/* Blurs and compresses the probes, and puts them in the GLB. */
-static bool write_probes(const InteriorProbes* probes, const uint8_t* glb, size_t size, int jobs,
-						 uint8_t** out, size_t* out_size) {
+/* ---- The reflection plane ------------------------------------------------ */
+
+/* The plane's height is that of the first face straight below a point
+ * PLANE_SEARCH metres above the floor point, down to PLANE_SEARCH below it,
+ * as in the Blender add-on (floor_below). */
+#define PLANE_SEARCH 2.0f
+/* Faces within this distance of the plane show the reflection: the floor's
+ * own unevenness, as in the add-on (PLANE_DISTANCE). */
+#define PLANE_DISTANCE 0.1f
+/* A face shows the reflection when the z of its normal is at least this,
+ * as in the shader (planar_reflection). */
+#define PLANE_FACING 0.9f
+/* The floor is sampled with rays straight down, PLANE_STEP metres apart
+ * over the interior's floor plan. */
+#define PLANE_STEP 0.5f
+/* Without a setting, the bake writes a plane when at least
+ * PLANE_SMOOTH_SHARE of the floor has a roughness under
+ * PLANE_SMOOTH_ROUGHNESS. On a rougher floor, the shader blurs the
+ * reflection until it barely shows, but the game still pays for it. */
+#define PLANE_SMOOTH_ROUGHNESS 0.4f
+#define PLANE_SMOOTH_SHARE 0.1f
+
+/* The floor around the floor point, as the plane would cover it. */
+typedef struct FloorScan {
+	/* False when no face that looks up lies below the floor point. */
+	bool found;
+	float height;
+	/* The samples on faces that would show the reflection, and those among
+	 * them with a roughness under PLANE_SMOOTH_ROUGHNESS. */
+	uint32_t samples, smooth;
+	double roughness_sum;
+	/* The bounds of the samples' centres, in x and y. */
+	float min[2], max[2];
+	float smooth_min[2], smooth_max[2];
+} FloorScan;
+
+/* The roughness that the shader gives the surface at a hit. */
+static float hit_roughness(const AeronGltfModel* render, ModelTexels* texels, const EmissiveHit* hit) {
+	const uint32_t material = emissive_triangle_material(render, hit->triangle);
+	if (material == AERON_GLTF_NO_MATERIAL)
+		return 1.0f;
+	const AeronGltfMaterial* m = &render->materials[material];
+	float uv[2], metal_rough[4];
+	hit_uv(render, hit, uv);
+	model_texels_sample(texels, m, AERON_GLTF_CHANNEL_METALLIC_ROUGHNESS, uv, metal_rough);
+	return fminf(fmaxf(metal_rough[1] * m->roughness_factor, 0.045f), 1.0f);
+}
+
+static void grow_bounds(float min[2], float max[2], float x, float y, bool first) {
+	min[0] = first ? x : fminf(min[0], x);
+	min[1] = first ? y : fminf(min[1], y);
+	max[0] = first ? x : fmaxf(max[0], x);
+	max[1] = first ? y : fmaxf(max[1], y);
+}
+
+static void scan_floor(const AeronGltfModel* render, const EmissiveTracer* tracer, ModelTexels* texels,
+					   const Interior* interior, FloorScan* scan) {
+	memset(scan, 0, sizeof *scan);
+	const float down[3] = { 0.0f, 0.0f, -1.0f };
+	const float start[3] = { interior->floor[0], interior->floor[1], interior->floor[2] + PLANE_SEARCH };
+	EmissiveHit hit;
+	float front[3];
+	if (!emissive_trace_closest(tracer, start, down, 2.0f * PLANE_SEARCH, ~0u, &hit))
+		return;
+	emissive_triangle_front(render, hit.triangle, front);
+	if (front[2] < PLANE_FACING)
+		return;
+	scan->found = true;
+	scan->height = start[2] - hit.distance;
+	for (float y = interior->min[1] + 0.5f * PLANE_STEP; y < interior->max[1]; y += PLANE_STEP)
+		for (float x = interior->min[0] + 0.5f * PLANE_STEP; x < interior->max[0]; x += PLANE_STEP) {
+			const float origin[3] = { x, y, scan->height + PLANE_SEARCH };
+			if (!emissive_trace_closest(tracer, origin, down, PLANE_SEARCH + PLANE_DISTANCE, ~0u, &hit) ||
+				hit.distance < PLANE_SEARCH - PLANE_DISTANCE)
+				continue;
+			emissive_triangle_front(render, hit.triangle, front);
+			if (front[2] < PLANE_FACING)
+				continue;
+			const float roughness = hit_roughness(render, texels, &hit);
+			grow_bounds(scan->min, scan->max, x, y, scan->samples == 0);
+			++scan->samples;
+			scan->roughness_sum += roughness;
+			if (roughness < PLANE_SMOOTH_ROUGHNESS) {
+				grow_bounds(scan->smooth_min, scan->smooth_max, x, y, scan->smooth == 0);
+				++scan->smooth;
+			}
+		}
+}
+
+/* Chooses the reflection plane. Without a setting, a smooth enough floor
+ * gets one. The plane covers the smooth part of the floor, or the whole
+ * floor when a setting turns it on over a rough floor. Returns false when
+ * there is no plane. */
+static bool choose_plane(const FloorScan* scan, InteriorFloorReflection setting,
+						 AeronFlightReflectionPlane* plane) {
+	if (!scan->found || !scan->samples || setting == INTERIOR_FLOOR_REFLECTION_OFF)
+		return false;
+	if (setting == INTERIOR_FLOOR_REFLECTION_AUTO && scan->smooth < PLANE_SMOOTH_SHARE * scan->samples)
+		return false;
+	const float* min = scan->smooth ? scan->smooth_min : scan->min;
+	const float* max = scan->smooth ? scan->smooth_max : scan->max;
+	for (int a = 0; a < 2; ++a) {
+		plane->center[a] = 0.5f * (min[a] + max[a]);
+		plane->size[a] = max[a] - min[a] + PLANE_STEP;
+	}
+	plane->center[2] = scan->height;
+	plane->distance = PLANE_DISTANCE;
+	return true;
+}
+
+/* ---- Writing ------------------------------------------------------------- */
+
+/* Blurs and compresses the probes, and puts them and the reflection plane
+ * (or no plane, when `plane` is NULL) in the GLB. */
+static bool write_probes(const InteriorProbes* probes, const AeronFlightReflectionPlane* plane,
+						 const uint8_t* glb, size_t size, int jobs, uint8_t** out, size_t* out_size) {
 	const uint32_t face_count = 6 * probes->layout.probe_count;
 	const float** faces = malloc((face_count + 1) * sizeof *faces);
 	if (!faces) {
@@ -615,8 +734,8 @@ static bool write_probes(const InteriorProbes* probes, const uint8_t* glb, size_
 	const uint8_t* const bytes[3] = { (const uint8_t*)baked.layout, baked.cubes, baked.grid };
 	const size_t sizes[3] = { strlen(baked.layout), baked.cubes_size, baked.grid_size };
 	char error[512];
-	ok = aeron_gltf_cook_replace_probes(glb, size, bytes, sizes, INTERIOR_LIGHT_BAKE_VERSION, out, out_size,
-										error, sizeof error);
+	ok = aeron_gltf_cook_replace_probes(glb, size, bytes, sizes, INTERIOR_LIGHT_BAKE_VERSION, plane, out,
+										out_size, error, sizeof error);
 	if (!ok)
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s", error);
 	EnvBake_ProbesFree(&baked);
@@ -734,32 +853,59 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 		ok = interior_probes_bake(&input, &probes, &probes_report);
 	}
 	uint64_t step = Aeron_NowUs();
+	FloorScan scan = { 0 };
+	AeronFlightReflectionPlane plane = { 0 };
+	bool has_plane = false;
+	if (ok) {
+		scan_floor(render, tracer, &texels, interior, &scan);
+		has_plane = choose_plane(&scan, entry->floor_reflection, &plane);
+	}
+	const double plane_seconds = seconds_since(step);
+	step = Aeron_NowUs();
 	if (ok)
-		ok = write_probes(&probes, glb, size, jobs, out, out_size);
+		ok = write_probes(&probes, has_plane ? &plane : NULL, glb, size, jobs, out, out_size);
 	const double write_seconds = seconds_since(step);
 	if (ok) {
 		result = INTERIOR_LIGHT_BAKED;
 		const double floor = floor_light(&surface, render, tracer, interior);
-		ToolLog_Write(TOOL_LOG_DETAIL,
-					  LOG_PREFIX
-					  "%s: grid light step %.2f s (%.0fM rays), grid rays %.2f s (%.0fM), probe rays "
-					  "%.2f s (%.0fM), blur and writing %.2f s",
-					  name, probes_report.direct_seconds, (double)probes_report.direct_rays / 1e6,
-					  probes_report.grid_seconds, (double)probes_report.grid_rays / 1e6,
-					  probes_report.probe_seconds, (double)probes_report.probe_rays / 1e6, write_seconds);
+		ToolLog_Write(
+			TOOL_LOG_DETAIL,
+			LOG_PREFIX "%s: grid light step %.2f s (%.0fM rays), grid rays %.2f s (%.0fM), probe rays "
+					   "%.2f s (%.0fM), floor scan %.2f s, blur and writing %.2f s",
+			name, probes_report.direct_seconds, (double)probes_report.direct_rays / 1e6,
+			probes_report.grid_seconds, (double)probes_report.grid_rays / 1e6, probes_report.probe_seconds,
+			(double)probes_report.probe_rays / 1e6, plane_seconds, write_seconds);
+		if (scan.samples)
+			ToolLog_Write(TOOL_LOG_DETAIL,
+						  LOG_PREFIX "%s: floor at %.2f m: %.0f m² that can show a reflection, %.0f%% of it "
+									 "with a roughness under %.2g, mean roughness %.2f",
+						  name, scan.height, scan.samples * PLANE_STEP * PLANE_STEP,
+						  100.0 * scan.smooth / scan.samples, PLANE_SMOOTH_ROUGHNESS,
+						  scan.roughness_sum / scan.samples);
 		const float* box_min = interior->min;
 		const float* box_max = interior->max;
 		char floor_text[64] = "no floor found";
 		if (floor >= 0.0)
 			snprintf(floor_text, sizeof floor_text, "floor light %.0f W/m²", floor * strength);
+		char plane_text[96];
+		if (has_plane)
+			snprintf(plane_text, sizeof plane_text, "reflection plane %.0f x %.0f m", plane.size[0],
+					 plane.size[1]);
+		else if (entry->floor_reflection == INTERIOR_FLOOR_REFLECTION_OFF)
+			snprintf(plane_text, sizeof plane_text, "no reflection plane (off in the settings)");
+		else if (!scan.samples)
+			snprintf(plane_text, sizeof plane_text, "no reflection plane (no floor below the floor point)");
+		else
+			snprintf(plane_text, sizeof plane_text, "no reflection plane (%.0f%% of the floor is smooth)",
+					 100.0 * scan.smooth / scan.samples);
 		ToolLog_Write(TOOL_LOG_INFO,
 					  LOG_PREFIX
 					  "%s: baked in %.1f s: interior %.0f x %.0f x %.0f m, %u grid points (%u inside "
-					  "walls), %u probes, %.2fM texels of %.0f cm, %s at strength %g",
+					  "walls), %u probes, %.2fM texels of %.0f cm, %s at strength %g, %s",
 					  name, seconds_since(start), box_max[0] - box_min[0], box_max[1] - box_min[1],
 					  box_max[2] - box_min[2], probes_report.grid_points, probes_report.grid_invalid,
 					  probes_report.probes, (double)surface_report.texels / 1e6, 100.0 * surface.texel,
-					  floor_text, strength);
+					  floor_text, strength, plane_text);
 	}
 	if (ok && debug_dir)
 		ok = write_debug(&surface, render, &texels, tracer, interior, debug_dir, name, jobs) &&

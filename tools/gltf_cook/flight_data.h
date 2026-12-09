@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "aeron/asset/flight_model.h"
+
 /* Adds cooked `simulationData` (per component) and `renderData` (model root)
  * in AERON_flight_model_cooked to a cooked GLB that uses AERON_flight_model,
  * replacing any existing ones, and verifies that the result loads without
@@ -33,10 +35,13 @@ AeronCookedProbes aeron_gltf_cook_probe_source(const uint8_t* glb, size_t size);
  * probe_bytes holds the text of bake.json, then probes.ktx2 and grid.ktx2.
  * With `interior_light` above 0, probeData gets an `interiorLight` key with
  * that version. The old probes' images are removed when they end the file.
- * The rest of the GLB stays the same. Checks that the result loads with its
- * probes. On success, the caller frees *out. */
+ * The model root's `reflectionPlane` becomes `plane`, in the model frame, or
+ * goes when `plane` is NULL. The rest of the GLB stays the same. Checks that
+ * the result loads with its probes and its plane. On success, the caller
+ * frees *out. */
 bool aeron_gltf_cook_replace_probes(const uint8_t* in, size_t in_size, const uint8_t* const probe_bytes[3],
-									const size_t probe_sizes[3], int interior_light, uint8_t** out,
-									size_t* out_size, char* error, size_t error_size);
+									const size_t probe_sizes[3], int interior_light,
+									const AeronFlightReflectionPlane* plane, uint8_t** out, size_t* out_size,
+									char* error, size_t error_size);
 
 #endif

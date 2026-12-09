@@ -86,7 +86,7 @@ void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfMo
 
 /* The version of the interior light bake, which its probes record. Raise it
  * when a change gives other probes for the same inputs. */
-#define INTERIOR_LIGHT_BAKE_VERSION 1
+#define INTERIOR_LIGHT_BAKE_VERSION 2
 
 typedef enum InteriorLightResult {
 	/* *out holds the GLB with its new probes. */
@@ -102,9 +102,11 @@ typedef enum InteriorLightResult {
 
 /* Bakes the probes of the cooked GLB `glb` (named `name`) for its interior
  * `interior`, and logs a report. The light strength of `entry` becomes the
- * intensity of the probes. On INTERIOR_LIGHT_BAKED, *out holds the new GLB,
- * and the caller frees it. A model with probes from another bake keeps
- * them, unless `force` is set.
+ * intensity of the probes. The model also gets a reflection plane on the
+ * floor when enough of the floor is smooth, or when `entry` turns it on, and
+ * loses any plane it had otherwise. On INTERIOR_LIGHT_BAKED, *out holds the
+ * new GLB, and the caller frees it. A model with probes from another bake
+ * keeps them, unless `force` is set.
  *
  * With `debug_dir`, it writes these images there:
  * - <name>_surface.png: the lightmap;

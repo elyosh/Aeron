@@ -22,6 +22,7 @@
 #include "aeron/collision/face_bvh.h"
 #include "cJSON.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -472,9 +473,43 @@ AeronCookedProbes aeron_gltf_cook_probe_source(const uint8_t* bytes, size_t size
 	return source;
 }
 
+/* Sets the model root's `reflectionPlane` to `plane`, or removes it when
+ * `plane` is NULL. The file holds the plane in glTF axes, its size along
+ * glTF x and z (build_model_reflection_plane in flight_model.c). */
+static bool set_reflection_plane(Glb* glb, const AeronFlightReflectionPlane* plane) {
+	int root = 0, count = 0;
+	int* components = NULL;
+	const bool found = glb_flight_hierarchy(glb->json, &root, &components, &count);
+	free(components);
+	if (!found)
+		return false;
+	cJSON* node = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(glb->json, "nodes"), root);
+	cJSON* extensions = cJSON_GetObjectItemCaseSensitive(node, "extensions");
+	cJSON* extension = cJSON_GetObjectItemCaseSensitive(extensions, AERON_FLIGHT_MODEL_EXTENSION);
+	cJSON_DeleteItemFromObjectCaseSensitive(extension, "reflectionPlane");
+	if (!plane)
+		return true;
+	if (!extensions)
+		extensions = cJSON_AddObjectToObject(node, "extensions");
+	if (!extension)
+		extension = cJSON_AddObjectToObject(extensions, AERON_FLIGHT_MODEL_EXTENSION);
+	cJSON* item = cJSON_AddObjectToObject(extension, "reflectionPlane");
+	/* The model's (x, y, z) is glTF's (-x, z, -y). The values are rounded
+	 * to the millimetre. */
+	const double position[3] = { -round(1000.0 * plane->center[0]) / 1000.0,
+								 round(1000.0 * plane->center[2]) / 1000.0,
+								 -round(1000.0 * plane->center[1]) / 1000.0 };
+	const double size[2] = { round(1000.0 * plane->size[0]) / 1000.0,
+							 round(1000.0 * plane->size[1]) / 1000.0 };
+	return item && cJSON_AddItemToObject(item, "position", cJSON_CreateDoubleArray(position, 3)) &&
+		   cJSON_AddItemToObject(item, "size", cJSON_CreateDoubleArray(size, 2)) &&
+		   cJSON_AddNumberToObject(item, "distance", round(1000.0 * plane->distance) / 1000.0);
+}
+
 bool aeron_gltf_cook_replace_probes(const uint8_t* in, size_t in_size, const uint8_t* const probe_bytes[3],
-									const size_t probe_sizes[3], int interior_light, uint8_t** out,
-									size_t* out_size, char* error, size_t error_size) {
+									const size_t probe_sizes[3], int interior_light,
+									const AeronFlightReflectionPlane* plane, uint8_t** out, size_t* out_size,
+									char* error, size_t error_size) {
 	Glb glb = { 0 };
 	*out = NULL;
 	*out_size = 0;
@@ -496,6 +531,7 @@ bool aeron_gltf_cook_replace_probes(const uint8_t* in, size_t in_size, const uin
 		cJSON_DeleteItemFromObjectCaseSensitive(cooked, "probeData");
 		ok = add_probe_bytes(&glb, cooked, "in memory", probe_bytes, probe_sizes, interior_light, error,
 							 error_size) &&
+			 (set_reflection_plane(&glb, plane) || cook_error(error, error_size, "out of memory")) &&
 			 (glb_serialize(&glb, out, out_size) || cook_error(error, error_size, "out of memory"));
 	}
 	if (ok) {
@@ -506,6 +542,8 @@ bool aeron_gltf_cook_replace_probes(const uint8_t* in, size_t in_size, const uin
 		} else {
 			if (!model.probes)
 				ok = cook_error(error, error_size, "the model loads without its probes");
+			else if (model.has_reflection_plane != (plane != NULL))
+				ok = cook_error(error, error_size, "the model doesn't load with the right reflection plane");
 			Aeron_FlightModelFree(&model);
 		}
 	}
