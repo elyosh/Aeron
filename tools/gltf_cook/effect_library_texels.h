@@ -39,10 +39,21 @@ void decoded_pages_texel(const DecodedPages* pages, uint32_t page, float x, floa
 
 /* ---- A model's atlases --------------------------------------------------- */
 
+/* The pages of one of a model's variant groups (AeronGltfModel.groups). */
+typedef struct ModelTexelsGroup {
+	DecodedPages* pages;
+	uint32_t channel;
+	uint32_t first; /* its first page in its channel's atlas */
+} ModelTexelsGroup;
+
 /* The decoded pages of a model's base colour, metallic-roughness and
- * emissive atlases. A channel whose atlas can't be read has no pages. */
+ * emissive atlases. A channel's atlas has its core pages, then the pages of
+ * its variant groups, which only the materials of some variants use. A
+ * channel whose core pages can't be read has no pages. */
 typedef struct ModelTexels {
-	DecodedPages* pages[AERON_GLTF_CHANNEL_COUNT];
+	DecodedPages* pages[AERON_GLTF_CHANNEL_COUNT]; /* the core pages */
+	ModelTexelsGroup* groups;
+	uint32_t group_count;
 	bool warned[AERON_GLTF_CHANNEL_COUNT];
 } ModelTexels;
 

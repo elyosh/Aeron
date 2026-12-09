@@ -130,16 +130,51 @@ static const char* const k_channel_names[AERON_GLTF_CHANNEL_COUNT] = {
 
 void model_texels_open(ModelTexels* texels, const AeronGltfModel* model) {
 	memset(texels, 0, sizeof *texels);
-	for (uint32_t c = 0; c < AERON_GLTF_CHANNEL_COUNT; ++c)
-		if (k_channel_names[c])
-			texels->pages[c] =
-				decoded_pages_open(model->channels[c].data, model->channels[c].size, k_channel_names[c]);
+	/* Each channel's next page: a group's pages follow the core pages and
+	   the channel's earlier groups, as the loader numbers them. */
+	uint32_t next[AERON_GLTF_CHANNEL_COUNT] = { 0 };
+	for (uint32_t c = 0; c < AERON_GLTF_CHANNEL_COUNT; ++c) {
+		if (!k_channel_names[c])
+			continue;
+		texels->pages[c] =
+			decoded_pages_open(model->channels[c].data, model->channels[c].size, k_channel_names[c]);
+		next[c] = texels->pages[c] ? texels->pages[c]->page_count : 0;
+	}
+	texels->groups = model->group_count ? calloc(model->group_count, sizeof *texels->groups) : NULL;
+	for (uint32_t g = 0; texels->groups && g < model->group_count; ++g) {
+		const AeronGltfVariantGroup* group = &model->groups[g];
+		ModelTexelsGroup* out = &texels->groups[texels->group_count];
+		/* Without the core pages, the group's place isn't known. */
+		if (group->channel >= AERON_GLTF_CHANNEL_COUNT || !texels->pages[group->channel])
+			continue;
+		out->pages = decoded_pages_open(group->ktx2.data, group->ktx2.size, k_channel_names[group->channel]);
+		out->channel = group->channel;
+		out->first = next[group->channel];
+		next[group->channel] += group->layers;
+		texels->group_count++;
+	}
 }
 
 void model_texels_close(ModelTexels* texels) {
 	for (uint32_t c = 0; c < AERON_GLTF_CHANNEL_COUNT; ++c)
 		decoded_pages_close(texels->pages[c]);
+	for (uint32_t g = 0; g < texels->group_count; ++g)
+		decoded_pages_close(texels->groups[g].pages);
+	free(texels->groups);
 	memset(texels, 0, sizeof *texels);
+}
+
+/* Returns the pages that hold page *page of `channel`'s atlas, and makes
+ * *page a page of those. */
+static DecodedPages* atlas_page(const ModelTexels* texels, uint32_t channel, uint32_t* page) {
+	const ModelTexelsGroup* found = NULL;
+	for (uint32_t g = 0; g < texels->group_count; ++g)
+		if (texels->groups[g].channel == channel && texels->groups[g].first <= *page)
+			found = &texels->groups[g];
+	if (!found)
+		return texels->pages[channel];
+	*page -= found->first;
+	return found->pages;
 }
 
 bool model_texels_sample(ModelTexels* texels, const AeronGltfMaterial* m, uint32_t channel, const float uv[2],
@@ -148,8 +183,9 @@ bool model_texels_sample(ModelTexels* texels, const AeronGltfMaterial* m, uint32
 	const float* x = m->uv_xform[channel];
 	if (x[2] == 0.0f || x[3] == 0.0f)
 		return true;
-	DecodedPages* pages = texels->pages[channel];
-	const int decoded = pages ? decoded_pages_decode(pages, m->atlas_page[channel]) : 0;
+	uint32_t page = m->atlas_page[channel];
+	DecodedPages* pages = atlas_page(texels, channel, &page);
+	const int decoded = pages ? decoded_pages_decode(pages, page) : 0;
 	if (decoded < 0)
 		return false;
 	if (decoded == 0) {
@@ -161,7 +197,7 @@ bool model_texels_sample(ModelTexels* texels, const AeronGltfMaterial* m, uint32
 		}
 		return true;
 	}
-	decoded_pages_texel(pages, m->atlas_page[channel], x[0] + (uv[0] - floorf(uv[0])) * x[2],
+	decoded_pages_texel(pages, page, x[0] + (uv[0] - floorf(uv[0])) * x[2],
 						x[1] + (uv[1] - floorf(uv[1])) * x[3], rgba);
 	return true;
 }
