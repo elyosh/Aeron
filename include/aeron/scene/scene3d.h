@@ -979,6 +979,16 @@ void AeronScene_SetPbrPreparedEnvironment(AeronScene3D* scene,
 int AeronScene_AddProbeSet(AeronScene3D* scene, const struct AeronProbeSet* probes,
 						   const float model_to_world[12]);
 
+/* The highest scale that AeronScene_SetProbeLight takes. */
+#define AERON_SCENE_PROBE_LIGHT_MAX_SCALE 4.0f
+
+/* Multiplies the light of the probe sets added after this call, both their
+ * diffuse light and their reflections, on top of each set's intensity. It
+ * is a debug control, to tune the strength of a bake live. The scale is 1
+ * at first, stays until it is set again, and is clamped to 0 to
+ * AERON_SCENE_PROBE_LIGHT_MAX_SCALE. */
+void AeronScene_SetProbeLight(AeronScene3D* scene, float scale);
+
 /* The key light is in the probe sets' bake (a hangar's ceiling light), and
  * the probe shaders take its shadow from every side (PbrLightFS
  * key_shadow_facing 0): the half-resolution visibility pass then also reads

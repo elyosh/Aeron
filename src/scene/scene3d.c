@@ -426,6 +426,7 @@ AeronScene3D* AeronScene_Create(const AeronScene3DDesc* desc) {
 	s->image_radiance = 1.0f;
 	s->emissive_light.strength = 1.0f;
 	s->emissive_light.sky_occlusion = 1.0f;
+	s->probe_light = 1.0f;
 	if (!scene_calculate_render_dims(s, s->temporal_active_mode, &s->render_w, &s->render_h)) {
 		free(s);
 		return NULL;
@@ -1883,6 +1884,13 @@ void AeronScene_SetPbrPreparedEnvironment(AeronScene3D* s, const AeronPreparedEn
 	AeronScene_SetPbrEnvironment(s, &environment);
 }
 
+void AeronScene_SetProbeLight(AeronScene3D* s, float scale) {
+	if (s) {
+		s->probe_light =
+			isfinite(scale) ? fminf(fmaxf(scale, 0.0f), AERON_SCENE_PROBE_LIGHT_MAX_SCALE) : 1.0f;
+	}
+}
+
 void AeronScene_SetProbeKeyShadow(AeronScene3D* s, int enabled) {
 	if (s) {
 		s->probe_key_shadow = enabled != 0;
@@ -1934,8 +1942,8 @@ int AeronScene_AddProbeSet(AeronScene3D* s, const AeronProbeSet* probes, const f
 	set->params[1] = (float)probes->mip_count;
 	set->params[2] = (float)d->grid_resolution[0];
 	set->params[3] = (float)d->grid_resolution[1];
-	set->strengths[0] = d->intensity * d->diffuse_strength;
-	set->strengths[1] = d->intensity * d->specular_strength;
+	set->strengths[0] = s->probe_light * d->intensity * d->diffuse_strength;
+	set->strengths[1] = s->probe_light * d->intensity * d->specular_strength;
 	/* Grid texel coordinates: point i of r at i + 0.5, Blender's volume
 	 * probe placing it at (i + 1) / (r + 1) of the box. */
 	for (int axis = 0; axis < 3; ++axis) {
