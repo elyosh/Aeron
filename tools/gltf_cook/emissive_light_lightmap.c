@@ -633,6 +633,8 @@ typedef struct BakeJob {
 	/* The texels of a batch of the GPU's light step or bounce. */
 	uint32_t gpu_first;
 	EmissiveGpuTexel* gpu_texels;
+	/* Per texel of the lightmap: 1 when it is sealed (find_sealed). */
+	uint8_t* sealed;
 } BakeJob;
 
 /* Returns the index in the lightmap of texel k of a tile. */
@@ -696,7 +698,7 @@ static void gpu_texel_tile(void* context, int index) {
 		EmissiveGpuTexel* g = &texels[k];
 		const size_t at = tile_texel(map, tile, k);
 		const uint32_t t = map->owner[at];
-		if (t == NONE)
+		if (t == NONE || job->sealed[at])
 			continue;
 		emissive_triangle_front(in->render, t, g->front);
 		const float texel = in->texel * (float)(1u << in->scales[t]);
@@ -1064,7 +1066,7 @@ static void gpu_bounce_texel_tile(void* context, int index) {
 		EmissiveGpuTexel* g = &texels[k];
 		const size_t at = tile_texel(map, tile, k);
 		const uint32_t t = map->owner[at];
-		if (t == NONE)
+		if (t == NONE || job->sealed[at])
 			continue;
 		emissive_triangle_front(in->render, t, g->front);
 		memcpy(g->p, &job->origin[3 * at], sizeof g->p);
@@ -1079,6 +1081,151 @@ static void gpu_bounce_texels(void* context, uint32_t first, uint32_t end, Emiss
 	job->gpu_first = first;
 	job->gpu_texels = texels;
 	envmap_parallel_for((int)(end - first), job->map->in->jobs, gpu_bounce_texel_tile, job);
+}
+
+/* ---- Sealed texels ------------------------------------------------------- */
+
+/* A texel is sealed when no light can reach it, such as a texel of a wall
+ * that continues inside a column: more than SEALED_SHARE of SEALED_RAYS
+ * rays first hit the back of a triangle. The rays leave the texel's point
+ * out of walls, spread over its hemisphere by the cosine. A share of 10%
+ * also caught lit ceilings and railings. The light step, the bounce and
+ * the denoiser skip sealed texels. Then each one takes the light of a
+ * nearest texel that isn't sealed (fill_sealed). Without this, sealed
+ * texels stay black, or the denoiser gives them a little light of a random
+ * colour, mostly magenta. Neither shows, but both change BC6H's colours in
+ * their 4 x 4 blocks, and the interior light bake's probes read them with
+ * bilinear filtering. */
+#define SEALED_RAYS 32
+#define SEALED_SHARE 0.9f
+
+static void sealed_tile(void* context, int index) {
+	BakeJob* job = context;
+	const EmissiveLightmap* map = job->map;
+	const EmissiveLightmapInput* in = map->in;
+	const AeronFlightEmissiveTile* tile = &job->light->tiles[index];
+	for (uint32_t k = 0; k < TILE_TEXELS; ++k) {
+		const size_t at = tile_texel(map, tile, k);
+		const uint32_t t = map->owner[at];
+		if (t == NONE)
+			continue;
+		float front[3], p[3], u[3], v[3];
+		emissive_triangle_front(in->render, t, front);
+		const float texel = in->texel * (float)(1u << in->scales[t]);
+		const uint32_t shown = part_bit(in->parts[t]);
+		uint64_t rays = 0;
+		memcpy(p, &map->point[3 * at], sizeof p);
+		leave_walls(in, t, front, texel, shown, p, &rays);
+		const float* axis = fabsf(front[0]) < 0.9f ? (const float[3]) { 1.0f, 0.0f, 0.0f }
+												   : (const float[3]) { 0.0f, 1.0f, 0.0f };
+		u[0] = front[1] * axis[2] - front[2] * axis[1];
+		u[1] = front[2] * axis[0] - front[0] * axis[2];
+		u[2] = front[0] * axis[1] - front[1] * axis[0];
+		const float length = sqrtf(dot3(u, u));
+		for (int i = 0; i < 3; ++i)
+			u[i] /= length;
+		v[0] = front[1] * u[2] - front[2] * u[1];
+		v[1] = front[2] * u[0] - front[0] * u[2];
+		v[2] = front[0] * u[1] - front[1] * u[0];
+		const float turn = (float)(((uint32_t)at * 2654435761u) >> 16) / 65536.0f * (float)(2.0 * PI);
+		const float origin[3] = { p[0] + 2.0f * LIFT * front[0], p[1] + 2.0f * LIFT * front[1],
+								  p[2] + 2.0f * LIFT * front[2] };
+		uint32_t back = 0;
+		for (uint32_t r = 0; r < SEALED_RAYS; ++r) {
+			/* Stop once the rays left can't take it above the share. */
+			if ((float)(back + SEALED_RAYS - r) <= SEALED_SHARE * (float)SEALED_RAYS)
+				break;
+			const float q = ((float)r + 0.5f) / (float)SEALED_RAYS;
+			const float phi = (float)r * 2.39996323f + turn;
+			const float sin_t = sqrtf(q), cos_t = sqrtf(1.0f - q);
+			const float direction[3] = {
+				sin_t * (cosf(phi) * u[0] + sinf(phi) * v[0]) + cos_t * front[0],
+				sin_t * (cosf(phi) * u[1] + sinf(phi) * v[1]) + cos_t * front[1],
+				sin_t * (cosf(phi) * u[2] + sinf(phi) * v[2]) + cos_t * front[2],
+			};
+			EmissiveHit hit;
+			if (!emissive_trace_closest(in->tracer, origin, direction, 1e6f, shown, &hit) ||
+				hit.triangle == t)
+				continue;
+			float hit_front[3];
+			emissive_triangle_front(in->render, hit.triangle, hit_front);
+			back += dot3(direction, hit_front) > 0.0f;
+		}
+		job->sealed[at] = (float)back > SEALED_SHARE * (float)SEALED_RAYS;
+	}
+}
+
+/* Finds the sealed texels. */
+static void find_sealed(BakeJob* job) {
+	const EmissiveLightmap* map = job->map;
+	const uint64_t start = Aeron_NowUs();
+	envmap_parallel_for((int)map->tile_count, map->in->jobs, sealed_tile, job);
+	uint32_t count = 0;
+	for (size_t k = 0; k < (size_t)map->width * map->height; ++k)
+		count += job->sealed[k];
+	ToolLog_Write(TOOL_LOG_DETAIL,
+				  "[aeron_gltf_cook] emissive light: %u of %u texels are sealed (%.2f%%), %.2f s", count,
+				  map->owned_count, 100.0 * count / (map->owned_count ? map->owned_count : 1),
+				  (double)(Aeron_NowUs() - start) / 1e6);
+}
+
+/* Gives each sealed texel the light and the sky visibility of a nearest
+ * texel that isn't sealed, found breadth first through the sealed texels.
+ * An emitter's light comes from its entry in the tile of that texel, and
+ * is 0 when that tile has none. Sealed texels that no other texel reaches
+ * keep 0. Returns false when out of memory. */
+static bool fill_sealed(BakeJob* job) {
+	const EmissiveLightmap* map = job->map;
+	const uint32_t w = map->width, h = map->height;
+	const size_t n = (size_t)w * h;
+	uint32_t* queue = malloc((n + 1) * sizeof *queue);
+	uint32_t* from = malloc((n + 1) * sizeof *from);
+	const bool ok = queue && from;
+	if (ok) {
+		size_t tail = 0;
+		for (size_t k = 0; k < n; ++k) {
+			from[k] = NONE;
+			if (map->owner[k] != NONE && !job->sealed[k]) {
+				from[k] = (uint32_t)k;
+				queue[tail++] = (uint32_t)k;
+			}
+		}
+		for (size_t head = 0; head < tail; ++head) {
+			const uint32_t k = queue[head], x = k % w, y = k / w;
+			const uint32_t around[4] = { x > 0 ? k - 1 : NONE, x + 1 < w ? k + 1 : NONE, y > 0 ? k - w : NONE,
+										 y + 1 < h ? k + w : NONE };
+			for (int a = 0; a < 4; ++a) {
+				const uint32_t m = around[a];
+				if (m == NONE || from[m] != NONE || !job->sealed[m])
+					continue;
+				from[m] = from[k];
+				queue[tail++] = m;
+			}
+		}
+		const EmissiveEmitters* emitters = map->in->emitters;
+		for (uint32_t i = 0; i < map->tile_count; ++i)
+			for (uint32_t k = 0; k < TILE_TEXELS; ++k) {
+				const size_t at = tile_texel(map, &job->light->tiles[i], k);
+				if (!job->sealed[at] || from[at] == NONE)
+					continue;
+				const uint32_t x = from[at] % w, y = from[at] / w;
+				const uint32_t j = map->tile_of[(size_t)(y / TILE) * map->tiles_x + x / TILE];
+				const uint32_t q = (y % TILE) * TILE + x % TILE;
+				job->sky[(size_t)i * TILE_TEXELS + k] = job->sky[(size_t)j * TILE_TEXELS + q];
+				for (uint32_t r = map->reach_first[i]; r < map->reach_first[i + 1]; ++r) {
+					uint32_t r2 = map->reach_first[j];
+					while (r2 < map->reach_first[j + 1] && map->reach[r2] != map->reach[r])
+						++r2;
+					const bool found = r2 < map->reach_first[j + 1];
+					for (uint32_t c = 0; c < emitters->block[map->reach[r]].channels; ++c)
+						job->values[job->offset[r] + c * TILE_TEXELS + k] =
+							found ? job->values[job->offset[r2] + c * TILE_TEXELS + q] : 0.0f;
+				}
+			}
+	}
+	free(queue);
+	free(from);
+	return ok;
 }
 
 /* ---- The bake ------------------------------------------------------------ */
@@ -1154,6 +1301,14 @@ static EmissiveGpuResult bake_light(BakeJob* job, uint32_t samples, uint32_t bou
 		.hits = gpu_hits,
 		.context = job,
 	};
+	/* The denoiser sees the sealed texels as texels that no triangle reads. */
+	const size_t texel_count = (size_t)map->width * map->height;
+	uint32_t* denoise_owner = malloc((texel_count + 1) * sizeof *denoise_owner);
+	if (!denoise_owner)
+		return EMISSIVE_GPU_OUT_OF_MEMORY;
+	find_sealed(job);
+	for (size_t k = 0; k < texel_count; ++k)
+		denoise_owner[k] = job->sealed[k] ? NONE : map->owner[k];
 	const EmissiveDenoiseInput denoise_input = {
 		.emitters = map->in->emitters,
 		.width = map->width,
@@ -1163,7 +1318,7 @@ static EmissiveGpuResult bake_light(BakeJob* job, uint32_t samples, uint32_t bou
 		.reach_first = map->reach_first,
 		.reach = map->reach,
 		.offset = job->offset,
-		.owner = map->owner,
+		.owner = denoise_owner,
 		.charts = map->in->charts,
 		.jobs = map->in->jobs,
 	};
@@ -1223,6 +1378,9 @@ static EmissiveGpuResult bake_light(BakeJob* job, uint32_t samples, uint32_t bou
 		report->denoise_seconds += (double)(Aeron_NowUs() - start) / 1e6;
 	}
 	emissive_gpu_unlock(gpu);
+	if (result == EMISSIVE_GPU_DONE && !fill_sealed(job))
+		result = EMISSIVE_GPU_OUT_OF_MEMORY;
+	free(denoise_owner);
 	return result;
 }
 
@@ -1259,8 +1417,9 @@ static bool job_open(BakeJob* job, EmissiveLightmap* map, const AeronFlightEmiss
 	job->value_count = values;
 	job->values = calloc(values + 1, sizeof *job->values);
 	job->origin = calloc((size_t)map->width * map->height * 3 + 1, sizeof *job->origin);
+	job->sealed = calloc((size_t)map->width * map->height + 1, 1);
 	job->sky = malloc(((size_t)map->tile_count * TILE_TEXELS + 1) * sizeof *job->sky);
-	return job->offset && job->rays && job->values && job->origin && job->sky;
+	return job->offset && job->rays && job->values && job->origin && job->sealed && job->sky;
 }
 
 static void job_close(BakeJob* job) {
@@ -1269,6 +1428,17 @@ static void job_close(BakeJob* job) {
 	free(job->values);
 	free(job->origin);
 	free(job->sky);
+	free(job->sealed);
+}
+
+void emissive_lightmap_used(const EmissiveLightmap* map, const AeronFlightEmissiveLight* light,
+							uint64_t* used) {
+	for (uint32_t i = 0; i < map->tile_count; ++i) {
+		used[i] = 0;
+		for (uint32_t k = 0; k < TILE_TEXELS; ++k)
+			if (map->owner[tile_texel(map, &light->tiles[i], k)] != NONE)
+				used[i] |= (uint64_t)1 << k;
+	}
 }
 
 bool emissive_lightmap_bake(EmissiveLightmap* map, AeronFlightEmissiveLight* light,
@@ -1288,10 +1458,12 @@ bool emissive_lightmap_bake(EmissiveLightmap* map, AeronFlightEmissiveLight* lig
 	 * tile's brightest light would drop an emitter from texels where it
 	 * matters. Each tile lists its RGB entries first, as the format wants. */
 	const float** kept = NULL;
+	uint64_t* used = NULL;
 	if (ok) {
 		light->entries = malloc(((size_t)entries + 1) * sizeof *light->entries);
 		kept = malloc(((size_t)entries + 1) * sizeof *kept);
-		ok = light->entries && kept;
+		used = malloc(((size_t)map->tile_count + 1) * sizeof *used);
+		ok = light->entries && kept && used;
 	}
 	light->entry_count = 0;
 	light->bc4_tile_count = 0;
@@ -1329,13 +1501,16 @@ bool emissive_lightmap_bake(EmissiveLightmap* map, AeronFlightEmissiveLight* lig
 		tile->entry_count = (uint16_t)(light->entry_count - tile->entry_first);
 		tile->rgb_count = (uint16_t)(light->bc6h_tile_count - tile->bc6h_first);
 	}
-	ok = ok && emissive_compress(light, kept, map->in->jobs) && store_sky(&job, light);
+	if (ok)
+		emissive_lightmap_used(map, light, used);
+	ok = ok && emissive_compress(light, kept, used, map->in->jobs) && store_sky(&job, light);
 	if (result == EMISSIVE_GPU_NO_ROOM)
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] emissive light: the GPU has no room for the bake");
 	else if (!ok)
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] emissive light: out of memory");
 	report->entries = light->entry_count;
 	free(kept);
+	free(used);
 	job_close(&job);
 	return ok;
 }

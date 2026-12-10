@@ -77,11 +77,18 @@ typedef struct EmissiveLightmapReport {
 	double denoise_seconds;
 } EmissiveLightmapReport;
 
+/* Sets used[i] for each tile i of `light`: bit k is set when a triangle
+ * reads texel k of the tile, as emissive_compress takes it. */
+void emissive_lightmap_used(const EmissiveLightmap* lightmap, const AeronFlightEmissiveLight* light,
+							uint64_t* used);
+
 /* Bakes the light of each emitter that reaches each tile on the GPU, adds
  * the light that the lit surfaces reflect once (the bounce), and removes
- * the noise with the denoiser. Then writes the entries of `light` and their
- * compressed light. Returns false, with a message in the tool log, when out
- * of memory or when the GPU has no room for the bake. */
+ * the noise with the denoiser. Texels that no light can reach take the light
+ * of a nearest texel that light reaches (sealed texels). Then writes the
+ * entries of `light` and their compressed light. Returns false, with a
+ * message in the tool log, when out of memory or when the GPU has no room
+ * for the bake. */
 bool emissive_lightmap_bake(EmissiveLightmap* lightmap, AeronFlightEmissiveLight* light,
 							EmissiveLightmapReport* report);
 

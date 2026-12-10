@@ -62,17 +62,45 @@ static uint16_t entry_scale(float most) {
 	return h;
 }
 
+/* Finds, for each texel k of a tile, the texel whose value it takes before
+ * compression: itself when a triangle reads it (bit k of `used`). Otherwise,
+ * the nearest texel of its 4 x 4 block that a triangle reads, the first in
+ * row order among the nearest. BC6H and BC4 encode each block's values
+ * along one line, so a 0 at a texel that nothing reads would bend that line
+ * away from the texels that show, and change their colour. The game never
+ * reads these texels. A block where no texel is read keeps its values. */
+static void block_sources(uint64_t used, uint8_t source[TILE_TEXELS]) {
+	for (uint32_t k = 0; k < TILE_TEXELS; ++k) {
+		source[k] = (uint8_t)k;
+		if (used >> k & 1u)
+			continue;
+		const int x = (int)(k % TILE), y = (int)(k / TILE);
+		int best = INT32_MAX;
+		for (uint32_t j = 0; j < 16; ++j) {
+			const int jx = (x & ~3) + (int)(j % 4), jy = (y & ~3) + (int)(j / 4);
+			const uint32_t at = (uint32_t)(jy * TILE + jx);
+			const int d = (jx - x) * (jx - x) + (jy - y) * (jy - y);
+			if (used >> at & 1u && d < best) {
+				best = d;
+				source[k] = (uint8_t)at;
+			}
+		}
+	}
+}
+
 typedef struct CompressJob {
 	AeronFlightEmissiveLight* light;
 	const float* const* values;
+	const uint64_t* used;
 	/* The BC6H entries' light divided by their scale: an RGB image 8 texels
 	 * wide, one tile under the other, by slot. */
 	float* rgb;
 } CompressJob;
 
-/* Encodes a BC4 entry's light into BC4 tile `slot`. */
-static void encode_bc4(const CompressJob* job, AeronFlightEmissiveEntry* entry, uint32_t slot,
-					   const float* v) {
+/* Encodes a BC4 entry's light into BC4 tile `slot`. Texel k takes the value
+ * of texel source[k]. */
+static void encode_bc4(const CompressJob* job, AeronFlightEmissiveEntry* entry, uint32_t slot, const float* v,
+					   const uint8_t* source) {
 	float most = 0.0f;
 	for (uint32_t k = 0; k < TILE_TEXELS; ++k)
 		most = fmaxf(most, v[k]);
@@ -84,7 +112,8 @@ static void encode_bc4(const CompressJob* job, AeronFlightEmissiveEntry* entry, 
 		uint8_t block[16];
 		for (uint32_t y = 0; y < 4; ++y)
 			for (uint32_t x = 0; x < 4; ++x) {
-				const float d = sqrtf(fminf(fmaxf(v[(by + y) * TILE + bx + x] * inverse, 0.0f), 1.0f));
+				const float d =
+					sqrtf(fminf(fmaxf(v[source[(by + y) * TILE + bx + x]] * inverse, 0.0f), 1.0f));
 				block[y * 4 + x] = (uint8_t)lrintf(d * 255.0f);
 			}
 		bc5_codec_encode_bc4_block(out + 8 * b, block);
@@ -92,9 +121,9 @@ static void encode_bc4(const CompressJob* job, AeronFlightEmissiveEntry* entry, 
 }
 
 /* Writes a BC6H entry's light, divided by its scale, into tile `slot` of the
- * RGB image. */
-static void place_bc6h(const CompressJob* job, AeronFlightEmissiveEntry* entry, uint32_t slot,
-					   const float* v) {
+ * RGB image. Texel k takes the value of texel source[k]. */
+static void place_bc6h(const CompressJob* job, AeronFlightEmissiveEntry* entry, uint32_t slot, const float* v,
+					   const uint8_t* source) {
 	float most = 0.0f;
 	for (uint32_t k = 0; k < 3 * TILE_TEXELS; ++k)
 		most = fmaxf(most, v[k]);
@@ -103,7 +132,7 @@ static void place_bc6h(const CompressJob* job, AeronFlightEmissiveEntry* entry, 
 	float* out = &job->rgb[(size_t)slot * TILE_TEXELS * 3];
 	for (uint32_t k = 0; k < TILE_TEXELS; ++k)
 		for (uint32_t c = 0; c < 3; ++c)
-			out[3 * k + c] = fminf(fmaxf(v[c * TILE_TEXELS + k] * inverse, 0.0f), 1.0f);
+			out[3 * k + c] = fminf(fmaxf(v[c * TILE_TEXELS + source[k]] * inverse, 0.0f), 1.0f);
 }
 
 static void compress_chunk(void* context, int index) {
@@ -113,21 +142,24 @@ static void compress_chunk(void* context, int index) {
 	const uint32_t end = light->tile_count - first < CHUNK ? light->tile_count : first + CHUNK;
 	for (uint32_t t = first; t < end; ++t) {
 		const AeronFlightEmissiveTile* tile = &light->tiles[t];
+		uint8_t source[TILE_TEXELS];
+		block_sources(job->used ? job->used[t] : UINT64_MAX, source);
 		for (uint32_t i = 0; i < tile->entry_count; ++i) {
 			const uint32_t k = tile->entry_first + i;
 			const uint32_t slot = Aeron_FlightEmissiveLightSlot(tile, i);
 			if (i < tile->rgb_count)
-				place_bc6h(job, &light->entries[k], slot, job->values[k]);
+				place_bc6h(job, &light->entries[k], slot, job->values[k], source);
 			else
-				encode_bc4(job, &light->entries[k], slot, job->values[k]);
+				encode_bc4(job, &light->entries[k], slot, job->values[k], source);
 		}
 	}
 }
 
-bool emissive_compress(AeronFlightEmissiveLight* light, const float* const* values, int jobs) {
+bool emissive_compress(AeronFlightEmissiveLight* light, const float* const* values, const uint64_t* used,
+					   int jobs) {
 	const size_t bc4_bytes = (size_t)light->bc4_tile_count * AERON_FLIGHT_EMISSIVE_LIGHT_BC4_TILE_BYTES;
 	const size_t bc6h_bytes = (size_t)light->bc6h_tile_count * AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES;
-	CompressJob job = { .light = light, .values = values };
+	CompressJob job = { .light = light, .values = values, .used = used };
 	light->bc4_tiles = malloc(bc4_bytes ? bc4_bytes : 1);
 	light->bc6h_tiles = malloc(bc6h_bytes ? bc6h_bytes : 1);
 	job.rgb = malloc(((size_t)light->bc6h_tile_count * TILE_TEXELS * 3 + 1) * sizeof *job.rgb);
