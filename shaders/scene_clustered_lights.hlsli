@@ -50,12 +50,14 @@ cbuffer ClusteredLightUniform : AERON_CLUSTER_UNIFORM_BINDING {
 	float4 fs_render_size;
 	/* The drawn object's probe set (AeronScene_AddProbeSet), read by the
 	 * probe variants only: x = probe count, y = cube array mip count,
-	 * zw = grid points along x and y; the diffuse and specular strengths;
+	 * zw = grid points along x and y; the strengths of the grid's light
+	 * and of the reflections, in rgb (AeronScene_SetProbeTint);
 	 * the rows of the world-to-model matrix (scene units to model metres);
 	 * and the grid mapping g = p * scale + offset in grid texel units,
 	 * scale.w = grid points along z. */
 	float4 fs_probe_params;
-	float4 fs_probe_strengths;
+	float4 fs_probe_diffuse;
+	float4 fs_probe_specular;
 	float4 fs_world_to_model[3];
 	float4 fs_grid_scale;
 	float4 fs_grid_offset;

@@ -656,7 +656,7 @@ float3 probe_grid_diffuse(float3 pm, float3 nm, out float weight, out float lumi
      * first alone where both are small. The probe records hold the same at
      * the probes' centres. */
     luminance = light + max(mean, 0.0f);
-    return e * fs_probe_strengths.x;
+    return e * fs_probe_diffuse.rgb;
 }
 
 /* The luminance of the grid's irradiance / pi at model point `pm` for the
@@ -739,7 +739,7 @@ float probe_specular(float3 pm, float3 rm, float roughness, float3 nm, float gri
                                                       float4(d.x, d.z, d.y, (float)shape.w), lod).rgb;
         coverage += share;
     }
-    radiance = max(radiance, 0.0f) * fs_probe_strengths.y;
+    radiance = max(radiance, 0.0f) * fs_probe_specular.rgb;
     return coverage;
 }
 #endif

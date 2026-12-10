@@ -260,7 +260,8 @@ typedef struct AeronSceneProbeSet {
 	float metres_per_unit;    /* the largest scale of world_to_model */
 	/* The lighting block's probe fields (AeronSceneLightingUniformGPU). */
 	float params[4];
-	float strengths[4];
+	float diffuse[4];  /* the strength of the grid's light in r, g, b, 0 */
+	float specular[4]; /* the strength of the reflections in r, g, b, 0 */
 	float grid_scale[4];
 	float grid_offset[4];
 } AeronSceneProbeSet;
@@ -421,7 +422,8 @@ typedef struct AeronSceneLightingUniformGPU {
 	float render_size[4];          /* width, height, 1 / width, 1 / height */
 	/* The drawn object's probe set, read by the probe variants only. */
 	float probe_params[4];      /* probe count, cube mip count, grid points along x, y */
-	float probe_strengths[4];   /* diffuse, specular, 0, 0 */
+	float probe_diffuse[4];     /* the grid's strength in r, g, b, 0 */
+	float probe_specular[4];    /* the reflections' strength in r, g, b, 0 */
 	float world_to_model[3][4]; /* rows: scene units to model metres */
 	float grid_scale[4];        /* model metres to grid texels; w: grid points along z */
 	float grid_offset[4];
@@ -457,10 +459,10 @@ typedef struct AeronSceneLightingUniformGPU {
 /* Layout checks against the HLSL blocks (ClusteredLightUniform, 96 bytes;
  * with the environment, the debug material, the emission, the render size,
  * the probe set, its occlusion grid, the reflecting floor, the light list,
- * the fog with the effects' opacity values and the emissive light, 768
+ * the fog with the effects' opacity values and the emissive light, 784
  * bytes). */
 typedef char AeronSceneClusterUniformSizeCheck[sizeof(AeronSceneClusterUniformGPU) == 96 ? 1 : -1];
-typedef char AeronSceneLightingUniformSizeCheck[sizeof(AeronSceneLightingUniformGPU) == 768 ? 1 : -1];
+typedef char AeronSceneLightingUniformSizeCheck[sizeof(AeronSceneLightingUniformGPU) == 784 ? 1 : -1];
 typedef char AeronSceneLightListSizeCheck[AERON_SCENE_LIGHT_LIST_MAX == 8 ? 1 : -1];
 typedef char AeronSceneFarLightCountCheck[AERON_SCENE_LIGHT_LIST_FAR_MAX == 2 ? 1 : -1];
 
@@ -646,8 +648,9 @@ struct AeronScene3D {
 	 * bind, which probe draws push again with their set's fields. */
 	AeronSceneProbeSet probe_sets[AERON_SCENE_MAX_PROBE_SETS];
 	int probe_set_count;
-	/* AeronScene_SetProbeLight. */
+	/* AeronScene_SetProbeLight and AeronScene_SetProbeTint. */
 	float probe_light;
+	float probe_tint[3];
 	/* AeronScene_SetProbeKeyShadow: the visibility pass's B. */
 	int probe_key_shadow;
 	/* AeronScene_SetProbeOcclusion, and its grids (probe_occlusion.c). */

@@ -427,6 +427,7 @@ AeronScene3D* AeronScene_Create(const AeronScene3DDesc* desc) {
 	s->emissive_light.strength = 1.0f;
 	s->emissive_light.sky_occlusion = 1.0f;
 	s->probe_light = 1.0f;
+	s->probe_tint[0] = s->probe_tint[1] = s->probe_tint[2] = 1.0f;
 	if (!scene_calculate_render_dims(s, s->temporal_active_mode, &s->render_w, &s->render_h)) {
 		free(s);
 		return NULL;
@@ -1891,6 +1892,15 @@ void AeronScene_SetProbeLight(AeronScene3D* s, float scale) {
 	}
 }
 
+void AeronScene_SetProbeTint(AeronScene3D* s, const float rgb[3]) {
+	if (s) {
+		for (int c = 0; c < 3; ++c) {
+			const float v = rgb ? rgb[c] : 1.0f;
+			s->probe_tint[c] = isfinite(v) ? fminf(fmaxf(v, 0.0f), AERON_SCENE_PROBE_LIGHT_MAX_SCALE) : 1.0f;
+		}
+	}
+}
+
 void AeronScene_SetProbeKeyShadow(AeronScene3D* s, int enabled) {
 	if (s) {
 		s->probe_key_shadow = enabled != 0;
@@ -1942,8 +1952,11 @@ int AeronScene_AddProbeSet(AeronScene3D* s, const AeronProbeSet* probes, const f
 	set->params[1] = (float)probes->mip_count;
 	set->params[2] = (float)d->grid_resolution[0];
 	set->params[3] = (float)d->grid_resolution[1];
-	set->strengths[0] = s->probe_light * d->intensity * d->diffuse_strength;
-	set->strengths[1] = s->probe_light * d->intensity * d->specular_strength;
+	for (int c = 0; c < 3; ++c) {
+		const float light = s->probe_light * s->probe_tint[c] * d->intensity;
+		set->diffuse[c] = light * d->diffuse_strength;
+		set->specular[c] = light * d->specular_strength;
+	}
 	/* Grid texel coordinates: point i of r at i + 0.5, Blender's volume
 	 * probe placing it at (i + 1) / (r + 1) of the box. */
 	for (int axis = 0; axis < 3; ++axis) {

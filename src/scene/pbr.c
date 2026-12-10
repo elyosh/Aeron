@@ -1767,7 +1767,8 @@ static int pbr_bind_draw(struct AeronScene3D* s, AeronRenderPass* pass, int kind
 		Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_FRAGMENT, 4, probes->buffer);
 		AeronSceneLightingUniformGPU lighting = s->lighting_uniform;
 		memcpy(lighting.probe_params, p->params, sizeof lighting.probe_params);
-		memcpy(lighting.probe_strengths, p->strengths, sizeof lighting.probe_strengths);
+		memcpy(lighting.probe_diffuse, p->diffuse, sizeof lighting.probe_diffuse);
+		memcpy(lighting.probe_specular, p->specular, sizeof lighting.probe_specular);
 		memcpy(lighting.world_to_model, p->world_to_model, sizeof lighting.world_to_model);
 		memcpy(lighting.grid_scale, p->grid_scale, sizeof lighting.grid_scale);
 		memcpy(lighting.grid_offset, p->grid_offset, sizeof lighting.grid_offset);

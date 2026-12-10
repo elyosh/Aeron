@@ -989,6 +989,13 @@ int AeronScene_AddProbeSet(AeronScene3D* scene, const struct AeronProbeSet* prob
  * AERON_SCENE_PROBE_LIGHT_MAX_SCALE. */
 void AeronScene_SetProbeLight(AeronScene3D* scene, float scale);
 
+/* Multiplies the light of the probe sets added after this call by a colour
+ * in linear RGB, on top of AeronScene_SetProbeLight. The game colours a
+ * hangar's baked light with it during an alarm. The colour is white at
+ * first, stays until it is set again, and each component is clamped to 0 to
+ * AERON_SCENE_PROBE_LIGHT_MAX_SCALE. */
+void AeronScene_SetProbeTint(AeronScene3D* scene, const float rgb[3]);
+
 /* The key light is in the probe sets' bake (a hangar's ceiling light), and
  * the probe shaders take its shadow from every side (PbrLightFS
  * key_shadow_facing 0): the half-resolution visibility pass then also reads
