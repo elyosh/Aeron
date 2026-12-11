@@ -12,6 +12,8 @@
 #define BATCH_ENTRIES (1u << 15)
 #define BATCH_TILES 4096u
 
+_Static_assert(EMISSIVE_MAX_SCENE_BYTES <= COMPUTE_GPU_MAX_BUFFER, "the emitters must fit in one GPU buffer");
+
 /* The Params of shaders/emissive_light_common.hlsli. */
 typedef struct LightParams {
 	uint32_t entry_base, entry_count, tile_base, tile_count;
@@ -83,13 +85,14 @@ static void set_batch(Light* light, Slot* slot, uint32_t first, uint32_t end) {
 }
 
 /* The emitters (2 float4 each), the tree nodes (3) and the points (3), in
- * the layout of the shaders. */
+ * the layout of the shaders. An emitter is its peak, weight, tree root and
+ * channels, then its part bit and its squared min_distance. */
 static float* scene_data(const EmissiveEmitters* emitters, uint32_t* nodes_at, uint32_t* points_at,
 						 uint64_t* bytes) {
 	*nodes_at = 2 * emitters->count;
 	*points_at = *nodes_at + 3 * emitters->tree_node_count;
 	const size_t float4s = (size_t)*points_at + 3 * (size_t)emitters->point_count;
-	*bytes = (uint64_t)float4s * 16;
+	*bytes = emissive_emitters_scene_bytes(emitters);
 	float* data = calloc(float4s + 1, 4 * sizeof *data);
 	if (!data)
 		return NULL;
@@ -104,6 +107,7 @@ static float* scene_data(const EmissiveEmitters* emitters, uint32_t* nodes_at, u
 		memcpy(&d[2], &m->tree_root, 4);
 		memcpy(&d[3], &channels, 4);
 		memcpy(&d[4], &part_bit, 4);
+		d[5] = m->min_distance * m->min_distance;
 	}
 	for (uint32_t n = 0; n < emitters->tree_node_count; ++n) {
 		const EmissiveTreeNode* node = &emitters->tree_nodes[n];

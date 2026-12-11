@@ -19,7 +19,8 @@ void main(uint3 id : SV_DispatchThreadID) {
 	float total = keep_buffers(pair);
 	if (asuint(t2.w) != 0u && e0.y > 0.0f) {
 		float3 p = t0.xyz, normal = t2.xyz;
-		float floor_squared = t0.w;
+		// The emitter's own floor is larger when its points are further apart than usual.
+		float floor_squared = max(t0.w, g_scene[2 * entry.y + 1].y);
 		float spread = texel_spread(at, asuint(t3.w), p);
 		uint stack[2 * ESTIMATE_DEPTH + 2];
 		int depth_of[2 * ESTIMATE_DEPTH + 2];

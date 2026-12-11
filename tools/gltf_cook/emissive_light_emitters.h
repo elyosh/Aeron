@@ -83,6 +83,12 @@ typedef struct EmissiveEmitter {
 	float weight; /* the sum of its points' weights */
 	uint32_t cell_first, cell_count;
 	uint32_t tree_root; /* in tree_nodes */
+	/* 0, or the distance between its points when emissive_emitters_build
+	 * made it larger than usual so that all the points fit in
+	 * EMISSIVE_MAX_SCENE_BYTES. Each point then carries the light of a
+	 * square this wide, so the bake keeps every texel at least this far
+	 * from the emitter's points. */
+	float min_distance;
 } EmissiveEmitter;
 
 typedef struct EmissiveEmitters {
@@ -134,8 +140,11 @@ typedef struct EmissiveEmitterInput {
 	 * merged emitter is on no optional part. */
 	bool average;
 	/* When `even` is true, emitters place their points on a grid instead of
-	 * at random, with no limit on their number. Each triangle is cut into
-	 * squares half a texel wide, and each square gets one point. A static
+	 * at random. Each triangle is cut into squares half a texel wide, and
+	 * each square gets one point. When the points of all the emitters
+	 * wouldn't fit in EMISSIVE_MAX_SCENE_BYTES, the surfaces with the most
+	 * points get larger squares until they do. The other surfaces, such as
+	 * small lamps, keep theirs. A static
 	 * emitter's point carries all the light of its square and sits at the
 	 * centre of that light, so each light, even a small one, gives the
 	 * right amount of light. A lamp group's or a screen's point sits at the
@@ -146,16 +155,28 @@ typedef struct EmissiveEmitterInput {
 	int jobs;
 } EmissiveEmitterInput;
 
+/* The most bytes that the emitters, their trees and their points can take
+ * in the GPU buffer of the bake's light step (emissive_light_gpu_bake.c).
+ * It is the largest buffer that the GPU helpers make
+ * (COMPUTE_GPU_MAX_BUFFER). With 1.25 mm between the points, it holds about
+ * 3.3 square metres of emitters. */
+#define EMISSIVE_MAX_SCENE_BYTES (128u << 20)
+
 /* Finds the emitters of the model and spreads their points. A model can
  * have no emitter. Returns false when out of memory, with a message in the
  * tool log. */
 bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters* out);
 void emissive_emitters_free(EmissiveEmitters* emitters);
 
+/* The bytes that the emitters, their trees and their points take in the GPU
+ * buffer of the light step: 2, 3 and 3 float4 each. */
+uint64_t emissive_emitters_scene_bytes(const EmissiveEmitters* emitters);
+
 /* The most light that emitter `e` can give at a point of the box [min, max],
  * with nothing in the way, in the bake's unit (irradiance / pi): the sum
  * over its cells of peak * weight / (pi * d^2), where d is the distance
- * between the cell's box and [min, max], at least `min_distance`. */
+ * between the cell's box and [min, max], at least `min_distance` and the
+ * emitter's own min_distance. */
 float emissive_emitter_bound(const EmissiveEmitters* emitters, uint32_t e, const float min[3],
 							 const float max[3], float min_distance);
 

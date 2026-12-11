@@ -1836,7 +1836,9 @@ bool emissive_lightmap_bake(EmissiveLightmap* map, AeronFlightEmissiveLight* lig
 		emissive_lightmap_used(map, light, used);
 	ok = ok && emissive_compress(light, kept, used, map->in->jobs) && store_sky(&job, light);
 	if (result == EMISSIVE_GPU_NO_ROOM)
-		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] emissive light: the GPU has no room for the bake");
+		ToolLog_Write(TOOL_LOG_ERROR,
+					  "[aeron_gltf_cook] emissive light: the GPU has no room for the bake: %s",
+					  SDL_GetError());
 	else if (!ok)
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] emissive light: out of memory");
 	report->entries = light->entry_count;
@@ -1876,7 +1878,9 @@ bool emissive_lightmap_bake_rgb(EmissiveLightmap* map, const AeronFlightEmissive
 				}
 	}
 	if (result == EMISSIVE_GPU_NO_ROOM)
-		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] emissive light: the GPU has no room for the bake");
+		ToolLog_Write(TOOL_LOG_ERROR,
+					  "[aeron_gltf_cook] emissive light: the GPU has no room for the bake: %s",
+					  SDL_GetError());
 	else if (!ok)
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] emissive light: out of memory");
 	job_close(&job);

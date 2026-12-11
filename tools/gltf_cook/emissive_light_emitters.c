@@ -397,10 +397,10 @@ static bool spread_points(const EmissiveEmitterInput* in, ModelTexels* texels, c
 #define EVEN_TASKS 64u
 
 /* Places the even points of triangle t into `out`: see spread_even. */
-static bool even_triangle(const EmissiveEmitterInput* in, ModelTexels* texels, uint32_t t, bool lit,
-						  uint64_t seed, RawPoints* out) {
+static bool even_triangle(const EmissiveEmitterInput* in, ModelTexels* texels, uint32_t t, float side,
+						  bool lit, uint64_t seed, RawPoints* out) {
 	const AeronGltfModel* render = &in->model->render;
-	const float side = 0.5f * in->texel, step = side / EVEN_SAMPLES;
+	const float step = side / EVEN_SAMPLES;
 	float normal[3];
 	if (!(emissive_triangle_front(render, t, normal) > 0.0f))
 		return true;
@@ -497,6 +497,7 @@ typedef struct EvenTask {
 	ModelTexels* texels;
 	const uint32_t* triangles;
 	uint32_t first, end;
+	float side;
 	bool lit;
 	uint64_t seed;
 	RawPoints points;
@@ -507,13 +508,13 @@ static void even_task(void* context, int index) {
 	EvenTask* task = &((EvenTask*)context)[index];
 	task->ok = true;
 	for (uint32_t k = task->first; task->ok && k < task->end; ++k)
-		task->ok =
-			even_triangle(task->in, task->texels, task->triangles[k], task->lit, task->seed, &task->points);
+		task->ok = even_triangle(task->in, task->texels, task->triangles[k], task->side, task->lit,
+								 task->seed, &task->points);
 }
 
 /* Spreads the points of an emitter evenly (EmissiveEmitterInput.even).
- * Each triangle is cut into squares of half a texel, along its longest
- * edge. Each square gets EVEN_SAMPLES x EVEN_SAMPLES samples, one at a
+ * Each triangle is cut into squares `side` wide, along its longest edge.
+ * Each square gets EVEN_SAMPLES x EVEN_SAMPLES samples, one at a
  * random place in each of its small squares. The samples inside the
  * triangle and outside masked holes make one point, which stands for their
  * area:
@@ -524,7 +525,7 @@ static void even_task(void* context, int index) {
  * Each triangle has its own random numbers, so the points don't depend on
  * the number of threads. Returns false when out of memory. */
 static bool spread_even(const EmissiveEmitterInput* in, ModelTexels* texels, const uint32_t* triangles,
-						uint32_t triangle_count, bool lit, uint64_t seed, RawPoints* out) {
+						uint32_t triangle_count, float side, bool lit, uint64_t seed, RawPoints* out) {
 	const AeronGltfModel* render = &in->model->render;
 	out->count = 0;
 	/* The pages are decoded here, so that the threads only read them. */
@@ -548,7 +549,8 @@ static bool spread_even(const EmissiveEmitterInput* in, ModelTexels* texels, con
 		float normal[3];
 		done += emissive_triangle_front(render, triangles[k], normal);
 		if (k + 1 == triangle_count || done >= area * (task_count + 1) / EVEN_TASKS) {
-			tasks[task_count++] = (EvenTask) { in, texels, triangles, first, k + 1, lit, seed, { 0 }, false };
+			tasks[task_count++] =
+				(EvenTask) { in, texels, triangles, first, k + 1, side, lit, seed, { 0 }, false };
 			first = k + 1;
 			if (task_count == EVEN_TASKS - 1)
 				break;
@@ -556,7 +558,7 @@ static bool spread_even(const EmissiveEmitterInput* in, ModelTexels* texels, con
 	}
 	if (first < triangle_count)
 		tasks[task_count++] =
-			(EvenTask) { in, texels, triangles, first, triangle_count, lit, seed, { 0 }, false };
+			(EvenTask) { in, texels, triangles, first, triangle_count, side, lit, seed, { 0 }, false };
 	envmap_parallel_for((int)task_count, in->jobs > 1 ? in->jobs : 1, even_task, tasks);
 	bool ok = true;
 	for (uint32_t i = 0; i < task_count; ++i) {
@@ -580,7 +582,19 @@ typedef struct Pending {
 	float average[3];
 	EmissivePoint* points;
 	uint32_t point_count;
+	uint32_t surface;   /* the surface that its points come from */
+	float min_distance; /* EmissiveEmitter.min_distance */
 } Pending;
+
+/* The surfaces that get even points, in the order that the builder meets
+ * them: each static emitter, animated material and screen material. The
+ * builder runs again with larger squares on some surfaces when the points
+ * don't fit (emissive_emitters_build). */
+typedef struct Surfaces {
+	float* sides;     /* per surface, the width of its squares */
+	uint32_t* points; /* per surface, the points that its emitters kept */
+	uint32_t count, capacity;
+} Surfaces;
 
 typedef struct Builder {
 	const EmissiveEmitterInput* input;
@@ -593,6 +607,9 @@ typedef struct Builder {
 	 * of material_triangles. */
 	uint32_t* material_first;
 	uint32_t* material_triangles;
+	Surfaces* surfaces;
+	uint32_t surface;   /* the surface of the last spread() */
+	float min_distance; /* its Pending.min_distance */
 	RawPoints raw;
 	EmissiveEmitters* out;
 } Builder;
@@ -610,8 +627,36 @@ static EmissivePoint* pending_add(Builder* b, const AeronFlightEmissiveEmitter* 
 	EmissivePoint* points = malloc((point_count ? point_count : 1) * sizeof *points);
 	if (!points)
 		return NULL;
-	b->pending[b->pending_count++] = (Pending) { *block, peak, { 1.0f, 1.0f, 1.0f }, points, 0 };
+	b->pending[b->pending_count++] =
+		(Pending) { *block, peak, { 1.0f, 1.0f, 1.0f }, points, 0, b->surface, b->min_distance };
 	return points;
+}
+
+/* Spreads the points of the builder's next surface, made of `triangles`,
+ * into b->raw: see spread_even and spread_points. */
+static bool spread(Builder* b, const uint32_t* triangles, uint32_t triangle_count, bool lit, uint64_t seed) {
+	if (!b->input->even)
+		return spread_points(b->input, b->texels, triangles, triangle_count, lit, seed, &b->raw);
+	Surfaces* s = b->surfaces;
+	const float usual = 0.5f * b->input->texel;
+	if (s->count == s->capacity) {
+		const uint32_t capacity = s->capacity ? 2 * s->capacity : 64;
+		float* sides = realloc(s->sides, capacity * sizeof *sides);
+		if (sides)
+			s->sides = sides;
+		uint32_t* points = realloc(s->points, capacity * sizeof *points);
+		if (points)
+			s->points = points;
+		if (!sides || !points)
+			return false;
+		for (uint32_t i = s->capacity; i < capacity; ++i)
+			s->sides[i] = usual;
+		s->capacity = capacity;
+	}
+	b->surface = s->count++;
+	const float side = s->sides[b->surface];
+	b->min_distance = side > usual ? side : 0.0f;
+	return spread_even(b->input, b->texels, triangles, triangle_count, side, lit, seed, &b->raw);
 }
 
 static EmissivePoint emitter_point(const RawPoint* raw, const float value[3], float weight) {
@@ -719,8 +764,7 @@ static bool build_static(Builder* b) {
 		for (uint32_t t = 0; t < triangle_count; ++t)
 			if (key_of[t] == k)
 				list[n++] = t;
-		ok = b->input->even ? spread_even(b->input, b->texels, list, n, true, 0x5747u + k, &b->raw)
-							: spread_points(b->input, b->texels, list, n, true, 0x5747u + k, &b->raw);
+		ok = spread(b, list, n, true, 0x5747u + k);
 		const AeronFlightEmissiveEmitter block = {
 			.kind = AERON_FLIGHT_EMISSIVE_STATIC,
 			.channels = 3,
@@ -928,10 +972,7 @@ static bool build_animated(Builder* b, uint32_t material, Image* images, uint32_
 		return false;
 	const uint32_t* triangles = &b->material_triangles[b->material_first[material]];
 	const uint32_t triangle_count = b->material_first[material + 1] - b->material_first[material];
-	if (!(b->input->even ? spread_even(b->input, b->texels, triangles, triangle_count, false,
-									   0xA417u + material, &b->raw)
-						 : spread_points(b->input, b->texels, triangles, triangle_count, false,
-										 0xA417u + material, &b->raw)))
+	if (!spread(b, triangles, triangle_count, false, 0xA417u + material))
 		return false;
 	RawPoints* raw = &b->raw;
 
@@ -1135,10 +1176,7 @@ static bool build_screen(Builder* b, uint32_t material) {
 	EmissiveEmitters* out = b->out;
 	const uint32_t* triangles = &b->material_triangles[b->material_first[material]];
 	const uint32_t triangle_count = b->material_first[material + 1] - b->material_first[material];
-	if (!(b->input->even ? spread_even(b->input, b->texels, triangles, triangle_count, false,
-									   0x5C4Eu + material, &b->raw)
-						 : spread_points(b->input, b->texels, triangles, triangle_count, false,
-										 0x5C4Eu + material, &b->raw)))
+	if (!spread(b, triangles, triangle_count, false, 0x5C4Eu + material))
 		return false;
 	const RawPoints* raw = &b->raw;
 	uint8_t parts[256];
@@ -1244,6 +1282,7 @@ static bool make_cells(Builder* b) {
 		EmissiveEmitter* emitter = &out->emitters[e];
 		out->block[e] = pending->block;
 		emitter->peak = pending->peak;
+		emitter->min_distance = pending->min_distance;
 		emitter->cell_first = out->cell_count;
 		for (uint32_t k = 0; k < pending->point_count; ++k) {
 			const float* p = pending->points[k].pos;
@@ -1336,9 +1375,11 @@ static bool merge_average(Builder* b) {
 	if (!points)
 		return false;
 	uint32_t count = 0;
+	float min_distance = 0.0f;
 	for (uint32_t e = 0; e < b->pending_count; ++e) {
 		const Pending* pending = &b->pending[e];
 		const bool rgb = pending->block.channels == 3;
+		min_distance = pending->min_distance > min_distance ? pending->min_distance : min_distance;
 		for (uint32_t k = 0; k < pending->point_count; ++k) {
 			EmissivePoint p = pending->points[k];
 			for (int c = 0; c < 3; ++c)
@@ -1358,16 +1399,21 @@ static bool merge_average(Builder* b) {
 		.group = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
 		.anim_material = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
 	};
-	b->pending[0] = (Pending) { block, 1.0f, { 1.0f, 1.0f, 1.0f }, points, count };
+	b->pending[0] = (Pending) { block, 1.0f, { 1.0f, 1.0f, 1.0f }, points, count, 0, min_distance };
 	b->pending_count = 1;
 	return true;
 }
 
-bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters* out) {
+/* Builds the emitters. Their even points use the squares of `surfaces`,
+ * which gets each surface's number of points. */
+static bool build(const EmissiveEmitterInput* input, Surfaces* surfaces, EmissiveEmitters* out) {
 	memset(out, 0, sizeof *out);
+	surfaces->count = 0;
 	const AeronGltfModel* render = &input->model->render;
 	const uint32_t triangle_count = render->index_count / 3;
-	Builder b = { .input = input, .render = render, .texels = input->texels, .out = out };
+	Builder b = {
+		.input = input, .render = render, .texels = input->texels, .surfaces = surfaces, .out = out
+	};
 	const uint32_t image_capacity = render->flipbook_frame_count + 1;
 	Image* images = malloc(image_capacity * sizeof *images);
 	b.library = effect_texels_open(input->effects_dir);
@@ -1399,6 +1445,11 @@ bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters
 	for (uint32_t m = 0; ok && m < render->material_count; ++m)
 		if (material_scale(&b, m) > 0.0f && is_screen(&render->materials[m]))
 			ok = build_screen(&b, m);
+	if (ok && input->even && surfaces->count) {
+		memset(surfaces->points, 0, surfaces->count * sizeof *surfaces->points);
+		for (uint32_t e = 0; e < b.pending_count; ++e)
+			surfaces->points[b.pending[e].surface] += b.pending[e].point_count;
+	}
 	if (ok && input->average)
 		ok = merge_average(&b);
 	else if (ok)
@@ -1417,6 +1468,91 @@ bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters
 	free(images);
 	if (!ok)
 		emissive_emitters_free(out);
+	return ok;
+}
+
+uint64_t emissive_emitters_scene_bytes(const EmissiveEmitters* emitters) {
+	return 16 * (2 * (uint64_t)emitters->count + 3 * (uint64_t)emitters->tree_node_count +
+				 3 * (uint64_t)emitters->point_count);
+}
+
+/* The share of EMISSIVE_MAX_SCENE_BYTES that larger squares aim for. The
+ * number of points doesn't fall exactly with the squares' area, because of
+ * the squares on the triangles' edges. */
+#define SCENE_FILL 0.95
+/* The most times that the emitters are built with larger squares. */
+#define MAX_BUILDS 8
+
+static int compare_counts(const void* a, const void* b) {
+	const uint32_t x = *(const uint32_t*)a, y = *(const uint32_t*)b;
+	return x < y ? -1 : x > y;
+}
+
+/* The points of the surfaces would take `bytes`, more than the GPU buffer
+ * holds. Finds the most points that one surface can have for all of them to
+ * fit, with the smaller surfaces as they are, and gives each surface above
+ * it larger squares. Larger squares give fewer points, which carry the
+ * same light in all. Returns false when out of memory. */
+static bool enlarge_squares(Surfaces* s, uint64_t bytes) {
+	uint32_t* sorted = malloc((s->count + 1) * sizeof *sorted);
+	if (!sorted)
+		return false;
+	double total = 0.0;
+	for (uint32_t i = 0; i < s->count; ++i) {
+		sorted[i] = s->points[i];
+		total += s->points[i];
+	}
+	qsort(sorted, s->count, sizeof *sorted, compare_counts);
+	double room = total * SCENE_FILL * EMISSIVE_MAX_SCENE_BYTES / (double)bytes;
+	double most = 1.0;
+	for (uint32_t i = 0; i < s->count; ++i) {
+		most = room / (s->count - i);
+		if (sorted[i] > most)
+			break;
+		room -= sorted[i];
+	}
+	free(sorted);
+	most = most < 1.0 ? 1.0 : most;
+	uint32_t enlarged = 0;
+	float largest = 0.0f;
+	for (uint32_t i = 0; i < s->count; ++i)
+		if (s->points[i] > most) {
+			s->sides[i] *= (float)sqrt(s->points[i] / most);
+			largest = s->sides[i] > largest ? s->sides[i] : largest;
+			++enlarged;
+		}
+	ToolLog_Write(TOOL_LOG_DETAIL,
+				  LOG_PREFIX "the emitters' points take %.0f MiB, more than the GPU buffer's %u MiB, so %u "
+							 "of the %u emitting surfaces get at most %.0f points each, up to %.2f mm apart",
+				  bytes / 1048576.0, EMISSIVE_MAX_SCENE_BYTES >> 20, enlarged, s->count, most,
+				  1000.0 * largest);
+	return true;
+}
+
+bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters* out) {
+	Surfaces surfaces = { 0 };
+	bool ok = false;
+	for (int builds = 0;; ++builds) {
+		ok = build(input, &surfaces, out);
+		const uint64_t bytes = ok ? emissive_emitters_scene_bytes(out) : 0;
+		if (!ok || !input->even || bytes <= EMISSIVE_MAX_SCENE_BYTES)
+			break;
+		emissive_emitters_free(out);
+		ok = false;
+		if (builds == MAX_BUILDS) {
+			ToolLog_Write(TOOL_LOG_ERROR,
+						  LOG_PREFIX "the emitters take %.0f MiB, more than the GPU buffer's %u MiB, even "
+									 "with larger squares",
+						  bytes / 1048576.0, EMISSIVE_MAX_SCENE_BYTES >> 20);
+			break;
+		}
+		if (!enlarge_squares(&surfaces, bytes)) {
+			ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
+			break;
+		}
+	}
+	free(surfaces.sides);
+	free(surfaces.points);
 	return ok;
 }
 
@@ -1451,6 +1587,8 @@ static float box_distance_squared(const float a_min[3], const float a_max[3], co
 float emissive_emitter_bound(const EmissiveEmitters* emitters, uint32_t e, const float min[3],
 							 const float max[3], float min_distance) {
 	const EmissiveEmitter* emitter = &emitters->emitters[e];
+	if (emitters->emitters[e].min_distance > min_distance)
+		min_distance = emitters->emitters[e].min_distance;
 	const float floor_squared = min_distance * min_distance;
 	double sum = 0.0;
 	for (uint32_t c = emitter->cell_first; c < emitter->cell_first + emitter->cell_count; ++c) {

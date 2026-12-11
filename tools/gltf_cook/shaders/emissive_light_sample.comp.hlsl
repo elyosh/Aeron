@@ -36,7 +36,8 @@ void main(uint3 id : SV_DispatchThreadID) {
 	uint rays = 0;
 	if (samples > 0u) {
 		float3 p = t0.xyz, front = t1.xyz, normal = t2.xyz, smooth_offset = t3.xyz;
-		float floor_squared = t0.w;
+		// The emitter's own floor is larger when its points are further apart than usual.
+		float floor_squared = max(t0.w, e1.y);
 		uint shown = asuint(t1.w) | asuint(e1.x);
 		uint points = asuint(t3.w);
 		float spread = texel_spread(at, points, p);
