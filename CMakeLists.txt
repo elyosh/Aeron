@@ -910,6 +910,21 @@ if(AERON_ENABLE_COMPAT)
     endif()
 endif()
 
+option(AERON_ENABLE_HTTP "Build aeron_http, which downloads files over HTTPS with libcurl" OFF)
+if(AERON_ENABLE_HTTP)
+    # Without AsynchDNS, the connection time limit doesn't cover the lookup
+    # of the server's name.
+    find_package(CURL 7.68 REQUIRED COMPONENTS HTTPS AsynchDNS)
+    add_library(aeron_http STATIC src/http.c)
+    set_target_properties(aeron_http PROPERTIES
+        C_STANDARD 11
+        C_STANDARD_REQUIRED ON
+        C_EXTENSIONS OFF
+    )
+    target_include_directories(aeron_http PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(aeron_http PRIVATE CURL::libcurl SDL3::SDL3)
+endif()
+
 option(AERON_ENABLE_AUDIO_DECODE "Build the FFmpeg-backed Aeron audio decoder" OFF)
 option(AERON_ENABLE_VIDEO "Build the FFmpeg-backed Aeron video player" ON)
 
