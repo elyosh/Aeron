@@ -23,7 +23,9 @@
 // as before, so the cockpit bake gives the same result.
 
 StructuredBuffer<float4> g_texels : register(t0, space0);  // 4 per texel of the batch's tiles
-StructuredBuffer<uint4> g_entries : register(t1, space0);  // the batch's: tile, emitter, first value in g_out, 0
+// The batch's entries: tile, emitter, first value in g_out, 0. Then each
+// thread's pair, 4 per uint4: 64 * the entry's index in the batch + texel.
+StructuredBuffer<uint4> g_entries : register(t1, space0);
 StructuredBuffer<float4> g_scene : register(t2, space0);   // emitters, tree nodes, points
 StructuredBuffer<uint> g_tree_points : register(t3, space0); // the trees' points, then each tile's first entry
 StructuredBuffer<float4> g_bvh : register(t4, space0);     // nodes, triangles, masked triangles, alpha
@@ -287,12 +289,23 @@ float transfer(float3 surface, float3 front, float3 shading, float3 smooth_offse
 // The seed of the random numbers of entry r and texel k.
 uint pair_seed(uint r, uint k) { return r * 64u + k; }
 
-// The pair of thread `id`: entry r and texel k of its tile.
+// The pair of thread `id`: entry r and texel k of its tile, and the pair's
+// index in the batch, 64 * (r - g_entry_base) + k. The GPU runs the threads
+// of a group in step, so a thread without work waits for the others. The
+// pairs after g_entries' entries put the pairs with work in the same
+// groups: first the pairs whose texel a triangle reads, emitter by emitter,
+// then the others.
 bool pair_of(uint3 id, out uint pair, out uint r, out uint k) {
-	pair = id.x + id.y * g_stride;
+	uint thread = id.x + id.y * g_stride;
+	pair = 0u;
+	r = 0u;
+	k = 0u;
+	if (thread >= g_entry_count * 64u)
+		return false;
+	pair = g_entries[g_entry_count + thread / 4u][thread % 4u];
 	r = g_entry_base + pair / 64u;
 	k = pair % 64u;
-	return pair < g_entry_count * 64u;
+	return true;
 }
 
 // The texel of a pair: 4 float4 of position, floor_squared; front, receiver

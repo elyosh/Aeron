@@ -636,8 +636,12 @@ typedef struct BakeJob {
 	uint32_t gpu_first;
 	EmissiveGpuTexel* gpu_texels;
 	float* gpu_points;
-	/* Per texel of the lightmap: 1 when it is sealed (find_sealed). */
+	/* Per texel of the lightmap: 1 when it is sealed (sealed_tile). */
 	uint8_t* sealed;
+	/* Set during the first light step: as it fills a batch, gpu_texel_tile
+	 * first finds the points and the sealed texels of the batch's tiles,
+	 * while the GPU works on the batch before. */
+	bool find_points;
 } BakeJob;
 
 /* Returns the index in the lightmap of texel k of a tile. */
@@ -647,9 +651,10 @@ static size_t tile_texel(const EmissiveLightmap* map, const AeronFlightEmissiveT
 
 /* Moves a texel's point out of a wall: when one of 8 rays in the plane of
  * its triangle, one texel long, first hits the back of a triangle, the
- * point moves LIFT past the nearest such hit. */
-static void leave_walls(const EmissiveLightmapInput* in, uint32_t t, const float front[3], float texel,
-						uint32_t shown, float p[3], uint64_t* rays) {
+ * point moves LIFT past the nearest such hit. `nearby` holds the leaves
+ * around the texel (points_tile). */
+static void leave_walls(const EmissiveLightmapInput* in, const EmissiveNearby* nearby, uint32_t t,
+						const float front[3], float texel, uint32_t shown, float p[3], uint64_t* rays) {
 	float u[3], v[3];
 	const float* axis = fabsf(front[0]) < 0.9f ? (const float[3]) { 1.0f, 0.0f, 0.0f }
 											   : (const float[3]) { 0.0f, 1.0f, 0.0f };
@@ -669,8 +674,8 @@ static void leave_walls(const EmissiveLightmapInput* in, uint32_t t, const float
 		const float direction[3] = { cs * u[0] + sn * v[0], cs * u[1] + sn * v[1], cs * u[2] + sn * v[2] };
 		EmissiveHit hit;
 		++*rays;
-		if (!emissive_trace_closest(in->tracer, p, direction, texel, shown, &hit) || hit.triangle == t ||
-			!(hit.distance < best))
+		if (!emissive_trace_closest_nearby(in->tracer, nearby, p, direction, texel, shown, &hit) ||
+			hit.triangle == t || !(hit.distance < best))
 			continue;
 		float hit_front[3];
 		emissive_triangle_front(in->render, hit.triangle, hit_front);
@@ -739,13 +744,15 @@ static bool texel_grid_point(const EmissiveLightmap* map, const AeronFlightEmiss
 
 /* Returns true when a ray straight out from point p of triangle t, up to 4
  * texels long, first hits the back of a triangle: the point is inside other
- * geometry. */
-static bool point_covered(const EmissiveLightmapInput* in, uint32_t t, const float front[3], float texel,
-						  uint32_t shown, const float p[3], uint64_t* rays) {
+ * geometry. `nearby` holds the leaves around the texel (points_tile). */
+static bool point_covered(const EmissiveLightmapInput* in, const EmissiveNearby* nearby, uint32_t t,
+						  const float front[3], float texel, uint32_t shown, const float p[3],
+						  uint64_t* rays) {
 	const float o[3] = { p[0] + LIFT * front[0], p[1] + LIFT * front[1], p[2] + LIFT * front[2] };
 	EmissiveHit hit;
 	++*rays;
-	if (!emissive_trace_closest(in->tracer, o, front, 4.0f * texel, shown, &hit) || hit.triangle == t)
+	if (!emissive_trace_closest_nearby(in->tracer, nearby, o, front, 4.0f * texel, shown, &hit) ||
+		hit.triangle == t)
 		return false;
 	float hit_front[3];
 	emissive_triangle_front(in->render, hit.triangle, hit_front);
@@ -771,15 +778,39 @@ static void points_tile(void* context, int index) {
 		const uint32_t shown = part_bit(in->parts[t]);
 		float* origin = &job->origin[3 * at];
 		memcpy(origin, &map->point[3 * at], 3 * sizeof *origin);
-		leave_walls(in, t, front, texel, shown, origin, &rays);
+		/* The texel's rays are short and start from its centre and its
+		 * points. They stay inside the box of these, grown by a bit more
+		 * than the longest ray, so they only need the BVH's leaves that
+		 * meet it. */
+		float grid[POINTS][3], box_min[3], box_max[3];
+		bool on_triangle[POINTS];
+		memcpy(box_min, origin, sizeof box_min);
+		memcpy(box_max, origin, sizeof box_max);
+		for (uint32_t j = 0; j < POINTS; ++j) {
+			on_triangle[j] = texel_grid_point(map, job->light, t, at, POINT_ORDER[j], grid[j]);
+			for (int i = 0; on_triangle[j] && i < 3; ++i) {
+				box_min[i] = fminf(box_min[i], grid[j][i]);
+				box_max[i] = fmaxf(box_max[i], grid[j][i]);
+			}
+		}
+		const float longest = 4.0f * texel * 1.01f + 2.0f * LIFT;
+		for (int i = 0; i < 3; ++i) {
+			box_min[i] -= longest;
+			box_max[i] += longest;
+		}
+		EmissiveNearby nearby;
+		emissive_trace_nearby(in->tracer, box_min, box_max, &nearby);
+		leave_walls(in, &nearby, t, front, texel, shown, origin, &rays);
 		float* points = &job->points[slot * POINTS * 3];
 		uint8_t n = 0;
 		for (uint32_t j = 0; j < POINTS; ++j) {
 			float* p = &points[3 * n];
-			if (!texel_grid_point(map, job->light, t, at, POINT_ORDER[j], p) ||
-				point_covered(in, t, front, texel, shown, p, &rays))
+			if (!on_triangle[j])
 				continue;
-			leave_walls(in, t, front, texel, shown, p, &rays);
+			memcpy(p, grid[j], 3 * sizeof *p);
+			if (point_covered(in, &nearby, t, front, texel, shown, p, &rays))
+				continue;
+			leave_walls(in, &nearby, t, front, texel, shown, p, &rays);
 			++n;
 		}
 		job->point_count[slot] = n;
@@ -787,22 +818,24 @@ static void points_tile(void* context, int index) {
 	job->rays[index] += rays;
 }
 
-/* Finds the centre and the points of every texel. */
-static void find_points(BakeJob* job) {
+static void sealed_tile(void* context, int index);
+
+/* Logs how many texels have points and how many are sealed. */
+static void log_points(const BakeJob* job) {
 	const EmissiveLightmap* map = job->map;
-	const uint64_t start = Aeron_NowUs();
-	envmap_parallel_for((int)map->tile_count, map->in->jobs, points_tile, job);
 	uint64_t points = 0;
-	uint32_t texels = 0;
+	uint32_t texels = 0, sealed = 0;
 	for (size_t k = 0; k < (size_t)map->tile_count * TILE_TEXELS; ++k) {
 		points += job->point_count[k];
 		texels += job->point_count[k] > 0;
 	}
+	for (size_t k = 0; k < (size_t)map->width * map->height; ++k)
+		sealed += job->sealed[k];
 	ToolLog_Write(TOOL_LOG_DETAIL,
-				  "[aeron_gltf_cook] emissive light: %u of %u texels have points over their area, %.1f each, "
-				  "%.2f s",
-				  texels, map->owned_count, texels ? (double)points / texels : 0.0,
-				  (double)(Aeron_NowUs() - start) / 1e6);
+				  "[aeron_gltf_cook] emissive light: %u of %u texels have points over their area, %.1f each",
+				  texels, map->owned_count, texels ? (double)points / texels : 0.0);
+	ToolLog_Write(TOOL_LOG_DETAIL, "[aeron_gltf_cook] emissive light: %u of %u texels are sealed (%.2f%%)",
+				  sealed, map->owned_count, 100.0 * sealed / (map->owned_count ? map->owned_count : 1));
 }
 
 /* Fills texel k of a tile in a batch of the GPU: its centre and its points. */
@@ -818,12 +851,17 @@ static void gpu_texel_points(const BakeJob* job, uint32_t tile, int index, uint3
 }
 
 /* Fills the texels of a tile in a batch of the light step. A tile that no
- * emitter reaches is left empty. */
+ * emitter reaches is left empty. In the first light step, it first finds
+ * the tile's points and sealed texels. */
 static void gpu_texel_tile(void* context, int index) {
 	BakeJob* job = context;
 	const EmissiveLightmap* map = job->map;
 	const EmissiveLightmapInput* in = map->in;
 	const uint32_t i = job->gpu_first + (uint32_t)index;
+	if (job->find_points) {
+		points_tile(job, (int)i);
+		sealed_tile(job, (int)i);
+	}
 	const AeronFlightEmissiveTile* tile = &job->light->tiles[i];
 	EmissiveGpuTexel* texels = &job->gpu_texels[(size_t)index * TILE_TEXELS];
 	memset(texels, 0, TILE_TEXELS * sizeof *texels);
@@ -1288,20 +1326,6 @@ static void sealed_tile(void* context, int index) {
 	}
 }
 
-/* Finds the sealed texels. */
-static void find_sealed(BakeJob* job) {
-	const EmissiveLightmap* map = job->map;
-	const uint64_t start = Aeron_NowUs();
-	envmap_parallel_for((int)map->tile_count, map->in->jobs, sealed_tile, job);
-	uint32_t count = 0;
-	for (size_t k = 0; k < (size_t)map->width * map->height; ++k)
-		count += job->sealed[k];
-	ToolLog_Write(TOOL_LOG_DETAIL,
-				  "[aeron_gltf_cook] emissive light: %u of %u texels are sealed (%.2f%%), %.2f s", count,
-				  map->owned_count, 100.0 * count / (map->owned_count ? map->owned_count : 1),
-				  (double)(Aeron_NowUs() - start) / 1e6);
-}
-
 /* Gives each sealed texel the light and the sky visibility of a nearest
  * texel that isn't sealed, found breadth first through the sealed texels.
  * An emitter's light comes from its entry in the tile of that texel, and
@@ -1596,15 +1620,10 @@ static EmissiveGpuResult bake_light(BakeJob* job, uint32_t samples, uint32_t hot
 		.hits = gpu_hits,
 		.context = job,
 	};
-	/* The denoiser sees the sealed texels as texels that no triangle reads. */
 	const size_t texel_count = (size_t)map->width * map->height;
 	uint32_t* denoise_owner = malloc((texel_count + 1) * sizeof *denoise_owner);
 	if (!denoise_owner)
 		return EMISSIVE_GPU_OUT_OF_MEMORY;
-	find_points(job);
-	find_sealed(job);
-	for (size_t k = 0; k < texel_count; ++k)
-		denoise_owner[k] = job->sealed[k] ? NONE : map->owner[k];
 	const EmissiveDenoiseInput denoise_input = {
 		.emitters = map->in->emitters,
 		.width = map->width,
@@ -1619,7 +1638,16 @@ static EmissiveGpuResult bake_light(BakeJob* job, uint32_t samples, uint32_t hot
 		.jobs = map->in->jobs,
 	};
 	emissive_gpu_lock(gpu);
+	/* Finding the points and the sealed texels takes the CPU about as long
+	 * as the light step takes the GPU. So the light step finds those of
+	 * each batch as it fills it, while the GPU works on the batch before. */
+	job->find_points = true;
 	EmissiveGpuResult result = emissive_gpu_light(gpu, &light_input, job->values, &report->rays);
+	job->find_points = false;
+	log_points(job);
+	/* The denoiser sees the sealed texels as texels that no triangle reads. */
+	for (size_t k = 0; k < texel_count; ++k)
+		denoise_owner[k] = job->sealed[k] ? NONE : map->owner[k];
 	if (result == EMISSIVE_GPU_DONE) {
 		const uint64_t start = Aeron_NowUs();
 		job->sources = job->values;

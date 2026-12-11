@@ -23,6 +23,8 @@ typedef struct LightParams {
 /* The buffers of one batch. Two batches are in flight: one on the GPU, the
  * other filled by the CPU. */
 typedef struct Slot {
+	/* `entries` holds the batch's entries, then each thread's pair
+	 * (fill_pairs). */
 	SDL_GPUBuffer *texels, *entries, *estimates, *totals, *out;
 	SDL_GPUBuffer* points; /* NULL when the input has no points */
 	SDL_GPUTransferBuffer *upload, *download;
@@ -39,9 +41,15 @@ typedef struct Light {
 	SDL_GPUBuffer *scene, *tree, *bvh;
 	LightParams base;
 	/* The upload buffer holds the texels, then the entries from
-	 * entries_at, then a zero for the ray counter, then the texels' points
-	 * from points_at when the input has them. */
+	 * entries_at and the pairs right after them, then a zero for the ray
+	 * counter, then the texels' points from points_at when the input has
+	 * them. */
 	uint32_t entries_at, zero_at, points_at;
+	/* The work space of fill_pairs: the batch's entries in the order of
+	 * their emitters, where each emitter's entries start, and per tile the
+	 * texels that a triangle reads, one bit each. */
+	uint32_t *sorted, *emitter_first;
+	uint64_t* owned;
 	Slot slots[2];
 } Light;
 
@@ -175,14 +183,20 @@ static bool make_slots(Light* light) {
 	const uint64_t entry_bytes = (uint64_t)most_entries * 16;
 	const uint64_t out_bytes = ((uint64_t)most_values + 1) * 4;
 	const uint64_t point_bytes = in->points ? (uint64_t)most_tiles * TILE_TEXELS * EMISSIVE_GPU_TEXEL_POINTS * 16 : 0;
+	const uint64_t pair_bytes = (uint64_t)most_entries * TILE_TEXELS * 4;
 	light->entries_at = (uint32_t)texel_bytes;
-	light->zero_at = (uint32_t)(texel_bytes + entry_bytes);
-	light->points_at = (uint32_t)(texel_bytes + entry_bytes + 16);
+	light->zero_at = (uint32_t)(texel_bytes + entry_bytes + pair_bytes);
+	light->points_at = light->zero_at + 16;
+	light->sorted = malloc(((size_t)most_entries + 1) * sizeof *light->sorted);
+	light->emitter_first = malloc(((size_t)in->emitters->count + 2) * sizeof *light->emitter_first);
+	light->owned = malloc(((size_t)most_tiles + 1) * sizeof *light->owned);
+	if (!light->sorted || !light->emitter_first || !light->owned)
+		return false;
 	for (int s = 0; s < 2; ++s) {
 		Slot* slot = &light->slots[s];
 		AeronEmissiveLightGpu* gpu = light->gpu;
 		slot->texels = compute_gpu_buffer(&gpu->compute, texel_bytes, false);
-		slot->entries = compute_gpu_buffer(&gpu->compute, entry_bytes, false);
+		slot->entries = compute_gpu_buffer(&gpu->compute, entry_bytes + pair_bytes, false);
 		slot->estimates = compute_gpu_buffer(&gpu->compute, (uint64_t)most_entries * TILE_TEXELS * 4, true);
 		slot->totals = compute_gpu_buffer(&gpu->compute, (uint64_t)most_tiles * TILE_TEXELS * 4, true);
 		slot->out = compute_gpu_buffer(&gpu->compute, out_bytes, true);
@@ -196,8 +210,58 @@ static bool make_slots(Light* light) {
 	return true;
 }
 
-/* Fills the slot's upload buffer: the texels of its tiles, its entries, the
- * ray counter's zero and the texels' points. */
+/* Fills the batch's pairs, one per thread. A pair is an entry of the batch
+ * and a texel of its tile: 64 * the entry's index in the batch + the texel.
+ * The GPU runs the threads of a group in step, so a thread without work
+ * waits for the others of its group. The pairs whose texel a triangle reads
+ * come first, emitter by emitter and tile by tile, so that a group's
+ * threads take about as many samples each. The other pairs, which only
+ * write zeros, come last. */
+static void fill_pairs(Light* light, const Slot* slot, const EmissiveGpuTexel* texels, uint32_t* pairs) {
+	const EmissiveGpuLightInput* in = light->in;
+	const uint32_t emitter_count = in->emitters->count, tiles = slot->tile_end - slot->tile_first;
+	for (uint32_t t = 0; t < tiles; ++t) {
+		uint64_t owned = 0;
+		for (uint32_t k = 0; k < TILE_TEXELS; ++k)
+			owned |= (uint64_t)(texels[(size_t)t * TILE_TEXELS + k].owned != 0) << k;
+		light->owned[t] = owned;
+	}
+	/* A counting sort of the batch's entries by emitter. */
+	uint32_t* first = light->emitter_first;
+	memset(first, 0, ((size_t)emitter_count + 2) * sizeof *first);
+	for (uint32_t r = slot->entry_base; r < slot->entry_base + slot->entry_count; ++r)
+		++first[in->reach[r] + 2];
+	for (uint32_t e = 0; e < emitter_count; ++e)
+		first[e + 2] += first[e + 1];
+	for (uint32_t tile = slot->tile_first; tile < slot->tile_end; ++tile)
+		for (uint32_t r = in->reach_first[tile]; r < in->reach_first[tile + 1]; ++r)
+			light->sorted[first[in->reach[r] + 1]++] = r - slot->entry_base;
+	/* The pairs with work fill the list from its start, the others from its
+	 * end. */
+	uint32_t head = 0, tail = slot->entry_count * TILE_TEXELS;
+	for (uint32_t j = 0; j < slot->entry_count; ++j) {
+		const uint32_t entry = light->sorted[j], r = slot->entry_base + entry;
+		/* The tile of entry r: the last one whose first entry is at most r. */
+		uint32_t lo = slot->tile_first, hi = slot->tile_end;
+		while (hi - lo > 1) {
+			const uint32_t middle = lo + (hi - lo) / 2;
+			if (in->reach_first[middle] <= r)
+				lo = middle;
+			else
+				hi = middle;
+		}
+		const uint64_t owned = light->owned[lo - slot->tile_first];
+		for (uint32_t k = 0; k < TILE_TEXELS; ++k) {
+			if ((owned >> k) & 1u)
+				pairs[head++] = entry * TILE_TEXELS + k;
+			else
+				pairs[--tail] = entry * TILE_TEXELS + k;
+		}
+	}
+}
+
+/* Fills the slot's upload buffer: the texels of its tiles, its entries and
+ * pairs, the ray counter's zero and the texels' points. */
 static bool fill_batch(Light* light, Slot* slot) {
 	const EmissiveGpuLightInput* in = light->in;
 	uint8_t* mapped = SDL_MapGPUTransferBuffer(light->gpu->compute.device, slot->upload, false);
@@ -215,6 +279,7 @@ static bool fill_batch(Light* light, Slot* slot) {
 			entry[3] = 0;
 		}
 	memset(mapped + light->zero_at, 0, 4);
+	fill_pairs(light, slot, (const EmissiveGpuTexel*)mapped, entries + 4 * (size_t)slot->entry_count);
 	SDL_UnmapGPUTransferBuffer(light->gpu->compute.device, slot->upload);
 	return true;
 }
@@ -232,8 +297,9 @@ static bool submit_batch(Light* light, Slot* slot) {
 	SDL_UploadToGPUBuffer(copy, &(SDL_GPUTransferBufferLocation) { slot->upload, 0 },
 						  &(SDL_GPUBufferRegion) { slot->texels, 0, texel_bytes }, false);
 	if (slot->entry_count)
-		SDL_UploadToGPUBuffer(copy, &(SDL_GPUTransferBufferLocation) { slot->upload, light->entries_at },
-							  &(SDL_GPUBufferRegion) { slot->entries, 0, slot->entry_count * 16u }, false);
+		SDL_UploadToGPUBuffer(
+			copy, &(SDL_GPUTransferBufferLocation) { slot->upload, light->entries_at },
+			&(SDL_GPUBufferRegion) { slot->entries, 0, slot->entry_count * (16u + TILE_TEXELS * 4u) }, false);
 	SDL_UploadToGPUBuffer(copy, &(SDL_GPUTransferBufferLocation) { slot->upload, light->zero_at },
 						  &(SDL_GPUBufferRegion) { slot->out, value_bytes, 4 }, false);
 	if (slot->points)
@@ -331,6 +397,9 @@ EmissiveGpuResult emissive_gpu_light(AeronEmissiveLightGpu* gpu, const EmissiveG
 		compute_gpu_release_transfer(&gpu->compute, slot->upload);
 		compute_gpu_release_transfer(&gpu->compute, slot->download);
 	}
+	free(light.sorted);
+	free(light.emitter_first);
+	free(light.owned);
 	compute_gpu_release(&gpu->compute, light.scene);
 	compute_gpu_release(&gpu->compute, light.tree);
 	compute_gpu_release(&gpu->compute, light.bvh);
