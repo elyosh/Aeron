@@ -73,8 +73,6 @@ static bool touches_box(const AeronGltfModel* render, uint32_t t, const float mi
 
 static double seconds_since(uint64_t start) { return (double)(Aeron_NowUs() - start) / 1e6; }
 
-/* TEST ONLY: makes an emissive light block of the surface light `rgb`,
- * with one static emitter, so that the renderer's lightmap pass shows it. */
 /* TEST ONLY: an fp16's value. */
 static float test_half(uint16_t h) {
 	const uint32_t e = (h >> 10) & 31, m = h & 1023;
@@ -82,9 +80,12 @@ static float test_half(uint16_t h) {
 	return (h & 0x8000) ? -v : v;
 }
 
-static bool make_test_block(const AeronFlightEmissiveLight* light, const float* rgb, const uint64_t* used,
-							const AeronGltfModel* render, float texel, int jobs,
-							AeronFlightEmissiveLight** out) {
+/* Makes the emissive light block of the surface light `rgb`, the lightmap
+ * that the game reads: one static emitter at strength 1, in BC6H. `used`
+ * marks the texels that a triangle reads, as emissive_lightmap_used gives
+ * them. */
+static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, const uint64_t* used,
+					   const AeronGltfModel* render, float texel, int jobs, AeronFlightEmissiveLight** out) {
 	const uint32_t tiles = light->tile_count;
 	const uint32_t side = AERON_FLIGHT_EMISSIVE_LIGHT_TILE, count = AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS;
 	AeronFlightEmissiveLight* b = calloc(1, sizeof *b);
@@ -230,29 +231,65 @@ static bool make_test_block(const AeronFlightEmissiveLight* light, const float* 
 	return ok;
 }
 
-/* TEST ONLY: adds the test block to the model in *glb. */
-static bool add_test_block(const AeronFlightEmissiveLight* block, uint64_t mesh_hash, uint8_t** glb,
-						   size_t* size) {
+/* Adds the lightmap `block` to the model in *glb as its emissive light
+ * block, with an `interiorLight` key that marks it as this bake's, and
+ * checks that the model loads with it. The game reads one block per model,
+ * so a model that already has one, from the cockpit bake, keeps it: then
+ * *kept is set and *glb doesn't change. *block_size gets the size of the
+ * block in the file. Returns false on failure, with a message in the tool
+ * log. */
+static bool add_block(const AeronFlightEmissiveLight* block, uint64_t mesh_hash, const char* name,
+					  uint8_t** glb, size_t* size, bool* kept, size_t* block_size) {
 	Glb g = { 0 };
 	int root = 0, count = 0;
 	int* components = NULL;
 	uint8_t *bytes = NULL, *out = NULL;
 	size_t bytes_size = 0, out_size = 0;
 	uint32_t view = 0;
-	const bool ok = glb_parse(*glb, *size, &g) && glb_flight_hierarchy(g.json, &root, &components, &count) &&
-					aeron_emissive_light_write(block, &bytes, &bytes_size) &&
-					glb_append_view(&g, bytes, bytes_size, &view) &&
-					glb_add_reference(glb_cooked_extension(g.json, root), "emissiveLightData", "meshHash",
-									  view, mesh_hash) &&
-					glb_serialize(&g, &out, &out_size);
+	*kept = false;
+	*block_size = 0;
+	cJSON* cooked = glb_parse(*glb, *size, &g) && glb_flight_hierarchy(g.json, &root, &components, &count)
+						? glb_cooked_extension(g.json, root)
+						: NULL;
+	bool ok = cooked != NULL;
+	if (ok && cJSON_GetObjectItemCaseSensitive(cooked, "emissiveLightData")) {
+		*kept = true;
+		ToolLog_Write(TOOL_LOG_WARNING,
+					  LOG_PREFIX "%s: the model already has an emissive light block from another bake, so it "
+								 "keeps it and gets no lightmap",
+					  name);
+		goto done;
+	}
+	ok = ok && aeron_emissive_light_write(block, &bytes, &bytes_size) &&
+		 glb_append_view(&g, bytes, bytes_size, &view) &&
+		 glb_add_reference(cooked, "emissiveLightData", "meshHash", view, mesh_hash) &&
+		 cJSON_AddNumberToObject(cJSON_GetObjectItemCaseSensitive(cooked, "emissiveLightData"),
+								 "interiorLight", INTERIOR_LIGHT_BAKE_VERSION) &&
+		 glb_serialize(&g, &out, &out_size);
+	if (!ok) {
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: the lightmap can't be added to the model", name);
+		goto done;
+	}
+	AeronFlightModel model;
+	ok = Aeron_FlightModelBuildMemory(out, out_size, "interior light", &model);
+	if (ok) {
+		ok = model.emissive_light != NULL && model.probes != NULL;
+		Aeron_FlightModelFree(&model);
+	}
+	if (!ok) {
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: the model doesn't load with its lightmap", name);
+		goto done;
+	}
+	free(*glb);
+	*glb = out;
+	*size = out_size;
+	*block_size = bytes_size;
+	out = NULL;
+done:
+	free(out);
 	free(components);
 	free(bytes);
 	glb_free(&g);
-	if (ok) {
-		free(*glb);
-		*glb = out;
-		*size = out_size;
-	}
 	return ok;
 }
 
@@ -419,16 +456,16 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	report->bounce_rays = light_report.bounce_rays;
 	if (!ok)
 		goto done;
-	if (getenv("AERON_INTERIOR_LIGHTMAP_TEST")) {
-		uint64_t* used = malloc(((size_t)light.tile_count + 1) * sizeof *used);
-		ok = used != NULL;
-		if (ok) {
-			emissive_lightmap_used(map, &light, used);
-			ok = make_test_block(&light, out->light, used, render, texel, in->jobs, &out->test_block);
-		}
-		free(used);
-		if (!ok)
-			goto done;
+	uint64_t* used = malloc(((size_t)light.tile_count + 1) * sizeof *used);
+	ok = used != NULL;
+	if (ok) {
+		emissive_lightmap_used(map, &light, used);
+		ok = make_block(&light, out->light, used, render, texel, in->jobs, &out->block);
+	}
+	free(used);
+	if (!ok) {
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
+		goto done;
 	}
 	out->width = light.width;
 	out->height = light.height;
@@ -456,9 +493,9 @@ done:
 }
 
 void interior_surface_free(InteriorSurface* surface) {
-	if (surface->test_block) {
-		Aeron_FlightEmissiveLightFree(surface->test_block);
-		free(surface->test_block);
+	if (surface->block) {
+		Aeron_FlightEmissiveLightFree(surface->block);
+		free(surface->block);
 	}
 	free(surface->corner_uvs);
 	free(surface->light);
@@ -1126,13 +1163,30 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 	}
 	const double plane_seconds = seconds_since(step);
 	step = Aeron_NowUs();
+	/* An earlier bake goes first. Otherwise the views of its probes, which
+	   its lightmap follows, would stay in the file. */
+	uint8_t* bare = NULL;
+	size_t bare_size = 0;
+	if (ok) {
+		bool removed = false;
+		char error[256];
+		ok = aeron_gltf_cook_remove_interior_light(glb, size, &bare, &bare_size, &removed, error,
+												   sizeof error);
+		if (!ok)
+			ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: the earlier bake can't be removed: %s", name,
+						  error);
+	}
 	if (ok)
-		ok = write_probes(&probes, has_plane ? &plane : NULL, glb, size, jobs, out, out_size);
-	if (ok && surface.test_block) {
-		ok = add_test_block(surface.test_block, AeronFaceBvh_MeshHash(&geometry), out, out_size);
-		ToolLog_Write(ok ? TOOL_LOG_INFO : TOOL_LOG_ERROR,
-					  LOG_PREFIX "%s: TEST: %s the surface light as a lightmap", name,
-					  ok ? "added" : "couldn't add");
+		ok = write_probes(&probes, has_plane ? &plane : NULL, bare, bare_size, jobs, out, out_size);
+	free(bare);
+	bool kept_block = false;
+	size_t block_size = 0;
+	if (ok && !add_block(surface.block, AeronFaceBvh_MeshHash(&geometry), name, out, out_size, &kept_block,
+						 &block_size)) {
+		ok = false;
+		free(*out);
+		*out = NULL;
+		*out_size = 0;
 	}
 	const double write_seconds = seconds_since(step);
 	if (ok) {
@@ -1168,14 +1222,17 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 		else
 			snprintf(plane_text, sizeof plane_text, "no reflection plane (%.0f%% of the floor is smooth)",
 					 100.0 * scan.smooth / scan.samples);
+		char lightmap_text[96] = "no lightmap (the model keeps its emissive light block)";
+		if (!kept_block)
+			snprintf(lightmap_text, sizeof lightmap_text, "lightmap of %.2fM texels of %.0f cm (%.1f MiB)",
+					 (double)surface_report.texels / 1e6, 100.0 * surface.texel, block_size / 1048576.0);
 		report->seconds = seconds_since(start);
 		snprintf(report->summary, sizeof report->summary,
-				 "interior %.0f x %.0f x %.0f m, %u grid points (%u inside walls), %u probes, %.2fM texels "
-				 "of %.0f cm, %s at strength %g, %s",
+				 "interior %.0f x %.0f x %.0f m, %u grid points (%u inside walls), %u probes, %s, %s at "
+				 "strength %g, %s",
 				 box_max[0] - box_min[0], box_max[1] - box_min[1], box_max[2] - box_min[2],
-				 probes_report.grid_points, probes_report.grid_invalid, probes_report.probes,
-				 (double)surface_report.texels / 1e6, 100.0 * surface.texel, floor_text, strength,
-				 plane_text);
+				 probes_report.grid_points, probes_report.grid_invalid, probes_report.probes, lightmap_text,
+				 floor_text, strength, plane_text);
 	}
 	if (ok && debug_dir)
 		ok = write_debug(&surface, render, &texels, tracer, interior, debug_dir, name, jobs) &&

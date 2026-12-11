@@ -486,6 +486,21 @@ static void remove_probes(Glb* glb, cJSON* cooked) {
 	cJSON_DeleteItemFromObjectCaseSensitive(cooked, "probeData");
 }
 
+/* Removes the interior light bake's lightmap from the root's cooked object
+ * `cooked`: the `emissiveLightData` with an `interiorLight` key. Its view
+ * goes too when it ends the file, as after the bake. Returns false when
+ * there is no such lightmap. */
+static bool remove_interior_lightmap(Glb* glb, cJSON* cooked) {
+	const cJSON* block = cJSON_GetObjectItemCaseSensitive(cooked, "emissiveLightData");
+	const cJSON* view = cJSON_GetObjectItemCaseSensitive(block, "bufferView");
+	if (!cJSON_GetObjectItemCaseSensitive(block, "interiorLight"))
+		return false;
+	if (cJSON_IsNumber(view))
+		drop_last_view(glb, view->valueint);
+	cJSON_DeleteItemFromObjectCaseSensitive(cooked, "emissiveLightData");
+	return true;
+}
+
 /* Sets the model root's `reflectionPlane` to `plane`, or removes it when
  * `plane` is NULL. The file holds the plane in glTF axes, its size along
  * glTF x and z (build_model_reflection_plane in flight_model.c). */
@@ -573,6 +588,9 @@ bool aeron_gltf_cook_remove_interior_light(const uint8_t* in, size_t in_size, ui
 	bool ok = cooked != NULL;
 	if (!ok)
 		cook_error(error, error_size, "the file isn't a cooked AERON_flight_model GLB");
+	/* The lightmap goes first: the bake adds it after the probes. */
+	if (ok && remove_interior_lightmap(&glb, cooked))
+		*removed = true;
 	const cJSON* probe_data = cJSON_GetObjectItemCaseSensitive(cooked, "probeData");
 	if (ok && cJSON_GetObjectItemCaseSensitive(probe_data, "interiorLight")) {
 		remove_probes(&glb, cooked);

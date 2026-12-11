@@ -2,10 +2,12 @@
 #define AERON_GLTF_COOK_INTERIOR_LIGHT_H
 
 /* The interior light bake of a hangar (docs/interior_light_bake_plan.md).
- * It bakes the light of the surfaces in and around the bay into a lightmap
- * that only the bake uses. Then the rays of the probes and the grid
- * (interior_probes.h) read that light where they hit
- * (interior_surface_radiance). */
+ * It bakes the light of the surfaces in and around the bay into a lightmap.
+ * The rays of the probes and the grid (interior_probes.h) read that light
+ * where they hit (interior_surface_radiance). The lightmap also goes into
+ * the model as its emissive light block (`emissiveLightData`), for the
+ * game to light those surfaces with. It covers the triangles of the
+ * full-detail level only, so the game reads it only at full detail. */
 
 #include "effect_library_texels.h"
 #include "emissive_light.h"
@@ -35,9 +37,9 @@ typedef struct InteriorSurface {
 	/* All the emitters of the model, merged into one at their average
 	 * light. The grid's light step uses them too. */
 	EmissiveEmitters emitters;
-	/* TEST ONLY: the surface light as an emissive light block, made when
-	   the AERON_INTERIOR_LIGHTMAP_TEST environment variable is set. */
-	AeronFlightEmissiveLight* test_block;
+	/* The light as an emissive light block, for the game: one static
+	 * emitter at strength 1, in BC6H. */
+	AeronFlightEmissiveLight* block;
 } InteriorSurface;
 
 typedef struct InteriorSurfaceReport {
@@ -88,25 +90,28 @@ bool interior_surface_light(const InteriorSurface* surface, const EmissiveHit* h
 void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfModel* render,
 							   ModelTexels* texels, const EmissiveHit* hit, bool emission, float rgb[3]);
 
-/* The version of the interior light bake, which its probes record. Raise it
- * when a change gives other probes for the same inputs. */
-#define INTERIOR_LIGHT_BAKE_VERSION 5
+/* The version of the interior light bake, which its probes and its
+ * lightmap record. Raise it when a change gives other probes or another
+ * lightmap for the same inputs. */
+#define INTERIOR_LIGHT_BAKE_VERSION 6
 
 /* Computes a hash of everything that a bake of the cooked GLB `glb` reads,
  * except the light strength: the model, the effect library files that it
  * names, the settings of `entry` that change the bake, the denoiser's
  * weights and INTERIOR_LIGHT_BAKE_VERSION. A baked model gives the same hash
- * as before its bake, as the hash leaves out the probes and the reflection
- * plane that the bake wrote (aeron_gltf_cook_remove_interior_light). The
+ * as before its bake, as the hash leaves out the probes, the lightmap and the
+ * reflection plane that the bake wrote
+ * (aeron_gltf_cook_remove_interior_light). The
  * samples count, and may be NULL for the defaults. Two bakes
- * with the same hash give the same probes, except for their intensity.
+ * with the same hash give the same probes and lightmap, except for the
+ * probes' intensity.
  * Returns false if the GLB can't be parsed or a file can't be read. */
 bool interior_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* glb, size_t size,
 							   const char* effects_dir, const InteriorEntry* entry,
 							   const AeronEmissiveLightSamples* samples, uint64_t hash[2]);
 
 typedef enum InteriorLightResult {
-	/* *out holds the GLB with its new probes. */
+	/* *out holds the GLB with its new probes and lightmap. */
 	INTERIOR_LIGHT_BAKED,
 	/* The model already has probes from another bake, such as Blender's,
 	 * and `force` isn't set. */
@@ -125,10 +130,13 @@ typedef struct InteriorLightReport {
 	char summary[384];
 } InteriorLightReport;
 
-/* Bakes the probes of the cooked GLB `glb` (named `name`) for its interior
- * `interior`, with the light step's `samples` (NULL for the defaults). The
- * light strength of `entry` becomes the intensity of the
- * probes. The model also gets a reflection plane on the floor when enough of
+/* Bakes the probes and the lightmap of the cooked GLB `glb` (named `name`)
+ * for its interior `interior`, with the light step's `samples` (NULL for the
+ * defaults). An earlier bake in the GLB is replaced. The light strength of
+ * `entry` becomes the intensity of the probes. The lightmap holds the light
+ * at strength 1. A model that already has an emissive light block from the
+ * cockpit bake keeps it and gets no lightmap, as the game reads one block
+ * per model. The model also gets a reflection plane on the floor when enough of
  * the floor is smooth, or when `entry` turns it on, and loses any plane it
  * had otherwise. On INTERIOR_LIGHT_BAKED, *out holds the new GLB, which the
  * caller frees, and *report gives the result for the caller to log. The

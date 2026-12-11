@@ -19,9 +19,10 @@
  * --library builds an effect library (animated_materials.md).
  * --emissive-light bakes the light of a cooked model's lit surfaces in place
  * (emissive_light.h).
- * --interior-light finds a model's interior (interior.h), bakes its probes
- * from the light of its surfaces (interior_light.h), and writes them into
- * the model in place. With --find-only, it only finds the interior.
+ * --interior-light finds a model's interior (interior.h), bakes the light
+ * of its surfaces into its probes and a lightmap (interior_light.h), and
+ * writes them into the model in place. With --find-only, it only finds the
+ * interior.
  */
 
 #include "bc7_codec.h"
@@ -150,10 +151,11 @@ static void usage(void) {
 					"prints the result as an entry for resources/remaster/interior_light.yaml.\n"
 					"--settings reads that file. An entry for the model there can set the\n"
 					"box, which replaces the search, or turn off the bake. Then, unless\n"
-					"--find-only is given, it bakes the interior's probes from the light of\n"
-					"the model's lit surfaces, and writes them into the model in place. A\n"
-					"model with probes from another bake, such as Blender's, keeps them\n"
-					"unless --force is given. --debug-dir writes images of the light there.\n"
+					"--find-only is given, it bakes the light of the model's lit surfaces\n"
+					"into the interior's probes and into a lightmap of the surfaces around\n"
+					"it, and writes them into the model in place. A model with probes from\n"
+					"another bake, such as Blender's, keeps them unless --force is given.\n"
+					"--debug-dir writes images of the light there.\n"
 					"\n"
 					"Both bakes take --light-samples, the light step's samples per texel\n"
 					"(1024 by default), and --hot-samples, its samples for the brightest lit\n"
@@ -495,8 +497,8 @@ static const char* floor_reflection_text(InteriorFloorReflection reflection) {
 	return "automatic";
 }
 
-/* Bakes the interior light of the model at `path`. So far, only the surface
- * light (interior_light.h). */
+/* Bakes the interior light of the model at `path`: its probes and its
+ * lightmap (interior_light.h). */
 static int bake_interior(const char* path, const char* name, const Interior* interior,
 						 const InteriorEntry* entry, const AeronEmissiveLightSamples* samples,
 						 const char* effects_dir, int threads, const char* debug_dir, bool force) {
