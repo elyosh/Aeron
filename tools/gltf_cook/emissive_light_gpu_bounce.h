@@ -10,20 +10,9 @@
 #include "emissive_light_trace.h"
 
 #include <stdint.h>
-#include <stdlib.h> /* TEST ONLY */
 
-/* The rays per texel: 64, times AERON_INTERIOR_BOUNCE_X when it is set
- * (TEST ONLY). */
-#define EMISSIVE_BOUNCE_RAYS emissive_bounce_rays()
-
-static inline uint32_t emissive_bounce_rays(void) {
-	static uint32_t rays; /* TEST ONLY */
-	if (!rays) {
-		const char* x = getenv("AERON_INTERIOR_BOUNCE_X");
-		rays = 64u * (x && atoi(x) > 0 ? (uint32_t)atoi(x) : 1u);
-	}
-	return rays;
-}
+/* The rays per texel. */
+#define EMISSIVE_BOUNCE_RAYS 64u
 
 /* What a ray hits when it isn't the front of a surface with texels. */
 #define EMISSIVE_BOUNCE_BLOCKED UINT32_MAX    /* the back of a triangle, or a triangle without texels */

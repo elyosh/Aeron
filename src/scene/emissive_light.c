@@ -4,7 +4,6 @@
 
 #include "aeron/log.h"
 
-#include <math.h> /* TEST ONLY */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,29 +31,6 @@ static uint16_t unorm8_half(uint8_t v) {
 	const uint32_t mantissa = bits & 0x7FFFFFu;
 	/* Rounds to nearest. A carry out of the mantissa raises the exponent. */
 	return (uint16_t)(((((bits >> 23) & 0xFFu) - 112u) << 10 | mantissa >> 13) + ((mantissa >> 12) & 1u));
-}
-
-/* TEST ONLY: the half float nearest to v (v >= 0), with subnormals. */
-static uint16_t test_half(float v) {
-	if (!(v > 0.0f))
-		return 0;
-	if (v >= 65504.0f)
-		return 0x7BFF;
-	int e;
-	const float m = frexpf(v, &e); /* v = m * 2^e, m in [0.5, 1) */
-	if (e < -13) {
-		/* Subnormal: v / 2^-24, rounded. */
-		const long q = lrintf(ldexpf(v, 24));
-		return (uint16_t)q;
-	}
-	long q = lrintf(ldexpf(m, 11)); /* 1024..2048 */
-	if (q == 2048) {
-		q = 1024;
-		++e;
-	}
-	if (e + 14 > 30)
-		return 0x7BFF;
-	return (uint16_t)(((uint32_t)(e + 14) << 10) | ((uint32_t)q - 1024u));
 }
 
 /* Writes the sky visibility of the block's texels into the alpha of the
@@ -278,13 +254,9 @@ static bool build_geometry(const AeronGltfModel* model, const AeronFlightEmissiv
 
 /* The sampler of a lightmap: linear and clamped to the edge. */
 static AeronSampler* create_sampler(void) {
-	/* TEST ONLY (AERON_TEST_LIGHTMAP_NEAREST): read the lightmap without
-	 * filtering, so that each texel shows. */
-	const AeronFilter test_filter =
-		getenv("AERON_TEST_LIGHTMAP_NEAREST") ? AERON_FILTER_NEAREST : AERON_FILTER_LINEAR;
 	return Aeron_CreateSampler(&(AeronSamplerDesc) {
-		.min_filter = test_filter,
-		.mag_filter = test_filter,
+		.min_filter = AERON_FILTER_LINEAR,
+		.mag_filter = AERON_FILTER_LINEAR,
 		.mip_filter = AERON_FILTER_NEAREST,
 		.address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
 		.address_v = AERON_ADDRESS_CLAMP_TO_EDGE,
@@ -478,31 +450,6 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 	set->sky = create_buffer(name, "sky", sky_bytes, read);
 	set->has_sky = light->sky_visibility != NULL;
 	fill_sky(light, texels);
-	/* TEST ONLY (AERON_TEST_LIGHTMAP=path): the lightmap's light from the
-	 * cook's dump (AERON_INTERIOR_DUMP): u32 width, height, then the float
-	 * RGB before BC6H, then the same decoded from BC6H. With
-	 * AERON_TEST_LIGHTMAP_DECODED, it takes the decoded one. The lightmap
-	 * passes don't run. */
-	const char* test_path = getenv("AERON_TEST_LIGHTMAP");
-	FILE* test_file = test_path ? fopen(test_path, "rb") : NULL;
-	if (test_file) {
-		uint32_t wh[2] = { 0, 0 };
-		const size_t n = (size_t)light->width * light->height * 3u;
-		float* rgb = malloc(n * sizeof *rgb + 1u);
-		if (rgb && fread(wh, 4, 2, test_file) == 2 && wh[0] == light->width && wh[1] == light->height &&
-			(!getenv("AERON_TEST_LIGHTMAP_DECODED") || fseek(test_file, (long)(n * sizeof *rgb), SEEK_CUR) == 0) &&
-			fread(rgb, sizeof *rgb, n, test_file) == n) {
-			const float scale = AeronScene_EmissiveScale();
-			for (size_t i = 0; i < n / 3u; ++i)
-				for (uint32_t c = 0; c < 3u; ++c)
-					texels[i * 4u + c] = test_half(rgb[3u * i + c] * scale);
-			set->test_fixed = true;
-			Aeron_LogInfo("aeron.scene", "TEST: the emissive light's lightmap comes from %s (%s)", test_path,
-						  getenv("AERON_TEST_LIGHTMAP_DECODED") ? "decoded from BC6H" : "before BC6H");
-		}
-		free(rgb);
-		fclose(test_file);
-	}
 	/* The colours start at 0, as the lightmap's light. */
 	static const float zero_colours[4 * AERON_FLIGHT_EMISSIVE_LIGHT_MAX_EMITTERS];
 	const AeronBufferUploadDesc uploads[7] = {
@@ -808,10 +755,6 @@ void AeronSceneEmissiveLight_Update(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	stats->bytes = set->bytes;
 	if (!(s->emissive_light.strength > 0.0f)) {
 		stats->state = AERON_SCENE_EMISSIVE_LIGHT_OFF;
-		return;
-	}
-	if (set->test_fixed) { /* TEST ONLY */
-		stats->state = AERON_SCENE_EMISSIVE_LIGHT_ON;
 		return;
 	}
 	/* Without emitters or tiles, the lightmap keeps its zeros. */

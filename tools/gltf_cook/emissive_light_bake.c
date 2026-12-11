@@ -12,7 +12,6 @@
 #include "tool_log.h"
 
 #include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -319,25 +318,17 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 
 	/* The emitters. Without any, the model has no block. */
 	uint64_t start = Aeron_NowUs();
-	/* TEST ONLY: AERON_INTERIOR_POINTS_X puts that many times more points on
-	 * the emitters. */
-	const char* test_points_x = getenv("AERON_INTERIOR_POINTS_X");
-	const float test_spread =
-		test_points_x && atof(test_points_x) > 0.0 ? sqrtf((float)atof(test_points_x)) : 1.0f;
 	const EmissiveEmitterInput emitter_input = {
 		.model = model,
 		.parts = slots,
 		.material_scales = settings->material_scales,
 		.texels = &texels,
 		.effects_dir = settings->effects_dir,
-		.texel = fine / test_spread,
+		.texel = fine,
 		.even = true,
 		.jobs = settings->jobs,
 	};
 	ok = emissive_emitters_build(&emitter_input, &emitters);
-	/* TEST ONLY: AERON_INTERIOR_EMITTERS_ONLY stops the bake here. */
-	if (getenv("AERON_INTERIOR_EMITTERS_ONLY"))
-		ok = false;
 	if (!ok)
 		goto done;
 	report->emitters = emitters.count;
@@ -517,32 +508,6 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 	report->bounce_rays = light_report.bounce_rays;
 	report->bounce_seconds = light_report.bounce_seconds;
 	report->denoise_seconds = light_report.denoise_seconds;
-	/* TEST ONLY (AERON_INTERIOR_TRIANGLE_DUMP=path): as in interior_light.c,
-	 * u32 width, height, triangle count, then per triangle f32
-	 * positions[3][3] and u32 corner UVs[3]. Then per triangle: u32
-	 * material, u32 part, u32 1 when it has texels, f32 TEXCOORD_0[3][2] and
-	 * f32 corner normals[3][3], for a Cycles scene of the same triangles. */
-	const char* triangle_dump = getenv("AERON_INTERIOR_TRIANGLE_DUMP");
-	FILE* tf = triangle_dump ? fopen(triangle_dump, "wb") : NULL;
-	if (tf) {
-		const uint32_t head[3] = { out->width, out->height, triangle_count };
-		fwrite(head, 4, 3, tf);
-		for (uint32_t t = 0; t < triangle_count; ++t) {
-			for (uint32_t c = 0; c < 3; ++c)
-				fwrite(emissive_corner(render, t, c)->pos, 4, 3, tf);
-			fwrite(&out->corner_uvs[3 * (size_t)t], 4, 3, tf);
-		}
-		for (uint32_t t = 0; t < triangle_count; ++t) {
-			const uint32_t extra[3] = { emissive_triangle_material(render, t), slots[t],
-										packing.triangle_chart[t] >= 0 };
-			fwrite(extra, 4, 3, tf);
-			for (uint32_t c = 0; c < 3; ++c)
-				fwrite(emissive_corner(render, t, c)->uv, 4, 2, tf);
-			for (uint32_t c = 0; c < 3; ++c)
-				fwrite(emissive_corner(render, t, c)->normal, 4, 3, tf);
-		}
-		fclose(tf);
-	}
 
 done:
 	if (!ok || !packing.chart_count)

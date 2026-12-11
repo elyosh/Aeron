@@ -80,10 +80,6 @@ typedef struct EmissiveEmitter {
 	 * emitters, the largest value of a lamp group's frame table, and for
 	 * screens, the light of white at the default display strength. */
 	float peak;
-	/* TEST ONLY: the light per unit of P that the stage dumps give, per
-	 * channel: `peak` in each, but a lamp group's brightest frame (by
-	 * luminance) in RGB, as the game shows it. */
-	float test_peak_rgb[3];
 	float weight; /* the sum of its points' weights */
 	uint32_t cell_first, cell_count;
 	uint32_t tree_root; /* in tree_nodes */
@@ -195,7 +191,6 @@ typedef struct EmissiveLampGroups {
 	/* [image][group][3]: the group's light in the image, divided by its P,
 	 * both summed over the group's samples by area. */
 	float* table;
-	uint32_t test_found; /* TEST ONLY: the groups found before the cap */
 } EmissiveLampGroups;
 
 /* Splits a material's texels into lamp groups:

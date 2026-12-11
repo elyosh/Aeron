@@ -41,7 +41,6 @@ extern "C" {
 #endif
 
 typedef struct AeronEmissiveLightSet {
-	bool test_fixed; /* TEST ONLY (AERON_TEST_LIGHTMAP): the lightmap came from a file */
 	/* A static lightmap: `lightmap` is BC6H and holds the light, and only
 	 * `lightmap`, `sampler`, the sizes, `uvs`, `copy_count` and `bytes` are
 	 * set. */

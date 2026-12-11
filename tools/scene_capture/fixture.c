@@ -371,9 +371,7 @@ static void set_screen_sources(AeronScene3D* scene, const Fixture* f, double tim
 									.display_strength = f->config.screen_display_strength,
 									.bar_level = .6f,
 									.holo_time = (float)time,
-									/* TEST ONLY: AERON_TEST_NO_HOLOGRAMS hides the holograms, so
-									 * the light checks see the walls behind them. */
-									.holo_fade = getenv("AERON_TEST_NO_HOLOGRAMS") ? 0.0f : 1.0f,
+									.holo_fade = 1.0f,
 									.holo_color = { .01f, .35f, .01f, 1.5f } };
 	for (unsigned source = 0; source < AERON_GLTF_SCREEN_MAX_SOURCES; ++source) {
 		frame.source[source][2] = 1.0f;

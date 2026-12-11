@@ -4,7 +4,6 @@
 #include "envmap.h"
 
 #include <math.h>
-#include <stdio.h> /* TEST ONLY */
 #include <stdlib.h>
 #include <string.h>
 
@@ -482,65 +481,6 @@ static SDL_GPUFence* submit(const Network* n, const Prep* p, int s, float scale)
 	return compute_gpu_submit(commands);
 }
 
-/* TEST ONLY (AERON_TEST_DENOISE_DUMP=folder, AERON_TEST_DENOISE_EMITTERS=
- * comma-separated emitters): writes, for each emitter in the list,
- * e<e>-in.f32 (the prepared image), e<e>-out.f32 (the network's output) and
- * e<e>-mask.u8 (1 at the texels copied back), each with a u32 width and
- * height first, and adds "e scale channels" to scale.txt. */
-static bool test_dump_wanted(uint32_t e) {
-	const char* list = getenv("AERON_TEST_DENOISE_EMITTERS");
-	if (!getenv("AERON_TEST_DENOISE_DUMP") || !list)
-		return false;
-	for (const char* c = list; *c;) {
-		char* end;
-		const unsigned long v = strtoul(c, &end, 10);
-		if (end == c)
-			break;
-		if (v == e)
-			return true;
-		c = *end == ',' ? end + 1 : end;
-	}
-	return false;
-}
-
-static void test_dump_image(uint32_t e, const char* kind, const float* image, uint32_t w, uint32_t h) {
-	char path[1024];
-	snprintf(path, sizeof path, "%s/e%u-%s.f32", getenv("AERON_TEST_DENOISE_DUMP"), e, kind);
-	FILE* f = fopen(path, "wb");
-	if (!f)
-		return;
-	const uint32_t head[2] = { w, h };
-	fwrite(head, 4, 2, f);
-	fwrite(image, 12, (size_t)w * h, f);
-	fclose(f);
-}
-
-static void test_dump_output(const Prep* p, uint32_t e, const float* image) {
-	const EmissiveDenoiseInput* in = p->in;
-	const uint32_t w = in->width, h = in->height;
-	test_dump_image(e, "out", image, w, h);
-	uint8_t* mask = calloc((size_t)w * h + 1, 1);
-	if (!mask)
-		return;
-	for (uint32_t j = p->emitter_first[e]; j < p->emitter_first[e + 1]; ++j) {
-		const AeronFlightEmissiveTile* tile = &in->tiles[p->entry_tile[p->emitter_entries[j]]];
-		for (uint32_t k = 0; k < TILE_TEXELS; ++k) {
-			const size_t at = (size_t)(tile->y * TILE + k / TILE) * w + tile->x * TILE + k % TILE;
-			mask[at] = in->owner[at] != NONE;
-		}
-	}
-	char path[1024];
-	snprintf(path, sizeof path, "%s/e%u-mask.u8", getenv("AERON_TEST_DENOISE_DUMP"), e);
-	FILE* f = fopen(path, "wb");
-	if (f) {
-		const uint32_t head[2] = { w, h };
-		fwrite(head, 4, 2, f);
-		fwrite(mask, 1, (size_t)w * h, f);
-		fclose(f);
-	}
-	free(mask);
-}
-
 /* Waits for slot s and copies back the light of emitter e. */
 static bool finish(const Network* n, const Prep* p, int s, SDL_GPUFence* fence, uint32_t e, float* values) {
 	if (!compute_gpu_wait(&n->gpu->compute, fence))
@@ -548,8 +488,6 @@ static bool finish(const Network* n, const Prep* p, int s, SDL_GPUFence* fence, 
 	const float* image = SDL_MapGPUTransferBuffer(n->gpu->compute.device, n->download[s], false);
 	if (!image)
 		return false;
-	if (test_dump_wanted(e)) /* TEST ONLY */
-		test_dump_output(p, e, image);
 	copy_back(p, e, image, values);
 	SDL_UnmapGPUTransferBuffer(n->gpu->compute.device, n->download[s]);
 	return true;
@@ -574,16 +512,6 @@ EmissiveGpuResult emissive_denoise(AeronEmissiveLightGpu* gpu, const EmissiveDen
 		if (p.emitter_first[e] == p.emitter_first[e + 1])
 			continue;
 		const float scale = prepare(&p, e, values, bands);
-		if (test_dump_wanted(e)) { /* TEST ONLY */
-			test_dump_image(e, "in", p.image, in->width, in->height);
-			char path[1024];
-			snprintf(path, sizeof path, "%s/scale.txt", getenv("AERON_TEST_DENOISE_DUMP"));
-			FILE* f = fopen(path, "a");
-			if (f) {
-				fprintf(f, "%u %.9g %u\n", e, scale, in->emitters->block[e].channels);
-				fclose(f);
-			}
-		}
 		fences[s] = submit(&n, &p, s, scale);
 		if (!fences[s]) {
 			result = EMISSIVE_GPU_NO_ROOM;

@@ -22,9 +22,6 @@
 #define XXH_INLINE_ALL
 #include "xxhash.h"
 
-#define BCDEC_IMPLEMENTATION /* TEST ONLY */
-#include "bcdec.h"
-
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,13 +70,6 @@ static bool touches_box(const AeronGltfModel* render, uint32_t t, const float mi
 
 static double seconds_since(uint64_t start) { return (double)(Aeron_NowUs() - start) / 1e6; }
 
-/* TEST ONLY: an fp16's value. */
-static float test_half(uint16_t h) {
-	const uint32_t e = (h >> 10) & 31, m = h & 1023;
-	const float v = e ? ldexpf((float)(m | 1024), (int)e - 25) : ldexpf((float)m, -24);
-	return (h & 0x8000) ? -v : v;
-}
-
 /* Makes the emissive light block of the surface light `rgb`, the lightmap
  * that the game reads: a static lightmap baked with the probes
  * (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC and WITH_PROBES), at strength 1, in
@@ -90,48 +80,6 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 	const uint32_t tiles = light->tile_count;
 	const uint32_t side = AERON_FLIGHT_EMISSIVE_LIGHT_TILE, count = AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS;
 	AeronFlightEmissiveLight* b = calloc(1, sizeof *b);
-	/* TEST ONLY (AERON_INTERIOR_DILATE): fills the empty texels (all 0) with
-	 * the mean of their filled neighbours, 8 passes, before BC6H. */
-	float* filled = NULL;
-	if (getenv("AERON_INTERIOR_DILATE")) {
-		const size_t n = (size_t)light->width * light->height;
-		filled = malloc(n * 3 * sizeof *filled);
-		float* next = malloc(n * 3 * sizeof *next);
-		if (filled && next) {
-			memcpy(filled, rgb, n * 3 * sizeof *filled);
-			for (int pass = 0; pass < 8; ++pass) {
-				memcpy(next, filled, n * 3 * sizeof *next);
-				for (uint32_t y = 0; y < light->height; ++y)
-					for (uint32_t x = 0; x < light->width; ++x) {
-						const size_t at = (size_t)y * light->width + x;
-						if (filled[3 * at] + filled[3 * at + 1] + filled[3 * at + 2] > 0.0f)
-							continue;
-						float sum[3] = { 0 };
-						int k = 0;
-						for (int dy = -1; dy <= 1; ++dy)
-							for (int dx = -1; dx <= 1; ++dx) {
-								const int nx = (int)x + dx, ny = (int)y + dy;
-								if ((dx | dy) == 0 || nx < 0 || ny < 0 || nx >= (int)light->width ||
-									ny >= (int)light->height)
-									continue;
-								const float* o = &filled[3 * ((size_t)ny * light->width + nx)];
-								if (o[0] + o[1] + o[2] > 0.0f) {
-									sum[0] += o[0], sum[1] += o[1], sum[2] += o[2];
-									++k;
-								}
-							}
-						if (k)
-							for (int c = 0; c < 3; ++c)
-								next[3 * at + c] = sum[c] / (float)k;
-					}
-				float* swap = filled;
-				filled = next;
-				next = swap;
-			}
-			rgb = filled;
-		}
-		free(next);
-	}
 	float* values = malloc(((size_t)tiles * 3 * count + 1) * sizeof *values);
 	const float** kept = malloc(((size_t)tiles + 1) * sizeof *kept);
 	bool ok = b && values && kept;
@@ -186,50 +134,6 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 		}
 		ok = emissive_compress(b, kept, used, jobs);
 	}
-	/* TEST ONLY (AERON_INTERIOR_DUMP=path): writes width, height (u32), the
-	 * lightmap that goes into BC6H, then the same lightmap decoded from the
-	 * BC6H blocks, both as floats in rows, RGB. */
-	const char* dump = getenv("AERON_INTERIOR_DUMP");
-	if (ok && dump) {
-		const size_t n = (size_t)light->width * light->height * 3;
-		float* decoded = calloc(n + 1, sizeof *decoded);
-		FILE* f = fopen(dump, "wb");
-		if (decoded && f) {
-			for (uint32_t i = 0; i < tiles; ++i) {
-				const AeronFlightEmissiveTile* tile = &b->tiles[i];
-				const float scale = test_half(b->entries[i].scale);
-				for (uint32_t q = 0; q < 4; ++q) {
-					float block[16 * 3];
-					bcdec_bc6h_float(b->bc6h_tiles + (size_t)i * AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES +
-										 16 * q,
-									 block, 4 * 3, 0);
-					for (uint32_t y = 0; y < 4; ++y)
-						for (uint32_t x = 0; x < 4; ++x) {
-							const size_t at = (size_t)(tile->y * side + (q >> 1) * 4 + y) * light->width +
-											  tile->x * side + (q & 1) * 4 + x;
-							for (uint32_t c = 0; c < 3; ++c)
-								decoded[3 * at + c] = block[3 * (y * 4 + x) + c] * scale;
-						}
-				}
-			}
-			fwrite(&light->width, 4, 1, f);
-			fwrite(&light->height, 4, 1, f);
-			fwrite(rgb, sizeof *rgb, n, f);
-			fwrite(decoded, sizeof *decoded, n, f);
-			/* Then the tile count (u32), and for each tile its x and y in
-			 * tiles (u32) and its texels that a triangle reads (u64). */
-			fwrite(&tiles, 4, 1, f);
-			for (uint32_t i = 0; i < tiles; ++i) {
-				const uint32_t at[2] = { b->tiles[i].x, b->tiles[i].y };
-				fwrite(at, 4, 2, f);
-				fwrite(&used[i], 8, 1, f);
-			}
-		}
-		if (f)
-			fclose(f);
-		free(decoded);
-	}
-	free(filled);
 	free(values);
 	free(kept);
 	if (!ok && b) {
@@ -440,22 +344,6 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	}
 	if (!ok)
 		goto done;
-	/* TEST ONLY (AERON_INTERIOR_TRIANGLE_DUMP=path): u32 width, height,
-	 * triangle count, then per triangle f32 positions[3][3] (model space)
-	 * and u32 corner UVs[3], for a bake of the same lightmap in Cycles. */
-	const char* triangle_dump = getenv("AERON_INTERIOR_TRIANGLE_DUMP");
-	FILE* tf = triangle_dump ? fopen(triangle_dump, "wb") : NULL;
-	if (tf) {
-		const uint32_t head[3] = { light.width, light.height, triangle_count };
-		fwrite(head, 4, 3, tf);
-		for (uint32_t t = 0; t < triangle_count; ++t) {
-			for (uint32_t c = 0; c < 3; ++c)
-				fwrite(emissive_corner(render, t, c)->pos, 4, 3, tf);
-			fwrite(&light.corner_uvs[3 * (size_t)t], 4, 3, tf);
-		}
-		fclose(tf);
-	}
-
 	/* The light. */
 	out->light = malloc(((size_t)light.width * light.height * 3 + 1) * sizeof *out->light);
 	ok = out->light != NULL;

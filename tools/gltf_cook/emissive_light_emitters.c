@@ -7,7 +7,6 @@
 #include "tool_log.h"
 
 #include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -232,7 +231,6 @@ bool emissive_lamp_groups(const EmissiveLampInput* in, EmissiveLampGroups* out) 
 		if (out->texel_group[t] >= 0)
 			out->texel_group[t] = remap[out->texel_group[t]];
 	out->group_count = kept;
-	out->test_found = group_count; /* TEST ONLY */
 
 	/* The frame table: each group's light in each image, divided by its P. */
 	for (uint32_t s = 0; s < in->sample_count; ++s) {
@@ -259,36 +257,6 @@ bool emissive_lamp_groups(const EmissiveLampInput* in, EmissiveLampGroups* out) 
 					denominator[g] > 0.0 ? (float)(n / denominator[g]) : 0.0f;
 			}
 
-	if (ok) { /* TEST ONLY: how far the run time's emission is from the texture */
-		static const float w[3] = { 0.2126f, 0.7152f, 0.0722f };
-		double error[2] = { 0.0, 0.0 }, total[2] = { 0.0, 0.0 };
-		for (uint32_t s = 0; s < in->sample_count; ++s) {
-			const uint32_t t = in->sample_texel[s];
-			const int32_t g = out->texel_group[t];
-			if (g < 0)
-				continue;
-			for (uint32_t i = 0; i < images; ++i) {
-				if (!in->shows[i])
-					continue;
-				const double weight[2] = { (double)in->sample_area[s] * in->usual[i] * in->image_scale[i],
-										   (double)in->sample_area[s] * in->image_scale[i] };
-				for (int c = 0; c < 3; ++c) {
-					const double real = in->light[3 * ((size_t)t * images + i) + (size_t)c];
-					const double given =
-						(double)out->texel_power[t] * out->table[3 * ((size_t)i * kept + (size_t)g) + (size_t)c];
-					for (int k = 0; k < 2; ++k) {
-						error[k] += weight[k] * w[c] * fabs(given - real);
-						total[k] += weight[k] * w[c] * real;
-					}
-				}
-			}
-		}
-		ToolLog_Write(TOOL_LOG_INFO,
-					  "[aeron_gltf_cook] emissive light: TEST: lamp material of %u texels, %u images: %u groups "
-					  "found, %u kept; emission error %.1f%% over time, %.1f%% with each image the same",
-					  texels, images, group_count, kept, total[0] > 0.0 ? 100.0 * error[0] / total[0] : 0.0,
-					  total[1] > 0.0 ? 100.0 * error[1] / total[1] : 0.0);
-	}
 
 done:
 	free(lum);
@@ -607,7 +575,6 @@ static bool spread_even(const EmissiveEmitterInput* in, ModelTexels* texels, con
 typedef struct Pending {
 	AeronFlightEmissiveEmitter block;
 	float peak;
-	float test_peak_rgb[3]; /* TEST ONLY: EmissiveEmitter.test_peak_rgb */
 	/* The average light per unit of the points' value: RGB, which
 	 * multiplies value[0] for the emitters with one channel. */
 	float average[3];
@@ -643,7 +610,7 @@ static EmissivePoint* pending_add(Builder* b, const AeronFlightEmissiveEmitter* 
 	EmissivePoint* points = malloc((point_count ? point_count : 1) * sizeof *points);
 	if (!points)
 		return NULL;
-	b->pending[b->pending_count++] = (Pending) { *block, peak, { peak, peak, peak }, { 1.0f, 1.0f, 1.0f }, points, 0 };
+	b->pending[b->pending_count++] = (Pending) { *block, peak, { 1.0f, 1.0f, 1.0f }, points, 0 };
 	return points;
 }
 
@@ -699,8 +666,6 @@ static uint32_t point_parts(const RawPoints* raw, const int32_t* keep, uint8_t p
 
 /* Builds the static emitters from the materials with a fixed emission: one
  * per tag-group mask and optional part. */
-static void emission_total(uint32_t material, const float rgb[3], float peak); /* TEST ONLY */
-
 static bool build_static(Builder* b) {
 	const AeronGltfModel* render = b->render;
 
@@ -776,8 +741,6 @@ static bool build_static(Builder* b) {
 				rgb[c] = raw->light[c] * scale;
 			if (max3(rgb) > 0.0f)
 				points[b->pending[b->pending_count - 1].point_count++] = emitter_point(raw, rgb, max3(rgb));
-			if (max3(rgb) > 0.0f)
-				emission_total(material, rgb, 1.0f); /* TEST ONLY */
 		}
 		if (ok && b->raw.count && !b->pending[b->pending_count - 1].point_count)
 			free(b->pending[--b->pending_count].points);
@@ -954,180 +917,6 @@ static void image_texels(Builder* b, const AeronGltfMaterial* m, const Image* im
 	size[1] = (uint32_t)ceilf(fabsf(rect[3]) * (float)height);
 }
 
-/* TEST ONLY (AERON_INTERIOR_EMISSION_DUMP=path): the light that each
- * emitting material gives per unit area, for a Cycles scene of the same
- * light. Records of u32 material, u32 kind (0 static, 1 lamp groups, 2
- * screen), u32 width, height, then f32 RGB per cell in rows, in the
- * material's own UV space: cell (x, y) covers u from x / width to
- * (x + 1) / width, and v likewise, with the UVs wrapped as the emitters
- * wrap them. The light is P times the material's emissiveLightScale times
- * the emitter's peak, so each emitter is at its brightest. */
-static FILE* emission_dump;
-/* TEST ONLY (AERON_INTERIOR_GROUP_DUMP=path, with AERON_INTERIOR_EMISSION_DUMP):
- * per lamp material, u32 material, grid width, height, groups kept, groups
- * found before the cap, images; i32 group per cell (as in the emission
- * dump: the nearest group for the lit cells that points don't use, -1 when
- * unlit); f32 RGB per cell, its own light in its brightest image that shows;
- * f32 [image][cell][3], each cell's light in each image, times its scale;
- * f32 [image][group][3], the frame table times the image's scale; u8 per
- * image, 1 when it shows. */
-static FILE* group_dump;
-/* Per material, the sum of its points' values times their emitter's peak,
- * RGB: written as records of kind 4 (1 x 1), to check the images against. */
-static double* emission_totals;
-
-static void emission_total(uint32_t material, const float rgb[3], float peak) {
-	if (emission_totals)
-		for (int c = 0; c < 3; ++c)
-			emission_totals[3 * (size_t)material + c] += (double)rgb[c] * peak;
-}
-
-static void emission_record(uint32_t material, uint32_t kind, uint32_t width, uint32_t height,
-							const float* rgb) {
-	const uint32_t head[4] = { material, kind, width, height };
-	fwrite(head, 4, 4, emission_dump);
-	fwrite(rgb, sizeof *rgb, (size_t)width * height * 3, emission_dump);
-}
-
-/* TEST ONLY: a lamp material's record. The grid's cells that points use
- * take their texel's P and group. The others take the P that the groups
- * would give them, and the group of the nearest cell that points use. */
-static void dump_lamp_emission(Builder* b, uint32_t material, const Image* images, uint32_t image_count,
-							   const uint32_t grid[2], const uint32_t* texel_index, uint32_t texel_count,
-							   const float* light, const float* scale, const float* usual, const uint8_t* shows,
-							   const EmissiveLampGroups* groups) {
-	const AeronGltfMaterial* m = &b->render->materials[material];
-	const size_t cells = (size_t)grid[0] * grid[1];
-	float* rgb = calloc(cells * 3 + 1, sizeof *rgb);
-	float* power = calloc(cells + 1, sizeof *power);
-	int32_t* group = malloc((cells + 1) * sizeof *group);
-	int32_t* nearest = malloc((cells + 1) * sizeof *nearest);
-	uint32_t* queue = malloc((cells + 1) * sizeof *queue);
-	float* peak = calloc(groups->group_count + 1, sizeof *peak);
-	float* cell_light = malloc(((size_t)image_count * 3 + 1) * sizeof *cell_light);
-	if (rgb && power && group && nearest && queue && peak && cell_light) {
-		for (uint32_t g = 0; g < groups->group_count; ++g)
-			for (uint32_t i = 0; i < image_count; ++i)
-				for (int c = 0; c < 3; ++c) {
-					const float v = groups->table[3 * ((size_t)i * groups->group_count + g) + (size_t)c] * scale[i];
-					peak[g] = v > peak[g] ? v : peak[g];
-				}
-		float material_brightest = 0.0f;
-		for (uint32_t t = 0; t < texel_count; ++t)
-			for (uint32_t i = 0; i < image_count; ++i) {
-				const float v = emissive_luminance(&light[3 * ((size_t)t * image_count + i)]) * scale[i];
-				if (shows[i])
-					material_brightest = v > material_brightest ? v : material_brightest;
-			}
-		uint32_t head = 0, tail = 0;
-		for (size_t cell = 0; cell < cells; ++cell) {
-			nearest[cell] = -2;
-			if (texel_index[cell] != UINT32_MAX) {
-				const uint32_t t = texel_index[cell];
-				group[cell] = groups->texel_group[t];
-				power[cell] = groups->texel_power[t];
-				if (group[cell] >= 0) {
-					nearest[cell] = group[cell];
-					queue[tail++] = (uint32_t)cell;
-				}
-				continue;
-			}
-			const float uv[2] = { ((float)(cell % grid[0]) + 0.5f) / (float)grid[0],
-								  ((float)(cell / grid[0]) + 0.5f) / (float)grid[1] };
-			float brightest = 0.0f, usual_light = 0.0f;
-			for (uint32_t i = 0; i < image_count; ++i) {
-				float v = 0.0f;
-				if (image_light(b, m, &images[i], uv, &cell_light[3 * i]))
-					v = emissive_luminance(&cell_light[3 * i]) * scale[i];
-				usual_light += usual[i] * v;
-				if (shows[i])
-					brightest = v > brightest ? v : brightest;
-			}
-			const bool lit = material_brightest > 0.0f && brightest > LIT * material_brightest;
-			group[cell] = lit ? -2 : -1;
-			power[cell] = lit ? usual_light + POWER_FLOOR * brightest : 0.0f;
-		}
-		while (head < tail) {
-			const uint32_t cell = queue[head++], x = cell % grid[0], y = cell / grid[0];
-			const uint32_t next[4] = { x > 0 ? cell - 1 : UINT32_MAX, x + 1 < grid[0] ? cell + 1 : UINT32_MAX,
-									   y > 0 ? cell - grid[0] : UINT32_MAX,
-									   y + 1 < grid[1] ? cell + grid[0] : UINT32_MAX };
-			for (int k = 0; k < 4; ++k)
-				if (next[k] != UINT32_MAX && nearest[next[k]] == -2) {
-					nearest[next[k]] = nearest[cell];
-					queue[tail++] = next[k];
-				}
-		}
-		const float material_light_scale = material_scale(b, material);
-		for (size_t cell = 0; cell < cells; ++cell) {
-			const int32_t g = group[cell] == -2 ? nearest[cell] : group[cell];
-			const float v = g >= 0 ? power[cell] * material_light_scale * peak[g] : 0.0f;
-			rgb[3 * cell] = rgb[3 * cell + 1] = rgb[3 * cell + 2] = v;
-		}
-		emission_record(material, 1, grid[0], grid[1], rgb);
-		if (group_dump) { /* TEST ONLY */
-			const uint32_t head[6] = { material,           grid[0],    grid[1], groups->group_count,
-									   groups->test_found, image_count };
-			fwrite(head, 4, 6, group_dump);
-			for (size_t cell = 0; cell < cells; ++cell) {
-				const int32_t g = group[cell] == -2 ? nearest[cell] : group[cell];
-				fwrite(&g, 4, 1, group_dump);
-			}
-			for (size_t cell = 0; cell < cells; ++cell) {
-				const float uv[2] = { ((float)(cell % grid[0]) + 0.5f) / (float)grid[0],
-									  ((float)(cell / grid[0]) + 0.5f) / (float)grid[1] };
-				float own[3] = { 0.0f, 0.0f, 0.0f }, best = -1.0f;
-				for (uint32_t i = 0; i < image_count; ++i) {
-					float c[3] = { 0.0f, 0.0f, 0.0f };
-					if (texel_index[cell] != UINT32_MAX)
-						memcpy(c, &light[3 * ((size_t)texel_index[cell] * image_count + i)], sizeof c);
-					else if (!image_light(b, m, &images[i], uv, c))
-						continue;
-					for (int k = 0; k < 3; ++k)
-						c[k] *= scale[i];
-					const float v = emissive_luminance(c);
-					if (shows[i] && v > best) {
-						best = v;
-						memcpy(own, c, sizeof own);
-					}
-				}
-				fwrite(own, 4, 3, group_dump);
-			}
-			for (uint32_t i = 0; i < image_count; ++i)
-				for (size_t cell = 0; cell < cells; ++cell) {
-					const float uv[2] = { ((float)(cell % grid[0]) + 0.5f) / (float)grid[0],
-										  ((float)(cell / grid[0]) + 0.5f) / (float)grid[1] };
-					float c[3] = { 0.0f, 0.0f, 0.0f };
-					if (texel_index[cell] != UINT32_MAX)
-						memcpy(c, &light[3 * ((size_t)texel_index[cell] * image_count + i)], sizeof c);
-					else
-						image_light(b, m, &images[i], uv, c);
-					for (int k = 0; k < 3; ++k)
-						c[k] *= scale[i];
-					fwrite(c, 4, 3, group_dump);
-				}
-			for (uint32_t i = 0; i < image_count; ++i)
-				for (uint32_t g = 0; g < groups->group_count; ++g)
-					for (int k = 0; k < 3; ++k) {
-						const float v =
-							groups->table[3 * ((size_t)i * groups->group_count + g) + (size_t)k] * scale[i];
-						fwrite(&v, 4, 1, group_dump);
-					}
-			for (uint32_t i = 0; i < image_count; ++i) {
-				const uint8_t s = shows[i] ? 1u : 0u;
-				fwrite(&s, 1, 1, group_dump);
-			}
-		}
-	}
-	free(rgb);
-	free(power);
-	free(group);
-	free(nearest);
-	free(queue);
-	free(peak);
-	free(cell_light);
-}
-
 /* Builds the lamp groups of the animated material `material`. */
 static bool build_animated(Builder* b, uint32_t material, Image* images, uint32_t image_capacity) {
 	const AeronGltfModel* render = b->render;
@@ -1225,9 +1014,6 @@ static bool build_animated(Builder* b, uint32_t material, Image* images, uint32_
 			.one_group = diagonal < ONE_GROUP_SIZE,
 		};
 		ok = emissive_lamp_groups(&input, &groups);
-		if (ok && groups.group_count && emission_dump) /* TEST ONLY */
-			dump_lamp_emission(b, material, images, image_count, grid, texel_index, texel_count, light, scale,
-							   usual, shows, &groups);
 	}
 	if (ok && groups.group_count) {
 		/* The frame table, its first row the static emission. */
@@ -1287,17 +1073,6 @@ static bool build_animated(Builder* b, uint32_t material, Image* images, uint32_
 				};
 				EmissivePoint* points = pending_add(b, &block, peak, n);
 				ok = points != NULL;
-				/* TEST ONLY: the group's brightest frame by luminance, in RGB. */
-				for (uint32_t i = 0, best = 0; ok && i < image_count; ++i) {
-					const float* t = &groups.table[3 * ((size_t)i * groups.group_count + g)];
-					const float* bt = &groups.table[3 * ((size_t)best * groups.group_count + g)];
-					if (i == 0 || (0.2126f * t[0] + 0.7152f * t[1] + 0.0722f * t[2]) * scale[i] >
-									  (0.2126f * bt[0] + 0.7152f * bt[1] + 0.0722f * bt[2]) * scale[best])
-						best = i;
-					for (int c = 0; c < 3; ++c)
-						b->pending[b->pending_count - 1].test_peak_rgb[c] =
-							groups.table[3 * ((size_t)best * groups.group_count + g) + (size_t)c] * scale[best];
-				}
 				for (int c = 0; ok && c < 3; ++c) {
 					float* average = &b->pending[b->pending_count - 1].average[c];
 					*average = 0.0f;
@@ -1313,8 +1088,6 @@ static bool build_animated(Builder* b, uint32_t material, Image* images, uint32_
 					const float v[3] = { value, 0.0f, 0.0f };
 					points[b->pending[b->pending_count - 1].point_count++] =
 						emitter_point(&raw->items[k], v, value);
-					const float grey[3] = { value, value, value };
-					emission_total(material, grey, peak); /* TEST ONLY */
 				}
 				out->lamp_group_count += ok;
 			}
@@ -1401,34 +1174,20 @@ static bool build_screen(Builder* b, uint32_t material) {
 		/* The colour points: evenly spread over the screen's area, as its
 		 * points are. */
 		uint32_t picked = 0, seen = 0;
-		/* TEST ONLY (AERON_INTERIOR_COLOUR_POINT_DUMP=path): appends per
-		 * screen u32 material, then per colour point f32 uv[2], pos[3]. */
-		const char* test_colour_path = getenv("AERON_INTERIOR_COLOUR_POINT_DUMP");
-		FILE* test_colour = test_colour_path ? fopen(test_colour_path, "ab") : NULL;
-		if (test_colour)
-			fwrite(&material, 4, 1, test_colour);
 		for (uint32_t k = 0; k < raw->count; ++k) {
 			const RawPoint* r = &raw->items[k];
 			if (r->part != parts[p])
 				continue;
 			const float v[3] = { r->area * scale, 0.0f, 0.0f };
 			points[b->pending[b->pending_count - 1].point_count++] = emitter_point(r, v, v[0]);
-			const float grey[3] = { v[0], v[0], v[0] };
-			emission_total(material, grey, peak); /* TEST ONLY */
 			while (picked < COLOUR_POINTS &&
 				   (picked + 0.5f) * (float)n / (float)COLOUR_POINTS < (float)(seen + 1)) {
 				out->colour_points[out->colour_point_count + picked] =
 					(AeronFlightEmissivePoint) { r->uv[0], r->uv[1], 1.0f, 0u };
-				if (test_colour) {
-					fwrite(r->uv, 4, 2, test_colour);
-					fwrite(r->pos, 4, 3, test_colour);
-				}
 				++picked;
 			}
 			++seen;
 		}
-		if (test_colour)
-			fclose(test_colour);
 		out->colour_point_count += COLOUR_POINTS;
 		++out->screen_count;
 	}
@@ -1485,7 +1244,6 @@ static bool make_cells(Builder* b) {
 		EmissiveEmitter* emitter = &out->emitters[e];
 		out->block[e] = pending->block;
 		emitter->peak = pending->peak;
-		memcpy(emitter->test_peak_rgb, pending->test_peak_rgb, sizeof emitter->test_peak_rgb); /* TEST ONLY */
 		emitter->cell_first = out->cell_count;
 		for (uint32_t k = 0; k < pending->point_count; ++k) {
 			const float* p = pending->points[k].pos;
@@ -1600,51 +1358,9 @@ static bool merge_average(Builder* b) {
 		.group = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
 		.anim_material = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
 	};
-	b->pending[0] = (Pending) { block, 1.0f, { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f }, points, count };
+	b->pending[0] = (Pending) { block, 1.0f, { 1.0f, 1.0f, 1.0f }, points, count };
 	b->pending_count = 1;
 	return true;
-}
-
-/* TEST ONLY: the records of the static and screen materials. A static
- * material's grid is its emissive texture's rect; a screen gives 1. */
-static void dump_other_emission(Builder* b) {
-	const AeronGltfModel* render = b->render;
-	for (uint32_t material = 0; material < render->material_count; ++material) {
-		const AeronGltfMaterial* m = &render->materials[material];
-		const float scale = material_scale(b, material);
-		if (!(scale > 0.0f))
-			continue;
-		if (is_screen(m)) {
-			const float v = scale * EMISSIVE_IMAGE_RADIANCE * DISPLAY_STRENGTH * screen_peak(render, m);
-			const float rgb[3] = { v, v, v };
-			emission_record(material, 2, 1, 1, rgb);
-			continue;
-		}
-		if (!has_static_emission(m) || animated(render, m))
-			continue;
-		const Image image = { .kind = IMAGE_STATIC };
-		uint32_t size[2];
-		image_texels(b, m, &image, size);
-		const char* finer = getenv("AERON_INTERIOR_EMISSION_FINER"); /* TEST ONLY: grid times this */
-		for (int a = 0; a < 2; ++a) {
-			size[a] *= finer ? (uint32_t)atoi(finer) : 1u;
-			size[a] = size[a] < 1u ? 1u : size[a] > 4096u ? 4096u : size[a];
-		}
-		float* rgb = malloc((size_t)size[0] * size[1] * 3 * sizeof *rgb);
-		if (!rgb)
-			return;
-		for (uint32_t y = 0; y < size[1]; ++y)
-			for (uint32_t x = 0; x < size[0]; ++x) {
-				const float uv[2] = { ((float)x + 0.5f) / (float)size[0], ((float)y + 0.5f) / (float)size[1] };
-				float* v = &rgb[3 * ((size_t)y * size[0] + x)];
-				if (!static_light(b->texels, m, uv, v))
-					v[0] = v[1] = v[2] = 0.0f;
-				for (int c = 0; c < 3; ++c)
-					v[c] *= scale;
-			}
-		emission_record(material, 0, size[0], size[1], rgb);
-		free(rgb);
-	}
 }
 
 bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters* out) {
@@ -1676,14 +1392,6 @@ bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters
 				b.material_triangles[b.material_first[m + 1]++] = t;
 		}
 	}
-	const char* emission_path = getenv("AERON_INTERIOR_EMISSION_DUMP"); /* TEST ONLY */
-	emission_dump = ok && emission_path ? fopen(emission_path, "wb") : NULL;
-	const char* group_path = getenv("AERON_INTERIOR_GROUP_DUMP"); /* TEST ONLY */
-	group_dump = emission_dump && group_path ? fopen(group_path, "wb") : NULL;
-	if (emission_dump) {
-		dump_other_emission(&b);
-		emission_totals = calloc(3 * (size_t)render->material_count + 1, sizeof *emission_totals);
-	}
 	ok = ok && build_static(&b);
 	for (uint32_t m = 0; ok && m < render->material_count; ++m)
 		if (material_scale(&b, m) > 0.0f && animated(render, &render->materials[m]))
@@ -1691,25 +1399,6 @@ bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters
 	for (uint32_t m = 0; ok && m < render->material_count; ++m)
 		if (material_scale(&b, m) > 0.0f && is_screen(&render->materials[m]))
 			ok = build_screen(&b, m);
-	if (group_dump) { /* TEST ONLY */
-		fclose(group_dump);
-		group_dump = NULL;
-	}
-	if (emission_dump) { /* TEST ONLY */
-		for (uint32_t m = 0; emission_totals && m < render->material_count; ++m) {
-			const float total[3] = { (float)emission_totals[3 * m], (float)emission_totals[3 * m + 1],
-									 (float)emission_totals[3 * m + 2] };
-			if (total[0] > 0.0f || total[1] > 0.0f || total[2] > 0.0f)
-				emission_record(m, 4, 1, 1, total);
-		}
-		free(emission_totals);
-		emission_totals = NULL;
-		fclose(emission_dump);
-		emission_dump = NULL;
-		if (b.pending_count > AERON_FLIGHT_EMISSIVE_LIGHT_MAX_EMITTERS)
-			ToolLog_Write(TOOL_LOG_WARNING, LOG_PREFIX "TEST: the emission dump has the %u emitters that get dropped",
-						  b.pending_count - AERON_FLIGHT_EMISSIVE_LIGHT_MAX_EMITTERS);
-	}
 	if (ok && input->average)
 		ok = merge_average(&b);
 	else if (ok)
@@ -1718,29 +1407,6 @@ bool emissive_emitters_build(const EmissiveEmitterInput* input, EmissiveEmitters
 		ok = make_cells(&b) && emissive_tree_build(out);
 	if (!ok)
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
-	/* TEST ONLY (AERON_INTERIOR_EMITTER_POINT_DUMP=path): u32 emitter count;
-	 * per emitter u32 kind, material, point count, then per point f32
-	 * pos[3], value[3]. */
-	const char* point_path = getenv("AERON_INTERIOR_EMITTER_POINT_DUMP");
-	FILE* point_file = ok && point_path ? fopen(point_path, "wb") : NULL;
-	if (point_file) {
-		fwrite(&out->count, 4, 1, point_file);
-		for (uint32_t e = 0; e < out->count; ++e) {
-			const EmissiveEmitter* em = &out->emitters[e];
-			uint32_t count = 0;
-			for (uint32_t c = em->cell_first; c < em->cell_first + em->cell_count; ++c)
-				count += out->cells[c].point_count;
-			const uint32_t head[3] = { out->block[e].kind, out->block[e].material, count };
-			fwrite(head, 4, 3, point_file);
-			for (uint32_t c = em->cell_first; c < em->cell_first + em->cell_count; ++c)
-				for (uint32_t i = 0; i < out->cells[c].point_count; ++i) {
-					const EmissivePoint* pt = &out->points[out->cells[c].point_first + i];
-					fwrite(pt->pos, 4, 3, point_file);
-					fwrite(pt->value, 4, 3, point_file);
-				}
-		}
-		fclose(point_file);
-	}
 	for (uint32_t e = 0; e < b.pending_count; ++e)
 		free(b.pending[e].points);
 	free(b.pending);

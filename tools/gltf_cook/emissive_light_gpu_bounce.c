@@ -7,9 +7,7 @@
 
 #define TILE_TEXELS AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS
 /* The tiles of a batch: 4M rays, 16 MiB of hits. */
-/* TEST ONLY: was 1024u. Fewer tiles with more rays per texel, so that the
- * buffers keep their size. */
-#define BATCH_TILES (1024u * 64u / EMISSIVE_BOUNCE_RAYS)
+#define BATCH_TILES 1024u
 /* The upload buffer holds the texels, then a zero for the ray counter, then
  * the texels' points from POINTS_AT when the input has them. */
 #define TEXEL_BYTES ((uint64_t)BATCH_TILES * TILE_TEXELS * sizeof(EmissiveGpuTexel))
@@ -19,7 +17,7 @@
 typedef struct BounceParams {
 	uint32_t texel_base, texel_count, width, height;
 	uint32_t tris_at, masked_at, alpha_at, stride;
-	uint32_t rays_at, pass, rays, pad; /* rays: TEST ONLY */
+	uint32_t rays_at, pass, pad[2];
 } BounceParams;
 
 /* The buffers of one batch. Two batches are in flight: one on the GPU, the
@@ -56,7 +54,6 @@ static EmissiveGpuResult upload_scene(Bounce* bounce) {
 		.masked_at = bvh.masked_at,
 		.alpha_at = bvh.alpha_at,
 		.pass = in->pass,
-		.rays = EMISSIVE_BOUNCE_RAYS, /* TEST ONLY */
 	};
 	return bounce->bvh && bounce->corner_uvs ? EMISSIVE_GPU_DONE : EMISSIVE_GPU_NO_ROOM;
 }

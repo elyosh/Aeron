@@ -27,8 +27,7 @@ cbuffer Params : register(b0, space2) {
 	uint g_stride;      // threads per row of the dispatch
 	uint g_rays_at;     // the ray counter in g_out
 	uint g_pass;        // the bounce's pass: each pass casts other rays
-	uint g_rays;        // TEST ONLY: the rays per texel (EMISSIVE_BOUNCE_RAYS)
-	uint g_pad2;
+	uint g_pad1, g_pad2;
 };
 
 #include "emissive_light_random.hlsli"
@@ -36,7 +35,7 @@ cbuffer Params : register(b0, space2) {
 
 #define PI 3.14159265358979323846f
 #define LIFT 0.00005f
-#define BOUNCE_RAYS g_rays // TEST ONLY: was 64u
+#define BOUNCE_RAYS 64u
 // The most points of a texel: EMISSIVE_GPU_TEXEL_POINTS.
 #define POINTS 16u
 #define NONE 0xFFFFFFFFu
