@@ -907,7 +907,7 @@ static bool write_probes(const InteriorProbes* probes, const AeronFlightReflecti
 	return ok;
 }
 
-bool interior_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* glb, size_t size,
+bool interior_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, size_t size,
 							   const char* effects_dir, const InteriorEntry* entry,
 							   const AeronEmissiveLightSamples* samples, uint64_t hash[2]) {
 	uint8_t* bare = NULL;
@@ -946,7 +946,7 @@ bool interior_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* 
 		const uint64_t glb_size = bare_size;
 		XXH3_128bits_update(state, numbers, sizeof numbers);
 		XXH3_128bits_update(state, box, sizeof box);
-		XXH3_128bits_update(state, gpu->denoiser_hash, sizeof gpu->denoiser_hash);
+		XXH3_128bits_update(state, denoiser_hash, 2 * sizeof *denoiser_hash);
 		if (has_source) {
 			XXH3_128bits_update(state, source, sizeof source);
 		} else {

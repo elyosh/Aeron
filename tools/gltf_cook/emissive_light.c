@@ -265,7 +265,13 @@ static bool find_libraries(const cJSON* node, const char*** names, size_t* count
 	return true;
 }
 
-bool aeron_emissive_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* glb, size_t size,
+void aeron_emissive_light_denoiser_hash(const void* denoiser, size_t size, uint64_t hash[2]) {
+	const XXH128_hash_t h = XXH3_128bits(denoiser, size);
+	hash[0] = h.low64;
+	hash[1] = h.high64;
+}
+
+bool aeron_emissive_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, size_t size,
 									 const char* effects_dir, const AeronEmissiveLightHints* hints,
 									 const AeronEmissiveLightSamples* samples, bool force, uint64_t hash[2]) {
 	Glb g = { 0 };
@@ -292,7 +298,7 @@ bool aeron_emissive_light_input_hash(const AeronEmissiveLightGpu* gpu, const uin
 									 has_source,
 									 hints->has_craft_source };
 		XXH3_128bits_update(state, numbers, sizeof numbers);
-		XXH3_128bits_update(state, gpu->denoiser_hash, sizeof gpu->denoiser_hash);
+		XXH3_128bits_update(state, denoiser_hash, 2 * sizeof *denoiser_hash);
 		if (hints->has_craft_source) {
 			XXH3_128bits_update(state, hints->craft_source, sizeof hints->craft_source);
 		} else {

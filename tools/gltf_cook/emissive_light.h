@@ -153,9 +153,15 @@ typedef enum AeronEmissiveLightResult {
  * the light from the previous import. */
 #define EMISSIVE_LIGHT_BAKE_VERSION 6
 
-/* Computes the key of a bake of the cooked GLB `glb` on `gpu`. It hashes
- * the model's `sourceHash` (cooked_glb.h), the hints, the samples, `force`,
- * the denoiser's weights and EMISSIVE_LIGHT_BAKE_VERSION. When the hints
+/* Hashes the `size` bytes of the denoiser's weights file, for the bakes'
+ * keys. */
+void aeron_emissive_light_denoiser_hash(const void* denoiser, size_t size, uint64_t hash[2]);
+
+/* Computes the key of a bake of the cooked GLB `glb`. It doesn't need a
+ * GPU, so the caller can look for a stored bake before it opens one. It
+ * hashes the model's `sourceHash` (cooked_glb.h), the hints, the samples,
+ * `force`, `denoiser_hash` (aeron_emissive_light_denoiser_hash) and
+ * EMISSIVE_LIGHT_BAKE_VERSION. When the hints
  * have the craft model's `sourceHash`, it hashes that instead of the eye
  * and the parts. The key then only depends on file contents and constants,
  * so every machine computes the same key for the same model of the same
@@ -164,7 +170,7 @@ typedef enum AeronEmissiveLightResult {
  * between machines.
  * Two bakes with the same key give the same light. Returns false if the
  * GLB can't be parsed or a file can't be read. */
-bool aeron_emissive_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* glb, size_t size,
+bool aeron_emissive_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, size_t size,
 									 const char* effects_dir, const AeronEmissiveLightHints* hints,
 									 const AeronEmissiveLightSamples* samples, bool force, uint64_t hash[2]);
 

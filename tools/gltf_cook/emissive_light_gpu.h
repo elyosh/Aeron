@@ -58,7 +58,6 @@ struct AeronEmissiveLightGpu {
 	SDL_GPUComputePipeline* pipelines[EMISSIVE_PIPELINE_COUNT];
 	Cnn denoiser; /* holds the convolutions' pipelines */
 	CnnConv layers[EMISSIVE_DENOISE_LAYERS];
-	uint64_t denoiser_hash[2]; /* hashes the denoiser's weights file */
 };
 
 void emissive_gpu_lock(AeronEmissiveLightGpu* gpu);

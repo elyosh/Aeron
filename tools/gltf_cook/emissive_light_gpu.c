@@ -4,9 +4,6 @@
 
 #include <SDL3/SDL.h>
 
-#define XXH_INLINE_ALL
-#include "xxhash.h"
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -95,9 +92,6 @@ AeronEmissiveLightGpu* aeron_emissive_light_gpu_open(const void* denoiser, size_
 		}
 		gpu->layers[l].relu = true;
 	}
-	const XXH128_hash_t hash = XXH3_128bits(denoiser, size);
-	gpu->denoiser_hash[0] = hash.low64;
-	gpu->denoiser_hash[1] = hash.high64;
 	return gpu;
 fail:
 	ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "can't find a GPU that the bake can use (%s)",

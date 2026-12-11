@@ -95,9 +95,10 @@ void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfMo
  * lightmap for the same inputs. */
 #define INTERIOR_LIGHT_BAKE_VERSION 8
 
-/* Computes the key of a bake of the cooked GLB `glb`. It hashes the model's
- * `sourceHash` (cooked_glb.h), the settings of `entry` that change the bake
- * (not the light strength), the samples, the denoiser's weights and
+/* Computes the key of a bake of the cooked GLB `glb`, without a GPU. It
+ * hashes the model's `sourceHash` (cooked_glb.h), the settings of `entry`
+ * that change the bake (not the light strength), the samples,
+ * `denoiser_hash` (aeron_emissive_light_denoiser_hash) and
  * INTERIOR_LIGHT_BAKE_VERSION, so every machine computes the same key for
  * the same model of the same mod. A model without a `sourceHash` gets a
  * hash of the effect library files that it names and of its own bytes
@@ -108,7 +109,7 @@ void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfMo
  * with the same key give the same probes and lightmap, except for the
  * probes' intensity.
  * Returns false if the GLB can't be parsed or a file can't be read. */
-bool interior_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* glb, size_t size,
+bool interior_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, size_t size,
 							   const char* effects_dir, const InteriorEntry* entry,
 							   const AeronEmissiveLightSamples* samples, uint64_t hash[2]);
 
