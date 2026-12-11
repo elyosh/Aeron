@@ -26,6 +26,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define LIGHT_PACK_EXTENSION ".aelp"
 #define LIGHT_PACK_MAGIC "AELP"
 #define LIGHT_PACK_VERSION 1u
 #define LIGHT_PACK_HEADER_SIZE 48u

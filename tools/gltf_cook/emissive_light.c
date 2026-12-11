@@ -179,7 +179,10 @@ static void drop_old_block(Glb* glb, int root) {
 						   (cJSON_IsNumber(length) ? length->valuedouble : -1.0);
 		cJSON* buffer = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(glb->json, "buffers"), 0);
 		const cJSON* buffer_index = cJSON_GetObjectItemCaseSensitive(last, "buffer");
-		if (cJSON_IsNumber(offset) && cJSON_IsNumber(length) && end == (double)glb->bin_size &&
+		/* A GLB file pads its binary chunk to 4 bytes, so up to 3 bytes of
+		 * padding can follow the view. */
+		const double padding = (double)glb->bin_size - end;
+		if (cJSON_IsNumber(offset) && cJSON_IsNumber(length) && padding >= 0.0 && padding < 4.0 &&
 			(!buffer_index || (cJSON_IsNumber(buffer_index) && buffer_index->valueint == 0)) && buffer) {
 			glb->bin_size = (size_t)offset->valuedouble;
 			cJSON_DeleteItemFromArray(views, view->valueint);
