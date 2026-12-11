@@ -8313,7 +8313,9 @@ struct Atlas
 		for (uint32_t c = 0; c < chartCount; c++) {
 			Chart *chart = m_charts[c];
 			// Compute chart scale
-			float scale = 1.0f;
+			// OpenXWA: a chart whose parameterization collapsed to a line has no parametric area. It then keeps the
+			// scale of the positions, like the other charts, instead of one texel per unit whatever texelsPerUnit is.
+			float scale = m_texelsPerUnit;
 			if (chart->parametricArea != 0.0f) {
 				scale = sqrtf(chart->surfaceArea / chart->parametricArea) * m_texelsPerUnit;
 				XA_ASSERT(isFinite(scale));

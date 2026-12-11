@@ -2,3 +2,14 @@ xatlas, commit f700c7790aaa030e794b52ba7791a05c085faf0c (2022-07-26)
 https://github.com/jpcy/xatlas
 
 Only source/xatlas is kept: xatlas.cpp, xatlas.h and xatlas_c.h.
+
+Local change, marked "OpenXWA" in xatlas.cpp:
+
+- Packing: a chart with no parametric area is scaled by texelsPerUnit, like
+  the other charts. Upstream gives it one texel per unit whatever the texel
+  size is. A very thin triangle (47 m long and a few micrometres wide in the
+  TFTC rebel platform hangar) can make a chart whose parameterization
+  collapses to a line. Whether it does depends on the compiler's
+  floating-point code: it did on x86-64 Linux and not on arm64 macOS. That
+  chart was then 4729 texels long at any texel size, so the hangar's
+  lightmap never fitted.
