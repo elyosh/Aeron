@@ -41,9 +41,8 @@
  * into another enclosed space. */
 #define DOOR 0.25f
 #define DOOR_DROP 0.05f
-/* Limits for interior_problems. */
+/* The limit for interior_problems. */
 #define SPARSE_SHARE 0.25f
-#define WIDE_SIZE 600.0f
 
 /* A part mask that shows every optional part. */
 #define ALL_PARTS 0xFFFFFFFFu
@@ -437,9 +436,6 @@ uint32_t interior_problems(const Interior* interior) {
 	uint32_t problems = interior->fill_limit ? INTERIOR_FILL_LIMIT : 0u;
 	if (interior->filled < SPARSE_SHARE)
 		problems |= INTERIOR_SPARSE;
-	for (int k = 0; k < 3; ++k)
-		if (interior->max[k] - interior->min[k] > WIDE_SIZE)
-			problems |= INTERIOR_WIDE;
 	return problems;
 }
 

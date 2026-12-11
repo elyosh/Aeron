@@ -676,8 +676,6 @@ static int find_interior(int argc, char** argv) {
 					  "[aeron_gltf_cook] %s: the voxels fill only %.0f%% of the box. The fill may have "
 					  "leaked out of the interior",
 					  name, 100.0 * interior.filled);
-	if (problems & INTERIOR_WIDE)
-		ToolLog_Write(TOOL_LOG_WARNING, "[aeron_gltf_cook] %s: the interior is wider than 600 m", name);
 	if (problems)
 		ToolLog_Write(TOOL_LOG_WARNING,
 					  "[aeron_gltf_cook] %s: check the interior. If it's wrong, add its box to "

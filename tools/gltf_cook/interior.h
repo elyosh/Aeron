@@ -28,10 +28,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* The fill stops after this many voxels, which is 8 million m³. In XWAU
- * 2025, the largest interiors are the asteroid base cave, with 874,000
- * voxels, and the space colony bay, with 418,000. */
-#define INTERIOR_MAX_VOXELS 1000000u
+/* The fill stops after this many voxels, which is 32 million m³. The limit
+ * only bounds the search's time and memory when the fill leaks into a very
+ * large model. It isn't a guess of how large an interior can be. Searches
+ * of 3 to 4 million voxels took 6 to 21 s and under 250 MiB. The largest
+ * interior known is the Predator Star Destroyer's hangar decks and docking
+ * well in TFTC, with 1,675,000 voxels. */
+#define INTERIOR_MAX_VOXELS 4000000u
 
 typedef enum InteriorResult {
 	INTERIOR_FOUND,
@@ -53,8 +56,6 @@ enum {
 	INTERIOR_FILL_LIMIT = 1u << 0,
 	/* The voxels fill less than 25% of the box. */
 	INTERIOR_SPARSE = 1u << 1,
-	/* The box is wider than 600 m on one axis. */
-	INTERIOR_WIDE = 1u << 2,
 };
 
 typedef struct Interior {
