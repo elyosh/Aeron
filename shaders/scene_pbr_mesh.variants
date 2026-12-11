@@ -9,6 +9,7 @@
 #   ibl             lighting from an environment map
 #   probes          lighting from the model's probes and an environment map
 #   mirror          a lighter version of probes, for the floor's mirrored view
+#   lightmap        with probes or mirror: reads a static lightmap
 #   anim            material animation
 #   details         material animation with detail layers
 #   list            uses the instance's light list instead of the light clusters
@@ -108,6 +109,32 @@ scene_pbr_mesh_mirror_details
 scene_pbr_mesh_mask_mirror
 scene_pbr_mesh_mask_mirror_anim
 scene_pbr_mesh_mask_mirror_details
+
+scene_pbr_mesh_probes_lightmap
+scene_pbr_mesh_probes_lightmap_list
+scene_pbr_mesh_probes_lightmap_anim
+scene_pbr_mesh_probes_lightmap_anim_list
+scene_pbr_mesh_probes_lightmap_details
+scene_pbr_mesh_probes_lightmap_details_list
+scene_pbr_mesh_mask_probes_lightmap
+scene_pbr_mesh_mask_probes_lightmap_list
+scene_pbr_mesh_mask_probes_lightmap_anim
+scene_pbr_mesh_mask_probes_lightmap_anim_list
+scene_pbr_mesh_mask_probes_lightmap_details
+scene_pbr_mesh_mask_probes_lightmap_details_list
+scene_pbr_mesh_blend_probes_lightmap
+scene_pbr_mesh_blend_probes_lightmap_list
+scene_pbr_mesh_blend_probes_lightmap_anim
+scene_pbr_mesh_blend_probes_lightmap_anim_list
+scene_pbr_mesh_blend_probes_lightmap_details
+scene_pbr_mesh_blend_probes_lightmap_details_list
+
+scene_pbr_mesh_mirror_lightmap
+scene_pbr_mesh_mirror_lightmap_anim
+scene_pbr_mesh_mirror_lightmap_details
+scene_pbr_mesh_mask_mirror_lightmap
+scene_pbr_mesh_mask_mirror_lightmap_anim
+scene_pbr_mesh_mask_mirror_lightmap_details
 
 scene_pbr_mesh_debug
 scene_pbr_mesh_mask_debug

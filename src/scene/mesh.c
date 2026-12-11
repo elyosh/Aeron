@@ -268,9 +268,11 @@ static uint32_t populate_material_entries(AeronPbrMaterialEntry* entries, const 
 }
 
 /* Usage flags of the mesh's material, screen and animation buffers. When
- * the mesh has the emissive light, its colour pass reads them too. */
+ * the mesh has the animated emissive light, its colour pass reads them
+ * too. */
 static uint32_t mesh_storage_usage(const AeronSceneMesh* s) {
-	return AERON_BUFFER_USAGE_STORAGE | (s->emissive_light ? AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ : 0u);
+	const int animated = s->emissive_light && !s->emissive_light->is_static;
+	return AERON_BUFFER_USAGE_STORAGE | (animated ? AERON_BUFFER_USAGE_COMPUTE_STORAGE_READ : 0u);
 }
 
 static int build_material_storage(AeronSceneMesh* s, const AeronGltfModel* model,

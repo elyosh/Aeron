@@ -12,8 +12,9 @@
 #define TILE_TEXELS AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS
 /* Tiles per task. */
 #define CHUNK 64u
-/* The largest finite fp16. */
+/* The largest finite fp16, and 1. */
 #define HALF_MAX 0x7BFFu
+#define HALF_ONE 0x3C00u
 
 /* Converts a value of at least 0 to fp16, rounding to nearest even and
  * clamping to the largest finite fp16. */
@@ -121,18 +122,23 @@ static void encode_bc4(const CompressJob* job, AeronFlightEmissiveEntry* entry, 
 }
 
 /* Writes a BC6H entry's light, divided by its scale, into tile `slot` of the
- * RGB image. Texel k takes the value of texel source[k]. */
+ * RGB image. Texel k takes the value of texel source[k]. In a static
+ * lightmap (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC), the scale is 1, so that
+ * the BC6H tiles hold the light itself: the renderer reads them as one
+ * texture, and its filter mixes texels of neighbouring tiles. */
 static void place_bc6h(const CompressJob* job, AeronFlightEmissiveEntry* entry, uint32_t slot, const float* v,
 					   const uint8_t* source) {
+	const bool unit = (job->light->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC) != 0;
 	float most = 0.0f;
 	for (uint32_t k = 0; k < 3 * TILE_TEXELS; ++k)
 		most = fmaxf(most, v[k]);
-	entry->scale = entry_scale(most);
+	entry->scale = unit ? HALF_ONE : entry_scale(most);
 	const float inverse = 1.0f / half_value(entry->scale);
+	const float top = unit ? 65504.0f : 1.0f;
 	float* out = &job->rgb[(size_t)slot * TILE_TEXELS * 3];
 	for (uint32_t k = 0; k < TILE_TEXELS; ++k)
 		for (uint32_t c = 0; c < 3; ++c)
-			out[3 * k + c] = fminf(fmaxf(v[c * TILE_TEXELS + source[k]] * inverse, 0.0f), 1.0f);
+			out[3 * k + c] = fminf(fmaxf(v[c * TILE_TEXELS + source[k]] * inverse, 0.0f), top);
 }
 
 static void compress_chunk(void* context, int index) {

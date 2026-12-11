@@ -37,8 +37,8 @@ typedef struct InteriorSurface {
 	/* All the emitters of the model, merged into one at their average
 	 * light. The grid's light step uses them too. */
 	EmissiveEmitters emitters;
-	/* The light as an emissive light block, for the game: one static
-	 * emitter at strength 1, in BC6H. */
+	/* The light as an emissive light block, for the game: a static
+	 * lightmap baked with the probes, at strength 1, in BC6H. */
 	AeronFlightEmissiveLight* block;
 } InteriorSurface;
 
@@ -93,7 +93,7 @@ void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfMo
 /* The version of the interior light bake, which its probes and its
  * lightmap record. Raise it when a change gives other probes or another
  * lightmap for the same inputs. */
-#define INTERIOR_LIGHT_BAKE_VERSION 6
+#define INTERIOR_LIGHT_BAKE_VERSION 7
 
 /* Computes a hash of everything that a bake of the cooked GLB `glb` reads,
  * except the light strength: the model, the effect library files that it

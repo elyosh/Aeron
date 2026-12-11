@@ -65,7 +65,8 @@ typedef struct AeronScenePbrVsBlock {
 	uint32_t table_component_count;
 	float prev_view_proj[16];
 	float prev_model_to_world[16];
-	/* The instance takes its mesh's emissive light (AeronScenePreparedInstance). */
+	/* The emissive light the instance takes: AeronScenePreparedInstance's
+	 * AERON_SCENE_EMISSIVE_* bits. */
 	uint32_t emissive_light;
 	uint32_t _pad[3];
 } AeronScenePbrVsBlock; /* 384 B */
@@ -176,6 +177,7 @@ typedef enum PbrMeshFeature {
 	AERON_PBR_FEATURE_DETAILS = 1 << 7,
 	AERON_PBR_FEATURE_LIST = 1 << 8,
 	AERON_PBR_FEATURE_DEBUG = 1 << 9,
+	AERON_PBR_FEATURE_LIGHTMAP = 1 << 10,
 } PbrMeshFeature;
 
 typedef struct PbrMeshVariant {
@@ -637,7 +639,7 @@ static AeronGraphicsPipeline* pbr_anim_pipeline(struct AeronScene3D* s, int kind
  *
  * Each family below has its own `_list` shaders: plain, with image-based
  * lighting, with animation, with detail layers, and the probe variants at
- * each animation level. */
+ * each animation level, without and with a static lightmap. */
 enum {
 	PBR_LIST_PLAIN,
 	PBR_LIST_IBL,
@@ -648,14 +650,18 @@ enum {
 	PBR_LIST_PROBES,
 	PBR_LIST_PROBES_ANIM,
 	PBR_LIST_PROBES_DETAILS,
+	PBR_LIST_PROBES_LIGHTMAP,
+	PBR_LIST_PROBES_LIGHTMAP_ANIM,
+	PBR_LIST_PROBES_LIGHTMAP_DETAILS,
 };
 
 /* Returns the `_list` family that matches the pipeline pbr_bind_draw would
  * use. `anim` is the instance's animation level. `probe` is nonzero when
- * the instance draws with a probe variant. */
-static int pbr_list_family(const struct AeronScene3D* s, int anim, int probe) {
+ * the instance draws with a probe variant, and `lightmap` when that variant
+ * reads a static lightmap. */
+static int pbr_list_family(const struct AeronScene3D* s, int anim, int probe, int lightmap) {
 	if (probe) {
-		return PBR_LIST_PROBES + anim;
+		return (lightmap ? PBR_LIST_PROBES_LIGHTMAP : PBR_LIST_PROBES) + anim;
 	}
 	const int ibl = s->pbr_environment_set != 0;
 	if (anim && s->effect_atlas) {
@@ -683,12 +689,16 @@ static AeronGraphicsPipeline* pbr_list_pipeline(struct AeronScene3D* s, int fami
 		AERON_PBR_FEATURE_PROBES,
 		AERON_PBR_FEATURE_PROBES | AERON_PBR_FEATURE_ANIM,
 		AERON_PBR_FEATURE_PROBES | AERON_PBR_FEATURE_DETAILS,
+		AERON_PBR_FEATURE_PROBES | AERON_PBR_FEATURE_LIGHTMAP,
+		AERON_PBR_FEATURE_PROBES | AERON_PBR_FEATURE_LIGHTMAP | AERON_PBR_FEATURE_ANIM,
+		AERON_PBR_FEATURE_PROBES | AERON_PBR_FEATURE_LIGHTMAP | AERON_PBR_FEATURE_DETAILS,
 	};
 	if (family < 0 || family >= AERON_PBR_LIST_FAMILY_COUNT || !pbr_color_kind(kind)) {
 		return NULL;
 	}
 	const int variant = pbr_color_variant(kind);
-	const int animated = family != PBR_LIST_PLAIN && family != PBR_LIST_IBL && family != PBR_LIST_PROBES;
+	const int animated = family != PBR_LIST_PLAIN && family != PBR_LIST_IBL && family != PBR_LIST_PROBES &&
+						 family != PBR_LIST_PROBES_LIGHTMAP;
 	if (!s->pbr_list_tried[family]) {
 		s->pbr_list_tried[family] = 1;
 		if (animated && !s->pbr_anim_vs)
@@ -773,10 +783,10 @@ int AeronScenePbr_PrepareMesh(struct AeronScene3D* s, const AeronSceneMesh* mesh
 }
 
 /* The probe variant pipeline of a colour kind at animation level `anim`
- * (pbr_instance_anim_level); NULL for kinds without one (screens) or when
- * its shaders don't load. */
+ * (pbr_instance_anim_level), with a static lightmap when `lightmap`; NULL
+ * for kinds without one (screens) or when its shaders don't load. */
 static AeronGraphicsPipeline* pbr_probe_pipeline(struct AeronScene3D* s, int kind, AeronCullMode cull,
-												 int anim) {
+												 int anim, int lightmap) {
 	/* Feature flags for the five shaders of each animation level: probes
 	 * with plain, mask and blend, then mirror with plain and mask. */
 	static const uint32_t probe_features[5] = {
@@ -790,16 +800,18 @@ static AeronGraphicsPipeline* pbr_probe_pipeline(struct AeronScene3D* s, int kin
 		return NULL;
 	}
 	const int details = anim == 2;
-	if (!s->pbr_probe_tried[details]) {
-		s->pbr_probe_tried[details] = 1;
+	if (!s->pbr_probe_tried[lightmap][details]) {
+		s->pbr_probe_tried[lightmap][details] = 1;
 		if (!s->pbr_anim_vs)
 			s->pbr_anim_vs = pbr_shader("scene_pbr_mesh_anim.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 3);
+		const uint32_t extra = lightmap ? AERON_PBR_FEATURE_LIGHTMAP : 0u;
+		AeronShader*(*fs)[5] = s->pbr_probe_fs[lightmap];
 		for (int v = 0; v < 5; ++v) {
 			if (details) {
-				s->pbr_probe_fs[2][v] = pbr_mesh_shader(probe_features[v] | AERON_PBR_FEATURE_DETAILS);
+				fs[2][v] = pbr_mesh_shader(probe_features[v] | extra | AERON_PBR_FEATURE_DETAILS);
 			} else {
-				s->pbr_probe_fs[0][v] = pbr_mesh_shader(probe_features[v]);
-				s->pbr_probe_fs[1][v] = pbr_mesh_shader(probe_features[v] | AERON_PBR_FEATURE_ANIM);
+				fs[0][v] = pbr_mesh_shader(probe_features[v] | extra);
+				fs[1][v] = pbr_mesh_shader(probe_features[v] | extra | AERON_PBR_FEATURE_ANIM);
 			}
 		}
 	}
@@ -808,15 +820,15 @@ static AeronGraphicsPipeline* pbr_probe_pipeline(struct AeronScene3D* s, int kin
 	const int variant = kind == AERON_PBR_PIPE_PLANAR        ? 3
 						: kind == AERON_PBR_PIPE_PLANAR_MASK ? 4
 															 : pbr_color_variant(kind);
-	AeronShader* shader = s->pbr_probe_fs[anim][variant];
+	AeronShader* shader = s->pbr_probe_fs[lightmap][anim][variant];
 	if (!vs || !shader) {
 		return NULL;
 	}
-	AeronGraphicsPipeline** pipe = &s->pbr_probe_pipes[anim][kind][cull];
+	AeronGraphicsPipeline** pipe = &s->pbr_probe_pipes[lightmap][anim][kind][cull];
 	if (!*pipe) {
 		*pipe = pbr_pipeline_create(s, pbr_state_kind(kind), cull, vs, shader);
 		if (!*pipe && cull != AERON_CULL_NONE)
-			return pbr_probe_pipeline(s, kind, AERON_CULL_NONE, anim);
+			return pbr_probe_pipeline(s, kind, AERON_CULL_NONE, anim, lightmap);
 	}
 	return *pipe;
 }
@@ -1264,20 +1276,23 @@ void AeronScenePbr_Release(struct AeronScene3D* s) {
 			}
 		}
 		s->pbr_anim_tried[details] = 0;
-		s->pbr_probe_tried[details] = 0;
+		s->pbr_probe_tried[0][details] = 0;
+		s->pbr_probe_tried[1][details] = 0;
 	}
-	for (int anim = 0; anim < 3; ++anim) {
-		for (int kind = 0; kind < AERON_PBR_PIPE_KIND_COUNT; kind++) {
-			for (int cull = 0; cull < 3; cull++) {
-				if (s->pbr_probe_pipes[anim][kind][cull])
-					Aeron_DestroyGraphicsPipeline(s->pbr_probe_pipes[anim][kind][cull]);
-				s->pbr_probe_pipes[anim][kind][cull] = NULL;
+	for (int lightmap = 0; lightmap < 2; ++lightmap) {
+		for (int anim = 0; anim < 3; ++anim) {
+			for (int kind = 0; kind < AERON_PBR_PIPE_KIND_COUNT; kind++) {
+				for (int cull = 0; cull < 3; cull++) {
+					if (s->pbr_probe_pipes[lightmap][anim][kind][cull])
+						Aeron_DestroyGraphicsPipeline(s->pbr_probe_pipes[lightmap][anim][kind][cull]);
+					s->pbr_probe_pipes[lightmap][anim][kind][cull] = NULL;
+				}
 			}
-		}
-		for (int v = 0; v < 5; ++v) {
-			if (s->pbr_probe_fs[anim][v])
-				Aeron_DestroyShader(s->pbr_probe_fs[anim][v]);
-			s->pbr_probe_fs[anim][v] = NULL;
+			for (int v = 0; v < 5; ++v) {
+				if (s->pbr_probe_fs[lightmap][anim][v])
+					Aeron_DestroyShader(s->pbr_probe_fs[lightmap][anim][v]);
+				s->pbr_probe_fs[lightmap][anim][v] = NULL;
+			}
 		}
 	}
 	for (int family = 0; family < AERON_PBR_LIST_FAMILY_COUNT; ++family) {
@@ -1683,6 +1698,12 @@ static int pbr_instance_listed(struct AeronScene3D* s, int i) {
 	return 1;
 }
 
+/* Whether instance `i` takes a static lightmap this frame, which its probe
+ * variant reads (pbr_bind_draw). */
+static int pbr_instance_lightmap(const struct AeronScene3D* s, int i) {
+	return (s->prepared_instances[i].emissive_light & AERON_SCENE_EMISSIVE_STATIC) != 0;
+}
+
 /* The probe-set key of instance `i`'s colour draws (pbr_bind_draw): -1
  * without a set, else the set times 2, plus 1 when the instance is the
  * owner of the first set and takes the floor's reflection. */
@@ -1700,12 +1721,14 @@ static int pbr_set_key(const struct AeronScene3D* s, int i) {
  * >= 0, pbr_set_key) draws with the probe variant, its set bound in place
  * of the screen textures (t10, t11), its buffer at storage slot 4 and the
  * lighting block with its fields; `bound_set` tracks the key bound, -1 for
- * the screen textures, which screen draws get back. Debug views draw
- * without probes. With `listed`, the instance has a light list
- * (pbr_instance_listed) and draws with the `_list` version of that
- * pipeline when one exists. */
+ * the screen textures, which screen draws get back. With `lightmap`, the
+ * instance takes a static lightmap (AERON_SCENE_EMISSIVE_STATIC) and draws
+ * with the probe variant that reads it, or without the lightmap when that
+ * variant doesn't load. Debug views draw without probes. With `listed`, the
+ * instance has a light list (pbr_instance_listed) and draws with the
+ * `_list` version of that pipeline when one exists. */
 static int pbr_bind_draw(struct AeronScene3D* s, AeronRenderPass* pass, int kind, AeronCullMode cull,
-						 const AeronSceneMeshInstance* in, int set_key, int listed,
+						 const AeronSceneMeshInstance* in, int set_key, int lightmap, int listed,
 						 AeronGraphicsPipeline** bound, int* bound_set) {
 	AeronGraphicsPipeline* probe = NULL;
 	const int anim = pbr_instance_anim_level(s, in);
@@ -1714,7 +1737,13 @@ static int pbr_bind_draw(struct AeronScene3D* s, AeronRenderPass* pass, int kind
 #ifdef AERON_DEBUG_UI
 		if (!pbr_debug_pipeline(s, kind, cull))
 #endif
-			probe = pbr_probe_pipeline(s, kind, cull, anim);
+		{
+			probe = lightmap ? pbr_probe_pipeline(s, kind, cull, anim, 1) : NULL;
+			if (!probe) {
+				lightmap = 0;
+				probe = pbr_probe_pipeline(s, kind, cull, anim, 0);
+			}
+		}
 	}
 	if (!probe) {
 		if (pbr_screen_base_kind(kind) >= 0 && *bound_set >= 0) {
@@ -1725,7 +1754,7 @@ static int pbr_bind_draw(struct AeronScene3D* s, AeronRenderPass* pass, int kind
 			pbr_bind_effect_textures(s, pass);
 		}
 		AeronGraphicsPipeline* list =
-			listed ? pbr_list_pipeline(s, pbr_list_family(s, anim, 0), kind, cull) : NULL;
+			listed ? pbr_list_pipeline(s, pbr_list_family(s, anim, 0, 0), kind, cull) : NULL;
 		if (!list) {
 			return pbr_bind_pipeline(s, pass, kind, cull, anim, bound);
 		}
@@ -1738,7 +1767,7 @@ static int pbr_bind_draw(struct AeronScene3D* s, AeronRenderPass* pass, int kind
 	if (listed) {
 		/* The `_list` pipeline needs the same bindings as the probe
 		 * variant. */
-		AeronGraphicsPipeline* list = pbr_list_pipeline(s, pbr_list_family(s, anim, 1), kind, cull);
+		AeronGraphicsPipeline* list = pbr_list_pipeline(s, pbr_list_family(s, anim, 1, lightmap), kind, cull);
 		if (list) {
 			probe = list;
 		}
@@ -1863,7 +1892,8 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 		const AeronCullMode cull = (AeronCullMode)in->cull_mode;
 		const int set = depth_only ? -1 : pbr_set_key(s, i);
 		const int listed = !depth_only && pbr_instance_listed(s, i);
-		if (!pbr_bind_draw(s, pass, pipe_kind, cull, in, set, listed, &bound, &bound_set)) {
+		if (!pbr_bind_draw(s, pass, pipe_kind, cull, in, set, pbr_instance_lightmap(s, i), listed, &bound,
+						   &bound_set)) {
 			return 0;
 		}
 
@@ -1890,7 +1920,7 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 			Aeron_DrawIndexed(pass, plain_count, 0, 0);
 		}
 		if (screen_count != 0) {
-			if (!pbr_bind_draw(s, pass, screen_kind, cull, in, -1, listed, &bound, &bound_set)) {
+			if (!pbr_bind_draw(s, pass, screen_kind, cull, in, -1, 0, listed, &bound, &bound_set)) {
 				return 0;
 			}
 			Aeron_DrawIndexed(pass, screen_count, plain_count, 0);
@@ -1925,7 +1955,7 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 			const int set = depth_only ? -1 : pbr_set_key(s, i);
 			const int listed = !depth_only && pbr_instance_listed(s, i);
 			if (!pbr_bind_draw(s, pass, plain_count != 0 ? mask_kind : mask_screen_kind, cull, in, set,
-							   listed, &bound, &bound_set)) {
+							   pbr_instance_lightmap(s, i), listed, &bound, &bound_set)) {
 				return 0;
 			}
 			if (m != bound_mesh) {
@@ -1940,7 +1970,7 @@ int AeronScenePbr_DrawInstances(struct AeronScene3D* s, AeronCommandBuffer* cmd,
 				Aeron_DrawIndexed(pass, plain_count, m->mask_index_offset, 0);
 			}
 			if (screen_count != 0) {
-				if (!pbr_bind_draw(s, pass, mask_screen_kind, cull, in, -1, listed, &bound, &bound_set)) {
+				if (!pbr_bind_draw(s, pass, mask_screen_kind, cull, in, -1, 0, listed, &bound, &bound_set)) {
 					return 0;
 				}
 				Aeron_DrawIndexed(pass, screen_count, m->mask_index_offset + plain_count, 0);
@@ -2288,7 +2318,8 @@ int AeronScenePbr_DrawTransparentInstances(struct AeronScene3D* s, AeronRenderPa
 			}
 		}
 		const int listed = pbr_instance_listed(s, i);
-		if (!pbr_bind_draw(s, pass, blend_kind, cull, in, pbr_set_key(s, i), listed, &bound, &bound_set)) {
+		if (!pbr_bind_draw(s, pass, blend_kind, cull, in, pbr_set_key(s, i), pbr_instance_lightmap(s, i),
+						   listed, &bound, &bound_set)) {
 			return 0;
 		}
 		if (m != bound_mesh) {
@@ -2306,7 +2337,7 @@ int AeronScenePbr_DrawTransparentInstances(struct AeronScene3D* s, AeronRenderPa
 			Aeron_DrawIndexed(pass, plain_count, m->blend_index_offset, 0);
 		}
 		if (m->blend_screen_index_count != 0 && layer == layered) {
-			if (!pbr_bind_draw(s, pass, pbr_screen_kind(blend_kind), cull, in, -1, listed, &bound,
+			if (!pbr_bind_draw(s, pass, pbr_screen_kind(blend_kind), cull, in, -1, 0, listed, &bound,
 							   &bound_set)) {
 				return 0;
 			}

@@ -27,6 +27,19 @@ float4 emissive_light_sample(uint surface_flags, float2 lightmap_uv)
     return float4(fs_emissive_light_strengths.x * lm.rgb, lerp(1.0f, lm.a, fs_emissive_light_strengths.z));
 }
 
+/* A static lightmap (AeronEmissiveLightSet.is_static), which the
+ * `lightmap` variants read: its light, irradiance / pi at strength 1, or 0
+ * where the surface takes none. Sets `replaces` when the light replaces the
+ * diffuse light of the probe grid. */
+float3 static_lightmap_sample(uint surface_flags, float2 lightmap_uv, out bool replaces)
+{
+    replaces = false;
+    if ((surface_flags & PBR_SURFACE_STATIC_LIGHTMAP) == 0u || lightmap_uv.x < 0.0f)
+        return float3(0.0f, 0.0f, 0.0f);
+    replaces = (surface_flags & PBR_SURFACE_LIGHTMAP_REPLACES_PROBES) != 0u;
+    return g_emissive_light.SampleLevel(g_emissive_light_sampler, lightmap_uv, 0.0f).rgb;
+}
+
 /* Isolate mode 12: the lightmap's texels as a checker, so their size and
  * shape show, shaded by N.V. Surfaces without a lightmap UV are dark
  * blue-grey. */

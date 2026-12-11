@@ -12,15 +12,21 @@
 
 /* The bits of PbrForwardVSOut.surface_flags: the surface receives the key
  * light's shadow, it reads that shadow from the screen-space pass, it gives
- * out no light (AeronSceneMeshInstance.dark_tag_groups), and it takes its
- * mesh's emissive light. They share one value because some variants never
- * read some of them. On its own, such a value would be dropped by the
- * compiler from their inputs, and Direct3D 12 rejects a pipeline whose
- * fragment inputs sit in other registers than the vertex outputs. */
+ * out no light (AeronSceneMeshInstance.dark_tag_groups), it takes its
+ * mesh's animated emissive light, it takes a static lightmap (which the
+ * `lightmap` variants read), and that lightmap replaces the diffuse light of
+ * its probe grid. The last three are the bits of the draw's emissive_light
+ * (AERON_SCENE_EMISSIVE_* in src/scene/internal.h), shifted left by 3.
+ * They share one value because some variants never read some of them. On
+ * its own, such a value would be dropped by the compiler from their inputs,
+ * and Direct3D 12 rejects a pipeline whose fragment inputs sit in other
+ * registers than the vertex outputs. */
 #define PBR_SHADOW_RECEIVE 1u
 #define PBR_SHADOW_SCREEN 2u
 #define PBR_SURFACE_DARK 4u
 #define PBR_SURFACE_EMISSIVE_LIGHT 8u
+#define PBR_SURFACE_STATIC_LIGHTMAP 16u
+#define PBR_SURFACE_LIGHTMAP_REPLACES_PROBES 32u
 
 struct PbrForwardVSOut {
 	float4 position : SV_Position;

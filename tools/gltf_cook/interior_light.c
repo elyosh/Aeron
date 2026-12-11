@@ -81,9 +81,10 @@ static float test_half(uint16_t h) {
 }
 
 /* Makes the emissive light block of the surface light `rgb`, the lightmap
- * that the game reads: one static emitter at strength 1, in BC6H. `used`
- * marks the texels that a triangle reads, as emissive_lightmap_used gives
- * them. */
+ * that the game reads: a static lightmap baked with the probes
+ * (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC and WITH_PROBES), at strength 1, in
+ * BC6H. `used` marks the texels that a triangle reads, as
+ * emissive_lightmap_used gives them. */
 static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, const uint64_t* used,
 					   const AeronGltfModel* render, float texel, int jobs, AeronFlightEmissiveLight** out) {
 	const uint32_t tiles = light->tile_count;
@@ -164,6 +165,7 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 			b->frame_rows[f] = AERON_FLIGHT_EMISSIVE_LIGHT_NONE;
 		b->frame_keys_hash = Aeron_FlightEmissiveLightFrameKeysHash(render);
 		b->decode_width = DECODED_PAGES_WIDTH;
+		b->flags = AERON_FLIGHT_EMISSIVE_LIGHT_STATIC | AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES;
 		b->entry_count = tiles;
 		b->bc6h_tile_count = tiles;
 		for (uint32_t i = 0; i < tiles; ++i) {
@@ -214,6 +216,14 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 			fwrite(&light->height, 4, 1, f);
 			fwrite(rgb, sizeof *rgb, n, f);
 			fwrite(decoded, sizeof *decoded, n, f);
+			/* Then the tile count (u32), and for each tile its x and y in
+			 * tiles (u32) and its texels that a triangle reads (u64). */
+			fwrite(&tiles, 4, 1, f);
+			for (uint32_t i = 0; i < tiles; ++i) {
+				const uint32_t at[2] = { b->tiles[i].x, b->tiles[i].y };
+				fwrite(at, 4, 2, f);
+				fwrite(&used[i], 8, 1, f);
+			}
 		}
 		if (f)
 			fclose(f);

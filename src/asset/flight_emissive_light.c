@@ -348,6 +348,9 @@ static AeronFlightEmissiveLightResult read_tiles(Reader* r) {
 /* An fp16 above 0 and finite. */
 static bool positive_half(uint16_t bits) { return bits != 0 && bits < 0x7C00u; }
 
+/* 1 as an fp16. */
+#define HALF_ONE 0x3C00u
+
 static AeronFlightEmissiveLightResult read_entries(Reader* r) {
 	AeronFlightEmissiveLight* out = r->out;
 	const uint8_t* p;
@@ -507,8 +510,13 @@ static AeronFlightEmissiveLightResult read_header(Reader* r) {
 	if (out->part_count > AERON_FLIGHT_EMISSIVE_LIGHT_MAX_PARTS)
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "%u optional parts: the most allowed is %u",
 					out->part_count, AERON_FLIGHT_EMISSIVE_LIGHT_MAX_PARTS);
-	if (out->flags & ~AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY)
+	const uint32_t known = AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY | AERON_FLIGHT_EMISSIVE_LIGHT_STATIC |
+						   AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES;
+	if (out->flags & ~known)
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "unknown flags 0x%x", out->flags);
+	if ((out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES) &&
+		!(out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC))
+		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "the WITH_PROBES flag needs the STATIC flag");
 	if (out->corner_count != r->render->index_count || out->corner_count % 3)
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "%u corner UVs for a model of %u indices",
 					out->corner_count, r->render->index_count);
@@ -563,6 +571,27 @@ static AeronFlightEmissiveLightResult map_model(Reader* r) {
 	return AERON_FLIGHT_EMISSIVE_LIGHT_OK;
 }
 
+/* A static lightmap (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC) has one static RGB
+ * emitter, one entry per tile at scale 1, no BC4 tiles and no sky
+ * visibility, so that its BC6H tiles are its light. */
+static AeronFlightEmissiveLightResult check_static(Reader* r) {
+	const AeronFlightEmissiveLight* out = r->out;
+	if (!(out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC))
+		return AERON_FLIGHT_EMISSIVE_LIGHT_OK;
+	if (out->emitter_count != 1 || out->emitters[0].kind != AERON_FLIGHT_EMISSIVE_STATIC ||
+		out->emitters[0].channels != 3 || out->bc4_tile_count ||
+		(out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY))
+		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
+					"a static lightmap must have one static RGB emitter, and no BC4 tiles or sky visibility");
+	for (uint32_t t = 0; t < out->tile_count; ++t) {
+		const AeronFlightEmissiveTile* tile = &out->tiles[t];
+		if (tile->entry_count != 1 || out->entries[tile->entry_first].scale != HALF_ONE)
+			return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
+						"tile %u of a static lightmap must have one entry, at scale 1", t);
+	}
+	return AERON_FLIGHT_EMISSIVE_LIGHT_OK;
+}
+
 static AeronFlightEmissiveLightResult read_all(Reader* r) {
 	const AeronFlightEmissiveLightResult ok = AERON_FLIGHT_EMISSIVE_LIGHT_OK;
 	AeronFlightEmissiveLightResult result;
@@ -573,7 +602,8 @@ static AeronFlightEmissiveLightResult read_all(Reader* r) {
 		(result = read_table(r, table_words)) != ok || (result = read_frame_rows(r)) != ok ||
 		(result = read_corner_uvs(r)) != ok || (result = read_tiles(r)) != ok ||
 		(result = check_emitters(r)) != ok || (result = read_entries(r)) != ok ||
-		(result = read_data(r)) != ok || (result = read_sky_visibility(r)) != ok)
+		(result = read_data(r)) != ok || (result = read_sky_visibility(r)) != ok ||
+		(result = check_static(r)) != ok)
 		return result;
 	if (r->at != r->size)
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "%zu extra bytes at the end of the block",

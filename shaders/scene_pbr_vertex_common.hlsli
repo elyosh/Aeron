@@ -137,8 +137,9 @@ cbuffer GltfMeshVSUniforms : register(b0, space1) {
 	/* Previous transforms used by the velocity-producing vertex variants. */
 	row_major float4x4 prev_view_proj;
 	row_major float4x4 prev_craft_to_world;
-	/* The instance takes its mesh's emissive light: lightmap_uvs holds a UV
-	 * per vertex. */
+	/* The emissive light that the instance takes (AERON_SCENE_EMISSIVE_*
+	 * bits), 0 for none. When it takes one, lightmap_uvs holds a UV per
+	 * vertex. */
 	uint emissive_light;
 };
 #endif

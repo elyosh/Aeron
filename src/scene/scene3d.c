@@ -7,6 +7,7 @@
 
 #include "internal.h"
 
+#include "aeron/scene/emissive_light.h"
 #include "aeron/scene/environment.h"
 #include "aeron/scene/particles.h"
 #include "aeron/scene/ribbons.h"
@@ -2968,10 +2969,23 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 		prepared->probe_set = prepared->view_mask ? scene_instance_probe_set_for_box(s, instance, box) : -1;
 		prepared->batch = -1;
 		prepared->emission = prepared->view_mask && scene_instance_emission(s, instance, prepared);
-		if (!emissive_light_taken && prepared->view_mask && instance->emissive_light && instance->mesh &&
-			instance->mesh->emissive_light) {
-			prepared->emissive_light = 1;
+		const AeronEmissiveLightSet* light = prepared->view_mask && instance->emissive_light && instance->mesh
+												 ? instance->mesh->emissive_light
+												 : NULL;
+		if (light && !light->is_static && !emissive_light_taken) {
+			prepared->emissive_light = AERON_SCENE_EMISSIVE_ANIMATED;
 			emissive_light_taken = 1;
+		} else if (light && light->is_static && prepared->probe_set >= 0) {
+			/* A lightmap baked with the model's probes holds their light, so
+			 * it replaces their grid's diffuse light, but only with the set
+			 * that the instance owns. With another set, its light wouldn't
+			 * match that set's. Another static lightmap adds its light to
+			 * the set's. */
+			const int own_set = instance->probe_set_owner == prepared->probe_set + 1;
+			if (!light->with_probes)
+				prepared->emissive_light = AERON_SCENE_EMISSIVE_STATIC;
+			else if (own_set)
+				prepared->emissive_light = AERON_SCENE_EMISSIVE_STATIC | AERON_SCENE_EMISSIVE_REPLACES_PROBES;
 		}
 		if (prepared->view_mask) {
 			scene_instance_order_key(s, box, &key);

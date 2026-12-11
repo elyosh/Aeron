@@ -225,8 +225,11 @@ typedef struct AeronSceneMeshInstance {
 	uint32_t dark_tag_groups;
 	/* The instance takes the light that its mesh's lit surfaces cast on it,
 	 * when the mesh has an emissive light (AeronSceneMesh.emissive_light).
-	 * Only the first visible instance with the flag takes it each frame.
-	 * These instances are never drawn in a batch. */
+	 * An animated light goes to the first visible instance with the flag
+	 * each frame. A static lightmap goes to every instance with the flag
+	 * that has a probe set; one baked with the model's probes only while
+	 * the instance owns its set (probe_set_owner). These instances are never
+	 * drawn in a batch. */
 	uint8_t emissive_light;
 } AeronSceneMeshInstance;
 

@@ -61,7 +61,9 @@
  * buffer at storage slot 4. AERON_PBR_MIRROR 1 (with the probes) shades the
  * floor's mirrored view (planar_reflection.c), which the floor blurs: no
  * visibility pass, floor reflection or point lights, and the probe light
- * the surface takes in place of the probes' reflection. AERON_PBR_LIGHT_LIST
+ * the surface takes in place of the probes' reflection. AERON_PBR_LIGHTMAP 1
+ * (with the probes) reads a static lightmap (static_lightmap_sample) for
+ * the instances that take one. AERON_PBR_LIGHT_LIST
  * 1 (the `_list` shaders) is for an instance that has a light list: the
  * shader loops over the list and doesn't look up the fragment's clusters
  * (accumulate_listed_lights). All keep this shader's cost for ordinary
@@ -88,6 +90,9 @@
 #ifndef AERON_PBR_WORD_MIRROR
 #define AERON_PBR_WORD_MIRROR 0
 #endif
+#ifndef AERON_PBR_WORD_LIGHTMAP
+#define AERON_PBR_WORD_LIGHTMAP 0
+#endif
 #ifndef AERON_PBR_WORD_ANIM
 #define AERON_PBR_WORD_ANIM 0
 #endif
@@ -109,6 +114,7 @@
 #define AERON_PBR_ALPHA_BLEND AERON_PBR_WORD_BLEND
 #define AERON_PBR_DETAILS AERON_PBR_WORD_DETAILS
 #define AERON_PBR_MIRROR AERON_PBR_WORD_MIRROR
+#define AERON_PBR_LIGHTMAP AERON_PBR_WORD_LIGHTMAP
 #define AERON_PBR_LIGHT_LIST AERON_PBR_WORD_LIST
 #define AERON_PBR_DEBUG_VIEWS AERON_PBR_WORD_DEBUG
 #if AERON_PBR_WORD_ANIM || AERON_PBR_WORD_DETAILS
@@ -1068,6 +1074,18 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     bool  probe_occlusion = fs_occlusion_origin.w != 0.0f;
     float occlusion_diffuse =
         probe_occlusion ? probe_occlusion_diffuse(probe_point, probe_model_direction(N)) : 1.0f;
+#if AERON_PBR_LIGHTMAP
+    /* A lightmap baked with the probes holds the light of their grid at
+     * the surface itself, so it takes the place of the grid's diffuse
+     * light. It's added after the key light's shadow below, with the
+     * grid's strength and occlusions. It doesn't fade with the grid's
+     * weight: it holds the light wherever the model has texels, outside
+     * the grid too. The grid still gives the scale of the reflections
+     * (grid_luminance). */
+    bool lightmap_replaces;
+    const float3 lightmap_rgb = static_lightmap_sample(i.surface_flags, i.lightmap_uv, lightmap_replaces);
+    if (lightmap_replaces) grid_rgb = float3(0.0f, 0.0f, 0.0f);
+#endif
     environment_diffuse_rgb = lerp(environment_diffuse_rgb, grid_rgb * occlusion_diffuse, grid_weight);
     ambient_rgb *= 1.0f - grid_weight;
 #endif
@@ -1187,6 +1205,15 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
         key_occlusion = 1.0f - key_probe_shadow * grid_weight * (1.0f - key_visibility) * from_key_side;
         environment_diffuse_rgb *= key_occlusion;
     }
+#if AERON_PBR_LIGHTMAP
+    /* A static lightmap that doesn't replace the grid's light is light from
+     * the model's own lit surfaces. It takes the emissive light's strength,
+     * as the static emitters of the animated lightmap do. */
+    if (lightmap_replaces)
+        environment_diffuse_rgb += lightmap_rgb * fs_probe_diffuse.rgb * (occlusion_diffuse * key_occlusion);
+    else
+        environment_diffuse_rgb += lightmap_rgb * (fs_emission.x * fs_emissive_light_strengths.x);
+#endif
 #endif
     /* The light of the model's lit surfaces, which no shadow or occlusion
      * above applies to: the bake already traced it. The model's walls hide

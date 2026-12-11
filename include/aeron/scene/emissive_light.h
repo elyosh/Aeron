@@ -21,6 +21,13 @@
  * since the last update. The lightmap pass adds up the baked light at each
  * texel of the tiles that these emitters reach, multiplied by the colours.
  * The other tiles keep their light.
+ *
+ * A static lightmap (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC), such as a
+ * hangar's, never changes. Its set is only the lightmap, made from the
+ * block's BC6H tiles, and the UVs. No pass runs for it, and every instance
+ * that takes it reads it. Only the probe shaders read it for now, so an
+ * instance takes it only while it has a probe set (see
+ * AeronSceneMeshInstance.emissive_light).
  */
 
 #include <stdbool.h>
@@ -35,10 +42,19 @@ extern "C" {
 
 typedef struct AeronEmissiveLightSet {
 	bool test_fixed; /* TEST ONLY (AERON_TEST_LIGHTMAP): the lightmap came from a file */
+	/* A static lightmap: `lightmap` is BC6H and holds the light, and only
+	 * `lightmap`, `sampler`, the sizes, `uvs`, `copy_count` and `bytes` are
+	 * set. */
+	bool is_static;
+	/* With is_static: the lightmap was baked with the model's probes
+	 * (AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES). */
+	bool with_probes;
 	/* RGBA16F, width x height texels: the light in rgb, as irradiance / pi,
 	 * and the sky visibility in alpha. The PBR shaders sample it with
 	 * `sampler`, linear and clamped to the edge. Its light starts at 0,
-	 * which is the light of emitters whose colour is 0. */
+	 * which is the light of emitters whose colour is 0. A static lightmap is
+	 * BC6H, with the light in rgb. Its texels outside the block's tiles are
+	 * 0. */
 	AeronTexture* lightmap;
 	AeronSampler* sampler;
 	uint32_t width;
@@ -108,7 +124,8 @@ typedef struct AeronEmissiveLightGeometry {
 } AeronEmissiveLightGeometry;
 
 /* Builds the set of `model`, whose render arrays the block `light` was read
- * against, and uploads it with `cmd`. The lightmap starts at zero. Fills
+ * against, and uploads it with `cmd`. The lightmap starts at zero, except a
+ * static one, which holds its light. Fills
  * `geometry`, which the caller uploads and frees with
  * AeronEmissiveLightGeometry_Free. Returns NULL and leaves `geometry` empty
  * when the set can't be made, with a warning that names `name`: the mesh
@@ -116,6 +133,7 @@ typedef struct AeronEmissiveLightGeometry {
 AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, const AeronFlightModel* model,
 													const char* name, AeronEmissiveLightGeometry* geometry);
 /* Creates the tables buffer, after the mesh's animation records are built.
+ * Does nothing for a static set, which has no tables.
  * `frame_records[f]` is the animation record of the model's flipbook frame
  * f, or AERON_FLIGHT_EMISSIVE_LIGHT_NONE when the frame has no record.
  * `record_count` is the number of animation records, 0 when the mesh has

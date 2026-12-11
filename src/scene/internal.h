@@ -38,7 +38,7 @@
  * light. */
 #define AERON_SCENE_LIGHT_LIST_MIN_VIEW_SHARE 0.125f
 /* The number of shader families that have `_list` shaders (pbr.c). */
-#define AERON_PBR_LIST_FAMILY_COUNT 9
+#define AERON_PBR_LIST_FAMILY_COUNT 12
 #define AERON_SCENE_CLUSTER_DEFAULT_TILE_SIZE 32u
 #define AERON_SCENE_CLUSTER_MAX_TILE_SIZE 64u
 #define AERON_SCENE_CLUSTER_TILE_ALIGNMENT 8u
@@ -160,6 +160,18 @@ typedef struct AeronSceneMeshOverlayEntry {
 	uint32_t projection_count;
 } AeronSceneMeshOverlayEntry;
 
+/* The bits of AeronScenePreparedInstance.emissive_light. The vertex shader
+ * shifts them into the surface flags, from PBR_SURFACE_EMISSIVE_LIGHT on
+ * (scene_pbr_vsout.hlsli). */
+/* The animated lightmap, which every PBR shader reads. */
+#define AERON_SCENE_EMISSIVE_ANIMATED 0x1u
+/* A static lightmap (AeronEmissiveLightSet.is_static), which only the
+ * `lightmap` shaders read. */
+#define AERON_SCENE_EMISSIVE_STATIC 0x2u
+/* With STATIC: the lightmap replaces the diffuse light of the instance's
+ * probe grid. Without it, it adds to that light. */
+#define AERON_SCENE_EMISSIVE_REPLACES_PROBES 0x4u
+
 typedef struct AeronScenePreparedInstance {
 	/* float4 bases of the current and previous mesh tables in the frame's
 	 * storage; both hold at least table_component_count components. */
@@ -182,9 +194,12 @@ typedef struct AeronScenePreparedInstance {
 	 * batched; if their batch can't be stored, the flag is cleared and the
 	 * instance draws as usual. */
 	uint8_t emission;
-	/* Set when the instance takes its mesh's emissive light this frame:
-	 * the first visible instance with AeronSceneMeshInstance.emissive_light
-	 * whose mesh has the light. */
+	/* The emissive light the instance takes this frame, as
+	 * AERON_SCENE_EMISSIVE_* bits, 0 for none: the animated light for the
+	 * first visible instance with AeronSceneMeshInstance.emissive_light
+	 * whose mesh has it, and a static lightmap for each such instance that
+	 * has a probe set. The vertex shader moves these bits into the surface
+	 * flags (scene_pbr_vsout.hlsli). */
 	uint8_t emissive_light;
 	/* The larger side of the bound's projection, clipped to the viewport, in
 	 * render pixels: 0 outside the viewport, FLT_MAX across the near plane
@@ -1188,10 +1203,11 @@ struct AeronScene3D {
 	AeronShader* pbr_anim_vs;
 	AeronShader* pbr_anim_fs[2][2][5];
 	AeronGraphicsPipeline* pbr_anim_pipes[2][2][AERON_PBR_PIPE_KIND_COUNT][3];
-	/* Probe variants by [animation: none, animation, animation with detail
-	 * layers][plain, mask, blend, then the floor's mirrored view's plain and
-	 * mask], loaded on first use (the ones with detail layers separately),
-	 * and their pipelines by [animation][kind][cull]. */
+	/* Probe variants by [with a static lightmap][animation: none,
+	 * animation, animation with detail layers][plain, mask, blend, then the
+	 * floor's mirrored view's plain and mask], loaded on first use (the ones
+	 * with detail layers separately), and their pipelines by
+	 * [lightmap][animation][kind][cull]. */
 	/* The `_list` shaders: versions of the colour shaders for instances
 	 * that have a light list. The shaders are indexed by [family][plain,
 	 * mask, blend, screen, mask screen], and each family is loaded on first
@@ -1200,9 +1216,9 @@ struct AeronScene3D {
 	int pbr_list_tried[AERON_PBR_LIST_FAMILY_COUNT];
 	AeronShader* pbr_list_fs[AERON_PBR_LIST_FAMILY_COUNT][5];
 	AeronGraphicsPipeline* pbr_list_pipes[AERON_PBR_LIST_FAMILY_COUNT][AERON_PBR_PIPE_KIND_COUNT][3];
-	int pbr_probe_tried[2];
-	AeronShader* pbr_probe_fs[3][5];
-	AeronGraphicsPipeline* pbr_probe_pipes[3][AERON_PBR_PIPE_KIND_COUNT][3];
+	int pbr_probe_tried[2][2];
+	AeronShader* pbr_probe_fs[2][3][5];
+	AeronGraphicsPipeline* pbr_probe_pipes[2][3][AERON_PBR_PIPE_KIND_COUNT][3];
 	/* The vertex shaders for batches, loaded when the first batch pipeline
 	 * is created (AeronScenePbr_Ensure creates some), and the batch
 	 * pipelines for the blend kinds and the velocity stamp, indexed by

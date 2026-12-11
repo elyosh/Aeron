@@ -276,6 +276,100 @@ static bool build_geometry(const AeronGltfModel* model, const AeronFlightEmissiv
 	return true;
 }
 
+/* The sampler of a lightmap: linear and clamped to the edge. */
+static AeronSampler* create_sampler(void) {
+	/* TEST ONLY (AERON_TEST_LIGHTMAP_NEAREST): read the lightmap without
+	 * filtering, so that each texel shows. */
+	const AeronFilter test_filter =
+		getenv("AERON_TEST_LIGHTMAP_NEAREST") ? AERON_FILTER_NEAREST : AERON_FILTER_LINEAR;
+	return Aeron_CreateSampler(&(AeronSamplerDesc) {
+		.min_filter = test_filter,
+		.mag_filter = test_filter,
+		.mip_filter = AERON_FILTER_NEAREST,
+		.address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
+		.address_v = AERON_ADDRESS_CLAMP_TO_EDGE,
+		.address_w = AERON_ADDRESS_CLAMP_TO_EDGE,
+	});
+}
+
+/* Creates the set of a static lightmap (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC):
+ * one BC6H texture with each tile's four blocks at the tile's place, which
+ * the PBR shaders read as it is. The loader checked that each tile has one
+ * entry at scale 1, so the blocks hold the light. The texels of the places
+ * without a tile are 0: a BC6H block of zeros decodes to 0. */
+static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const AeronFlightEmissiveLight* light,
+											const AeronGltfModel* render, const char* name,
+											AeronEmissiveLightGeometry* geometry) {
+	char label[512];
+	snprintf(label, sizeof label, "%s.emissive_light.lightmap", name);
+	const AeronTextureDesc desc = {
+		.width = (int)light->width,
+		.height = (int)light->height,
+		.mip_count = 1,
+		.format = AERON_TEXTURE_FORMAT_BC6H_RGB_UFLOAT,
+		.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
+		.debug_name = label,
+	};
+	if (!Aeron_TextureDescSupported(&desc)) {
+		Aeron_LogWarn("aeron.scene",
+					  "%s: the device can't sample BC6H textures; the model draws without its lightmap",
+					  name);
+		return NULL;
+	}
+	const uint32_t block_bytes = AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES / 4u;
+	const size_t row_bytes = (size_t)(light->width / 4u) * block_bytes;
+	const size_t texture_bytes = row_bytes * (light->height / 4u);
+	AeronEmissiveLightSet* set = calloc(1, sizeof *set);
+	uint8_t* blocks = calloc(texture_bytes, 1);
+	uint32_t* uvs = NULL;
+	if (!set || !blocks || !build_geometry(render, light, geometry, &uvs)) {
+		Aeron_LogWarn("aeron.scene", "%s: out of memory for the lightmap; the model draws without it", name);
+		free(set);
+		free(blocks);
+		return NULL;
+	}
+	for (uint32_t t = 0; t < light->tile_count; ++t) {
+		const AeronFlightEmissiveTile* tile = &light->tiles[t];
+		const uint8_t* source =
+			light->bc6h_tiles + (size_t)tile->bc6h_first * AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES;
+		for (uint32_t row = 0; row < 2u; ++row)
+			memcpy(blocks + (2u * tile->y + row) * row_bytes + 2u * tile->x * block_bytes,
+				   source + 2u * row * block_bytes, 2u * block_bytes);
+	}
+	set->is_static = true;
+	set->with_probes = (light->flags & AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES) != 0;
+	set->width = light->width;
+	set->height = light->height;
+	set->texel_size = light->texel_size;
+	set->copy_count = geometry->vertex_count - (render->vertex_count + render->lod_vertex_count);
+	set->part_count = light->part_count;
+	memcpy(set->parts, light->parts, sizeof set->parts);
+	set->lightmap = Aeron_CreateTexture(&desc);
+	set->sampler = create_sampler();
+	const uint32_t uv_bytes = geometry->vertex_count * (uint32_t)sizeof *uvs;
+	set->uvs = create_buffer(name, "uvs", uv_bytes, AERON_BUFFER_USAGE_STORAGE);
+	const AeronBufferUploadDesc upload = { set->uvs, 0, uvs, uv_bytes };
+	const bool ok = set->lightmap && set->sampler && set->uvs &&
+					Aeron_UploadBufferBatchCmd(cmd, &upload, 1) &&
+					Aeron_UploadTextureDataCmd(cmd, &(AeronTextureUploadDesc) {
+														.texture = set->lightmap,
+														.width = desc.width,
+														.height = desc.height,
+														.raw_data = blocks,
+														.raw_size = (uint32_t)texture_bytes,
+													});
+	free(uvs);
+	free(blocks);
+	if (!ok) {
+		Aeron_LogWarn("aeron.scene", "%s: the lightmap failed to load; the model draws without it", name);
+		AeronEmissiveLightSet_Destroy(set);
+		AeronEmissiveLightGeometry_Free(geometry);
+		return NULL;
+	}
+	set->bytes = (uint64_t)texture_bytes + uv_bytes;
+	return set;
+}
+
 AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, const AeronFlightModel* model,
 													const char* name, AeronEmissiveLightGeometry* geometry) {
 	memset(geometry, 0, sizeof *geometry);
@@ -289,6 +383,8 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 					  name);
 		return NULL;
 	}
+	if (light->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC)
+		return create_static(cmd, light, render, name, geometry);
 	char lightmap_label[512];
 	snprintf(lightmap_label, sizeof lightmap_label, "%s.emissive_light.lightmap", name);
 	const AeronTextureDesc lightmap_desc = {
@@ -357,18 +453,7 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 	set->part_count = light->part_count;
 	memcpy(set->parts, light->parts, sizeof set->parts);
 	set->lightmap = Aeron_CreateTexture(&lightmap_desc);
-	/* TEST ONLY (AERON_TEST_LIGHTMAP_NEAREST): read the lightmap without
-	 * filtering, so that each texel shows. */
-	const AeronFilter test_filter =
-		getenv("AERON_TEST_LIGHTMAP_NEAREST") ? AERON_FILTER_NEAREST : AERON_FILTER_LINEAR;
-	set->sampler = Aeron_CreateSampler(&(AeronSamplerDesc) {
-		.min_filter = test_filter,
-		.mag_filter = test_filter,
-		.mip_filter = AERON_FILTER_NEAREST,
-		.address_u = AERON_ADDRESS_CLAMP_TO_EDGE,
-		.address_v = AERON_ADDRESS_CLAMP_TO_EDGE,
-		.address_w = AERON_ADDRESS_CLAMP_TO_EDGE,
-	});
+	set->sampler = create_sampler();
 	const uint32_t uv_bytes = geometry->vertex_count * (uint32_t)sizeof *uvs;
 	set->uvs = create_buffer(name, "uvs", uv_bytes, AERON_BUFFER_USAGE_STORAGE);
 	/* The loader checks that the arrays fit in the blob, so their sizes fit
@@ -472,6 +557,8 @@ bool AeronEmissiveLightSet_SetFrameRecords(AeronEmissiveLightSet* set, AeronComm
 										   const AeronFlightEmissiveLight* light,
 										   const uint32_t* frame_records, uint32_t record_count,
 										   const char* name) {
+	if (set->is_static)
+		return true;
 	const uint64_t words = (uint64_t)light->table_word_count + record_count;
 	uint32_t* tables = words <= UINT32_MAX / sizeof *tables
 						   ? (uint32_t*)malloc((words ? words : 1u) * sizeof *tables)
@@ -708,7 +795,7 @@ void AeronSceneEmissiveLight_Update(AeronScene3D* s, AeronCommandBuffer* cmd) {
 	AeronSceneEmissiveLightStats* stats = &s->emissive_light_stats;
 	const AeronSceneMeshInstance* in = NULL;
 	for (int i = 0; i < s->instance_count && !in; ++i)
-		if (s->prepared_instances[i].emissive_light)
+		if (s->prepared_instances[i].emissive_light & AERON_SCENE_EMISSIVE_ANIMATED)
 			in = &s->instances[i];
 	AeronEmissiveLightSet* set = in ? in->mesh->emissive_light : NULL;
 	memset(stats, 0, sizeof *stats);
