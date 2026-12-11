@@ -1,5 +1,6 @@
 #include "emissive_light_denoise.h"
 
+#include "emissive_light_model.h"
 #include "envmap.h"
 
 #include <math.h>
@@ -413,8 +414,16 @@ static float prepare(Prep* p, uint32_t e, const float* values, uint32_t bands) {
 	return autoexposure(p->image, w, h);
 }
 
-/* Copies the denoised light of emitter e from `image` to its entries. A
- * one-channel emitter takes the average of the three channels. */
+/* Copies the denoised light of emitter e from `image` to its entries, which
+ * still hold the light before the denoiser. A one-channel emitter takes the
+ * average of the three channels.
+ *
+ * The network's last layer has a ReLU, as in Open Image Denoise, so a channel
+ * that the network puts below 0 comes out as exactly 0. At dark texels this
+ * turns a grey into a pure colour, such as pure green, and that colour spoils
+ * the BC6H encoding of the texel's 4 x 4 block. So when the denoiser gives 0
+ * to a channel that was above 0 before it, and another channel is still above
+ * 0, the texel gets the grey of the same luminance. */
 static void copy_back(const Prep* p, uint32_t e, const float* image, float* values) {
 	const EmissiveDenoiseInput* in = p->in;
 	const uint32_t w = in->width;
@@ -428,10 +437,19 @@ static void copy_back(const Prep* p, uint32_t e, const float* image, float* valu
 			if (in->owner[at] == NONE)
 				continue;
 			const float* v = &image[3 * at];
-			if (rgb)
+			if (rgb) {
+				float out[3];
+				bool zeroed = false, lit = false;
+				for (uint32_t c = 0; c < 3; ++c) {
+					out[c] = fmaxf(v[c], 0.0f);
+					zeroed = zeroed || (out[c] == 0.0f && dst[c * TILE_TEXELS + k] > 0.0f);
+					lit = lit || out[c] > 0.0f;
+				}
+				if (zeroed && lit)
+					out[0] = out[1] = out[2] = emissive_luminance(out);
 				for (uint32_t c = 0; c < 3; ++c)
-					dst[c * TILE_TEXELS + k] = fmaxf(v[c], 0.0f);
-			else
+					dst[c * TILE_TEXELS + k] = out[c];
+			} else
 				dst[k] = fmaxf((v[0] + v[1] + v[2]) / 3.0f, 0.0f);
 		}
 	}

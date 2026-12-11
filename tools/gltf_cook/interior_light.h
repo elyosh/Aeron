@@ -93,7 +93,7 @@ void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfMo
 /* The version of the interior light bake, which its probes and its
  * lightmap record. Raise it when a change gives other probes or another
  * lightmap for the same inputs. */
-#define INTERIOR_LIGHT_BAKE_VERSION 7
+#define INTERIOR_LIGHT_BAKE_VERSION 8
 
 /* Computes a hash of everything that a bake of the cooked GLB `glb` reads,
  * except the light strength: the model, the effect library files that it

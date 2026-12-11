@@ -1423,6 +1423,185 @@ static bool fill_sealed(BakeJob* job) {
 	return ok;
 }
 
+/* ---- Hidden texels ------------------------------------------------------- */
+
+/* A surface often goes on behind other geometry, such as a wall that goes
+ * on above a beam. Its texels there get almost no light, and the sealed test
+ * misses many of them. They share BC6H blocks with the lit texels in front,
+ * which then get wrong colours. With the interior's open space, a texel is
+ * hidden when its light after the bounce is below HIDDEN_DARK times the
+ * median light of the texels, and no open voxel centre within HIDDEN_REACH,
+ * in front of its triangle, sees the point HIDDEN_LIFT above the texel's
+ * centre. Hidden texels then count as sealed, and after the denoiser
+ * fill_sealed gives them the light of a nearest texel. The denoiser still
+ * sees them, because its result at the texels around them changes, and less
+ * predictably, when they are left out of its input. */
+#define HIDDEN_DARK 0.01f
+#define HIDDEN_REACH 8.0f
+#define HIDDEN_LIFT 0.01f
+
+typedef struct HiddenJob {
+	const BakeJob* job;
+	const float* light; /* per texel of the lightmap */
+	float dark;
+	/* The voxel offsets within HIDDEN_REACH, nearest first. */
+	const int32_t (*offsets)[3];
+	uint32_t offset_count;
+	uint8_t* hidden; /* per texel of the lightmap */
+	uint64_t* rays;  /* per tile */
+} HiddenJob;
+
+static int compare_offsets(const void* a, const void* b) {
+	const int32_t* p = a;
+	const int32_t* q = b;
+	const int32_t dp = p[0] * p[0] + p[1] * p[1] + p[2] * p[2], dq = q[0] * q[0] + q[1] * q[1] + q[2] * q[2];
+	return (dp > dq) - (dp < dq);
+}
+
+static int compare_light(const void* a, const void* b) {
+	const float x = *(const float*)a, y = *(const float*)b;
+	return (x > y) - (x < y);
+}
+
+static void hidden_tile(void* context, int index) {
+	HiddenJob* h = context;
+	const EmissiveLightmap* map = h->job->map;
+	const EmissiveLightmapInput* in = map->in;
+	const EmissiveOpenSpace* space = in->open;
+	const AeronFlightEmissiveTile* tile = &h->job->light->tiles[index];
+	uint64_t rays = 0;
+	for (uint32_t k = 0; k < TILE_TEXELS; ++k) {
+		const size_t at = tile_texel(map, tile, k);
+		const uint32_t t = map->owner[at];
+		if (t == NONE || h->job->sealed[at] || h->light[at] >= h->dark)
+			continue;
+		float front[3], p[3];
+		int32_t v[3];
+		emissive_triangle_front(in->render, t, front);
+		for (int c = 0; c < 3; ++c) {
+			p[c] = map->point[3 * at + c] + HIDDEN_LIFT * front[c];
+			v[c] = (int32_t)floorf((p[c] - space->min[c]) / space->voxel);
+		}
+		const uint32_t shown = part_bit(in->parts[t]);
+		bool seen = false;
+		for (uint32_t i = 0; i < h->offset_count && !seen; ++i) {
+			int32_t q[3];
+			bool inside = true;
+			for (int c = 0; c < 3; ++c) {
+				q[c] = v[c] + h->offsets[i][c];
+				inside = inside && q[c] >= 0 && q[c] < space->size[c];
+			}
+			if (!inside || !space->open[((size_t)q[2] * space->size[1] + q[1]) * space->size[0] + q[0]])
+				continue;
+			float d[3];
+			for (int c = 0; c < 3; ++c)
+				d[c] = space->min[c] + ((float)q[c] + 0.5f) * space->voxel - p[c];
+			const float length = sqrtf(dot3(d, d));
+			if (length > HIDDEN_REACH || dot3(d, front) <= 0.0f)
+				continue;
+			for (int c = 0; c < 3; ++c)
+				d[c] /= length;
+			EmissiveHit hit;
+			++rays;
+			seen = !emissive_trace_closest(in->tracer, p, d, length, shown, &hit);
+		}
+		h->hidden[at] = !seen;
+	}
+	h->rays[index] = rays;
+}
+
+/* TEST ONLY (AERON_INTERIOR_HIDDEN_DUMP=path): writes a lightmap for
+ * AERON_TEST_LIGHTMAP: u32 width, height, then twice the f32 RGB in rows,
+ * red at hidden texels and grey elsewhere. */
+static void hidden_dump(const EmissiveLightmap* map, const uint8_t* hidden) {
+	const char* path = getenv("AERON_INTERIOR_HIDDEN_DUMP");
+	FILE* f = path ? fopen(path, "wb") : NULL;
+	if (!f)
+		return;
+	const uint32_t head[2] = { map->width, map->height };
+	fwrite(head, 4, 2, f);
+	for (int part = 0; part < 2; ++part)
+		for (size_t at = 0; at < (size_t)map->width * map->height; ++at) {
+			static const float red[3] = { 0.75f, 0.0f, 0.0f }, grey[3] = { 0.25f, 0.25f, 0.25f };
+			fwrite(hidden[at] ? red : grey, 4, 3, f);
+		}
+	fclose(f);
+}
+
+/* Finds the hidden texels from the light before the denoiser, and marks them
+ * as sealed in job->sealed. Returns false when out of memory. */
+static bool find_hidden(BakeJob* job) {
+	const EmissiveLightmap* map = job->map;
+	const EmissiveEmitters* emitters = map->in->emitters;
+	const EmissiveOpenSpace* space = map->in->open;
+	const uint64_t start = Aeron_NowUs();
+	const size_t n = (size_t)map->width * map->height;
+	const int32_t cells = (int32_t)ceilf(HIDDEN_REACH / space->voxel);
+	const uint32_t side = (uint32_t)(2 * cells + 1);
+	HiddenJob h = { .job = job, .offset_count = side * side * side };
+	float* light = calloc(n + 1, sizeof *light);
+	float* sorted = malloc((n + 1) * sizeof *sorted);
+	int32_t (*offsets)[3] = malloc(((size_t)h.offset_count + 1) * sizeof *offsets);
+	h.hidden = calloc(n + 1, 1);
+	h.rays = calloc((size_t)map->tile_count + 1, sizeof *h.rays);
+	const bool ok = light && sorted && offsets && h.hidden && h.rays;
+	if (ok) {
+		/* Each texel's luminance, with every emitter at its brightest. */
+		for (uint32_t i = 0; i < map->tile_count; ++i)
+			for (uint32_t r = map->reach_first[i]; r < map->reach_first[i + 1]; ++r) {
+				const EmissiveEmitter* e = &emitters->emitters[map->reach[r]];
+				const float* v = &job->values[job->offset[r]];
+				const bool rgb = emitters->block[map->reach[r]].channels == 3;
+				for (uint32_t k = 0; k < TILE_TEXELS; ++k) {
+					const float l =
+						rgb ? 0.2126f * v[k] + 0.7152f * v[TILE_TEXELS + k] + 0.0722f * v[2 * TILE_TEXELS + k]
+							: v[k];
+					light[tile_texel(map, &job->light->tiles[i], k)] += l * e->peak;
+				}
+			}
+		size_t count = 0;
+		for (size_t at = 0; at < n; ++at)
+			if (map->owner[at] != NONE && !job->sealed[at])
+				sorted[count++] = light[at];
+		qsort(sorted, count, sizeof *sorted, compare_light);
+		h.light = light;
+		h.dark = count ? HIDDEN_DARK * sorted[count / 2] : 0.0f;
+		uint32_t o = 0;
+		for (int32_t z = -cells; z <= cells; ++z)
+			for (int32_t y = -cells; y <= cells; ++y)
+				for (int32_t x = -cells; x <= cells; ++x) {
+					offsets[o][0] = x;
+					offsets[o][1] = y;
+					offsets[o][2] = z;
+					++o;
+				}
+		qsort(offsets, h.offset_count, sizeof *offsets, compare_offsets);
+		h.offsets = (const int32_t (*)[3])offsets;
+		envmap_parallel_for((int)map->tile_count, map->in->jobs, hidden_tile, &h);
+		uint32_t hidden = 0;
+		uint64_t rays = 0;
+		for (size_t at = 0; at < n; ++at)
+			if (h.hidden[at]) {
+				job->sealed[at] = 1;
+				++hidden;
+			}
+		for (uint32_t i = 0; i < map->tile_count; ++i)
+			rays += h.rays[i];
+		hidden_dump(map, h.hidden); /* TEST ONLY */
+		ToolLog_Write(
+			TOOL_LOG_DETAIL,
+			"[aeron_gltf_cook] emissive light: %u of %u texels are hidden (%.2f%%), %llu rays, %.2f s",
+			hidden, map->owned_count, 100.0 * hidden / (map->owned_count ? map->owned_count : 1),
+			(unsigned long long)rays, (double)(Aeron_NowUs() - start) / 1e6);
+	}
+	free(light);
+	free(sorted);
+	free(offsets);
+	free(h.hidden);
+	free(h.rays);
+	return ok;
+}
+
 /* TEST ONLY (AERON_INTERIOR_STAGE_DUMP=prefix): writes the light at one
  * stage of the bake to prefix-<stage>.f32: u32 width, height, then f32 RGB
  * in rows, summed over the emitters on no optional part, each times its
@@ -2286,6 +2465,8 @@ static EmissiveGpuResult bake_light(BakeJob* job, uint32_t samples, uint32_t hot
 		if (f)
 			fclose(f);
 	}
+	if (result == EMISSIVE_GPU_DONE && map->in->open && !find_hidden(job))
+		result = EMISSIVE_GPU_OUT_OF_MEMORY;
 	if (result == EMISSIVE_GPU_DONE) {
 		const uint64_t start = Aeron_NowUs();
 		if (!getenv("AERON_INTERIOR_NO_DENOISE")) /* TEST ONLY */

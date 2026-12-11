@@ -145,7 +145,7 @@ typedef enum AeronEmissiveLightResult {
  * the denoiser or the block format, changes the light baked for the same
  * model. The mod importer then bakes the models again instead of reusing
  * the light from the previous import. */
-#define EMISSIVE_LIGHT_BAKE_VERSION 5
+#define EMISSIVE_LIGHT_BAKE_VERSION 6
 
 /* Computes a hash of everything that a bake of the cooked GLB `glb` on
  * `gpu` reads: the model, the effect library files that it names, the

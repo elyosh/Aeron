@@ -688,9 +688,11 @@ static int find_interior(int argc, char** argv) {
 		name, (unsigned long long)geometry, center_m[0], center_m[1], center_m[2], size_m[0], size_m[1],
 		size_m[2]);
 	fflush(stdout);
-	return find_only ? 0
-					 : bake_interior(path, name, &interior, &entry, &samples, effects_dir, threads, debug_dir,
-									 force);
+	const int status = find_only ? 0
+								 : bake_interior(path, name, &interior, &entry, &samples, effects_dir,
+												 threads, debug_dir, force);
+	interior_free(&interior);
+	return status;
 }
 
 int main(int argc, char** argv) {

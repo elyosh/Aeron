@@ -79,7 +79,20 @@ typedef struct Interior {
 	bool fill_limit;
 	uint64_t rays;
 	double seconds;
+	/* The filled voxels, one byte each, 1 when filled:
+	 * open[(z * open_size[1] + y) * open_size[0] + x]. Voxel (0, 0, 0) is the
+	 * one at min, and voxels are INTERIOR_VOXEL apart. The surface light bake
+	 * uses them to find the texels that the interior can't see. NULL when the
+	 * box comes from the settings file. interior_free frees it. */
+	uint8_t* open;
+	int32_t open_size[3];
 } Interior;
+
+/* The side of the search's voxels, in metres. */
+#define INTERIOR_VOXEL 2.0f
+
+/* Frees what interior_find allocated. */
+void interior_free(Interior* interior);
 
 /* Finds the interior around `floor`. `tracer` must cover the model's
  * level-0 triangles (emissive_trace_create_solid). The search runs on up to

@@ -23,6 +23,14 @@
  * emitter at its brightest. */
 #define EMISSIVE_LIGHT_SHARE 0.001f
 
+/* The open space of an interior, as a grid of voxels. */
+typedef struct EmissiveOpenSpace {
+	float min[3]; /* the corner of voxel (0, 0, 0) */
+	float voxel;  /* the side of a voxel, in metres */
+	int32_t size[3];
+	const uint8_t* open; /* 1 when open: open[(z * size[1] + y) * size[0] + x] */
+} EmissiveOpenSpace;
+
 typedef struct EmissiveLightmapInput {
 	const AeronGltfModel* render;
 	const EmissiveTracer* tracer;
@@ -40,6 +48,9 @@ typedef struct EmissiveLightmapInput {
 	 * reach (emissive_emitter_bound). For an emitter that lights the whole
 	 * model, the test would only cost time. */
 	bool reach_all;
+	/* The open space of the interior, or NULL. With it, the bake treats the
+	 * texels that the interior can't see like sealed texels. */
+	const EmissiveOpenSpace* open;
 	int jobs;
 	AeronEmissiveLightGpu* gpu;
 } EmissiveLightmapInput;

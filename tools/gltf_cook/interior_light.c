@@ -380,6 +380,14 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 		goto done;
 	}
 	float texel = fmaxf(SURFACE_TEXEL, (float)sqrt(area / SURFACE_TEXELS));
+	/* The voxels of the interior search, when it ran. */
+	const Interior* interior = in->interior;
+	EmissiveOpenSpace space = { .voxel = INTERIOR_VOXEL };
+	if (interior && interior->open) {
+		memcpy(space.min, interior->min, sizeof space.min);
+		memcpy(space.size, interior->open_size, sizeof space.size);
+		space.open = interior->open;
+	}
 	EmissiveLightmapInput map_input = {
 		.render = render,
 		.tracer = in->tracer,
@@ -388,6 +396,7 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 		.scales = scales,
 		.texels = in->texels,
 		.reach_all = true,
+		.open = space.open ? &space : NULL,
 		.jobs = in->jobs,
 		.gpu = in->gpu,
 	};

@@ -17,7 +17,7 @@
 
 /* The voxel size, and how high above the floor point the search starts, in
  * metres. */
-#define VOXEL 2.0f
+#define VOXEL INTERIOR_VOXEL
 #define START_HEIGHT 3.0f
 /* A voxel's centre can be at most this far below the floor point. */
 #define BELOW_FLOOR 2.0f
@@ -401,6 +401,21 @@ InteriorResult interior_find(const AeronFlightModel* model, const EmissiveTracer
 	}
 	interior->voxels = voxels;
 	interior->filled = (float)((double)voxels * VOXEL * VOXEL * VOXEL / volume);
+	/* Keeps the filled voxels. */
+	for (int k = 0; k < 3; ++k)
+		interior->open_size[k] = (int32_t)(hi[k] - lo[k]) + 1;
+	interior->open =
+		calloc((size_t)interior->open_size[0] * interior->open_size[1] * interior->open_size[2] + 1, 1);
+	if (!interior->open)
+		goto done;
+	for (uint32_t i = 0; i < s.count; ++i) {
+		const Voxel* v = &s.voxels[i];
+		if (v->state & VOXEL_PROCESSED) {
+			const int32_t x = v->c[0] - (int32_t)lo[0], y = v->c[1] - (int32_t)lo[1],
+						  z = v->c[2] - (int32_t)lo[2];
+			interior->open[((size_t)z * interior->open_size[1] + y) * interior->open_size[0] + x] = 1;
+		}
+	}
 	result = INTERIOR_FOUND;
 
 done:
@@ -409,6 +424,11 @@ done:
 	if (result == INTERIOR_FAILED)
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
 	return result;
+}
+
+void interior_free(Interior* interior) {
+	free(interior->open);
+	interior->open = NULL;
 }
 
 uint32_t interior_problems(const Interior* interior) {
