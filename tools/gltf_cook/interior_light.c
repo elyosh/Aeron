@@ -916,10 +916,12 @@ bool interior_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* 
 	uint64_t libraries[2] = { 0, 0 };
 	char error[256];
 	XXH3_state_t* state = XXH3_createState();
-	bool ok =
-		state && XXH3_128bits_reset(state) == XXH_OK &&
-		aeron_gltf_cook_remove_interior_light(glb, size, &bare, &bare_size, &removed, error, sizeof error) &&
-		(!effects_dir || emissive_hash_libraries(glb, size, effects_dir, libraries));
+	uint64_t source[2];
+	const bool has_source = glb_bytes_source_hash(glb, size, source);
+	bool ok = state && XXH3_128bits_reset(state) == XXH_OK &&
+			  (has_source || (aeron_gltf_cook_remove_interior_light(glb, size, &bare, &bare_size, &removed,
+																	error, sizeof error) &&
+							  (!effects_dir || emissive_hash_libraries(glb, size, effects_dir, libraries))));
 	if (ok) {
 		/* The settings that change the bake. The light strength only sets
 		 * the probes' intensity. */
@@ -929,8 +931,13 @@ bool interior_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* 
 			samples && samples->samples ? samples->samples : EMISSIVE_LIGHT_SAMPLES;
 		const uint32_t hot_samples =
 			samples && samples->hot_samples ? samples->hot_samples : EMISSIVE_LIGHT_HOT_SAMPLES;
-		const uint32_t numbers[] = { INTERIOR_LIGHT_BAKE_VERSION,       entry->bake,   entry->has_box,
-									 (uint32_t)entry->floor_reflection, light_samples, hot_samples };
+		const uint32_t numbers[] = { INTERIOR_LIGHT_BAKE_VERSION,
+									 entry->bake,
+									 entry->has_box,
+									 (uint32_t)entry->floor_reflection,
+									 light_samples,
+									 hot_samples,
+									 has_source };
 		float box[6] = { 0 };
 		if (entry->has_box) {
 			memcpy(box, entry->box_min, sizeof entry->box_min);
@@ -940,9 +947,13 @@ bool interior_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* 
 		XXH3_128bits_update(state, numbers, sizeof numbers);
 		XXH3_128bits_update(state, box, sizeof box);
 		XXH3_128bits_update(state, gpu->denoiser_hash, sizeof gpu->denoiser_hash);
-		XXH3_128bits_update(state, libraries, sizeof libraries);
-		XXH3_128bits_update(state, &glb_size, sizeof glb_size);
-		XXH3_128bits_update(state, bare, bare_size);
+		if (has_source) {
+			XXH3_128bits_update(state, source, sizeof source);
+		} else {
+			XXH3_128bits_update(state, libraries, sizeof libraries);
+			XXH3_128bits_update(state, &glb_size, sizeof glb_size);
+			XXH3_128bits_update(state, bare, bare_size);
+		}
 		const XXH128_hash_t digest = XXH3_128bits_digest(state);
 		hash[0] = digest.low64;
 		hash[1] = digest.high64;

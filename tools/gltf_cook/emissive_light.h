@@ -55,6 +55,12 @@ typedef struct AeronEmissiveLightHints {
 	/* The components that a profile can hide: bit n % 32 of word n / 32 is
 	 * component n. */
 	uint32_t optional_parts[8];
+	/* When the craft model that gave the eye and the parts has a
+	 * `sourceHash` (cooked_glb.h), craft_source holds it. The bake's key
+	 * then hashes it instead of the eye and the parts, because the eye's
+	 * floats come out of that model's conversion. */
+	bool has_craft_source;
+	uint64_t craft_source[2];
 } AeronEmissiveLightHints;
 
 /* The light step's samples per texel, 0 for the default. More samples
@@ -147,11 +153,16 @@ typedef enum AeronEmissiveLightResult {
  * the light from the previous import. */
 #define EMISSIVE_LIGHT_BAKE_VERSION 6
 
-/* Computes a hash of everything that a bake of the cooked GLB `glb` on
- * `gpu` reads: the model, the effect library files that it names, the
- * hints, the samples, `force`, the denoiser's weights and
- * EMISSIVE_LIGHT_BAKE_VERSION.
- * Two bakes with the same hash give the same light. Returns false if the
+/* Computes the key of a bake of the cooked GLB `glb` on `gpu`. It hashes
+ * the model's `sourceHash` (cooked_glb.h), the hints, the samples, `force`,
+ * the denoiser's weights and EMISSIVE_LIGHT_BAKE_VERSION. When the hints
+ * have the craft model's `sourceHash`, it hashes that instead of the eye
+ * and the parts. The key then only depends on file contents and constants,
+ * so every machine computes the same key for the same model of the same
+ * mod. A model without a `sourceHash` gets a hash of the model's bytes and
+ * of the effect library files that it names instead. That key differs
+ * between machines.
+ * Two bakes with the same key give the same light. Returns false if the
  * GLB can't be parsed or a file can't be read. */
 bool aeron_emissive_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* glb, size_t size,
 									 const char* effects_dir, const AeronEmissiveLightHints* hints,

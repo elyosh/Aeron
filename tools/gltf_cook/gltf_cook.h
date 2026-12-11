@@ -74,6 +74,9 @@ typedef struct AeronGltfCookInput {
 	size_t bin_size;
 	AeronGltfCookUriImageSource images;
 	void* images_context;
+	/* The cook writes these two values in the cooked model as its
+	 * `sourceHash` (cooked_glb.h). With NULL, the model gets none. */
+	const uint64_t* source_hash;
 } AeronGltfCookInput;
 
 /* Cooker tunables. Pass NULL for all-defaults; partial structs are not

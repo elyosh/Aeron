@@ -42,6 +42,18 @@ bool glb_uses_flight_extension(const cJSON* json);
 bool glb_add_reference(cJSON* extension, const char* field, const char* hash_field, uint32_t view,
 					   uint64_t hash);
 
+/* Writes `sourceHash` in the cooked object of the model root `root`, as 32
+ * hex digits. The mod importer computes it from the files that the model
+ * was made from. The light bakes' keys hash it instead of the cooked model,
+ * because the cooked textures' bytes differ from one machine to another
+ * (emissive_light.h). Cooking a model again removes it. */
+bool glb_set_source_hash(cJSON* json, int root, const uint64_t hash[2]);
+/* Reads the model's `sourceHash`. Returns false when it has none. */
+bool glb_source_hash(cJSON* json, uint64_t hash[2]);
+/* Reads the `sourceHash` of the GLB in `bytes`. Returns false when it has
+ * none. */
+bool glb_bytes_source_hash(const uint8_t* bytes, size_t size, uint64_t hash[2]);
+
 /* Loads the flight model and its merged render arrays from GLB bytes, without
  * the render BVH that the full build would make (and log about) when
  * `renderData` is missing. Free it with Aeron_FlightModelFree. */

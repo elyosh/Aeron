@@ -182,6 +182,35 @@ bool glb_add_reference(cJSON* extension, const char* field, const char* hash_fie
 	return true;
 }
 
+bool glb_set_source_hash(cJSON* json, int root, const uint64_t hash[2]) {
+	char text[33];
+	snprintf(text, sizeof text, "%016" PRIx64 "%016" PRIx64, hash[1], hash[0]);
+	cJSON* cooked = glb_cooked_extension(json, root);
+	return cooked && cJSON_AddStringToObject(cooked, "sourceHash", text) != NULL;
+}
+
+bool glb_source_hash(cJSON* json, uint64_t hash[2]) {
+	int root = 0, component_count = 0;
+	int* components = NULL;
+	const bool found = glb_flight_hierarchy(json, &root, &components, &component_count);
+	free(components);
+	if (!found)
+		return false;
+	const cJSON* node = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(json, "nodes"), root);
+	const cJSON* cooked = cJSON_GetObjectItemCaseSensitive(
+		cJSON_GetObjectItemCaseSensitive(node, "extensions"), AERON_FLIGHT_MODEL_COOKED_EXTENSION);
+	const cJSON* text = cJSON_GetObjectItemCaseSensitive(cooked, "sourceHash");
+	return cJSON_IsString(text) && strlen(text->valuestring) == 32 &&
+		   sscanf(text->valuestring, "%16" SCNx64 "%16" SCNx64, &hash[1], &hash[0]) == 2;
+}
+
+bool glb_bytes_source_hash(const uint8_t* bytes, size_t size, uint64_t hash[2]) {
+	Glb glb = { 0 };
+	const bool found = glb_parse(bytes, size, &glb) && glb_source_hash(glb.json, hash);
+	glb_free(&glb);
+	return found;
+}
+
 bool glb_load_uncooked(const uint8_t* bytes, size_t size, AeronFlightModel* model) {
 	if (!Aeron_FlightModelBuildSemanticsMemory(bytes, size, "cooked GLB", model))
 		return false;

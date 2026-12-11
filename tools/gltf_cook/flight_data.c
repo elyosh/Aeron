@@ -305,8 +305,9 @@ static bool verify(const uint8_t* bytes, size_t size, bool expect_render_data, b
 	return ok;
 }
 
-bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* probes_dir, uint8_t** out,
-								 size_t* out_size, bool* applied, char* error, size_t error_size) {
+bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* probes_dir,
+								 const uint64_t* source_hash, uint8_t** out, size_t* out_size, bool* applied,
+								 char* error, size_t error_size) {
 	Glb glb = { 0 };
 	int* components = NULL;
 	uint8_t* stripped = NULL;
@@ -401,6 +402,10 @@ bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* 
 	}
 	if (probes_dir && !add_probes(&glb, glb_cooked_extension(glb.json, root), probes_dir, error, error_size))
 		goto done;
+	if (source_hash && !glb_set_source_hash(glb.json, root, source_hash)) {
+		cook_error(error, error_size, "out of memory adding the source hash");
+		goto done;
+	}
 	strip_probe_authoring(glb.json);
 	if (!glb_serialize(&glb, out, out_size)) {
 		cook_error(error, error_size, "out of memory serializing GLB");

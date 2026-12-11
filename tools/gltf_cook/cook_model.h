@@ -16,7 +16,7 @@
  * encoders (imgbake), the LODs or the flight data, changes the GLB cooked
  * from the same glTF. The mod importer then converts the models again
  * instead of reusing the ones from the previous import. */
-#define GLTF_COOK_VERSION 1
+#define GLTF_COOK_VERSION 2
 
 /* Cooks `input` into the GLB `glb`, then adds the cooked flight data, with
  * the probes bake in `probes_dir` when it is set. Both are done in memory,

@@ -48,8 +48,8 @@ bool aeron_gltf_cook_model_input(const AeronGltfCookInput* input, const char* gl
 	size_t cooked_size = 0;
 	bool applied = false;
 	char error[256] = { 0 };
-	bool ok = aeron_gltf_cook_flight_data(bytes, size, probes_dir, &cooked, &cooked_size, &applied, error,
-										  sizeof error);
+	bool ok = aeron_gltf_cook_flight_data(bytes, size, probes_dir, input->source_hash, &cooked, &cooked_size,
+										  &applied, error, sizeof error);
 	if (!ok)
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] flight data: %s", error);
 	ok = ok && aeron_gltf_cook_replace_file(glb, applied ? cooked : bytes, applied ? cooked_size : size);

@@ -50,6 +50,7 @@ bool aeron_emissive_light_craft_hints(const uint8_t* craft_glb, size_t size, Aer
 			for (uint32_t c = craft.component_count; c < 256; ++c)
 				hints->optional_parts[c / 32] |= craft.component_sets[s].members[c / 32] & (1u << (c % 32));
 	Aeron_FlightModelFreeSemantics(&craft);
+	hints->has_craft_source = glb_bytes_source_hash(craft_glb, size, hints->craft_source);
 	return true;
 }
 
@@ -273,6 +274,8 @@ bool aeron_emissive_light_input_hash(const AeronEmissiveLightGpu* gpu, const uin
 	XXH3_state_t* state = XXH3_createState();
 	bool ok = state && XXH3_128bits_reset(state) == XXH_OK && glb_parse(glb, size, &g) &&
 			  find_libraries(g.json, &libraries, &library_count);
+	uint64_t source[2];
+	const bool has_source = ok && glb_source_hash(g.json, source);
 	if (ok) {
 		/* The samples that the bake takes, with the defaults filled in, so
 		 * that a new default changes the hash. */
@@ -285,16 +288,28 @@ bool aeron_emissive_light_input_hash(const AeronEmissiveLightGpu* gpu, const uin
 									 force,
 									 hints->has_eye,
 									 light_samples,
-									 hot_samples };
+									 hot_samples,
+									 has_source,
+									 hints->has_craft_source };
 		XXH3_128bits_update(state, numbers, sizeof numbers);
 		XXH3_128bits_update(state, gpu->denoiser_hash, sizeof gpu->denoiser_hash);
-		XXH3_128bits_update(state, hints->eye, sizeof hints->eye);
-		XXH3_128bits_update(state, hints->optional_parts, sizeof hints->optional_parts);
-		const uint64_t glb_size = size;
-		XXH3_128bits_update(state, &glb_size, sizeof glb_size);
-		XXH3_128bits_update(state, glb, size);
+		if (hints->has_craft_source) {
+			XXH3_128bits_update(state, hints->craft_source, sizeof hints->craft_source);
+		} else {
+			XXH3_128bits_update(state, hints->eye, sizeof hints->eye);
+			XXH3_128bits_update(state, hints->optional_parts, sizeof hints->optional_parts);
+		}
+		if (has_source) {
+			XXH3_128bits_update(state, source, sizeof source);
+		} else {
+			const uint64_t glb_size = size;
+			XXH3_128bits_update(state, &glb_size, sizeof glb_size);
+			XXH3_128bits_update(state, glb, size);
+		}
 	}
-	for (size_t i = 0; ok && effects_dir && i < library_count; ++i) {
+	/* A model with a source hash doesn't need its effect libraries hashed.
+	 * They are made from the installation whose version is in that hash. */
+	for (size_t i = 0; ok && !has_source && effects_dir && i < library_count; ++i) {
 		XXH3_128bits_update(state, libraries[i], strlen(libraries[i]) + 1);
 		for (int file = 0; ok && file < EFFECT_TEXELS_FILES; ++file) {
 			char path[4096];
