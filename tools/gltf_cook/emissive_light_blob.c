@@ -4,10 +4,12 @@
 #include <string.h>
 #include <zstd.h>
 
-/* The zstd level of the block. On the X-wing's cockpit, level 9 packs the
- * 51 MiB block to 29 MiB in 0.6 s. Level 3 gives 31 MiB in 0.15 s, and
- * levels above 9 save under 1 MiB for twice the time or more. */
-#define PACK_LEVEL 9
+/* The block is packed at the highest zstd level. It is packed once and
+ * then downloaded by many machines in a light pack (light_pack.h), so its
+ * size counts more than the packing time: on the X-wing's cockpit, level
+ * 22 gives 30.9 MiB in 14 s, and level 9 gives 33.8 MiB in 0.6 s.
+ * Unpacking is as fast at any level. */
+#define PACK_LEVEL 22
 
 typedef struct Writer {
 	uint8_t* p;

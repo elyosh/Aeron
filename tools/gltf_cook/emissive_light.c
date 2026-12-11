@@ -4,7 +4,7 @@
 #include "effect_library_texels.h"
 #include "emissive_light_bake.h"
 #include "emissive_light_blob.h"
-#include "emissive_light_gpu.h"
+#include "light_pack.h"
 
 #include "aeron/asset/flight_emissive_light.h"
 #include "aeron/asset/flight_model.h"
@@ -190,18 +190,48 @@ static void drop_old_block(Glb* glb, int root) {
 	cJSON_DeleteItemFromObjectCaseSensitive(cooked, "emissiveLightData");
 }
 
-/* Loads the result the way a game does, and checks that it has the block. */
-static bool verify(const uint8_t* bytes, size_t size) {
+/* Returns the triangles of the model's render mesh, which the block is
+ * baked for. */
+static AeronFaceBvhGeometry render_geometry(const AeronFlightModel* model) {
+	const AeronGltfModel* render = &model->render;
+	return (AeronFaceBvhGeometry) {
+		.positions = render->vertex_count ? render->vertices[0].pos : NULL,
+		.position_stride = sizeof *render->vertices,
+		.position_count = render->vertex_count,
+		.triangles = render->indices,
+		.triangle_stride = 3 * sizeof *render->indices,
+		.triangle_count = render->index_count / 3,
+	};
+}
+
+/* Adds `block` to the model as its `emissiveLightData`, writes the model to
+ * *out, and loads it the way a game does to check that the block fits the
+ * model. Returns NULL, or what went wrong. The bake and
+ * aeron_gltf_cook_emissive_light_attach both end with this, so a light
+ * pack gives the same model as the bake that it comes from. */
+static const char* add_block(Glb* glb, int root, const uint8_t* block, size_t block_size, uint64_t mesh_hash,
+							 uint8_t** out, size_t* out_size) {
+	uint32_t view = 0;
+	if (!glb_append_view(glb, block, block_size, &view) ||
+		!glb_add_reference(glb_cooked_extension(glb->json, root), "emissiveLightData", "meshHash", view,
+						   mesh_hash) ||
+		!glb_serialize(glb, out, out_size))
+		return "out of memory";
 	AeronFlightModel model;
-	if (!Aeron_FlightModelBuildMemory(bytes, size, "emissive light", &model)) {
-		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the model doesn't load with its block");
-		return false;
+	const char* problem = NULL;
+	if (!Aeron_FlightModelBuildMemory(*out, *out_size, "emissive light", &model)) {
+		problem = "the model doesn't load with its block";
+	} else {
+		if (!model.emissive_light)
+			problem = "the model loads without its block";
+		Aeron_FlightModelFree(&model);
 	}
-	const bool ok = model.emissive_light != NULL;
-	if (!ok)
-		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the model loads without its block");
-	Aeron_FlightModelFree(&model);
-	return ok;
+	if (problem) {
+		free(*out);
+		*out = NULL;
+		*out_size = 0;
+	}
+	return problem;
 }
 
 bool aeron_emissive_light_wanted(const char* json) {
@@ -423,16 +453,8 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 								 "of other triangles. Set `lods: {generate: false}` on its root.");
 		goto done;
 	}
-	const AeronGltfModel* render = &model.render;
-	const AeronFaceBvhGeometry geometry = {
-		.positions = render->vertex_count ? render->vertices[0].pos : NULL,
-		.position_stride = sizeof *render->vertices,
-		.position_count = render->vertex_count,
-		.triangles = render->indices,
-		.triangle_stride = 3 * sizeof *render->indices,
-		.triangle_count = render->index_count / 3,
-	};
-	if (render->index_count >= 3) {
+	const AeronFaceBvhGeometry geometry = render_geometry(&model);
+	if (model.render.index_count >= 3) {
 		char error[256];
 		if (!model.has_render_data ||
 			!AeronFaceBvh_LoadCookedBoxes(model.render_data, model.render_data_size, model.render_mesh_hash,
@@ -453,19 +475,12 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 		result = AERON_EMISSIVE_LIGHT_EMPTY;
 		goto done;
 	}
-	uint32_t view = 0;
-	if (!aeron_emissive_light_write(&light, &block, &block_size) ||
-		!glb_append_view(&g, block, block_size, &view) ||
-		!glb_add_reference(glb_cooked_extension(g.json, root), "emissiveLightData", "meshHash", view,
-						   AeronFaceBvh_MeshHash(&geometry)) ||
-		!glb_serialize(&g, out, out_size)) {
-		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
-		goto done;
-	}
-	if (!verify(*out, *out_size)) {
-		free(*out);
-		*out = NULL;
-		*out_size = 0;
+	const char* problem =
+		aeron_emissive_light_write(&light, &block, &block_size)
+			? add_block(&g, root, block, block_size, AeronFaceBvh_MeshHash(&geometry), out, out_size)
+			: "out of memory";
+	if (problem) {
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s", problem);
 		goto done;
 	}
 	report->block_size = block_size;
@@ -483,4 +498,129 @@ done:
 	free(components);
 	glb_free(&g);
 	return result;
+}
+
+/* ---- Light packs --------------------------------------------------------- */
+
+/* Finds the bytes of the buffer view that `reference` names, in the GLB's
+ * binary chunk. Returns false when the view isn't inside the chunk. */
+static bool view_bytes(const Glb* glb, const cJSON* reference, const uint8_t** bytes, size_t* size) {
+	const cJSON* index = cJSON_GetObjectItemCaseSensitive(reference, "bufferView");
+	const cJSON* view =
+		cJSON_IsNumber(index) && index->valueint >= 0
+			? cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(glb->json, "bufferViews"), index->valueint)
+			: NULL;
+	const cJSON* buffer = cJSON_GetObjectItemCaseSensitive(view, "buffer");
+	const cJSON* offset = cJSON_GetObjectItemCaseSensitive(view, "byteOffset");
+	const cJSON* length = cJSON_GetObjectItemCaseSensitive(view, "byteLength");
+	const double start = cJSON_IsNumber(offset) ? offset->valuedouble : 0.0;
+	if (!view || (buffer && (!cJSON_IsNumber(buffer) || buffer->valueint != 0)) || !cJSON_IsNumber(length) ||
+		start < 0.0 || length->valuedouble < 0.0 || start + length->valuedouble > (double)glb->bin_size)
+		return false;
+	*bytes = glb->bin + (size_t)start;
+	*size = (size_t)length->valuedouble;
+	return true;
+}
+
+bool aeron_gltf_cook_emissive_light_extract(const uint8_t* glb, size_t size, const uint64_t key[2],
+											uint8_t** pack, size_t* pack_size, char* error,
+											size_t error_size) {
+	Glb g = { 0 };
+	int* components = NULL;
+	int count = 0;
+	int root = 0;
+	bool ok = false;
+	*pack = NULL;
+	*pack_size = 0;
+	if (!glb_parse(glb, size, &g) || !glb_uses_flight_extension(g.json) ||
+		!glb_flight_hierarchy(g.json, &root, &components, &count)) {
+		snprintf(error, error_size, "the file isn't a cooked AERON_flight_model GLB");
+		goto done;
+	}
+	const cJSON* reference = cJSON_GetObjectItemCaseSensitive(
+		root_extension(g.json, root, AERON_FLIGHT_MODEL_COOKED_EXTENSION), "emissiveLightData");
+	LightPackPart block = { LIGHT_PACK_LIGHT_BLOCK, NULL, 0 };
+	if (reference && cJSON_GetObjectItemCaseSensitive(reference, "interiorLight")) {
+		snprintf(error, error_size, "the model's light block comes from the interior light bake");
+		goto done;
+	}
+	if (reference && !view_bytes(&g, reference, &block.bytes, &block.size)) {
+		snprintf(error, error_size, "the model's light block isn't inside the file");
+		goto done;
+	}
+	ok = light_pack_write(key, reference ? 0 : LIGHT_PACK_NO_LIGHT, &block, reference ? 1 : 0, pack,
+						  pack_size);
+	if (!ok)
+		snprintf(error, error_size, "out of memory");
+
+done:
+	free(components);
+	glb_free(&g);
+	return ok;
+}
+
+bool aeron_gltf_cook_emissive_light_attach(const uint8_t* glb, size_t size, const uint8_t* pack_bytes,
+										   size_t pack_size, const uint64_t* key, uint8_t** out,
+										   size_t* out_size, bool* has_light, char* error,
+										   size_t error_size) {
+	Glb g = { 0 };
+	int* components = NULL;
+	int count = 0;
+	int root = 0;
+	uint8_t* stripped = NULL;
+	size_t stripped_size = 0;
+	AeronFlightModel model;
+	LightPack pack;
+	bool ok = false;
+	*out = NULL;
+	*out_size = 0;
+	*has_light = false;
+	if (!light_pack_read(pack_bytes, pack_size, key, &pack, error, error_size))
+		return false;
+	/* This bake writes one part, the block, or none when it found no
+	 * light. */
+	const LightPackPart* block = light_pack_find(&pack, LIGHT_PACK_LIGHT_BLOCK);
+	const bool no_light = (pack.flags & LIGHT_PACK_NO_LIGHT) != 0;
+	if (pack.part_count != (no_light ? 0u : 1u) || (!no_light && !block)) {
+		snprintf(error, error_size, "the pack doesn't come from an emissive light bake");
+		return false;
+	}
+	if (!glb_parse(glb, size, &g) || !glb_uses_flight_extension(g.json) ||
+		!glb_flight_hierarchy(g.json, &root, &components, &count)) {
+		snprintf(error, error_size, "the model isn't a cooked AERON_flight_model GLB");
+		goto done;
+	}
+	/* These steps are the bake's, so that the result is the same bytes. */
+	drop_old_block(&g, root);
+	if (!glb_serialize(&g, &stripped, &stripped_size)) {
+		snprintf(error, error_size, "out of memory");
+		goto done;
+	}
+	if (no_light) {
+		*out = stripped;
+		*out_size = stripped_size;
+		stripped = NULL;
+		ok = true;
+		goto done;
+	}
+	if (!glb_load_uncooked(stripped, stripped_size, &model)) {
+		snprintf(error, error_size, "the model doesn't load");
+		goto done;
+	}
+	const AeronFaceBvhGeometry geometry = render_geometry(&model);
+	const uint64_t mesh_hash = AeronFaceBvh_MeshHash(&geometry);
+	Aeron_FlightModelFree(&model);
+	const char* problem = add_block(&g, root, block->bytes, block->size, mesh_hash, out, out_size);
+	if (problem) {
+		snprintf(error, error_size, "the pack's light doesn't fit the model: %s", problem);
+		goto done;
+	}
+	*has_light = true;
+	ok = true;
+
+done:
+	free(stripped);
+	free(components);
+	glb_free(&g);
+	return ok;
 }

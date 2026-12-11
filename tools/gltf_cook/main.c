@@ -7,6 +7,8 @@
  *        aeron_gltf_cook --library-json <library>.yaml
  *        aeron_gltf_cook --library-from-json <in.json> <library>.yaml
  *        aeron_gltf_cook --emissive-light <model.glb> [options]
+ *        aeron_gltf_cook --light-pack-extract <model.glb> --key <key> --out <pack.aelp>
+ *        aeron_gltf_cook --light-pack-attach <model.glb> <pack.aelp> [--key <key>]
  *        aeron_gltf_cook --interior-light <model.glb> [--find-only] [options]
  *
  * Cooks an artist-authored .gltf into a runtime-ready .glb with per-channel
@@ -19,6 +21,8 @@
  * --library builds an effect library (animated_materials.md).
  * --emissive-light bakes the light of a cooked model's lit surfaces in place
  * (emissive_light.h).
+ * --light-pack-extract and --light-pack-attach move that light between a
+ * baked model and a light pack (light_pack.h).
  * --interior-light finds a model's interior (interior.h), bakes the light
  * of its surfaces into its probes and a lightmap (interior_light.h), and
  * writes them into the model in place. With --find-only, it only finds the
@@ -84,6 +88,8 @@ static void usage(void) {
 					"       aeron_gltf_cook --emissive-light <model.glb> [--effects-dir <dir>]\n"
 					"                       [--craft <craft.glb>] [--eye <right,forward,up>] [--force]\n"
 					"                       [--light-samples N] [--hot-samples N] [--threads N] [--verbose]\n"
+					"       aeron_gltf_cook --light-pack-extract <model.glb> --key <key> --out <pack.aelp>\n"
+					"       aeron_gltf_cook --light-pack-attach <model.glb> <pack.aelp> [--key <key>]\n"
 					"       aeron_gltf_cook --interior-light <model.glb> [--find-only] [--settings FILE]\n"
 					"                       [--effects-dir <dir>] [--debug-dir <dir>] [--force]\n"
 					"                       [--light-samples N] [--hot-samples N] [--threads N] [--verbose]\n"
@@ -145,6 +151,14 @@ static void usage(void) {
 					"--eye gives the eye position in metres; a pilot_eye hardpoint in the\n"
 					"craft model overrides it. --effects-dir gives the effect libraries of the\n"
 					"flipbook frames; without it, the bake uses the static emission.\n"
+					"\n"
+					"--light-pack-extract writes the light pack of a model that\n"
+					"--emissive-light baked: a file with the model's emissive light, which\n"
+					"another machine can add to the same model without baking it. --key\n"
+					"gives the bake's key, as 32 hex digits. --light-pack-attach writes a\n"
+					"pack's light into a model in place. It refuses a damaged pack, a pack\n"
+					"whose light doesn't fit the model and, with --key, a pack with another\n"
+					"key.\n"
 					"\n"
 					"--interior-light finds the interior of a cooked model: the enclosed\n"
 					"space around its inside_hangar hardpoint, such as a hangar bay. It\n"
@@ -472,6 +486,84 @@ static int bake_emissive_light(int argc, char** argv) {
 	return ok ? 0 : 1;
 }
 
+/* Reads a bake's key from its 32 hex digits, the high half first. */
+static bool read_key(const char* text, uint64_t key[2]) {
+	if (strlen(text) != 32 || strspn(text, "0123456789abcdefABCDEF") != 32)
+		return false;
+	char high[17] = { 0 };
+	memcpy(high, text, 16);
+	key[1] = strtoull(high, NULL, 16);
+	key[0] = strtoull(text + 16, NULL, 16);
+	return true;
+}
+
+/* Runs --light-pack-extract, which writes the light pack of a baked model,
+ * and --light-pack-attach, which writes a pack's light into a model in
+ * place. */
+static int light_pack(int argc, char** argv) {
+	const bool extract = strcmp(argv[1], "--light-pack-extract") == 0;
+	const char* model = argc > 2 ? argv[2] : NULL;
+	const char* pack = NULL;
+	uint64_t key[2] = { 0, 0 };
+	bool has_key = false;
+	int i = 3;
+	if (!model || model[0] == '-')
+		usage();
+	if (!extract) {
+		if (argc < 4 || argv[3][0] == '-')
+			usage();
+		pack = argv[i++];
+	}
+	for (; i < argc; i++) {
+		const char* a = argv[i];
+		if (strcmp(a, "--key") == 0 && i + 1 < argc) {
+			if (!read_key(argv[++i], key)) {
+				fprintf(stderr, "[aeron_gltf_cook] --key takes the 32 hex digits of a bake's key\n");
+				return 2;
+			}
+			has_key = true;
+		} else if (extract && strcmp(a, "--out") == 0 && i + 1 < argc) {
+			pack = argv[++i];
+		} else {
+			fprintf(stderr, "[aeron_gltf_cook] unknown arg '%s'\n", a);
+			usage();
+		}
+	}
+	if (extract && (!has_key || !pack))
+		usage();
+	uint8_t *bytes = NULL, *pack_bytes = NULL, *out = NULL;
+	size_t size = 0, pack_size = 0, out_size = 0;
+	char error[256];
+	bool ok = false;
+	if (!read_whole_file(model, &bytes, &size)) {
+		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] can't read %s", model);
+	} else if (extract) {
+		if (!aeron_gltf_cook_emissive_light_extract(bytes, size, key, &out, &out_size, error, sizeof error))
+			ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] %s: %s", model, error);
+		else if ((ok = aeron_gltf_cook_replace_file(pack, out, out_size)))
+			ToolLog_Write(TOOL_LOG_INFO, "[aeron_gltf_cook] %s: light pack of %.1f MiB written to %s", model,
+						  out_size / 1048576.0, pack);
+	} else if (!read_whole_file(pack, &pack_bytes, &pack_size)) {
+		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] can't read %s", pack);
+	} else {
+		bool has_light = false;
+		if (!aeron_gltf_cook_emissive_light_attach(bytes, size, pack_bytes, pack_size, has_key ? key : NULL,
+												   &out, &out_size, &has_light, error, sizeof error))
+			ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] %s: the light pack %s is refused: %s", model,
+						  pack, error);
+		else if ((ok = aeron_gltf_cook_replace_file(model, out, out_size)))
+			ToolLog_Write(TOOL_LOG_INFO,
+						  has_light ? "[aeron_gltf_cook] %s: emissive light added from %s"
+									: "[aeron_gltf_cook] %s: %s says that the bake found no light, so the "
+									  "model has no emissive light",
+						  model, pack);
+	}
+	free(out);
+	free(pack_bytes);
+	free(bytes);
+	return ok ? 0 : 1;
+}
+
 /* The file name of `path` without its folder and extension. */
 static void model_name(const char* path, char* out, size_t size) {
 	const char* slash = strrchr(path, '/');
@@ -710,6 +802,8 @@ int main(int argc, char** argv) {
 		return build_project(argc, argv);
 	if (strcmp(argv[1], "--emissive-light") == 0)
 		return bake_emissive_light(argc, argv);
+	if (strcmp(argv[1], "--light-pack-extract") == 0 || strcmp(argv[1], "--light-pack-attach") == 0)
+		return light_pack(argc, argv);
 	if (strcmp(argv[1], "--interior-light") == 0)
 		return find_interior(argc, argv);
 	if (strcmp(argv[1], "--library-json") == 0) {

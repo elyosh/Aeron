@@ -69,7 +69,7 @@ if(AERON_BUILD_TOOLS)
         emissive_light_tree.c emissive_light_compress.c emissive_light_gpu.c emissive_light_gpu_bvh.c
         emissive_light_gpu_bake.c emissive_light_gpu_bounce.c emissive_light_gpu_rays.c
         emissive_light_denoise.c effect_library_texels.c interior.c interior_light.c interior_probes.c
-        interior_settings.c)
+        interior_settings.c light_pack.c)
     target_include_directories(aeron_gltf_cook_tool PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     target_include_directories(aeron_gltf_cook_tool PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/bcdec
         ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/xxhash)
