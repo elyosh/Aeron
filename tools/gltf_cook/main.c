@@ -82,10 +82,10 @@ static void usage(void) {
 					"       aeron_gltf_cook --library-json <library>.yaml\n"
 					"       aeron_gltf_cook --emissive-light <model.glb> [--effects-dir <dir>]\n"
 					"                       [--craft <craft.glb>] [--eye <right,forward,up>] [--force]\n"
-					"                       [--threads N] [--verbose]\n"
+					"                       [--light-samples N] [--hot-samples N] [--threads N] [--verbose]\n"
 					"       aeron_gltf_cook --interior-light <model.glb> [--find-only] [--settings FILE]\n"
 					"                       [--effects-dir <dir>] [--debug-dir <dir>] [--force]\n"
-					"                       [--threads N] [--verbose]\n"
+					"                       [--light-samples N] [--hot-samples N] [--threads N] [--verbose]\n"
 					"\n"
 					"Cooks an artist-made .gltf into a .glb that the game loads. Its\n"
 					"textures become compressed atlases, and its skin layers become\n"
@@ -153,7 +153,11 @@ static void usage(void) {
 					"--find-only is given, it bakes the interior's probes from the light of\n"
 					"the model's lit surfaces, and writes them into the model in place. A\n"
 					"model with probes from another bake, such as Blender's, keeps them\n"
-					"unless --force is given. --debug-dir writes images of the light there.\n");
+					"unless --force is given. --debug-dir writes images of the light there.\n"
+					"\n"
+					"Both bakes take --light-samples, the light step's samples per texel\n"
+					"(1024 by default), and --hot-samples, its samples for the brightest lit\n"
+					"surfaces (1024 by default). More samples leave less noise and take longer.\n");
 	exit(2);
 }
 
@@ -297,6 +301,25 @@ static bool read_whole_file(const char* path, uint8_t** bytes, size_t* size) {
 	return *bytes != NULL;
 }
 
+/* Reads the value of --light-samples or --hot-samples, at argv[*i], into
+ * `samples`. Returns false, with a message, when it isn't a whole number of
+ * 1 or more. */
+static bool read_samples_option(int argc, char** argv, int* i, AeronEmissiveLightSamples* samples) {
+	const char* name = argv[*i];
+	char* end = NULL;
+	const long value = *i + 1 < argc ? strtol(argv[*i + 1], &end, 10) : 0;
+	if (*i + 1 >= argc || end == argv[*i + 1] || *end || value < 1 || value > 1L << 24) {
+		fprintf(stderr, "[aeron_gltf_cook] %s takes a whole number from 1 to %ld\n", name, 1L << 24);
+		return false;
+	}
+	++*i;
+	if (strcmp(name, "--light-samples") == 0)
+		samples->samples = (uint32_t)value;
+	else
+		samples->hot_samples = (uint32_t)value;
+	return true;
+}
+
 static bool read_eye(const char* text, float eye[3]) {
 	char* end = NULL;
 	for (int i = 0; i < 3; ++i) {
@@ -335,6 +358,7 @@ static int bake_emissive_light(int argc, char** argv) {
 	int threads = Aeron_CpuThreadCount();
 	AeronEmissiveLightHints hints;
 	memset(&hints, 0, sizeof hints);
+	AeronEmissiveLightSamples samples = { 0 };
 	if (!model || model[0] == '-')
 		usage();
 	for (int i = 3; i < argc; i++) {
@@ -350,6 +374,9 @@ static int bake_emissive_light(int argc, char** argv) {
 				return 2;
 			}
 			aeron_emissive_light_eye_from_craft_type(eye, &hints);
+		} else if (strcmp(a, "--light-samples") == 0 || strcmp(a, "--hot-samples") == 0) {
+			if (!read_samples_option(argc, argv, &i, &samples))
+				return 2;
 		} else if (strcmp(a, "--force") == 0) {
 			force = true;
 		} else if (strcmp(a, "--threads") == 0 && i + 1 < argc) {
@@ -395,7 +422,7 @@ static int bake_emissive_light(int argc, char** argv) {
 		return 1;
 	}
 	const AeronEmissiveLightResult result = aeron_gltf_cook_emissive_light(
-		bytes, size, effects_dir, &hints, threads, gpu, force, &out, &out_size, &report);
+		bytes, size, effects_dir, &hints, &samples, threads, gpu, force, &out, &out_size, &report);
 	aeron_emissive_light_gpu_close(gpu);
 	free(bytes);
 	bool ok = result != AERON_EMISSIVE_LIGHT_FAILED;
@@ -471,8 +498,8 @@ static const char* floor_reflection_text(InteriorFloorReflection reflection) {
 /* Bakes the interior light of the model at `path`. So far, only the surface
  * light (interior_light.h). */
 static int bake_interior(const char* path, const char* name, const Interior* interior,
-						 const InteriorEntry* entry, const char* effects_dir, int threads,
-						 const char* debug_dir, bool force) {
+						 const InteriorEntry* entry, const AeronEmissiveLightSamples* samples,
+						 const char* effects_dir, int threads, const char* debug_dir, bool force) {
 	uint8_t* bytes = NULL;
 	size_t size = 0;
 	if (!read_whole_file(path, &bytes, &size)) {
@@ -485,8 +512,8 @@ static int bake_interior(const char* path, const char* name, const Interior* int
 	InteriorLightReport report;
 	InteriorLightResult result = INTERIOR_LIGHT_FAILED;
 	if (gpu)
-		result = interior_light_bake_glb(bytes, size, name, interior, entry, effects_dir, threads, gpu,
-										 debug_dir, force, &out, &out_size, &report);
+		result = interior_light_bake_glb(bytes, size, name, interior, entry, samples, effects_dir, threads,
+										 gpu, debug_dir, force, &out, &out_size, &report);
 	aeron_emissive_light_gpu_close(gpu);
 	if (result == INTERIOR_LIGHT_KEPT)
 		ToolLog_Write(TOOL_LOG_INFO,
@@ -517,6 +544,7 @@ static int find_interior(int argc, char** argv) {
 	const char* debug_dir = NULL;
 	bool find_only = false, force = false;
 	int threads = Aeron_CpuThreadCount();
+	AeronEmissiveLightSamples samples = { 0 };
 	if (!path || path[0] == '-')
 		usage();
 	for (int i = 3; i < argc; i++) {
@@ -529,6 +557,9 @@ static int find_interior(int argc, char** argv) {
 			effects_dir = argv[++i];
 		} else if (strcmp(a, "--debug-dir") == 0 && i + 1 < argc) {
 			debug_dir = argv[++i];
+		} else if (strcmp(a, "--light-samples") == 0 || strcmp(a, "--hot-samples") == 0) {
+			if (!read_samples_option(argc, argv, &i, &samples))
+				return 2;
 		} else if (strcmp(a, "--force") == 0) {
 			force = true;
 		} else if (strcmp(a, "--threads") == 0 && i + 1 < argc) {
@@ -622,9 +653,9 @@ static int find_interior(int argc, char** argv) {
 			"[aeron_gltf_cook] %s: interior %.0f x %.0f x %.0f m from the settings file, bottom %.1f m "
 			"below the floor point",
 			name, size_m[0], size_m[1], size_m[2], below);
-		return find_only
-				   ? 0
-				   : bake_interior(path, name, &interior, &entry, effects_dir, threads, debug_dir, force);
+		return find_only ? 0
+						 : bake_interior(path, name, &interior, &entry, &samples, effects_dir, threads,
+										 debug_dir, force);
 	}
 	ToolLog_Write(TOOL_LOG_INFO,
 				  "[aeron_gltf_cook] %s: interior %.0f x %.0f x %.0f m, bottom %.1f m below the floor point, "
@@ -656,7 +687,8 @@ static int find_interior(int argc, char** argv) {
 		size_m[2]);
 	fflush(stdout);
 	return find_only ? 0
-					 : bake_interior(path, name, &interior, &entry, effects_dir, threads, debug_dir, force);
+					 : bake_interior(path, name, &interior, &entry, &samples, effects_dir, threads, debug_dir,
+									 force);
 }
 
 int main(int argc, char** argv) {

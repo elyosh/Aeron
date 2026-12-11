@@ -57,6 +57,24 @@ typedef struct AeronEmissiveLightHints {
 	uint32_t optional_parts[8];
 } AeronEmissiveLightHints;
 
+/* The light step's samples per texel, 0 for the default. More samples
+ * leave less noise in the light, and the bake takes longer. */
+typedef struct AeronEmissiveLightSamples {
+	/* For the light of every emitter: EMISSIVE_LIGHT_SAMPLES by default. */
+	uint32_t samples;
+	/* For the light of each emitter's brightest lit surfaces (the hot
+	 * sources), which the bounce reaches badly: EMISSIVE_LIGHT_HOT_SAMPLES
+	 * by default. */
+	uint32_t hot_samples;
+} AeronEmissiveLightSamples;
+
+/* The default samples. In the X-wing cockpit, against a bake with 32768
+ * samples and 8192 for the hot sources, 1024 and 1024 leave 7% of the lit
+ * pixels more than 2% off, and 256 and 64 leave 17%. The bake takes 67 s
+ * instead of 50 s. More samples gain little for the time they take. */
+#define EMISSIVE_LIGHT_SAMPLES 1024u
+#define EMISSIVE_LIGHT_HOT_SAMPLES 1024u
+
 /* Adds the hints that the craft model holds: its `pilot_eye` hardpoint (the
  * last one, as the game picks it) and the cockpit components that its
  * `hidden_by_profile.*` sets name, past the craft model's own components.
@@ -127,27 +145,30 @@ typedef enum AeronEmissiveLightResult {
  * the denoiser or the block format, changes the light baked for the same
  * model. The mod importer then bakes the models again instead of reusing
  * the light from the previous import. */
-#define EMISSIVE_LIGHT_BAKE_VERSION 4
+#define EMISSIVE_LIGHT_BAKE_VERSION 5
 
 /* Computes a hash of everything that a bake of the cooked GLB `glb` on
  * `gpu` reads: the model, the effect library files that it names, the
- * hints, `force`, the denoiser's weights and EMISSIVE_LIGHT_BAKE_VERSION.
+ * hints, the samples, `force`, the denoiser's weights and
+ * EMISSIVE_LIGHT_BAKE_VERSION.
  * Two bakes with the same hash give the same light. Returns false if the
  * GLB can't be parsed or a file can't be read. */
 bool aeron_emissive_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* glb, size_t size,
 									 const char* effects_dir, const AeronEmissiveLightHints* hints,
-									 bool force, uint64_t hash[2]);
+									 const AeronEmissiveLightSamples* samples, bool force, uint64_t hash[2]);
 
 /* Bakes the emissive light of the cooked GLB `glb` on `gpu`, which can't be
  * NULL, and on up to `jobs` threads. `effects_dir`, which may be NULL, is the
- * folder of the effect libraries that the materials use. With `force`, a
+ * folder of the effect libraries that the materials use. `samples` may be
+ * NULL for the default samples. With `force`, a
  * model without the `emissiveLight` key is baked with the default settings.
  * An old block is replaced. On AERON_EMISSIVE_LIGHT_EMPTY and
  * AERON_EMISSIVE_LIGHT_BAKED, *out is the new GLB, which the caller frees.
  * Messages go to the tool log. */
 AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size_t size,
 														const char* effects_dir,
-														const AeronEmissiveLightHints* hints, int jobs,
+														const AeronEmissiveLightHints* hints,
+														const AeronEmissiveLightSamples* samples, int jobs,
 														AeronEmissiveLightGpu* gpu, bool force, uint8_t** out,
 														size_t* out_size, AeronEmissiveLightReport* report);
 

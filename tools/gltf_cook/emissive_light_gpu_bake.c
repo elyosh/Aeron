@@ -24,6 +24,7 @@ typedef struct LightParams {
  * other filled by the CPU. */
 typedef struct Slot {
 	SDL_GPUBuffer *texels, *entries, *estimates, *totals, *out;
+	SDL_GPUBuffer* points; /* NULL when the input has no points */
 	SDL_GPUTransferBuffer *upload, *download;
 	SDL_GPUFence* fence;
 	/* The batch: tiles [tile_first, tile_end), entries from entry_base. */
@@ -38,8 +39,9 @@ typedef struct Light {
 	SDL_GPUBuffer *scene, *tree, *bvh;
 	LightParams base;
 	/* The upload buffer holds the texels, then the entries from
-	 * entries_at, then a zero for the ray counter. */
-	uint32_t entries_at, zero_at;
+	 * entries_at, then a zero for the ray counter, then the texels' points
+	 * from points_at when the input has them. */
+	uint32_t entries_at, zero_at, points_at;
 	Slot slots[2];
 } Light;
 
@@ -102,7 +104,7 @@ static float* scene_data(const EmissiveEmitters* emitters, uint32_t* nodes_at, u
 		d[3] = node->radius;
 		memcpy(&d[4], node->axis, 3 * sizeof *d);
 		d[7] = node->cos_spread;
-		d[8] = node->sin_spread;
+		d[8] = node->axis_min;
 		d[9] = node->weight;
 		memcpy(&d[10], &node->first, 4);
 		memcpy(&d[11], &node->count, 4);
@@ -172,8 +174,10 @@ static bool make_slots(Light* light) {
 	const uint64_t texel_bytes = (uint64_t)most_tiles * TILE_TEXELS * sizeof(EmissiveGpuTexel);
 	const uint64_t entry_bytes = (uint64_t)most_entries * 16;
 	const uint64_t out_bytes = ((uint64_t)most_values + 1) * 4;
+	const uint64_t point_bytes = in->points ? (uint64_t)most_tiles * TILE_TEXELS * EMISSIVE_GPU_TEXEL_POINTS * 16 : 0;
 	light->entries_at = (uint32_t)texel_bytes;
 	light->zero_at = (uint32_t)(texel_bytes + entry_bytes);
+	light->points_at = (uint32_t)(texel_bytes + entry_bytes + 16);
 	for (int s = 0; s < 2; ++s) {
 		Slot* slot = &light->slots[s];
 		AeronEmissiveLightGpu* gpu = light->gpu;
@@ -182,23 +186,25 @@ static bool make_slots(Light* light) {
 		slot->estimates = compute_gpu_buffer(&gpu->compute, (uint64_t)most_entries * TILE_TEXELS * 4, true);
 		slot->totals = compute_gpu_buffer(&gpu->compute, (uint64_t)most_tiles * TILE_TEXELS * 4, true);
 		slot->out = compute_gpu_buffer(&gpu->compute, out_bytes, true);
-		slot->upload = compute_gpu_transfer(&gpu->compute, texel_bytes + entry_bytes + 4, true);
+		slot->points = point_bytes ? compute_gpu_buffer(&gpu->compute, point_bytes, false) : NULL;
+		slot->upload = compute_gpu_transfer(&gpu->compute, light->points_at + point_bytes, true);
 		slot->download = compute_gpu_transfer(&gpu->compute, out_bytes, false);
 		if (!slot->texels || !slot->entries || !slot->estimates || !slot->totals || !slot->out ||
-			!slot->upload || !slot->download)
+			(point_bytes && !slot->points) || !slot->upload || !slot->download)
 			return false;
 	}
 	return true;
 }
 
-/* Fills the slot's upload buffer: the texels of its tiles, its entries and
- * the ray counter's zero. */
+/* Fills the slot's upload buffer: the texels of its tiles, its entries, the
+ * ray counter's zero and the texels' points. */
 static bool fill_batch(Light* light, Slot* slot) {
 	const EmissiveGpuLightInput* in = light->in;
 	uint8_t* mapped = SDL_MapGPUTransferBuffer(light->gpu->compute.device, slot->upload, false);
 	if (!mapped)
 		return false;
-	in->texels(in->context, slot->tile_first, slot->tile_end, (EmissiveGpuTexel*)mapped);
+	in->texels(in->context, slot->tile_first, slot->tile_end, (EmissiveGpuTexel*)mapped,
+			   in->points ? (float*)(mapped + light->points_at) : NULL);
 	uint32_t* entries = (uint32_t*)(mapped + light->entries_at);
 	for (uint32_t tile = slot->tile_first; tile < slot->tile_end; ++tile)
 		for (uint32_t r = in->reach_first[tile]; r < in->reach_first[tile + 1]; ++r) {
@@ -230,6 +236,10 @@ static bool submit_batch(Light* light, Slot* slot) {
 							  &(SDL_GPUBufferRegion) { slot->entries, 0, slot->entry_count * 16u }, false);
 	SDL_UploadToGPUBuffer(copy, &(SDL_GPUTransferBufferLocation) { slot->upload, light->zero_at },
 						  &(SDL_GPUBufferRegion) { slot->out, value_bytes, 4 }, false);
+	if (slot->points)
+		SDL_UploadToGPUBuffer(copy, &(SDL_GPUTransferBufferLocation) { slot->upload, light->points_at },
+							  &(SDL_GPUBufferRegion) { slot->points, 0, tiles * TILE_TEXELS * EMISSIVE_GPU_TEXEL_POINTS * 16 },
+							  false);
 	SDL_EndGPUCopyPass(copy);
 
 	LightParams params = light->base;
@@ -239,21 +249,23 @@ static bool submit_batch(Light* light, Slot* slot) {
 	params.tile_count = tiles;
 	params.rays_at = (uint32_t)slot->value_count;
 	uint32_t gx, gy;
-	SDL_GPUBuffer* reads[7] = { slot->texels, slot->entries,      light->scene,      light->tree,
-								light->bvh,   gpu->compute.empty, gpu->compute.empty };
+	SDL_GPUBuffer* reads[8] = { slot->texels,       slot->entries,
+								light->scene,       light->tree,
+								light->bvh,         gpu->compute.empty,
+								gpu->compute.empty, slot->points ? slot->points : gpu->compute.empty };
 	compute_gpu_groups(slot->entry_count, &gx, &gy, &params.stride);
 	emissive_gpu_dispatch(gpu, commands,
 						  light->in->omni ? EMISSIVE_PIPELINE_ESTIMATE_OMNI : EMISSIVE_PIPELINE_ESTIMATE,
-						  reads, 7, slot->estimates, &params, sizeof params, gx, gy, 1);
+						  reads, 8, slot->estimates, &params, sizeof params, gx, gy, 1);
 	reads[5] = slot->estimates;
 	compute_gpu_groups(tiles, &gx, &gy, &params.stride);
-	emissive_gpu_dispatch(gpu, commands, EMISSIVE_PIPELINE_TOTAL, reads, 7, slot->totals, &params,
+	emissive_gpu_dispatch(gpu, commands, EMISSIVE_PIPELINE_TOTAL, reads, 8, slot->totals, &params,
 						  sizeof params, gx, gy, 1);
 	reads[6] = slot->totals;
 	compute_gpu_groups(slot->entry_count, &gx, &gy, &params.stride);
 	emissive_gpu_dispatch(gpu, commands,
 						  light->in->omni ? EMISSIVE_PIPELINE_SAMPLE_OMNI : EMISSIVE_PIPELINE_SAMPLE, reads,
-						  7, slot->out, &params, sizeof params, gx, gy, 1);
+						  8, slot->out, &params, sizeof params, gx, gy, 1);
 
 	copy = SDL_BeginGPUCopyPass(commands);
 	SDL_DownloadFromGPUBuffer(copy, &(SDL_GPUBufferRegion) { slot->out, 0, value_bytes + 4 },
@@ -315,6 +327,7 @@ EmissiveGpuResult emissive_gpu_light(AeronEmissiveLightGpu* gpu, const EmissiveG
 		compute_gpu_release(&gpu->compute, slot->estimates);
 		compute_gpu_release(&gpu->compute, slot->totals);
 		compute_gpu_release(&gpu->compute, slot->out);
+		compute_gpu_release(&gpu->compute, slot->points);
 		compute_gpu_release_transfer(&gpu->compute, slot->upload);
 		compute_gpu_release_transfer(&gpu->compute, slot->download);
 	}

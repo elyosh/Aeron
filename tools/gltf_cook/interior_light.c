@@ -2,7 +2,9 @@
 
 #include "cooked_glb.h"
 #include "emissive_light_bake.h"
+#include "emissive_light_blob.h"
 #include "emissive_light_charts.h"
+#include "emissive_light_compress.h"
 #include "emissive_light_emitters.h"
 #include "emissive_light_gpu.h"
 #include "emissive_light_lightmap.h"
@@ -19,6 +21,9 @@
 
 #define XXH_INLINE_ALL
 #include "xxhash.h"
+
+#define BCDEC_IMPLEMENTATION /* TEST ONLY */
+#include "bcdec.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -42,10 +47,8 @@
 #define MAX_PACKINGS 40
 /* The emitters' points are half of this apart. */
 #define POINT_TEXEL 0.5f
-/* The light step's samples per texel, and the passes of the bounce. Against
- * 1024 samples, 256 leave an error of 1 to 5% of the light, and 128 an
- * error of 1.5 to 7%. A third pass adds less than 0.1% of the light. */
-#define SURFACE_SAMPLES 256u
+/* The passes of the bounce. A third pass adds less than 0.1% of the
+ * light. */
 #define SURFACE_BOUNCES 2u
 /* The debug panorama: its size, and its height above the floor point. */
 #define VIEW_WIDTH 2048
@@ -69,6 +72,189 @@ static bool touches_box(const AeronGltfModel* render, uint32_t t, const float mi
 }
 
 static double seconds_since(uint64_t start) { return (double)(Aeron_NowUs() - start) / 1e6; }
+
+/* TEST ONLY: makes an emissive light block of the surface light `rgb`,
+ * with one static emitter, so that the renderer's lightmap pass shows it. */
+/* TEST ONLY: an fp16's value. */
+static float test_half(uint16_t h) {
+	const uint32_t e = (h >> 10) & 31, m = h & 1023;
+	const float v = e ? ldexpf((float)(m | 1024), (int)e - 25) : ldexpf((float)m, -24);
+	return (h & 0x8000) ? -v : v;
+}
+
+static bool make_test_block(const AeronFlightEmissiveLight* light, const float* rgb, const uint64_t* used,
+							const AeronGltfModel* render, float texel, int jobs,
+							AeronFlightEmissiveLight** out) {
+	const uint32_t tiles = light->tile_count;
+	const uint32_t side = AERON_FLIGHT_EMISSIVE_LIGHT_TILE, count = AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS;
+	AeronFlightEmissiveLight* b = calloc(1, sizeof *b);
+	/* TEST ONLY (AERON_INTERIOR_DILATE): fills the empty texels (all 0) with
+	 * the mean of their filled neighbours, 8 passes, before BC6H. */
+	float* filled = NULL;
+	if (getenv("AERON_INTERIOR_DILATE")) {
+		const size_t n = (size_t)light->width * light->height;
+		filled = malloc(n * 3 * sizeof *filled);
+		float* next = malloc(n * 3 * sizeof *next);
+		if (filled && next) {
+			memcpy(filled, rgb, n * 3 * sizeof *filled);
+			for (int pass = 0; pass < 8; ++pass) {
+				memcpy(next, filled, n * 3 * sizeof *next);
+				for (uint32_t y = 0; y < light->height; ++y)
+					for (uint32_t x = 0; x < light->width; ++x) {
+						const size_t at = (size_t)y * light->width + x;
+						if (filled[3 * at] + filled[3 * at + 1] + filled[3 * at + 2] > 0.0f)
+							continue;
+						float sum[3] = { 0 };
+						int k = 0;
+						for (int dy = -1; dy <= 1; ++dy)
+							for (int dx = -1; dx <= 1; ++dx) {
+								const int nx = (int)x + dx, ny = (int)y + dy;
+								if ((dx | dy) == 0 || nx < 0 || ny < 0 || nx >= (int)light->width ||
+									ny >= (int)light->height)
+									continue;
+								const float* o = &filled[3 * ((size_t)ny * light->width + nx)];
+								if (o[0] + o[1] + o[2] > 0.0f) {
+									sum[0] += o[0], sum[1] += o[1], sum[2] += o[2];
+									++k;
+								}
+							}
+						if (k)
+							for (int c = 0; c < 3; ++c)
+								next[3 * at + c] = sum[c] / (float)k;
+					}
+				float* swap = filled;
+				filled = next;
+				next = swap;
+			}
+			rgb = filled;
+		}
+		free(next);
+	}
+	float* values = malloc(((size_t)tiles * 3 * count + 1) * sizeof *values);
+	const float** kept = malloc(((size_t)tiles + 1) * sizeof *kept);
+	bool ok = b && values && kept;
+	if (ok) {
+		b->width = light->width;
+		b->height = light->height;
+		b->texel_size = texel;
+		b->tile_count = tiles;
+		b->tiles = malloc(((size_t)tiles + 1) * sizeof *b->tiles);
+		b->corner_count = light->corner_count;
+		b->corner_uvs = malloc(((size_t)light->corner_count + 1) * sizeof *b->corner_uvs);
+		b->emitter_count = 1;
+		b->emitters = calloc(1, sizeof *b->emitters);
+		b->entries = malloc(((size_t)tiles + 1) * sizeof *b->entries);
+		b->frame_count = render->flipbook_frame_count;
+		b->frame_rows = malloc(((size_t)b->frame_count + 1) * sizeof *b->frame_rows);
+		ok = b->tiles && b->corner_uvs && b->emitters && b->entries && b->frame_rows;
+	}
+	if (ok) {
+		memcpy(b->tiles, light->tiles, (size_t)tiles * sizeof *b->tiles);
+		memcpy(b->corner_uvs, light->corner_uvs, (size_t)light->corner_count * sizeof *b->corner_uvs);
+		b->emitters[0] = (AeronFlightEmissiveEmitter) {
+			.kind = AERON_FLIGHT_EMISSIVE_STATIC,
+			.channels = 3,
+			.part = AERON_FLIGHT_EMISSIVE_LIGHT_NO_PART,
+			.material = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
+			.group = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
+			.anim_material = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
+		};
+		for (uint32_t f = 0; f < b->frame_count; ++f)
+			b->frame_rows[f] = AERON_FLIGHT_EMISSIVE_LIGHT_NONE;
+		b->frame_keys_hash = Aeron_FlightEmissiveLightFrameKeysHash(render);
+		b->decode_width = DECODED_PAGES_WIDTH;
+		b->entry_count = tiles;
+		b->bc6h_tile_count = tiles;
+		for (uint32_t i = 0; i < tiles; ++i) {
+			AeronFlightEmissiveTile* tile = &b->tiles[i];
+			tile->entry_first = i;
+			tile->entry_count = 1;
+			tile->rgb_count = 1;
+			tile->bc6h_first = i;
+			b->entries[i] = (AeronFlightEmissiveEntry) { 0, 0 };
+			float* v = values + (size_t)i * 3 * count;
+			for (uint32_t c = 0; c < 3; ++c)
+				for (uint32_t k = 0; k < count; ++k) {
+					const size_t at =
+						(size_t)(tile->y * side + k / side) * light->width + tile->x * side + k % side;
+					v[c * count + k] = fmaxf(rgb[3 * at + c], 0.0f);
+				}
+			kept[i] = v;
+		}
+		ok = emissive_compress(b, kept, used, jobs);
+	}
+	/* TEST ONLY (AERON_INTERIOR_DUMP=path): writes width, height (u32), the
+	 * lightmap that goes into BC6H, then the same lightmap decoded from the
+	 * BC6H blocks, both as floats in rows, RGB. */
+	const char* dump = getenv("AERON_INTERIOR_DUMP");
+	if (ok && dump) {
+		const size_t n = (size_t)light->width * light->height * 3;
+		float* decoded = calloc(n + 1, sizeof *decoded);
+		FILE* f = fopen(dump, "wb");
+		if (decoded && f) {
+			for (uint32_t i = 0; i < tiles; ++i) {
+				const AeronFlightEmissiveTile* tile = &b->tiles[i];
+				const float scale = test_half(b->entries[i].scale);
+				for (uint32_t q = 0; q < 4; ++q) {
+					float block[16 * 3];
+					bcdec_bc6h_float(b->bc6h_tiles + (size_t)i * AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES +
+										 16 * q,
+									 block, 4 * 3, 0);
+					for (uint32_t y = 0; y < 4; ++y)
+						for (uint32_t x = 0; x < 4; ++x) {
+							const size_t at = (size_t)(tile->y * side + (q >> 1) * 4 + y) * light->width +
+											  tile->x * side + (q & 1) * 4 + x;
+							for (uint32_t c = 0; c < 3; ++c)
+								decoded[3 * at + c] = block[3 * (y * 4 + x) + c] * scale;
+						}
+				}
+			}
+			fwrite(&light->width, 4, 1, f);
+			fwrite(&light->height, 4, 1, f);
+			fwrite(rgb, sizeof *rgb, n, f);
+			fwrite(decoded, sizeof *decoded, n, f);
+		}
+		if (f)
+			fclose(f);
+		free(decoded);
+	}
+	free(filled);
+	free(values);
+	free(kept);
+	if (!ok && b) {
+		Aeron_FlightEmissiveLightFree(b);
+		free(b);
+		b = NULL;
+	}
+	*out = b;
+	return ok;
+}
+
+/* TEST ONLY: adds the test block to the model in *glb. */
+static bool add_test_block(const AeronFlightEmissiveLight* block, uint64_t mesh_hash, uint8_t** glb,
+						   size_t* size) {
+	Glb g = { 0 };
+	int root = 0, count = 0;
+	int* components = NULL;
+	uint8_t *bytes = NULL, *out = NULL;
+	size_t bytes_size = 0, out_size = 0;
+	uint32_t view = 0;
+	const bool ok = glb_parse(*glb, *size, &g) && glb_flight_hierarchy(g.json, &root, &components, &count) &&
+					aeron_emissive_light_write(block, &bytes, &bytes_size) &&
+					glb_append_view(&g, bytes, bytes_size, &view) &&
+					glb_add_reference(glb_cooked_extension(g.json, root), "emissiveLightData", "meshHash",
+									  view, mesh_hash) &&
+					glb_serialize(&g, &out, &out_size);
+	free(components);
+	free(bytes);
+	glb_free(&g);
+	if (ok) {
+		free(*glb);
+		*glb = out;
+		*size = out_size;
+	}
+	return ok;
+}
 
 bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 						   InteriorSurfaceReport* report) {
@@ -198,6 +384,21 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	}
 	if (!ok)
 		goto done;
+	/* TEST ONLY (AERON_INTERIOR_TRIANGLE_DUMP=path): u32 width, height,
+	 * triangle count, then per triangle f32 positions[3][3] (model space)
+	 * and u32 corner UVs[3], for a bake of the same lightmap in Cycles. */
+	const char* triangle_dump = getenv("AERON_INTERIOR_TRIANGLE_DUMP");
+	FILE* tf = triangle_dump ? fopen(triangle_dump, "wb") : NULL;
+	if (tf) {
+		const uint32_t head[3] = { light.width, light.height, triangle_count };
+		fwrite(head, 4, 3, tf);
+		for (uint32_t t = 0; t < triangle_count; ++t) {
+			for (uint32_t c = 0; c < 3; ++c)
+				fwrite(emissive_corner(render, t, c)->pos, 4, 3, tf);
+			fwrite(&light.corner_uvs[3 * (size_t)t], 4, 3, tf);
+		}
+		fclose(tf);
+	}
 
 	/* The light. */
 	out->light = malloc(((size_t)light.width * light.height * 3 + 1) * sizeof *out->light);
@@ -208,8 +409,9 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	}
 	EmissiveLightmapReport light_report = { 0 };
 	step = Aeron_NowUs();
-	ok = emissive_lightmap_bake_rgb(map, &light, in->samples ? in->samples : SURFACE_SAMPLES,
-									in->bounces ? in->bounces : SURFACE_BOUNCES, out->light, &light_report);
+	ok = emissive_lightmap_bake_rgb(map, &light, in->samples ? in->samples : EMISSIVE_LIGHT_SAMPLES,
+									in->hot_samples, in->bounces ? in->bounces : SURFACE_BOUNCES, out->light,
+									&light_report);
 	report->light_seconds = seconds_since(step) - light_report.bounce_seconds - light_report.denoise_seconds;
 	report->bounce_seconds = light_report.bounce_seconds;
 	report->denoise_seconds = light_report.denoise_seconds;
@@ -217,6 +419,17 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	report->bounce_rays = light_report.bounce_rays;
 	if (!ok)
 		goto done;
+	if (getenv("AERON_INTERIOR_LIGHTMAP_TEST")) {
+		uint64_t* used = malloc(((size_t)light.tile_count + 1) * sizeof *used);
+		ok = used != NULL;
+		if (ok) {
+			emissive_lightmap_used(map, &light, used);
+			ok = make_test_block(&light, out->light, used, render, texel, in->jobs, &out->test_block);
+		}
+		free(used);
+		if (!ok)
+			goto done;
+	}
 	out->width = light.width;
 	out->height = light.height;
 	out->texel = texel;
@@ -243,6 +456,10 @@ done:
 }
 
 void interior_surface_free(InteriorSurface* surface) {
+	if (surface->test_block) {
+		Aeron_FlightEmissiveLightFree(surface->test_block);
+		free(surface->test_block);
+	}
 	free(surface->corner_uvs);
 	free(surface->light);
 	emissive_emitters_free(&surface->emitters);
@@ -747,7 +964,8 @@ static bool write_probes(const InteriorProbes* probes, const AeronFlightReflecti
 }
 
 bool interior_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* glb, size_t size,
-							   const char* effects_dir, const InteriorEntry* entry, uint64_t hash[2]) {
+							   const char* effects_dir, const InteriorEntry* entry,
+							   const AeronEmissiveLightSamples* samples, uint64_t hash[2]) {
 	uint8_t* bare = NULL;
 	size_t bare_size = 0;
 	bool removed = false;
@@ -761,8 +979,14 @@ bool interior_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* 
 	if (ok) {
 		/* The settings that change the bake. The light strength only sets
 		 * the probes' intensity. */
-		const uint32_t numbers[] = { INTERIOR_LIGHT_BAKE_VERSION, entry->bake, entry->has_box,
-									 (uint32_t)entry->floor_reflection };
+		/* The samples that the bake takes, with the defaults filled in, so
+		 * that a new default changes the hash. */
+		const uint32_t light_samples =
+			samples && samples->samples ? samples->samples : EMISSIVE_LIGHT_SAMPLES;
+		const uint32_t hot_samples =
+			samples && samples->hot_samples ? samples->hot_samples : EMISSIVE_LIGHT_HOT_SAMPLES;
+		const uint32_t numbers[] = { INTERIOR_LIGHT_BAKE_VERSION,       entry->bake,   entry->has_box,
+									 (uint32_t)entry->floor_reflection, light_samples, hot_samples };
 		float box[6] = { 0 };
 		if (entry->has_box) {
 			memcpy(box, entry->box_min, sizeof entry->box_min);
@@ -786,9 +1010,10 @@ bool interior_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* 
 
 InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, const char* name,
 											const Interior* interior, const InteriorEntry* entry,
-											const char* effects_dir, int jobs, AeronEmissiveLightGpu* gpu,
-											const char* debug_dir, bool force, uint8_t** out,
-											size_t* out_size, InteriorLightReport* report) {
+											const AeronEmissiveLightSamples* samples, const char* effects_dir,
+											int jobs, AeronEmissiveLightGpu* gpu, const char* debug_dir,
+											bool force, uint8_t** out, size_t* out_size,
+											InteriorLightReport* report) {
 	const uint64_t start = Aeron_NowUs();
 	*out = NULL;
 	*out_size = 0;
@@ -841,6 +1066,8 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 			.interior = interior,
 			.texels = &texels,
 			.effects_dir = effects_dir,
+			.samples = samples ? samples->samples : 0u,
+			.hot_samples = samples ? samples->hot_samples : 0u,
 			.jobs = jobs,
 			.gpu = gpu,
 		};
@@ -901,6 +1128,12 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 	step = Aeron_NowUs();
 	if (ok)
 		ok = write_probes(&probes, has_plane ? &plane : NULL, glb, size, jobs, out, out_size);
+	if (ok && surface.test_block) {
+		ok = add_test_block(surface.test_block, AeronFaceBvh_MeshHash(&geometry), out, out_size);
+		ToolLog_Write(ok ? TOOL_LOG_INFO : TOOL_LOG_ERROR,
+					  LOG_PREFIX "%s: TEST: %s the surface light as a lightmap", name,
+					  ok ? "added" : "couldn't add");
+	}
 	const double write_seconds = seconds_since(step);
 	if (ok) {
 		result = INTERIOR_LIGHT_BAKED;

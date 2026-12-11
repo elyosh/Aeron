@@ -22,12 +22,12 @@ typedef struct PipelineInfo {
 } PipelineInfo;
 
 static const PipelineInfo PIPELINES[EMISSIVE_PIPELINE_COUNT] = {
-	[EMISSIVE_PIPELINE_ESTIMATE] = { "emissive_light_estimate", 7 },
-	[EMISSIVE_PIPELINE_TOTAL] = { "emissive_light_total", 7 },
-	[EMISSIVE_PIPELINE_SAMPLE] = { "emissive_light_sample", 7 },
-	[EMISSIVE_PIPELINE_ESTIMATE_OMNI] = { "emissive_light_estimate_omni", 7 },
-	[EMISSIVE_PIPELINE_SAMPLE_OMNI] = { "emissive_light_sample_omni", 7 },
-	[EMISSIVE_PIPELINE_BOUNCE] = { "emissive_light_bounce", 3 },
+	[EMISSIVE_PIPELINE_ESTIMATE] = { "emissive_light_estimate", 8 },
+	[EMISSIVE_PIPELINE_TOTAL] = { "emissive_light_total", 8 },
+	[EMISSIVE_PIPELINE_SAMPLE] = { "emissive_light_sample", 8 },
+	[EMISSIVE_PIPELINE_ESTIMATE_OMNI] = { "emissive_light_estimate_omni", 8 },
+	[EMISSIVE_PIPELINE_SAMPLE_OMNI] = { "emissive_light_sample_omni", 8 },
+	[EMISSIVE_PIPELINE_BOUNCE] = { "emissive_light_bounce", 4 },
 	[EMISSIVE_PIPELINE_RAYS] = { "emissive_light_rays", 2 },
 	[EMISSIVE_PIPELINE_DENOISE_INPUT] = { "emissive_light_denoise_input", 1 },
 	[EMISSIVE_PIPELINE_DENOISE_OUTPUT] = { "emissive_light_denoise_output", 1 },

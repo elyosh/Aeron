@@ -266,7 +266,7 @@ static bool find_libraries(const cJSON* node, const char*** names, size_t* count
 
 bool aeron_emissive_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* glb, size_t size,
 									 const char* effects_dir, const AeronEmissiveLightHints* hints,
-									 bool force, uint64_t hash[2]) {
+									 const AeronEmissiveLightSamples* samples, bool force, uint64_t hash[2]) {
 	Glb g = { 0 };
 	const char** libraries = NULL;
 	size_t library_count = 0;
@@ -274,8 +274,18 @@ bool aeron_emissive_light_input_hash(const AeronEmissiveLightGpu* gpu, const uin
 	bool ok = state && XXH3_128bits_reset(state) == XXH_OK && glb_parse(glb, size, &g) &&
 			  find_libraries(g.json, &libraries, &library_count);
 	if (ok) {
-		const uint32_t numbers[] = { EMISSIVE_LIGHT_BAKE_VERSION, AERON_FLIGHT_EMISSIVE_LIGHT_VERSION, force,
-									 hints->has_eye };
+		/* The samples that the bake takes, with the defaults filled in, so
+		 * that a new default changes the hash. */
+		const uint32_t light_samples =
+			samples && samples->samples ? samples->samples : EMISSIVE_LIGHT_SAMPLES;
+		const uint32_t hot_samples =
+			samples && samples->hot_samples ? samples->hot_samples : EMISSIVE_LIGHT_HOT_SAMPLES;
+		const uint32_t numbers[] = { EMISSIVE_LIGHT_BAKE_VERSION,
+									 AERON_FLIGHT_EMISSIVE_LIGHT_VERSION,
+									 force,
+									 hints->has_eye,
+									 light_samples,
+									 hot_samples };
 		XXH3_128bits_update(state, numbers, sizeof numbers);
 		XXH3_128bits_update(state, gpu->denoiser_hash, sizeof gpu->denoiser_hash);
 		XXH3_128bits_update(state, hints->eye, sizeof hints->eye);
@@ -331,7 +341,8 @@ bool emissive_hash_libraries(const uint8_t* glb, size_t size, const char* effect
 
 AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size_t size,
 														const char* effects_dir,
-														const AeronEmissiveLightHints* hints, int jobs,
+														const AeronEmissiveLightHints* hints,
+														const AeronEmissiveLightSamples* samples, int jobs,
 														AeronEmissiveLightGpu* gpu, bool force, uint8_t** out,
 														size_t* out_size, AeronEmissiveLightReport* report) {
 	const uint64_t start = Aeron_NowUs();
@@ -356,6 +367,8 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 	EmissiveBakeSettings settings = {
 		.hints = *hints, .effects_dir = effects_dir, .jobs = jobs > 0 ? jobs : 1, .gpu = gpu
 	};
+	if (samples)
+		settings.samples = *samples;
 	AeronEmissiveLightResult result = AERON_EMISSIVE_LIGHT_FAILED;
 	memset(&light, 0, sizeof light);
 

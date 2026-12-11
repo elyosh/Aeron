@@ -14,6 +14,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The most points of a texel over its area (EmissiveGpuTexel.points). */
+#define EMISSIVE_GPU_TEXEL_POINTS 16u
+
 /* A texel of a tile, as the shaders read it: 4 float4. */
 typedef struct EmissiveGpuTexel {
 	float p[3], floor_squared; /* its point, out of any wall, and its squared distance floor */
@@ -21,11 +24,18 @@ typedef struct EmissiveGpuTexel {
 	uint32_t receiver;         /* its triangle's optional part bit, or 0 */
 	float normal[3];           /* its vertex normal */
 	uint32_t owned;            /* 0 when no triangle reads the texel */
-	float smooth[3], pad;      /* its offset to the smooth surface */
+	float smooth[3];           /* its offset to the smooth surface */
+	/* How many points it has over its area, or 0. The samples and rays of a
+	 * texel with points start from them in turn, and p is the centre that
+	 * its estimate is made from. A texel without points uses p alone. */
+	uint32_t points;
 } EmissiveGpuTexel;
 
-/* Fills the texels of tiles [first, end), 64 per tile. */
-typedef void (*EmissiveGpuTexelFn)(void* context, uint32_t first, uint32_t end, EmissiveGpuTexel* texels);
+/* Fills the texels of tiles [first, end), 64 per tile. When the input has
+ * points, `points` takes EMISSIVE_GPU_TEXEL_POINTS float4 per texel: the
+ * texel's points as x, y, z, 0, from the first. Otherwise it is NULL. */
+typedef void (*EmissiveGpuTexelFn)(void* context, uint32_t first, uint32_t end, EmissiveGpuTexel* texels,
+								   float* points);
 
 typedef struct EmissiveGpuLightInput {
 	const EmissiveEmitters* emitters;
@@ -48,6 +58,8 @@ typedef struct EmissiveGpuLightInput {
 	 * The interior light bake finds the mean light at its grid points this
 	 * way. */
 	bool omni;
+	/* The texels can have points over their area (EmissiveGpuTexel.points). */
+	bool points;
 	/* Fills the texels of a batch while the GPU works on the batch before. */
 	EmissiveGpuTexelFn texels;
 	void* context;

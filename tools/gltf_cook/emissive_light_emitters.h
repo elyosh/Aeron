@@ -61,11 +61,14 @@ typedef struct EmissiveTreeNode {
 	/* The box's centre and half-diagonal: the sphere around the box. */
 	float centre[3];
 	float radius;
-	/* The cone of its points' normals: its axis, and the cosine and sine of
-	 * the largest angle between a normal and the axis. cos_spread is -1 when
+	/* The cone of its points' normals: its axis, and the cosine of the
+	 * largest angle between a normal and the axis. cos_spread is -1 when
 	 * light can leave in any direction, as from a two-sided point. */
 	float axis[3];
-	float cos_spread, sin_spread;
+	float cos_spread;
+	/* The smallest dot(point - centre, axis) of its points: how far they
+	 * reach behind the centre along the axis. 0 when cos_spread is -1. */
+	float axis_min;
 	float weight; /* the sum of its points' weights */
 	/* A leaf has `count` points, from tree_points[first]. Another node has
 	 * count 0 and its two children at `first` and `first + 1`. */
@@ -77,6 +80,10 @@ typedef struct EmissiveEmitter {
 	 * emitters, the largest value of a lamp group's frame table, and for
 	 * screens, the light of white at the default display strength. */
 	float peak;
+	/* TEST ONLY: the light per unit of P that the stage dumps give, per
+	 * channel: `peak` in each, but a lamp group's brightest frame (by
+	 * luminance) in RGB, as the game shows it. */
+	float test_peak_rgb[3];
 	float weight; /* the sum of its points' weights */
 	uint32_t cell_first, cell_count;
 	uint32_t tree_root; /* in tree_nodes */
@@ -130,12 +137,14 @@ typedef struct EmissiveEmitterInput {
 	 * it shows. A screen gives white at the default display strength. The
 	 * merged emitter is on no optional part. */
 	bool average;
-	/* When `even` is true, static emitters place their points on a grid
-	 * instead of at random, with no limit on their number. Each triangle is
-	 * cut into squares half a texel wide. A square with light gets one
-	 * point, which carries all the light of the square and sits at the
-	 * centre of that light. So each light, even a small one, gives the
-	 * right amount of light. The interior light bake uses it. */
+	/* When `even` is true, emitters place their points on a grid instead of
+	 * at random, with no limit on their number. Each triangle is cut into
+	 * squares half a texel wide, and each square gets one point. A static
+	 * emitter's point carries all the light of its square and sits at the
+	 * centre of that light, so each light, even a small one, gives the
+	 * right amount of light. A lamp group's or a screen's point sits at the
+	 * centre of its square's part of the triangle. The cockpit and interior
+	 * light bakes use it. */
 	bool even;
 	/* The threads that place the even points, 0 or 1 for one. */
 	int jobs;
@@ -186,6 +195,7 @@ typedef struct EmissiveLampGroups {
 	/* [image][group][3]: the group's light in the image, divided by its P,
 	 * both summed over the group's samples by area. */
 	float* table;
+	uint32_t test_found; /* TEST ONLY: the groups found before the cap */
 } EmissiveLampGroups;
 
 /* Splits a material's texels into lamp groups:
@@ -195,12 +205,13 @@ typedef struct EmissiveLampGroups {
  * - its signature has a bit per image, set when the image gives more than
  *   25% of the texel's brightest value;
  * - the texels with the same signature, or all the texels of a small
- *   material, form groups of texels of about the same colour, so that each
- *   group has one colour, such as red buttons and yellow buttons that light
- *   up together;
+ *   material, form groups of texels of about the same colour in each image
+ *   where they are on, so that each group has one colour in each frame.
+ *   Red buttons and yellow buttons that light up together get two groups,
+ *   and so do a button that turns from red to green and one that stays red;
  * - beyond AERON_FLIGHT_EMISSIVE_LIGHT_MAX_GROUPS groups, those with the
  *   least light join the kept group whose signature differs in the fewest
- *   bits, then whose colour is nearest.
+ *   bits, then whose colours are nearest.
  * Groups are sorted by their light, the brightest first. P is the luminance
  * of the usual light plus 10% of the texel's brightest image. Returns false
  * when out of memory. */

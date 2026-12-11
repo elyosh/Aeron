@@ -82,18 +82,21 @@ typedef struct EmissiveLightmapReport {
 void emissive_lightmap_used(const EmissiveLightmap* lightmap, const AeronFlightEmissiveLight* light,
 							uint64_t* used);
 
-/* Bakes the light of each emitter that reaches each tile on the GPU, adds
+/* Bakes the light of each emitter that reaches each tile on the GPU, with
+ * `samples` samples per texel and `hot_samples` for the hot sources (0 for
+ * the defaults, EMISSIVE_LIGHT_SAMPLES and EMISSIVE_LIGHT_HOT_SAMPLES), adds
  * the light that the lit surfaces reflect once (the bounce), and removes
  * the noise with the denoiser. Texels that no light can reach take the light
  * of a nearest texel that light reaches (sealed texels). Then writes the
  * entries of `light` and their compressed light. Returns false, with a
  * message in the tool log, when out of memory or when the GPU has no room
  * for the bake. */
-bool emissive_lightmap_bake(EmissiveLightmap* lightmap, AeronFlightEmissiveLight* light,
-							EmissiveLightmapReport* report);
+bool emissive_lightmap_bake(EmissiveLightmap* lightmap, AeronFlightEmissiveLight* light, uint32_t samples,
+							uint32_t hot_samples, EmissiveLightmapReport* report);
 
 /* For the interior light bake: bakes the light like emissive_lightmap_bake,
- * with `samples` samples per texel and `bounces` bounces, each one the
+ * with `samples` samples per texel, `hot_samples` for the hot sources (0 for
+ * the default) and `bounces` bounces, each one the
  * light that the bounce before it reflects. Then writes each texel's light,
  * irradiance / pi in RGB, to rgb[3 * (y * width + x)], and 0 for the texels
  * that no triangle reads. Every emitter must be static, as
@@ -101,7 +104,7 @@ bool emissive_lightmap_bake(EmissiveLightmap* lightmap, AeronFlightEmissiveLight
  * the tool log, when out of memory or when the GPU has no room for the
  * bake. */
 bool emissive_lightmap_bake_rgb(EmissiveLightmap* lightmap, const AeronFlightEmissiveLight* light,
-								uint32_t samples, uint32_t bounces, float* rgb,
+								uint32_t samples, uint32_t hot_samples, uint32_t bounces, float* rgb,
 								EmissiveLightmapReport* report);
 
 #endif

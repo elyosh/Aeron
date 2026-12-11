@@ -5,6 +5,10 @@
 // its importance with what is left of its random number, and picks one of
 // the leaf's points the same way. It adds the point's light, divided by the
 // chance of picking the point, with its shadow ray. Samples are stratified.
+// A texel with points over its area builds its cut from its centre, with
+// bounds that hold for all its points, and sample s starts from one of its
+// points in turn, from a point that depends on the pair: the walk below the
+// cut, the leaf's point and the shadow ray are from that point.
 #include "emissive_light_common.hlsli"
 
 [numthreads(64, 1, 1)]
@@ -34,6 +38,9 @@ void main(uint3 id : SV_DispatchThreadID) {
 		float3 p = t0.xyz, front = t1.xyz, normal = t2.xyz, smooth_offset = t3.xyz;
 		float floor_squared = t0.w;
 		uint shown = asuint(t1.w) | asuint(e1.x);
+		uint points = asuint(t3.w);
+		float spread = texel_spread(at, points, p);
+		uint turn = points > 0u ? hash(pair_seed(r, k)) % points : 0u;
 
 		// The cut, as the estimate builds it.
 		uint cut_index[CUT_SIZE];
@@ -53,7 +60,7 @@ void main(uint3 id : SV_DispatchThreadID) {
 			if (count != 0u) {
 				for (uint i = 0; i < count; ++i) {
 					uint pt = g_tree_points[first + i];
-					float importance = point_importance(pt, p, normal, floor_squared);
+					float importance = point_importance(pt, p, normal, floor_squared, spread);
 					if (importance > 0.0f) {
 						cut_index[cut_count] = pt | CUT_POINT;
 						cut_importance[cut_count++] = importance;
@@ -61,7 +68,7 @@ void main(uint3 id : SV_DispatchThreadID) {
 					}
 				}
 			} else if (depth == ESTIMATE_DEPTH) {
-				float importance = node_importance(node, p, normal, floor_squared);
+				float importance = node_importance(node, p, normal, floor_squared, spread);
 				if (importance > 0.0f) {
 					cut_index[cut_count] = node;
 					cut_importance[cut_count++] = importance;
@@ -76,8 +83,9 @@ void main(uint3 id : SV_DispatchThreadID) {
 		}
 
 		for (uint s = 0; s < samples && cut_count > 0u; ++s) {
+			float3 q = points > 0u ? texel_point(at, (s + turn) % points) : p;
 			// Stratified: sample s of n takes u in [s / n, (s + 1) / n).
-			float u = ((float)s + random01(r * 64u + k, s)) / (float)samples;
+			float u = ((float)s + random01(pair_seed(r, k), s)) / (float)samples;
 			float target = u * cut_total;
 			uint i = 0;
 			while (i + 1 < cut_count && target >= cut_importance[i]) {
@@ -99,8 +107,8 @@ void main(uint3 id : SV_DispatchThreadID) {
 				bool dead = false;
 				while (node_count(node) == 0u) {
 					uint child = node_first(node);
-					float a = node_importance(child, p, normal, floor_squared);
-					float b = node_importance(child + 1, p, normal, floor_squared);
+					float a = node_importance(child, q, normal, floor_squared, 0.0f);
+					float b = node_importance(child + 1, q, normal, floor_squared, 0.0f);
 					if (!(a + b > 0.0f)) {
 						dead = true;
 						break;
@@ -123,7 +131,7 @@ void main(uint3 id : SV_DispatchThreadID) {
 				float importance[LEAF_POINTS];
 				float leaf_total = 0.0f;
 				for (uint j = 0; j < count; ++j) {
-					importance[j] = point_importance(g_tree_points[first + j], p, normal, floor_squared);
+					importance[j] = point_importance(g_tree_points[first + j], q, normal, floor_squared, 0.0f);
 					leaf_total += importance[j];
 				}
 				if (!(leaf_total > 0.0f))
@@ -139,7 +147,7 @@ void main(uint3 id : SV_DispatchThreadID) {
 				factor = leaf_total / (chance * importance[j]);
 				pt = g_tree_points[first + j];
 			}
-			float g = transfer(p, front, normal, smooth_offset, pt, shown, floor_squared, rays);
+			float g = transfer(q, front, normal, smooth_offset, pt, shown, floor_squared, rays);
 			if (!(g > 0.0f))
 				continue;
 			// When u is 0 (about once in 16 million samples), the walk can

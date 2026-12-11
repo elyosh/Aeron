@@ -164,6 +164,7 @@ bool emissive_charts_pack(EmissiveCharts* charts, float texel, EmissivePacking* 
 	options.resolution = 0;
 	options.bilinear = true;
 	options.bruteForce = false;
+	options.blockAlign = getenv("AERON_INTERIOR_BLOCK_ALIGN") != NULL; /* TEST ONLY */
 	const uint64_t start = Aeron_NowUs();
 	xatlasPackCharts(charts->atlas, &options);
 	*seconds = (double)(Aeron_NowUs() - start) / 1e6;

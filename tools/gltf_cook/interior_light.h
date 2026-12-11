@@ -35,6 +35,9 @@ typedef struct InteriorSurface {
 	/* All the emitters of the model, merged into one at their average
 	 * light. The grid's light step uses them too. */
 	EmissiveEmitters emitters;
+	/* TEST ONLY: the surface light as an emissive light block, made when
+	   the AERON_INTERIOR_LIGHTMAP_TEST environment variable is set. */
+	AeronFlightEmissiveLight* test_block;
 } InteriorSurface;
 
 typedef struct InteriorSurfaceReport {
@@ -54,9 +57,10 @@ typedef struct InteriorSurfaceInput {
 	const Interior* interior;
 	ModelTexels* texels; /* the model's atlases */
 	const char* effects_dir;
-	/* The light step's samples per texel and the passes of the bounce, 0
-	 * for the defaults (256 and 2). */
-	uint32_t samples, bounces;
+	/* The light step's samples per texel, its samples for the hot sources
+	 * and the passes of the bounce, 0 for the defaults
+	 * (EMISSIVE_LIGHT_SAMPLES, EMISSIVE_LIGHT_HOT_SAMPLES and 2). */
+	uint32_t samples, hot_samples, bounces;
 	int jobs;
 	AeronEmissiveLightGpu* gpu;
 } InteriorSurfaceInput;
@@ -86,18 +90,20 @@ void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfMo
 
 /* The version of the interior light bake, which its probes record. Raise it
  * when a change gives other probes for the same inputs. */
-#define INTERIOR_LIGHT_BAKE_VERSION 4
+#define INTERIOR_LIGHT_BAKE_VERSION 5
 
 /* Computes a hash of everything that a bake of the cooked GLB `glb` reads,
  * except the light strength: the model, the effect library files that it
  * names, the settings of `entry` that change the bake, the denoiser's
  * weights and INTERIOR_LIGHT_BAKE_VERSION. A baked model gives the same hash
  * as before its bake, as the hash leaves out the probes and the reflection
- * plane that the bake wrote (aeron_gltf_cook_remove_interior_light). Two bakes
+ * plane that the bake wrote (aeron_gltf_cook_remove_interior_light). The
+ * samples count, and may be NULL for the defaults. Two bakes
  * with the same hash give the same probes, except for their intensity.
  * Returns false if the GLB can't be parsed or a file can't be read. */
 bool interior_light_input_hash(const AeronEmissiveLightGpu* gpu, const uint8_t* glb, size_t size,
-							   const char* effects_dir, const InteriorEntry* entry, uint64_t hash[2]);
+							   const char* effects_dir, const InteriorEntry* entry,
+							   const AeronEmissiveLightSamples* samples, uint64_t hash[2]);
 
 typedef enum InteriorLightResult {
 	/* *out holds the GLB with its new probes. */
@@ -120,7 +126,8 @@ typedef struct InteriorLightReport {
 } InteriorLightReport;
 
 /* Bakes the probes of the cooked GLB `glb` (named `name`) for its interior
- * `interior`. The light strength of `entry` becomes the intensity of the
+ * `interior`, with the light step's `samples` (NULL for the defaults). The
+ * light strength of `entry` becomes the intensity of the
  * probes. The model also gets a reflection plane on the floor when enough of
  * the floor is smooth, or when `entry` turns it on, and loses any plane it
  * had otherwise. On INTERIOR_LIGHT_BAKED, *out holds the new GLB, which the
@@ -138,8 +145,9 @@ typedef struct InteriorLightReport {
  * - <name>_grid.png: the mean light of the grid, one block per layer. */
 InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, const char* name,
 											const Interior* interior, const InteriorEntry* entry,
-											const char* effects_dir, int jobs, AeronEmissiveLightGpu* gpu,
-											const char* debug_dir, bool force, uint8_t** out,
-											size_t* out_size, InteriorLightReport* report);
+											const AeronEmissiveLightSamples* samples, const char* effects_dir,
+											int jobs, AeronEmissiveLightGpu* gpu, const char* debug_dir,
+											bool force, uint8_t** out, size_t* out_size,
+											InteriorLightReport* report);
 
 #endif

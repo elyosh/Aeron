@@ -19,6 +19,7 @@ typedef struct EmissiveBakeSettings {
 	 * the default, 1. */
 	const float* material_scales;
 	const char* effects_dir; /* the folder of the effect libraries, or NULL */
+	AeronEmissiveLightSamples samples;
 	int jobs;
 	AeronEmissiveLightGpu* gpu;
 } EmissiveBakeSettings;

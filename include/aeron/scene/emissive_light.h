@@ -34,6 +34,7 @@ extern "C" {
 #endif
 
 typedef struct AeronEmissiveLightSet {
+	bool test_fixed; /* TEST ONLY (AERON_TEST_LIGHTMAP): the lightmap came from a file */
 	/* RGBA16F, width x height texels: the light in rgb, as irradiance / pi,
 	 * and the sky visibility in alpha. The PBR shaders sample it with
 	 * `sampler`, linear and clamped to the edge. Its light starts at 0,

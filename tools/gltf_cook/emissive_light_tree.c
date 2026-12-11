@@ -55,15 +55,20 @@ static void bound_node(const EmissiveEmitters* emitters, EmissiveTreeNode* node,
 		node->axis[1] = 0.0f;
 		node->axis[2] = 1.0f;
 		node->cos_spread = -1.0f;
-		node->sin_spread = 0.0f;
+		node->axis_min = 0.0f;
 		return;
 	}
 	for (int a = 0; a < 3; ++a)
 		node->axis[a] = sum[a] / length;
 	node->cos_spread = 1.0f;
-	for (uint32_t i = 0; i < count; ++i)
-		node->cos_spread = fminf(node->cos_spread, dot3(emitters->points[points[i]].normal, node->axis));
-	node->sin_spread = sqrtf(fmaxf(0.0f, 1.0f - node->cos_spread * node->cos_spread));
+	node->axis_min = INFINITY;
+	for (uint32_t i = 0; i < count; ++i) {
+		const EmissivePoint* point = &emitters->points[points[i]];
+		const float offset[3] = { point->pos[0] - node->centre[0], point->pos[1] - node->centre[1],
+								  point->pos[2] - node->centre[2] };
+		node->cos_spread = fminf(node->cos_spread, dot3(point->normal, node->axis));
+		node->axis_min = fminf(node->axis_min, dot3(offset, node->axis));
+	}
 }
 
 typedef struct Builder {

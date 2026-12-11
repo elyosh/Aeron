@@ -340,7 +340,9 @@ typedef struct DirectJob {
 	uint32_t per_point; /* 6 for the axes, 1 for the mean */
 } DirectJob;
 
-static void direct_texels(void* context, uint32_t first, uint32_t end, EmissiveGpuTexel* texels) {
+static void direct_texels(void* context, uint32_t first, uint32_t end, EmissiveGpuTexel* texels,
+						  float* points) {
+	(void)points;
 	const DirectJob* job = context;
 	for (uint32_t tile = first; tile < end; ++tile)
 		for (uint32_t k = 0; k < 64; ++k) {
