@@ -15,8 +15,12 @@
 /* Raise this version number when a change, including to the texture
  * encoders (imgbake), the LODs or the flight data, changes the GLB cooked
  * from the same glTF. The mod importer then converts the models again
- * instead of reusing the ones from the previous import. */
-#define GLTF_COOK_VERSION 2
+ * instead of reusing the ones from the previous import.
+ *
+ * Also raise it when you change what the importer hashes to make a model's
+ * source hash (source_hash in AeronGltfCookInput). The cook writes that
+ * hash in the model, so a reused model keeps the old one. */
+#define GLTF_COOK_VERSION 3
 
 /* Cooks `input` into the GLB `glb`, then adds the cooked flight data, with
  * the probes bake in `probes_dir` when it is set. Both are done in memory,
