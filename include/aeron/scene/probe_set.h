@@ -90,8 +90,8 @@ typedef struct AeronProbeSet {
 	float bounds_max[3];
 	uint64_t bytes; /* total size of the textures and the buffer */
 	uint32_t overflow_cells;
-	/* The model's reflective floor, which reflects the objects inside the
-	 * grid (AeronScene_SetPlanarReflection). */
+	/* With a reflection plane, the model's floor reflects the model and the
+	 * objects inside the grid (AeronScene_SetPlanarReflection). */
 	bool has_reflection_plane;
 	AeronFlightReflectionPlane reflection_plane;
 } AeronProbeSet;

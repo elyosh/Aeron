@@ -1015,10 +1015,11 @@ void AeronScene_SetProbeKeyShadow(AeronScene3D* scene, int enabled);
  * shadow's cut of the probe light. Reset by Begin. */
 void AeronScene_SetProbeOcclusion(AeronScene3D* scene, int enabled);
 
-/* When the first probe set has a reflection plane (a hangar's floor), the
- * instances inside its grid other than its owner are drawn mirrored across
- * it, and the owner's surfaces on the plane reflect them in place of the
- * probes' reflection. Reset by Begin. */
+/* Turns the floor's reflection on or off. It needs a reflection plane in
+ * the first probe set, such as a hangar's floor. The scene then draws the
+ * set's owner and the instances inside its grid mirrored across the plane,
+ * and the owner's surfaces on the plane show that picture instead of the
+ * probes' reflection. AeronScene_Begin turns it off again. */
 void AeronScene_SetPlanarReflection(AeronScene3D* scene, int enabled);
 
 /* Queue a per-frame uniform blob (copied; reset by Begin) that the

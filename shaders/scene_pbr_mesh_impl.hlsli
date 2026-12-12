@@ -542,12 +542,17 @@ float4 planar_bspline(float2 t, float level, float offset, float2 dims)
                    g1.x * g_planar_reflection.SampleLevel(g_planar_reflection_sampler, h1 / dims, level));
 }
 
-/* What the floor at model point `pm` (geometric model normal `nm`, `view`
- * metres from the eye) reflects of what stands on it, at screen position
- * `pixel`: radiance times coverage, and the coverage. Nothing off the
- * floor. The level widens with the GGX lobe (about 1.3 alpha either side of
- * the mirror direction) as seen from the eye: alpha times the reflected
- * point's height over the length of the path to it. */
+/* Returns what the floor reflects at screen position `pixel`: the floor's
+ * model and what stands on the floor (planar_reflection.c). The result is
+ * the radiance times the coverage in rgb, and the coverage in a. `pm` is the
+ * surface's point and `nm` its geometric normal, both in the model frame,
+ * and `view` is its distance from the eye in metres. A surface that isn't
+ * on the floor gets 0.
+ *
+ * The reflection is read from a coarser level when the GGX lobe looks wider
+ * from the eye. The lobe reaches about 1.3 alpha on each side of the mirror
+ * direction. From the eye, that angle is scaled by the reflected point's
+ * height above the floor, divided by the length of the path to that point. */
 float4 planar_reflection(float2 pixel, float3 pm, float3 nm, float view, float roughness)
 {
     if (fs_planar_params.z == 0.0f || nm.z < 0.9f || abs(pm.z - fs_planar_params.x) > fs_planar_params.y ||
@@ -1332,8 +1337,8 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
         }
         probe_radiance *= reflection;
     }
-    /* On the reflecting floor, what stands on it in place of the probes
-     * where it covers them. */
+    /* On the reflecting floor, the mirrored view replaces the probes'
+     * reflection where it drew something. */
     float4 planar = planar_reflection(i.position.xy, probe_point, probe_model_direction(N_face),
                                       length(probe_model_point(eye) - probe_point), mp.roughness);
     probe_radiance = probe_radiance * (1.0f - planar.a) + planar.rgb;

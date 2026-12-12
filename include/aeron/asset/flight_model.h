@@ -304,11 +304,12 @@ bool Aeron_FlightProbesBuild(const char* layout_json, size_t layout_size, const 
 							 char* error, size_t error_size);
 void Aeron_FlightProbesFree(AeronFlightProbes* probes);
 
-/* A reflective floor, such as a hangar floor (`reflectionPlane` on the model
- * root). It is a horizontal rectangle facing up, in the model frame like the
- * probes, in metres: its centre and its size along x and y. The upward-facing
- * surfaces of the model within `distance` of it show the reflection of the
- * objects inside the model's probe grid, so it is used only with probes. */
+/* Describes a reflective floor, such as a hangar floor (`reflectionPlane` on
+ * the model root). The floor is a horizontal rectangle that faces up. Its
+ * centre and its size along x and y are in metres, in the model frame, like
+ * the probes. The model's upward-facing surfaces within `distance` of the
+ * rectangle reflect the model and the objects inside the model's probe grid.
+ * The game only draws this reflection for a model with probes. */
 typedef struct AeronFlightReflectionPlane {
 	float center[3];
 	float size[2];

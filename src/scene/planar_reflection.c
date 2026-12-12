@@ -1,17 +1,27 @@
-/* The floor's reflection of what stands on it.
+/* This file draws the reflection that a floor shows of its room and of what
+ * stands on it.
  *
- * A probe set's reflection cubes were captured without the ships standing
- * in its grid, and project what they hold onto the room's box, so a floor
- * cannot reflect the ships from them. When the first probe set has a
- * reflection plane (a hangar's floor, authored with its probes), the
- * instances that take that set's light, other than its owner, are drawn
- * mirrored across the plane at half resolution with the probe shaders,
- * whose lighting does not depend on the screen. A compute pass then keeps,
- * side by side in one texture, the colour premultiplied by coverage and the
- * reflected surface's height above the plane, and builds their mips. The
- * owner's surfaces on the plane read it at their own screen position, at a
- * mip widening with their roughness and that height, in place of the
- * probes' reflection where it covers them. */
+ * A probe set's reflection cubes can't give a floor this reflection. They
+ * were captured without the ships that stand in the grid, and they project
+ * the room onto a box, so the room's reflection isn't where a mirror would
+ * show it.
+ *
+ * The reflection is drawn when the first probe set has a reflection plane.
+ * A hangar's floor has one, authored with its probes. It takes three steps:
+ *
+ * 1. The instances that take the set's light, its owner included, are drawn
+ *    mirrored across the plane at half resolution. They use lighter probe
+ *    shaders that read no screen-space texture, so they work in a view
+ *    other than the camera's. The mirrored view is cut at the floor
+ *    (cut_view_at_floor).
+ * 2. A compute pass writes one texture with two halves, and their mips. The
+ *    left half holds the colour times the coverage. The right half holds
+ *    the height of the reflected surface above the plane, also times the
+ *    coverage.
+ * 3. The owner's surfaces on the plane read the texture at their own screen
+ *    position. They read a coarser mip when they are rougher and when the
+ *    reflected surface is higher above the plane. Where the texture has
+ *    coverage, it replaces the probes' reflection. */
 #include "internal.h"
 
 #include "aeron/log.h"
@@ -30,6 +40,12 @@
  * reads within PLANAR_READ of it, its coarsest taps reach PLANAR_REACH. */
 #define PLANAR_READ 16
 #define PLANAR_REACH 32
+/* The mirrored view draws in this part of the depth range: from 1 at the
+ * floor down to 1 - PLANAR_DEPTH_RANGE (cut_view_at_floor). The value is
+ * less than 1 so that no drawn texel gets a depth of 0. The pass clears the
+ * depth to 0, and the resolve pass reads 0 as a texel where nothing was
+ * drawn. */
+#define PLANAR_DEPTH_RANGE 0.9f
 
 /* Mirrors scene_planar_reflection_resolve.comp.hlsl. */
 typedef struct ResolveUniform {
@@ -81,6 +97,46 @@ static int model_to_world(const AeronSceneProbeSet* set, float out[16]) {
 	memcpy(m, set->world_to_model, 12 * sizeof(float));
 	m[15] = 1.0f;
 	return AeronSceneInternal_Mat4Invert(out, m);
+}
+
+/* Makes the floor (n.p = h, in scene units) the near plane of the mirrored
+ * view `view_proj`, so that the view doesn't draw what is under the floor.
+ * The model that owns the floor has such parts: the underside of the floor,
+ * pits and lower decks. Their mirror image is above the floor, so without
+ * this cut they hide the real reflection. Returns 0 when the view sees
+ * nothing above the floor.
+ *
+ * Only the row that gives the clip z changes. It becomes w minus the height
+ * above the floor, and the pipelines' depth clipping (z <= w) then cuts at
+ * the floor. The height is scaled so that the highest point in the view
+ * keeps a depth of 1 - PLANAR_DEPTH_RANGE.
+ *
+ * Depth no longer depends on the distance alone, but two points on the same
+ * view ray still compare in the right order. The depth steps get coarser as
+ * the eye gets closer to the floor. */
+static int cut_view_at_floor(float view_proj[16], const float n[3], float h) {
+	float inverse[16];
+	if (!AeronSceneInternal_Mat4Invert(inverse, view_proj)) {
+		return 0;
+	}
+	const float floor_plane[4] = { n[0], n[1], n[2], -h };
+	/* For a point at clip position `clip`, dot(height, clip) is its height
+	 * above the floor. */
+	float height[4];
+	for (int c = 0; c < 4; ++c) {
+		height[c] = floor_plane[0] * inverse[0 * 4 + c] + floor_plane[1] * inverse[1 * 4 + c] +
+					floor_plane[2] * inverse[2 * 4 + c] + floor_plane[3] * inverse[3 * 4 + c];
+	}
+	/* Inside the view, |x| <= w, |y| <= w and 0 <= z <= w, so no point is
+	 * higher than `highest` times its w. */
+	const float highest = fabsf(height[0]) + fabsf(height[1]) + fmaxf(height[2], 0.0f) + height[3];
+	if (!(highest > 0.0f)) {
+		return 0;
+	}
+	for (int c = 0; c < 4; ++c) {
+		view_proj[2 * 4 + c] = view_proj[3 * 4 + c] - PLANAR_DEPTH_RANGE / highest * floor_plane[c];
+	}
+	return 1;
 }
 
 static void release_targets(AeronScenePlanarReflection* p) {
@@ -264,10 +320,14 @@ void AeronScenePlanarReflection_Render(AeronScene3D* s, AeronCommandBuffer* cmd)
 	for (int k = 0; k < 3; ++k) {
 		p->eye[k] = s->camera.pos[k] - 2.0f * eye_height * n[k];
 	}
+	if (!cut_view_at_floor(p->view_proj, n, h)) {
+		return;
+	}
 
-	/* The instances taking the set's light, other than its owner, above the
-	 * plane and seen in the mirror. The mirrored view's planes cull them in
-	 * place. */
+	/* List the instances to draw. They are the ones that take the set's
+	 * light (the set's owner and what stands on its floor) and that the
+	 * mirrored view can see. The view's near plane is the floor, so the
+	 * instances under the floor are left out. */
 	const AeronRectI viewport = { s->camera.viewport.x / 2, s->camera.viewport.y / 2,
 								  (s->camera.viewport.width + 1) / 2, (s->camera.viewport.height + 1) / 2 };
 	float planes[5][4];
@@ -278,13 +338,9 @@ void AeronScenePlanarReflection_Render(AeronScene3D* s, AeronCommandBuffer* cmd)
 	for (int i = 0; i < s->instance_count; ++i) {
 		const AeronSceneMeshInstance* in = &s->instances[i];
 		AeronSceneInstanceBox box;
-		if (!in->mesh || !in->mesh->vbo || in->probe_set_owner != 0 ||
+		if (!in->mesh || !in->mesh->vbo ||
 			!AeronSceneInternal_InstanceBox(in, axes[0], axes[1], axes[2], &box) ||
 			AeronSceneInternal_InstanceProbeSet(s, in) != 0) {
-			continue;
-		}
-		const float reach = fabsf(n[0]) * box.half[0] + fabsf(n[1]) * box.half[1] + fabsf(n[2]) * box.half[2];
-		if (n[0] * box.center[0] + n[1] * box.center[1] + n[2] * box.center[2] - h + reach <= 0.0f) {
 			continue;
 		}
 		int seen = 1;

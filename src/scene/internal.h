@@ -296,9 +296,8 @@ typedef struct AeronSceneOccluder {
 	float hi[3];
 } AeronSceneOccluder;
 
-/* The floor's reflection (planar_reflection.c): what stands above the first
- * probe set's reflection plane, drawn mirrored across it at half
- * resolution, then its mips, which the floor reads. */
+/* Holds the targets and this frame's state of the floor's reflection
+ * (planar_reflection.c). */
 typedef struct AeronScenePlanarReflection {
 	AeronRenderTarget* color;
 	AeronDepthTarget* depth;
