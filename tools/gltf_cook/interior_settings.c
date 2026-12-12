@@ -116,7 +116,7 @@ static bool read_entry(const cJSON* object, const char* where, const char* name,
 			bit = KEY_GEOMETRY;
 			ok = read_geometry(item, &entry->geometry);
 			rule = "geometry must be a hash of 16 hex digits in quotes, as printed by aeron_gltf_cook "
-				   "--interior-light --find-only";
+				   "--interior-light --find-only --opt";
 		} else if (strcmp(key, "box") == 0) {
 			bit = KEY_BOX;
 			ok = read_box(item, &entry->settings);
@@ -152,7 +152,7 @@ static bool read_entry(const cJSON* object, const char* where, const char* name,
 	if (!(keys & KEY_GEOMETRY))
 		return fail(error, error_cap,
 					"%s: %s, entry %d: the entry has no geometry hash. aeron_gltf_cook --interior-light "
-					"--find-only prints the hash of a model",
+					"<model.glb> --find-only --opt <model.opt> prints the hash of a model",
 					where, name, index + 1);
 	return true;
 }
@@ -265,7 +265,7 @@ void interior_settings_entry(const InteriorSettings* settings, const char* name,
 		if (!same_name(e->name, name))
 			continue;
 		++name_entries;
-		if (e->geometry == geometry)
+		if (geometry && e->geometry == geometry)
 			match = e;
 	}
 	if (match) {

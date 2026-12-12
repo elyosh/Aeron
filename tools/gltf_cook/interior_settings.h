@@ -8,9 +8,16 @@
  * strength, the floor reflection, or turning off the bake.
  *
  * Two mods can ship different models with the same name. So each model name
- * has a list of entries, and each entry has a geometry hash: the hash of the
- * model's level-0 triangles (AeronFaceBvh_MeshHash). An entry only applies
- * to the model with that hash. Names are not case sensitive. */
+ * has a list of entries, and each entry has a geometry hash. An entry only
+ * applies to the model with that hash. Names are not case sensitive.
+ *
+ * The geometry hash is the hash of the geometry of the OPT file that the
+ * model was converted from (opt_geometry_hash in opt2gltf). The caller
+ * computes it from the OPT file: the model doesn't hold it. It is the same
+ * on every machine, and it doesn't change when the converter does. A hash
+ * of the converted model has neither property: the converted model isn't
+ * the same on arm64 and x86-64. A model that has no OPT file can't have an
+ * entry. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -55,9 +62,9 @@ InteriorSettings* interior_settings_load(const char* path, char* error, size_t e
 void interior_settings_free(InteriorSettings* settings);
 
 /* Looks up the settings for a model. `name` is its file name without the
- * extension, and `geometry` is the hash of its level-0 triangles. When
- * `settings` is NULL or has no entry for the model, *entry gets the default
- * settings. */
+ * extension, and `geometry` is its geometry hash, or 0 for a model without
+ * an OPT file, which no entry matches. When `settings` is NULL or has no
+ * entry for the model, *entry gets the default settings. */
 void interior_settings_entry(const InteriorSettings* settings, const char* name, uint64_t geometry,
 							 InteriorEntry* entry);
 

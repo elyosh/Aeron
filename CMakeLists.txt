@@ -1162,9 +1162,12 @@ add_library(aeron_opt STATIC
     tools/opt2gltf/opt_upgrade.c
     tools/opt2gltf/opt_write.c
 )
-target_include_directories(aeron_opt PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/tools/opt2gltf
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
+target_include_directories(aeron_opt
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/tools/opt2gltf
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/xxhash
 )
 set_target_properties(aeron_opt PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
 # The OPT image writer's output feeds game simulation data: no floating-point

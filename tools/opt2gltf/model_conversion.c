@@ -1084,10 +1084,10 @@ bool ModelConversion_Build(const ModelConversion* mc, const char* opt_path, cons
 			 load_active_cockpit(c, mc, opt, basename, opt_path) && bake_xwau(c, mc, opt, basename, opt_path);
 	else if (ok)
 		ok = prepare_stock(c, mc, basename, opt_path) && place_cockpit(c, opt, opt_path);
-	c->options.model.seen_close = seen_close(basename);
-	c->options.model.emissive_light = ModelConversion_GetsEmissiveLight(basename);
-	/* The classic emission of the model, as physical radiance. */
 	if (ok) {
+		c->options.model.seen_close = seen_close(basename);
+		c->options.model.emissive_light = ModelConversion_GetsEmissiveLight(basename);
+		/* The classic emission of the model, as physical radiance. */
 		c->options.material.emission_radiance = CLASSIC_RADIANCE;
 		c->options.material.restore = mc->restore;
 	}

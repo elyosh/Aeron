@@ -454,30 +454,26 @@ static AeronFaceBvhGeometry level0_geometry(const AeronGltfModel* render) {
 }
 
 bool interior_entry_glb(const uint8_t* bytes, size_t size, const InteriorSettings* settings, const char* name,
-						InteriorEntry* entry, uint64_t* geometry_hash) {
+						uint64_t geometry_hash, InteriorEntry* entry) {
 	AeronFlightModel model;
-	*geometry_hash = 0;
 	interior_settings_entry(NULL, name, 0, entry);
 	if (!glb_load_uncooked(bytes, size, &model)) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the model doesn't load");
 		return false;
 	}
-	const AeronFaceBvhGeometry geometry = level0_geometry(&model.render);
-	*geometry_hash = AeronFaceBvh_MeshHash(&geometry);
-	interior_settings_entry(settings, name, *geometry_hash, entry);
 	Aeron_FlightModelFree(&model);
+	interior_settings_entry(settings, name, geometry_hash, entry);
 	return true;
 }
 
 InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, const InteriorSettings* settings,
-								 const char* name, int jobs, Interior* interior, InteriorEntry* entry,
-								 uint64_t* geometry_hash) {
+								 const char* name, uint64_t geometry_hash, int jobs, Interior* interior,
+								 InteriorEntry* entry) {
 	AeronFlightModel model;
 	AeronFaceBvh* bvh = NULL;
 	EmissiveTracer* tracer = NULL;
 	InteriorResult result = INTERIOR_FAILED;
 	memset(interior, 0, sizeof *interior);
-	*geometry_hash = 0;
 	interior_settings_entry(NULL, name, 0, entry);
 	if (!glb_load_uncooked(bytes, size, &model)) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the model doesn't load");
@@ -485,8 +481,7 @@ InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, const Interi
 	}
 	const AeronGltfModel* render = &model.render;
 	const AeronFaceBvhGeometry geometry = level0_geometry(render);
-	*geometry_hash = AeronFaceBvh_MeshHash(&geometry);
-	interior_settings_entry(settings, name, *geometry_hash, entry);
+	interior_settings_entry(settings, name, geometry_hash, entry);
 	if (!entry->bake) {
 		result = INTERIOR_NOT_BAKED;
 		goto done;

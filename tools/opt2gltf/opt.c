@@ -27,6 +27,9 @@
 
 #include "opt.h"
 
+#define XXH_INLINE_ALL
+#include "xxhash.h"
+
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -1115,6 +1118,48 @@ void opt_free(opt_file_t* opt) {
 		return;
 	opt_free_contents(opt);
 	free(opt);
+}
+
+/* Adds `count` 32-bit values to the hash in little-endian order, so that
+ * the hash doesn't depend on the machine's byte order. */
+static void hash_u32s(XXH64_state_t* state, const uint32_t* values, size_t count) {
+	for (size_t i = 0; i < count; ++i) {
+		const uint32_t v = values[i];
+		const uint8_t bytes[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) };
+		XXH64_update(state, bytes, sizeof bytes);
+	}
+}
+
+uint64_t opt_geometry_hash(const opt_file_t* opt) {
+	XXH64_state_t state;
+	XXH64_reset(&state, 0);
+	/* Each list starts with its length, so that two files that split the
+	 * same values in other ways get different hashes. */
+	const uint32_t mesh_count = (uint32_t)opt->mesh_count;
+	hash_u32s(&state, &mesh_count, 1);
+	for (int32_t m = 0; m < opt->mesh_count; ++m) {
+		const opt_mesh_t* mesh = &opt->meshes[m];
+		const uint32_t counts[2] = { (uint32_t)mesh->vertex_count, (uint32_t)mesh->lod_count };
+		hash_u32s(&state, counts, 2);
+		for (int32_t v = 0; v < mesh->vertex_count; ++v) {
+			uint32_t bits[3];
+			memcpy(bits, &mesh->vertices[v], sizeof bits);
+			hash_u32s(&state, bits, 3);
+		}
+		for (int32_t l = 0; l < mesh->lod_count; ++l) {
+			const opt_lod_t* lod = &mesh->lods[l];
+			const uint32_t group_count = (uint32_t)lod->group_count;
+			hash_u32s(&state, &group_count, 1);
+			for (int32_t g = 0; g < lod->group_count; ++g) {
+				const opt_face_group_t* group = &lod->groups[g];
+				const uint32_t face_count = (uint32_t)group->face_count;
+				hash_u32s(&state, &face_count, 1);
+				for (int32_t f = 0; f < group->face_count; ++f)
+					hash_u32s(&state, (const uint32_t*)group->faces[f].verts, 4);
+			}
+		}
+	}
+	return XXH64_digest(&state);
 }
 
 /* --- Name-string helpers -------------------------------------------------- */

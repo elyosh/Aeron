@@ -349,6 +349,14 @@ opt_file_t* opt_load_file(const char* path, opt_error_t* err);
 opt_file_t* opt_load_memory(const void* data, size_t size, opt_error_t* err);
 void opt_free(opt_file_t* opt);
 
+/* Hashes the geometry of a loaded OPT: for each mesh, its vertex positions
+ * and the vertex indices of the faces of all its levels of detail. The
+ * values are hashed as the file stores them, so the hash is the same on
+ * every machine, and it doesn't change when only the textures or the
+ * hardpoints do. Settings files use it to tell apart two models with the
+ * same name. */
+uint64_t opt_geometry_hash(const opt_file_t* opt);
+
 /* Rebuild a version-1 TIE98 OPT as a self-contained version-2 image. */
 int opt_upgrade_v1_memory(const void* source, size_t source_size, uint8_t** output, size_t* output_size,
 						  opt_error_t* err);

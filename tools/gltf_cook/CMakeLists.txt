@@ -125,7 +125,7 @@ if(AERON_BUILD_TOOLS)
         C_STANDARD_REQUIRED ON)
 
     add_executable(aeron_gltf_cook main.c project_build.c project_files.cpp)
-    target_link_libraries(aeron_gltf_cook PRIVATE aeron_gltf_cook_tool aeron_effect_library)
+    target_link_libraries(aeron_gltf_cook PRIVATE aeron_gltf_cook_tool aeron_effect_library aeron_opt)
     add_dependencies(aeron_gltf_cook aeron_networks)
     aeron_drop_unused_code(aeron_gltf_cook)
     # Cooked simulation data must be bit-identical across platforms.

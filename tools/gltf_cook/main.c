@@ -42,6 +42,7 @@
 #include "interior_light.h"
 #include "ktx2_writer.h"
 #include "material_checks.h"
+#include "opt.h"
 #include "project_build.h"
 #include "tool_log.h"
 
@@ -93,8 +94,9 @@ static void usage(void) {
 					"       aeron_gltf_cook --light-pack-extract <model.glb> --key <key> --out <pack.aelp>\n"
 					"       aeron_gltf_cook --light-pack-attach <model.glb> <pack.aelp> [--key <key>]\n"
 					"       aeron_gltf_cook --interior-light <model.glb> [--find-only] [--settings FILE]\n"
-					"                       [--effects-dir <dir>] [--debug-dir <dir>] [--force]\n"
-					"                       [--light-samples N] [--hot-samples N] [--threads N] [--verbose]\n"
+					"                       [--opt FILE] [--effects-dir <dir>] [--debug-dir <dir>]\n"
+					"                       [--force] [--light-samples N] [--hot-samples N] [--threads N]\n"
+					"                       [--verbose]\n"
 					"\n"
 					"Cooks an artist-made .gltf into a .glb that the game loads. Its\n"
 					"textures become compressed atlases, and its skin layers become\n"
@@ -163,15 +165,19 @@ static void usage(void) {
 					"with --key, a pack with another key.\n"
 					"\n"
 					"--interior-light finds the interior of a cooked model: the enclosed\n"
-					"space around its inside_hangar hardpoint, such as a hangar bay. It\n"
-					"prints the result as an entry for resources/remaster/interior_light.yaml.\n"
-					"--settings reads that file. An entry for the model there can set the\n"
-					"box, which replaces the search, or turn off the bake. Then, unless\n"
-					"--find-only is given, it bakes the light of the model's lit surfaces\n"
-					"into the interior's probes and into a lightmap of the surfaces around\n"
-					"it, and writes them into the model in place. A model with probes from\n"
-					"another bake, such as Blender's, keeps them unless --force is given.\n"
-					"--debug-dir writes images of the light there.\n"
+					"space around its inside_hangar hardpoint, such as a hangar bay.\n"
+					"--settings reads resources/remaster/interior_light.yaml. An entry for\n"
+					"the model there can set the box, which replaces the search, or turn off\n"
+					"the bake. The file tells models with the same name apart by the\n"
+					"geometry of their OPT files, so --opt gives the OPT file that the model\n"
+					"was converted from. With it, the command uses the model's entry, and\n"
+					"prints the interior that the search finds as an entry for the file.\n"
+					"Without it, no entry applies.\n"
+					"Then, unless --find-only is given, the command bakes the light of the\n"
+					"model's lit surfaces into the interior's probes and into a lightmap of\n"
+					"the surfaces around it, and writes them into the model in place. A\n"
+					"model with probes from another bake, such as Blender's, keeps them\n"
+					"unless --force is given. --debug-dir writes images of the light there.\n"
 					"\n"
 					"Both bakes take --light-samples, the light step's samples per texel\n"
 					"(1024 by default), and --hot-samples, its samples for the brightest lit\n"
@@ -639,6 +645,7 @@ static int bake_interior(const char* path, const char* name, const Interior* int
 static int find_interior(int argc, char** argv) {
 	const char* path = argc > 2 ? argv[2] : NULL;
 	const char* settings_path = NULL;
+	const char* opt_path = NULL;
 	const char* effects_dir = NULL;
 	const char* debug_dir = NULL;
 	bool find_only = false, force = false;
@@ -652,6 +659,8 @@ static int find_interior(int argc, char** argv) {
 			find_only = true;
 		} else if (strcmp(a, "--settings") == 0 && i + 1 < argc) {
 			settings_path = argv[++i];
+		} else if (strcmp(a, "--opt") == 0 && i + 1 < argc) {
+			opt_path = argv[++i];
 		} else if (strcmp(a, "--effects-dir") == 0 && i + 1 < argc) {
 			effects_dir = argv[++i];
 		} else if (strcmp(a, "--debug-dir") == 0 && i + 1 < argc) {
@@ -674,6 +683,19 @@ static int find_interior(int argc, char** argv) {
 			usage();
 		}
 	}
+	/* The settings file names a model by the geometry of its OPT file
+	 * (interior_settings.h). Without --opt, no entry applies. */
+	uint64_t geometry = 0;
+	if (opt_path) {
+		opt_error_t opt_error;
+		opt_file_t* opt = opt_load_file(opt_path, &opt_error);
+		if (!opt) {
+			ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] %s", opt_error.msg);
+			return 1;
+		}
+		geometry = opt_geometry_hash(opt);
+		opt_free(opt);
+	}
 	InteriorSettings* settings = NULL;
 	if (settings_path) {
 		char error[512];
@@ -694,11 +716,13 @@ static int find_interior(int argc, char** argv) {
 	model_name(path, name, sizeof name);
 	Interior interior;
 	InteriorEntry entry;
-	uint64_t geometry = 0;
 	const InteriorResult result =
-		interior_find_glb(bytes, size, settings, name, threads, &interior, &entry, &geometry);
+		interior_find_glb(bytes, size, settings, name, geometry, threads, &interior, &entry);
 	free(bytes);
 	interior_settings_free(settings);
+	char geometry_text[40] = "";
+	if (geometry)
+		snprintf(geometry_text, sizeof geometry_text, ". Geometry: %016llx", (unsigned long long)geometry);
 	if (entry.matched && entry.bake) {
 		ToolLog_Write(
 			TOOL_LOG_INFO,
@@ -706,6 +730,11 @@ static int find_interior(int argc, char** argv) {
 			"strength %g, floor reflection %s",
 			name, (unsigned long long)geometry, entry.has_box ? "file" : "search", entry.light_strength,
 			floor_reflection_text(entry.floor_reflection));
+	} else if (!geometry && entry.name_entries > 0) {
+		ToolLog_Write(TOOL_LOG_WARNING,
+					  "[aeron_gltf_cook] %s: the settings file has %u %s for this name. To use one, give "
+					  "the model's OPT file with --opt. Using the default settings and the search",
+					  name, entry.name_entries, entry.name_entries == 1 ? "entry" : "entries");
 	} else if (!entry.matched && entry.name_entries > 0) {
 		ToolLog_Write(TOOL_LOG_WARNING,
 					  "[aeron_gltf_cook] %s: the settings file has %u %s for this name, but none for "
@@ -730,10 +759,9 @@ static int find_interior(int argc, char** argv) {
 			ToolLog_Write(TOOL_LOG_WARNING,
 						  "[aeron_gltf_cook] %s: no interior above the floor point. Of the rays from there, "
 						  "%.0f%% leave the model and %.0f%% hit the back of a face, and the ray straight up "
-						  "%s. Geometry: %016llx",
+						  "%s%s",
 						  name, 100.0 * interior.start_escape, 100.0 * interior.start_back,
-						  interior.start_covered ? "hits the model" : "leaves the model",
-						  (unsigned long long)geometry);
+						  interior.start_covered ? "hits the model" : "leaves the model", geometry_text);
 			return 1;
 		case INTERIOR_FOUND:
 			break;
@@ -778,11 +806,20 @@ static int find_interior(int argc, char** argv) {
 					  "[aeron_gltf_cook] %s: check the interior. If it's wrong, add its box to "
 					  "resources/remaster/interior_light.yaml",
 					  name);
-	printf(
-		"%s:\n  - geometry: \"%016llx\"\n    box: { center: [%.1f, %.1f, %.1f], size: [%.1f, %.1f, %.1f] }\n",
-		name, (unsigned long long)geometry, center_m[0], center_m[1], center_m[2], size_m[0], size_m[1],
-		size_m[2]);
-	fflush(stdout);
+	/* The entry to copy into a settings file. It needs the hash of the OPT
+	 * file's geometry. */
+	if (geometry) {
+		printf("%s:\n  - geometry: \"%016llx\"\n    box: { center: [%.1f, %.1f, %.1f], size: [%.1f, %.1f, "
+			   "%.1f] }\n",
+			   name, (unsigned long long)geometry, center_m[0], center_m[1], center_m[2], size_m[0],
+			   size_m[1], size_m[2]);
+		fflush(stdout);
+	} else {
+		ToolLog_Write(TOOL_LOG_INFO,
+					  "[aeron_gltf_cook] %s: to print this box as an entry for a settings file, give the "
+					  "model's OPT file with --opt",
+					  name);
+	}
 	const int status = find_only ? 0
 								 : bake_interior(path, name, &interior, &entry, &samples, effects_dir,
 												 threads, debug_dir, force);

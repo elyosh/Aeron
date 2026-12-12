@@ -109,17 +109,19 @@ bool interior_hangar_floor(const AeronFlightModel* model, float floor[3]);
  * which is looked up in `settings`. `settings` can be NULL. When the model's
  * entry gives a box, the function uses that box. Otherwise, it searches
  * around the inside_hangar hardpoint, which is the only floor point that the
- * bake knows so far. The model's settings go to *entry. The hash of its
- * level-0 triangles (AeronFaceBvh_MeshHash) goes to *geometry_hash: the
- * settings use it to tell models with the same name apart. */
+ * bake knows so far. The model's settings go to *entry. `geometry_hash` is
+ * the hash of the geometry of the OPT file that the model was converted
+ * from (interior_settings.h): the settings use it to tell models with the
+ * same name apart. Pass 0 for a model that has no OPT file. It then gets
+ * the default settings. */
 InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, const InteriorSettings* settings,
-								 const char* name, int jobs, Interior* interior, InteriorEntry* entry,
-								 uint64_t* geometry_hash);
+								 const char* name, uint64_t geometry_hash, int jobs, Interior* interior,
+								 InteriorEntry* entry);
 
 /* Loads a cooked GLB and looks up its settings like interior_find_glb, but
  * doesn't search. Returns false when the model doesn't load. */
 bool interior_entry_glb(const uint8_t* bytes, size_t size, const InteriorSettings* settings, const char* name,
-						InteriorEntry* entry, uint64_t* geometry_hash);
+						uint64_t geometry_hash, InteriorEntry* entry);
 
 /* Returns INTERIOR_* bits for the problems of a found interior. A box from
  * the settings file has no problems. */
