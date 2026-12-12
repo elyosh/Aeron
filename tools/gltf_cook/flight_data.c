@@ -539,6 +539,59 @@ static bool set_reflection_plane(Glb* glb, const AeronFlightReflectionPlane* pla
 		   cJSON_AddNumberToObject(item, "distance", round(1000.0 * plane->distance) / 1000.0);
 }
 
+bool aeron_gltf_cook_reflection_plane(const uint8_t* in, size_t in_size, AeronFlightReflectionPlane* plane,
+									  bool* has_plane, char* error, size_t error_size) {
+	Glb glb = { 0 };
+	int root = 0, count = 0;
+	int* components = NULL;
+	*has_plane = false;
+	memset(plane, 0, sizeof *plane);
+	if (!glb_parse(in, in_size, &glb) || !glb_flight_hierarchy(glb.json, &root, &components, &count)) {
+		free(components);
+		glb_free(&glb);
+		return cook_error(error, error_size, "the file isn't a cooked AERON_flight_model GLB");
+	}
+	free(components);
+	const cJSON* node = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(glb.json, "nodes"), root);
+	const cJSON* item = cJSON_GetObjectItemCaseSensitive(
+		cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(node, "extensions"),
+										 AERON_FLIGHT_MODEL_EXTENSION),
+		"reflectionPlane");
+	bool ok = true;
+	if (item) {
+		const cJSON* position = cJSON_GetObjectItemCaseSensitive(item, "position");
+		const cJSON* size = cJSON_GetObjectItemCaseSensitive(item, "size");
+		const cJSON* distance = cJSON_GetObjectItemCaseSensitive(item, "distance");
+		double p[3] = { 0 }, s[2] = { 0 };
+		ok = cJSON_GetArraySize(position) == 3 && cJSON_GetArraySize(size) == 2 && cJSON_IsNumber(distance);
+		for (int i = 0; ok && i < 3; ++i) {
+			const cJSON* value = cJSON_GetArrayItem(position, i);
+			ok = cJSON_IsNumber(value);
+			p[i] = ok ? value->valuedouble : 0.0;
+		}
+		for (int i = 0; ok && i < 2; ++i) {
+			const cJSON* value = cJSON_GetArrayItem(size, i);
+			ok = cJSON_IsNumber(value);
+			s[i] = ok ? value->valuedouble : 0.0;
+		}
+		if (ok) {
+			/* glTF's (x, y, z) is the model's (-x, -z, y): the opposite of
+			 * set_reflection_plane. */
+			plane->center[0] = (float)-p[0];
+			plane->center[1] = (float)-p[2];
+			plane->center[2] = (float)p[1];
+			plane->size[0] = (float)s[0];
+			plane->size[1] = (float)s[1];
+			plane->distance = (float)distance->valuedouble;
+			*has_plane = true;
+		} else {
+			cook_error(error, error_size, "the model's reflection plane lacks a value");
+		}
+	}
+	glb_free(&glb);
+	return ok;
+}
+
 bool aeron_gltf_cook_replace_probes(const uint8_t* in, size_t in_size, const uint8_t* const probe_bytes[3],
 									const size_t probe_sizes[3], int interior_light,
 									const AeronFlightReflectionPlane* plane, uint8_t** out, size_t* out_size,

@@ -189,25 +189,26 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 														AeronEmissiveLightGpu* gpu, bool force, uint8_t** out,
 														size_t* out_size, AeronEmissiveLightReport* report);
 
-/* Makes the light pack (light_pack.h) of a bake with the key `key`, from
- * the model `glb` that the bake wrote. The pack holds the model's block. A
- * model without a block gives a pack that says that the bake found no
- * light, so only call this on a model that was baked. Returns false with
- * the reason in `error` when the model can't be read, or when its block
- * comes from the interior light bake. The caller frees *pack. */
+/* These two functions do this bake's part of baked_light.h, which is what
+ * callers use.
+ *
+ * aeron_gltf_cook_emissive_light_extract makes the light pack of the model
+ * `glb` that the bake wrote. The pack holds the model's block. A model
+ * without a block gives a pack that says that the bake found no light. It
+ * refuses a block that comes from the interior light bake. The caller frees
+ * *pack.
+ *
+ * aeron_gltf_cook_emissive_light_attach writes a pack's block into the
+ * cooked GLB `glb`, with the steps that the bake ends with. The pack is
+ * refused when it isn't an emissive light bake's, or when its block doesn't
+ * fit the model. The caller frees *out.
+ *
+ * Both return false with the reason in `error`. */
 bool aeron_gltf_cook_emissive_light_extract(const uint8_t* glb, size_t size, const uint64_t key[2],
 											uint8_t** pack, size_t* pack_size, char* error,
 											size_t error_size);
-
-/* Writes the light of a pack into the cooked GLB `glb`, without a GPU. *out
- * is the same model as a bake of `glb` that gave that light, and the caller
- * frees it. *has_light is false when the pack says that the bake found no
- * light: *out then has no block. When `key` isn't NULL, the pack must have
- * that key. Returns false with the reason in `error` when the pack is
- * damaged, has another key, isn't an emissive light bake's, or when its
- * block doesn't fit the model. */
 bool aeron_gltf_cook_emissive_light_attach(const uint8_t* glb, size_t size, const uint8_t* pack,
 										   size_t pack_size, const uint64_t* key, uint8_t** out,
-										   size_t* out_size, bool* has_light, char* error, size_t error_size);
+										   size_t* out_size, char* error, size_t error_size);
 
 #endif

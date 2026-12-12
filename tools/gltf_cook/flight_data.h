@@ -46,6 +46,14 @@ bool aeron_gltf_cook_replace_probes(const uint8_t* in, size_t in_size, const uin
 									const AeronFlightReflectionPlane* plane, uint8_t** out, size_t* out_size,
 									char* error, size_t error_size);
 
+/* Reads the model root's `reflectionPlane` of a cooked GLB into `plane`, in
+ * the model frame. Giving it back to aeron_gltf_cook_replace_probes writes
+ * the same values in the file. *has_plane tells whether the model has a
+ * plane. Returns false if the GLB can't be parsed or the plane lacks a
+ * value. */
+bool aeron_gltf_cook_reflection_plane(const uint8_t* in, size_t in_size, AeronFlightReflectionPlane* plane,
+									  bool* has_plane, char* error, size_t error_size);
+
 /* Removes what the interior light bake added to a cooked GLB: its probes,
  * its lightmap (an `emissiveLightData` with an `interiorLight` key) and the
  * reflection plane. *removed tells whether the GLB had any of them. *out is

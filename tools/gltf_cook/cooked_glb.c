@@ -51,6 +51,23 @@ void glb_free(Glb* glb) {
 	memset(glb, 0, sizeof *glb);
 }
 
+bool glb_view_bytes(const Glb* glb, const cJSON* index, const uint8_t** bytes, size_t* size) {
+	const cJSON* view =
+		cJSON_IsNumber(index) && index->valueint >= 0
+			? cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(glb->json, "bufferViews"), index->valueint)
+			: NULL;
+	const cJSON* buffer = cJSON_GetObjectItemCaseSensitive(view, "buffer");
+	const cJSON* offset = cJSON_GetObjectItemCaseSensitive(view, "byteOffset");
+	const cJSON* length = cJSON_GetObjectItemCaseSensitive(view, "byteLength");
+	const double start = cJSON_IsNumber(offset) ? offset->valuedouble : 0.0;
+	if (!view || (buffer && (!cJSON_IsNumber(buffer) || buffer->valueint != 0)) || !cJSON_IsNumber(length) ||
+		start < 0.0 || length->valuedouble < 0.0 || start + length->valuedouble > (double)glb->bin_size)
+		return false;
+	*bytes = glb->bin + (size_t)start;
+	*size = (size_t)length->valuedouble;
+	return true;
+}
+
 bool glb_append_view(Glb* glb, const uint8_t* bytes, size_t size, uint32_t* view_index) {
 	const size_t offset = (glb->bin_size + 3) & ~(size_t)3;
 	if (offset + size > glb->bin_capacity) {

@@ -505,26 +505,6 @@ done:
 
 /* ---- Light packs --------------------------------------------------------- */
 
-/* Finds the bytes of the buffer view that `reference` names, in the GLB's
- * binary chunk. Returns false when the view isn't inside the chunk. */
-static bool view_bytes(const Glb* glb, const cJSON* reference, const uint8_t** bytes, size_t* size) {
-	const cJSON* index = cJSON_GetObjectItemCaseSensitive(reference, "bufferView");
-	const cJSON* view =
-		cJSON_IsNumber(index) && index->valueint >= 0
-			? cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(glb->json, "bufferViews"), index->valueint)
-			: NULL;
-	const cJSON* buffer = cJSON_GetObjectItemCaseSensitive(view, "buffer");
-	const cJSON* offset = cJSON_GetObjectItemCaseSensitive(view, "byteOffset");
-	const cJSON* length = cJSON_GetObjectItemCaseSensitive(view, "byteLength");
-	const double start = cJSON_IsNumber(offset) ? offset->valuedouble : 0.0;
-	if (!view || (buffer && (!cJSON_IsNumber(buffer) || buffer->valueint != 0)) || !cJSON_IsNumber(length) ||
-		start < 0.0 || length->valuedouble < 0.0 || start + length->valuedouble > (double)glb->bin_size)
-		return false;
-	*bytes = glb->bin + (size_t)start;
-	*size = (size_t)length->valuedouble;
-	return true;
-}
-
 bool aeron_gltf_cook_emissive_light_extract(const uint8_t* glb, size_t size, const uint64_t key[2],
 											uint8_t** pack, size_t* pack_size, char* error,
 											size_t error_size) {
@@ -547,7 +527,8 @@ bool aeron_gltf_cook_emissive_light_extract(const uint8_t* glb, size_t size, con
 		snprintf(error, error_size, "the model's light block comes from the interior light bake");
 		goto done;
 	}
-	if (reference && !view_bytes(&g, reference, &block.bytes, &block.size)) {
+	if (reference && !glb_view_bytes(&g, cJSON_GetObjectItemCaseSensitive(reference, "bufferView"),
+									 &block.bytes, &block.size)) {
 		snprintf(error, error_size, "the model's light block isn't inside the file");
 		goto done;
 	}
@@ -564,8 +545,7 @@ done:
 
 bool aeron_gltf_cook_emissive_light_attach(const uint8_t* glb, size_t size, const uint8_t* pack_bytes,
 										   size_t pack_size, const uint64_t* key, uint8_t** out,
-										   size_t* out_size, bool* has_light, char* error,
-										   size_t error_size) {
+										   size_t* out_size, char* error, size_t error_size) {
 	Glb g = { 0 };
 	int* components = NULL;
 	int count = 0;
@@ -577,14 +557,11 @@ bool aeron_gltf_cook_emissive_light_attach(const uint8_t* glb, size_t size, cons
 	bool ok = false;
 	*out = NULL;
 	*out_size = 0;
-	*has_light = false;
 	if (!light_pack_read(pack_bytes, pack_size, key, &pack, error, error_size))
 		return false;
-	/* This bake writes one part, the block, or none when it found no
-	 * light. */
+	/* This bake writes one part, the block. */
 	const LightPackPart* block = light_pack_find(&pack, LIGHT_PACK_LIGHT_BLOCK);
-	const bool no_light = (pack.flags & LIGHT_PACK_NO_LIGHT) != 0;
-	if (pack.part_count != (no_light ? 0u : 1u) || (!no_light && !block)) {
+	if (pack.part_count != 1u || !block) {
 		snprintf(error, error_size, "the pack doesn't come from an emissive light bake");
 		return false;
 	}
@@ -599,13 +576,6 @@ bool aeron_gltf_cook_emissive_light_attach(const uint8_t* glb, size_t size, cons
 		snprintf(error, error_size, "out of memory");
 		goto done;
 	}
-	if (no_light) {
-		*out = stripped;
-		*out_size = stripped_size;
-		stripped = NULL;
-		ok = true;
-		goto done;
-	}
 	if (!glb_load_uncooked(stripped, stripped_size, &model)) {
 		snprintf(error, error_size, "the model doesn't load");
 		goto done;
@@ -618,7 +588,6 @@ bool aeron_gltf_cook_emissive_light_attach(const uint8_t* glb, size_t size, cons
 		snprintf(error, error_size, "the pack's light doesn't fit the model: %s", problem);
 		goto done;
 	}
-	*has_light = true;
 	ok = true;
 
 done:

@@ -161,4 +161,25 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 											bool force, uint8_t** out, size_t* out_size,
 											InteriorLightReport* report);
 
+/* These two functions do this bake's part of baked_light.h, which is what
+ * callers use.
+ *
+ * interior_light_extract makes the light pack of the cooked GLB `glb`,
+ * which must have this bake's probes and lightmap. The pack holds them and
+ * the reflection plane. The probes' layout in the pack has the model's
+ * intensity. The caller frees *pack.
+ *
+ * interior_light_attach writes a pack's light into the cooked GLB `glb`, in
+ * place of an earlier bake's, with the steps that the bake ends with. The
+ * pack is refused when a part is missing or unknown, when the model has the
+ * light block of another bake, or when the model doesn't load with its
+ * light. The caller frees *out.
+ *
+ * Both return false with the reason in `error`. */
+bool interior_light_extract(const uint8_t* glb, size_t size, const uint64_t key[2], uint8_t** pack,
+							size_t* pack_size, char* error, size_t error_size);
+bool interior_light_attach(const uint8_t* glb, size_t size, const uint8_t* pack, size_t pack_size,
+						   const uint64_t* key, uint8_t** out, size_t* out_size, char* error,
+						   size_t error_size);
+
 #endif

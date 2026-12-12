@@ -26,6 +26,10 @@ bool glb_parse(const uint8_t* bytes, size_t size, Glb* glb);
 void glb_free(Glb* glb);
 /* Appends `bytes` 4-byte aligned as a new buffer view of buffer 0. */
 bool glb_append_view(Glb* glb, const uint8_t* bytes, size_t size, uint32_t* view_index);
+/* Finds the bytes of the buffer view whose index is the number `index`, in
+ * the binary chunk. Returns false when `index` isn't the index of a view
+ * inside the chunk. */
+bool glb_view_bytes(const Glb* glb, const cJSON* index, const uint8_t** bytes, size_t* size);
 /* Writes the GLB. The caller frees *out. */
 bool glb_serialize(const Glb* glb, uint8_t** out, size_t* out_size);
 

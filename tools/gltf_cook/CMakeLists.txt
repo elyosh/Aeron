@@ -63,7 +63,8 @@ set_target_properties(aeron_effect_library PROPERTIES
 if(AERON_BUILD_TOOLS)
     # Cooks one model with its flight data, checks materials and bakes the
     # emissive light. aeron_gltf_cook and the mod importer link it.
-    add_library(aeron_gltf_cook_tool STATIC cook_model.c cooked_glb.c flight_data.c material_checks.c
+    add_library(aeron_gltf_cook_tool STATIC baked_light.c cook_model.c cooked_glb.c flight_data.c
+        material_checks.c
         emissive_light.c emissive_light_bake.c emissive_light_blob.c emissive_light_charts.c
         emissive_light_sight.c emissive_light_trace.c emissive_light_emitters.c emissive_light_lightmap.c
         emissive_light_tree.c emissive_light_compress.c emissive_light_gpu.c emissive_light_gpu_bvh.c

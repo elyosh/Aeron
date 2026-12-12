@@ -21,14 +21,16 @@
  * --library builds an effect library (animated_materials.md).
  * --emissive-light bakes the light of a cooked model's lit surfaces in place
  * (emissive_light.h).
- * --light-pack-extract and --light-pack-attach move that light between a
- * baked model and a light pack (light_pack.h).
+ * --light-pack-extract and --light-pack-attach move the light that
+ * --emissive-light or --interior-light baked between a model and a light
+ * pack (baked_light.h).
  * --interior-light finds a model's interior (interior.h), bakes the light
  * of its surfaces into its probes and a lightmap (interior_light.h), and
  * writes them into the model in place. With --find-only, it only finds the
  * interior.
  */
 
+#include "baked_light.h"
 #include "bc7_codec.h"
 #include "cnn.h"
 #include "cook_model.h"
@@ -153,12 +155,12 @@ static void usage(void) {
 					"flipbook frames; without it, the bake uses the static emission.\n"
 					"\n"
 					"--light-pack-extract writes the light pack of a model that\n"
-					"--emissive-light baked: a file with the model's emissive light, which\n"
-					"another machine can add to the same model without baking it. --key\n"
-					"gives the bake's key, as 32 hex digits. --light-pack-attach writes a\n"
-					"pack's light into a model in place. It refuses a damaged pack, a pack\n"
-					"whose light doesn't fit the model and, with --key, a pack with another\n"
-					"key.\n"
+					"--emissive-light or --interior-light baked: a file with the model's\n"
+					"baked light, which another machine can add to the same model without\n"
+					"baking it. --key gives the bake's key, as 32 hex digits.\n"
+					"--light-pack-attach writes a pack's light into a model in place. It\n"
+					"refuses a damaged pack, a pack whose light doesn't fit the model and,\n"
+					"with --key, a pack with another key.\n"
 					"\n"
 					"--interior-light finds the interior of a cooked model: the enclosed\n"
 					"space around its inside_hangar hardpoint, such as a hangar bay. It\n"
@@ -538,7 +540,7 @@ static int light_pack(int argc, char** argv) {
 	if (!read_whole_file(model, &bytes, &size)) {
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] can't read %s", model);
 	} else if (extract) {
-		if (!aeron_gltf_cook_emissive_light_extract(bytes, size, key, &out, &out_size, error, sizeof error))
+		if (!aeron_gltf_cook_baked_light_extract(bytes, size, key, &out, &out_size, error, sizeof error))
 			ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] %s: %s", model, error);
 		else if ((ok = aeron_gltf_cook_replace_file(pack, out, out_size)))
 			ToolLog_Write(TOOL_LOG_INFO, "[aeron_gltf_cook] %s: light pack of %.1f MiB written to %s", model,
@@ -547,16 +549,19 @@ static int light_pack(int argc, char** argv) {
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] can't read %s", pack);
 	} else {
 		bool has_light = false;
-		if (!aeron_gltf_cook_emissive_light_attach(bytes, size, pack_bytes, pack_size, has_key ? key : NULL,
-												   &out, &out_size, &has_light, error, sizeof error))
+		if (!aeron_gltf_cook_baked_light_attach(bytes, size, pack_bytes, pack_size, has_key ? key : NULL,
+												&out, &out_size, &has_light, error, sizeof error)) {
 			ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] %s: the light pack %s is refused: %s", model,
 						  pack, error);
-		else if ((ok = aeron_gltf_cook_replace_file(model, out, out_size)))
+		} else if (!has_light) {
+			ok = true;
 			ToolLog_Write(TOOL_LOG_INFO,
-						  has_light ? "[aeron_gltf_cook] %s: emissive light added from %s"
-									: "[aeron_gltf_cook] %s: %s says that the bake found no light, so the "
-									  "model has no emissive light",
+						  "[aeron_gltf_cook] %s: %s says that the bake found no light, so the model isn't "
+						  "changed",
 						  model, pack);
+		} else if ((ok = aeron_gltf_cook_replace_file(model, out, out_size))) {
+			ToolLog_Write(TOOL_LOG_INFO, "[aeron_gltf_cook] %s: light added from %s", model, pack);
+		}
 	}
 	free(out);
 	free(pack_bytes);
