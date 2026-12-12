@@ -511,12 +511,15 @@ static AeronFlightEmissiveLightResult read_header(Reader* r) {
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "%u optional parts: the most allowed is %u",
 					out->part_count, AERON_FLIGHT_EMISSIVE_LIGHT_MAX_PARTS);
 	const uint32_t known = AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY | AERON_FLIGHT_EMISSIVE_LIGHT_STATIC |
-						   AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES;
+						   AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES | AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY;
 	if (out->flags & ~known)
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "unknown flags 0x%x", out->flags);
 	if ((out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES) &&
 		!(out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC))
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "the WITH_PROBES flag needs the STATIC flag");
+	if ((out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY) &&
+		!(out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC))
+		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "the STATIC_SKY flag needs the STATIC flag");
 	if (out->corner_count != r->render->index_count || out->corner_count % 3)
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "%u corner UVs for a model of %u indices",
 					out->corner_count, r->render->index_count);
@@ -578,16 +581,26 @@ static AeronFlightEmissiveLightResult check_static(Reader* r) {
 	const AeronFlightEmissiveLight* out = r->out;
 	if (!(out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC))
 		return AERON_FLIGHT_EMISSIVE_LIGHT_OK;
-	if (out->emitter_count != 1 || out->emitters[0].kind != AERON_FLIGHT_EMISSIVE_STATIC ||
-		out->emitters[0].channels != 3 || out->bc4_tile_count ||
-		(out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY))
+	/* The light has one emitter and one entry per tile. With STATIC_SKY, the
+	 * sky share has a second of each. */
+	const uint32_t count = out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY ? 2u : 1u;
+	bool emitters = out->emitter_count == count;
+	for (uint32_t k = 0; emitters && k < count; ++k)
+		emitters = out->emitters[k].kind == AERON_FLIGHT_EMISSIVE_STATIC && out->emitters[k].channels == 3;
+	if (!emitters || out->bc4_tile_count || (out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY))
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
-					"a static lightmap must have one static RGB emitter, and no BC4 tiles or sky visibility");
+					"a static lightmap must have %s, and no BC4 tiles or sky visibility array",
+					count == 2 ? "two static RGB emitters, for its light and its sky share"
+							   : "one static RGB emitter");
 	for (uint32_t t = 0; t < out->tile_count; ++t) {
 		const AeronFlightEmissiveTile* tile = &out->tiles[t];
-		if (tile->entry_count != 1 || out->entries[tile->entry_first].scale != HALF_ONE)
+		bool entries = tile->entry_count == count;
+		for (uint32_t i = 0; entries && i < count; ++i)
+			entries = out->entries[tile->entry_first + i].scale == HALF_ONE;
+		if (!entries)
 			return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
-						"tile %u of a static lightmap must have one entry, at scale 1", t);
+						"tile %u of a static lightmap must have %s, at scale 1", t,
+						count == 2 ? "two entries" : "one entry");
 	}
 	return AERON_FLIGHT_EMISSIVE_LIGHT_OK;
 }

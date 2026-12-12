@@ -47,6 +47,9 @@
 #define TILE AERON_FLIGHT_EMISSIVE_LIGHT_TILE
 #define TILE_TEXELS AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS
 #define NONE UINT32_MAX
+/* BakeJob.sealed marks a texel with one of these. */
+#define SEALED 1
+#define HIDDEN 2
 
 static float dot3(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 
@@ -636,7 +639,9 @@ typedef struct BakeJob {
 	uint32_t gpu_first;
 	EmissiveGpuTexel* gpu_texels;
 	float* gpu_points;
-	/* Per texel of the lightmap: 1 when it is sealed (sealed_tile). */
+	/* Each texel of the lightmap has a mark here: SEALED when sealed_tile
+	 * found it sealed, HIDDEN when find_hidden found it hidden, and 0
+	 * otherwise. */
 	uint8_t* sealed;
 	/* Set during the first light step: as it fills a batch, gpu_texel_tile
 	 * first finds the points and the sealed texels of the batch's tiles,
@@ -830,7 +835,7 @@ static void log_points(const BakeJob* job) {
 		texels += job->point_count[k] > 0;
 	}
 	for (size_t k = 0; k < (size_t)map->width * map->height; ++k)
-		sealed += job->sealed[k];
+		sealed += job->sealed[k] != 0;
 	ToolLog_Write(TOOL_LOG_DETAIL,
 				  "[aeron_gltf_cook] emissive light: %u of %u texels have points over their area, %.1f each",
 				  texels, map->owned_count, texels ? (double)points / texels : 0.0);
@@ -1322,15 +1327,19 @@ static void sealed_tile(void* context, int index) {
 			emissive_triangle_front(in->render, hit.triangle, hit_front);
 			back += dot3(direction, hit_front) > 0.0f;
 		}
-		job->sealed[at] = (float)back > SEALED_SHARE * (float)SEALED_RAYS;
+		job->sealed[at] = (float)back > SEALED_SHARE * (float)SEALED_RAYS ? SEALED : 0;
 	}
 }
 
-/* Gives each sealed texel the light and the sky visibility of a nearest
- * texel that isn't sealed, found breadth first through the sealed texels.
- * An emitter's light comes from its entry in the tile of that texel, and
- * is 0 when that tile has none. Sealed texels that no other texel reaches
- * keep 0. Returns false when out of memory. */
+/* Gives each sealed or hidden texel the light of a nearest texel that is
+ * neither, found breadth first through the sealed and hidden texels. An
+ * emitter's light comes from its entry in the tile of that texel, and is 0
+ * when that tile has none. Texels that no other texel reaches keep 0.
+ *
+ * A sealed texel also takes that texel's sky visibility, because it cast no
+ * rays. A hidden texel cast rays, and keeps its own. It is often on the
+ * outside of the model, where it sees the sky, while the texel that gives
+ * it its light is inside. Returns false when out of memory. */
 static bool fill_sealed(BakeJob* job) {
 	const EmissiveLightmap* map = job->map;
 	const uint32_t w = map->width, h = map->height;
@@ -1368,7 +1377,8 @@ static bool fill_sealed(BakeJob* job) {
 				const uint32_t x = from[at] % w, y = from[at] / w;
 				const uint32_t j = map->tile_of[(size_t)(y / TILE) * map->tiles_x + x / TILE];
 				const uint32_t q = (y % TILE) * TILE + x % TILE;
-				job->sky[(size_t)i * TILE_TEXELS + k] = job->sky[(size_t)j * TILE_TEXELS + q];
+				if (job->sealed[at] == SEALED)
+					job->sky[(size_t)i * TILE_TEXELS + k] = job->sky[(size_t)j * TILE_TEXELS + q];
 				for (uint32_t r = map->reach_first[i]; r < map->reach_first[i + 1]; ++r) {
 					uint32_t r2 = map->reach_first[j];
 					while (r2 < map->reach_first[j + 1] && map->reach[r2] != map->reach[r])
@@ -1394,9 +1404,9 @@ static bool fill_sealed(BakeJob* job) {
  * hidden when its light after the bounce is below HIDDEN_DARK times the
  * median light of the texels, and no open voxel centre within HIDDEN_REACH,
  * in front of its triangle, sees the point HIDDEN_LIFT above the texel's
- * centre. Hidden texels then count as sealed, and after the denoiser
- * fill_sealed gives them the light of a nearest texel. The denoiser still
- * sees them, because its result at the texels around them changes, and less
+ * centre. After the denoiser, fill_sealed gives hidden texels the light of
+ * a nearest texel, as it does for sealed ones. The denoiser still sees
+ * them, because its result at the texels around them changes, and less
  * predictably, when they are left out of its input. */
 #define HIDDEN_DARK 0.01f
 #define HIDDEN_REACH 8.0f
@@ -1473,7 +1483,7 @@ static void hidden_tile(void* context, int index) {
 }
 
 /* Finds the hidden texels from the light before the denoiser, and marks them
- * as sealed in job->sealed. Returns false when out of memory. */
+ * as HIDDEN in job->sealed. Returns false when out of memory. */
 static bool find_hidden(BakeJob* job) {
 	const EmissiveLightmap* map = job->map;
 	const EmissiveEmitters* emitters = map->in->emitters;
@@ -1526,7 +1536,7 @@ static bool find_hidden(BakeJob* job) {
 		uint64_t rays = 0;
 		for (size_t at = 0; at < n; ++at)
 			if (h.hidden[at]) {
-				job->sealed[at] = 1;
+				job->sealed[at] = HIDDEN;
 				++hidden;
 			}
 		for (uint32_t i = 0; i < map->tile_count; ++i)
@@ -1850,7 +1860,7 @@ bool emissive_lightmap_bake(EmissiveLightmap* map, AeronFlightEmissiveLight* lig
 
 bool emissive_lightmap_bake_rgb(EmissiveLightmap* map, const AeronFlightEmissiveLight* light,
 								uint32_t samples, uint32_t hot_samples, uint32_t bounces, float* rgb,
-								EmissiveLightmapReport* report) {
+								float* sky, EmissiveLightmapReport* report) {
 	const EmissiveEmitters* emitters = map->in->emitters;
 	for (uint32_t e = 0; e < emitters->count; ++e)
 		if (emitters->block[e].kind != AERON_FLIGHT_EMISSIVE_STATIC) {
@@ -1860,8 +1870,8 @@ bool emissive_lightmap_bake_rgb(EmissiveLightmap* map, const AeronFlightEmissive
 		}
 	BakeJob job;
 	bool ok = job_open(&job, map, light);
-	const EmissiveGpuResult result =
-		ok ? bake_light(&job, samples, hot_samples, bounces, false, report) : EMISSIVE_GPU_OUT_OF_MEMORY;
+	const EmissiveGpuResult result = ok ? bake_light(&job, samples, hot_samples, bounces, sky != NULL, report)
+										: EMISSIVE_GPU_OUT_OF_MEMORY;
 	ok = result == EMISSIVE_GPU_DONE;
 	for (uint32_t i = 0; ok && i < map->tile_count; ++i)
 		report->rays += job.rays[i];
@@ -1876,6 +1886,16 @@ bool emissive_lightmap_bake_rgb(EmissiveLightmap* map, const AeronFlightEmissive
 					for (uint32_t c = 0; c < 3; ++c)
 						rgb[3 * at + c] += job.values[job.offset[r] + c * TILE_TEXELS + k];
 				}
+	}
+	if (ok && sky) {
+		for (size_t at = 0; at < (size_t)map->width * map->height; ++at)
+			sky[at] = -1.0f;
+		for (uint32_t i = 0; i < map->tile_count; ++i)
+			for (uint32_t k = 0; k < TILE_TEXELS; ++k) {
+				const size_t at = tile_texel(map, &light->tiles[i], k);
+				if (map->owner[at] != NONE)
+					sky[at] = fminf(fmaxf(job.sky[(size_t)i * TILE_TEXELS + k], 0.0f), 1.0f);
+			}
 	}
 	if (result == EMISSIVE_GPU_NO_ROOM)
 		ToolLog_Write(TOOL_LOG_ERROR,

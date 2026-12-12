@@ -264,11 +264,84 @@ static void fit_parallax(const InteriorProbesInput* in, AeronFlightProbe* probe,
 	}
 }
 
-/* The probes: Fill with Probes over the grid's box. Each probe is a tile of
- * the floor plan, as high as the box, with a falloff of FILL_FALLOFF over
- * its neighbours. Its capture point is the centre of the tile at half the
- * height of the box. It moves when it is inside geometry. Its reflections
- * are projected onto a box fitted to the surfaces around it. */
+/* Returns true when p is in a voxel that the interior search filled. */
+static bool in_interior(const Interior* interior, const float p[3]) {
+	int32_t i[3];
+	for (int a = 0; a < 3; ++a) {
+		i[a] = (int32_t)floorf((p[a] - interior->min[a]) / INTERIOR_VOXEL);
+		if (i[a] < 0 || i[a] >= interior->open_size[a])
+			return false;
+	}
+	return interior->open[((size_t)i[2] * interior->open_size[1] + i[1]) * interior->open_size[0] + i[0]];
+}
+
+/* Moves p to the middle of the part of the interior that is in the tile
+ * from `lo` to `hi`. The middle is the centre of the filled voxel nearest to
+ * the mean position of the tile's filled voxels. Returns false when the tile
+ * has no filled voxel. */
+static bool move_to_interior(const Interior* interior, const float lo[3], const float hi[3], float p[3]) {
+	const int32_t* size = interior->open_size;
+	int32_t first[3], end[3];
+	for (int a = 0; a < 3; ++a) {
+		/* The centre of voxel i is at min + (i + 0.5) * INTERIOR_VOXEL. */
+		first[a] = (int32_t)ceilf((lo[a] - interior->min[a]) / INTERIOR_VOXEL - 0.5f);
+		end[a] = (int32_t)ceilf((hi[a] - interior->min[a]) / INTERIOR_VOXEL - 0.5f);
+		first[a] = first[a] < 0 ? 0 : first[a];
+		end[a] = end[a] > size[a] ? size[a] : end[a];
+	}
+	double mean[3] = { 0.0, 0.0, 0.0 }, nearest = INFINITY;
+	uint32_t count = 0;
+	int32_t at[3] = { 0, 0, 0 };
+	/* The first pass finds the mean position, and the second pass finds the
+	 * voxel nearest to it. */
+	for (int pass = 0; pass < 2; ++pass) {
+		for (int32_t z = first[2]; z < end[2]; ++z)
+			for (int32_t y = first[1]; y < end[1]; ++y)
+				for (int32_t x = first[0]; x < end[0]; ++x) {
+					if (!interior->open[((size_t)z * size[1] + y) * size[0] + x])
+						continue;
+					if (pass == 0) {
+						mean[0] += x;
+						mean[1] += y;
+						mean[2] += z;
+						++count;
+						continue;
+					}
+					const double d[3] = { x - mean[0], y - mean[1], z - mean[2] };
+					const double distance = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+					if (distance < nearest) {
+						nearest = distance;
+						at[0] = x;
+						at[1] = y;
+						at[2] = z;
+					}
+				}
+		if (!count)
+			return false;
+		if (pass == 0)
+			for (int a = 0; a < 3; ++a)
+				mean[a] /= count;
+	}
+	for (int a = 0; a < 3; ++a)
+		p[a] = interior->min[a] + ((float)at[a] + 0.5f) * INTERIOR_VOXEL;
+	return true;
+}
+
+/* Places the probes over the grid's box, as the Blender add-on's Fill with
+ * Probes does. Each probe is a tile of the floor plan, as high as the box,
+ * with a falloff of FILL_FALLOFF over its neighbours. Its capture point is
+ * the centre of the tile at half the height of the box.
+ *
+ * The box of a searched interior also holds space that isn't part of the
+ * interior: the inside of the hull, or other rooms. In the familybase
+ * hangar, two narrow shafts make the box 120 m high over a room of 21 m. A
+ * capture point outside the interior's voxels moves to the middle of the
+ * part of the interior that is in its tile. A tile with no part of the
+ * interior gets no probe. A box from the settings file has no voxels, so its
+ * probes only move when they are inside geometry.
+ *
+ * A probe's reflections are projected onto a box fitted to the surfaces
+ * around it. */
 static void place_probes(const InteriorProbesInput* in, AeronFlightProbeLayout* layout,
 						 InteriorProbesReport* report) {
 	const float* size = layout->grid_size;
@@ -300,6 +373,23 @@ static void place_probes(const InteriorProbesInput* in, AeronFlightProbeLayout* 
 			probe->shape = AERON_FLIGHT_PROBE_BOX;
 			probe->parallax_shape = AERON_FLIGHT_PROBE_BOX;
 			probe->falloff = FILL_FALLOFF;
+			if (in->interior->open && !in_interior(in->interior, probe->center)) {
+				const float was[3] = { probe->center[0], probe->center[1], probe->center[2] };
+				if (!move_to_interior(in->interior, lo, hi, probe->center)) {
+					ToolLog_Write(TOOL_LOG_DETAIL,
+								  LOG_PREFIX "the tile around (%.1f, %.1f) m has no part of the interior, so "
+											 "it gets no probe",
+								  was[0], was[1]);
+					--count;
+					continue;
+				}
+				++report->probes_moved;
+				ToolLog_Write(TOOL_LOG_DETAIL,
+							  LOG_PREFIX "probe %u is outside the interior at (%.1f, %.1f, %.1f) m: moved to "
+										 "(%.1f, %.1f, %.1f) m",
+							  count - 1, was[0], was[1], was[2], probe->center[0], probe->center[1],
+							  probe->center[2]);
+			}
 			if (!point_valid(in, probe->center)) {
 				const float was[3] = { probe->center[0], probe->center[1], probe->center[2] };
 				if (move_capture(in, lo, hi, probe->center)) {

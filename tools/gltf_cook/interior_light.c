@@ -71,18 +71,20 @@ static bool touches_box(const AeronGltfModel* render, uint32_t t, const float mi
 
 static double seconds_since(uint64_t start) { return (double)(Aeron_NowUs() - start) / 1e6; }
 
-/* Makes the emissive light block of the surface light `rgb`, the lightmap
- * that the game reads: a static lightmap baked with the probes
- * (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC and WITH_PROBES), at strength 1, in
- * BC6H. `used` marks the texels that a triangle reads, as
- * emissive_lightmap_used gives them. */
-static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, const uint64_t* used,
-					   const AeronGltfModel* render, float texel, int jobs, AeronFlightEmissiveLight** out) {
+/* Makes the emissive light block that the game reads, from the surface
+ * light `rgb` and the sky share `sky`. It is a static lightmap baked with
+ * the probes (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC, WITH_PROBES and
+ * STATIC_SKY), at strength 1, in BC6H. Each tile has two entries: its light,
+ * then its sky share as grey. `used` marks the texels that a triangle reads,
+ * as emissive_lightmap_used gives them. */
+static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, const float* sky,
+					   const uint64_t* used, const AeronGltfModel* render, float texel, int jobs,
+					   AeronFlightEmissiveLight** out) {
 	const uint32_t tiles = light->tile_count;
 	const uint32_t side = AERON_FLIGHT_EMISSIVE_LIGHT_TILE, count = AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS;
 	AeronFlightEmissiveLight* b = calloc(1, sizeof *b);
-	float* values = malloc(((size_t)tiles * 3 * count + 1) * sizeof *values);
-	const float** kept = malloc(((size_t)tiles + 1) * sizeof *kept);
+	float* values = malloc(((size_t)tiles * 6 * count + 1) * sizeof *values);
+	const float** kept = malloc(((size_t)tiles * 2 + 1) * sizeof *kept);
 	bool ok = b && values && kept;
 	if (ok) {
 		b->width = light->width;
@@ -92,9 +94,9 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 		b->tiles = malloc(((size_t)tiles + 1) * sizeof *b->tiles);
 		b->corner_count = light->corner_count;
 		b->corner_uvs = malloc(((size_t)light->corner_count + 1) * sizeof *b->corner_uvs);
-		b->emitter_count = 1;
-		b->emitters = calloc(1, sizeof *b->emitters);
-		b->entries = malloc(((size_t)tiles + 1) * sizeof *b->entries);
+		b->emitter_count = 2;
+		b->emitters = calloc(2, sizeof *b->emitters);
+		b->entries = malloc(((size_t)tiles * 2 + 1) * sizeof *b->entries);
 		b->frame_count = render->flipbook_frame_count;
 		b->frame_rows = malloc(((size_t)b->frame_count + 1) * sizeof *b->frame_rows);
 		ok = b->tiles && b->corner_uvs && b->emitters && b->entries && b->frame_rows;
@@ -102,6 +104,7 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 	if (ok) {
 		memcpy(b->tiles, light->tiles, (size_t)tiles * sizeof *b->tiles);
 		memcpy(b->corner_uvs, light->corner_uvs, (size_t)light->corner_count * sizeof *b->corner_uvs);
+		/* Emitter 0 is the light, and emitter 1 the sky share. */
 		b->emitters[0] = (AeronFlightEmissiveEmitter) {
 			.kind = AERON_FLIGHT_EMISSIVE_STATIC,
 			.channels = 3,
@@ -110,29 +113,57 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 			.group = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
 			.anim_material = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
 		};
+		b->emitters[1] = b->emitters[0];
 		for (uint32_t f = 0; f < b->frame_count; ++f)
 			b->frame_rows[f] = AERON_FLIGHT_EMISSIVE_LIGHT_NONE;
 		b->frame_keys_hash = Aeron_FlightEmissiveLightFrameKeysHash(render);
 		b->decode_width = DECODED_PAGES_WIDTH;
-		b->flags = AERON_FLIGHT_EMISSIVE_LIGHT_STATIC | AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES;
-		b->entry_count = tiles;
-		b->bc6h_tile_count = tiles;
+		b->flags = AERON_FLIGHT_EMISSIVE_LIGHT_STATIC | AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES |
+				   AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY;
+		b->entry_count = 2 * tiles;
+		b->bc6h_tile_count = 2 * tiles;
 		for (uint32_t i = 0; i < tiles; ++i) {
 			AeronFlightEmissiveTile* tile = &b->tiles[i];
-			tile->entry_first = i;
-			tile->entry_count = 1;
-			tile->rgb_count = 1;
-			tile->bc6h_first = i;
-			b->entries[i] = (AeronFlightEmissiveEntry) { 0, 0 };
-			float* v = values + (size_t)i * 3 * count;
+			tile->entry_first = 2 * i;
+			tile->entry_count = 2;
+			tile->rgb_count = 2;
+			tile->bc6h_first = 2 * i;
+			b->entries[2 * i] = (AeronFlightEmissiveEntry) { 0, 0 };
+			b->entries[2 * i + 1] = (AeronFlightEmissiveEntry) { 1, 0 };
+			float* v = values + (size_t)i * 6 * count;
+			float* s = v + 3 * count;
 			for (uint32_t c = 0; c < 3; ++c)
 				for (uint32_t k = 0; k < count; ++k) {
 					const size_t at =
 						(size_t)(tile->y * side + k / side) * light->width + tile->x * side + k % side;
 					v[c * count + k] = fmaxf(rgb[3 * at + c], 0.0f);
+					s[c * count + k] = fminf(fmaxf(sky[at], 0.0f), 1.0f);
 				}
-			kept[i] = v;
+			kept[2 * i] = v;
+			kept[2 * i + 1] = s;
 		}
+		/* The game puts the light and the sky share in the two halves of
+		 * one texture, with empty rows between them. A triangle with a
+		 * corner less than half a texel from the first or the last row of
+		 * the lightmap would also read those empty rows, and be too dark
+		 * there. The packer keeps the corners half a texel inside the
+		 * lightmap, and their 16-bit UVs move them by at most 0.02 texels,
+		 * so this check allows 0.45. */
+		const float inside = 0.45f;
+		float lowest = INFINITY, highest = -INFINITY;
+		for (uint32_t c = 0; c < light->corner_count; ++c) {
+			if (light->corner_uvs[c] == AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV)
+				continue;
+			const float y = (float)(light->corner_uvs[c] >> 16) / 65535.0f * (float)light->height;
+			lowest = fminf(lowest, y);
+			highest = fmaxf(highest, y);
+		}
+		if (lowest < inside || highest > (float)light->height - inside)
+			ToolLog_Write(TOOL_LOG_WARNING,
+						  LOG_PREFIX "the triangles' corners go from row %.2f to row %.2f of the "
+									 "lightmap's %u, too close to its first or last row: the game reads "
+									 "the light and the sky share too dark along that row",
+						  lowest, highest, light->height);
 		ok = emissive_compress(b, kept, used, jobs);
 	}
 	free(values);
@@ -346,9 +377,10 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	}
 	if (!ok)
 		goto done;
-	/* The light. */
+	/* Bake the light and the sky share. */
 	out->light = malloc(((size_t)light.width * light.height * 3 + 1) * sizeof *out->light);
-	ok = out->light != NULL;
+	out->sky = malloc(((size_t)light.width * light.height + 1) * sizeof *out->sky);
+	ok = out->light && out->sky;
 	if (!ok) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
 		goto done;
@@ -357,7 +389,7 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	step = Aeron_NowUs();
 	ok = emissive_lightmap_bake_rgb(map, &light, in->samples ? in->samples : EMISSIVE_LIGHT_SAMPLES,
 									in->hot_samples, in->bounces ? in->bounces : SURFACE_BOUNCES, out->light,
-									&light_report);
+									out->sky, &light_report);
 	report->light_seconds = seconds_since(step) - light_report.bounce_seconds - light_report.denoise_seconds;
 	report->bounce_seconds = light_report.bounce_seconds;
 	report->denoise_seconds = light_report.denoise_seconds;
@@ -369,7 +401,7 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	ok = used != NULL;
 	if (ok) {
 		emissive_lightmap_used(map, &light, used);
-		ok = make_block(&light, out->light, used, render, texel, in->jobs, &out->block);
+		ok = make_block(&light, out->light, out->sky, used, render, texel, in->jobs, &out->block);
 	}
 	free(used);
 	if (!ok) {
@@ -408,6 +440,7 @@ void interior_surface_free(InteriorSurface* surface) {
 	}
 	free(surface->corner_uvs);
 	free(surface->light);
+	free(surface->sky);
 	emissive_emitters_free(&surface->emitters);
 	memset(surface, 0, sizeof *surface);
 }
@@ -615,6 +648,24 @@ static bool write_debug(const InteriorSurface* surface, const AeronGltfModel* re
 		snprintf(path, sizeof path, "%s/%s_surface.png", dir, name);
 		ok = write_image(path, (int)surface->width, (int)surface->height, surface->light, lit, NULL, black,
 						 exposure(surface->light, lit, texel_count));
+		if (!ok)
+			ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "can't write %s", path);
+	}
+	if (ok) {
+		/* The sky share's picture is grey: a pixel's value is the share
+		 * times 255, with no tone curve. Texels that no triangle reads are
+		 * dark blue. */
+		uint8_t* rgba = malloc(texel_count * 4 + 1);
+		snprintf(path, sizeof path, "%s/%s_sky.png", dir, name);
+		for (size_t i = 0; rgba && i < texel_count; ++i) {
+			const float share = surface->sky[i];
+			const uint8_t grey = (uint8_t)lrintf(255.0f * fminf(fmaxf(share, 0.0f), 1.0f));
+			rgba[4 * i] = rgba[4 * i + 1] = share < 0.0f ? 0 : grey;
+			rgba[4 * i + 2] = share < 0.0f ? 90 : grey;
+			rgba[4 * i + 3] = 255;
+		}
+		ok = rgba && write_png_rgba(path, (int)surface->width, (int)surface->height, rgba);
+		free(rgba);
 		if (!ok)
 			ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "can't write %s", path);
 	}

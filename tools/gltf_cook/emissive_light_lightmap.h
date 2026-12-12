@@ -110,12 +110,15 @@ bool emissive_lightmap_bake(EmissiveLightmap* lightmap, AeronFlightEmissiveLight
  * the default) and `bounces` bounces, each one the
  * light that the bounce before it reflects. Then writes each texel's light,
  * irradiance / pi in RGB, to rgb[3 * (y * width + x)], and 0 for the texels
- * that no triangle reads. Every emitter must be static, as
+ * that no triangle reads. With `sky`, it also writes each texel's sky
+ * visibility to sky[y * width + x]: the share of the texel's bounce rays
+ * that leave the model, 0 to 1, or -1 for a texel that no triangle reads.
+ * That needs at least one bounce. Every emitter must be static, as
  * EmissiveEmitterInput.average makes them. Returns false, with a message in
  * the tool log, when out of memory or when the GPU has no room for the
  * bake. */
 bool emissive_lightmap_bake_rgb(EmissiveLightmap* lightmap, const AeronFlightEmissiveLight* light,
 								uint32_t samples, uint32_t hot_samples, uint32_t bounces, float* rgb,
-								EmissiveLightmapReport* report);
+								float* sky, EmissiveLightmapReport* report);
 
 #endif

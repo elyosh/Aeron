@@ -1067,9 +1067,10 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
 #endif
     environment_diffuse_rgb = apply_ambient_minimum(environment_diffuse_rgb);
 #if AERON_PBR_PROBES
-    /* Inside the grid, its baked light replaces the environment, the
-     * ambient minimum and the world ambient, which it already holds; they
-     * fade back in at its border. */
+    /* Inside the grid, its baked light replaces the scene's own light on
+     * the surfaces that don't see the sky: the environment, the ambient
+     * minimum, the world ambient, and below, the directional lights. That
+     * light fades back in at the grid's border. */
     float3 probe_point = probe_model_point(i.world_pos);
     float  grid_weight, grid_luminance, grid_light;
     float3 grid_rgb = probe_grid_diffuse(probe_point, probe_model_direction(N), grid_weight, grid_luminance,
@@ -1090,9 +1091,26 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     bool lightmap_replaces;
     const float3 lightmap_rgb = static_lightmap_sample(i.surface_flags, i.lightmap_uv, lightmap_replaces);
     if (lightmap_replaces) grid_rgb = float3(0.0f, 0.0f, 0.0f);
+    /* The grid's box also holds surfaces outside the lit interior, such as
+     * the hull's outer faces. The lightmap's sky share tells them apart,
+     * and such a surface keeps the scene's light. A lightmap without a sky
+     * share gives 0, and the baked light then replaces all of the scene's
+     * light. */
+    const float sky = static_lightmap_sky(i.surface_flags, i.lightmap_uv);
+#else
+    const float sky = 0.0f;
 #endif
-    environment_diffuse_rgb = lerp(environment_diffuse_rgb, grid_rgb * occlusion_diffuse, grid_weight);
-    ambient_rgb *= 1.0f - grid_weight;
+    /* These are the shares of the scene's light that the surface keeps. The
+     * ambient light and the environment come from the whole sky, so they
+     * follow the sky share. A directional light comes from one point of the
+     * sky, and the share doesn't say whether the surface sees that point,
+     * so the surface keeps that light only where it sees most of the sky.
+     * In a lit room, the surfaces near the door see up to 0.2 of the sky.
+     * The open hull sees about 0.75. */
+    const float ambient_keep = 1.0f - grid_weight * (1.0f - sky);
+    const float direct_keep  = 1.0f - grid_weight * (1.0f - smoothstep(0.25f, 0.75f, sky));
+    environment_diffuse_rgb = environment_diffuse_rgb * ambient_keep + grid_rgb * occlusion_diffuse * grid_weight;
+    ambient_rgb *= ambient_keep;
 #endif
     uint shadow_cascade = 4u;
     float shadow_cascade_blend = 0.0f;
@@ -1172,9 +1190,10 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     float3 ao_b = -4.7951f * albedo + 0.6417f;
     float3 ao_c = 2.7552f * albedo + 0.6903f;
     float3 ao_ambient = max(ao, ((ao * ao_a + ao_b) * ao + ao_c) * ao);
-    /* A probe set is treated as sealed. Inside its grid, the probes contain
-     * all the light (of a hangar or a bay), so the directional lights fade
-     * out with the grid weight. When the key light is in the probes' bake
+    /* Inside a probe set's grid, the probes contain all the light of a
+     * hangar or a bay, so the directional lights fade out with the grid
+     * weight, except on the surfaces that see the sky (`direct_keep`
+     * above). When the key light is in the probes' bake
      * (`key_shadow_in_probes`), a key light shadow inside the grid means
      * that an object is between the light's side (a hangar ceiling) and the
      * surface. The shadow removes `key_probe_shadow` of the probe light that
@@ -1189,8 +1208,8 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
      * hull turns away from the light. */
     float3 key_color = sun_color;
 #if AERON_PBR_PROBES
-    key_color *= 1.0f - grid_weight;
-    extra_rgb *= 1.0f - grid_weight;
+    key_color *= direct_keep;
+    extra_rgb *= direct_keep;
     float key_occlusion = 1.0f;
     /* Ship occlusion replaces the key light shadow's cut. */
     if (key_shadow_in_probes != 0.0f && !probe_occlusion) {
@@ -1323,6 +1342,10 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     float  probe_coverage = probe_specular(probe_point, probe_model_direction(R_ibl), mp.roughness,
                                            probe_model_direction(N), grid_luminance, grid_weight, probe_radiance);
     probe_radiance *= key_occlusion;
+    /* A surface that sees the sky reflects it: the probes give up that
+     * share of the reflection to the environment's cube. */
+    probe_radiance *= 1.0f - sky;
+    probe_coverage *= 1.0f - sky;
     if (probe_occlusion) {
         /* Glossy surfaces see what the visibility pass's cone along the
          * mirror direction meets (its B), rough ones the diffuse occlusion,

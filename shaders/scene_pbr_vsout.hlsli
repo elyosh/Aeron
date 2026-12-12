@@ -27,6 +27,7 @@
 #define PBR_SURFACE_EMISSIVE_LIGHT 8u
 #define PBR_SURFACE_STATIC_LIGHTMAP 16u
 #define PBR_SURFACE_LIGHTMAP_REPLACES_PROBES 32u
+#define PBR_SURFACE_LIGHTMAP_SKY 64u
 
 struct PbrForwardVSOut {
 	float4 position : SV_Position;

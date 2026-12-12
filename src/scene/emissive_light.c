@@ -4,6 +4,7 @@
 
 #include "aeron/log.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -266,17 +267,27 @@ static AeronSampler* create_sampler(void) {
 
 /* Creates the set of a static lightmap (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC):
  * one BC6H texture with each tile's four blocks at the tile's place, which
- * the PBR shaders read as it is. The loader checked that each tile has one
- * entry at scale 1, so the blocks hold the light. The texels of the places
- * without a tile are 0: a BC6H block of zeros decodes to 0. */
+ * the PBR shaders read as it is. The loader checked that each tile's entries
+ * are at scale 1, so the blocks hold the final values. The texels of the
+ * places without a tile are 0: a BC6H block of zeros decodes to 0.
+ *
+ * With a sky share (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY), each tile has a
+ * second entry, and the texture has two halves: the light, then the sky
+ * share at the same places, `half` rows lower. Each half ends with one row
+ * of empty tiles, so that the sampler's filter never mixes the two. The
+ * vertices' V is scaled to the upper half, which puts a texel's sky share at
+ * its UV plus (0, 0.5) in every lightmap. */
 static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const AeronFlightEmissiveLight* light,
 											const AeronGltfModel* render, const char* name,
 											AeronEmissiveLightGeometry* geometry) {
 	char label[512];
 	snprintf(label, sizeof label, "%s.emissive_light.lightmap", name);
+	const bool sky = (light->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY) != 0;
+	const uint32_t half = light->height + AERON_FLIGHT_EMISSIVE_LIGHT_TILE;
+	const uint32_t height = sky ? 2u * half : light->height;
 	const AeronTextureDesc desc = {
 		.width = (int)light->width,
-		.height = (int)light->height,
+		.height = (int)height,
 		.mip_count = 1,
 		.format = AERON_TEXTURE_FORMAT_BC6H_RGB_UFLOAT,
 		.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
@@ -290,7 +301,7 @@ static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const Aeron
 	}
 	const uint32_t block_bytes = AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES / 4u;
 	const size_t row_bytes = (size_t)(light->width / 4u) * block_bytes;
-	const size_t texture_bytes = row_bytes * (light->height / 4u);
+	const size_t texture_bytes = row_bytes * (height / 4u);
 	AeronEmissiveLightSet* set = calloc(1, sizeof *set);
 	uint8_t* blocks = calloc(texture_bytes, 1);
 	uint32_t* uvs = NULL;
@@ -302,14 +313,28 @@ static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const Aeron
 	}
 	for (uint32_t t = 0; t < light->tile_count; ++t) {
 		const AeronFlightEmissiveTile* tile = &light->tiles[t];
-		const uint8_t* source =
-			light->bc6h_tiles + (size_t)tile->bc6h_first * AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES;
-		for (uint32_t row = 0; row < 2u; ++row)
-			memcpy(blocks + (2u * tile->y + row) * row_bytes + 2u * tile->x * block_bytes,
-				   source + 2u * row * block_bytes, 2u * block_bytes);
+		/* Entry 0 is the light, and entry 1 the sky share. */
+		for (uint32_t entry = 0; entry < (sky ? 2u : 1u); ++entry) {
+			const uint8_t* source = light->bc6h_tiles + (size_t)(tile->bc6h_first + entry) *
+															AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES;
+			const size_t first = 2u * tile->y + entry * (half / 4u);
+			for (uint32_t row = 0; row < 2u; ++row)
+				memcpy(blocks + (first + row) * row_bytes + 2u * tile->x * block_bytes,
+					   source + 2u * row * block_bytes, 2u * block_bytes);
+		}
+	}
+	if (sky) {
+		for (uint32_t v = 0; v < geometry->vertex_count; ++v) {
+			if (uvs[v] == AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV)
+				continue;
+			const uint32_t scaled =
+				(uint32_t)lrint((double)(uvs[v] >> 16) * (double)light->height / (double)height);
+			uvs[v] = (uvs[v] & 0xFFFFu) | scaled << 16;
+		}
 	}
 	set->is_static = true;
 	set->with_probes = (light->flags & AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES) != 0;
+	set->with_sky_share = sky;
 	set->width = light->width;
 	set->height = light->height;
 	set->texel_size = light->texel_size;

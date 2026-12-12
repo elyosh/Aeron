@@ -7,7 +7,8 @@
  *
  * - The grid fills the interior's box, with points about 4 m apart.
  * - The reflection probes tile the box's floor plan: about 25 m wide, at
- *   most 16, as the Blender add-on's Fill with Probes does.
+ *   most 16, as the Blender add-on's Fill with Probes does. Each one is
+ *   captured inside the interior that the search found.
  * - A grid point gets the emitters' light from the light step, and the
  *   light that the surfaces reflect from 1024 rays, which read the surface
  *   light (interior_light.h) where they hit.

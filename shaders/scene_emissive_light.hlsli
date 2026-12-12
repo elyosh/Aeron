@@ -40,6 +40,19 @@ float3 static_lightmap_sample(uint surface_flags, float2 lightmap_uv, out bool r
     return g_emissive_light.SampleLevel(g_emissive_light_sampler, lightmap_uv, 0.0f).rgb;
 }
 
+/* Returns the sky share of a static lightmap: how much of the sky the
+ * surface sees past the model itself, 0 to 1. The bake measures it. A
+ * lightmap that has it (PBR_SURFACE_LIGHTMAP_SKY) holds it in the lower half
+ * of its texture, at the light's UV plus (0, 0.5). Returns 0 for a lightmap
+ * without it. */
+float static_lightmap_sky(uint surface_flags, float2 lightmap_uv)
+{
+    if ((surface_flags & PBR_SURFACE_LIGHTMAP_SKY) == 0u || lightmap_uv.x < 0.0f)
+        return 0.0f;
+    return saturate(
+        g_emissive_light.SampleLevel(g_emissive_light_sampler, lightmap_uv + float2(0.0f, 0.5f), 0.0f).r);
+}
+
 /* Isolate mode 12: the lightmap's texels as a checker, so their size and
  * shape show, shaded by N.V. Surfaces without a lightmap UV are dark
  * blue-grey. */

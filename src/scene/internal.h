@@ -171,6 +171,9 @@ typedef struct AeronSceneMeshOverlayEntry {
 /* With STATIC: the lightmap replaces the diffuse light of the instance's
  * probe grid. Without it, it adds to that light. */
 #define AERON_SCENE_EMISSIVE_REPLACES_PROBES 0x4u
+/* With STATIC: the lightmap also holds the texels' sky share
+ * (AeronEmissiveLightSet.with_sky_share). */
+#define AERON_SCENE_EMISSIVE_SKY_SHARE 0x8u
 
 typedef struct AeronScenePreparedInstance {
 	/* float4 bases of the current and previous mesh tables in the frame's

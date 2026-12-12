@@ -34,11 +34,16 @@ typedef struct InteriorSurface {
 	uint32_t corner_count;
 	/* Per texel: the light that reaches it, irradiance / pi in RGB. */
 	float* light;
+	/* This holds the share of the sky that each texel sees, 0 to 1, or -1
+	 * for a texel that no triangle reads. Only the model itself counts as
+	 * hiding the sky. */
+	float* sky;
 	/* All the emitters of the model, merged into one at their average
 	 * light. The grid's light step uses them too. */
 	EmissiveEmitters emitters;
-	/* The light as an emissive light block, for the game: a static
-	 * lightmap baked with the probes, at strength 1, in BC6H. */
+	/* The game reads the light and the sky share from this emissive light
+	 * block. It is a static lightmap baked with the probes, at strength 1,
+	 * in BC6H. */
 	AeronFlightEmissiveLight* block;
 } InteriorSurface;
 
@@ -93,7 +98,7 @@ void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfMo
 /* The version of the interior light bake, which its probes and its
  * lightmap record. Raise it when a change gives other probes or another
  * lightmap for the same inputs. */
-#define INTERIOR_LIGHT_BAKE_VERSION 8
+#define INTERIOR_LIGHT_BAKE_VERSION 10
 
 /* Computes the key of a bake of the cooked GLB `glb`, without a GPU. It
  * hashes the model's `sourceHash` (cooked_glb.h), the settings of `entry`
@@ -148,6 +153,8 @@ typedef struct InteriorLightReport {
  *
  * With `debug_dir`, it writes these images there:
  * - <name>_surface.png: the lightmap;
+ * - <name>_sky.png: the lightmap's sky share as grey, where white is 1; the
+ *   texels that no triangle reads are dark blue;
  * - <name>_view.png: what the probes see, as a panorama from 3 m above the
  *   floor point;
  * - <name>_light.png: the same panorama, with only the light that reaches

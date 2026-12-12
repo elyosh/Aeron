@@ -23,9 +23,13 @@
  *
  * A static lightmap (the STATIC flag) is light that never changes, such as
  * a hangar's: one static RGB emitter, one entry per tile at scale 1, and no
- * sky visibility. The renderer places its BC6H tiles into one texture and
- * reads that, with no work per frame. The WITH_PROBES flag says that it was
- * baked with the model's probes, so it holds the same light as their grid.
+ * sky visibility array. The renderer places its BC6H tiles into one texture
+ * and reads that, with no work per frame. The WITH_PROBES flag says that it
+ * was baked with the model's probes, so it holds the same light as their
+ * grid. With the STATIC_SKY flag, the block has a second static RGB emitter,
+ * and each tile has a second entry at scale 1 for it. That entry holds the
+ * share of the sky that each texel sees, 0 to 1, as grey. The renderer keeps
+ * that share of the scene's own light on the surface.
  *
  * The block is one little-endian blob, with 4-byte alignment. zstd packs
  * everything after the header as one frame. The layout below is the block
@@ -104,13 +108,18 @@ extern "C" {
 
 /* Header flags. */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY 0x1u
-/* A static lightmap: one static emitter with three channels, one entry per
- * tile at scale 1, no BC4 tiles and no sky visibility. */
+/* The block is a static lightmap. It has one static emitter with three
+ * channels, one entry per tile at scale 1, no BC4 tiles and no sky
+ * visibility array. */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_STATIC 0x2u
 /* Only with STATIC: the lightmap was baked with the model's probes (the
  * interior light bake), and holds the light that their grid holds, at the
  * probes' intensity. */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES 0x4u
+/* Only with STATIC: the block has a second static emitter with three
+ * channels, and each tile has a second entry at scale 1, which holds the
+ * texels' sky share. */
+#define AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY 0x8u
 /* Table row flags. */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_ROW_COLOUR_FRAME 0x1u
 
