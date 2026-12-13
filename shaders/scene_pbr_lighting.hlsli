@@ -50,7 +50,11 @@ cbuffer PbrLightFS : register(AERON_PBR_LIGHT_UNIFORM_REGISTER, space3)
     float reserved_xvt; /* formerly the XvT flat-shading switch */
     float ssao_intensity;
     float ssao_power;
-    float2 reserved_ssao_rt; /* formerly the AO target size (now fs_render_size) */
+    /* Unused; they keep the layout the hosts write. Two floats, not a
+     * float2: a float2 would start at byte 32 instead of 28 and move the
+     * fields after it. */
+    float reserved_ssao_rt_w;
+    float reserved_ssao_rt_h;
     float ssao_direct;
     float spec_geom_adapt;
     /* Unused. This was the camera position; the shaders now read
