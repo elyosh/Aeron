@@ -173,6 +173,10 @@ static void usage(void) {
 					"was converted from. With it, the command uses the model's entry, and\n"
 					"prints the interior that the search finds as an entry for the file.\n"
 					"Without it, no entry applies.\n"
+					"The file also lists the models that are tunnels, by name. A tunnel\n"
+					"needs no inside_hangar hardpoint: its interior is its entry's box, or\n"
+					"else the bounds of the model. Its lightmap has no sky share, and it\n"
+					"gets no reflection plane.\n"
 					"Then, unless --find-only is given, the command bakes the light of the\n"
 					"model's lit surfaces into the interior's probes and into a lightmap of\n"
 					"the surfaces around it, and writes them into the model in place. A\n"
@@ -723,7 +727,19 @@ static int find_interior(int argc, char** argv) {
 	char geometry_text[40] = "";
 	if (geometry)
 		snprintf(geometry_text, sizeof geometry_text, ". Geometry: %016llx", (unsigned long long)geometry);
-	if (entry.matched && entry.bake) {
+	if (entry.tunnel)
+		ToolLog_Write(TOOL_LOG_INFO,
+					  "[aeron_gltf_cook] %s: the settings file lists it as a tunnel, with light strength %g",
+					  name, entry.light_strength);
+	const char* without_entry =
+		entry.tunnel ? "the tunnels' settings and the model's bounds" : "the default settings and the search";
+	if (entry.matched && entry.bake && entry.tunnel) {
+		ToolLog_Write(TOOL_LOG_INFO,
+					  "[aeron_gltf_cook] %s: using its settings entry (geometry %016llx): box from the %s, "
+					  "light strength %g",
+					  name, (unsigned long long)geometry, entry.has_box ? "file" : "model's bounds",
+					  entry.light_strength);
+	} else if (entry.matched && entry.bake) {
 		ToolLog_Write(
 			TOOL_LOG_INFO,
 			"[aeron_gltf_cook] %s: using its settings entry (geometry %016llx): box from the %s, light "
@@ -733,14 +749,14 @@ static int find_interior(int argc, char** argv) {
 	} else if (!geometry && entry.name_entries > 0) {
 		ToolLog_Write(TOOL_LOG_WARNING,
 					  "[aeron_gltf_cook] %s: the settings file has %u %s for this name. To use one, give "
-					  "the model's OPT file with --opt. Using the default settings and the search",
-					  name, entry.name_entries, entry.name_entries == 1 ? "entry" : "entries");
+					  "the model's OPT file with --opt. Using %s",
+					  name, entry.name_entries, entry.name_entries == 1 ? "entry" : "entries", without_entry);
 	} else if (!entry.matched && entry.name_entries > 0) {
 		ToolLog_Write(TOOL_LOG_WARNING,
 					  "[aeron_gltf_cook] %s: the settings file has %u %s for this name, but none for "
-					  "geometry %016llx. Using the default settings and the search",
+					  "geometry %016llx. Using %s",
 					  name, entry.name_entries, entry.name_entries == 1 ? "entry" : "entries",
-					  (unsigned long long)geometry);
+					  (unsigned long long)geometry, without_entry);
 	}
 	switch (result) {
 		case INTERIOR_FAILED:
@@ -774,12 +790,13 @@ static int find_interior(int argc, char** argv) {
 		size_m[k] = interior.max[k] - interior.min[k];
 		center_m[k] = 0.5f * (interior.max[k] + interior.min[k]);
 	}
-	if (interior.from_settings) {
-		ToolLog_Write(
-			TOOL_LOG_INFO,
-			"[aeron_gltf_cook] %s: interior %.0f x %.0f x %.0f m from the settings file, bottom %.1f m "
-			"below the floor point",
-			name, size_m[0], size_m[1], size_m[2], below);
+	if (interior.from_settings || interior.from_bounds) {
+		char floor_text[64] = "";
+		if (interior.has_floor)
+			snprintf(floor_text, sizeof floor_text, ", bottom %.1f m below the floor point", below);
+		ToolLog_Write(TOOL_LOG_INFO, "[aeron_gltf_cook] %s: interior %.0f x %.0f x %.0f m from the %s%s",
+					  name, size_m[0], size_m[1], size_m[2],
+					  interior.from_settings ? "settings file" : "model's bounds", floor_text);
 		return find_only ? 0
 						 : bake_interior(path, name, &interior, &entry, &samples, effects_dir, threads,
 										 debug_dir, force);

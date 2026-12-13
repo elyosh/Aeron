@@ -70,7 +70,7 @@
         "version": { "title": "Version", "description": "The data layout's version.", "const": 1 },
         "cubes": { "title": "Cubes", "description": "The buffer view of a KTX2 array of square BC6H or RGBA16F cube maps with roughness mips. Layer k holds probe k.", "type": "integer", "minimum": 0 },
         "grid": { "title": "Grid", "description": "The buffer view of a KTX2 image with one RGBA16F level of 6 rx by ry rz texels. Point (x, y, z) uses column 6 x + f and row y + ry z, for f = 0 to 5. RGB is the irradiance / pi toward +x, -x, +y, -y, +z, -z, and A is the luminance of the mean radiance.", "type": "integer", "minimum": 0 },
-        "intensity": { "type": "number", "minimum": 0, "maximum": 16, "default": 1 },
+        "intensity": { "type": "number", "minimum": 0, "maximum": 64, "default": 1 },
         "diffuseStrength": { "type": "number", "minimum": 0, "maximum": 4, "default": 1 },
         "specularStrength": { "type": "number", "minimum": 0, "maximum": 4, "default": 1 },
         "gridBox": {

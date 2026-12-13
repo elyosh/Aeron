@@ -21,6 +21,12 @@ struct InteriorSettings {
 	float light_strength;
 	Entry* entries;
 	uint32_t count;
+	/* `tunnels` holds the names of the tunnel models. The file doesn't have
+	 * to give their light strength. */
+	char** tunnels;
+	uint32_t tunnel_count;
+	bool has_tunnel_light_strength;
+	float tunnel_light_strength;
 };
 
 /* One bit for each key of an entry, to catch keys that are given twice. */
@@ -46,6 +52,22 @@ static bool same_name(const char* a, const char* b) {
 			return false;
 	}
 	return *a == *b;
+}
+
+static char* copy_name(const char* name) {
+	const size_t length = strlen(name);
+	char* copy = malloc(length + 1);
+	if (copy)
+		memcpy(copy, name, length + 1);
+	return copy;
+}
+
+/* Writes the rule for a valid light strength into `text` and returns
+ * `text`. The error messages use it. */
+static const char* light_strength_rule(char* text, size_t cap) {
+	snprintf(text, cap, "light_strength must be a number above 0 and at most %g",
+			 (double)INTERIOR_MAX_LIGHT_STRENGTH);
+	return text;
 }
 
 static bool read_light_strength(const cJSON* item, float* out) {
@@ -107,6 +129,7 @@ static bool read_entry(const cJSON* object, const char* where, const char* name,
 	entry->settings.bake = true;
 	entry->settings.floor_reflection = INTERIOR_FLOOR_REFLECTION_AUTO;
 	uint32_t keys = 0;
+	char strength_rule[96];
 	for (const cJSON* item = object->child; item; item = item->next) {
 		const char* key = item->string;
 		uint32_t bit = 0;
@@ -136,7 +159,7 @@ static bool read_entry(const cJSON* object, const char* where, const char* name,
 			bit = KEY_LIGHT_STRENGTH;
 			ok = read_light_strength(item, &entry->settings.light_strength);
 			entry->has_light_strength = true;
-			rule = "light_strength must be a number above 0 and at most 16";
+			rule = light_strength_rule(strength_rule, sizeof strength_rule);
 		} else {
 			return fail(error, error_cap,
 						"%s: %s, entry %d: '%s' isn't a setting. The settings are geometry, box, bake, "
@@ -178,11 +201,9 @@ static bool add_entries(InteriorSettings* settings, const cJSON* list, const cha
 	for (const cJSON* item = list->child; item; item = item->next, ++index) {
 		Entry* entry = &entries[settings->count];
 		memset(entry, 0, sizeof *entry);
-		const size_t length = strlen(name);
-		entry->name = malloc(length + 1);
+		entry->name = copy_name(name);
 		if (!entry->name)
 			return fail(error, error_cap, "%s: out of memory", where);
-		memcpy(entry->name, name, length + 1);
 		++settings->count;
 		if (!read_entry(item, where, name, index, entry, error, error_cap))
 			return false;
@@ -195,15 +216,71 @@ static bool add_entries(InteriorSettings* settings, const cJSON* list, const cha
 	return true;
 }
 
+/* Adds the model names in `list` to the tunnels. Refuses a name that is
+ * already there. */
+static bool add_tunnels(InteriorSettings* settings, const cJSON* list, const char* where, char* error,
+						size_t error_cap) {
+	if (!cJSON_IsArray(list))
+		return fail(error, error_cap, "%s: tunnels: models must be a list of model names", where);
+	const uint32_t count = (uint32_t)cJSON_GetArraySize(list);
+	char** tunnels =
+		realloc(settings->tunnels, (size_t)(settings->tunnel_count + count + 1) * sizeof *tunnels);
+	if (!tunnels)
+		return fail(error, error_cap, "%s: out of memory", where);
+	settings->tunnels = tunnels;
+	for (const cJSON* item = list->child; item; item = item->next) {
+		if (!cJSON_IsString(item) || !item->valuestring[0])
+			return fail(error, error_cap, "%s: tunnels: models must be a list of model names", where);
+		for (uint32_t i = 0; i < settings->tunnel_count; ++i) {
+			if (same_name(tunnels[i], item->valuestring))
+				return fail(error, error_cap, "%s: tunnels: the model %s is listed twice", where,
+							item->valuestring);
+		}
+		tunnels[settings->tunnel_count] = copy_name(item->valuestring);
+		if (!tunnels[settings->tunnel_count])
+			return fail(error, error_cap, "%s: out of memory", where);
+		++settings->tunnel_count;
+	}
+	return true;
+}
+
+static bool read_tunnels(InteriorSettings* settings, const cJSON* section, const char* where, char* error,
+						 size_t error_cap) {
+	if (!cJSON_IsObject(section))
+		return fail(error, error_cap, "%s: tunnels must be a map with light_strength and models", where);
+	char strength_rule[96];
+	for (const cJSON* item = section->child; item; item = item->next) {
+		if (strcmp(item->string, "light_strength") == 0) {
+			if (!read_light_strength(item, &settings->tunnel_light_strength))
+				return fail(error, error_cap, "%s: tunnels: %s", where,
+							light_strength_rule(strength_rule, sizeof strength_rule));
+			settings->has_tunnel_light_strength = true;
+		} else if (strcmp(item->string, "models") == 0) {
+			if (!cJSON_IsNull(item) && !add_tunnels(settings, item, where, error, error_cap))
+				return false;
+		} else {
+			return fail(error, error_cap,
+						"%s: tunnels: '%s' isn't a setting. tunnels can only have light_strength and models",
+						where, item->string);
+		}
+	}
+	return true;
+}
+
 static bool read_settings(InteriorSettings* settings, const cJSON* root, const char* where, char* error,
 						  size_t error_cap) {
 	if (!cJSON_IsObject(root))
-		return fail(error, error_cap, "%s: the file must be a map with light_strength and models", where);
+		return fail(error, error_cap, "%s: the file must be a map with light_strength, tunnels and models",
+					where);
+	char strength_rule[96];
 	for (const cJSON* item = root->child; item; item = item->next) {
 		if (strcmp(item->string, "light_strength") == 0) {
 			if (!read_light_strength(item, &settings->light_strength))
-				return fail(error, error_cap, "%s: light_strength must be a number above 0 and at most 16",
-							where);
+				return fail(error, error_cap, "%s: %s", where,
+							light_strength_rule(strength_rule, sizeof strength_rule));
+		} else if (strcmp(item->string, "tunnels") == 0) {
+			if (!cJSON_IsNull(item) && !read_tunnels(settings, item, where, error, error_cap))
+				return false;
 		} else if (strcmp(item->string, "models") == 0) {
 			if (cJSON_IsNull(item))
 				continue;
@@ -215,8 +292,8 @@ static bool read_settings(InteriorSettings* settings, const cJSON* root, const c
 			}
 		} else {
 			return fail(error, error_cap,
-						"%s: '%s' isn't a setting. The file can only have light_strength and models", where,
-						item->string);
+						"%s: '%s' isn't a setting. The file can only have light_strength, tunnels and models",
+						where, item->string);
 		}
 	}
 	return true;
@@ -247,6 +324,9 @@ void interior_settings_free(InteriorSettings* settings) {
 	for (uint32_t i = 0; i < settings->count; ++i)
 		free(settings->entries[i].name);
 	free(settings->entries);
+	for (uint32_t i = 0; i < settings->tunnel_count; ++i)
+		free(settings->tunnels[i]);
+	free(settings->tunnels);
 	free(settings);
 }
 
@@ -255,9 +335,12 @@ void interior_settings_entry(const InteriorSettings* settings, const char* name,
 	memset(entry, 0, sizeof *entry);
 	entry->bake = true;
 	entry->floor_reflection = INTERIOR_FLOOR_REFLECTION_AUTO;
-	entry->light_strength = settings ? settings->light_strength : 1.0f;
+	entry->light_strength = 1.0f;
 	if (!settings)
 		return;
+	bool tunnel = false;
+	for (uint32_t i = 0; i < settings->tunnel_count && !tunnel; ++i)
+		tunnel = same_name(settings->tunnels[i], name);
 	const Entry* match = NULL;
 	uint32_t name_entries = 0;
 	for (uint32_t i = 0; i < settings->count; ++i) {
@@ -271,8 +354,19 @@ void interior_settings_entry(const InteriorSettings* settings, const char* name,
 	if (match) {
 		*entry = match->settings;
 		entry->matched = true;
-		if (!match->has_light_strength)
-			entry->light_strength = settings->light_strength;
 	}
+	if (!match || !match->has_light_strength)
+		entry->light_strength = tunnel && settings->has_tunnel_light_strength
+									? settings->tunnel_light_strength
+									: settings->light_strength;
+	entry->tunnel = tunnel;
 	entry->name_entries = name_entries;
+}
+
+uint32_t interior_settings_tunnel_count(const InteriorSettings* settings) {
+	return settings ? settings->tunnel_count : 0;
+}
+
+const char* interior_settings_tunnel_name(const InteriorSettings* settings, uint32_t index) {
+	return settings && index < settings->tunnel_count ? settings->tunnels[index] : NULL;
 }

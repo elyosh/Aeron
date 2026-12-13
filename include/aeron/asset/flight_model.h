@@ -261,8 +261,13 @@ typedef struct AeronFlightProbe {
 	AeronFlightProbeShape parallax_shape;
 } AeronFlightProbe;
 
+/* A probe layout's intensity can't be higher than this. */
+#define AERON_FLIGHT_PROBE_MAX_INTENSITY 64.0f
+
 typedef struct AeronFlightProbeLayout {
-	float intensity; /* scales all probe light; this and the two strengths default to 1 */
+	/* Scales all probe light, 0 to AERON_FLIGHT_PROBE_MAX_INTENSITY. This and
+	 * the two strengths default to 1. */
+	float intensity;
 	float diffuse_strength;
 	float specular_strength;
 	/* Irradiance grid: an axis-aligned box with grid_resolution points per

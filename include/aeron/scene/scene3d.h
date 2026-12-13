@@ -31,7 +31,7 @@ typedef struct AeronScene3D AeronScene3D;
 
 enum {
 	AERON_SCENE_POINT_LIGHT_CAPACITY = 256,
-	AERON_SCENE_MAX_PROBE_SETS = 8,
+	AERON_SCENE_MAX_PROBE_SETS = 12,
 };
 
 /* Per-row payload packed into the scene's per-frame storage buffer: per-row
@@ -209,9 +209,14 @@ typedef struct AeronSceneMeshInstance {
 	/* Material animation state, borrowed for the frame; NULL for none
 	 * (AeronScene_SetEffectAtlas). */
 	const AeronSceneMaterialAnim* anim;
-	/* The probe set this instance owns (AeronScene_AddProbeSet), as its
-	 * index + 1; 0 lets the scene choose the first set whose extent its
-	 * bounds overlap, if any. */
+	/* This is the index + 1 of the probe set that the instance owns
+	 * (AeronScene_AddProbeSet). With 0, the scene picks a set. It looks at
+	 * the sets whose extent contains the centre of the instance's bounds,
+	 * and picks the one whose centre is nearest. It measures that distance
+	 * in half sizes of the extent, so that a large set and a small one
+	 * compare fairly. If no extent contains the centre, it picks the first
+	 * set whose extent overlaps the instance's bounds. If there is none,
+	 * the instance has no set. */
 	uint8_t probe_set_owner;
 	/* The mesh's tag groups (AeronSceneMesh.tag_groups) this instance hides:
 	 * bit g hides the materials and lights tagged with group g. The
@@ -231,6 +236,11 @@ typedef struct AeronSceneMeshInstance {
 	 * the instance owns its set (probe_set_owner). These instances are never
 	 * drawn in a batch. */
 	uint8_t emissive_light;
+	/* Draw the instance at full detail, whatever its size on screen
+	 * (AeronScene_SetLodMaxError). A static lightmap only covers the
+	 * full-detail level, so the game sets this where a change of level would
+	 * show as a change of light. AeronScene_SetLodForce still applies. */
+	uint8_t full_detail;
 } AeronSceneMeshInstance;
 
 typedef void (*AeronSceneAfterMeshesFn)(AeronCommandBuffer* cmd, AeronRenderPass* pass,
@@ -676,9 +686,10 @@ void AeronScene_SetShadowCasterMinSize(AeronScene3D* scene, float min_px);
 /* The largest error a level of detail may show, in render pixels; 0 (the
  * default) draws every model at full detail. Each instance gets the coarsest
  * level of its mesh whose error covers at most this many pixels, measured at
- * the nearest point of its bounds. Every pass of the frame draws that level.
- * Fog makes errors harder to see, so the more the fog hides an instance, the
- * larger the error it may show, up to 8 times this value. */
+ * the nearest point of its bounds, unless it asks for full detail
+ * (AeronSceneMeshInstance.full_detail). Every pass of the frame draws that
+ * level. Fog makes errors harder to see, so the more the fog hides an
+ * instance, the larger the error it may show, up to 8 times this value. */
 void AeronScene_SetLodMaxError(AeronScene3D* scene, float max_error_px);
 
 /* For comparisons: draws every instance at this level of detail, or at its

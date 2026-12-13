@@ -167,7 +167,7 @@ x, y, z along the game's model axes). Boxes are aligned with the frame's axes.
   y + ry z, for f = 0 to 5. RGB is the irradiance / pi toward +x, -x, +y,
   -y, +z, -z (in that order of f), and A is the luminance of the mean
   radiance;
-- `intensity` (0 to 16), `diffuseStrength` and `specularStrength` (0 to
+- `intensity` (0 to 64), `diffuseStrength` and `specularStrength` (0 to
   4): optional, default 1, scale the probes' light;
 - `gridBox`: `center` and `size` (full extent) of the box that the grid
   lights fully. Outside the box, the grid's light fades out over one point

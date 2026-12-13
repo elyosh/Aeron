@@ -16,6 +16,8 @@
 #include "light_pack.h"
 #include "png_write.h"
 
+#include "aeron/asset/flight_emissive_light.h"
+#include "aeron/asset/flight_names.h"
 #include "aeron/collision/face_bvh.h"
 #include "aeron/time.h"
 #include "tool_log.h"
@@ -37,10 +39,11 @@
 #define SURFACE_MARGIN 4.0f
 /* The texels start at SURFACE_TEXEL metres, and grow by TEXEL_GROWTH until
  * there are at most SURFACE_TEXELS of them in a lightmap of at most
- * SURFACE_MAX_SIZE x SURFACE_MAX_SIZE. */
+ * SURFACE_MAX_SIZE x SURFACE_MAX_SIZE, which is the largest lightmap that
+ * the game loads. */
 #define SURFACE_TEXEL 0.5f
 #define SURFACE_TEXELS 1500000u
-#define SURFACE_MAX_SIZE 4096u
+#define SURFACE_MAX_SIZE AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE
 #define TEXEL_GROWTH 1.1f
 #define MAX_PACKINGS 40
 /* The emitters' points are half of this apart. */
@@ -75,16 +78,20 @@ static double seconds_since(uint64_t start) { return (double)(Aeron_NowUs() - st
  * light `rgb` and the sky share `sky`. It is a static lightmap baked with
  * the probes (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC, WITH_PROBES and
  * STATIC_SKY), at strength 1, in BC6H. Each tile has two entries: its light,
- * then its sky share as grey. `used` marks the texels that a triangle reads,
- * as emissive_lightmap_used gives them. */
+ * then its sky share as grey. Without `sky`, the block has no STATIC_SKY
+ * flag, and each tile has its light only. `used` marks the texels that a
+ * triangle reads, as emissive_lightmap_used gives them. */
 static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, const float* sky,
 					   const uint64_t* used, const AeronGltfModel* render, float texel, int jobs,
 					   AeronFlightEmissiveLight** out) {
 	const uint32_t tiles = light->tile_count;
 	const uint32_t side = AERON_FLIGHT_EMISSIVE_LIGHT_TILE, count = AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS;
+	/* A tile has one entry for its light, and a second one for its sky share
+	 * when there is one. */
+	const uint32_t per_tile = sky ? 2u : 1u;
 	AeronFlightEmissiveLight* b = calloc(1, sizeof *b);
-	float* values = malloc(((size_t)tiles * 6 * count + 1) * sizeof *values);
-	const float** kept = malloc(((size_t)tiles * 2 + 1) * sizeof *kept);
+	float* values = malloc(((size_t)tiles * per_tile * 3 * count + 1) * sizeof *values);
+	const float** kept = malloc(((size_t)tiles * per_tile + 1) * sizeof *kept);
 	bool ok = b && values && kept;
 	if (ok) {
 		b->width = light->width;
@@ -94,9 +101,9 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 		b->tiles = malloc(((size_t)tiles + 1) * sizeof *b->tiles);
 		b->corner_count = light->corner_count;
 		b->corner_uvs = malloc(((size_t)light->corner_count + 1) * sizeof *b->corner_uvs);
-		b->emitter_count = 2;
-		b->emitters = calloc(2, sizeof *b->emitters);
-		b->entries = malloc(((size_t)tiles * 2 + 1) * sizeof *b->entries);
+		b->emitter_count = per_tile;
+		b->emitters = calloc(per_tile, sizeof *b->emitters);
+		b->entries = malloc(((size_t)tiles * per_tile + 1) * sizeof *b->entries);
 		b->frame_count = render->flipbook_frame_count;
 		b->frame_rows = malloc(((size_t)b->frame_count + 1) * sizeof *b->frame_rows);
 		ok = b->tiles && b->corner_uvs && b->emitters && b->entries && b->frame_rows;
@@ -113,34 +120,36 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 			.group = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
 			.anim_material = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
 		};
-		b->emitters[1] = b->emitters[0];
+		if (sky)
+			b->emitters[1] = b->emitters[0];
 		for (uint32_t f = 0; f < b->frame_count; ++f)
 			b->frame_rows[f] = AERON_FLIGHT_EMISSIVE_LIGHT_NONE;
 		b->frame_keys_hash = Aeron_FlightEmissiveLightFrameKeysHash(render);
 		b->decode_width = DECODED_PAGES_WIDTH;
 		b->flags = AERON_FLIGHT_EMISSIVE_LIGHT_STATIC | AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES |
-				   AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY;
-		b->entry_count = 2 * tiles;
-		b->bc6h_tile_count = 2 * tiles;
+				   (sky ? AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY : 0u);
+		b->entry_count = per_tile * tiles;
+		b->bc6h_tile_count = per_tile * tiles;
 		for (uint32_t i = 0; i < tiles; ++i) {
 			AeronFlightEmissiveTile* tile = &b->tiles[i];
-			tile->entry_first = 2 * i;
-			tile->entry_count = 2;
-			tile->rgb_count = 2;
-			tile->bc6h_first = 2 * i;
-			b->entries[2 * i] = (AeronFlightEmissiveEntry) { 0, 0 };
-			b->entries[2 * i + 1] = (AeronFlightEmissiveEntry) { 1, 0 };
-			float* v = values + (size_t)i * 6 * count;
+			tile->entry_first = per_tile * i;
+			tile->entry_count = (uint16_t)per_tile;
+			tile->rgb_count = (uint16_t)per_tile;
+			tile->bc6h_first = per_tile * i;
+			float* v = values + (size_t)i * per_tile * 3 * count;
 			float* s = v + 3 * count;
+			for (uint32_t e = 0; e < per_tile; ++e) {
+				b->entries[per_tile * i + e] = (AeronFlightEmissiveEntry) { (uint16_t)e, 0 };
+				kept[per_tile * i + e] = e ? s : v;
+			}
 			for (uint32_t c = 0; c < 3; ++c)
 				for (uint32_t k = 0; k < count; ++k) {
 					const size_t at =
 						(size_t)(tile->y * side + k / side) * light->width + tile->x * side + k % side;
 					v[c * count + k] = fmaxf(rgb[3 * at + c], 0.0f);
-					s[c * count + k] = fminf(fmaxf(sky[at], 0.0f), 1.0f);
+					if (sky)
+						s[c * count + k] = fminf(fmaxf(sky[at], 0.0f), 1.0f);
 				}
-			kept[2 * i] = v;
-			kept[2 * i + 1] = s;
 		}
 		/* The game puts the light and the sky share in the two halves of
 		 * one texture, with empty rows between them. A triangle with a
@@ -158,7 +167,7 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 			lowest = fminf(lowest, y);
 			highest = fmaxf(highest, y);
 		}
-		if (lowest < inside || highest > (float)light->height - inside)
+		if (sky && (lowest < inside || highest > (float)light->height - inside))
 			ToolLog_Write(TOOL_LOG_WARNING,
 						  LOG_PREFIX "the triangles' corners go from row %.2f to row %.2f of the "
 									 "lightmap's %u, too close to its first or last row: the game reads "
@@ -339,8 +348,9 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	};
 	for (int packings = 0;; ++packings) {
 		if (packings == MAX_PACKINGS) {
-			ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the surface light doesn't fit in %u texels",
-						  SURFACE_TEXELS);
+			ToolLog_Write(TOOL_LOG_ERROR,
+						  LOG_PREFIX "the surface light doesn't fit in %u texels and a lightmap of %u x %u",
+						  SURFACE_TEXELS, SURFACE_MAX_SIZE, SURFACE_MAX_SIZE);
 			ok = false;
 			break;
 		}
@@ -367,7 +377,10 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 		}
 		ToolLog_Write(TOOL_LOG_DETAIL, LOG_PREFIX "texels of %.1f cm: lightmap %u x %u, %u texels%s",
 					  100.0 * texel, packing.width, packing.height,
-					  map ? emissive_lightmap_texel_count(map) : 0u, fits ? "" : ", too many");
+					  map ? emissive_lightmap_texel_count(map) : 0u,
+					  fits  ? ""
+					  : map ? ", too many"
+							: ", too large");
 		if (fits)
 			break;
 		emissive_lightmap_free(map);
@@ -377,10 +390,11 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	}
 	if (!ok)
 		goto done;
-	/* Bake the light and the sky share. */
+	/* Bake the light, and the sky share when the caller wants it. */
 	out->light = malloc(((size_t)light.width * light.height * 3 + 1) * sizeof *out->light);
-	out->sky = malloc(((size_t)light.width * light.height + 1) * sizeof *out->sky);
-	ok = out->light && out->sky;
+	if (in->sky_share)
+		out->sky = malloc(((size_t)light.width * light.height + 1) * sizeof *out->sky);
+	ok = out->light && (out->sky || !in->sky_share);
 	if (!ok) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
 		goto done;
@@ -651,7 +665,7 @@ static bool write_debug(const InteriorSurface* surface, const AeronGltfModel* re
 		if (!ok)
 			ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "can't write %s", path);
 	}
-	if (ok) {
+	if (ok && surface->sky) {
 		/* The sky share's picture is grey: a pixel's value is the share
 		 * times 255, with no tone curve. Texels that no triangle reads are
 		 * dark blue. */
@@ -674,8 +688,13 @@ static bool write_debug(const InteriorSurface* surface, const AeronGltfModel* re
 		 * model are dark blue, and in the light's panorama, triangles
 		 * without texels are dark green. */
 		ViewJob job = { surface, render, texels, tracer, { 0.0f, 0.0f, 0.0f }, radiance, light, kind };
-		memcpy(job.eye, interior->floor, sizeof job.eye);
-		job.eye[2] += VIEW_ABOVE_FLOOR;
+		if (interior->has_floor) {
+			memcpy(job.eye, interior->floor, sizeof job.eye);
+			job.eye[2] += VIEW_ABOVE_FLOOR;
+		} else {
+			for (int a = 0; a < 3; ++a)
+				job.eye[a] = 0.5f * (interior->min[a] + interior->max[a]);
+		}
 		envmap_parallel_for(VIEW_HEIGHT, jobs, view_row, &job);
 		static const uint8_t colours[4][3] = { { 0, 0, 0 }, { 0, 70, 0 }, { 110, 0, 110 }, { 0, 0, 90 } };
 		for (size_t i = 0; i < pixel_count; ++i)
@@ -773,8 +792,8 @@ static bool write_probe_debug(const InteriorProbes* probes, const char* dir, con
 
 /* ---- A cooked GLB -------------------------------------------------------- */
 
-/* The highest intensity that the game accepts (src/asset/flight_probes.c). */
-#define PROBE_MAX_INTENSITY 16.0f
+/* The game accepts no intensity above this. */
+#define PROBE_MAX_INTENSITY AERON_FLIGHT_PROBE_MAX_INTENSITY
 /* GGX samples per texel of the probes' blur. */
 #define PROBE_SPECULAR_SAMPLES 1024
 /* The floor light: rays straight down from FLOOR_ABOVE metres above the
@@ -807,6 +826,58 @@ static double floor_light(const InteriorSurface* surface, const AeronGltfModel* 
 			++hits;
 		}
 	return hits ? sum / hits : -1.0;
+}
+
+/* axis_mean_radiance takes this many samples along the axis. */
+#define AXIS_SAMPLES 256
+
+/* Returns the mean radiance along a tunnel's axis, in the game's units
+ * (W/m²/sr), at light strength 1. The axis is the line between the model's
+ * first two acceleration_end hardpoints, where the game joins the tunnel's
+ * segments. Ships fly along it, so this is the light that they get. Each
+ * sample reads the grid point nearest to it, and the points inside geometry
+ * don't count. The mean of the whole grid would be too high: it has many
+ * points behind the pipes, next to the lit panels. Returns -1 when the
+ * model has fewer than two such hardpoints, or when no sample counts. */
+static double axis_mean_radiance(const AeronFlightModel* model, const InteriorProbes* probes) {
+	const int type = Aeron_FlightNameFind(AERON_FLIGHT_HARDPOINT_TYPES, "acceleration_end");
+	float ends[2][3];
+	uint32_t found = 0;
+	for (uint32_t c = 0; c < model->component_count && found < 2; ++c) {
+		const AeronFlightComponent* component = &model->components[c];
+		for (uint32_t h = 0; h < component->hardpoint_count && found < 2; ++h) {
+			const AeronFlightHardpoint* hardpoint = &component->hardpoints[h];
+			if (hardpoint->type != type)
+				continue;
+			ends[found][0] = hardpoint->position.x;
+			ends[found][1] = hardpoint->position.y;
+			ends[found][2] = hardpoint->position.z;
+			++found;
+		}
+	}
+	if (found < 2)
+		return -1.0;
+	const AeronFlightProbeLayout* layout = &probes->layout;
+	const uint32_t* r = layout->grid_resolution;
+	double sum = 0.0;
+	uint32_t count = 0;
+	for (int k = 0; k < AXIS_SAMPLES; ++k) {
+		const float t = ((float)k + 0.5f) / AXIS_SAMPLES;
+		uint32_t at[3];
+		for (int a = 0; a < 3; ++a) {
+			/* Point i of the grid is at (i + 1) / (resolution + 1) of the box. */
+			const float p = ends[0][a] + t * (ends[1][a] - ends[0][a]);
+			const float low = layout->grid_center[a] - 0.5f * layout->grid_size[a];
+			const long i = lrintf((p - low) / layout->grid_size[a] * (float)(r[a] + 1)) - 1;
+			at[a] = i < 0 ? 0u : i >= (long)r[a] ? r[a] - 1 : (uint32_t)i;
+		}
+		const size_t j = ((size_t)at[2] * r[1] + at[1]) * r[0] + at[0];
+		if (probes->grid_invalid[j])
+			continue;
+		sum += emissive_luminance(probes->grid_light[j][6]);
+		++count;
+	}
+	return count ? sum / count : -1.0;
 }
 
 /* ---- The reflection plane ------------------------------------------------ */
@@ -1018,13 +1089,20 @@ bool interior_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* g
 			samples && samples->samples ? samples->samples : EMISSIVE_LIGHT_SAMPLES;
 		const uint32_t hot_samples =
 			samples && samples->hot_samples ? samples->hot_samples : EMISSIVE_LIGHT_HOT_SAMPLES;
+		/* A tunnel has no floor reflection, so the setting doesn't change
+		 * its key. */
+		const uint32_t floor_reflection =
+			entry->tunnel ? (uint32_t)INTERIOR_FLOOR_REFLECTION_AUTO : (uint32_t)entry->floor_reflection;
 		const uint32_t numbers[] = { INTERIOR_LIGHT_BAKE_VERSION,
 									 entry->bake,
 									 entry->has_box,
-									 (uint32_t)entry->floor_reflection,
+									 floor_reflection,
 									 light_samples,
 									 hot_samples,
 									 has_source };
+		/* Only a tunnel's key includes these, so the other models keep the
+		 * keys they had before tunnels were baked. */
+		const uint32_t tunnel[] = { 1u, INTERIOR_LIGHT_TUNNEL_VERSION };
 		float box[6] = { 0 };
 		if (entry->has_box) {
 			memcpy(box, entry->box_min, sizeof entry->box_min);
@@ -1032,6 +1110,8 @@ bool interior_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* g
 		}
 		const uint64_t glb_size = bare_size;
 		XXH3_128bits_update(state, numbers, sizeof numbers);
+		if (entry->tunnel)
+			XXH3_128bits_update(state, tunnel, sizeof tunnel);
 		XXH3_128bits_update(state, box, sizeof box);
 		XXH3_128bits_update(state, denoiser_hash, 2 * sizeof *denoiser_hash);
 		if (has_source) {
@@ -1110,6 +1190,7 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 			.effects_dir = effects_dir,
 			.samples = samples ? samples->samples : 0u,
 			.hot_samples = samples ? samples->hot_samples : 0u,
+			.sky_share = !entry->tunnel,
 			.jobs = jobs,
 			.gpu = gpu,
 		};
@@ -1162,7 +1243,9 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 	FloorScan scan = { 0 };
 	AeronFlightReflectionPlane plane = { 0 };
 	bool has_plane = false;
-	if (ok) {
+	/* The plane lies on the floor below the floor point, which a tunnel
+	 * doesn't have. */
+	if (ok && interior->has_floor) {
 		scan_floor(render, tracer, &texels, interior, &scan);
 		has_plane = choose_plane(&scan, entry->floor_reflection, &plane);
 	}
@@ -1201,7 +1284,7 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 	const double write_seconds = seconds_since(step);
 	if (ok) {
 		result = INTERIOR_LIGHT_BAKED;
-		const double floor = floor_light(&surface, render, tracer, interior);
+		const double floor = interior->has_floor ? floor_light(&surface, render, tracer, interior) : -1.0;
 		ToolLog_Write(
 			TOOL_LOG_DETAIL,
 			LOG_PREFIX "%s: grid light step %.2f s (%.0fM rays), grid rays %.2f s (%.0fM), probe rays "
@@ -1218,11 +1301,21 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 						  scan.roughness_sum / scan.samples);
 		const float* box_min = interior->min;
 		const float* box_max = interior->max;
+		/* A tunnel has no floor to measure. Its log line gives the light on
+		 * its axis instead, which is the value to tune its light strength
+		 * with. */
 		char floor_text[64] = "no floor found";
+		const double axis = interior->has_floor ? -1.0 : axis_mean_radiance(&model, &probes);
 		if (floor >= 0.0)
 			snprintf(floor_text, sizeof floor_text, "floor light %.0f W/m²", floor * strength);
+		else if (axis >= 0.0)
+			snprintf(floor_text, sizeof floor_text, "light on the axis %.2f W/m²/sr", axis * strength);
+		else if (!interior->has_floor)
+			snprintf(floor_text, sizeof floor_text, "no axis to measure the light on");
 		char plane_text[96];
-		if (has_plane)
+		if (!interior->has_floor)
+			snprintf(plane_text, sizeof plane_text, "no reflection plane (a tunnel has none)");
+		else if (has_plane)
 			snprintf(plane_text, sizeof plane_text, "reflection plane %.0f x %.0f m", plane.size[0],
 					 plane.size[1]);
 		else if (entry->floor_reflection == INTERIOR_FLOOR_REFLECTION_OFF)

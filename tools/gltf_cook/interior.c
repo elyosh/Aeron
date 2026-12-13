@@ -353,6 +353,7 @@ InteriorResult interior_find(const AeronFlightModel* model, const EmissiveTracer
 	const uint64_t begin = Aeron_NowUs();
 	memset(interior, 0, sizeof *interior);
 	memcpy(interior->floor, floor, sizeof interior->floor);
+	interior->has_floor = true;
 	Search s;
 	memset(&s, 0, sizeof s);
 	s.render = &model->render;
@@ -431,7 +432,7 @@ void interior_free(Interior* interior) {
 }
 
 uint32_t interior_problems(const Interior* interior) {
-	if (interior->from_settings)
+	if (interior->from_settings || interior->from_bounds)
 		return 0;
 	uint32_t problems = interior->fill_limit ? INTERIOR_FILL_LIMIT : 0u;
 	if (interior->filled < SPARSE_SHARE)
@@ -451,6 +452,25 @@ static AeronFaceBvhGeometry level0_geometry(const AeronGltfModel* render) {
 		.triangle_count = render->index_count / 3,
 	};
 	return geometry;
+}
+
+/* Gets the bounds of the model's level-0 triangles. Returns false when the
+ * model has none. */
+static bool level0_bounds(const AeronGltfModel* render, float min[3], float max[3]) {
+	if (render->index_count < 3)
+		return false;
+	for (int a = 0; a < 3; ++a) {
+		min[a] = INFINITY;
+		max[a] = -INFINITY;
+	}
+	for (uint32_t i = 0; i < render->index_count; ++i) {
+		const float* p = render->vertices[render->indices[i]].pos;
+		for (int a = 0; a < 3; ++a) {
+			min[a] = fminf(min[a], p[a]);
+			max[a] = fmaxf(max[a], p[a]);
+		}
+	}
+	return true;
 }
 
 bool interior_entry_glb(const uint8_t* bytes, size_t size, const InteriorSettings* settings, const char* name,
@@ -486,10 +506,27 @@ InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, const Interi
 		result = INTERIOR_NOT_BAKED;
 		goto done;
 	}
+	if (entry->tunnel) {
+		/* A tunnel is closed all around its axis, so its interior is the
+		 * whole model. */
+		if (entry->has_box) {
+			memcpy(interior->min, entry->box_min, sizeof interior->min);
+			memcpy(interior->max, entry->box_max, sizeof interior->max);
+			interior->from_settings = true;
+		} else if (level0_bounds(render, interior->min, interior->max)) {
+			interior->from_bounds = true;
+		} else {
+			ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the model has no triangles");
+			goto done;
+		}
+		result = INTERIOR_FOUND;
+		goto done;
+	}
 	if (!interior_hangar_floor(&model, interior->floor)) {
 		result = INTERIOR_NO_START;
 		goto done;
 	}
+	interior->has_floor = true;
 	if (entry->has_box) {
 		memcpy(interior->min, entry->box_min, sizeof interior->min);
 		memcpy(interior->max, entry->box_max, sizeof interior->max);

@@ -92,14 +92,15 @@ static bool parse_layout(const cJSON* object, AeronFlightProbeLayout* out, char*
 	memset(out, 0, sizeof *out);
 	if (!cJSON_IsObject(object))
 		return probes_error(error, error_size, "the probe layout must be a JSON object");
-	if (!json_optional(object, "intensity", 0.0, 16.0, 1.0f, &out->intensity) ||
+	if (!json_optional(object, "intensity", 0.0, AERON_FLIGHT_PROBE_MAX_INTENSITY, 1.0f, &out->intensity) ||
 		!json_optional(object, "diffuseStrength", 0.0, 4.0, 1.0f, &out->diffuse_strength) ||
 		!json_optional(object, "specularStrength", 0.0, 4.0, 1.0f, &out->specular_strength) ||
 		!json_optional(object, "keyLightShadow", 0.0, 1.0, AERON_FLIGHT_KEY_LIGHT_SHADOW,
 					   &out->key_light_shadow))
 		return probes_error(error, error_size,
-							"intensity (0 to 16), diffuseStrength and specularStrength (0 to 4) and "
-							"keyLightShadow (0 to 1) are optional numbers");
+							"intensity (0 to %g), diffuseStrength and specularStrength (0 to 4) and "
+							"keyLightShadow (0 to 1) are optional numbers",
+							(double)AERON_FLIGHT_PROBE_MAX_INTENSITY);
 
 	const cJSON* box = cJSON_GetObjectItemCaseSensitive(object, "gridBox");
 	if (!cJSON_IsObject(box) ||

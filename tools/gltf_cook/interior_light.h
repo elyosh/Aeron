@@ -1,7 +1,9 @@
 #ifndef AERON_GLTF_COOK_INTERIOR_LIGHT_H
 #define AERON_GLTF_COOK_INTERIOR_LIGHT_H
 
-/* The interior light bake of a hangar (docs/interior_light_bake_plan.md).
+/* This is the interior light bake of a hangar
+ * (docs/interior_light_bake_plan.md) or of a tunnel
+ * (docs/death_star_tunnel_light_plan.md).
  * It bakes the light of the surfaces in and around the bay into a lightmap.
  * The rays of the probes and the grid (interior_probes.h) read that light
  * where they hit (interior_surface_radiance). The lightmap also goes into
@@ -36,14 +38,14 @@ typedef struct InteriorSurface {
 	float* light;
 	/* This holds the share of the sky that each texel sees, 0 to 1, or -1
 	 * for a texel that no triangle reads. Only the model itself counts as
-	 * hiding the sky. */
+	 * hiding the sky. It is NULL for a bake without a sky share. */
 	float* sky;
 	/* All the emitters of the model, merged into one at their average
 	 * light. The grid's light step uses them too. */
 	EmissiveEmitters emitters;
-	/* The game reads the light and the sky share from this emissive light
-	 * block. It is a static lightmap baked with the probes, at strength 1,
-	 * in BC6H. */
+	/* The game reads the light, and the sky share when the bake has one,
+	 * from this emissive light block. It is a static lightmap baked with
+	 * the probes, at strength 1, in BC6H. */
 	AeronFlightEmissiveLight* block;
 } InteriorSurface;
 
@@ -68,6 +70,9 @@ typedef struct InteriorSurfaceInput {
 	 * and the passes of the bounce, 0 for the defaults
 	 * (EMISSIVE_LIGHT_SAMPLES, EMISSIVE_LIGHT_HOT_SAMPLES and 2). */
 	uint32_t samples, hot_samples, bounces;
+	/* Bake the sky share too. A tunnel has none: the rays that leave it
+	 * through its ends go into the next tunnel segment, not to the sky. */
+	bool sky_share;
 	int jobs;
 	AeronEmissiveLightGpu* gpu;
 } InteriorSurfaceInput;
@@ -100,20 +105,26 @@ void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfMo
  * lightmap for the same inputs. */
 #define INTERIOR_LIGHT_BAKE_VERSION 10
 
+/* This version covers what the bake does for tunnels only, and only a
+ * tunnel's key includes it. Raise it instead of INTERIOR_LIGHT_BAKE_VERSION
+ * when a change alters the bake of tunnels but not of other models. */
+#define INTERIOR_LIGHT_TUNNEL_VERSION 1
+
 /* Computes the key of a bake of the cooked GLB `glb`, without a GPU. It
  * hashes the model's `sourceHash` (cooked_glb.h), the settings of `entry`
- * that change the bake (not the light strength), the samples,
- * `denoiser_hash` (aeron_emissive_light_denoiser_hash) and
- * INTERIOR_LIGHT_BAKE_VERSION, so every machine computes the same key for
- * the same model of the same mod. A model without a `sourceHash` gets a
- * hash of the effect library files that it names and of its own bytes
- * instead, which differs between machines. Those bytes leave out the
- * probes, the lightmap and the reflection plane that an earlier bake wrote
- * (aeron_gltf_cook_remove_interior_light), so a baked model keeps the key
- * it had before its bake. `samples` may be NULL for the defaults. Two bakes
- * with the same key give the same probes and lightmap, except for the
- * probes' intensity.
- * Returns false if the GLB can't be parsed or a file can't be read. */
+ * that change the bake (not the light strength), the samples, `denoiser_hash`
+ * (aeron_emissive_light_denoiser_hash) and INTERIOR_LIGHT_BAKE_VERSION, so
+ * every machine computes the same key for the same model of the same mod. A
+ * tunnel's key also includes INTERIOR_LIGHT_TUNNEL_VERSION, and leaves out
+ * the floor reflection, which a tunnel doesn't have. A model without a
+ * `sourceHash` gets a hash of the effect library files that it names and of
+ * its own bytes instead, which differs between machines. Those bytes leave
+ * out the probes, the lightmap and the reflection plane that an earlier bake
+ * wrote (aeron_gltf_cook_remove_interior_light), so a baked model keeps the
+ * key it had before its bake. `samples` may be NULL for the defaults. Two
+ * bakes with the same key give the same probes and lightmap, except for the
+ * probes' intensity. Returns false if the GLB can't be parsed or a file can't
+ * be read. */
 bool interior_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, size_t size,
 							   const char* effects_dir, const InteriorEntry* entry,
 							   const AeronEmissiveLightSamples* samples, uint64_t hash[2]);
@@ -143,20 +154,21 @@ typedef struct InteriorLightReport {
  * defaults). An earlier bake in the GLB is replaced. The light strength of
  * `entry` becomes the intensity of the probes. The lightmap holds the light
  * at strength 1. A model that already has an emissive light block from the
- * cockpit bake keeps it and gets no lightmap, as the game reads one block
- * per model. The model also gets a reflection plane on the floor when enough of
+ * cockpit bake keeps it and gets no lightmap, as the game reads one block per
+ * model. The model also gets a reflection plane on the floor when enough of
  * the floor is smooth, or when `entry` turns it on, and loses any plane it
- * had otherwise. On INTERIOR_LIGHT_BAKED, *out holds the new GLB, which the
- * caller frees, and *report gives the result for the caller to log. The
- * details go to the tool log. A model with probes from another bake keeps
- * them, unless `force` is set.
+ * had otherwise. A tunnel (`entry->tunnel`) gets a lightmap without a sky
+ * share, and no reflection plane. On INTERIOR_LIGHT_BAKED, *out holds the new
+ * GLB, which the caller frees, and *report gives the result for the caller to
+ * log. The details go to the tool log. A model with probes from another bake
+ * keeps them, unless `force` is set.
  *
  * With `debug_dir`, it writes these images there:
  * - <name>_surface.png: the lightmap;
  * - <name>_sky.png: the lightmap's sky share as grey, where white is 1; the
- *   texels that no triangle reads are dark blue;
+ *   texels that no triangle reads are dark blue; a tunnel has none;
  * - <name>_view.png: what the probes see, as a panorama from 3 m above the
- *   floor point;
+ *   floor point, or from the middle of a tunnel's box;
  * - <name>_light.png: the same panorama, with only the light that reaches
  *   the surfaces;
  * - <name>_probes.png: the six faces of each probe, one probe per row;

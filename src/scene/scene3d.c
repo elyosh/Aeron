@@ -1983,9 +1983,16 @@ static const AeronSceneInstanceBox* scene_instance_world_box(const AeronSceneMes
 			   : NULL;
 }
 
-/* The probe set an instance uses: the one it owns, else the first whose
- * extent its bounding sphere overlaps; -1 for none. `box` is the instance's
- * world bound (scene_instance_world_box). */
+/* Returns the probe set that an instance uses, or -1 for none. An instance
+ * uses the set it owns. Otherwise the scene picks one. `box` is the
+ * instance's world bound (scene_instance_world_box).
+ *
+ * The scene first looks at the sets whose extent contains the centre of the
+ * bound. Where two sets overlap, as tunnel segments do at each joint, it
+ * takes the set whose centre is nearest, measured in half sizes of the
+ * extent. So an instance changes set halfway through the overlap, wherever
+ * the camera is. When no extent contains the centre, the scene takes the
+ * first set whose extent the bounding sphere overlaps. */
 static int32_t scene_instance_probe_set_for_box(const AeronScene3D* s, const AeronSceneMeshInstance* instance,
 												const AeronSceneInstanceBox* box) {
 	if (s->probe_set_count == 0) {
@@ -1999,23 +2006,37 @@ static int32_t scene_instance_probe_set_for_box(const AeronScene3D* s, const Aer
 	}
 	const float radius =
 		sqrtf(box->half[0] * box->half[0] + box->half[1] * box->half[1] + box->half[2] * box->half[2]);
+	int32_t holding = -1, overlapping = -1;
+	float holding_offset_sq = 0.0f;
 	for (int k = 0; k < s->probe_set_count; ++k) {
 		const AeronSceneProbeSet* set = &s->probe_sets[k];
 		const AeronProbeSet* probes = set->probes;
-		float distance_sq = 0.0f;
+		/* distance_sq measures how far the centre is outside the extent, in
+		 * metres. offset_sq measures how far it is from the extent's centre,
+		 * in half sizes. */
+		float distance_sq = 0.0f, offset_sq = 0.0f;
 		for (int row = 0; row < 3; ++row) {
 			const float* w = &set->world_to_model[row * 4];
 			const float p = w[0] * box->center[0] + w[1] * box->center[1] + w[2] * box->center[2] + w[3];
 			const float outside =
 				fmaxf(fmaxf(probes->bounds_min[row] - p, p - probes->bounds_max[row]), 0.0f);
 			distance_sq += outside * outside;
+			const float half = 0.5f * (probes->bounds_max[row] - probes->bounds_min[row]);
+			const float offset =
+				half > 0.0f ? (p - 0.5f * (probes->bounds_min[row] + probes->bounds_max[row])) / half : 0.0f;
+			offset_sq += offset * offset;
 		}
 		const float reach = radius * set->metres_per_unit;
-		if (distance_sq <= reach * reach) {
-			return k;
+		if (distance_sq == 0.0f) {
+			if (holding < 0 || offset_sq < holding_offset_sq) {
+				holding = k;
+				holding_offset_sq = offset_sq;
+			}
+		} else if (overlapping < 0 && distance_sq <= reach * reach) {
+			overlapping = k;
 		}
 	}
-	return -1;
+	return holding >= 0 ? holding : overlapping;
 }
 
 int32_t AeronSceneInternal_InstanceProbeSet(const AeronScene3D* s, const AeronSceneMeshInstance* instance) {
@@ -2731,7 +2752,7 @@ static void scene_choose_lods(AeronScene3D* s) {
 		uint32_t level = 0;
 		if (choose && mesh->lod_count && s->lod_force >= 0) {
 			level = (uint32_t)s->lod_force < mesh->lod_count ? (uint32_t)s->lod_force : mesh->lod_count;
-		} else if (choose && mesh->lod_count) {
+		} else if (choose && mesh->lod_count && !instance->full_detail) {
 			float distance;
 			const float px_per_unit = scene_instance_px_per_unit(
 				s, instance, scene_instance_cached_world_box(s, i), focal_px, &distance);
