@@ -193,13 +193,17 @@ bool ModelTables_IsProjectile(const char* model) {
  * draws them unlit at full texture brightness, which keeps faces readable in
  * its dark cockpits. As emission under physical lighting, they would look like
  * they glow. Cockpit glass is Shadeless too. XWAU composites it unlit after
- * tone mapping, but as emission its grime would glow. A transparent texture in
- * this list becomes a plain lit surface with its own alpha. Lights and
- * displays keep their material. */
+ * tone mapping, but as emission its grime would glow. The scaffolding of some
+ * hangars is Shadeless as well, and as emission it would glow in the hangar
+ * and light it in the interior light bake. A transparent texture in this list
+ * becomes a plain lit surface with its own alpha. Lights and displays keep
+ * their material. */
 static const Entry kLitTextures[] = {
 	/* Pilot and crew faces. */
 	{ "AWing", "AWFace XWFace" },
 	{ "AWingExterior", "AWFace XWFace" },
+	{ "BWing", "TEX00076 TEX00077" },
+	{ "BWingExterior", "TEX00074 TEX00075" },
 	{ "XWing", "XWFace" },
 	{ "XWingExterior", "XWFace" },
 	{ "YWing", "XWFace YWFace" },
@@ -212,6 +216,8 @@ static const Entry kLitTextures[] = {
 	{ "PreybirdFighterExterior", "Pilot PilotHead" },
 	/* Crew figures. */
 	{ "CorellianTransport2Cockpit", "Emon" },
+	{ "EscortShuttleCockpit", "ImpHead ImpFace Eyes Face ImpChest ImpBoots ImpRank Hands ImpLegs Chest Torso "
+							  "Legs RebBoots RebHead RebFace" },
 	{ "MillenniumFalcon2Cockpit", "Chewbacca NienArms NienBoots NienChest NienEyes NienHands NienHead" },
 	{ "MiniFalconCockpit", "Chewbacca NienArms NienBoots NienChest NienEyes NienHands NienHead" },
 	{ "LuxuryYacht", "LandoHands LandoLegs LandoTorso" },
@@ -237,6 +243,11 @@ static const Entry kLitTextures[] = {
 	{ "XwingCockpit", "Tex00089" },
 	{ "YwingCockpit", "TEX00018" },
 	{ "Z-95Cockpit", "Tex00020" },
+	/* Scaffolding and catwalks of hangars. */
+	{ "ImperialHangar", "TEX00019 TEX00020 TEX00021 TEX00022" },
+	{ "Interdictor2Hangar", "TEX00013 TEX00014" },
+	{ "Interdictor2TFTCHangar", "TEX00013 TEX00014" },
+	{ "VictoryStarDestroyer2TFTCHangar", "TEX00001 TEX00002 TEX00003 TEX00026" },
 };
 
 const char* ModelTables_LitTextures(const char* model) {

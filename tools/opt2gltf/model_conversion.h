@@ -104,7 +104,7 @@
  * the mod importer sets in models.c, changes the glTF made from the same
  * OPT and installation. The mod importer then converts the models again
  * instead of reusing the ones from the previous import. */
-#define MODEL_CONVERSION_VERSION 1
+#define MODEL_CONVERSION_VERSION 2
 
 /* The conversion mode. It is stock mode unless ModelConversion_InitXwau
  * initialized it. */

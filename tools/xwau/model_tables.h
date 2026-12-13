@@ -28,9 +28,10 @@ const char* ModelTables_StockTags(const char* model);
 /* Whether the original game draws the model fully self-lit (projectiles). */
 bool ModelTables_IsProjectile(const char* model);
 
-/* The XWAU textures of a model (crew and cockpit glass) that are converted as
- * lit surfaces even though their material makes them Shadeless. The names are
- * separated by spaces. Returns NULL when there are none. */
+/* The XWAU textures of a model (crew, cockpit glass and hangar scaffolding)
+ * that are converted as lit surfaces even though their material makes them
+ * Shadeless. The names are separated by spaces. Returns NULL when there are
+ * none. */
 const char* ModelTables_LitTextures(const char* model);
 
 #endif /* AERON_XWAU_MODEL_TABLES_H */
