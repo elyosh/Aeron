@@ -1,0 +1,50 @@
+diff --git a/src/gpu/vulkan/SDL_gpu_vulkan.c b/src/gpu/vulkan/SDL_gpu_vulkan.c
+index 3f32e0d..e22071e 100644
+--- a/src/gpu/vulkan/SDL_gpu_vulkan.c
++++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
+@@ -78,6 +78,8 @@ typedef struct VulkanExtensions
+ #define MAX_UBO_SECTION_SIZE          4096     // 4   KiB
+ #define DESCRIPTOR_POOL_SIZE          128
+ #define WINDOW_PROPERTY_DATA          "SDL.internal.gpu.vulkan.data"
++// A device created with this property never claims a window.
++#define DEVICE_CREATE_WINDOWLESS_BOOLEAN "SDL.gpu.device.create.vulkan.windowless"
+ 
+ #define IDENTITY_SWIZZLE               \
+     {                                  \
+@@ -1147,6 +1149,7 @@ struct VulkanRenderer
+     bool debugMode;
+     bool preferLowPower;
+     bool requireHardwareAcceleration;
++    bool windowless;
+     SDL_PropertiesID props;
+     Uint32 allowedFramesInFlight;
+ 
+@@ -12305,10 +12308,16 @@ static Uint8 VULKAN_INTERNAL_IsDeviceSuitable(
+     queueFamilyBest = 0;
+     *queueFamilyIndex = SDL_MAX_UINT32;
+     for (i = 0; i < queueFamilyCount; i += 1) {
+-        supportsPresent = SDL_Vulkan_GetPresentationSupport(
+-            renderer->instance,
+-            physicalDevice,
+-            i);
++        // A windowless device doesn't present, so don't ask the window
++        // system about it. The NVIDIA driver loads its Wayland support into
++        // an instance at the first such question, and unloads it for the
++        // whole process when that instance is destroyed. Another device
++        // that presents to a Wayland window then crashes.
++        supportsPresent = renderer->windowless ||
++                          SDL_Vulkan_GetPresentationSupport(
++                              renderer->instance,
++                              physicalDevice,
++                              i);
+         if (!supportsPresent ||
+             !(queueProps[i].queueFlags & VK_QUEUE_GRAPHICS_BIT)) {
+             // Not a graphics family, ignore.
+@@ -12801,6 +12810,7 @@ static bool VULKAN_INTERNAL_PrepareVulkan(
+     VULKAN_INTERNAL_AddOptInVulkanOptions(props, renderer, features);
+ 
+     renderer->requireHardwareAcceleration = SDL_GetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_REQUIRE_HARDWARE_ACCELERATION_BOOLEAN, false);
++    renderer->windowless = SDL_GetBooleanProperty(props, DEVICE_CREATE_WINDOWLESS_BOOLEAN, false);
+ 
+     if (!VULKAN_INTERNAL_CreateInstance(renderer, features)) {
+         SDL_LogWarn(SDL_LOG_CATEGORY_GPU, "Vulkan: Could not create Vulkan instance");

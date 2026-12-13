@@ -1484,11 +1484,17 @@ static int Aeron_DrawTexture(SDL_GPUCommandBuffer* command_buffer, SDL_GPURender
 	return 1;
 }
 
+/* Tells aeron's SDL (packaging/dependencies/sdl/05-gpu-vulkan-windowless.patch)
+ * that a Vulkan device never claims a window. Another SDL ignores it. */
+#define AERON_PROP_GPU_DEVICE_CREATE_VULKAN_WINDOWLESS_BOOLEAN "SDL.gpu.device.create.vulkan.windowless"
+
 /* Creates a device with the common feature contract used by both the optional
  * Vulkan FP16 attempt and the baseline retry. With `xr`, SDL creates the
- * device together with an OpenXR instance. */
+ * device together with an OpenXR instance. `windowless` is for a device that
+ * never claims a window. */
 static SDL_GPUDevice* Aeron_CreateGPUDeviceWithOptions(SDL_GPUShaderFormat shader_formats,
-													   SDL_GPUVulkanOptions* vulkan_options, int xr) {
+													   SDL_GPUVulkanOptions* vulkan_options, int xr,
+													   int windowless) {
 	SDL_PropertiesID properties = SDL_CreateProperties();
 	SDL_GPUDevice* device;
 	bool properties_set;
@@ -1521,6 +1527,10 @@ static SDL_GPUDevice* Aeron_CreateGPUDeviceWithOptions(SDL_GPUShaderFormat shade
 	if (properties_set && xr) {
 		properties_set = AeronXr_SetDeviceProperties(properties) != 0;
 	}
+	if (properties_set && windowless) {
+		properties_set =
+			SDL_SetBooleanProperty(properties, AERON_PROP_GPU_DEVICE_CREATE_VULKAN_WINDOWLESS_BOOLEAN, true);
+	}
 	if (!properties_set) {
 		SDL_DestroyProperties(properties);
 		return NULL;
@@ -1538,7 +1548,7 @@ static SDL_GPUDevice* Aeron_CreateGPUDeviceWithOptions(SDL_GPUShaderFormat shade
  * structs, and only from Vulkan 1.2: it skips the older per-extension
  * feature structs without an error. */
 static SDL_GPUDevice* Aeron_CreateGPUDeviceWithOptionalFp16(SDL_GPUShaderFormat shader_formats, int xr,
-															int* vulkan_fp16) {
+															int windowless, int* vulkan_fp16) {
 	*vulkan_fp16 = 0;
 #if defined(AERON_HAS_VULKAN_FP16_DEVICE_OPTIONS)
 	VkPhysicalDeviceFeatures features;
@@ -1556,7 +1566,7 @@ static SDL_GPUDevice* Aeron_CreateGPUDeviceWithOptionalFp16(SDL_GPUShaderFormat 
 	vulkan_options.feature_list = &features12;
 	vulkan_options.vulkan_10_physical_device_features = &features;
 
-	device = Aeron_CreateGPUDeviceWithOptions(shader_formats, &vulkan_options, xr);
+	device = Aeron_CreateGPUDeviceWithOptions(shader_formats, &vulkan_options, xr, windowless);
 	if (device) {
 		*vulkan_fp16 = 1;
 		return device;
@@ -1568,7 +1578,7 @@ static SDL_GPUDevice* Aeron_CreateGPUDeviceWithOptionalFp16(SDL_GPUShaderFormat 
 					  SDL_GetError());
 	}
 #endif
-	return Aeron_CreateGPUDeviceWithOptions(shader_formats, NULL, xr);
+	return Aeron_CreateGPUDeviceWithOptions(shader_formats, NULL, xr, windowless);
 }
 
 /* Creates the device with an OpenXR session, for VR. Returns NULL, with the
@@ -1581,7 +1591,7 @@ static SDL_GPUDevice* Aeron_CreateXrGPUDevice(SDL_GPUShaderFormat shader_formats
 	if (!AeronXr_PrepareDevice(reason, reason_size)) {
 		return NULL;
 	}
-	device = Aeron_CreateGPUDeviceWithOptionalFp16(shader_formats, 1, &g_aeron.vulkan_shader_fp16);
+	device = Aeron_CreateGPUDeviceWithOptionalFp16(shader_formats, 1, 0, &g_aeron.vulkan_shader_fp16);
 	if (!device) {
 		SDL_snprintf(reason, reason_size, "no headset is ready (%s)", SDL_GetError());
 		AeronXr_DeviceCreateFailed();
@@ -1622,7 +1632,7 @@ static SDL_GPUDevice* Aeron_CreateGPUDeviceForXrMode(SDL_GPUShaderFormat shader_
 		Aeron_LogWarn("aeron.xr", "VR could not start: %s", g_aeron.xr_start_error);
 	}
 	SDL_GPUDevice* device =
-		Aeron_CreateGPUDeviceWithOptionalFp16(shader_formats, 0, &g_aeron.vulkan_shader_fp16);
+		Aeron_CreateGPUDeviceWithOptionalFp16(shader_formats, 0, 0, &g_aeron.vulkan_shader_fp16);
 	if (!device) {
 		Aeron_LogError("aeron", "SDL_CreateGPUDevice failed: %s", SDL_GetError());
 	}
@@ -1752,7 +1762,14 @@ int Aeron_ShaderFp16Supported(void) {
 
 SDL_GPUDevice* Aeron_CreateSeparateGPUDevice(SDL_GPUShaderFormat shader_formats, int* fp16) {
 	int vulkan_fp16;
-	SDL_GPUDevice* device = Aeron_CreateGPUDeviceWithOptionalFp16(shader_formats, 0, &vulkan_fp16);
+	/* The device never claims a window, so it is created windowless. A
+	 * Vulkan device then asks the window system nothing. This matters with
+	 * the NVIDIA driver on Wayland: an instance that asks whether it can
+	 * present loads the driver's Wayland support, and destroying it unloads
+	 * that support for the whole process. SDL makes and destroys such an
+	 * instance for each device, so aeron's own device would crash at its
+	 * next present. */
+	SDL_GPUDevice* device = Aeron_CreateGPUDeviceWithOptionalFp16(shader_formats, 0, 1, &vulkan_fp16);
 
 	*fp16 = Aeron_DeviceShaderFp16(device, vulkan_fp16);
 	return device;
