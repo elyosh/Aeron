@@ -185,6 +185,11 @@ int Aeron_GetPresentationPixelSize(int* width, int* height);
 
 /* Returns the current immutable input snapshot for this frame. */
 const AeronInputSnapshot* Aeron_InputSnapshot(void);
+/* Call each frame while an application text field is being edited: enables OS
+ * text input (accents, IME) for the next frame. Off otherwise, so dead keys and
+ * input methods never swallow a key press; Aeron then fills the snapshot text
+ * from key presses using the current keyboard layout. */
+void Aeron_RequestTextInput(void);
 /* Returns the runtime VFS used by the application. */
 AeronVfs* Aeron_GetVfs(void);
 /* Shows or hides the host OS cursor; returns nonzero on success. */
