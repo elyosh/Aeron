@@ -109,7 +109,7 @@ void AeronScenePresent_SetBloomKernel(int mode);
  *   [28..31] debug_weights  = (edge, sky, near, near depth) */
 typedef struct AeronScenePresentChain AeronScenePresentChain;
 
-/* A debug view drawn in place of the image, for tuning the exposure. */
+/* These debug views are drawn in place of the image. */
 typedef enum AeronScenePresentDebugView {
 	AERON_SCENE_PRESENT_IMAGE = 0,
 	/* The exposed luminance in stops around mid-grey (0.18), one colour per
@@ -123,6 +123,11 @@ typedef enum AeronScenePresentDebugView {
 	 * by the exposure. There is no tonemap and no clamp, and alpha is 1.
 	 * Draw it into a float target to read the values back. */
 	AERON_SCENE_PRESENT_BEFORE_TONEMAP = 3,
+	/* Use this when the scene image holds display colours instead of
+	 * radiance, for example when the scene draws its ambient occlusion or
+	 * light cluster debug view. The image is shown as it is, clamped to
+	 * [0, 1], without bloom, exposure or tonemap. */
+	AERON_SCENE_PRESENT_DISPLAY_COLORS = 4,
 } AeronScenePresentDebugView;
 
 typedef struct AeronScenePresentDebug {

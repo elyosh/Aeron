@@ -78,7 +78,8 @@ cbuffer TonemapPS : register(b0, space3)
      *       same ramp. */
     float4 agx_highlight;
     /* Debug view (AeronScenePresentDebug), drawn in place of the image:
-     *   x = 0 the image, 1 false colour, 2 the meter's weights
+     *   x = 0 the image, 1 false colour, 2 the meter's weights, 3 the image
+     *       before the tonemap, 4 the scene image shown as it is
      *   y = 1 when the meter reads the largest channel
      *   z, w = reserved. */
     float4 debug_view;
@@ -265,7 +266,13 @@ float4 main(VSOut input) : SV_Target
      * fit, so scene 1.0×exposure rides above diffuse white.
      *   < 0.5 → ACES (op 0)
      *   else  → AGX  (op 1) */
-    if (debug_view.x > 0.5f) {
+    if (debug_view.x > 3.5f) {
+        /* In view 4 the scene holds display colours, so it skips the bloom,
+         * the exposure and the tonemap. Some debug views only cover the
+         * meshes and leave radiance around them. The clamp keeps that
+         * radiance from going above white on an HDR display. */
+        rgb = saturate(scene);
+    } else if (debug_view.x > 0.5f) {
         /* View 3 returns the image before the tonemap, unchanged, so that a
          * capture can read it from a float target. */
         if (debug_view.x > 2.5f)
