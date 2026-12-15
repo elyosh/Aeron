@@ -13,12 +13,15 @@
 uint pbr_prepass_normal_flags(uint receiver_local_shadow, uint emissive_light)
 {
     uint flags = receiver_local_shadow != 0u ? OCT_FLAG_RECEIVER_LOCAL : 0u;
-    /* A static lightmap that adds its light and has the sky visibility
-     * replaces the SSAO (emissive_light_replaces_ssao). The shift by 3
-     * turns the instance's bits into surface flags, as the mesh vertex
-     * shader does. */
-    const uint added_with_sky = PBR_SURFACE_STATIC_LIGHTMAP | PBR_SURFACE_LIGHTMAP_SKY;
-    if (((emissive_light << 3u) & (added_with_sky | PBR_SURFACE_LIGHTMAP_REPLACES_PROBES)) == added_with_sky)
+    /* A lightmap that adds its light and has the sky visibility replaces
+     * the SSAO (emissive_light_replaces_ssao). The shift by 3 turns the
+     * instance's bits into surface flags, as the mesh vertex shader does. */
+    const uint surface_flags = emissive_light << 3u;
+    const uint kind =
+        surface_flags &
+        (PBR_SURFACE_EMISSIVE_LIGHT | PBR_SURFACE_STATIC_LIGHTMAP | PBR_SURFACE_LIGHTMAP_REPLACES_PROBES);
+    if ((kind == PBR_SURFACE_EMISSIVE_LIGHT || kind == PBR_SURFACE_STATIC_LIGHTMAP) &&
+        (surface_flags & PBR_SURFACE_LIGHTMAP_SKY) != 0u)
         flags |= OCT_FLAG_NO_AO;
     return flags;
 }

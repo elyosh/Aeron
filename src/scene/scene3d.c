@@ -3003,6 +3003,8 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 												 : NULL;
 		if (light && !light->is_static && !emissive_light_taken) {
 			prepared->emissive_light = AERON_SCENE_EMISSIVE_ANIMATED;
+			if (light->has_sky)
+				prepared->emissive_light |= AERON_SCENE_EMISSIVE_SKY_VISIBILITY;
 			emissive_light_taken = 1;
 		} else if (light && light->is_static) {
 			/* A lightmap baked with the model's probes holds their light, so

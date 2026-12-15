@@ -49,15 +49,18 @@ float4 emissive_light_sample(uint surface_flags, float2 lightmap_uv)
     return float4(strength * lm.rgb, has_sky ? static_lightmap_sky_at(lightmap_uv) : 1.0f);
 }
 
-/* Returns whether the surface takes no SSAO. A static lightmap that adds
- * its light and has the sky visibility already holds the occlusion of the
- * model by itself, at a finer scale than the SSAO in most views. With both,
- * the same shapes would be darkened twice. */
+/* Returns whether the surface takes no SSAO. A lightmap that adds its light
+ * and has the sky visibility already holds the occlusion of the model by
+ * itself, at a finer scale than the SSAO in most views. With both, the same
+ * shapes would be darkened twice. This is the animated lightmap of a
+ * cockpit, or a ship's static lightmap. */
 bool emissive_light_replaces_ssao(uint surface_flags, float2 lightmap_uv)
 {
-    const uint added_with_sky = PBR_SURFACE_STATIC_LIGHTMAP | PBR_SURFACE_LIGHTMAP_SKY;
-    return (surface_flags & (added_with_sky | PBR_SURFACE_LIGHTMAP_REPLACES_PROBES)) == added_with_sky &&
-           lightmap_uv.x >= 0.0f;
+    const uint kind =
+        surface_flags &
+        (PBR_SURFACE_EMISSIVE_LIGHT | PBR_SURFACE_STATIC_LIGHTMAP | PBR_SURFACE_LIGHTMAP_REPLACES_PROBES);
+    return (kind == PBR_SURFACE_EMISSIVE_LIGHT || kind == PBR_SURFACE_STATIC_LIGHTMAP) &&
+           (surface_flags & PBR_SURFACE_LIGHTMAP_SKY) != 0u && lightmap_uv.x >= 0.0f;
 }
 
 /* Returns the light of a static lightmap that replaces the diffuse light of

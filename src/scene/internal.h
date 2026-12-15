@@ -172,8 +172,10 @@ typedef struct AeronSceneMeshOverlayEntry {
  * the lightmap adds its light to the scene's, and every PBR shader reads
  * it. */
 #define AERON_SCENE_EMISSIVE_REPLACES_PROBES 0x4u
-/* With STATIC: the lightmap also holds the texels' sky visibility
- * (AeronEmissiveLightSet.with_sky_visibility). */
+/* The lightmap also holds the texels' sky visibility
+ * (AeronEmissiveLightSet.has_sky for the animated lightmap,
+ * with_sky_visibility for a static one). A surface that takes such a
+ * lightmap takes no SSAO, unless the lightmap replaces the probes' light. */
 #define AERON_SCENE_EMISSIVE_SKY_VISIBILITY 0x8u
 /* With STATIC and without REPLACES_PROBES: the lightmap gives no light, and
  * its sky occlusion stays (AeronSceneMeshInstance.emissive_light_dark). */

@@ -22,7 +22,8 @@
  *   light of its probe grid, and only the `lightmap` variants read it.
  *   Without this bit, the lightmap adds its light, and every variant reads
  *   it.
- * - PBR_SURFACE_LIGHTMAP_SKY: that lightmap holds the sky visibility.
+ * - PBR_SURFACE_LIGHTMAP_SKY: the lightmap that it takes, animated or
+ *   static, holds the sky visibility.
  * - PBR_SURFACE_LIGHTMAP_DARK: a lightmap that adds its light gives none,
  *   and keeps its sky occlusion.
  * The last five are the bits of the draw's emissive_light
