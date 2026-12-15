@@ -1379,8 +1379,12 @@ static bool merge_average(Builder* b) {
 	for (uint32_t e = 0; e < b->pending_count; ++e) {
 		const Pending* pending = &b->pending[e];
 		const bool rgb = pending->block.channels == 3;
-		min_distance = pending->min_distance > min_distance ? pending->min_distance : min_distance;
-		for (uint32_t k = 0; k < pending->point_count; ++k) {
+		/* The merged light never changes, so it can't hold the light of a
+		 * part that the game may hide. */
+		const bool optional = pending->block.part != AERON_FLIGHT_EMISSIVE_LIGHT_NO_PART;
+		if (!optional)
+			min_distance = pending->min_distance > min_distance ? pending->min_distance : min_distance;
+		for (uint32_t k = 0; !optional && k < pending->point_count; ++k) {
 			EmissivePoint p = pending->points[k];
 			for (int c = 0; c < 3; ++c)
 				p.value[c] =
@@ -1401,6 +1405,11 @@ static bool merge_average(Builder* b) {
 	};
 	b->pending[0] = (Pending) { block, 1.0f, { 1.0f, 1.0f, 1.0f }, points, count, 0, min_distance };
 	b->pending_count = 1;
+	/* No point is left when every emitter was on an optional part. */
+	if (!count) {
+		free(points);
+		b->pending_count = 0;
+	}
 	return true;
 }
 

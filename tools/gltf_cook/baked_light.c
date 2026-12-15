@@ -5,6 +5,7 @@
 #include "interior_light.h"
 #include "light_block.h"
 #include "light_pack.h"
+#include "ship_light.h"
 
 #include "cJSON.h"
 
@@ -32,16 +33,19 @@ bool aeron_gltf_cook_baked_light_extract(const uint8_t* glb, size_t size, const 
 		cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(cooked, "probeData"),
 										 "interiorLight") != NULL;
 	const bool other_block = light_block_from_other_bake(cooked, LIGHT_BLOCK_INTERIOR_MARKER);
+	const bool ship_block = light_block_is_from(cooked, LIGHT_BLOCK_SHIP_MARKER);
 	free(components);
 	glb_free(&g);
 	if (interior_probes && other_block) {
 		snprintf(error, error_size,
-				 "the model has the light of both bakes, and a pack holds the light of one");
+				 "the model has the light of two bakes, and a pack holds the light of one");
 		return false;
 	}
-	return interior_probes
-			   ? interior_light_extract(glb, size, key, pack, pack_size, error, error_size)
-			   : aeron_gltf_cook_emissive_light_extract(glb, size, key, pack, pack_size, error, error_size);
+	if (interior_probes)
+		return interior_light_extract(glb, size, key, pack, pack_size, error, error_size);
+	if (ship_block)
+		return ship_light_extract(glb, size, key, pack, pack_size, error, error_size);
+	return aeron_gltf_cook_emissive_light_extract(glb, size, key, pack, pack_size, error, error_size);
 }
 
 bool aeron_gltf_cook_baked_light_attach(const uint8_t* glb, size_t size, const uint8_t* pack_bytes,
@@ -55,11 +59,16 @@ bool aeron_gltf_cook_baked_light_attach(const uint8_t* glb, size_t size, const u
 		return false;
 	if (pack.flags & LIGHT_PACK_NO_LIGHT)
 		return true;
-	/* Only the interior light bake writes probes. */
-	*has_light =
-		light_pack_find(&pack, LIGHT_PACK_PROBES_JSON)
-			? interior_light_attach(glb, size, pack_bytes, pack_size, key, out, out_size, error, error_size)
-			: aeron_gltf_cook_emissive_light_attach(glb, size, pack_bytes, pack_size, key, out, out_size,
-													error, error_size);
+	/* Only the interior light bake writes probes, and the ship light bake's
+	 * block has its own part id. */
+	if (light_pack_find(&pack, LIGHT_PACK_PROBES_JSON))
+		*has_light =
+			interior_light_attach(glb, size, pack_bytes, pack_size, key, out, out_size, error, error_size);
+	else if (light_pack_find(&pack, LIGHT_PACK_SHIP_LIGHT_BLOCK))
+		*has_light =
+			ship_light_attach(glb, size, pack_bytes, pack_size, key, out, out_size, error, error_size);
+	else
+		*has_light = aeron_gltf_cook_emissive_light_attach(glb, size, pack_bytes, pack_size, key, out,
+														   out_size, error, error_size);
 	return *has_light;
 }

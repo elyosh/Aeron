@@ -8,15 +8,17 @@
  * A model's baked light is what a light bake wrote into it:
  * - the emissive light bake (emissive_light.h) writes a light block;
  * - the interior light bake (interior_light.h) writes probes, a lightmap
- *   as the light block, and a reflection plane.
+ *   as the light block, and a reflection plane;
+ * - the ship light bake (ship_light.h) writes a lightmap as the light
+ *   block.
  *
  * The callers don't say which bake it is. The extract takes what the model
  * has, and the attach writes what the pack has. A model that gets a pack is
  * the same bytes as the model that the pack was made from.
  *
  * A pack holds the light of one bake, under that bake's key. So a model
- * with the light of both bakes can't be extracted. No model gets both
- * today. */
+ * with the probes of the interior light bake and the light block of
+ * another bake can't be extracted. No model gets both today. */
 
 #include <stdbool.h>
 #include <stddef.h>

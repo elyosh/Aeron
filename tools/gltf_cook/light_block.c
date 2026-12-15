@@ -10,7 +10,7 @@
 
 /* Every marker that a bake writes. The cockpit bake writes none, so its
  * blocks are the ones with none of these. */
-static const char* const kMarkers[] = { LIGHT_BLOCK_INTERIOR_MARKER };
+static const char* const kMarkers[] = { LIGHT_BLOCK_INTERIOR_MARKER, LIGHT_BLOCK_SHIP_MARKER };
 
 /* Tells whether the bake of `marker` wrote the block of `reference`. */
 static bool block_is_from(const cJSON* reference, const char* marker) {
@@ -20,6 +20,11 @@ static bool block_is_from(const cJSON* reference, const char* marker) {
 		if (cJSON_GetObjectItemCaseSensitive(reference, kMarkers[i]))
 			return false;
 	return true;
+}
+
+bool light_block_is_from(const cJSON* cooked, const char* marker) {
+	const cJSON* reference = cJSON_GetObjectItemCaseSensitive(cooked, BLOCK_KEY);
+	return reference && block_is_from(reference, marker);
 }
 
 bool light_block_from_other_bake(const cJSON* cooked, const char* marker) {

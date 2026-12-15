@@ -17,9 +17,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* The interior light bake writes this key into its block's reference. A
- * block whose reference has no marker comes from the cockpit bake. */
+/* The interior light bake and the ship light bake each write their key
+ * into their block's reference. A block whose reference has no marker comes
+ * from the cockpit bake. */
 #define LIGHT_BLOCK_INTERIOR_MARKER "interiorLight"
+#define LIGHT_BLOCK_SHIP_MARKER "shipLight"
 
 /* What differs between the bakes when they write a block. */
 typedef struct LightBlockKind {
@@ -36,6 +38,10 @@ typedef struct LightBlockKind {
 	 * probes can't take it. */
 	bool needs_probes;
 } LightBlockKind;
+
+/* Tells whether the model has a block that the bake of `marker` wrote
+ * (NULL for the cockpit bake). `cooked` may be NULL. */
+bool light_block_is_from(const cJSON* cooked, const char* marker);
 
 /* Tells whether the model has a block from a bake other than the one that
  * writes `marker` (NULL for the cockpit bake). The game reads one block per

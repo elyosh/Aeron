@@ -42,7 +42,8 @@ cbuffer Params : register(b0, space2) {
 #define SKY 0xFFFFFFFEu
 #define BELOW 0xFFFFFFFDu
 #define NO_UV 0xFFFFFFFFu
-// Farther than any surface of a model.
+// Farther than any surface of a cockpit or a hangar. A ship can be longer:
+// its rays then miss the surfaces beyond this, which give very little light.
 #define BOUNCE_LENGTH 1000.0f
 
 groupshared uint g_group_rays;

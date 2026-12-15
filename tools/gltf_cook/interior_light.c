@@ -32,6 +32,9 @@
 #include <string.h>
 
 #define LOG_PREFIX "[aeron_gltf_cook] interior light: "
+/* The surface light step also runs for the ship light bake, so its messages
+ * start with the name of the bake that runs it. */
+#define SURFACE_LOG "[aeron_gltf_cook] %s: "
 #define PI 3.14159265358979323846
 
 /* The triangles whose bounds touch the interior's box, grown by this many
@@ -76,15 +79,15 @@ static bool touches_box(const AeronGltfModel* render, uint32_t t, const float mi
 static double seconds_since(uint64_t start) { return (double)(Aeron_NowUs() - start) / 1e6; }
 
 /* Makes the emissive light block that the game reads, from the surface
- * light `rgb` and the sky visibility `sky`. It is a static lightmap baked
- * with the probes (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC, WITH_PROBES and
- * STATIC_SKY), at strength 1, in BC6H. Each tile has two entries: its light,
- * then its sky visibility as grey. Without `sky`, the block has no
+ * light `rgb` and the sky visibility `sky`. It is a static lightmap
+ * (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC), at strength 1, in BC6H.
+ * `with_probes` sets the WITH_PROBES flag. Each tile has two entries: its
+ * light, then its sky visibility as grey. Without `sky`, the block has no
  * STATIC_SKY flag, and each tile has its light only. `used` marks the texels
  * that a triangle reads, as emissive_lightmap_used gives them. */
 static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, const float* sky,
-					   const uint64_t* used, const AeronGltfModel* render, float texel, int jobs,
-					   AeronFlightEmissiveLight** out) {
+					   bool with_probes, const uint64_t* used, const AeronGltfModel* render, float texel,
+					   int jobs, const char* bake, AeronFlightEmissiveLight** out) {
 	const uint32_t tiles = light->tile_count;
 	const uint32_t side = AERON_FLIGHT_EMISSIVE_LIGHT_TILE, count = AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS;
 	/* A tile has one entry for its light, and a second one for its sky
@@ -127,7 +130,8 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 			b->frame_rows[f] = AERON_FLIGHT_EMISSIVE_LIGHT_NONE;
 		b->frame_keys_hash = Aeron_FlightEmissiveLightFrameKeysHash(render);
 		b->decode_width = DECODED_PAGES_WIDTH;
-		b->flags = AERON_FLIGHT_EMISSIVE_LIGHT_STATIC | AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES |
+		b->flags = AERON_FLIGHT_EMISSIVE_LIGHT_STATIC |
+				   (with_probes ? AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES : 0u) |
 				   (sky ? AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY : 0u);
 		b->entry_count = per_tile * tiles;
 		b->bc6h_tile_count = per_tile * tiles;
@@ -170,10 +174,10 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 		}
 		if (sky && (lowest < inside || highest > (float)light->height - inside))
 			ToolLog_Write(TOOL_LOG_WARNING,
-						  LOG_PREFIX "the triangles' corners go from row %.2f to row %.2f of the "
-									 "lightmap's %u, too close to its first or last row: the game reads "
-									 "the light and the sky visibility too dark along that row",
-						  lowest, highest, light->height);
+						  SURFACE_LOG "the triangles' corners go from row %.2f to row %.2f of the "
+									  "lightmap's %u, too close to its first or last row: the game reads "
+									  "the light and the sky visibility too dark along that row",
+						  bake, lowest, highest, light->height);
 		ok = emissive_compress(b, kept, used, jobs);
 	}
 	free(values);
@@ -251,16 +255,20 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	memset(&light, 0, sizeof light);
 	bool ok = parts && scales;
 	if (!ok) {
-		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
+		ToolLog_Write(TOOL_LOG_ERROR, SURFACE_LOG "out of memory", in->bake);
 		goto done;
 	}
-	memset(parts, EMISSIVE_TRACE_NO_PART, per_triangle);
+	if (in->left_out)
+		memcpy(parts, in->left_out, per_triangle);
+	else
+		memset(parts, EMISSIVE_TRACE_NO_PART, per_triangle);
 
 	/* All the emitters of the model, as one, at their average light. */
 	uint64_t step = Aeron_NowUs();
 	const EmissiveEmitterInput emitter_input = {
 		.model = in->model,
 		.parts = parts,
+		.material_scales = in->material_scales,
 		.texels = in->texels,
 		.effects_dir = in->effects_dir,
 		.texel = POINT_TEXEL,
@@ -277,17 +285,20 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 		goto done;
 
 	/* The triangles that get texels. Rays go through blended ones. */
-	float min[3], max[3];
-	for (int a = 0; a < 3; ++a) {
-		min[a] = in->interior->min[a] - SURFACE_MARGIN;
-		max[a] = in->interior->max[a] + SURFACE_MARGIN;
+	const Interior* interior = in->interior;
+	float min[3] = { 0 }, max[3] = { 0 };
+	for (int a = 0; interior && a < 3; ++a) {
+		min[a] = interior->min[a] - SURFACE_MARGIN;
+		max[a] = interior->max[a] + SURFACE_MARGIN;
 	}
 	double area = 0.0;
 	for (uint32_t t = 0; t < triangle_count; ++t) {
 		const uint32_t material = emissive_triangle_material(render, t);
 		const bool blended = material != AERON_GLTF_NO_MATERIAL &&
 							 render->materials[material].alpha_mode == AERON_GLTF_ALPHA_BLEND;
-		scales[t] = !blended && touches_box(render, t, min, max) ? 0 : EMISSIVE_CHARTS_NO_TEXELS;
+		const bool wanted =
+			!blended && parts[t] == EMISSIVE_TRACE_NO_PART && (!interior || touches_box(render, t, min, max));
+		scales[t] = wanted ? 0 : EMISSIVE_CHARTS_NO_TEXELS;
 		float front[3];
 		if (scales[t] == 0)
 			area += emissive_triangle_front(render, t, front);
@@ -306,12 +317,11 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	light.corner_uvs = malloc(((size_t)light.corner_count + 1) * sizeof *light.corner_uvs);
 	ok = light.corner_uvs != NULL;
 	if (!ok) {
-		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
+		ToolLog_Write(TOOL_LOG_ERROR, SURFACE_LOG "out of memory", in->bake);
 		goto done;
 	}
 	float texel = fmaxf(SURFACE_TEXEL, (float)sqrt(area / SURFACE_TEXELS));
 	/* The voxels of the interior search, when it ran. */
-	const Interior* interior = in->interior;
 	EmissiveOpenSpace space = { .voxel = INTERIOR_VOXEL };
 	if (interior && interior->open) {
 		memcpy(space.min, interior->min, sizeof space.min);
@@ -333,8 +343,8 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	for (int packings = 0;; ++packings) {
 		if (packings == MAX_PACKINGS) {
 			ToolLog_Write(TOOL_LOG_ERROR,
-						  LOG_PREFIX "the surface light doesn't fit in %u texels and a lightmap of %u x %u",
-						  SURFACE_TEXELS, SURFACE_MAX_SIZE, SURFACE_MAX_SIZE);
+						  SURFACE_LOG "the surface light doesn't fit in %u texels and a lightmap of %u x %u",
+						  in->bake, SURFACE_TEXELS, SURFACE_MAX_SIZE, SURFACE_MAX_SIZE);
 			ok = false;
 			break;
 		}
@@ -354,13 +364,13 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 			report->layout_seconds += seconds_since(step);
 			ok = map != NULL;
 			if (!ok) {
-				ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
+				ToolLog_Write(TOOL_LOG_ERROR, SURFACE_LOG "out of memory", in->bake);
 				break;
 			}
 			fits = emissive_lightmap_texel_count(map) <= SURFACE_TEXELS;
 		}
-		ToolLog_Write(TOOL_LOG_DETAIL, LOG_PREFIX "texels of %.1f cm: lightmap %u x %u, %u texels%s",
-					  100.0 * texel, packing.width, packing.height,
+		ToolLog_Write(TOOL_LOG_DETAIL, SURFACE_LOG "texels of %.1f cm: lightmap %u x %u, %u texels%s",
+					  in->bake, 100.0 * texel, packing.width, packing.height,
 					  map ? emissive_lightmap_texel_count(map) : 0u,
 					  fits  ? ""
 					  : map ? ", too many"
@@ -380,7 +390,7 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 		out->sky = malloc(((size_t)light.width * light.height + 1) * sizeof *out->sky);
 	ok = out->light && (out->sky || !in->sky_visibility);
 	if (!ok) {
-		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
+		ToolLog_Write(TOOL_LOG_ERROR, SURFACE_LOG "out of memory", in->bake);
 		goto done;
 	}
 	EmissiveLightmapReport light_report = { 0 };
@@ -399,11 +409,12 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	ok = used != NULL;
 	if (ok) {
 		emissive_lightmap_used(map, &light, used);
-		ok = make_block(&light, out->light, out->sky, used, render, texel, in->jobs, &out->block);
+		ok = make_block(&light, out->light, out->sky, in->with_probes, used, render, texel, in->jobs,
+						in->bake, &out->block);
 	}
 	free(used);
 	if (!ok) {
-		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
+		ToolLog_Write(TOOL_LOG_ERROR, SURFACE_LOG "out of memory", in->bake);
 		goto done;
 	}
 	out->width = light.width;
@@ -625,18 +636,26 @@ static bool write_image(const char* path, int width, int height, const float* rg
 	return ok;
 }
 
-static bool write_debug(const InteriorSurface* surface, const AeronGltfModel* render, ModelTexels* texels,
-						const EmissiveTracer* tracer, const Interior* interior, const char* dir,
-						const char* name, int jobs) {
+void interior_surface_log(const char* bake, const char* name, const InteriorSurface* surface,
+						  const InteriorSurfaceReport* report) {
+	ToolLog_Write(TOOL_LOG_DETAIL,
+				  SURFACE_LOG "%s: surface light: %u emitter points; %u triangles in %u charts, %u texels "
+							  "of %.0f cm in %u x %u. Emitters %.2f s, xatlas %.2f s, layout %.2f s, light "
+							  "step %.2f s (%.0fM rays), bounces %.2f s (%.0fM rays), denoising %.2f s, "
+							  "%.1f s in all",
+				  bake, name, report->emitter_points, report->triangles, report->charts, report->texels,
+				  100.0 * surface->texel, surface->width, surface->height, report->emitter_seconds,
+				  report->xatlas_seconds, report->layout_seconds, report->light_seconds,
+				  (double)report->light_rays / 1e6, report->bounce_seconds, (double)report->bounce_rays / 1e6,
+				  report->denoise_seconds, report->seconds);
+}
+
+bool interior_surface_write_images(const InteriorSurface* surface, const char* bake, const char* dir,
+								   const char* name) {
 	char path[4096];
 	const size_t texel_count = (size_t)surface->width * surface->height;
-	const size_t pixel_count = (size_t)VIEW_WIDTH * VIEW_HEIGHT;
 	uint8_t* lit = malloc(texel_count + 1);
-	float* radiance = malloc(pixel_count * 3 * sizeof *radiance);
-	float* light = malloc(pixel_count * 3 * sizeof *light);
-	uint8_t* kind = malloc(pixel_count);
-	uint8_t* front = malloc(pixel_count);
-	bool ok = lit && radiance && light && kind && front && interior_decode_pages(texels, render);
+	bool ok = lit != NULL;
 	if (ok) {
 		/* The lightmap: texels without light are black. */
 		for (size_t i = 0; i < texel_count; ++i)
@@ -647,7 +666,7 @@ static bool write_debug(const InteriorSurface* surface, const AeronGltfModel* re
 		ok = write_image(path, (int)surface->width, (int)surface->height, surface->light, lit, NULL, black,
 						 exposure(surface->light, lit, texel_count));
 		if (!ok)
-			ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "can't write %s", path);
+			ToolLog_Write(TOOL_LOG_ERROR, SURFACE_LOG "can't write %s", bake, path);
 	}
 	if (ok && surface->sky) {
 		/* The sky visibility's picture is grey: a pixel's value is the sky
@@ -665,8 +684,23 @@ static bool write_debug(const InteriorSurface* surface, const AeronGltfModel* re
 		ok = rgba && write_png_rgba(path, (int)surface->width, (int)surface->height, rgba);
 		free(rgba);
 		if (!ok)
-			ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "can't write %s", path);
+			ToolLog_Write(TOOL_LOG_ERROR, SURFACE_LOG "can't write %s", bake, path);
 	}
+	free(lit);
+	return ok;
+}
+
+static bool write_debug(const InteriorSurface* surface, const AeronGltfModel* render, ModelTexels* texels,
+						const EmissiveTracer* tracer, const Interior* interior, const char* dir,
+						const char* name, int jobs) {
+	char path[4096];
+	const size_t pixel_count = (size_t)VIEW_WIDTH * VIEW_HEIGHT;
+	float* radiance = malloc(pixel_count * 3 * sizeof *radiance);
+	float* light = malloc(pixel_count * 3 * sizeof *light);
+	uint8_t* kind = malloc(pixel_count);
+	uint8_t* front = malloc(pixel_count);
+	bool ok = radiance && light && kind && front && interior_decode_pages(texels, render) &&
+			  interior_surface_write_images(surface, "interior light", dir, name);
 	if (ok) {
 		/* The panoramas: the backs of faces are purple, rays that leave the
 		 * model are dark blue, and in the light's panorama, triangles
@@ -696,7 +730,6 @@ static bool write_debug(const InteriorSurface* surface, const AeronGltfModel* re
 		if (!ok)
 			ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "can't write %s", path);
 	}
-	free(lit);
 	free(light);
 	free(radiance);
 	free(kind);
@@ -1168,6 +1201,8 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 			.samples = samples ? samples->samples : 0u,
 			.hot_samples = samples ? samples->hot_samples : 0u,
 			.sky_visibility = !entry->tunnel,
+			.with_probes = true,
+			.bake = "interior light",
 			.jobs = jobs,
 			.gpu = gpu,
 		};
@@ -1177,18 +1212,7 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 		result = INTERIOR_LIGHT_DARK;
 		ok = false;
 	} else if (ok) {
-		ToolLog_Write(
-			TOOL_LOG_DETAIL,
-			LOG_PREFIX "%s: surface light: %u emitter points; %u triangles in %u charts, %u texels "
-					   "of %.0f cm in %u x %u. Emitters %.2f s, xatlas %.2f s, layout %.2f s, light "
-					   "step %.2f s (%.0fM rays), bounces %.2f s (%.0fM rays), denoising %.2f s, "
-					   "%.1f s in all",
-			name, surface_report.emitter_points, surface_report.triangles, surface_report.charts,
-			surface_report.texels, 100.0 * surface.texel, surface.width, surface.height,
-			surface_report.emitter_seconds, surface_report.xatlas_seconds, surface_report.layout_seconds,
-			surface_report.light_seconds, (double)surface_report.light_rays / 1e6,
-			surface_report.bounce_seconds, (double)surface_report.bounce_rays / 1e6,
-			surface_report.denoise_seconds, surface_report.seconds);
+		interior_surface_log("interior light", name, &surface, &surface_report);
 		ok = interior_decode_pages(&texels, render);
 		if (!ok)
 			ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");

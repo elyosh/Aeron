@@ -9,7 +9,10 @@
  * where they hit (interior_surface_radiance). The lightmap also goes into
  * the model as its emissive light block (`emissiveLightData`), for the
  * game to light those surfaces with. It covers the triangles of the
- * full-detail level only, so the game reads it only at full detail. */
+ * full-detail level only, so the game reads it only at full detail.
+ *
+ * The ship light bake (ship_light.h) uses the surface light step,
+ * interior_surface_bake, for a whole model without an interior. */
 
 #include "effect_library_texels.h"
 #include "emissive_light.h"
@@ -25,7 +28,8 @@
 #include <stdint.h>
 
 /* The light of the surfaces: a lightmap of the triangles whose bounds touch
- * the interior's box, grown by 4 m. */
+ * the interior's box, grown by 4 m, or of the whole model when the bake has
+ * no interior. */
 typedef struct InteriorSurface {
 	uint32_t width, height;
 	float texel; /* the texel size, in metres */
@@ -45,8 +49,8 @@ typedef struct InteriorSurface {
 	 * light. The grid's light step uses them too. */
 	EmissiveEmitters emitters;
 	/* The game reads the light, and the sky visibility when the bake has
-	 * it, from this emissive light block. It is a static lightmap baked with
-	 * the probes, at strength 1, in BC6H. */
+	 * it, from this emissive light block. It is a static lightmap at
+	 * strength 1, in BC6H. */
 	AeronFlightEmissiveLight* block;
 } InteriorSurface;
 
@@ -62,9 +66,28 @@ typedef struct InteriorSurfaceReport {
 
 typedef struct InteriorSurfaceInput {
 	const AeronFlightModel* model;
-	/* Over the model's level-0 triangles, with no optional part. */
+	/* Over the model's level-0 triangles, made with `left_out`. */
 	const EmissiveTracer* tracer;
+	/* Only the triangles around the interior get texels. NULL gives texels
+	 * to the whole model, and then the bake can't find the texels that
+	 * other geometry hides, because that needs the voxels of the interior
+	 * search. */
 	const Interior* interior;
+	/* Per level-0 triangle, EMISSIVE_TRACE_NO_PART, or a part slot for a
+	 * triangle that the bake leaves out, as if the model didn't have it:
+	 * it gets no texels, gives no light, and no texel's rays meet it. NULL
+	 * leaves out none. */
+	const uint8_t* left_out;
+	/* Per material, what its light is multiplied by, where 0 leaves the
+	 * material's light out. NULL for 1 everywhere. */
+	const float* material_scales;
+	/* The lightmap holds the same light as the probes that the caller
+	 * bakes from it. The game then draws it in place of their grid's
+	 * light (AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES). */
+	bool with_probes;
+	/* The bake's name, which starts the messages: "interior light" or
+	 * "ship light". */
+	const char* bake;
 	ModelTexels* texels; /* the model's atlases */
 	const char* effects_dir;
 	/* The light step's samples per texel, its samples for the hot sources
@@ -84,6 +107,22 @@ typedef struct InteriorSurfaceInput {
 bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 						   InteriorSurfaceReport* report);
 void interior_surface_free(InteriorSurface* surface);
+
+/* Writes the bake's numbers and times to the tool log, as a detail. `bake`
+ * is InteriorSurfaceInput.bake, and `name` is the model's name. */
+void interior_surface_log(const char* bake, const char* name, const InteriorSurface* surface,
+						  const InteriorSurfaceReport* report);
+
+/* Writes the lightmap's pictures into the folder `dir`, to look at a bake:
+ * - <name>_surface.png: the light, tone mapped so that its median is a mid
+ *   grey; texels without light are black;
+ * - <name>_sky.png: the sky visibility as grey, where white is 1; the
+ *   texels that no triangle reads are dark blue; a bake without sky
+ *   visibility has none.
+ * Returns false with a message in the tool log when a file can't be
+ * written. */
+bool interior_surface_write_images(const InteriorSurface* surface, const char* bake, const char* dir,
+								   const char* name);
 
 /* Decodes every page of the model's atlases that its materials use, so that
  * several threads can then call interior_surface_radiance. Returns false

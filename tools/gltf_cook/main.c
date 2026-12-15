@@ -10,6 +10,7 @@
  *        aeron_gltf_cook --light-pack-extract <model.glb> --key <key> --out <pack.aelp>
  *        aeron_gltf_cook --light-pack-attach <model.glb> <pack.aelp> [--key <key>]
  *        aeron_gltf_cook --interior-light <model.glb> [--find-only] [options]
+ *        aeron_gltf_cook --ship-light <model.glb> [options]
  *
  * Cooks an artist-authored .gltf into a runtime-ready .glb with per-channel
  * KTX2 atlases (tools/extensions/AERON_flight_model_cooked, "Textures and
@@ -22,12 +23,14 @@
  * --emissive-light bakes the light of a cooked model's lit surfaces in place
  * (emissive_light.h).
  * --light-pack-extract and --light-pack-attach move the light that
- * --emissive-light or --interior-light baked between a model and a light
- * pack (baked_light.h).
+ * --emissive-light, --interior-light or --ship-light baked between a model
+ * and a light pack (baked_light.h).
  * --interior-light finds a model's interior (interior.h), bakes the light
  * of its surfaces into its probes and a lightmap (interior_light.h), and
  * writes them into the model in place. With --find-only, it only finds the
  * interior.
+ * --ship-light bakes the light that a ship's lit surfaces cast on the whole
+ * ship into a lightmap, in place (ship_light.h).
  */
 
 #include "baked_light.h"
@@ -44,6 +47,7 @@
 #include "material_checks.h"
 #include "opt.h"
 #include "project_build.h"
+#include "ship_light.h"
 #include "tool_log.h"
 
 #include "aeron/sync.h"
@@ -97,6 +101,10 @@ static void usage(void) {
 					"                       [--opt FILE] [--effects-dir <dir>] [--debug-dir <dir>]\n"
 					"                       [--force] [--light-samples N] [--hot-samples N] [--threads N]\n"
 					"                       [--verbose]\n"
+					"       aeron_gltf_cook --ship-light <model.glb> [--skip-tags a,b,c]\n"
+					"                       [--effects-dir <dir>] [--debug-dir <dir>] [--remove]\n"
+					"                       [--print-key] [--light-samples N] [--hot-samples N]\n"
+					"                       [--threads N] [--verbose]\n"
 					"\n"
 					"Cooks an artist-made .gltf into a .glb that the game loads. Its\n"
 					"textures become compressed atlases, and its skin layers become\n"
@@ -157,9 +165,9 @@ static void usage(void) {
 					"flipbook frames; without it, the bake uses the static emission.\n"
 					"\n"
 					"--light-pack-extract writes the light pack of a model that\n"
-					"--emissive-light or --interior-light baked: a file with the model's\n"
-					"baked light, which another machine can add to the same model without\n"
-					"baking it. --key gives the bake's key, as 32 hex digits.\n"
+					"--emissive-light, --interior-light or --ship-light baked: a file with\n"
+					"the model's baked light, which another machine can add to the same\n"
+					"model without baking it. --key gives the bake's key, as 32 hex digits.\n"
 					"--light-pack-attach writes a pack's light into a model in place. It\n"
 					"refuses a damaged pack, a pack whose light doesn't fit the model and,\n"
 					"with --key, a pack with another key.\n"
@@ -183,7 +191,21 @@ static void usage(void) {
 					"model with probes from another bake, such as Blender's, keeps them\n"
 					"unless --force is given. --debug-dir writes images of the light there.\n"
 					"\n"
-					"Both bakes take --light-samples, the light step's samples per texel\n"
+					"--ship-light bakes the light that a cooked ship model's lit surfaces,\n"
+					"such as its windows, cast on the whole ship, with how much of the sky\n"
+					"each point of the hull sees. It writes them into the model in place,\n"
+					"as a lightmap of the model's full-detail level. The ship is baked as\n"
+					"its Default profile shows it: the parts that this profile hides get\n"
+					"no light, give none and cast no shadow. --skip-tags gives material\n"
+					"tags, with commas between them: the materials with one of these tags\n"
+					"give no light. Use it for the lit surfaces that the game hides in\n"
+					"flight, such as engine glows. A model with the light of another bake\n"
+					"keeps it and gets no ship light. --debug-dir writes pictures of the\n"
+					"lightmap there. --remove removes the model's ship light instead of\n"
+					"baking it. --print-key prints the key of the bake that the other\n"
+					"options give, for --light-pack-extract, and bakes nothing.\n"
+					"\n"
+					"The bakes take --light-samples, the light step's samples per texel\n"
 					"(1024 by default), and --hot-samples, its samples for the brightest lit\n"
 					"surfaces (1024 by default). More samples leave less noise and take longer.\n");
 	exit(2);
@@ -646,6 +668,156 @@ static int bake_interior(const char* path, const char* name, const Interior* int
 	return ok ? 0 : 1;
 }
 
+/* Splits the value of --skip-tags, a list of tags with commas between them,
+ * into `names`. It writes over the commas in `list`. Returns false, with a
+ * message, on an empty or malformed tag or on too many tags. */
+static bool read_skip_tags(char* list, const char** names, uint32_t capacity, uint32_t* count) {
+	*count = 0;
+	for (char* tag = list; tag;) {
+		char* comma = strchr(tag, ',');
+		if (comma)
+			*comma = '\0';
+		if (!Aeron_FlightTagValid(tag)) {
+			fprintf(stderr, "[aeron_gltf_cook] --skip-tags: '%s' isn't a tag\n", tag);
+			return false;
+		}
+		if (*count == capacity) {
+			fprintf(stderr, "[aeron_gltf_cook] --skip-tags takes %u tags at most\n", capacity);
+			return false;
+		}
+		names[(*count)++] = tag;
+		tag = comma ? comma + 1 : NULL;
+	}
+	return true;
+}
+
+/* Bakes the ship light of the model at argv[2] in place (ship_light.h),
+ * removes it with --remove, or prints the bake's key with --print-key. */
+static int bake_ship_light(int argc, char** argv) {
+	const char* path = argc > 2 ? argv[2] : NULL;
+	const char* effects_dir = NULL;
+	const char* debug_dir = NULL;
+	const char* tag_names[AERON_FLIGHT_TAG_GROUP_MAX];
+	ShipLightSkippedTags skipped = { tag_names, 0 };
+	bool remove = false, print_key = false;
+	int threads = Aeron_CpuThreadCount();
+	AeronEmissiveLightSamples samples = { 0 };
+	if (!path || path[0] == '-')
+		usage();
+	for (int i = 3; i < argc; i++) {
+		const char* a = argv[i];
+		if (strcmp(a, "--skip-tags") == 0 && i + 1 < argc) {
+			if (!read_skip_tags(argv[++i], tag_names, AERON_FLIGHT_TAG_GROUP_MAX, &skipped.count))
+				return 2;
+		} else if (strcmp(a, "--effects-dir") == 0 && i + 1 < argc) {
+			effects_dir = argv[++i];
+		} else if (strcmp(a, "--debug-dir") == 0 && i + 1 < argc) {
+			debug_dir = argv[++i];
+		} else if (strcmp(a, "--light-samples") == 0 || strcmp(a, "--hot-samples") == 0) {
+			if (!read_samples_option(argc, argv, &i, &samples))
+				return 2;
+		} else if (strcmp(a, "--remove") == 0) {
+			remove = true;
+		} else if (strcmp(a, "--print-key") == 0) {
+			print_key = true;
+		} else if (strcmp(a, "--threads") == 0 && i + 1 < argc) {
+			threads = atoi(argv[++i]);
+			if (threads < 1) {
+				fprintf(stderr, "[aeron_gltf_cook] --threads must be 1 or more\n");
+				return 2;
+			}
+		} else if (strcmp(a, "--verbose") == 0) {
+			ToolLog_SetDetails(1);
+		} else {
+			fprintf(stderr, "[aeron_gltf_cook] unknown arg '%s'\n", a);
+			usage();
+		}
+	}
+	struct stat st;
+	if (effects_dir && (stat(effects_dir, &st) != 0 || !S_ISDIR(st.st_mode))) {
+		fprintf(stderr, "[aeron_gltf_cook] effects folder not found: %s\n", effects_dir);
+		return 2;
+	}
+	uint8_t* bytes = NULL;
+	size_t size = 0;
+	if (!read_whole_file(path, &bytes, &size)) {
+		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] can't read %s", path);
+		return 1;
+	}
+	char name[256];
+	model_name(path, name, sizeof name);
+	uint8_t* out = NULL;
+	size_t out_size = 0;
+	bool ok = false;
+	if (print_key) {
+		char weights_path[4096];
+		uint8_t* weights = NULL;
+		size_t weights_size = 0;
+		uint64_t denoiser[2], key[2];
+		if (!cnn_network_path(AERON_EMISSIVE_LIGHT_DENOISER, weights_path, sizeof weights_path) ||
+			!read_whole_file(weights_path, &weights, &weights_size)) {
+			ToolLog_Write(TOOL_LOG_ERROR,
+						  "[aeron_gltf_cook] can't read the denoiser's weights, %s, in networks/ "
+						  "beside the program",
+						  AERON_EMISSIVE_LIGHT_DENOISER);
+		} else {
+			aeron_emissive_light_denoiser_hash(weights, weights_size, denoiser);
+			ok = ship_light_input_hash(denoiser, bytes, size, effects_dir, &skipped, &samples, key);
+			if (ok)
+				printf("%016llx%016llx\n", (unsigned long long)key[1], (unsigned long long)key[0]);
+			else
+				ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] ship light: %s: can't compute the key",
+							  name);
+		}
+		free(weights);
+	} else if (remove) {
+		char error[256];
+		bool removed = false;
+		ok = aeron_gltf_cook_remove_ship_light(bytes, size, &out, &out_size, &removed, error, sizeof error);
+		if (!ok) {
+			ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] ship light: %s: %s", name, error);
+		} else if (!removed) {
+			ToolLog_Write(TOOL_LOG_INFO, "[aeron_gltf_cook] ship light: %s: the model has no ship light",
+						  name);
+			/* The file stays as it is. */
+			free(out);
+			out = NULL;
+		} else {
+			ToolLog_Write(TOOL_LOG_INFO, "[aeron_gltf_cook] ship light: %s: removed", name);
+		}
+	} else {
+		AeronEmissiveLightGpu* gpu = open_light_gpu();
+		ShipLightReport report;
+		ShipLightResult result = SHIP_LIGHT_FAILED;
+		if (gpu)
+			result = ship_light_bake_glb(bytes, size, name, &skipped, &samples, effects_dir, threads, gpu,
+										 debug_dir, &out, &out_size, &report);
+		aeron_emissive_light_gpu_close(gpu);
+		if (result == SHIP_LIGHT_KEPT)
+			ToolLog_Write(TOOL_LOG_INFO,
+						  "[aeron_gltf_cook] ship light: %s: the model has the light block of another bake, "
+						  "so it keeps it and gets no ship light",
+						  name);
+		else if (result == SHIP_LIGHT_DARK)
+			ToolLog_Write(TOOL_LOG_INFO,
+						  "[aeron_gltf_cook] ship light: %s: no lit surface lights the ship, so it has no "
+						  "ship light",
+						  name);
+		else if (result == SHIP_LIGHT_BAKED)
+			ToolLog_Write(TOOL_LOG_INFO, "[aeron_gltf_cook] ship light: %s: baked in %.1f s: %s", name,
+						  report.seconds, report.summary);
+		ok = result != SHIP_LIGHT_FAILED;
+	}
+	if (ok && out) {
+		ok = aeron_gltf_cook_replace_file(path, out, out_size);
+		if (!ok)
+			ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] can't write %s", path);
+	}
+	free(out);
+	free(bytes);
+	return ok ? 0 : 1;
+}
+
 static int find_interior(int argc, char** argv) {
 	const char* path = argc > 2 ? argv[2] : NULL;
 	const char* settings_path = NULL;
@@ -865,6 +1037,8 @@ int main(int argc, char** argv) {
 		return light_pack(argc, argv);
 	if (strcmp(argv[1], "--interior-light") == 0)
 		return find_interior(argc, argv);
+	if (strcmp(argv[1], "--ship-light") == 0)
+		return bake_ship_light(argc, argv);
 	if (strcmp(argv[1], "--library-json") == 0) {
 		if (argc != 3)
 			usage();

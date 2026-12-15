@@ -49,6 +49,9 @@ typedef enum LightPackPartId {
 	/* This part is the interior light bake's reflection plane. A pack has
 	 * none when the bake set none. */
 	LIGHT_PACK_REFLECTION_PLANE = 5,
+	/* This part is the ship light bake's emissive light block. It has its
+	 * own id so that a pack of one bake is never attached as another's. */
+	LIGHT_PACK_SHIP_LIGHT_BLOCK = 6,
 } LightPackPartId;
 
 typedef struct LightPackPart {

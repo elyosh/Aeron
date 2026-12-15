@@ -137,7 +137,8 @@ typedef struct EmissiveEmitterInput {
 	 * emitter with RGB points, at their average light. A lamp group gives
 	 * its usual light, the light of each image times the share of time that
 	 * it shows. A screen gives white at the default display strength. The
-	 * merged emitter is on no optional part. */
+	 * merged emitter is on no optional part, and the emitters that are on
+	 * one are left out of it. */
 	bool average;
 	/* When `even` is true, emitters place their points on a grid instead of
 	 * at random. Each triangle is cut into squares half a texel wide, and

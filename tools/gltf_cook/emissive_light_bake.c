@@ -49,9 +49,7 @@
 
 /* ---- Triangles ----------------------------------------------------------- */
 
-/* The component of the triangle: the component of its mesh-table row, or of
- * the control that the row belongs to. UINT32_MAX when it has none. */
-static uint32_t triangle_component(const AeronFlightModel* model, uint32_t triangle) {
+uint32_t emissive_triangle_component(const AeronFlightModel* model, uint32_t triangle) {
 	const uint32_t row = (uint32_t)emissive_corner(&model->render, triangle, 0)->component;
 	if (row < model->component_count)
 		return row;
@@ -210,7 +208,7 @@ static void assign_parts(const AeronFlightModel* model, const AeronEmissiveLight
 	uint8_t has_triangles[256];
 	memset(has_triangles, 0, sizeof has_triangles);
 	for (uint32_t t = 0; t < triangle_count; ++t) {
-		const uint32_t component = triangle_component(model, t);
+		const uint32_t component = emissive_triangle_component(model, t);
 		if (component < 256 && (hints->optional_parts[component / 32] >> (component % 32) & 1u))
 			has_triangles[component] = 1;
 	}
@@ -233,7 +231,7 @@ static void assign_parts(const AeronFlightModel* model, const AeronEmissiveLight
 								 "at most %u",
 					  dropped, AERON_FLIGHT_EMISSIVE_LIGHT_MAX_PARTS);
 	for (uint32_t t = 0; t < triangle_count; ++t) {
-		const uint32_t component = triangle_component(model, t);
+		const uint32_t component = emissive_triangle_component(model, t);
 		slots[t] = component < 256 ? slot_of[component] : (uint8_t)EMISSIVE_TRACE_NO_PART;
 	}
 }
