@@ -23,7 +23,7 @@ typedef struct EmissivePacking {
 	uint32_t width, height;
 	uint32_t chart_count;
 	/* Per triangle, the chart, or -1 when it has none: it gets no texels, or
-	 * xatlas dropped it because its area is zero. */
+	 * it is degenerate, with its three points on one line. */
 	int32_t* triangle_chart;
 	/* Per corner of the level-0 index list, its u and v in texels. Zero on
 	 * the triangles without a chart. */
@@ -32,7 +32,8 @@ typedef struct EmissivePacking {
 
 /* Splits the model's level-0 triangles into charts. scales[t] is triangle
  * t's texel scale k: its texel size is the base size times 2^k. Triangles
- * of different scales never share a chart. Returns NULL when out of memory
+ * of different scales never share a chart. A degenerate triangle gets no
+ * chart. Returns NULL when out of memory
  * or when xatlas refuses the mesh, with a message in the tool log. `seconds`
  * receives xatlas's time. */
 EmissiveCharts* emissive_charts_compute(const AeronGltfModel* model, const uint8_t* scales, double* seconds);

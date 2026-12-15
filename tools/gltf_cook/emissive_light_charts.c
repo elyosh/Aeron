@@ -5,6 +5,8 @@
 #include "tool_log.h"
 #include "xatlas_c.h"
 
+#include <float.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +46,43 @@ static void set_xatlas_print(void) {
 		xatlasSetPrint(xatlas_print, false);
 }
 
+/* Returns whether the three points of triangle `t` are on one line, as far
+ * as their floats can tell: the triangle's height is within the rounding of
+ * its coordinates. Its area and its normal are then rounding noise, and it
+ * covers no pixel when it is drawn.
+ *
+ * Such a triangle gets no texels. xatlas only drops a triangle whose area
+ * is almost exactly zero, in its own units. It gives any other one a chart
+ * with as many texels as its area asks for. When a long degenerate triangle
+ * is alone in its chart, the chart has no width, and its area is noise: the
+ * chart becomes a strip that can be 100,000 texels long, and the lightmap
+ * never fits. */
+static bool degenerate_triangle(const AeronGltfModel* model, uint32_t t) {
+	const float* p[3];
+	double largest = 0.0, longest = 0.0;
+	for (int c = 0; c < 3; ++c) {
+		p[c] = model->vertices[model->indices[3 * t + (uint32_t)c]].pos;
+		for (int i = 0; i < 3; ++i)
+			largest = fmax(largest, fabs((double)p[c][i]));
+	}
+	double edges[3][3];
+	for (int c = 0; c < 3; ++c) {
+		double length = 0.0;
+		for (int i = 0; i < 3; ++i) {
+			edges[c][i] = (double)p[(c + 1) % 3][i] - (double)p[c][i];
+			length += edges[c][i] * edges[c][i];
+		}
+		longest = fmax(longest, sqrt(length));
+	}
+	const double cross[3] = { edges[0][1] * edges[1][2] - edges[0][2] * edges[1][1],
+							  edges[0][2] * edges[1][0] - edges[0][0] * edges[1][2],
+							  edges[0][0] * edges[1][1] - edges[0][1] * edges[1][0] };
+	/* The height on the longest edge is twice the area over that edge. It
+	 * is compared to a few times the rounding of the largest coordinate. */
+	const double twice_area = sqrt(cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]);
+	return twice_area <= 4.0 * FLT_EPSILON * largest * longest;
+}
+
 EmissiveCharts* emissive_charts_compute(const AeronGltfModel* model, const uint8_t* scales, double* seconds) {
 	const uint32_t triangle_count = model->index_count / 3;
 	const uint32_t index_count = 3 * triangle_count;
@@ -72,7 +111,7 @@ EmissiveCharts* emissive_charts_compute(const AeronGltfModel* model, const uint8
 		const float spacing = (max_x - min_x + 1.0f) * XATLAS_UNITS_PER_METRE;
 		uint32_t copy_count = 0;
 		for (uint32_t t = 0; t < triangle_count; ++t) {
-			ignore[t] = scales[t] >= EMISSIVE_CHARTS_SCALES;
+			ignore[t] = scales[t] >= EMISSIVE_CHARTS_SCALES || degenerate_triangle(model, t);
 			const uint8_t k = ignore[t] ? 0 : scales[t];
 			for (uint32_t c = 0; c < 3; ++c) {
 				const uint32_t vertex = model->indices[3 * t + c];
