@@ -62,6 +62,9 @@ typedef struct InteriorSurfaceReport {
 	uint64_t light_rays, bounce_rays;
 	double emitter_seconds, xatlas_seconds, layout_seconds, light_seconds, bounce_seconds, denoise_seconds;
 	double seconds;
+	/* The bake failed because the texels don't fit in the largest lightmap,
+	 * even at the largest texel size that it tries. */
+	bool too_large;
 } InteriorSurfaceReport;
 
 typedef struct InteriorSurfaceInput {
@@ -97,6 +100,10 @@ typedef struct InteriorSurfaceInput {
 	/* Bake the sky visibility too. A tunnel has none: the rays that leave
 	 * it through its ends go into the next tunnel segment, not to the sky. */
 	bool sky_visibility;
+	/* The caller goes on without a lightmap when the model is too large for
+	 * one (InteriorSurfaceReport.too_large). The bake then logs that as a
+	 * warning, and not as an error. */
+	bool optional;
 	int jobs;
 	AeronEmissiveLightGpu* gpu;
 } InteriorSurfaceInput;

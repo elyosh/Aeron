@@ -23,7 +23,7 @@
 
 /* The version of the ship light bake, which its block records. Raise it
  * when a change gives another lightmap for the same inputs. */
-#define SHIP_LIGHT_BAKE_VERSION 1
+#define SHIP_LIGHT_BAKE_VERSION 2
 
 /* The materials with one of these tags give no light. The game can hide
  * such a material in flight, as it hides an engine glow at low throttle,
@@ -44,6 +44,9 @@ typedef enum ShipLightResult {
 	/* The model has the emissive light block of another bake, such as a
 	 * cockpit's, and the game reads one block per model. */
 	SHIP_LIGHT_KEPT,
+	/* The model is too large for a lightmap, so it gets none. The tool log
+	 * has a warning with the limits. *out is as for SHIP_LIGHT_DARK. */
+	SHIP_LIGHT_TOO_LARGE,
 	/* The tool log says why. */
 	SHIP_LIGHT_FAILED,
 } ShipLightResult;
@@ -102,6 +105,11 @@ bool ship_light_extract(const uint8_t* glb, size_t size, const uint64_t key[2], 
 						size_t* pack_size, char* error, size_t error_size);
 bool ship_light_attach(const uint8_t* glb, size_t size, const uint8_t* pack, size_t pack_size,
 					   const uint64_t* key, uint8_t** out, size_t* out_size, char* error, size_t error_size);
+
+/* Returns whether the model whose JSON chunk is `json` has a ship light.
+ * A caller that reads only that chunk (GltfJson_Read) can tell this way
+ * which models aeron_gltf_cook_remove_ship_light would change. */
+bool ship_light_json_has_light(const char* json, size_t size);
 
 /* Writes the cooked GLB `in` without its ship light to *out, which the
  * caller frees. *removed says whether it had one. The block of another bake

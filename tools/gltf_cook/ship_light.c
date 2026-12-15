@@ -236,13 +236,17 @@ ShipLightResult ship_light_bake_glb(const uint8_t* glb, size_t size, const char*
 		.samples = samples ? samples->samples : 0u,
 		.hot_samples = samples ? samples->hot_samples : 0u,
 		.sky_visibility = true,
+		.optional = true,
 		.bake = BAKE_NAME,
 		.jobs = jobs,
 		.gpu = gpu,
 	};
 	InteriorSurfaceReport surface_report;
-	if (!interior_surface_bake(&input, &surface, &surface_report))
+	if (!interior_surface_bake(&input, &surface, &surface_report)) {
+		if (surface_report.too_large)
+			result = SHIP_LIGHT_TOO_LARGE;
 		goto done;
+	}
 	if (!surface.width) {
 		result = SHIP_LIGHT_DARK;
 		goto done;
@@ -273,7 +277,7 @@ ShipLightResult ship_light_bake_glb(const uint8_t* glb, size_t size, const char*
 	result = SHIP_LIGHT_BAKED;
 
 done:
-	if (result == SHIP_LIGHT_DARK && had_light) {
+	if ((result == SHIP_LIGHT_DARK || result == SHIP_LIGHT_TOO_LARGE) && had_light) {
 		*out = bare;
 		*out_size = bare_size;
 		bare = NULL;
@@ -303,6 +307,19 @@ bool ship_light_extract(const uint8_t* glb, size_t size, const uint64_t key[2], 
 bool ship_light_attach(const uint8_t* glb, size_t size, const uint8_t* pack, size_t pack_size,
 					   const uint64_t* key, uint8_t** out, size_t* out_size, char* error, size_t error_size) {
 	return light_block_attach(glb, size, &kBlock, pack, pack_size, key, out, out_size, error, error_size);
+}
+
+bool ship_light_json_has_light(const char* json, size_t size) {
+	cJSON* document = cJSON_ParseWithLength(json, size);
+	int* components = NULL;
+	int count = 0, root = 0;
+	const bool found =
+		document && glb_flight_hierarchy(document, &root, &components, &count) &&
+		light_block_is_from(glb_root_extension(document, root, AERON_FLIGHT_MODEL_COOKED_EXTENSION),
+							kBlock.marker);
+	free(components);
+	cJSON_Delete(document);
+	return found;
 }
 
 bool aeron_gltf_cook_remove_ship_light(const uint8_t* in, size_t in_size, uint8_t** out, size_t* out_size,

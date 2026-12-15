@@ -200,7 +200,8 @@ static void usage(void) {
 					"tags, with commas between them: the materials with one of these tags\n"
 					"give no light. Use it for the lit surfaces that the game hides in\n"
 					"flight, such as engine glows. A model with the light of another bake\n"
-					"keeps it and gets no ship light. --debug-dir writes pictures of the\n"
+					"keeps it and gets no ship light. A model that is too large for a\n"
+					"lightmap gets none. --debug-dir writes pictures of the\n"
 					"lightmap there. --remove removes the model's ship light instead of\n"
 					"baking it. --print-key prints the key of the bake that the other\n"
 					"options give, for --light-pack-extract, and bakes nothing.\n"
@@ -802,6 +803,11 @@ static int bake_ship_light(int argc, char** argv) {
 			ToolLog_Write(TOOL_LOG_INFO,
 						  "[aeron_gltf_cook] ship light: %s: no lit surface lights the ship, so it has no "
 						  "ship light",
+						  name);
+		else if (result == SHIP_LIGHT_TOO_LARGE)
+			ToolLog_Write(TOOL_LOG_INFO,
+						  "[aeron_gltf_cook] ship light: %s: the model is too large for a lightmap, so it "
+						  "has no ship light",
 						  name);
 		else if (result == SHIP_LIGHT_BAKED)
 			ToolLog_Write(TOOL_LOG_INFO, "[aeron_gltf_cook] ship light: %s: baked in %.1f s: %s", name,

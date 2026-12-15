@@ -342,9 +342,10 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	};
 	for (int packings = 0;; ++packings) {
 		if (packings == MAX_PACKINGS) {
-			ToolLog_Write(TOOL_LOG_ERROR,
+			ToolLog_Write(in->optional ? TOOL_LOG_WARNING : TOOL_LOG_ERROR,
 						  SURFACE_LOG "the surface light doesn't fit in %u texels and a lightmap of %u x %u",
 						  in->bake, SURFACE_TEXELS, SURFACE_MAX_SIZE, SURFACE_MAX_SIZE);
+			report->too_large = true;
 			ok = false;
 			break;
 		}
