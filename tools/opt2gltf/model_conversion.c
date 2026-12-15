@@ -365,18 +365,19 @@ static bool ends_with_any(const char* name, const char* const* endings, size_t c
 	return false;
 }
 
-/* The game knows these models by the names it gives them: <name>Cockpit and
- * <name>Exterior for the player's craft, <ship>Gunner and <ship>Gunner2 for
- * its gunner seats, and the fallbacks TieCockpit, CombatSimCockpit and
+/* Returns whether the game only shows the model from close. It knows these
+ * models by the names it gives them: <name>Cockpit and <name>Exterior for
+ * the player's craft, <ship>Gunner and <ship>Gunner2 for its gunner seats,
+ * and the fallbacks TieCockpit, CombatSimCockpit and
  * CorellianTransportGunner. A gunner seat with another name in a [Turrets]
  * line is missed, and gets levels of detail it never uses. */
-bool ModelConversion_SeenClose(const char* basename) {
+static bool seen_close(const char* basename) {
 	static const char* const kEndings[] = { "cockpit", "exterior", "gunner", "gunner2" };
 	return ends_with_any(basename, kEndings, sizeof kEndings / sizeof kEndings[0]);
 }
 
-/* The models that ModelConversion_SeenClose finds, except the exterior
- * views, which show the craft from outside. */
+/* The models that seen_close finds, except the exterior views, which show
+ * the craft from outside. */
 bool ModelConversion_GetsEmissiveLight(const char* basename) {
 	static const char* const kEndings[] = { "cockpit", "gunner", "gunner2" };
 	return ends_with_any(basename, kEndings, sizeof kEndings / sizeof kEndings[0]);
@@ -1084,7 +1085,7 @@ bool ModelConversion_Build(const ModelConversion* mc, const char* opt_path, cons
 	else if (ok)
 		ok = prepare_stock(c, mc, basename, opt_path) && place_cockpit(c, opt, opt_path);
 	if (ok) {
-		c->options.model.seen_close = ModelConversion_SeenClose(basename);
+		c->options.model.seen_close = seen_close(basename);
 		c->options.model.emissive_light = ModelConversion_GetsEmissiveLight(basename);
 		/* The classic emission of the model, as physical radiance. */
 		c->options.material.emission_radiance = CLASSIC_RADIANCE;

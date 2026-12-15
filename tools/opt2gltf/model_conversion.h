@@ -142,11 +142,6 @@ bool ModelConversion_Build(const ModelConversion* mc, const char* opt_path, cons
 const OptGltfDocument* ModelConversion_Document(const ModelConversionModel* model);
 void ModelConversion_FreeModel(ModelConversionModel* model);
 
-/* Returns whether the game only shows the model named `basename` from
- * close: the cockpits, the exterior views of the player's craft and the
- * gunner seats. */
-bool ModelConversion_SeenClose(const char* basename);
-
 /* Returns whether the model named `basename` gets the light of its lit
  * surfaces: the cockpits and gunner seats. */
 bool ModelConversion_GetsEmissiveLight(const char* basename);
