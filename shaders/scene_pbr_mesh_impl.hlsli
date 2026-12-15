@@ -1092,19 +1092,20 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     const float3 lightmap_rgb = static_lightmap_sample(i.surface_flags, i.lightmap_uv, lightmap_replaces);
     if (lightmap_replaces) grid_rgb = float3(0.0f, 0.0f, 0.0f);
     /* The grid's box also holds surfaces outside the lit interior, such as
-     * the hull's outer faces. The lightmap's sky share tells them apart,
-     * and such a surface keeps the scene's light. A lightmap without a sky
-     * share gives 0, and the baked light then replaces all of the scene's
-     * light. */
+     * the hull's outer faces. The lightmap's sky visibility tells them
+     * apart, and such a surface keeps the scene's light. A lightmap without
+     * sky visibility gives 0, and the baked light then replaces all of the
+     * scene's light. */
     const float sky = static_lightmap_sky(i.surface_flags, i.lightmap_uv);
 #else
     const float sky = 0.0f;
 #endif
     /* These are the shares of the scene's light that the surface keeps. The
      * ambient light and the environment come from the whole sky, so they
-     * follow the sky share. A directional light comes from one point of the
-     * sky, and the share doesn't say whether the surface sees that point,
-     * so the surface keeps that light only where it sees most of the sky.
+     * follow the sky visibility. A directional light comes from one point of
+     * the sky, and the sky visibility doesn't say whether the surface sees
+     * that point, so the surface keeps that light only where it sees most of
+     * the sky.
      * In a lit room, the surfaces near the door see up to 0.2 of the sky.
      * The open hull sees about 0.75. */
     const float ambient_keep = 1.0f - grid_weight * (1.0f - sky);

@@ -27,9 +27,9 @@
  * and reads that, with no work per frame. The WITH_PROBES flag says that it
  * was baked with the model's probes, so it holds the same light as their
  * grid. With the STATIC_SKY flag, the block has a second static RGB emitter,
- * and each tile has a second entry at scale 1 for it. That entry holds the
- * share of the sky that each texel sees, 0 to 1, as grey. The renderer keeps
- * that share of the scene's own light on the surface.
+ * and each tile has a second entry at scale 1 for it. That entry holds each
+ * texel's sky visibility as grey: how much of the sky the texel sees, 0 to
+ * 1. The renderer keeps that much of the scene's own light on the surface.
  *
  * The block is one little-endian blob, with 4-byte alignment. zstd packs
  * everything after the header as one frame. The layout below is the block
@@ -118,7 +118,7 @@ extern "C" {
 #define AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES 0x4u
 /* Only with STATIC: the block has a second static emitter with three
  * channels, and each tile has a second entry at scale 1, which holds the
- * texels' sky share. */
+ * texels' sky visibility. */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY 0x8u
 /* Table row flags. */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_ROW_COLOUR_FRAME 0x1u
@@ -281,8 +281,7 @@ typedef struct AeronFlightEmissiveLight {
 	uint32_t bc6h_tile_count;
 	uint8_t* bc6h_tiles;
 	/* With the SKY_VISIBILITY flag: for each tile, its 64 texels in row
-	 * order, the share of the sky that each one sees (unorm8). NULL
-	 * otherwise. */
+	 * order, how much of the sky each one sees (unorm8). NULL otherwise. */
 	uint8_t* sky_visibility;
 } AeronFlightEmissiveLight;
 

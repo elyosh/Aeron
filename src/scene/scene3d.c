@@ -3007,8 +3007,8 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 				prepared->emissive_light = AERON_SCENE_EMISSIVE_STATIC;
 			else if (own_set)
 				prepared->emissive_light = AERON_SCENE_EMISSIVE_STATIC | AERON_SCENE_EMISSIVE_REPLACES_PROBES;
-			if (prepared->emissive_light && light->with_sky_share)
-				prepared->emissive_light |= AERON_SCENE_EMISSIVE_SKY_SHARE;
+			if (prepared->emissive_light && light->with_sky_visibility)
+				prepared->emissive_light |= AERON_SCENE_EMISSIVE_SKY_VISIBILITY;
 		}
 		if (prepared->view_mask) {
 			scene_instance_order_key(s, box, &key);

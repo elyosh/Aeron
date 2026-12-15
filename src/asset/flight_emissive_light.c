@@ -582,7 +582,7 @@ static AeronFlightEmissiveLightResult check_static(Reader* r) {
 	if (!(out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC))
 		return AERON_FLIGHT_EMISSIVE_LIGHT_OK;
 	/* The light has one emitter and one entry per tile. With STATIC_SKY, the
-	 * sky share has a second of each. */
+	 * sky visibility has a second of each. */
 	const uint32_t count = out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY ? 2u : 1u;
 	bool emitters = out->emitter_count == count;
 	for (uint32_t k = 0; emitters && k < count; ++k)
@@ -590,7 +590,7 @@ static AeronFlightEmissiveLightResult check_static(Reader* r) {
 	if (!emitters || out->bc4_tile_count || (out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY))
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
 					"a static lightmap must have %s, and no BC4 tiles or sky visibility array",
-					count == 2 ? "two static RGB emitters, for its light and its sky share"
+					count == 2 ? "two static RGB emitters, for its light and its sky visibility"
 							   : "one static RGB emitter");
 	for (uint32_t t = 0; t < out->tile_count; ++t) {
 		const AeronFlightEmissiveTile* tile = &out->tiles[t];

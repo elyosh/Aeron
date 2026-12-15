@@ -271,12 +271,12 @@ static AeronSampler* create_sampler(void) {
  * are at scale 1, so the blocks hold the final values. The texels of the
  * places without a tile are 0: a BC6H block of zeros decodes to 0.
  *
- * With a sky share (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY), each tile has a
- * second entry, and the texture has two halves: the light, then the sky
- * share at the same places, `half` rows lower. Each half ends with one row
- * of empty tiles, so that the sampler's filter never mixes the two. The
- * vertices' V is scaled to the upper half, which puts a texel's sky share at
- * its UV plus (0, 0.5) in every lightmap. */
+ * With sky visibility (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY), each tile
+ * has a second entry, and the texture has two halves: the light, then the
+ * sky visibility at the same places, `half` rows lower. Each half ends with
+ * one row of empty tiles, so that the sampler's filter never mixes the two.
+ * The vertices' V is scaled to the upper half, which puts a texel's sky
+ * visibility at its UV plus (0, 0.5) in every lightmap. */
 static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const AeronFlightEmissiveLight* light,
 											const AeronGltfModel* render, const char* name,
 											AeronEmissiveLightGeometry* geometry) {
@@ -313,7 +313,7 @@ static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const Aeron
 	}
 	for (uint32_t t = 0; t < light->tile_count; ++t) {
 		const AeronFlightEmissiveTile* tile = &light->tiles[t];
-		/* Entry 0 is the light, and entry 1 the sky share. */
+		/* Entry 0 is the light, and entry 1 is the sky visibility. */
 		for (uint32_t entry = 0; entry < (sky ? 2u : 1u); ++entry) {
 			const uint8_t* source = light->bc6h_tiles + (size_t)(tile->bc6h_first + entry) *
 															AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES;
@@ -334,7 +334,7 @@ static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const Aeron
 	}
 	set->is_static = true;
 	set->with_probes = (light->flags & AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES) != 0;
-	set->with_sky_share = sky;
+	set->with_sky_visibility = sky;
 	set->width = light->width;
 	set->height = light->height;
 	set->texel_size = light->texel_size;

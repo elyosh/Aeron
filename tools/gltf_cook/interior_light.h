@@ -36,15 +36,16 @@ typedef struct InteriorSurface {
 	uint32_t corner_count;
 	/* Per texel: the light that reaches it, irradiance / pi in RGB. */
 	float* light;
-	/* This holds the share of the sky that each texel sees, 0 to 1, or -1
-	 * for a texel that no triangle reads. Only the model itself counts as
-	 * hiding the sky. It is NULL for a bake without a sky share. */
+	/* This holds each texel's sky visibility: how much of the sky it sees,
+	 * 0 to 1, or -1 for a texel that no triangle reads. Only the model
+	 * itself counts as hiding the sky. It is NULL for a bake without sky
+	 * visibility. */
 	float* sky;
 	/* All the emitters of the model, merged into one at their average
 	 * light. The grid's light step uses them too. */
 	EmissiveEmitters emitters;
-	/* The game reads the light, and the sky share when the bake has one,
-	 * from this emissive light block. It is a static lightmap baked with
+	/* The game reads the light, and the sky visibility when the bake has
+	 * it, from this emissive light block. It is a static lightmap baked with
 	 * the probes, at strength 1, in BC6H. */
 	AeronFlightEmissiveLight* block;
 } InteriorSurface;
@@ -70,9 +71,9 @@ typedef struct InteriorSurfaceInput {
 	 * and the passes of the bounce, 0 for the defaults
 	 * (EMISSIVE_LIGHT_SAMPLES, EMISSIVE_LIGHT_HOT_SAMPLES and 2). */
 	uint32_t samples, hot_samples, bounces;
-	/* Bake the sky share too. A tunnel has none: the rays that leave it
-	 * through its ends go into the next tunnel segment, not to the sky. */
-	bool sky_share;
+	/* Bake the sky visibility too. A tunnel has none: the rays that leave
+	 * it through its ends go into the next tunnel segment, not to the sky. */
+	bool sky_visibility;
 	int jobs;
 	AeronEmissiveLightGpu* gpu;
 } InteriorSurfaceInput;
@@ -157,16 +158,16 @@ typedef struct InteriorLightReport {
  * cockpit bake keeps it and gets no lightmap, as the game reads one block per
  * model. The model also gets a reflection plane on the floor when enough of
  * the floor is smooth, or when `entry` turns it on, and loses any plane it
- * had otherwise. A tunnel (`entry->tunnel`) gets a lightmap without a sky
- * share, and no reflection plane. On INTERIOR_LIGHT_BAKED, *out holds the new
- * GLB, which the caller frees, and *report gives the result for the caller to
- * log. The details go to the tool log. A model with probes from another bake
+ * had otherwise. A tunnel (`entry->tunnel`) gets a lightmap without sky
+ * visibility, and no reflection plane. On INTERIOR_LIGHT_BAKED, *out holds
+ * the new GLB, which the caller frees, and *report gives the result for the
+ * caller to log. The details go to the tool log. A model with probes from another bake
  * keeps them, unless `force` is set.
  *
  * With `debug_dir`, it writes these images there:
  * - <name>_surface.png: the lightmap;
- * - <name>_sky.png: the lightmap's sky share as grey, where white is 1; the
- *   texels that no triangle reads are dark blue; a tunnel has none;
+ * - <name>_sky.png: the lightmap's sky visibility as grey, where white is 1;
+ *   the texels that no triangle reads are dark blue; a tunnel has none;
  * - <name>_view.png: what the probes see, as a panorama from 3 m above the
  *   floor point, or from the middle of a tunnel's box;
  * - <name>_light.png: the same panorama, with only the light that reaches

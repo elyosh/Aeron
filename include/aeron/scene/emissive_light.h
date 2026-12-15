@@ -48,12 +48,13 @@ typedef struct AeronEmissiveLightSet {
 	/* With is_static: the lightmap was baked with the model's probes
 	 * (AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES). */
 	bool with_probes;
-	/* With is_static: `lightmap` also holds the texels' sky share
+	/* With is_static: `lightmap` also holds the texels' sky visibility
 	 * (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY). It is 2 x (height + 8)
-	 * texels tall: the light in the upper half and the sky share in the
-	 * lower half, each with 8 empty rows under it. The V of `uvs` is scaled
-	 * to the upper half, so a texel's sky share is at its UV plus (0, 0.5). */
-	bool with_sky_share;
+	 * texels tall: the light is in the upper half and the sky visibility in
+	 * the lower half, each with 8 empty rows under it. The V of `uvs` is
+	 * scaled to the upper half, so a texel's sky visibility is at its UV
+	 * plus (0, 0.5). */
+	bool with_sky_visibility;
 	/* RGBA16F, width x height texels: the light in rgb, as irradiance / pi,
 	 * and the sky visibility in alpha. The PBR shaders sample it with
 	 * `sampler`, linear and clamped to the edge. Its light starts at 0,
