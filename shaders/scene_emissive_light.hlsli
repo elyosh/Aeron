@@ -51,6 +51,21 @@ float4 emissive_light_sample(uint surface_flags, float2 lightmap_uv)
     return float4(strength * lm.rgb, sky);
 }
 
+/* Returns how much of its SSAO a surface gives up, from 0 to 1. A static
+ * lightmap that adds its light and has the sky visibility already holds the
+ * occlusion of the model by itself, at a finer scale than the SSAO in most
+ * views. With both, the same shapes are darkened twice. So the SSAO fades
+ * as the sky occlusion's strength goes up. Returns 0 for any other
+ * surface. */
+float emissive_light_ssao_fade(uint surface_flags, float2 lightmap_uv)
+{
+    const uint added_with_sky = PBR_SURFACE_STATIC_LIGHTMAP | PBR_SURFACE_LIGHTMAP_SKY;
+    if ((surface_flags & (added_with_sky | PBR_SURFACE_LIGHTMAP_REPLACES_PROBES)) != added_with_sky ||
+        lightmap_uv.x < 0.0f)
+        return 0.0f;
+    return fs_emissive_light_strengths.w;
+}
+
 /* Returns the light of a static lightmap that replaces the diffuse light of
  * the probe grid, which only the `lightmap` variants read. It is
  * irradiance / pi at strength 1. Sets `replaces` where the surface takes

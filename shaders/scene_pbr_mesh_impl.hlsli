@@ -1143,6 +1143,7 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
         screen_key_visibility = visibility.z;
         if (ssao_intensity > 0.0f) {
             ao = lerp(1.0f, pow(saturate(visibility.x), ssao_power), ssao_intensity);
+            ao = lerp(ao, 1.0f, emissive_light_ssao_fade(i.surface_flags, i.lightmap_uv));
         }
     }
 

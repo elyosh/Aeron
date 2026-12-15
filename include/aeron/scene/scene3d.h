@@ -926,7 +926,9 @@ typedef struct AeronSceneEmissiveLightSettings {
 	float sky_occlusion;
 	/* The same two settings for the static lightmaps that weren't baked
 	 * with their model's probes, such as a ship's. A lightmap baked with
-	 * probes uses its probe set's strength, and neither of these. */
+	 * probes uses its probe set's strength, and neither of these. This sky
+	 * occlusion also replaces the SSAO on the surfaces that have it: at 1
+	 * they get no SSAO, and at 0 they get all of it. */
 	float static_strength;
 	float static_sky_occlusion;
 } AeronSceneEmissiveLightSettings;
