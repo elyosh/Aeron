@@ -918,19 +918,10 @@ typedef struct AeronSceneEmissiveLightSettings {
 	 * drawn, and 0 turns the light off. From 0 to
 	 * AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH. */
 	float strength;
-	/* How much the model's walls hide the light from outside it: the
-	 * environment, its reflections and the world ambient. It uses the sky
-	 * visibility that the bake stores. 1 hides all the light that the walls
-	 * block, and 0 turns it off. From 0 to 1. It doesn't depend on the
-	 * strength. */
-	float sky_occlusion;
-	/* The same two settings for the static lightmaps that weren't baked
-	 * with their model's probes, such as a ship's. A lightmap baked with
-	 * probes uses its probe set's strength, and neither of these. This sky
-	 * occlusion also replaces the SSAO on the surfaces that have it: at 1
-	 * they get no SSAO, and at 0 they get all of it. */
+	/* The same for the static lightmaps that weren't baked with their
+	 * model's probes, such as a ship's. A lightmap baked with probes uses
+	 * its probe set's strength. */
 	float static_strength;
-	float static_sky_occlusion;
 } AeronSceneEmissiveLightSettings;
 
 /* Persists across frames. The four values are 1 by default. */

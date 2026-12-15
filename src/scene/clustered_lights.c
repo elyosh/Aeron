@@ -231,8 +231,6 @@ void AeronSceneClusteredLights_Bind(AeronScene3D* s, AeronRenderPass* pass) {
 	/* A static lightmap holds the light at an emission scale of 1. The
 	 * animated lightmap's passes already apply the scale. */
 	lighting.emissive_light_strengths[1] = s->emissive_light.static_strength * AeronScene_EmissiveScale();
-	lighting.emissive_light_strengths[2] = s->emissive_light.sky_occlusion;
-	lighting.emissive_light_strengths[3] = s->emissive_light.static_sky_occlusion;
 	s->lighting_uniform = lighting;
 	/* This block has no probe set and no light list. A draw that needs one
 	 * sends the block again with its own. */

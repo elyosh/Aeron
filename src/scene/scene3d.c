@@ -426,9 +426,7 @@ AeronScene3D* AeronScene_Create(const AeronScene3DDesc* desc) {
 	s->exposure = 1.0f;
 	s->image_radiance = 1.0f;
 	s->emissive_light.strength = 1.0f;
-	s->emissive_light.sky_occlusion = 1.0f;
 	s->emissive_light.static_strength = 1.0f;
-	s->emissive_light.static_sky_occlusion = 1.0f;
 	s->probe_light = 1.0f;
 	s->probe_tint[0] = s->probe_tint[1] = s->probe_tint[2] = 1.0f;
 	if (!scene_calculate_render_dims(s, s->temporal_active_mode, &s->render_w, &s->render_h)) {
@@ -1845,20 +1843,17 @@ void AeronScene_SetImageRadiance(AeronScene3D* s, float radiance) {
 		s->image_radiance = radiance;
 }
 
-/* Returns `value` limited to 0..`highest`, and 0 when it isn't finite. */
-static float emissive_light_setting(float value, float highest) {
-	return isfinite(value) ? fminf(fmaxf(value, 0.0f), highest) : 0.0f;
+/* Returns `value` limited to the range of a strength, and 0 when it isn't
+ * finite. */
+static float emissive_light_strength(float value) {
+	return isfinite(value) ? fminf(fmaxf(value, 0.0f), AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH) : 0.0f;
 }
 
 void AeronScene_SetEmissiveLightSettings(AeronScene3D* s, const AeronSceneEmissiveLightSettings* settings) {
 	if (!s || !settings)
 		return;
-	s->emissive_light.strength =
-		emissive_light_setting(settings->strength, AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH);
-	s->emissive_light.sky_occlusion = emissive_light_setting(settings->sky_occlusion, 1.0f);
-	s->emissive_light.static_strength =
-		emissive_light_setting(settings->static_strength, AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH);
-	s->emissive_light.static_sky_occlusion = emissive_light_setting(settings->static_sky_occlusion, 1.0f);
+	s->emissive_light.strength = emissive_light_strength(settings->strength);
+	s->emissive_light.static_strength = emissive_light_strength(settings->static_strength);
 }
 
 void AeronScene_SetPbrEnvironment(AeronScene3D* s, const AeronScenePbrEnvironment* environment) {

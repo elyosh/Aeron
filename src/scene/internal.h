@@ -473,9 +473,8 @@ typedef struct AeronSceneLightingUniformGPU {
 	uint32_t light_list_indices[4];
 	AeronSceneFarLightGPU far_lights[AERON_SCENE_LIGHT_LIST_FAR_MAX];
 	AeronSceneFogGPU fog;
-	/* AeronSceneEmissiveLightSettings: the strength, the static strength
-	 * times the emission's scale, the sky occlusion, the static sky
-	 * occlusion. */
+	/* AeronSceneEmissiveLightSettings: the strength, then the static
+	 * strength times the emission's scale. The last two aren't used. */
 	float emissive_light_strengths[4];
 } AeronSceneLightingUniformGPU;
 

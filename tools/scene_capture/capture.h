@@ -243,9 +243,7 @@ typedef struct CaptureGameScene {
 	int lod_tint; /* the debug tint by level, in builds with the debug UI */
 	/* game_scene.emissive_light (AeronSceneEmissiveLightSettings). */
 	float emissive_light_strength;
-	float emissive_light_sky_occlusion;
 	float emissive_light_static_strength;
-	float emissive_light_static_sky_occlusion;
 	/* game_scene.isolate: the PBR term shown alone, as the game's debug
 	 * view, in builds with the debug UI; 0 for none. */
 	int isolate;

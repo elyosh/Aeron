@@ -27,9 +27,9 @@ float static_lightmap_sky_at(float2 lightmap_uv)
 
 /* Returns the light that the surface takes from the animated lightmap or
  * from a static lightmap that adds its light, times its strength, in rgb.
- * In a, returns the share of the light from outside the model that reaches
- * the surface, after the sky occlusion's strength. Returns (0, 0, 0, 1)
- * where the surface takes neither lightmap. */
+ * In a, returns the sky visibility: the share of the light from outside the
+ * model that reaches the surface. The animated lightmap has it in a.
+ * Returns (0, 0, 0, 1) where the surface takes neither lightmap. */
 float4 emissive_light_sample(uint surface_flags, float2 lightmap_uv)
 {
     /* A lightmap that replaces the probes' light also has
@@ -42,28 +42,22 @@ float4 emissive_light_sample(uint surface_flags, float2 lightmap_uv)
         return float4(0.0f, 0.0f, 0.0f, 1.0f);
     float4 lm = g_emissive_light.SampleLevel(g_emissive_light_sampler, lightmap_uv, 0.0f);
     if (kind == PBR_SURFACE_EMISSIVE_LIGHT)
-        return float4(fs_emissive_light_strengths.x * lm.rgb, lerp(1.0f, lm.a, fs_emissive_light_strengths.z));
+        return float4(fs_emissive_light_strengths.x * lm.rgb, lm.a);
     const bool  dark = (surface_flags & PBR_SURFACE_LIGHTMAP_DARK) != 0u;
     const float strength = dark ? 0.0f : fs_emissive_light_strengths.y;
-    float sky = 1.0f;
-    if ((surface_flags & PBR_SURFACE_LIGHTMAP_SKY) != 0u)
-        sky = lerp(1.0f, static_lightmap_sky_at(lightmap_uv), fs_emissive_light_strengths.w);
-    return float4(strength * lm.rgb, sky);
+    const bool  has_sky = (surface_flags & PBR_SURFACE_LIGHTMAP_SKY) != 0u;
+    return float4(strength * lm.rgb, has_sky ? static_lightmap_sky_at(lightmap_uv) : 1.0f);
 }
 
-/* Returns how much of its SSAO a surface gives up, from 0 to 1. A static
- * lightmap that adds its light and has the sky visibility already holds the
- * occlusion of the model by itself, at a finer scale than the SSAO in most
- * views. With both, the same shapes are darkened twice. So the SSAO fades
- * as the sky occlusion's strength goes up. Returns 0 for any other
- * surface. */
-float emissive_light_ssao_fade(uint surface_flags, float2 lightmap_uv)
+/* Returns whether the surface takes no SSAO. A static lightmap that adds
+ * its light and has the sky visibility already holds the occlusion of the
+ * model by itself, at a finer scale than the SSAO in most views. With both,
+ * the same shapes would be darkened twice. */
+bool emissive_light_replaces_ssao(uint surface_flags, float2 lightmap_uv)
 {
     const uint added_with_sky = PBR_SURFACE_STATIC_LIGHTMAP | PBR_SURFACE_LIGHTMAP_SKY;
-    if ((surface_flags & (added_with_sky | PBR_SURFACE_LIGHTMAP_REPLACES_PROBES)) != added_with_sky ||
-        lightmap_uv.x < 0.0f)
-        return 0.0f;
-    return fs_emissive_light_strengths.w;
+    return (surface_flags & (added_with_sky | PBR_SURFACE_LIGHTMAP_REPLACES_PROBES)) == added_with_sky &&
+           lightmap_uv.x >= 0.0f;
 }
 
 /* Returns the light of a static lightmap that replaces the diffuse light of

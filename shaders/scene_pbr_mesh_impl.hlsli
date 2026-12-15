@@ -1141,9 +1141,8 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
         float4 visibility = read_screen_visibility(g_ao, i.position.xy, i.position.z, screen_visibility_matched);
         screen_shadow_visibility = visibility.y;
         screen_key_visibility = visibility.z;
-        if (ssao_intensity > 0.0f) {
+        if (ssao_intensity > 0.0f && !emissive_light_replaces_ssao(i.surface_flags, i.lightmap_uv)) {
             ao = lerp(1.0f, pow(saturate(visibility.x), ssao_power), ssao_intensity);
-            ao = lerp(ao, 1.0f, emissive_light_ssao_fade(i.surface_flags, i.lightmap_uv));
         }
     }
 
@@ -1494,7 +1493,7 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
      * Cycles' Diffuse Direct pass of a scene lit only by its emission. */
     else if (isolate == 13) lit = emissive_light_rgb;
     /* The share of the light from outside the model that reaches the
-     * surface, after the sky occlusion's strength. */
+     * surface. */
     else if (isolate == 14) lit = sky_visibility.xxx;
     if (isolate >= 4) { _out.color = float4(lit, 1.0f); return _out; }
 #endif

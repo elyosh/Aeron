@@ -866,9 +866,7 @@ static void set_game_lighting(AeronScene3D* scene, const CaptureConfig* config) 
 	AeronScene_SetEmissiveLightSettings(scene,
 										&(AeronSceneEmissiveLightSettings) {
 											.strength = game->emissive_light_strength,
-											.sky_occlusion = game->emissive_light_sky_occlusion,
 											.static_strength = game->emissive_light_static_strength,
-											.static_sky_occlusion = game->emissive_light_static_sky_occlusion,
 										});
 	/* As the game's debug view of one PBR term. */
 	if (game->isolate)

@@ -1002,9 +1002,10 @@ static int load_game_model_lod(const AeronConfigNode* node, CaptureGameScene* ga
 	return game_bool(node, "tint", 0, &game->lod_tint);
 }
 
-/* Reads key `key` of game_scene.emissive_light into `out`, which keeps its
- * value when the key is missing. The value must be from 0 to `highest`. */
-static int emissive_light_setting(const AeronConfigNode* node, const char* key, float highest, float* out) {
+/* Reads key `key` of game_scene.emissive_light, a strength, into `out`,
+ * which keeps its value when the key is missing. */
+static int emissive_light_strength(const AeronConfigNode* node, const char* key, float* out) {
+	const float highest = AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH;
 	const AeronConfigNode* value = AeronConfigNode_MapGet(node, key);
 	if (value && (!scalar(value, out) || !(*out >= 0.0f && *out <= highest))) {
 		fprintf(stderr, "game_scene.emissive_light.%s must be 0..%g\n", key, (double)highest);
@@ -1014,15 +1015,10 @@ static int emissive_light_setting(const AeronConfigNode* node, const char* key, 
 }
 
 static int load_game_emissive_light(const AeronConfigNode* node, CaptureGameScene* game) {
-	static const char* const keys[] = { "strength", "sky_occlusion", "static_strength",
-										"static_sky_occlusion" };
-	const float highest = AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH;
+	static const char* const keys[] = { "strength", "static_strength" };
 	return only_keys(node, "game_scene.emissive_light", keys, sizeof keys / sizeof keys[0]) &&
-		   emissive_light_setting(node, "strength", highest, &game->emissive_light_strength) &&
-		   emissive_light_setting(node, "sky_occlusion", 1.0f, &game->emissive_light_sky_occlusion) &&
-		   emissive_light_setting(node, "static_strength", highest, &game->emissive_light_static_strength) &&
-		   emissive_light_setting(node, "static_sky_occlusion", 1.0f,
-								  &game->emissive_light_static_sky_occlusion);
+		   emissive_light_strength(node, "strength", &game->emissive_light_strength) &&
+		   emissive_light_strength(node, "static_strength", &game->emissive_light_static_strength);
 }
 
 static int load_game_scene(AeronVfs* vfs, const AeronConfigFile* yaml, CaptureConfig* config) {
@@ -1192,9 +1188,7 @@ static int load_game_scene(AeronVfs* vfs, const AeronConfigFile* yaml, CaptureCo
 	const AeronConfigNode* isolate = AeronConfigNode_MapGet(node, "isolate");
 	game->lod_force = -1;
 	game->emissive_light_strength = 1.0f;
-	game->emissive_light_sky_occlusion = 1.0f;
 	game->emissive_light_static_strength = 1.0f;
-	game->emissive_light_static_sky_occlusion = 1.0f;
 	game->isolate = isolate ? (int)AeronConfigNode_Int(isolate, -1) : 0;
 	if (isolate &&
 		(AeronConfigNode_Type(isolate) != AERON_CONFIG_INT || game->isolate < 0 || game->isolate > 14)) {
