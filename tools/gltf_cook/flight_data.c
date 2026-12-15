@@ -15,6 +15,7 @@
 
 #include "flight_data.h"
 #include "cooked_glb.h"
+#include "light_block.h"
 #include "lod_generate.h"
 
 #include "aeron/asset/flight_model.h"
@@ -429,30 +430,6 @@ done:
 
 /* ===== Probes from memory ============================================ */
 
-/* Removes buffer view `view` and its bytes when it is the last view and
- * ends the binary chunk, as after an earlier bake. The chunk can end with up
- * to 3 bytes of padding after it. Returns false when it isn't the last. */
-static bool drop_last_view(Glb* glb, int view) {
-	cJSON* views = cJSON_GetObjectItemCaseSensitive(glb->json, "bufferViews");
-	if (view != cJSON_GetArraySize(views) - 1)
-		return false;
-	const cJSON* last = cJSON_GetArrayItem(views, view);
-	const cJSON* offset = cJSON_GetObjectItemCaseSensitive(last, "byteOffset");
-	const cJSON* length = cJSON_GetObjectItemCaseSensitive(last, "byteLength");
-	const cJSON* buffer_index = cJSON_GetObjectItemCaseSensitive(last, "buffer");
-	cJSON* buffer = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(glb->json, "buffers"), 0);
-	if (!cJSON_IsNumber(offset) || !cJSON_IsNumber(length) || !buffer ||
-		offset->valuedouble + length->valuedouble > (double)glb->bin_size ||
-		offset->valuedouble + length->valuedouble + 4.0 <= (double)glb->bin_size ||
-		(buffer_index && (!cJSON_IsNumber(buffer_index) || buffer_index->valueint != 0)))
-		return false;
-	glb->bin_size = (size_t)offset->valuedouble;
-	cJSON_DeleteItemFromArray(views, view);
-	cJSON_DeleteItemFromObjectCaseSensitive(buffer, "byteLength");
-	cJSON_AddNumberToObject(buffer, "byteLength", (double)glb->bin_size);
-	return true;
-}
-
 /* The root's cooked extension, or NULL when the GLB isn't a flight model. */
 static cJSON* cooked_root(Glb* glb) {
 	int root = 0, count = 0;
@@ -486,24 +463,9 @@ static void remove_probes(Glb* glb, cJSON* cooked) {
 	const cJSON* cubes = cJSON_GetObjectItemCaseSensitive(old, "cubes");
 	const cJSON* grid = cJSON_GetObjectItemCaseSensitive(old, "grid");
 	if (cJSON_IsNumber(cubes) && cJSON_IsNumber(grid) && grid->valueint == cubes->valueint + 1 &&
-		drop_last_view(glb, grid->valueint))
-		drop_last_view(glb, cubes->valueint);
+		glb_drop_last_view(glb, grid->valueint))
+		glb_drop_last_view(glb, cubes->valueint);
 	cJSON_DeleteItemFromObjectCaseSensitive(cooked, "probeData");
-}
-
-/* Removes the interior light bake's lightmap from the root's cooked object
- * `cooked`: the `emissiveLightData` with an `interiorLight` key. Its view
- * goes too when it ends the file, as after the bake. Returns false when
- * there is no such lightmap. */
-static bool remove_interior_lightmap(Glb* glb, cJSON* cooked) {
-	const cJSON* block = cJSON_GetObjectItemCaseSensitive(cooked, "emissiveLightData");
-	const cJSON* view = cJSON_GetObjectItemCaseSensitive(block, "bufferView");
-	if (!cJSON_GetObjectItemCaseSensitive(block, "interiorLight"))
-		return false;
-	if (cJSON_IsNumber(view))
-		drop_last_view(glb, view->valueint);
-	cJSON_DeleteItemFromObjectCaseSensitive(cooked, "emissiveLightData");
-	return true;
 }
 
 /* Sets the model root's `reflectionPlane` to `plane`, or removes it when
@@ -647,7 +609,7 @@ bool aeron_gltf_cook_remove_interior_light(const uint8_t* in, size_t in_size, ui
 	if (!ok)
 		cook_error(error, error_size, "the file isn't a cooked AERON_flight_model GLB");
 	/* The lightmap goes first: the bake adds it after the probes. */
-	if (ok && remove_interior_lightmap(&glb, cooked))
+	if (ok && light_block_drop(&glb, cooked, LIGHT_BLOCK_INTERIOR_MARKER))
 		*removed = true;
 	const cJSON* probe_data = cJSON_GetObjectItemCaseSensitive(cooked, "probeData");
 	if (ok && cJSON_GetObjectItemCaseSensitive(probe_data, "interiorLight")) {

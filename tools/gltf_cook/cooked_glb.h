@@ -2,7 +2,7 @@
 #define AERON_GLTF_COOK_COOKED_GLB_H
 
 /* A cooked GLB opened for changes: its JSON and its binary chunk. The steps
- * that add cooked data to a model (flight_data.c, emissive_light.c) append
+ * that add cooked data to a model (flight_data.c, light_block.c) append
  * their data as buffer views and reference them from the nodes'
  * AERON_flight_model_cooked objects. */
 
@@ -26,6 +26,11 @@ bool glb_parse(const uint8_t* bytes, size_t size, Glb* glb);
 void glb_free(Glb* glb);
 /* Appends `bytes` 4-byte aligned as a new buffer view of buffer 0. */
 bool glb_append_view(Glb* glb, const uint8_t* bytes, size_t size, uint32_t* view_index);
+/* Removes buffer view `view` and its bytes when it is the last view and
+ * ends the binary chunk, which it does after a bake appended it. The chunk
+ * can end with up to 3 bytes of padding after it. Returns false, and
+ * changes nothing, when it isn't the last. */
+bool glb_drop_last_view(Glb* glb, int view);
 /* Finds the bytes of the buffer view whose index is the number `index`, in
  * the binary chunk. Returns false when `index` isn't the index of a view
  * inside the chunk. */
@@ -33,6 +38,9 @@ bool glb_view_bytes(const Glb* glb, const cJSON* index, const uint8_t** bytes, s
 /* Writes the GLB. The caller frees *out. */
 bool glb_serialize(const Glb* glb, uint8_t** out, size_t* out_size);
 
+/* The extension `name` of node `root`, or NULL when the node doesn't have
+ * it. Unlike glb_cooked_extension, this adds nothing to the model. */
+cJSON* glb_root_extension(cJSON* json, int root, const char* name);
 /* The node's AERON_flight_model_cooked object, made when it is missing.
  * NULL when the node doesn't exist or memory runs out. */
 cJSON* glb_cooked_extension(cJSON* json, int node_index);

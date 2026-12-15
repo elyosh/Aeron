@@ -13,6 +13,7 @@
 #include "envmap.h"
 #include "flight_data.h"
 #include "interior_probes.h"
+#include "light_block.h"
 #include "light_pack.h"
 #include "png_write.h"
 
@@ -186,6 +187,15 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 	return ok;
 }
 
+/* The interior light bake marks its block, because the block holds the light
+ * of the probes that the bake also writes. The block goes in the bake's
+ * light packs beside the probes. */
+static const LightBlockKind kBlock = { .marker = LIGHT_BLOCK_INTERIOR_MARKER,
+									   .marker_version = INTERIOR_LIGHT_BAKE_VERSION,
+									   .pack_part = LIGHT_PACK_LIGHT_BLOCK,
+									   .name = "interior light",
+									   .needs_probes = true };
+
 /* Tells whether the cooked GLB has an emissive light block from another
  * bake, such as the cockpit bake. The game reads one block per model, so
  * such a model keeps its block and gets no lightmap. */
@@ -193,20 +203,15 @@ static bool has_other_block(const uint8_t* glb, size_t size) {
 	Glb g = { 0 };
 	int root = 0, count = 0;
 	int* components = NULL;
-	const cJSON* block =
-		glb_parse(glb, size, &g) && glb_flight_hierarchy(g.json, &root, &components, &count)
-			? cJSON_GetObjectItemCaseSensitive(glb_cooked_extension(g.json, root), "emissiveLightData")
-			: NULL;
-	const bool other = block && !cJSON_GetObjectItemCaseSensitive(block, "interiorLight");
+	const bool other = glb_parse(glb, size, &g) && glb_flight_hierarchy(g.json, &root, &components, &count) &&
+					   light_block_from_other_bake(glb_cooked_extension(g.json, root), kBlock.marker);
 	free(components);
 	glb_free(&g);
 	return other;
 }
 
-/* Adds the lightmap's block `block` to the model in *glb as its emissive
- * light block, with an `interiorLight` key that marks it as this bake's,
- * and checks that the model loads with it. The model must have this bake's
- * probes already. Returns NULL, or what went wrong. */
+/* Adds the lightmap's block `block` to the model in *glb, which must have
+ * this bake's probes already. Returns NULL, or what went wrong. */
 static const char* add_block(const uint8_t* block, size_t block_size, uint64_t mesh_hash, uint8_t** glb,
 							 size_t* size) {
 	Glb g = { 0 };
@@ -214,36 +219,15 @@ static const char* add_block(const uint8_t* block, size_t block_size, uint64_t m
 	int* components = NULL;
 	uint8_t* out = NULL;
 	size_t out_size = 0;
-	uint32_t view = 0;
-	const char* problem = NULL;
-	cJSON* cooked = glb_parse(*glb, *size, &g) && glb_flight_hierarchy(g.json, &root, &components, &count)
-						? glb_cooked_extension(g.json, root)
-						: NULL;
-	if (!cooked || cJSON_GetObjectItemCaseSensitive(cooked, "emissiveLightData") ||
-		!glb_append_view(&g, block, block_size, &view) ||
-		!glb_add_reference(cooked, "emissiveLightData", "meshHash", view, mesh_hash) ||
-		!cJSON_AddNumberToObject(cJSON_GetObjectItemCaseSensitive(cooked, "emissiveLightData"),
-								 "interiorLight", INTERIOR_LIGHT_BAKE_VERSION) ||
-		!glb_serialize(&g, &out, &out_size)) {
-		problem = "the lightmap can't be added to the model";
-		goto done;
+	const char* problem =
+		glb_parse(*glb, *size, &g) && glb_flight_hierarchy(g.json, &root, &components, &count)
+			? light_block_add(&g, root, &kBlock, block, block_size, mesh_hash, &out, &out_size)
+			: "the model with its new probes can't be read";
+	if (!problem) {
+		free(*glb);
+		*glb = out;
+		*size = out_size;
 	}
-	AeronFlightModel model;
-	bool loads = Aeron_FlightModelBuildMemory(out, out_size, "interior light", &model);
-	if (loads) {
-		loads = model.emissive_light != NULL && model.probes != NULL;
-		Aeron_FlightModelFree(&model);
-	}
-	if (!loads) {
-		problem = "the model doesn't load with its lightmap";
-		goto done;
-	}
-	free(*glb);
-	*glb = out;
-	*size = out_size;
-	out = NULL;
-done:
-	free(out);
 	free(components);
 	glb_free(&g);
 	return problem;
@@ -1149,14 +1133,7 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 		return INTERIOR_LIGHT_FAILED;
 	}
 	const AeronGltfModel* render = &model.render;
-	const AeronFaceBvhGeometry geometry = {
-		.positions = render->vertex_count ? render->vertices[0].pos : NULL,
-		.position_stride = sizeof *render->vertices,
-		.position_count = render->vertex_count,
-		.triangles = render->indices,
-		.triangle_stride = 3 * sizeof *render->indices,
-		.triangle_count = render->index_count / 3,
-	};
+	const AeronFaceBvhGeometry geometry = light_block_render_geometry(&model);
 	AeronFaceBvh* bvh = NULL;
 	EmissiveTracer* tracer = NULL;
 	ModelTexels texels;
@@ -1480,15 +1457,7 @@ bool interior_light_attach(const uint8_t* glb, size_t size, const uint8_t* pack_
 		snprintf(error, error_size, "the model doesn't load");
 		return false;
 	}
-	const AeronGltfModel* render = &model.render;
-	const AeronFaceBvhGeometry geometry = {
-		.positions = render->vertex_count ? render->vertices[0].pos : NULL,
-		.position_stride = sizeof *render->vertices,
-		.position_count = render->vertex_count,
-		.triangles = render->indices,
-		.triangle_stride = 3 * sizeof *render->indices,
-		.triangle_count = render->index_count / 3,
-	};
+	const AeronFaceBvhGeometry geometry = light_block_render_geometry(&model);
 	const uint64_t mesh_hash = AeronFaceBvh_MeshHash(&geometry);
 	Aeron_FlightModelFree(&model);
 	const InteriorParts parts = {

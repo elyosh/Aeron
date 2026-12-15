@@ -140,6 +140,32 @@ bool glb_serialize(const Glb* glb, uint8_t** out, size_t* out_size) {
 	return true;
 }
 
+bool glb_drop_last_view(Glb* glb, int view) {
+	cJSON* views = cJSON_GetObjectItemCaseSensitive(glb->json, "bufferViews");
+	if (view != cJSON_GetArraySize(views) - 1)
+		return false;
+	const cJSON* last = cJSON_GetArrayItem(views, view);
+	const cJSON* offset = cJSON_GetObjectItemCaseSensitive(last, "byteOffset");
+	const cJSON* length = cJSON_GetObjectItemCaseSensitive(last, "byteLength");
+	const cJSON* buffer_index = cJSON_GetObjectItemCaseSensitive(last, "buffer");
+	cJSON* buffer = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(glb->json, "buffers"), 0);
+	if (!cJSON_IsNumber(offset) || !cJSON_IsNumber(length) || !buffer ||
+		offset->valuedouble + length->valuedouble > (double)glb->bin_size ||
+		offset->valuedouble + length->valuedouble + 4.0 <= (double)glb->bin_size ||
+		(buffer_index && (!cJSON_IsNumber(buffer_index) || buffer_index->valueint != 0)))
+		return false;
+	glb->bin_size = (size_t)offset->valuedouble;
+	cJSON_DeleteItemFromArray(views, view);
+	cJSON_DeleteItemFromObjectCaseSensitive(buffer, "byteLength");
+	cJSON_AddNumberToObject(buffer, "byteLength", (double)glb->bin_size);
+	return true;
+}
+
+cJSON* glb_root_extension(cJSON* json, int root, const char* name) {
+	const cJSON* node = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(json, "nodes"), root);
+	return cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(node, "extensions"), name);
+}
+
 cJSON* glb_cooked_extension(cJSON* json, int node_index) {
 	cJSON* node = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(json, "nodes"), node_index);
 	if (!cJSON_IsObject(node))

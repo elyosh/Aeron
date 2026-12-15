@@ -190,18 +190,19 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 														size_t* out_size, AeronEmissiveLightReport* report);
 
 /* These two functions do this bake's part of baked_light.h, which is what
- * callers use.
+ * callers use. They are light_block_extract and light_block_attach
+ * (light_block.h) for this bake's block, which has no marker.
  *
  * aeron_gltf_cook_emissive_light_extract makes the light pack of the model
  * `glb` that the bake wrote. The pack holds the model's block. A model
  * without a block gives a pack that says that the bake found no light. It
- * refuses a block that comes from the interior light bake. The caller frees
- * *pack.
+ * refuses a block that comes from another bake. The caller frees *pack.
  *
  * aeron_gltf_cook_emissive_light_attach writes a pack's block into the
  * cooked GLB `glb`, with the steps that the bake ends with. The pack is
- * refused when it isn't an emissive light bake's, or when its block doesn't
- * fit the model. The caller frees *out.
+ * refused when it isn't an emissive light bake's, when the model has the
+ * block of another bake, or when the pack's block doesn't fit the model.
+ * The caller frees *out.
  *
  * Both return false with the reason in `error`. */
 bool aeron_gltf_cook_emissive_light_extract(const uint8_t* glb, size_t size, const uint64_t key[2],

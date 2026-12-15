@@ -3,6 +3,7 @@
 #include "cooked_glb.h"
 #include "emissive_light.h"
 #include "interior_light.h"
+#include "light_block.h"
 #include "light_pack.h"
 
 #include "cJSON.h"
@@ -27,11 +28,10 @@ bool aeron_gltf_cook_baked_light_extract(const uint8_t* glb, size_t size, const 
 	/* The interior light bake marks what it writes with an `interiorLight`
 	 * key. */
 	const cJSON* cooked = glb_cooked_extension(g.json, root);
-	const cJSON* block = cJSON_GetObjectItemCaseSensitive(cooked, "emissiveLightData");
 	const bool interior_probes =
 		cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(cooked, "probeData"),
 										 "interiorLight") != NULL;
-	const bool other_block = block && !cJSON_GetObjectItemCaseSensitive(block, "interiorLight");
+	const bool other_block = light_block_from_other_bake(cooked, LIGHT_BLOCK_INTERIOR_MARKER);
 	free(components);
 	glb_free(&g);
 	if (interior_probes && other_block) {
