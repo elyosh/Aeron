@@ -1473,8 +1473,8 @@ static void pbr_push_instance_uniforms(struct AeronScene3D* s, AeronRenderPass* 
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &vsb, sizeof vsb);
 	if (!depth_only) {
 		pbr_set_light_list(s, pass, prepared);
-		/* Only the instance that takes the emissive light reads its UVs;
-		 * the others have the tag groups in their slot, which they don't
+		/* Only an instance that takes an emissive light reads its UVs. The
+		 * others have the tag groups in that slot, which they don't
 		 * read. */
 		const AeronEmissiveLightSet* light = prepared->emissive_light ? m->emissive_light : NULL;
 		Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_VERTEX, 2, light ? light->uvs : m->tag_group_buffer);
@@ -1698,10 +1698,11 @@ static int pbr_instance_listed(struct AeronScene3D* s, int i) {
 	return 1;
 }
 
-/* Whether instance `i` takes a static lightmap this frame, which its probe
- * variant reads (pbr_bind_draw). */
+/* Whether instance `i` takes a static lightmap that replaces its probe
+ * grid's light this frame. Only the `lightmap` probe shaders read such a
+ * lightmap (pbr_bind_draw). */
 static int pbr_instance_lightmap(const struct AeronScene3D* s, int i) {
-	return (s->prepared_instances[i].emissive_light & AERON_SCENE_EMISSIVE_STATIC) != 0;
+	return (s->prepared_instances[i].emissive_light & AERON_SCENE_EMISSIVE_REPLACES_PROBES) != 0;
 }
 
 /* The probe-set key of instance `i`'s colour draws (pbr_bind_draw): -1
@@ -1722,11 +1723,12 @@ static int pbr_set_key(const struct AeronScene3D* s, int i) {
  * of the screen textures (t10, t11), its buffer at storage slot 4 and the
  * lighting block with its fields; `bound_set` tracks the key bound, -1 for
  * the screen textures, which screen draws get back. With `lightmap`, the
- * instance takes a static lightmap (AERON_SCENE_EMISSIVE_STATIC) and draws
- * with the probe variant that reads it, or without the lightmap when that
- * variant doesn't load. Debug views draw without probes. With `listed`, the
- * instance has a light list (pbr_instance_listed) and draws with the
- * `_list` version of that pipeline when one exists. */
+ * instance takes a static lightmap that replaces its grid's light
+ * (AERON_SCENE_EMISSIVE_REPLACES_PROBES) and draws with the probe variant
+ * that reads it, or without the lightmap when that variant doesn't load.
+ * Debug views draw without probes. With `listed`, the instance has a light
+ * list (pbr_instance_listed) and draws with the `_list` version of that
+ * pipeline when one exists. */
 static int pbr_bind_draw(struct AeronScene3D* s, AeronRenderPass* pass, int kind, AeronCullMode cull,
 						 const AeronSceneMeshInstance* in, int set_key, int lightmap, int listed,
 						 AeronGraphicsPipeline** bound, int* bound_set) {

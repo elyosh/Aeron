@@ -90,8 +90,9 @@ cbuffer ClusteredLightUniform : AERON_CLUSTER_UNIFORM_BINDING {
 	float4 fs_far_lights[6];
 	/* The fog (scene_fog.hlsli). */
 	SceneFog fs_fog;
-	/* The emissive light (scene_emissive_light.hlsli): x = its strength, 0
-	 * when off; z = the sky occlusion, 0 when off; y = w = 0. */
+	/* The emissive light (scene_emissive_light.hlsli): x = the animated
+	 * lightmap's strength and z = its sky occlusion; y and w = the same for
+	 * a static lightmap that adds its light. 0 turns one off. */
 	float4 fs_emissive_light_strengths;
 #endif
 };

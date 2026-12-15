@@ -23,11 +23,14 @@
  * The other tiles keep their light.
  *
  * A static lightmap (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC), such as a
- * hangar's, never changes. Its set is only the lightmap, made from the
- * block's BC6H tiles, and the UVs. No pass runs for it, and every instance
- * that takes it reads it. Only the probe shaders read it for now, so an
- * instance takes it only while it has a probe set (see
- * AeronSceneMeshInstance.emissive_light).
+ * hangar's or a ship's, never changes. Its set is only the lightmap, made
+ * from the block's BC6H tiles, and the UVs. No pass runs for it, and every
+ * instance that takes it reads it. There are two kinds:
+ * - A lightmap baked with the model's probes (with_probes) holds the light
+ *   of the probes' grid, and replaces it. Only the `lightmap` probe shaders
+ *   read it, so an instance takes it only while it owns its probe set.
+ * - Any other static lightmap is added to the scene's light. Every PBR
+ *   shader reads it, with or without a probe set.
  */
 
 #include <stdbool.h>

@@ -15,42 +15,63 @@
 Texture2D<float4> g_emissive_light : register(AERON_EMISSIVE_LIGHT_TEXTURE_REGISTER, space2);
 SamplerState g_emissive_light_sampler : register(AERON_EMISSIVE_LIGHT_SAMPLER_REGISTER, space2);
 
-/* Returns the light the surface takes, times the strength, in rgb, and in
- * a, the share of the light from outside the model that reaches it, after
- * the sky occlusion's strength. (0, 0, 0, 1) where it takes no emissive
- * light. */
-float4 emissive_light_sample(uint surface_flags, float2 lightmap_uv)
+/* Returns the sky visibility that a static lightmap holds at `lightmap_uv`:
+ * how much of the sky the surface sees past the model itself, 0 to 1. The
+ * bake measures it. It is in the lower half of the texture, at the light's
+ * UV plus (0, 0.5). */
+float static_lightmap_sky_at(float2 lightmap_uv)
 {
-    if ((surface_flags & PBR_SURFACE_EMISSIVE_LIGHT) == 0u || lightmap_uv.x < 0.0f)
-        return float4(0.0f, 0.0f, 0.0f, 1.0f);
-    float4 lm = g_emissive_light.SampleLevel(g_emissive_light_sampler, lightmap_uv, 0.0f);
-    return float4(fs_emissive_light_strengths.x * lm.rgb, lerp(1.0f, lm.a, fs_emissive_light_strengths.z));
+    return saturate(
+        g_emissive_light.SampleLevel(g_emissive_light_sampler, lightmap_uv + float2(0.0f, 0.5f), 0.0f).r);
 }
 
-/* A static lightmap (AeronEmissiveLightSet.is_static), which the
- * `lightmap` variants read: its light, irradiance / pi at strength 1, or 0
- * where the surface takes none. Sets `replaces` when the light replaces the
- * diffuse light of the probe grid. */
+/* Returns the light that the surface takes from the animated lightmap or
+ * from a static lightmap that adds its light, times its strength, in rgb.
+ * In a, returns the share of the light from outside the model that reaches
+ * the surface, after the sky occlusion's strength. Returns (0, 0, 0, 1)
+ * where the surface takes neither lightmap. */
+float4 emissive_light_sample(uint surface_flags, float2 lightmap_uv)
+{
+    /* A lightmap that replaces the probes' light also has
+     * PBR_SURFACE_STATIC_LIGHTMAP. The `lightmap` variants read that one,
+     * with static_lightmap_sample. */
+    const uint kind =
+        surface_flags &
+        (PBR_SURFACE_EMISSIVE_LIGHT | PBR_SURFACE_STATIC_LIGHTMAP | PBR_SURFACE_LIGHTMAP_REPLACES_PROBES);
+    if ((kind != PBR_SURFACE_EMISSIVE_LIGHT && kind != PBR_SURFACE_STATIC_LIGHTMAP) || lightmap_uv.x < 0.0f)
+        return float4(0.0f, 0.0f, 0.0f, 1.0f);
+    float4 lm = g_emissive_light.SampleLevel(g_emissive_light_sampler, lightmap_uv, 0.0f);
+    if (kind == PBR_SURFACE_EMISSIVE_LIGHT)
+        return float4(fs_emissive_light_strengths.x * lm.rgb, lerp(1.0f, lm.a, fs_emissive_light_strengths.z));
+    const bool  dark = (surface_flags & PBR_SURFACE_LIGHTMAP_DARK) != 0u;
+    const float strength = dark ? 0.0f : fs_emissive_light_strengths.y;
+    float sky = 1.0f;
+    if ((surface_flags & PBR_SURFACE_LIGHTMAP_SKY) != 0u)
+        sky = lerp(1.0f, static_lightmap_sky_at(lightmap_uv), fs_emissive_light_strengths.w);
+    return float4(strength * lm.rgb, sky);
+}
+
+/* Returns the light of a static lightmap that replaces the diffuse light of
+ * the probe grid, which only the `lightmap` variants read. It is
+ * irradiance / pi at strength 1. Sets `replaces` where the surface takes
+ * such a lightmap, and returns 0 elsewhere. */
 float3 static_lightmap_sample(uint surface_flags, float2 lightmap_uv, out bool replaces)
 {
-    replaces = false;
-    if ((surface_flags & PBR_SURFACE_STATIC_LIGHTMAP) == 0u || lightmap_uv.x < 0.0f)
+    replaces = (surface_flags & PBR_SURFACE_LIGHTMAP_REPLACES_PROBES) != 0u && lightmap_uv.x >= 0.0f;
+    if (!replaces)
         return float3(0.0f, 0.0f, 0.0f);
-    replaces = (surface_flags & PBR_SURFACE_LIGHTMAP_REPLACES_PROBES) != 0u;
     return g_emissive_light.SampleLevel(g_emissive_light_sampler, lightmap_uv, 0.0f).rgb;
 }
 
-/* Returns the sky visibility of a static lightmap: how much of the sky the
- * surface sees past the model itself, 0 to 1. The bake measures it. A
- * lightmap that has it (PBR_SURFACE_LIGHTMAP_SKY) holds it in the lower half
- * of its texture, at the light's UV plus (0, 0.5). Returns 0 for a lightmap
- * without it. */
+/* Returns the sky visibility of a static lightmap that replaces the probe
+ * grid's light and has it (PBR_SURFACE_LIGHTMAP_SKY). Returns 0 for any
+ * other surface. */
 float static_lightmap_sky(uint surface_flags, float2 lightmap_uv)
 {
-    if ((surface_flags & PBR_SURFACE_LIGHTMAP_SKY) == 0u || lightmap_uv.x < 0.0f)
+    const uint needed = PBR_SURFACE_LIGHTMAP_REPLACES_PROBES | PBR_SURFACE_LIGHTMAP_SKY;
+    if ((surface_flags & needed) != needed || lightmap_uv.x < 0.0f)
         return 0.0f;
-    return saturate(
-        g_emissive_light.SampleLevel(g_emissive_light_sampler, lightmap_uv + float2(0.0f, 0.5f), 0.0f).r);
+    return static_lightmap_sky_at(lightmap_uv);
 }
 
 /* Isolate mode 12: the lightmap's texels as a checker, so their size and
@@ -58,7 +79,8 @@ float static_lightmap_sky(uint surface_flags, float2 lightmap_uv)
  * blue-grey. */
 float3 emissive_light_texels(uint surface_flags, float2 lightmap_uv, float n_dot_v)
 {
-    if ((surface_flags & PBR_SURFACE_EMISSIVE_LIGHT) == 0u || lightmap_uv.x < 0.0f)
+    const uint any_lightmap = PBR_SURFACE_EMISSIVE_LIGHT | PBR_SURFACE_STATIC_LIGHTMAP;
+    if ((surface_flags & any_lightmap) == 0u || lightmap_uv.x < 0.0f)
         return float3(0.05f, 0.06f, 0.09f);
     uint width, height;
     g_emissive_light.GetDimensions(width, height);

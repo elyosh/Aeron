@@ -165,15 +165,19 @@ typedef struct AeronSceneMeshOverlayEntry {
  * (scene_pbr_vsout.hlsli). */
 /* The animated lightmap, which every PBR shader reads. */
 #define AERON_SCENE_EMISSIVE_ANIMATED 0x1u
-/* A static lightmap (AeronEmissiveLightSet.is_static), which only the
- * `lightmap` shaders read. */
+/* A static lightmap (AeronEmissiveLightSet.is_static). */
 #define AERON_SCENE_EMISSIVE_STATIC 0x2u
 /* With STATIC: the lightmap replaces the diffuse light of the instance's
- * probe grid. Without it, it adds to that light. */
+ * probe grid, and only the `lightmap` shaders read it. Without this bit,
+ * the lightmap adds its light to the scene's, and every PBR shader reads
+ * it. */
 #define AERON_SCENE_EMISSIVE_REPLACES_PROBES 0x4u
 /* With STATIC: the lightmap also holds the texels' sky visibility
  * (AeronEmissiveLightSet.with_sky_visibility). */
 #define AERON_SCENE_EMISSIVE_SKY_VISIBILITY 0x8u
+/* With STATIC and without REPLACES_PROBES: the lightmap gives no light, and
+ * its sky occlusion stays (AeronSceneMeshInstance.emissive_light_dark). */
+#define AERON_SCENE_EMISSIVE_DARK 0x10u
 
 typedef struct AeronScenePreparedInstance {
 	/* float4 bases of the current and previous mesh tables in the frame's
@@ -200,9 +204,10 @@ typedef struct AeronScenePreparedInstance {
 	/* The emissive light the instance takes this frame, as
 	 * AERON_SCENE_EMISSIVE_* bits, 0 for none: the animated light for the
 	 * first visible instance with AeronSceneMeshInstance.emissive_light
-	 * whose mesh has it, and a static lightmap for each such instance that
-	 * has a probe set. The vertex shader moves these bits into the surface
-	 * flags (scene_pbr_vsout.hlsli). */
+	 * whose mesh has it, and a static lightmap for each such instance. A
+	 * lightmap baked with probes needs the instance to own its probe set.
+	 * The vertex shader moves these bits into the surface flags
+	 * (scene_pbr_vsout.hlsli). */
 	uint8_t emissive_light;
 	/* The larger side of the bound's projection, clipped to the viewport, in
 	 * render pixels: 0 outside the viewport, FLT_MAX across the near plane
@@ -468,8 +473,9 @@ typedef struct AeronSceneLightingUniformGPU {
 	uint32_t light_list_indices[4];
 	AeronSceneFarLightGPU far_lights[AERON_SCENE_LIGHT_LIST_FAR_MAX];
 	AeronSceneFogGPU fog;
-	/* AeronSceneEmissiveLightSettings: the strength, 0, the sky
-	 * occlusion, 0. */
+	/* AeronSceneEmissiveLightSettings: the strength, the static strength
+	 * times the emission's scale, the sky occlusion, the static sky
+	 * occlusion. */
 	float emissive_light_strengths[4];
 } AeronSceneLightingUniformGPU;
 

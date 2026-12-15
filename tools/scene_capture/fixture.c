@@ -736,6 +736,7 @@ static void add_game_instances(AeronScene3D* scene, const Fixture* f, double tim
 			.cull_mode = (AeronCullMode)f->config.cull_mode,
 			.variant = in->markings > 0 ? (uint32_t)in->markings : 0u,
 			.emissive_light = (uint8_t)in->emissive_light,
+			.emissive_light_dark = (uint8_t)in->emissive_light_dark,
 		};
 		const int placed = in->role == CAPTURE_ROLE_SHIP || in->role == CAPTURE_ROLE_HANGAR;
 		if (placed) {
@@ -862,9 +863,13 @@ static void set_game_lighting(AeronScene3D* scene, const CaptureConfig* config) 
 	AeronScene_SetProbeKeyShadow(scene, game->key_probe_shadow >= 0.0f && game->key_shadow_all_sides);
 	AeronScene_SetProbeOcclusion(scene, game->probe_occlusion);
 	AeronScene_SetPlanarReflection(scene, game->planar_reflection);
-	AeronScene_SetEmissiveLightSettings(
-		scene, &(AeronSceneEmissiveLightSettings) { .strength = game->emissive_light_strength,
-													.sky_occlusion = game->emissive_light_sky_occlusion });
+	AeronScene_SetEmissiveLightSettings(scene,
+										&(AeronSceneEmissiveLightSettings) {
+											.strength = game->emissive_light_strength,
+											.sky_occlusion = game->emissive_light_sky_occlusion,
+											.static_strength = game->emissive_light_static_strength,
+											.static_sky_occlusion = game->emissive_light_static_sky_occlusion,
+										});
 	/* As the game's debug view of one PBR term. */
 	if (game->isolate)
 		AeronScene_SetPbrDebugViews(scene, 1);

@@ -9,7 +9,8 @@
 #   ibl             lighting from an environment map
 #   probes          lighting from the model's probes and an environment map
 #   mirror          a lighter version of probes, for the floor's mirrored view
-#   lightmap        with probes or mirror: reads a static lightmap
+#   lightmap        with probes or mirror: reads a static lightmap that replaces
+#                   the probe grid's light
 #   anim            material animation
 #   details         material animation with detail layers
 #   list            uses the instance's light list instead of the light clusters

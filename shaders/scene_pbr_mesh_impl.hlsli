@@ -62,8 +62,8 @@
  * floor's mirrored view (planar_reflection.c), which the floor blurs: no
  * visibility pass, floor reflection or point lights, and the probe light
  * the surface takes in place of the probes' reflection. AERON_PBR_LIGHTMAP 1
- * (with the probes) reads a static lightmap (static_lightmap_sample) for
- * the instances that take one. AERON_PBR_LIGHT_LIST
+ * (with the probes) reads a static lightmap that replaces the grid's light
+ * (static_lightmap_sample) for the instances that take one. AERON_PBR_LIGHT_LIST
  * 1 (the `_list` shaders) is for an instance that has a light list: the
  * shader loops over the list and doesn't look up the fragment's clusters
  * (accumulate_listed_lights). All keep this shader's cost for ordinary
@@ -1231,13 +1231,8 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
         environment_diffuse_rgb *= key_occlusion;
     }
 #if AERON_PBR_LIGHTMAP
-    /* A static lightmap that doesn't replace the grid's light is light from
-     * the model's own lit surfaces. It takes the emissive light's strength,
-     * as the static emitters of the animated lightmap do. */
     if (lightmap_replaces)
         environment_diffuse_rgb += lightmap_rgb * fs_probe_diffuse.rgb * (occlusion_diffuse * key_occlusion);
-    else
-        environment_diffuse_rgb += lightmap_rgb * (fs_emission.x * fs_emissive_light_strengths.x);
 #endif
 #endif
     /* The light of the model's lit surfaces, which no shadow or occlusion

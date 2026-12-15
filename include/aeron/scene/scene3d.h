@@ -231,11 +231,16 @@ typedef struct AeronSceneMeshInstance {
 	/* The instance takes the light that its mesh's lit surfaces cast on it,
 	 * when the mesh has an emissive light (AeronSceneMesh.emissive_light).
 	 * An animated light goes to the first visible instance with the flag
-	 * each frame. A static lightmap goes to every instance with the flag
-	 * that has a probe set; one baked with the model's probes only while
-	 * the instance owns its set (probe_set_owner). These instances are never
-	 * drawn in a batch. */
+	 * each frame. A static lightmap goes to every instance with the flag,
+	 * except one baked with the model's probes: an instance only takes that
+	 * one while it owns its probe set (probe_set_owner). These instances are
+	 * never drawn in a batch. */
 	uint8_t emissive_light;
+	/* The instance's lit surfaces are off, so its static lightmap gives no
+	 * light. The lightmap's sky occlusion stays. This only applies to a
+	 * static lightmap that wasn't baked with the model's probes, such as a
+	 * ship's. */
+	uint8_t emissive_light_dark;
 	/* Draw the instance at full detail, whatever its size on screen
 	 * (AeronScene_SetLodMaxError). A static lightmap only covers the
 	 * full-detail level, so the game sets this where a change of level would
@@ -908,8 +913,9 @@ void AeronScene_SetImageRadiance(AeronScene3D* scene, float radiance);
 #define AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH 16.0f
 
 typedef struct AeronSceneEmissiveLightSettings {
-	/* Multiplies the baked light. 1 is physically correct for the lit
-	 * surfaces as they are drawn, and 0 turns the light off. From 0 to
+	/* Multiplies the baked light of the animated lightmap, which is the
+	 * cockpit's. 1 is physically correct for the lit surfaces as they are
+	 * drawn, and 0 turns the light off. From 0 to
 	 * AERON_SCENE_EMISSIVE_LIGHT_MAX_STRENGTH. */
 	float strength;
 	/* How much the model's walls hide the light from outside it: the
@@ -918,10 +924,14 @@ typedef struct AeronSceneEmissiveLightSettings {
 	 * block, and 0 turns it off. From 0 to 1. It doesn't depend on the
 	 * strength. */
 	float sky_occlusion;
+	/* The same two settings for the static lightmaps that weren't baked
+	 * with their model's probes, such as a ship's. A lightmap baked with
+	 * probes uses its probe set's strength, and neither of these. */
+	float static_strength;
+	float static_sky_occlusion;
 } AeronSceneEmissiveLightSettings;
 
-/* Persists across frames. The strength and the sky occlusion are 1 by
- * default. */
+/* Persists across frames. The four values are 1 by default. */
 void AeronScene_SetEmissiveLightSettings(AeronScene3D* scene,
 										 const AeronSceneEmissiveLightSettings* settings);
 

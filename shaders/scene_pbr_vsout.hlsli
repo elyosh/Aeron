@@ -10,12 +10,22 @@
 #define AERON_PBR_ANIM 0
 #endif
 
-/* The bits of PbrForwardVSOut.surface_flags: the surface receives the key
- * light's shadow, it reads that shadow from the screen-space pass, it gives
- * out no light (AeronSceneMeshInstance.dark_tag_groups), it takes its
- * mesh's animated emissive light, it takes a static lightmap (which the
- * `lightmap` variants read), and that lightmap replaces the diffuse light of
- * its probe grid. The last three are the bits of the draw's emissive_light
+/* The bits of PbrForwardVSOut.surface_flags:
+ * - PBR_SHADOW_RECEIVE: the surface receives the key light's shadow.
+ * - PBR_SHADOW_SCREEN: it reads that shadow from the screen-space pass.
+ * - PBR_SURFACE_DARK: it gives out no light
+ *   (AeronSceneMeshInstance.dark_tag_groups).
+ * - PBR_SURFACE_EMISSIVE_LIGHT: it takes its mesh's animated emissive
+ *   light.
+ * - PBR_SURFACE_STATIC_LIGHTMAP: it takes a static lightmap.
+ * - PBR_SURFACE_LIGHTMAP_REPLACES_PROBES: that lightmap replaces the diffuse
+ *   light of its probe grid, and only the `lightmap` variants read it.
+ *   Without this bit, the lightmap adds its light, and every variant reads
+ *   it.
+ * - PBR_SURFACE_LIGHTMAP_SKY: that lightmap holds the sky visibility.
+ * - PBR_SURFACE_LIGHTMAP_DARK: a lightmap that adds its light gives none,
+ *   and keeps its sky occlusion.
+ * The last five are the bits of the draw's emissive_light
  * (AERON_SCENE_EMISSIVE_* in src/scene/internal.h), shifted left by 3.
  * They share one value because some variants never read some of them. On
  * its own, such a value would be dropped by the compiler from their inputs,
@@ -28,6 +38,7 @@
 #define PBR_SURFACE_STATIC_LIGHTMAP 16u
 #define PBR_SURFACE_LIGHTMAP_REPLACES_PROBES 32u
 #define PBR_SURFACE_LIGHTMAP_SKY 64u
+#define PBR_SURFACE_LIGHTMAP_DARK 128u
 
 struct PbrForwardVSOut {
 	float4 position : SV_Position;
