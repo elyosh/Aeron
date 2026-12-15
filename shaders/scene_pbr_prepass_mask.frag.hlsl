@@ -1,4 +1,5 @@
-/* Alpha-mask depth/normal/velocity prepass fragment shader. */
+/* This is the fragment shader of the depth, normal and velocity prepass for
+ * alpha-masked materials. */
 
 #include "scene_pbr_atlas_sample.hlsli"
 #include "scene_pbr_prepass_common.hlsli"
@@ -17,5 +18,5 @@ PbrPrepassFSOut main(PbrMaskPrepassVSOut i)
                          material.metal_rough.z);
 
     return pbr_build_prepass_output(i.position, i.world_pos, i.world_normal,
-                                    i.clip_curr, i.clip_prev, i.receiver_local_shadow);
+                                    i.clip_curr, i.clip_prev, i.normal_flags);
 }

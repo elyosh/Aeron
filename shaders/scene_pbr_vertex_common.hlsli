@@ -1,27 +1,29 @@
 /*
- * Shared mesh vertex input, uniforms, articulation, and projection helpers.
- * Pass-specific vertex shaders build their own narrow fragment interfaces on
- * top of these calculations.
+ * The mesh vertex shaders share this file: the vertex input, the uniforms,
+ * the articulation and the projection. Each pass's vertex shader builds the
+ * output for its own fragment shader from these.
  */
 
 #ifndef SCENE_PBR_VERTEX_COMMON_HLSLI
 #define SCENE_PBR_VERTEX_COMMON_HLSLI
 
-/* AERON_PBR_INSTANCED 1: the variants that draw a batch of instances of one
- * mesh in one draw. Each instance's values come from its record instead of
- * the uniforms. */
+/* AERON_PBR_INSTANCED is 1 in the variants that draw a batch of instances
+ * of one mesh in one draw. Each instance's values then come from its
+ * record, not from the uniforms. */
 #ifndef AERON_PBR_INSTANCED
 #define AERON_PBR_INSTANCED 0
 #endif
 
-/* AERON_PBR_FOG_VOLUME 1: the variants that read the fog volume
- * (scene_fog.hlsli). It is storage texture 0, which comes before the
- * storage buffers, so their registers move up by one. */
+/* AERON_PBR_FOG_VOLUME is 1 in the variants that read the fog volume
+ * (scene_fog.hlsli). The volume is storage texture 0, which comes before
+ * the storage buffers, so their registers move up by one. */
 #ifndef AERON_PBR_FOG_VOLUME
 #define AERON_PBR_FOG_VOLUME 0
 #endif
-/* AERON_PBR_LIGHTMAP_UVS 1: the colour vertex shaders of single instances,
- * which read the emissive light's lightmap UVs (AeronEmissiveLightSet). */
+
+/* AERON_PBR_LIGHTMAP_UVS is 1 in the colour and prepass vertex shaders of
+ * single instances, which read the lightmap UVs of the emissive light
+ * (AeronEmissiveLightSet). */
 #ifndef AERON_PBR_LIGHTMAP_UVS
 #define AERON_PBR_LIGHTMAP_UVS 0
 #endif

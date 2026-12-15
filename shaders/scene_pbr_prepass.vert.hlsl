@@ -1,7 +1,11 @@
-/* Depth/normal/velocity prepass vertex shader for glTF meshes. */
+/* This is the vertex shader of the depth, normal and velocity prepass for
+ * glTF meshes. */
 
+/* The prepass reads the lightmap UVs to tell which vertices have one. */
+#define AERON_PBR_LIGHTMAP_UVS 1
 #include "scene_pbr_vertex_common.hlsli"
 #include "scene_pbr_vsout.hlsli"
+#include "scene_pbr_prepass_common.hlsli"
 
 PbrPrepassVSOut main(VSIn input)
 {
@@ -13,7 +17,7 @@ PbrPrepassVSOut main(VSIn input)
 		output.world_normal = float3(0.0f, 0.0f, 1.0f);
 		output.clip_curr = current.raster_position;
 		output.clip_prev = current.raster_position;
-		output.receiver_local_shadow = 0u;
+		output.normal_flags = 0u;
 		return output;
 	}
 
@@ -28,6 +32,10 @@ PbrPrepassVSOut main(VSIn input)
 		pbr_safe_normalize(mul((float3x3)craft_to_world, rotated_normal),
 						   float3(0.0f, 0.0f, 1.0f));
 	pbr_build_velocity(input, current, output.clip_curr, output.clip_prev);
-	output.receiver_local_shadow = receiver_local_shadow;
+	output.normal_flags = pbr_prepass_normal_flags(receiver_local_shadow, emissive_light);
+	/* A vertex without a lightmap UV has no baked sky occlusion, so it keeps
+	 * its SSAO. */
+	if ((output.normal_flags & OCT_FLAG_NO_AO) != 0u && lightmap_uvs[input.vertex_id] == 0xFFFFFFFFu)
+		output.normal_flags &= ~OCT_FLAG_NO_AO;
 	return output;
 }

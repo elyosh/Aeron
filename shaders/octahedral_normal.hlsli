@@ -35,21 +35,33 @@ float3 oct_decode(float2 e)
     return normalize(v);
 }
 
-/* A flag in the parity of the first R16G16_SNORM code: the encoded x is
- * quantized to that format's step (1/32767) and its last bit set, costing
- * one step of normal precision. The code stays within [-32766, 32767], so
- * the format's clamp of -1 cannot change the parity. */
-float2 oct_encode_flagged(float3 v, bool flag)
+/* The prepass stores these flags with the normal, for the half-resolution
+ * visibility pass (scene_ssao.hlsli).
+ * - OCT_FLAG_RECEIVER_LOCAL: the pixel takes its shadow from the
+ *   receiver-local map (the cockpit).
+ * - OCT_FLAG_NO_AO: the pixel takes no SSAO, so the pass doesn't compute
+ *   it. */
+#define OCT_FLAG_RECEIVER_LOCAL 1u
+#define OCT_FLAG_NO_AO 2u
+
+/* Encodes the normal with two flags, for an R16G16_SNORM target. Each flag
+ * is the parity of one code: bit 0 of `flags` goes in x and bit 1 in y. The
+ * encoded value is rounded to the format's step (1/32767) and its last bit
+ * is set to the flag, which costs one step of normal precision. The codes
+ * stay within [-32766, 32767], so the format's clamp of -1 can't change the
+ * parity. */
+float2 oct_encode_flagged(float3 v, uint flags)
 {
-    float2 e = oct_encode(v);
-    int code = clamp((int)round(e.x * 32767.0f), -32766, 32766);
-    code = (code & ~1) | (flag ? 1 : 0);
-    return float2((float)code / 32767.0f, e.y);
+    int2 code = clamp((int2)round(oct_encode(v) * 32767.0f), -32766, 32766);
+    code = (code & ~1) | int2(flags & 1u, (flags >> 1u) & 1u);
+    return float2(code) / 32767.0f;
 }
 
-bool oct_flag(float2 e)
+/* Returns the flags that oct_encode_flagged stored. */
+uint oct_flags(float2 e)
 {
-    return ((int)round(e.x * 32767.0f) & 1) != 0;
+    const int2 code = (int2)round(e * 32767.0f);
+    return (uint)(code.x & 1) | ((uint)(code.y & 1) << 1u);
 }
 
 #endif

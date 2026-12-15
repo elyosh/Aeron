@@ -9,7 +9,7 @@
  *   VS storage 0: packed current/previous articulation tables
  *   VS storage 1: the primitives' tag groups
  *   VS storage 2: the lightmap UVs (AeronEmissiveLightSet), in the colour
- *     vertex shaders only
+ *     and prepass vertex shaders
  *   FS sampler 7: optional diffuse environment cubemap
  *   FS storage 0: per-mesh material entries (t8)
  *   FS storage 1: per-mesh packed variant map (t9)
@@ -1122,10 +1122,10 @@ int AeronScenePbr_Ensure(struct AeronScene3D* s) {
 	}
 	s->pbr_tried = 1;
 
-	/* The colour vertex shaders also read the lightmap UVs. */
+	/* The colour and prepass vertex shaders also read the lightmap UVs. */
 	s->pbr_vs = pbr_shader("scene_pbr_mesh.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 3);
-	s->pbr_prepass_vs = pbr_shader("scene_pbr_prepass.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
-	s->pbr_prepass_mask_vs = pbr_shader("scene_pbr_prepass_mask.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
+	s->pbr_prepass_vs = pbr_shader("scene_pbr_prepass.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 3);
+	s->pbr_prepass_mask_vs = pbr_shader("scene_pbr_prepass_mask.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 3);
 	s->pbr_prepass_stamp_vs = pbr_shader("scene_pbr_prepass_stamp.vert", AERON_SHADER_STAGE_VERTEX, 0, 1, 2);
 	s->pbr_fs = pbr_mesh_shader(0);
 	s->pbr_mask_fs = pbr_mesh_shader(AERON_PBR_FEATURE_MASK);
@@ -1432,7 +1432,9 @@ static void pbr_set_light_list(struct AeronScene3D* s, AeronRenderPass* pass,
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 2, bound, sizeof *bound);
 }
 
-/* Per-instance uniform pushes shared by the opaque walk and blend sweep. */
+/* Binds what a draw of one instance needs apart from its mesh: its uniform
+ * blocks and its vertex storage buffers, and for a colour draw its light
+ * list and its lightmap. The opaque walk and the blend sweep both use it. */
 static void pbr_push_instance_uniforms(struct AeronScene3D* s, AeronRenderPass* pass,
 									   const AeronSceneMeshInstance* in, const AeronSceneMesh* m,
 									   const AeronScenePreparedInstance* prepared, int velocity,
@@ -1471,20 +1473,21 @@ static void pbr_push_instance_uniforms(struct AeronScene3D* s, AeronRenderPass* 
 	vsb.dark_tag_groups = in->dark_tag_groups;
 	vsb.emissive_light = prepared->emissive_light;
 	Aeron_BindUniformData(pass, AERON_SHADER_STAGE_VERTEX, 0, &vsb, sizeof vsb);
+	/* Only an instance that takes an emissive light reads its lightmap UVs:
+	 * in the colour pass, and in the prepass, which flags the pixels that
+	 * take no SSAO. The other instances have the tag groups in that slot,
+	 * and don't read them. */
+	const AeronEmissiveLightSet* light = prepared->emissive_light ? m->emissive_light : NULL;
+	Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_VERTEX, 2, light ? light->uvs : m->tag_group_buffer);
 	if (!depth_only) {
 		pbr_set_light_list(s, pass, prepared);
-		/* Only an instance that takes an emissive light reads its UVs. The
-		 * others have the tag groups in that slot, which they don't
-		 * read. */
-		const AeronEmissiveLightSet* light = prepared->emissive_light ? m->emissive_light : NULL;
-		Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_VERTEX, 2, light ? light->uvs : m->tag_group_buffer);
 		pbr_bind_lightmap(s, pass, light);
 	}
 	Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_VERTEX, 1, m->tag_group_buffer);
 
-	/* The animation block of the `_anim` colour shaders: the instance's
-	 * state. Only instances that draw with these shaders need it
-	 * (pbr_instance_anim_level). */
+	/* This is the animation block of the `_anim` colour shaders, which
+	 * holds the instance's state. Only the instances that draw with these
+	 * shaders need it (pbr_instance_anim_level). */
 	if (!depth_only && pbr_instance_anim_level(s, in) != 0) {
 		AeronScenePbrAnimBlock anim;
 		memset(&anim, 0, sizeof anim);
@@ -1502,9 +1505,10 @@ static void pbr_push_instance_uniforms(struct AeronScene3D* s, AeronRenderPass* 
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 3, &anim, sizeof anim);
 	}
 #ifdef AERON_DEBUG_UI
-	/* The debug shaders' level of detail block, last so that it replaces
-	 * the animation block, whose slot it takes. Without the debug shaders,
-	 * draws keep their own pipelines and need the animation block. */
+	/* This is the level of detail block of the debug shaders. It comes last
+	 * so that it replaces the animation block, whose slot it takes. Without
+	 * the debug shaders, draws keep their own pipelines and need the
+	 * animation block. */
 	if (!depth_only && pbr_debug_active(s) && s->pbr_debug_fs && s->pbr_mask_debug_fs) {
 		const uint32_t lod[4] = { s->lod_tint ? 1u : 0u, m->lod_level, 0u, 0u };
 		Aeron_BindUniformData(pass, AERON_SHADER_STAGE_FRAGMENT, 3, lod, sizeof lod);

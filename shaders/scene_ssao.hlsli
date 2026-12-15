@@ -10,7 +10,8 @@
  * scene_ssao_receiver_local.frag then writes the shadow (G only) of the
  * pixels that the prepass flagged as receiver-local (the cockpit), from the
  * receiver-local shadow map. The first pass skips those pixels while the
- * second pass runs.
+ * second pass runs. The first pass also skips the AO of the pixels that the
+ * prepass flagged as taking none, and gives them an AO of 1.
  *
  * Inputs:
  *   - t0 is the depth buffer (D32_FLOAT, reverse-Z: 1 at the near plane, 0
@@ -564,7 +565,8 @@ float4 main(VSOut i) : SV_Target0
      * The R16G16_SNORM samples in [-1, 1], the octahedral output range. */
     float2 enc = g_normal.SampleLevel(g_normal_sampler, receiver_uv, 0.0f).rg;
     float3 world_normal = oct_decode(enc);
-    bool receiver_local = oct_flag(enc);
+    const uint normal_flags = oct_flags(enc);
+    bool receiver_local = (normal_flags & OCT_FLAG_RECEIVER_LOCAL) != 0u;
     /* Take the derivatives before any branch that depends on the pixel. */
     float3 world_pos = world_pos_from_view(view_pos);
     float3 world_pos_dx = ddx(world_pos);
@@ -580,7 +582,10 @@ float4 main(VSOut i) : SV_Target0
     }
     float key = occupancy_dims.w != 0.0f ? occlusion_cone(world_pos, world_normal)
                                          : key_shadow(world_pos, world_normal, shadow, source_pixel);
-    if (visibility_params.x == 0.0f) return float4(1.0f, shadow, key, depth);
+    /* A surface with baked sky occlusion doesn't read the AO
+     * (OCT_FLAG_NO_AO), so the pass doesn't compute it. */
+    if (visibility_params.x == 0.0f || (normal_flags & OCT_FLAG_NO_AO) != 0u)
+        return float4(1.0f, shadow, key, depth);
     float3 view_normal;
     view_normal.x = dot(view_rot[0].xyz, world_normal);
     view_normal.y = dot(view_rot[1].xyz, world_normal);
