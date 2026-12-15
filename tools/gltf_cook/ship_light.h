@@ -15,7 +15,11 @@
  * The bake is of the ship as its `Default` profile shows it, with every
  * other part in place and at rest. The parts that this profile hides get no
  * texels, give no light and cast no shadow. The lightmap covers the
- * triangles of the full-detail level only. */
+ * triangles of the full-detail level only.
+ *
+ * The texels are 1/600 of the ship's length, between 1 cm and 50 cm. A ship
+ * that doesn't fit in the largest lightmap at that size gets the smallest
+ * texels that fit. */
 
 #include "emissive_light.h"
 
@@ -25,7 +29,7 @@
 
 /* The version of the ship light bake, which its block records. Raise it
  * when a change gives another lightmap for the same inputs. */
-#define SHIP_LIGHT_BAKE_VERSION 3
+#define SHIP_LIGHT_BAKE_VERSION 4
 
 /* The materials with one of these tags give no light. The game can hide
  * such a material in flight, as it hides an engine glow at low throttle,

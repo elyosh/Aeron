@@ -41,8 +41,10 @@
  * metres, get texels. The margin covers the walls just outside the box,
  * which the grid and the probes see. */
 #define SURFACE_MARGIN 4.0f
-/* The texels start at SURFACE_TEXEL metres, and grow by TEXEL_GROWTH until
- * there are at most SURFACE_TEXELS of them in a lightmap of at most
+/* The texels start at SURFACE_TEXEL metres, or at the caller's floor
+ * (InteriorSurfaceInput.texel_floor). They grow by TEXEL_GROWTH until there
+ * are at most SURFACE_TEXELS of them, or the caller's number
+ * (InteriorSurfaceInput.max_texels), in a lightmap of at most
  * SURFACE_MAX_SIZE x SURFACE_MAX_SIZE, which is the largest lightmap that
  * the game loads. */
 #define SURFACE_TEXEL 0.5f
@@ -323,7 +325,9 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 		ToolLog_Write(TOOL_LOG_ERROR, SURFACE_LOG "out of memory", in->bake);
 		goto done;
 	}
-	float texel = fmaxf(SURFACE_TEXEL, (float)sqrt(area / SURFACE_TEXELS));
+	const float floor = in->texel_floor > 0.0f ? in->texel_floor : SURFACE_TEXEL;
+	const uint32_t max_texels = in->max_texels ? in->max_texels : SURFACE_TEXELS;
+	float texel = fmaxf(floor, (float)sqrt(area / max_texels));
 	/* The voxels of the interior search, when it ran. */
 	EmissiveOpenSpace space = { .voxel = INTERIOR_VOXEL };
 	if (interior && interior->open) {
@@ -347,7 +351,7 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 		if (packings == MAX_PACKINGS) {
 			ToolLog_Write(in->optional ? TOOL_LOG_WARNING : TOOL_LOG_ERROR,
 						  SURFACE_LOG "the surface light doesn't fit in %u texels and a lightmap of %u x %u",
-						  in->bake, SURFACE_TEXELS, SURFACE_MAX_SIZE, SURFACE_MAX_SIZE);
+						  in->bake, max_texels, SURFACE_MAX_SIZE, SURFACE_MAX_SIZE);
 			report->too_large = true;
 			ok = false;
 			break;
@@ -371,7 +375,7 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 				ToolLog_Write(TOOL_LOG_ERROR, SURFACE_LOG "out of memory", in->bake);
 				break;
 			}
-			fits = emissive_lightmap_texel_count(map) <= SURFACE_TEXELS;
+			fits = emissive_lightmap_texel_count(map) <= max_texels;
 		}
 		ToolLog_Write(TOOL_LOG_DETAIL, SURFACE_LOG "texels of %.1f cm: lightmap %u x %u, %u texels%s",
 					  in->bake, 100.0 * texel, packing.width, packing.height,

@@ -97,6 +97,12 @@ typedef struct InteriorSurfaceInput {
 	 * and the passes of the bounce, 0 for the defaults
 	 * (EMISSIVE_LIGHT_SAMPLES, EMISSIVE_LIGHT_HOT_SAMPLES and 2). */
 	uint32_t samples, hot_samples, bounces;
+	/* The smallest texel size, in metres. 0 gives the default of 50 cm. */
+	float texel_floor;
+	/* The most texels that triangles read. 0 gives the default of 1.5
+	 * million. Above about 3 million, only the size of the largest lightmap
+	 * limits the texels. */
+	uint32_t max_texels;
 	/* Bake the sky visibility too. A tunnel has none: the rays that leave
 	 * it through its ends go into the next tunnel segment, not to the sky. */
 	bool sky_visibility;

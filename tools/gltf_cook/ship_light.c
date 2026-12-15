@@ -3,6 +3,7 @@
 #include "cooked_glb.h"
 #include "emissive_light_bake.h"
 #include "emissive_light_blob.h"
+#include "emissive_light_model.h"
 #include "emissive_light_trace.h"
 #include "interior_light.h"
 #include "light_block.h"
@@ -13,6 +14,7 @@
 #include "aeron/time.h"
 #include "tool_log.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,6 +33,34 @@ static const LightBlockKind kBlock = { .marker = LIGHT_BLOCK_SHIP_MARKER,
 									   .marker_version = SHIP_LIGHT_BAKE_VERSION,
 									   .pack_part = LIGHT_PACK_SHIP_LIGHT_BLOCK,
 									   .name = BAKE_NAME };
+
+/* The smallest texel is 1 / TEXELS_PER_LENGTH of the model's length, so that
+ * a small ship gets about as many texels along its length as a large one.
+ * It is at most FLOOR_MOST, the interior bake's floor, and at least
+ * FLOOR_LEAST, in metres. At 1 / 300, the gaps between the ribs of a 55 m
+ * yacht are still soft. At 50 cm, a fighter has almost no sky occlusion. */
+#define TEXELS_PER_LENGTH 600.0f
+#define FLOOR_MOST 0.5f
+#define FLOOR_LEAST 0.01f
+
+/* Returns the smallest texel size for the model, from the longest side of
+ * the box around the triangles that the bake keeps. */
+static float texel_floor(const AeronGltfModel* render, const uint8_t* left_out) {
+	float min[3] = { INFINITY, INFINITY, INFINITY }, max[3] = { -INFINITY, -INFINITY, -INFINITY };
+	for (uint32_t t = 0; t < render->index_count / 3; ++t) {
+		if (left_out[t] != EMISSIVE_TRACE_NO_PART)
+			continue;
+		for (uint32_t c = 0; c < 3; ++c) {
+			const float* p = emissive_corner(render, t, c)->pos;
+			for (int i = 0; i < 3; ++i) {
+				min[i] = fminf(min[i], p[i]);
+				max[i] = fmaxf(max[i], p[i]);
+			}
+		}
+	}
+	const float length = fmaxf(max[0] - min[0], fmaxf(max[1] - min[1], max[2] - min[2]));
+	return length > 0.0f ? fminf(FLOOR_MOST, fmaxf(FLOOR_LEAST, length / TEXELS_PER_LENGTH)) : FLOOR_MOST;
+}
 
 /* Marks the triangles of the parts that the model's default profile hides.
  * Returns a new array with one slot per level-0 triangle
@@ -235,6 +265,9 @@ ShipLightResult ship_light_bake_glb(const uint8_t* glb, size_t size, const char*
 		.effects_dir = effects_dir,
 		.samples = samples ? samples->samples : 0u,
 		.hot_samples = samples ? samples->hot_samples : 0u,
+		.texel_floor = texel_floor(render, left_out),
+		/* A large ship fills the largest lightmap. */
+		.max_texels = AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE * AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE,
 		.sky_visibility = true,
 		.optional = true,
 		.bake = BAKE_NAME,
