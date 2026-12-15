@@ -922,9 +922,16 @@ typedef struct AeronSceneEmissiveLightSettings {
 	 * model's probes, such as a ship's. A lightmap baked with probes uses
 	 * its probe set's strength. */
 	float static_strength;
+	/* This many levels of detail below level 0 draw with such a static
+	 * lightmap, when it has levels of its own
+	 * (AERON_FLIGHT_EMISSIVE_LIGHT_LEVELS). The value is 0 to
+	 * AERON_GLTF_MAX_LODS. The levels past it draw without the lightmap,
+	 * with SSAO. */
+	int static_levels;
 } AeronSceneEmissiveLightSettings;
 
-/* Persists across frames. The four values are 1 by default. */
+/* The settings persist across frames. By default the strengths are 1, and every level
+ * that has a lightmap draws with it. */
 void AeronScene_SetEmissiveLightSettings(AeronScene3D* scene,
 										 const AeronSceneEmissiveLightSettings* settings);
 

@@ -234,6 +234,20 @@ int Capture_Benchmark(Fixture* fixture) {
 				Aeron_LogWarn(
 					"scene_capture",
 					"Timing variation exceeds 5%%; repeat under steady load or increase sample duration");
+			/* This logs what the last frame drew at each level of detail. */
+			AeronSceneLodStats lods = { 0 };
+			AeronScene_GetLodStats(fixture->scene, &lods);
+			uint64_t triangles = 0;
+			for (int level = 0; level <= AERON_GLTF_MAX_LODS; ++level)
+				triangles += lods.triangles[level];
+			if (triangles)
+				Aeron_LogInfo("scene_capture",
+							  "Levels of detail 0 to %d: %u, %u, %u and %u instances, with %llu, %llu, %llu and "
+							  "%llu triangles",
+							  AERON_GLTF_MAX_LODS, lods.instances[0], lods.instances[1], lods.instances[2],
+							  lods.instances[3], (unsigned long long)lods.triangles[0],
+							  (unsigned long long)lods.triangles[1], (unsigned long long)lods.triangles[2],
+							  (unsigned long long)lods.triangles[3]);
 		}
 	}
 	CaptureBloom_Destroy(&post);

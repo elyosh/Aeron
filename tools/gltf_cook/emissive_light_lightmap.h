@@ -74,6 +74,13 @@ EmissiveLightmap* emissive_lightmap_layout(const EmissiveLightmapInput* input,
 										   AeronFlightEmissiveLight* light);
 void emissive_lightmap_free(EmissiveLightmap* lightmap);
 
+/* Calls `visit` for each texel that bilinear filtering reads on the
+ * triangle with the corner UVs `uv` (as in
+ * AeronFlightEmissiveLight.corner_uvs) in a lightmap of width x height
+ * texels. `texel` is y * width + x. This is the test that the layout uses. */
+void emissive_lightmap_triangle_texels(const uint32_t uv[3], uint32_t width, uint32_t height,
+									   void (*visit)(void* context, size_t texel), void* context);
+
 /* Returns the number of texels that get light. */
 uint32_t emissive_lightmap_texel_count(const EmissiveLightmap* lightmap);
 /* An upper bound of the compressed light's size, in bytes: the size if

@@ -876,18 +876,23 @@ static AeronBuffer* shadow_indices(AeronCommandBuffer* cmd, const uint32_t* map,
  * mesh's buffers, textures and materials, and has its own index buffers and
  * ranges. If a level fails, it and the coarser ones are left out with a
  * warning, and the model keeps more detail than it needs. `shadow_map` is
- * the model's shadow_vertex_map, or NULL. */
+ * the model's shadow_vertex_map, or NULL. The first levels are the emissive
+ * light's own when it has some (AeronEmissiveLightSet.level_count): they
+ * draw with its indices and keep the mesh's light. */
 static void build_lods(AeronCommandBuffer* cmd, AeronSceneMesh* s, const AeronGltfModel* model,
 					   const char* name, const uint32_t* shadow_map) {
+	const uint32_t* lit_indices = s->emissive_light ? s->emissive_light->level_indices : NULL;
+	const uint32_t lit_count = lit_indices ? s->emissive_light->level_count : 0;
 	for (uint32_t level = 0; level < model->lod_count && level < AERON_GLTF_MAX_LODS; level++) {
 		const AeronGltfLod* lod = &model->lods[level];
+		const bool lit = level < lit_count;
 		const uint32_t bytes = lod->index_count * (uint32_t)sizeof(uint32_t);
 		const AeronBufferDesc desc = { .usage = AERON_BUFFER_USAGE_INDEX, .size = bytes };
 		AeronBuffer* ibo = lod->index_count ? Aeron_CreateBuffer(&desc) : NULL;
 		AeronSceneMesh* copy = ibo ? malloc(sizeof *copy) : NULL;
 		AeronBufferUploadDesc upload = {
 			.buffer = ibo,
-			.data = model->lod_indices + lod->index_offset,
+			.data = (lit ? lit_indices : model->lod_indices) + lod->index_offset,
 			.size = bytes,
 		};
 		if (!copy || !Aeron_UploadBufferBatchCmd(cmd, &upload, 1)) {
@@ -918,8 +923,11 @@ static void build_lods(AeronCommandBuffer* cmd, AeronSceneMesh* s, const AeronGl
 		copy->blend_screen_index_count = lod->ranges[5];
 		copy->lod_count = 0;
 		memset(copy->lods, 0, sizeof copy->lods);
-		/* The block's UVs are for level 0's triangles. */
-		copy->emissive_light = NULL;
+		/* The light's UVs are only for level 0's triangles and for the
+		 * triangles of its own levels. The level doesn't own the light:
+		 * AeronScene_MeshDestroy destroys it with level 0. */
+		if (!lit)
+			copy->emissive_light = NULL;
 		copy->lod_base = s;
 		copy->lod_level = level + 1;
 		s->lods[level] = copy;
@@ -1414,6 +1422,10 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 	}
 	build_lods(cmd, s, model, name, shadow_map);
 	free(shadow_map);
+	if (s->emissive_light) {
+		free(s->emissive_light->level_indices);
+		s->emissive_light->level_indices = NULL;
+	}
 	if (status) {
 		*status = AERON_SCENE_MESH_CREATE_SUCCESS;
 	}

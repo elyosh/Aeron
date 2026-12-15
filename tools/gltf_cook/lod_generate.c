@@ -490,8 +490,8 @@ static double area_of(const uint32_t* indices, size_t count, const float* positi
  * levels. Returns the largest error, in model units, or -1 when out of
  * memory. */
 static float simplify_class(const AeronGltfModel* model, const uint32_t* indices, uint32_t first_triangle,
-							uint32_t count, float target_error, unsigned options, LodScratch* s,
-							uint32_t* out, uint32_t* out_count, AeronLodLevel* level,
+							uint32_t count, float target_error, unsigned options, const uint32_t* seam_keys,
+							LodScratch* s, uint32_t* out, uint32_t* out_count, AeronLodLevel* level,
 							const CoarseLevel* coarse) {
 	const uint32_t triangles = count / 3;
 	for (uint32_t t = 0; t < triangles; t++) {
@@ -549,17 +549,19 @@ static float simplify_class(const AeronGltfModel* model, const uint32_t* indices
 				n[0] = n[1] = n[2] = 0.0f;
 		}
 		/* Unless the triangles get vertices of their own, protect the
-		 * vertices on material borders and UV seams. Across a UV seam, a
-		 * collapse gives a triangle a corner with the UV of the neighbouring
-		 * face's mapping, which stretches another part of the texture over
-		 * it. The geometric error doesn't see this: on a flat panel the
-		 * collapse is free. */
+		 * vertices on material borders, on UV seams and on the seams
+		 * of `seam_keys`. Across a UV seam, a collapse gives a triangle a corner with
+		 * the UV of the neighbouring face's mapping, which stretches another
+		 * part of the texture over it. The geometric error doesn't see this:
+		 * on a flat panel the collapse is free. */
 		meshopt_generatePositionRemap(s->position_remap, s->positions, vertex_count, sizeof(float) * 3);
 		memset(s->seam, 0, vertex_count);
 		for (uint32_t v = 0; v < vertex_count; v++) {
-			const AeronGltfVertex* a = &model->vertices[s->source[v]];
-			const AeronGltfVertex* b = &model->vertices[s->source[s->position_remap[v]]];
-			if (a->prim_id != b->prim_id || a->uv[0] != b->uv[0] || a->uv[1] != b->uv[1])
+			const uint32_t own = s->source[v], first_here = s->source[s->position_remap[v]];
+			const AeronGltfVertex* a = &model->vertices[own];
+			const AeronGltfVertex* b = &model->vertices[first_here];
+			if (a->prim_id != b->prim_id || a->uv[0] != b->uv[0] || a->uv[1] != b->uv[1] ||
+				(seam_keys && seam_keys[own] != seam_keys[first_here]))
 				s->seam[s->position_remap[v]] = 1;
 		}
 		for (uint32_t v = 0; v < vertex_count; v++)
@@ -726,8 +728,9 @@ int aeron_lod_generate(const AeronGltfModel* model, const AeronLodGenerateOption
 			const uint32_t start = out.index_count;
 			const uint32_t body = class_count[c] - class_screen[c];
 			const float error = simplify_class(model, model->indices + class_offset[c], class_offset[c] / 3,
-											   body, target, level_flags, &scratch, out.indices,
-											   &out.index_count, &out, coarse ? &coarse_level : NULL);
+											   body, target, level_flags, options->seam_keys, &scratch,
+											   out.indices, &out.index_count, &out,
+											   coarse ? &coarse_level : NULL);
 			failed = failed || error < 0.0f;
 			out.error = error > out.error ? error : out.error;
 			memcpy(out.indices + out.index_count, model->indices + class_offset[c] + body,

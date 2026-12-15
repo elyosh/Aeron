@@ -63,6 +63,7 @@ void Aeron_FlightEmissiveLightFree(AeronFlightEmissiveLight* light) {
 	free(light->bc4_tiles);
 	free(light->bc6h_tiles);
 	free(light->sky_visibility);
+	free(light->level_corners);
 	memset(light, 0, sizeof *light);
 }
 
@@ -415,6 +416,70 @@ static AeronFlightEmissiveLightResult read_sky_visibility(Reader* r) {
 	return AERON_FLIGHT_EMISSIVE_LIGHT_OK;
 }
 
+/* Reads the levels of detail and checks them: each corner is a corner of
+ * level 0 of the same class, and a triangle has a UV at all its corners or
+ * at none. */
+static AeronFlightEmissiveLightResult read_levels(Reader* r) {
+	AeronFlightEmissiveLight* out = r->out;
+	const AeronGltfModel* render = r->render;
+	const uint8_t* p;
+	TAKE(r, p, out->level_count, 32, "levels");
+	uint64_t corners = 0;
+	for (uint32_t l = 0; l < out->level_count; ++l, p += 32) {
+		AeronFlightEmissiveLightLevel* level = &out->levels[l];
+		level->error = read_f32(p);
+		level->corner_first = (uint32_t)corners;
+		level->corner_count = read_u32(p + 4);
+		uint64_t ranges = 0;
+		for (int k = 0; k < 6; ++k) {
+			level->ranges[k] = read_u32(p + 8 + 4 * (size_t)k);
+			if (k % 2 == 0)
+				ranges += level->ranges[k];
+		}
+		if (!finite_positive_or_zero(level->error) || level->corner_count == 0 || level->corner_count % 3 ||
+			ranges != level->corner_count || level->ranges[1] > level->ranges[0] ||
+			level->ranges[3] > level->ranges[2] || level->ranges[5] > level->ranges[4] ||
+			level->ranges[0] % 3 || level->ranges[2] % 3)
+			return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "level %u has an invalid error or ranges",
+						l + 1);
+		corners += level->corner_count;
+	}
+	if (corners > UINT32_MAX)
+		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "the levels have too many corners");
+	TAKE(r, p, corners, 4, "level corners");
+	ALLOC(r, out->level_corners, corners);
+	out->level_corner_count = (uint32_t)corners;
+	for (uint64_t c = 0; c < corners; ++c)
+		out->level_corners[c] = read_u32(p + 4 * (size_t)c);
+	/* These are level 0's classes: opaque, mask and blend. */
+	const uint32_t class_first[3] = { 0, render->mask_index_offset, render->blend_index_offset };
+	const uint32_t class_count[3] = { render->opaque_index_count, render->mask_index_count,
+									  render->blend_index_count };
+	for (uint32_t l = 0; l < out->level_count; ++l) {
+		const AeronFlightEmissiveLightLevel* level = &out->levels[l];
+		const uint32_t* corner = &out->level_corners[level->corner_first];
+		uint32_t at = 0;
+		for (int c = 0; c < 3; ++c) {
+			for (const uint32_t end = at + level->ranges[2 * c]; at < end; at += 3) {
+				uint32_t none = 0;
+				for (int k = 0; k < 3; ++k) {
+					const uint32_t source = corner[at + (uint32_t)k];
+					if (source >= out->corner_count || source < class_first[c] ||
+						source - class_first[c] >= class_count[c])
+						return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
+									"level %u has a corner that isn't a corner of level 0 of the same class",
+									l + 1);
+					none += out->corner_uvs[source] == AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV;
+				}
+				if (none != 0 && none != 3)
+					return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
+								"level %u has a triangle with a UV at only some of its corners", l + 1);
+			}
+		}
+	}
+	return AERON_FLIGHT_EMISSIVE_LIGHT_OK;
+}
+
 static AeronFlightEmissiveLightResult check_emitters(Reader* r) {
 	const AeronFlightEmissiveLight* out = r->out;
 	const AeronGltfModel* render = r->render;
@@ -486,6 +551,7 @@ static AeronFlightEmissiveLightResult read_header(Reader* r) {
 	out->flags = read_u32(p + 64);
 	out->decode_width = read_u32(p + 68);
 	out->bc6h_tile_count = read_u32(p + 72);
+	out->level_count = read_u32(p + 76);
 	r->at = AERON_FLIGHT_EMISSIVE_LIGHT_HEADER_SIZE;
 
 	/* The model's flipbooks changed since the bake. */
@@ -511,7 +577,8 @@ static AeronFlightEmissiveLightResult read_header(Reader* r) {
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "%u optional parts: the most allowed is %u",
 					out->part_count, AERON_FLIGHT_EMISSIVE_LIGHT_MAX_PARTS);
 	const uint32_t known = AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY | AERON_FLIGHT_EMISSIVE_LIGHT_STATIC |
-						   AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES | AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY;
+						   AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES | AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY |
+						   AERON_FLIGHT_EMISSIVE_LIGHT_LEVELS;
 	if (out->flags & ~known)
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "unknown flags 0x%x", out->flags);
 	if ((out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES) &&
@@ -520,6 +587,13 @@ static AeronFlightEmissiveLightResult read_header(Reader* r) {
 	if ((out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY) &&
 		!(out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC))
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "the STATIC_SKY flag needs the STATIC flag");
+	const bool levels = (out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_LEVELS) != 0;
+	if (levels && !(out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC))
+		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "the LEVELS flag needs the STATIC flag");
+	if (levels ? out->level_count == 0 || out->level_count > AERON_GLTF_MAX_LODS : out->level_count != 0)
+		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
+					"%u levels: a block has 1 to %u with the LEVELS flag, and none without it",
+					out->level_count, AERON_GLTF_MAX_LODS);
 	if (out->corner_count != r->render->index_count || out->corner_count % 3)
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "%u corner UVs for a model of %u indices",
 					out->corner_count, r->render->index_count);
@@ -616,7 +690,7 @@ static AeronFlightEmissiveLightResult read_all(Reader* r) {
 		(result = read_corner_uvs(r)) != ok || (result = read_tiles(r)) != ok ||
 		(result = check_emitters(r)) != ok || (result = read_entries(r)) != ok ||
 		(result = read_data(r)) != ok || (result = read_sky_visibility(r)) != ok ||
-		(result = check_static(r)) != ok)
+		(result = read_levels(r)) != ok || (result = check_static(r)) != ok)
 		return result;
 	if (r->at != r->size)
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED, "%zu extra bytes at the end of the block",

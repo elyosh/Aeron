@@ -9,7 +9,9 @@
  * where they hit (interior_surface_radiance). The lightmap also goes into
  * the model as its emissive light block (`emissiveLightData`), for the
  * game to light those surfaces with. It covers the triangles of the
- * full-detail level only, so the game reads it only at full detail.
+ * full-detail level, so the model's lower levels can't read it. The ship
+ * light bake also makes lower levels that can
+ * (InteriorSurfaceInput.levels).
  *
  * The ship light bake (ship_light.h) uses the surface light step,
  * interior_surface_bake, for a whole model without an interior. */
@@ -62,6 +64,14 @@ typedef struct InteriorSurfaceReport {
 	uint64_t light_rays, bounce_rays;
 	double emitter_seconds, xatlas_seconds, layout_seconds, light_seconds, bounce_seconds, denoise_seconds;
 	double seconds;
+	/* These describe the levels of detail that read the lightmap
+	 * (InteriorSurfaceInput.levels): their triangles, the texels that only
+	 * they read, the tiles added for those texels, and the texels that they
+	 * read but that another chart owns. */
+	uint32_t level_count;
+	uint32_t level_triangles[AERON_GLTF_MAX_LODS];
+	uint32_t level_texels, level_tiles, level_shared_texels;
+	double level_seconds;
 	/* The bake failed because the texels don't fit in the largest lightmap,
 	 * even at the largest texel size that it tries. */
 	bool too_large;
@@ -106,6 +116,9 @@ typedef struct InteriorSurfaceInput {
 	/* Bake the sky visibility too. A tunnel has none: the rays that leave
 	 * it through its ends go into the next tunnel segment, not to the sky. */
 	bool sky_visibility;
+	/* When true, the bake makes levels of detail that read the lightmap
+	 * (light_levels.h) and stores them in the block. */
+	bool levels;
 	/* The caller goes on without a lightmap when the model is too large for
 	 * one (InteriorSurfaceReport.too_large). The bake then logs that as a
 	 * warning, and not as an error. */

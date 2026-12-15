@@ -31,6 +31,14 @@
  * texel's sky visibility as grey: how much of the sky the texel sees, 0 to
  * 1. The renderer keeps that much of the scene's own light on the surface.
  *
+ * With the LEVELS flag, a static lightmap also has levels of detail: simpler
+ * sets of triangles that read the same lightmap. The model's own levels
+ * (`lodData`) can't read it, because their triangles join charts of the
+ * lightmap. A level is stored as a list of level 0's corners, three per
+ * triangle. A corner of the level takes the vertex and the lightmap UV of
+ * the level-0 corner listed for it. A model with such a block draws these
+ * levels in place of the `lodData` levels that add no vertices.
+ *
  * The block is one little-endian blob, with 4-byte alignment. zstd packs
  * everything after the header as one frame. The layout below is the block
  * once unpacked:
@@ -45,7 +53,7 @@
  *     u32 frame_keys_hash          Aeron_FlightEmissiveLightFrameKeysHash
  *     u32 corner_count             the model's index count (level 0)
  *     u32 part_count, u32 flags, u32 decode_width, u32 bc6h_tile_count,
- *     u32 reserved
+ *     u32 level_count              0 without the LEVELS flag, else 1 to 3
  *   u32 parts[part_count]
  *   emitter[emitter_count]:
  *     u8 kind, u8 channels, u8 part, u8 reserved, u32 material,
@@ -64,6 +72,8 @@
  *   u8 bc4_tiles[bc4_tile_count][32]
  *   u8 bc6h_tiles[bc6h_tile_count][64]
  *   u8 sky_visibility[tile_count][64]   only with the SKY_VISIBILITY flag
+ *   level[level_count]: f32 error, u32 corner_count, u32 ranges[6]
+ *   u32 level_corners[the sum of the levels' corner_count]
  *
  * The loader checks every count, index and range against the blob and the
  * model (Aeron_FlightEmissiveLightRead), so a renderer can use the arrays
@@ -120,6 +130,9 @@ extern "C" {
  * channels, and each tile has a second entry at scale 1, which holds the
  * texels' sky visibility. */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY 0x8u
+/* Only with STATIC: the block has levels of detail that read the lightmap
+ * (level_count is 1 or more). */
+#define AERON_FLIGHT_EMISSIVE_LIGHT_LEVELS 0x10u
 /* Table row flags. */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_ROW_COLOUR_FRAME 0x1u
 
@@ -229,13 +242,26 @@ static inline uint32_t Aeron_FlightEmissiveLightSlot(const AeronFlightEmissiveTi
 							   : tile->entry_first - tile->bc6h_first + (k - tile->rgb_count);
 }
 
+/* This is a level of detail that reads the lightmap. `error` and `ranges`
+ * are the same as in AeronGltfLod. Its corners are the corner_count entries
+ * of level_corners that start at corner_first. Each entry is a corner of
+ * level 0, and the level's corner takes that corner's vertex and lightmap
+ * UV. The corners of a class come from level 0's triangles of the same
+ * class. */
+typedef struct AeronFlightEmissiveLightLevel {
+	float error;
+	uint32_t corner_first;
+	uint32_t corner_count;
+	uint32_t ranges[6];
+} AeronFlightEmissiveLightLevel;
+
 /* A baked emissive light: every part of the block, in the block's order.
  * The writer takes it as it is, and the loader fills it. */
 typedef struct AeronFlightEmissiveLight {
 	uint32_t width;
 	uint32_t height;
 	float texel_size;
-	uint32_t flags; /* AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY, _STATIC and _WITH_PROBES */
+	uint32_t flags; /* AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY, _STATIC, _WITH_PROBES, _STATIC_SKY and _LEVELS */
 	/* The bake read each texture at its largest mip level that is at most
 	 * this many texels wide (1024). The loader doesn't use it. */
 	uint32_t decode_width;
@@ -283,6 +309,12 @@ typedef struct AeronFlightEmissiveLight {
 	/* With the SKY_VISIBILITY flag: for each tile, its 64 texels in row
 	 * order, how much of the sky each one sees (unorm8). NULL otherwise. */
 	uint8_t* sky_visibility;
+	/* With the LEVELS flag, these are the levels of detail that read the
+	 * lightmap, from the most detailed to the coarsest, and their corners. */
+	uint32_t level_count;
+	AeronFlightEmissiveLightLevel levels[AERON_GLTF_MAX_LODS];
+	uint32_t level_corner_count;
+	uint32_t* level_corners;
 } AeronFlightEmissiveLight;
 
 /* The bytes of the entries' light. */

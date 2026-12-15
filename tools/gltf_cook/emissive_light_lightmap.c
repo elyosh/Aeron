@@ -261,6 +261,95 @@ static void nearest_weights(const double a[2], const double b[2], const double c
 	*wc = vc * scale;
 }
 
+/* This is a triangle of the lightmap, prepared for texel_triangle_reads. */
+typedef struct TexelTriangle {
+	/* The corners are wound so that `area` is positive. `swapped` says that
+	 * corners 1 and 2 changed places for that. */
+	FixedPoint p[3];
+	bool swapped;
+	int64_t area;
+	int64_t min_x, max_x, min_y, max_y;
+	/* The test looks at texels x0 to x1 and y0 to y1, both included. */
+	int64_t x0, x1, y0, y1;
+} TexelTriangle;
+
+/* Prepares the triangle with the corner UVs `uv` in a lightmap of w x h
+ * texels. Returns false for a triangle without area, which reads no texel. */
+static bool texel_triangle(const uint32_t uv[3], uint32_t w, uint32_t h, TexelTriangle* out) {
+	FixedPoint* p = out->p;
+	for (int c = 0; c < 3; ++c)
+		p[c] = (FixedPoint) { (int64_t)(uv[c] & 0xFFFFu) * w * 2, (int64_t)(uv[c] >> 16) * h * 2 };
+	out->area = edge_function(p[0], p[1], p[2].x, p[2].y);
+	if (out->area == 0)
+		return false;
+	out->swapped = out->area < 0;
+	if (out->swapped) {
+		const FixedPoint swap = p[1];
+		p[1] = p[2];
+		p[2] = swap;
+		out->area = -out->area;
+	}
+	int64_t min_x = p[0].x, max_x = p[0].x, min_y = p[0].y, max_y = p[0].y;
+	for (int c = 1; c < 3; ++c) {
+		min_x = p[c].x < min_x ? p[c].x : min_x;
+		max_x = p[c].x > max_x ? p[c].x : max_x;
+		min_y = p[c].y < min_y ? p[c].y : min_y;
+		max_y = p[c].y > max_y ? p[c].y : max_y;
+	}
+	out->min_x = min_x;
+	out->max_x = max_x;
+	out->min_y = min_y;
+	out->max_y = max_y;
+	/* The candidates are the texels of the bounding box and one more on
+	 * each side. texel_triangle_reads decides which of them are read. */
+	int64_t x0 = (min_x - FIXED_TEXEL) / FIXED_TEXEL - 1, x1 = (max_x + FIXED_TEXEL) / FIXED_TEXEL + 1;
+	int64_t y0 = (min_y - FIXED_TEXEL) / FIXED_TEXEL - 1, y1 = (max_y + FIXED_TEXEL) / FIXED_TEXEL + 1;
+	out->x0 = x0 < 0 ? 0 : x0;
+	out->y0 = y0 < 0 ? 0 : y0;
+	out->x1 = x1 > (int64_t)w - 1 ? (int64_t)w - 1 : x1;
+	out->y1 = y1 > (int64_t)h - 1 ? (int64_t)h - 1 : y1;
+	return true;
+}
+
+/* Tells whether bilinear filtering on the triangle reads texel (x, y).
+ * `inside` receives whether the triangle holds the texel's centre, and
+ * `values` the edge functions at the centre. */
+static bool texel_triangle_reads(const TexelTriangle* t, int64_t x, int64_t y, bool* inside,
+								 int64_t values[3]) {
+	const int64_t cx = x * FIXED_TEXEL + 65535, cy = y * FIXED_TEXEL + 65535;
+	/* Bilinear filtering at a point reads the texels whose centre is less
+	 * than a texel away along both axes: the open square around the centre
+	 * must meet the triangle. */
+	if (t->max_x <= cx - FIXED_TEXEL || t->min_x >= cx + FIXED_TEXEL || t->max_y <= cy - FIXED_TEXEL ||
+		t->min_y >= cy + FIXED_TEXEL)
+		return false;
+	*inside = true;
+	for (int e = 0; e < 3; ++e) {
+		const FixedPoint a = t->p[e], b = t->p[(e + 1) % 3];
+		values[e] = edge_function(a, b, cx, cy);
+		const int64_t dx = b.x - a.x, dy = b.y - a.y;
+		const int64_t reach = FIXED_TEXEL * ((dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy));
+		if (!(values[e] + reach > 0))
+			return false;
+		*inside = *inside && (values[e] > 0 || (values[e] == 0 && edge_takes_ties(a, b)));
+	}
+	return true;
+}
+
+void emissive_lightmap_triangle_texels(const uint32_t uv[3], uint32_t width, uint32_t height,
+									   void (*visit)(void* context, size_t texel), void* context) {
+	TexelTriangle triangle;
+	if (!texel_triangle(uv, width, height, &triangle))
+		return;
+	for (int64_t y = triangle.y0; y <= triangle.y1; ++y)
+		for (int64_t x = triangle.x0; x <= triangle.x1; ++x) {
+			bool inside;
+			int64_t values[3];
+			if (texel_triangle_reads(&triangle, x, y, &inside, values))
+				visit(context, (size_t)y * width + (size_t)x);
+		}
+}
+
 /* Finds each texel's owner and the weights of the owner's corners at its
  * point, and records the first triangle that reads each texel. A texel
  * belongs to the triangle that holds its centre, or to the first one when
@@ -276,57 +365,20 @@ static void find_owners(EmissiveLightmap* map, const AeronFlightEmissiveLight* l
 		const uint32_t* uv = &light->corner_uvs[3 * (size_t)t];
 		if (uv[0] == AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV)
 			continue;
-		FixedPoint p[3];
+		TexelTriangle triangle;
+		if (!texel_triangle(uv, w, h, &triangle))
+			continue;
+		/* The nearest point needs the corners in the block's order. */
 		double corner[3][2];
 		for (int c = 0; c < 3; ++c) {
-			p[c] = (FixedPoint) { (int64_t)(uv[c] & 0xFFFFu) * w * 2, (int64_t)(uv[c] >> 16) * h * 2 };
-			corner[c][0] = (double)p[c].x;
-			corner[c][1] = (double)p[c].y;
+			corner[c][0] = (double)((int64_t)(uv[c] & 0xFFFFu) * w * 2);
+			corner[c][1] = (double)((int64_t)(uv[c] >> 16) * h * 2);
 		}
-		int64_t area = edge_function(p[0], p[1], p[2].x, p[2].y);
-		if (area == 0)
-			continue;
-		const bool swapped = area < 0;
-		if (swapped) {
-			const FixedPoint swap = p[1];
-			p[1] = p[2];
-			p[2] = swap;
-			area = -area;
-		}
-		int64_t min_x = p[0].x, max_x = p[0].x, min_y = p[0].y, max_y = p[0].y;
-		for (int c = 1; c < 3; ++c) {
-			min_x = p[c].x < min_x ? p[c].x : min_x;
-			max_x = p[c].x > max_x ? p[c].x : max_x;
-			min_y = p[c].y < min_y ? p[c].y : min_y;
-			max_y = p[c].y > max_y ? p[c].y : max_y;
-		}
-		/* Candidate texels, one more on each side; the tests decide. */
-		int64_t x0 = (min_x - FIXED_TEXEL) / FIXED_TEXEL - 1, x1 = (max_x + FIXED_TEXEL) / FIXED_TEXEL + 1;
-		int64_t y0 = (min_y - FIXED_TEXEL) / FIXED_TEXEL - 1, y1 = (max_y + FIXED_TEXEL) / FIXED_TEXEL + 1;
-		x0 = x0 < 0 ? 0 : x0;
-		y0 = y0 < 0 ? 0 : y0;
-		x1 = x1 > (int64_t)w - 1 ? (int64_t)w - 1 : x1;
-		y1 = y1 > (int64_t)h - 1 ? (int64_t)h - 1 : y1;
-		for (int64_t y = y0; y <= y1; ++y)
-			for (int64_t x = x0; x <= x1; ++x) {
-				const int64_t cx = x * FIXED_TEXEL + 65535, cy = y * FIXED_TEXEL + 65535;
-				/* Bilinear filtering at a point reads the texels whose centre
-				 * is less than a texel away along both axes: the open square
-				 * around the centre must meet the triangle. */
-				if (max_x <= cx - FIXED_TEXEL || min_x >= cx + FIXED_TEXEL || max_y <= cy - FIXED_TEXEL ||
-					min_y >= cy + FIXED_TEXEL)
-					continue;
-				bool read = true, inside = true;
+		for (int64_t y = triangle.y0; y <= triangle.y1; ++y)
+			for (int64_t x = triangle.x0; x <= triangle.x1; ++x) {
+				bool inside;
 				int64_t values[3];
-				for (int e = 0; e < 3 && read; ++e) {
-					const FixedPoint a = p[e], b = p[(e + 1) % 3];
-					values[e] = edge_function(a, b, cx, cy);
-					const int64_t dx = b.x - a.x, dy = b.y - a.y;
-					const int64_t reach = FIXED_TEXEL * ((dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy));
-					read = values[e] + reach > 0;
-					inside = inside && (values[e] > 0 || (values[e] == 0 && edge_takes_ties(a, b)));
-				}
-				if (!read)
+				if (!texel_triangle_reads(&triangle, x, y, &inside, values))
 					continue;
 				const size_t k = (size_t)y * w + (size_t)x;
 				if (reader[k] == NONE) {
@@ -334,7 +386,8 @@ static void find_owners(EmissiveLightmap* map, const AeronFlightEmissiveLight* l
 					/* Until a triangle holds the centre, the first reader's
 					 * nearest point stands for it. */
 					if (!inside) {
-						const double centre[2] = { (double)cx, (double)cy };
+						const double centre[2] = { (double)(x * FIXED_TEXEL + 65535),
+												   (double)(y * FIXED_TEXEL + 65535) };
 						double wb, wc;
 						nearest_weights(corner[0], corner[1], corner[2], centre, &wb, &wc);
 						weights[2 * k] = (float)wb;
@@ -346,10 +399,10 @@ static void find_owners(EmissiveLightmap* map, const AeronFlightEmissiveLight* l
 				map->owner[k] = t;
 				++map->owned_count;
 				/* The edge opposite a corner gives that corner's weight. */
-				const float weight_p1 = (float)((double)values[2] / (double)area);
-				const float weight_p2 = (float)((double)values[0] / (double)area);
-				weights[2 * k] = swapped ? weight_p2 : weight_p1;
-				weights[2 * k + 1] = swapped ? weight_p1 : weight_p2;
+				const float weight_p1 = (float)((double)values[2] / (double)triangle.area);
+				const float weight_p2 = (float)((double)values[0] / (double)triangle.area);
+				weights[2 * k] = triangle.swapped ? weight_p2 : weight_p1;
+				weights[2 * k + 1] = triangle.swapped ? weight_p1 : weight_p2;
 			}
 	}
 	for (size_t k = 0; k < (size_t)w * h; ++k)

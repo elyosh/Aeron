@@ -76,6 +76,13 @@ typedef struct AeronEmissiveLightSet {
 	AeronBuffer* uvs;
 	/* The vertices added after the model's for their UVs. */
 	uint32_t copy_count;
+	/* The first level_count levels of detail of the model are the light's
+	 * own levels, which read the lightmap. level_indices holds their
+	 * indices. They are the model's lod_indices for these levels, changed
+	 * to use the vertices that have the lightmap UVs. The mesh uploads them
+	 * and then frees the array. Both are 0 when the light has no levels. */
+	uint32_t level_count;
+	uint32_t* level_indices;
 	/* Emitter records for the colour pass: two uint4 per emitter, then the
 	 * screens' colour points. build_emitter_records gives the layout. */
 	AeronBuffer* emitters;

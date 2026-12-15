@@ -45,6 +45,7 @@ static uint64_t block_size(const AeronFlightEmissiveLight* l) {
 	size += Aeron_FlightEmissiveLightDataBytes(l);
 	if (l->flags & AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY)
 		size += (uint64_t)AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS * l->tile_count;
+	size += 32ull * l->level_count + 4ull * l->level_corner_count;
 	return size;
 }
 
@@ -52,7 +53,8 @@ bool aeron_emissive_light_write(const AeronFlightEmissiveLight* l, uint8_t** out
 	*out = NULL;
 	*out_size = 0;
 	const uint64_t size = block_size(l);
-	if (l->part_count > AERON_FLIGHT_EMISSIVE_LIGHT_MAX_PARTS || size >= UINT32_MAX)
+	if (l->part_count > AERON_FLIGHT_EMISSIVE_LIGHT_MAX_PARTS || l->level_count > AERON_GLTF_MAX_LODS ||
+		size >= UINT32_MAX)
 		return false;
 	uint8_t* bytes = malloc((size_t)size);
 	if (!bytes)
@@ -79,7 +81,7 @@ bool aeron_emissive_light_write(const AeronFlightEmissiveLight* l, uint8_t** out
 	put_u32(&w, l->flags);
 	put_u32(&w, l->decode_width);
 	put_u32(&w, l->bc6h_tile_count);
-	put_u32(&w, 0);
+	put_u32(&w, l->level_count);
 
 	for (uint32_t k = 0; k < l->part_count; ++k)
 		put_u32(&w, l->parts[k]);
@@ -142,6 +144,14 @@ bool aeron_emissive_light_write(const AeronFlightEmissiveLight* l, uint8_t** out
 			memcpy(w.p, l->sky_visibility, visibility);
 		w.p += visibility;
 	}
+	for (uint32_t k = 0; k < l->level_count; ++k) {
+		put_f32(&w, l->levels[k].error);
+		put_u32(&w, l->levels[k].corner_count);
+		for (int c = 0; c < 6; ++c)
+			put_u32(&w, l->levels[k].ranges[c]);
+	}
+	for (uint32_t k = 0; k < l->level_corner_count; ++k)
+		put_u32(&w, l->level_corners[k]);
 
 	/* zstd packs everything after the header. */
 	const size_t header = AERON_FLIGHT_EMISSIVE_LIGHT_HEADER_SIZE;

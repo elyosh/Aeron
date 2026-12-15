@@ -1015,10 +1015,20 @@ static int emissive_light_strength(const AeronConfigNode* node, const char* key,
 }
 
 static int load_game_emissive_light(const AeronConfigNode* node, CaptureGameScene* game) {
-	static const char* const keys[] = { "strength", "static_strength" };
-	return only_keys(node, "game_scene.emissive_light", keys, sizeof keys / sizeof keys[0]) &&
-		   emissive_light_strength(node, "strength", &game->emissive_light_strength) &&
-		   emissive_light_strength(node, "static_strength", &game->emissive_light_static_strength);
+	static const char* const keys[] = { "strength", "static_strength", "static_levels" };
+	if (!only_keys(node, "game_scene.emissive_light", keys, sizeof keys / sizeof keys[0]) ||
+		!emissive_light_strength(node, "strength", &game->emissive_light_strength) ||
+		!emissive_light_strength(node, "static_strength", &game->emissive_light_static_strength))
+		return 0;
+	const AeronConfigNode* levels = AeronConfigNode_MapGet(node, "static_levels");
+	if (levels)
+		game->emissive_light_static_levels = (int)AeronConfigNode_Int(levels, -1);
+	if (levels && (AeronConfigNode_Type(levels) != AERON_CONFIG_INT || game->emissive_light_static_levels < 0 ||
+				   game->emissive_light_static_levels > AERON_GLTF_MAX_LODS)) {
+		fprintf(stderr, "game_scene.emissive_light.static_levels must be 0..%d\n", AERON_GLTF_MAX_LODS);
+		return 0;
+	}
+	return 1;
 }
 
 static int load_game_scene(AeronVfs* vfs, const AeronConfigFile* yaml, CaptureConfig* config) {
@@ -1189,6 +1199,7 @@ static int load_game_scene(AeronVfs* vfs, const AeronConfigFile* yaml, CaptureCo
 	game->lod_force = -1;
 	game->emissive_light_strength = 1.0f;
 	game->emissive_light_static_strength = 1.0f;
+	game->emissive_light_static_levels = AERON_GLTF_MAX_LODS;
 	game->isolate = isolate ? (int)AeronConfigNode_Int(isolate, -1) : 0;
 	if (isolate &&
 		(AeronConfigNode_Type(isolate) != AERON_CONFIG_INT || game->isolate < 0 || game->isolate > 14)) {

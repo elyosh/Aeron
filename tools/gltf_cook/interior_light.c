@@ -14,6 +14,7 @@
 #include "flight_data.h"
 #include "interior_probes.h"
 #include "light_block.h"
+#include "light_levels.h"
 #include "light_pack.h"
 #include "png_write.h"
 
@@ -86,10 +87,12 @@ static double seconds_since(uint64_t start) { return (double)(Aeron_NowUs() - st
  * `with_probes` sets the WITH_PROBES flag. Each tile has two entries: its
  * light, then its sky visibility as grey. Without `sky`, the block has no
  * STATIC_SKY flag, and each tile has its light only. `used` marks the texels
- * that a triangle reads, as emissive_lightmap_used gives them. */
+ * that a triangle reads, as emissive_lightmap_used gives them. The block
+ * gets a copy of `levels` when they aren't empty. */
 static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, const float* sky,
-					   bool with_probes, const uint64_t* used, const AeronGltfModel* render, float texel,
-					   int jobs, const char* bake, AeronFlightEmissiveLight** out) {
+					   bool with_probes, const uint64_t* used, const LightLevels* levels,
+					   const AeronGltfModel* render, float texel, int jobs, const char* bake,
+					   AeronFlightEmissiveLight** out) {
 	const uint32_t tiles = light->tile_count;
 	const uint32_t side = AERON_FLIGHT_EMISSIVE_LIGHT_TILE, count = AERON_FLIGHT_EMISSIVE_LIGHT_TILE_TEXELS;
 	/* A tile has one entry for its light, and a second one for its sky
@@ -112,7 +115,8 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 		b->entries = malloc(((size_t)tiles * per_tile + 1) * sizeof *b->entries);
 		b->frame_count = render->flipbook_frame_count;
 		b->frame_rows = malloc(((size_t)b->frame_count + 1) * sizeof *b->frame_rows);
-		ok = b->tiles && b->corner_uvs && b->emitters && b->entries && b->frame_rows;
+		b->level_corners = malloc(((size_t)levels->corner_count + 1) * sizeof *b->level_corners);
+		ok = b->tiles && b->corner_uvs && b->emitters && b->entries && b->frame_rows && b->level_corners;
 	}
 	if (ok) {
 		memcpy(b->tiles, light->tiles, (size_t)tiles * sizeof *b->tiles);
@@ -134,7 +138,12 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 		b->decode_width = DECODED_PAGES_WIDTH;
 		b->flags = AERON_FLIGHT_EMISSIVE_LIGHT_STATIC |
 				   (with_probes ? AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES : 0u) |
-				   (sky ? AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY : 0u);
+				   (sky ? AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY : 0u) |
+				   (levels->count ? AERON_FLIGHT_EMISSIVE_LIGHT_LEVELS : 0u);
+		b->level_count = levels->count;
+		memcpy(b->levels, levels->levels, sizeof b->levels);
+		b->level_corner_count = levels->corner_count;
+		memcpy(b->level_corners, levels->corners, (size_t)levels->corner_count * sizeof *b->level_corners);
 		b->entry_count = per_tile * tiles;
 		b->bc6h_tile_count = per_tile * tiles;
 		for (uint32_t i = 0; i < tiles; ++i) {
@@ -253,6 +262,7 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	EmissiveCharts* charts = NULL;
 	EmissivePacking packing = { 0 };
 	EmissiveLightmap* map = NULL;
+	LightLevels levels = { 0 };
 	AeronFlightEmissiveLight light;
 	memset(&light, 0, sizeof light);
 	bool ok = parts && scales;
@@ -392,6 +402,16 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	}
 	if (!ok)
 		goto done;
+	/* The levels of detail need the charts as they are packed. */
+	if (in->levels) {
+		step = Aeron_NowUs();
+		ok = light_levels_generate(render, light.corner_uvs, packing.triangle_chart, in->bake, &levels);
+		report->level_seconds = seconds_since(step);
+		if (!ok) {
+			ToolLog_Write(TOOL_LOG_ERROR, SURFACE_LOG "out of memory", in->bake);
+			goto done;
+		}
+	}
 	/* Bake the light, and the sky visibility when the caller wants it. */
 	out->light = malloc(((size_t)light.width * light.height * 3 + 1) * sizeof *out->light);
 	if (in->sky_visibility)
@@ -415,11 +435,15 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 		goto done;
 	uint64_t* used = malloc(((size_t)light.tile_count + 1) * sizeof *used);
 	ok = used != NULL;
+	LightLevelsFill filled = { 0 };
 	if (ok) {
 		emissive_lightmap_used(map, &light, used);
-		ok = make_block(&light, out->light, out->sky, in->with_probes, used, render, texel, in->jobs,
-						in->bake, &out->block);
+		ok = !levels.count || light_levels_fill(&levels, packing.triangle_chart, &light, out->light, out->sky,
+												&used, &filled);
 	}
+	if (ok)
+		ok = make_block(&light, out->light, out->sky, in->with_probes, used, &levels, render, texel, in->jobs,
+						in->bake, &out->block);
 	free(used);
 	if (!ok) {
 		ToolLog_Write(TOOL_LOG_ERROR, SURFACE_LOG "out of memory", in->bake);
@@ -436,6 +460,12 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	report->charts = packing.chart_count;
 	report->texels = emissive_lightmap_texel_count(map);
 	report->tiles = light.tile_count;
+	report->level_count = levels.count;
+	for (uint32_t l = 0; l < levels.count; ++l)
+		report->level_triangles[l] = levels.levels[l].corner_count / 3;
+	report->level_texels = filled.texels;
+	report->level_tiles = filled.tiles;
+	report->level_shared_texels = filled.shared;
 
 done:
 	if (!ok)
@@ -443,6 +473,7 @@ done:
 	emissive_lightmap_free(map);
 	emissive_packing_free(&packing);
 	emissive_charts_free(charts);
+	light_levels_free(&levels);
 	Aeron_FlightEmissiveLightFree(&light);
 	free(parts);
 	free(scales);
@@ -656,6 +687,19 @@ void interior_surface_log(const char* bake, const char* name, const InteriorSurf
 				  report->xatlas_seconds, report->layout_seconds, report->light_seconds,
 				  (double)report->light_rays / 1e6, report->bounce_seconds, (double)report->bounce_rays / 1e6,
 				  report->denoise_seconds, report->seconds);
+	if (!report->level_count)
+		return;
+	char triangles[64] = "";
+	for (uint32_t l = 0; l < report->level_count; ++l)
+		snprintf(triangles + strlen(triangles), sizeof triangles - strlen(triangles), "%s%u",
+				 l == 0 ? "" : l + 1 == report->level_count ? " and " : ", ", report->level_triangles[l]);
+	ToolLog_Write(TOOL_LOG_DETAIL,
+				  SURFACE_LOG "%s: %u lower level%s of detail of %s triangles. %u texels that only these "
+							  "levels read got the nearest value of their chart (%u new tiles). %u texels "
+							  "that they read belong to another chart and keep its value. Levels %.2f s",
+				  bake, name, report->level_count, report->level_count == 1 ? "" : "s", triangles,
+				  report->level_texels, report->level_tiles, report->level_shared_texels,
+				  report->level_seconds);
 }
 
 bool interior_surface_write_images(const InteriorSurface* surface, const char* bake, const char* dir,

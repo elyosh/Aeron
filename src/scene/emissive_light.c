@@ -253,6 +253,31 @@ static bool build_geometry(const AeronGltfModel* model, const AeronFlightEmissiv
 	return true;
 }
 
+/* Fills the indices of the light's levels of detail. A corner of such a
+ * level is a corner of level 0, so it takes that corner's vertex in
+ * `geometry`, which has its UV. The flight model's loader put these levels
+ * first in the model's levels. A model that was loaded another way doesn't
+ * have them, and then the levels draw without the lightmap. Returns false
+ * when out of memory. */
+static bool build_level_indices(const AeronGltfModel* model, const AeronFlightEmissiveLight* light,
+								const AeronEmissiveLightGeometry* geometry, AeronEmissiveLightSet* set) {
+	if (!light->level_count || model->lod_count < light->level_count)
+		return true;
+	const AeronFlightEmissiveLightLevel* last = &light->levels[light->level_count - 1];
+	for (uint32_t l = 0; l < light->level_count; ++l)
+		if (model->lods[l].index_offset != light->levels[l].corner_first ||
+			model->lods[l].index_count != light->levels[l].corner_count)
+			return true;
+	const uint32_t count = last->corner_first + last->corner_count;
+	set->level_indices = malloc((count ? count : 1u) * sizeof *set->level_indices);
+	if (!set->level_indices)
+		return false;
+	for (uint32_t i = 0; i < count; ++i)
+		set->level_indices[i] = geometry->indices[light->level_corners[i]];
+	set->level_count = light->level_count;
+	return true;
+}
+
 /* The sampler of a lightmap: linear and clamped to the edge. */
 static AeronSampler* create_sampler(void) {
 	return Aeron_CreateSampler(&(AeronSamplerDesc) {
@@ -305,10 +330,14 @@ static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const Aeron
 	AeronEmissiveLightSet* set = calloc(1, sizeof *set);
 	uint8_t* blocks = calloc(texture_bytes, 1);
 	uint32_t* uvs = NULL;
-	if (!set || !blocks || !build_geometry(render, light, geometry, &uvs)) {
+	if (!set || !blocks || !build_geometry(render, light, geometry, &uvs) ||
+		!build_level_indices(render, light, geometry, set)) {
 		Aeron_LogWarn("aeron.scene", "%s: out of memory for the lightmap; the model draws without it", name);
+		free(set ? set->level_indices : NULL);
 		free(set);
 		free(blocks);
+		free(uvs);
+		AeronEmissiveLightGeometry_Free(geometry);
 		return NULL;
 	}
 	for (uint32_t t = 0; t < light->tile_count; ++t) {
@@ -579,6 +608,7 @@ void AeronEmissiveLightSet_Destroy(AeronEmissiveLightSet* set) {
 	Aeron_DestroyBuffer(set->colours);
 	Aeron_DestroyBuffer(set->changed);
 	Aeron_DestroyBuffer(set->sky);
+	free(set->level_indices);
 	free(set);
 }
 

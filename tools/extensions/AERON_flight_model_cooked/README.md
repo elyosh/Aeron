@@ -102,6 +102,12 @@ fewer than 300 triangles. Without `lodData` the model is always drawn in
 full. The game draws each instance at the coarsest level whose error, seen
 from the camera, covers at most a set number of pixels.
 
+The `lodData` levels can't use a ship light's lightmap. A model with a ship
+light has its own lower levels in `emissiveLightData`, which can
+([flight_emissive_light.h](../../../include/aeron/asset/flight_emissive_light.h),
+the `LEVELS` flag). The game draws those in place of the `lodData` levels
+that add no vertices, and still draws the `lodData` levels that add some.
+
 ```json
 "lodData": { "version": 1, "bufferView": 244, "meshHash": "c8a2caaa99132ad6" }
 ```

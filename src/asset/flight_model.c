@@ -1515,6 +1515,7 @@ static bool load_lod_data(AeronFlightModel* model, char* detail, size_t detail_s
 				ranges += lods[l].ranges[k];
 		}
 		added[l] = lod_read_u32(h + 32);
+		lods[l].added_vertex_count = added[l];
 		if (!(lods[l].error >= 0.0f) || !isfinite(lods[l].error) || lods[l].index_count % 3 != 0 ||
 			ranges != lods[l].index_count || lods[l].ranges[1] > lods[l].ranges[0] ||
 			lods[l].ranges[3] > lods[l].ranges[2] || lods[l].ranges[5] > lods[l].ranges[4]) {
@@ -1582,15 +1583,76 @@ static bool load_lod_data(AeronFlightModel* model, char* detail, size_t detail_s
 	return true;
 }
 
+/* Puts the levels of the emissive light first in render.lods, in place of
+ * the `lodData` levels that add no vertices. Those can't read the lightmap.
+ * The light's levels are the same levels, made again so that they can. The
+ * `lodData` levels that add vertices follow them, unchanged. Returns false
+ * when out of memory, and the model's levels are then unchanged. */
+static bool use_light_levels(AeronFlightModel* model) {
+	const AeronFlightEmissiveLight* light = model->emissive_light;
+	AeronGltfModel* render = &model->render;
+	uint64_t total = light->level_corner_count;
+	for (uint32_t l = 0; l < render->lod_count; l++)
+		if (render->lods[l].added_vertex_count)
+			total += render->lods[l].index_count;
+	uint32_t* indices = total <= UINT32_MAX ? malloc(sizeof *indices * (size_t)(total ? total : 1)) : NULL;
+	if (!indices)
+		return false;
+	AeronGltfLod lods[AERON_GLTF_MAX_LODS];
+	uint32_t count = 0, offset = 0;
+	for (uint32_t l = 0; l < light->level_count && count < AERON_GLTF_MAX_LODS; l++) {
+		const AeronFlightEmissiveLightLevel* level = &light->levels[l];
+		lods[count] = (AeronGltfLod) { .error = level->error,
+									   .index_offset = offset,
+									   .index_count = level->corner_count };
+		memcpy(lods[count].ranges, level->ranges, sizeof level->ranges);
+		for (uint32_t i = 0; i < level->corner_count; i++)
+			indices[offset + i] = render->indices[light->level_corners[level->corner_first + i]];
+		offset += level->corner_count;
+		count++;
+	}
+	for (uint32_t l = 0; l < render->lod_count && count < AERON_GLTF_MAX_LODS; l++) {
+		const AeronGltfLod* lod = &render->lods[l];
+		if (!lod->added_vertex_count)
+			continue;
+		lods[count] = *lod;
+		lods[count].index_offset = offset;
+		memcpy(indices + offset, render->lod_indices + lod->index_offset, sizeof *indices * lod->index_count);
+		offset += lod->index_count;
+		count++;
+	}
+	free(render->lod_indices);
+	render->lod_indices = indices;
+	render->lod_index_count = offset;
+	render->lod_count = count;
+	memset(render->lods, 0, sizeof render->lods);
+	memcpy(render->lods, lods, sizeof lods[0] * count);
+	return true;
+}
+
 /* Loads the cooked levels of detail. Levels that don't fit the model are
- * left out, with a warning: the model then draws level 0 only. */
+ * left out, with a warning: the model then draws level 0 only. A model
+ * whose emissive light has levels takes those first (use_light_levels). */
 static void build_lods(AeronFlightModel* model, const char* source_label) {
-	if (!model->has_lod_data || !model->render.vertex_count || model->render.index_count < 3)
+	if (!model->render.vertex_count || model->render.index_count < 3)
 		return;
 	char detail[160] = { 0 };
-	if (!load_lod_data(model, detail, sizeof detail))
+	if (model->has_lod_data && !load_lod_data(model, detail, sizeof detail))
 		SDL_Log("[flight_model] '%s' has invalid cooked level data (%s); it draws at full detail only",
 				source_label, detail);
+	AeronFlightEmissiveLight* light = model->emissive_light;
+	if (light && light->level_count && !use_light_levels(model)) {
+		SDL_Log("[flight_model] '%s': out of memory for its emissive light's levels of detail; its lower "
+				"levels draw without the emissive light",
+				source_label);
+		/* The model keeps its own levels, which can't read the lightmap, so
+		 * the light's levels are removed. */
+		light->flags &= ~AERON_FLIGHT_EMISSIVE_LIGHT_LEVELS;
+		light->level_count = 0;
+		light->level_corner_count = 0;
+		free(light->level_corners);
+		light->level_corners = NULL;
+	}
 }
 
 bool Aeron_FlightModelBuildData(const cgltf_data* data, const char* source_label, AeronFlightModel* out) {

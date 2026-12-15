@@ -357,6 +357,9 @@ typedef struct AeronGltfLod {
 	/* Index counts of its classes, in order: opaque, its screen part, mask,
 	 * its screen part, blend, its screen part, as level 0's ranges. */
 	uint32_t ranges[6];
+	/* The level adds this many vertices after level 0's. A level that adds
+	 * none only uses level 0's vertices. */
+	uint32_t added_vertex_count;
 } AeronGltfLod;
 
 /* ===== Ship asset ===================================================
@@ -394,7 +397,13 @@ typedef struct AeronGltfModel {
 	/* Levels of detail from the cooked `lodData`, coarsest last; 0 without.
 	 * vertex_count and index_count above describe level 0. The vertices that
 	 * only levels use follow level 0's in `vertices`, lod_vertex_count of
-	 * them. */
+	 * them.
+	 *
+	 * In a flight model whose emissive light has levels
+	 * (AeronFlightEmissiveLight.level_count), the first levels are the
+	 * light's, in the light's order: corner i of such a level is level-0 corner
+	 * level_corners[corner_first + i]. The `lodData` levels that add
+	 * vertices follow them. */
 	uint32_t lod_count;
 	AeronGltfLod lods[AERON_GLTF_MAX_LODS];
 	uint32_t* lod_indices;

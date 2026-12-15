@@ -14,8 +14,11 @@
  *
  * The bake is of the ship as its `Default` profile shows it, with every
  * other part in place and at rest. The parts that this profile hides get no
- * texels, give no light and cast no shadow. The lightmap covers the
- * triangles of the full-detail level only.
+ * texels, give no light and cast no shadow.
+ *
+ * The lightmap covers the triangles of the full-detail level. A model with
+ * levels of detail also gets lower levels that read the same lightmap
+ * (light_levels.h), which the game draws in place of the model's own.
  *
  * The texels are 1/600 of the ship's length, between 1 cm and 50 cm. A ship
  * that doesn't fit in the largest lightmap at that size gets the smallest
@@ -29,7 +32,7 @@
 
 /* The version of the ship light bake, which its block records. Raise it
  * when a change gives another lightmap for the same inputs. */
-#define SHIP_LIGHT_BAKE_VERSION 4
+#define SHIP_LIGHT_BAKE_VERSION 5
 
 /* The materials with one of these tags give no light. The game can hide
  * such a material in flight, as it hides an engine glow at low throttle,
@@ -62,7 +65,7 @@ typedef struct ShipLightReport {
 	double seconds;
 	/* The result in a few words, for the caller's log line: the lightmap,
 	 * and what the bake left out. */
-	char summary[256];
+	char summary[384];
 } ShipLightReport;
 
 /* Computes the key of a bake of the cooked GLB `glb`, without a GPU. It

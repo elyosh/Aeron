@@ -427,6 +427,7 @@ AeronScene3D* AeronScene_Create(const AeronScene3DDesc* desc) {
 	s->image_radiance = 1.0f;
 	s->emissive_light.strength = 1.0f;
 	s->emissive_light.static_strength = 1.0f;
+	s->emissive_light.static_levels = AERON_GLTF_MAX_LODS;
 	s->probe_light = 1.0f;
 	s->probe_tint[0] = s->probe_tint[1] = s->probe_tint[2] = 1.0f;
 	if (!scene_calculate_render_dims(s, s->temporal_active_mode, &s->render_w, &s->render_h)) {
@@ -1854,6 +1855,10 @@ void AeronScene_SetEmissiveLightSettings(AeronScene3D* s, const AeronSceneEmissi
 		return;
 	s->emissive_light.strength = emissive_light_strength(settings->strength);
 	s->emissive_light.static_strength = emissive_light_strength(settings->static_strength);
+	s->emissive_light.static_levels =
+		settings->static_levels < 0 ? 0
+									: settings->static_levels > AERON_GLTF_MAX_LODS ? AERON_GLTF_MAX_LODS
+																					 : settings->static_levels;
 }
 
 void AeronScene_SetPbrEnvironment(AeronScene3D* s, const AeronScenePbrEnvironment* environment) {
@@ -3008,9 +3013,13 @@ int AeronSceneStorage_Prepare(AeronScene3D* s, AeronCommandBuffer* cmd) {
 			const int own_set =
 				prepared->probe_set >= 0 && instance->probe_set_owner == prepared->probe_set + 1;
 			if (!light->with_probes) {
-				prepared->emissive_light = AERON_SCENE_EMISSIVE_STATIC;
-				if (instance->emissive_light_dark)
-					prepared->emissive_light |= AERON_SCENE_EMISSIVE_DARK;
+				/* A lower level only has the light when the lightmap has
+				 * levels of its own, and the settings can leave some out. */
+				if (instance->mesh->lod_level <= (uint32_t)s->emissive_light.static_levels) {
+					prepared->emissive_light = AERON_SCENE_EMISSIVE_STATIC;
+					if (instance->emissive_light_dark)
+						prepared->emissive_light |= AERON_SCENE_EMISSIVE_DARK;
+				}
 			} else if (own_set) {
 				prepared->emissive_light = AERON_SCENE_EMISSIVE_STATIC | AERON_SCENE_EMISSIVE_REPLACES_PROBES;
 			}

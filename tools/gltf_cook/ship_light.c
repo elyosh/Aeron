@@ -269,6 +269,8 @@ ShipLightResult ship_light_bake_glb(const uint8_t* glb, size_t size, const char*
 		/* A large ship fills the largest lightmap. */
 		.max_texels = AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE * AERON_FLIGHT_EMISSIVE_LIGHT_MAX_SIZE,
 		.sky_visibility = true,
+		/* A model without levels of detail is always drawn at level 0. */
+		.levels = cJSON_GetObjectItemCaseSensitive(cooked, "lodData") != NULL,
 		.optional = true,
 		.bake = BAKE_NAME,
 		.jobs = jobs,
@@ -301,11 +303,17 @@ ShipLightResult ship_light_bake_glb(const uint8_t* glb, size_t size, const char*
 		*out_size = 0;
 		goto done;
 	}
+	char levels[96] = "";
+	if (surface_report.level_count == 1)
+		snprintf(levels, sizeof levels, ", one lower level of %u triangles", surface_report.level_triangles[0]);
+	else if (surface_report.level_count)
+		snprintf(levels, sizeof levels, ", lower levels of %u and %u triangles",
+				 surface_report.level_triangles[0], surface_report.level_triangles[1]);
 	snprintf(report->summary, sizeof report->summary,
-			 "lightmap of %.2fM texels of %.0f cm (%.1f MiB) on %u of %u triangles, %u triangles left out "
+			 "lightmap of %.2fM texels of %.0f cm (%.1f MiB) on %u of %u triangles%s, %u triangles left out "
 			 "(hidden by the default profile), %u material%s skipped%s",
 			 (double)surface_report.texels / 1e6, 100.0 * surface.texel, block_size / 1048576.0,
-			 surface_report.triangles, triangle_count, hidden_triangles, skipped_materials,
+			 surface_report.triangles, triangle_count, levels, hidden_triangles, skipped_materials,
 			 skipped_materials == 1 ? "" : "s",
 			 surface.emitters.count ? "" : ", no lit surface, so the lightmap only has the sky visibility");
 	result = SHIP_LIGHT_BAKED;

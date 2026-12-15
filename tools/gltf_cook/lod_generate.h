@@ -61,6 +61,12 @@ typedef struct AeronLodGenerateOptions {
 	float emitter_share;
 	int emitter_count;
 	int emitter_min_triangles;
+	/* One key per vertex of the model, or NULL. Two vertices at the same
+	 * position with different keys are on a seam that the levels keep, like
+	 * a UV seam. The ship light bake passes each vertex's lightmap UV, so
+	 * that no triangle of a level joins two charts of the lightmap. Coarse
+	 * levels ignore the keys. */
+	const uint32_t* seam_keys;
 } AeronLodGenerateOptions;
 
 typedef struct AeronLodLevel {
