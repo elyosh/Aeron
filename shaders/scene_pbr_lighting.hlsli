@@ -529,6 +529,20 @@ float3 apply_ambient_minimum(float3 light)
     return light + fs_ambient_minimum.rgb * saturate(1.0f - lit * fs_ambient_minimum.w);
 }
 
+/* Returns the share of the ambient light that a surface keeps when it sees
+ * the share `visibility` of the sky. It keeps more than `visibility`,
+ * because the surfaces that hide the sky also reflect light. The fit
+ * assumes that they have the same albedo as the surface. It is the
+ * multi-bounce fit of Jimenez et al. 2016 ("Practical Real-Time Strategies
+ * for Accurate Indirect Occlusion"). */
+float3 ambient_occlusion_multi_bounce(float visibility, float3 albedo)
+{
+    float3 a = 2.0404f * albedo - 0.3324f;
+    float3 b = -4.7951f * albedo + 0.6417f;
+    float3 c = 2.7552f * albedo + 0.6903f;
+    return max(visibility, ((visibility * a + b) * visibility + c) * visibility);
+}
+
 /* Cook-Torrance specular BRDF D·G·F / (4·N·L·N·V), with the N·L from
  * the rendering equation absorbed into the denominator so the
  * contribution becomes D·G·F / (4·N·V).

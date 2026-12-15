@@ -1171,7 +1171,7 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
         }
     }
 
-    /* AO occludes ambient (with the multi-bounce fit below); it occludes
+    /* AO occludes ambient (ambient_occlusion_multi_bounce); it occludes
      * the direct diffuse only by `ssao_direct` (0 = physically correct
      * ambient-only, 1 = direct fully occluded). Specular / emissive / local
      * lights are untouched. */
@@ -1183,14 +1183,7 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     [unroll] for (int ed = 0; ed < 3; ed++) {
         extra_rgb += saturate(dot(N, fs_extra_dir[ed].xyz)) * inv_pi * fs_extra_col[ed].rgb;
     }
-    /* Ambient light keeps more of itself in creases on bright surfaces,
-     * which reflect light back into them: the multi-bounce fit of Jimenez
-     * et al. 2016 ("Practical Real-Time Strategies for Accurate Indirect
-     * Occlusion"), per channel with the albedo. */
-    float3 ao_a = 2.0404f * albedo - 0.3324f;
-    float3 ao_b = -4.7951f * albedo + 0.6417f;
-    float3 ao_c = 2.7552f * albedo + 0.6903f;
-    float3 ao_ambient = max(ao, ((ao * ao_a + ao_b) * ao + ao_c) * ao);
+    float3 ao_ambient = ambient_occlusion_multi_bounce(ao, albedo);
     /* Inside a probe set's grid, the probes contain all the light of a
      * hangar or a bay, so the directional lights fade out with the grid
      * weight, except on the surfaces that see the sky (`direct_keep`
@@ -1238,12 +1231,15 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     /* The light of the model's lit surfaces, which no shadow or occlusion
      * above applies to: the bake already traced it. The model's walls hide
      * the light from outside it: the environment, the world ambient, and
-     * below, the environment's reflections. */
+     * below, the environment's reflections. The bake doesn't have the
+     * outside light that the walls reflect, so the fit adds it to the
+     * diffuse light. */
     const float4 emissive_light = emissive_light_sample(i.surface_flags, i.lightmap_uv);
     const float3 emissive_light_rgb = emissive_light.rgb;
     const float  sky_visibility = emissive_light.a;
-    environment_diffuse_rgb = environment_diffuse_rgb * sky_visibility + emissive_light_rgb;
-    ambient_rgb *= sky_visibility;
+    const float3 sky_ambient = ambient_occlusion_multi_bounce(sky_visibility, albedo);
+    environment_diffuse_rgb = environment_diffuse_rgb * sky_ambient + emissive_light_rgb;
+    ambient_rgb *= sky_ambient;
     float3 base_rgb = albedo *
         ((key_color * lambert_term * shadow_visibility + extra_rgb) * ao_direct + ambient_rgb * ao_ambient);
 

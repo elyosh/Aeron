@@ -142,10 +142,7 @@ float4 main(VSOut input, bool is_front : SV_IsFrontFace) : SV_Target {
 	[unroll] for (int ed = 0; ed < 3; ed++) {
 		extra_rgb += saturate(dot(N, fs_extra_dir[ed].xyz)) * inv_pi * fs_extra_col[ed].rgb;
 	}
-	float3 ao_a       = 2.0404f * albedo - 0.3324f;
-	float3 ao_b       = -4.7951f * albedo + 0.6417f;
-	float3 ao_c       = 2.7552f * albedo + 0.6903f;
-	float3 ao_ambient = max(ao, ((ao * ao_a + ao_b) * ao + ao_c) * ao);
+	float3 ao_ambient = ambient_occlusion_multi_bounce(ao, albedo);
 	float3 diffuse    = (sun_color * saturate(dot(N, L)) * inv_pi * shadow + extra_rgb) * ao_direct +
 					 (world_ambient(N) + apply_ambient_minimum(overlay_environment(N))) * ao_ambient;
 
