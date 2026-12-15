@@ -201,7 +201,7 @@ ShipLightResult ship_light_bake_glb(const uint8_t* glb, size_t size, const char*
 	const AeronGltfModel* render = &model.render;
 	const uint32_t triangle_count = render->index_count / 3;
 	if (!triangle_count) {
-		result = SHIP_LIGHT_DARK;
+		result = SHIP_LIGHT_NO_SURFACE;
 		goto done;
 	}
 	const AeronFaceBvhGeometry geometry = light_block_render_geometry(&model);
@@ -248,7 +248,7 @@ ShipLightResult ship_light_bake_glb(const uint8_t* glb, size_t size, const char*
 		goto done;
 	}
 	if (!surface.width) {
-		result = SHIP_LIGHT_DARK;
+		result = SHIP_LIGHT_NO_SURFACE;
 		goto done;
 	}
 	interior_surface_log(BAKE_NAME, name, &surface, &surface_report);
@@ -270,14 +270,15 @@ ShipLightResult ship_light_bake_glb(const uint8_t* glb, size_t size, const char*
 	}
 	snprintf(report->summary, sizeof report->summary,
 			 "lightmap of %.2fM texels of %.0f cm (%.1f MiB) on %u of %u triangles, %u triangles left out "
-			 "(hidden by the default profile), %u material%s skipped",
+			 "(hidden by the default profile), %u material%s skipped%s",
 			 (double)surface_report.texels / 1e6, 100.0 * surface.texel, block_size / 1048576.0,
 			 surface_report.triangles, triangle_count, hidden_triangles, skipped_materials,
-			 skipped_materials == 1 ? "" : "s");
+			 skipped_materials == 1 ? "" : "s",
+			 surface.emitters.count ? "" : ", no lit surface, so the lightmap only has the sky visibility");
 	result = SHIP_LIGHT_BAKED;
 
 done:
-	if ((result == SHIP_LIGHT_DARK || result == SHIP_LIGHT_TOO_LARGE) && had_light) {
+	if ((result == SHIP_LIGHT_NO_SURFACE || result == SHIP_LIGHT_TOO_LARGE) && had_light) {
 		*out = bare;
 		*out_size = bare_size;
 		bare = NULL;

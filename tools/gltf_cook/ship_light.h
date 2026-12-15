@@ -6,6 +6,8 @@
  * and the lights of its hangar bay, into a static lightmap of the whole
  * model, with each texel's sky visibility. The lightmap goes into the model
  * as its emissive light block, which the game adds to the ship's light.
+ * A ship without lit surfaces gets the lightmap too, for its sky
+ * visibility, and its light is black.
  *
  * It is the surface light step of the interior light bake
  * (interior_surface_bake) without an interior: no probes and no light grid.
@@ -23,7 +25,7 @@
 
 /* The version of the ship light bake, which its block records. Raise it
  * when a change gives another lightmap for the same inputs. */
-#define SHIP_LIGHT_BAKE_VERSION 2
+#define SHIP_LIGHT_BAKE_VERSION 3
 
 /* The materials with one of these tags give no light. The game can hide
  * such a material in flight, as it hides an engine glow at low throttle,
@@ -37,15 +39,16 @@ typedef struct ShipLightSkippedTags {
 typedef enum ShipLightResult {
 	/* *out holds the GLB with its new lightmap. */
 	SHIP_LIGHT_BAKED,
-	/* No lit surface is left to light the ship, so the model gets no
-	 * lightmap. When the model had a ship light from an earlier bake, *out
-	 * holds the GLB without it. Otherwise *out stays NULL. */
-	SHIP_LIGHT_DARK,
+	/* No surface of the model gets texels, so the model gets no lightmap:
+	 * it has no triangle, or the default profile hides them all, or they
+	 * are all blended. When the model had a ship light from an earlier
+	 * bake, *out holds the GLB without it. Otherwise *out stays NULL. */
+	SHIP_LIGHT_NO_SURFACE,
 	/* The model has the emissive light block of another bake, such as a
 	 * cockpit's, and the game reads one block per model. */
 	SHIP_LIGHT_KEPT,
 	/* The model is too large for a lightmap, so it gets none. The tool log
-	 * has a warning with the limits. *out is as for SHIP_LIGHT_DARK. */
+	 * has a warning with the limits. *out is as for SHIP_LIGHT_NO_SURFACE. */
 	SHIP_LIGHT_TOO_LARGE,
 	/* The tool log says why. */
 	SHIP_LIGHT_FAILED,

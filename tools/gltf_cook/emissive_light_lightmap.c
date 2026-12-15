@@ -905,6 +905,13 @@ static void gpu_texel_tile(void* context, int index) {
 	}
 }
 
+/* Finds the points and the sealed texels of a tile, for a bake that has no
+ * light step. */
+static void points_and_sealed_tile(void* context, int index) {
+	points_tile(context, index);
+	sealed_tile(context, index);
+}
+
 static void gpu_texels(void* context, uint32_t first, uint32_t end, EmissiveGpuTexel* texels, float* points) {
 	BakeJob* job = context;
 	job->gpu_first = first;
@@ -1611,7 +1618,12 @@ static EmissiveGpuResult denoise_sky(BakeJob* job, AeronEmissiveLightGpu* gpu,
  * end. In each pass, rays find the bounce from the cooler sources. Then the
  * light step runs again with the hot sources as emitters and adds their
  * bounce. Each pass after the first reflects the light that the pass before
- * it added. */
+ * it added.
+ *
+ * A model without emitters has no light to bake. With `sky`, its bake only
+ * casts the rays of the last bounce pass, which give the sky visibility. It
+ * casts the same rays as a bake with emitters, so that a model's sky
+ * visibility doesn't depend on its emitters. */
 static EmissiveGpuResult bake_light(BakeJob* job, uint32_t samples, uint32_t hot_samples, uint32_t bounces,
 									bool sky, EmissiveLightmapReport* report) {
 	EmissiveLightmap* map = job->map;
@@ -1663,18 +1675,30 @@ static EmissiveGpuResult bake_light(BakeJob* job, uint32_t samples, uint32_t hot
 		.charts = map->in->charts,
 		.jobs = map->in->jobs,
 	};
+	const bool dark = map->in->emitters->count == 0;
 	emissive_gpu_lock(gpu);
-	/* Finding the points and the sealed texels takes the CPU about as long
-	 * as the light step takes the GPU. So the light step finds those of
-	 * each batch as it fills it, while the GPU works on the batch before. */
-	job->find_points = true;
-	EmissiveGpuResult result = emissive_gpu_light(gpu, &light_input, job->values, &report->rays);
-	job->find_points = false;
+	EmissiveGpuResult result = EMISSIVE_GPU_DONE;
+	if (dark) {
+		envmap_parallel_for((int)map->tile_count, map->in->jobs, points_and_sealed_tile, job);
+	} else {
+		/* Finding the points and the sealed texels takes the CPU about as
+		 * long as the light step takes the GPU. So the light step finds
+		 * those of each batch as it fills it, while the GPU works on the
+		 * batch before. */
+		job->find_points = true;
+		result = emissive_gpu_light(gpu, &light_input, job->values, &report->rays);
+		job->find_points = false;
+	}
 	log_points(job);
 	/* The denoiser sees the sealed texels as texels that no triangle reads. */
 	for (size_t k = 0; k < texel_count; ++k)
 		denoise_owner[k] = job->sealed[k] ? NONE : map->owner[k];
-	if (result == EMISSIVE_GPU_DONE) {
+	if (result == EMISSIVE_GPU_DONE && dark && sky && bounces) {
+		const uint64_t start = Aeron_NowUs();
+		bounce_input.pass = bounces - 1;
+		result = emissive_gpu_bounce(gpu, &bounce_input, &report->bounce_rays);
+		report->bounce_seconds += (double)(Aeron_NowUs() - start) / 1e6;
+	} else if (result == EMISSIVE_GPU_DONE && !dark) {
 		const uint64_t start = Aeron_NowUs();
 		job->sources = job->values;
 		/* The light before the pass, and what the pass before added. */
@@ -1719,11 +1743,12 @@ static EmissiveGpuResult bake_light(BakeJob* job, uint32_t samples, uint32_t hot
 		free(added);
 		report->bounce_seconds += (double)(Aeron_NowUs() - start) / 1e6;
 	}
-	if (result == EMISSIVE_GPU_DONE && map->in->open && !find_hidden(job))
+	if (result == EMISSIVE_GPU_DONE && !dark && map->in->open && !find_hidden(job))
 		result = EMISSIVE_GPU_OUT_OF_MEMORY;
 	if (result == EMISSIVE_GPU_DONE) {
 		const uint64_t start = Aeron_NowUs();
-		result = emissive_denoise(gpu, &denoise_input, job->values);
+		if (!dark)
+			result = emissive_denoise(gpu, &denoise_input, job->values);
 		if (result == EMISSIVE_GPU_DONE && sky)
 			result = denoise_sky(job, gpu, &denoise_input);
 		report->denoise_seconds += (double)(Aeron_NowUs() - start) / 1e6;

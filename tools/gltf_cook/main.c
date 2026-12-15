@@ -199,7 +199,8 @@ static void usage(void) {
 					"no light, give none and cast no shadow. --skip-tags gives material\n"
 					"tags, with commas between them: the materials with one of these tags\n"
 					"give no light. Use it for the lit surfaces that the game hides in\n"
-					"flight, such as engine glows. A model with the light of another bake\n"
+					"flight, such as engine glows. A model without lit surfaces still gets\n"
+					"the lightmap, for the sky. A model with the light of another bake\n"
 					"keeps it and gets no ship light. A model that is too large for a\n"
 					"lightmap gets none. --debug-dir writes pictures of the\n"
 					"lightmap there. --remove removes the model's ship light instead of\n"
@@ -799,9 +800,9 @@ static int bake_ship_light(int argc, char** argv) {
 						  "[aeron_gltf_cook] ship light: %s: the model has the light block of another bake, "
 						  "so it keeps it and gets no ship light",
 						  name);
-		else if (result == SHIP_LIGHT_DARK)
+		else if (result == SHIP_LIGHT_NO_SURFACE)
 			ToolLog_Write(TOOL_LOG_INFO,
-						  "[aeron_gltf_cook] ship light: %s: no lit surface lights the ship, so it has no "
+						  "[aeron_gltf_cook] ship light: %s: no surface of the model can get texels, so it has no "
 						  "ship light",
 						  name);
 		else if (result == SHIP_LIGHT_TOO_LARGE)

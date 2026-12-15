@@ -113,8 +113,9 @@ bool emissive_lightmap_bake(EmissiveLightmap* lightmap, AeronFlightEmissiveLight
  * that no triangle reads. With `sky`, it also writes each texel's sky
  * visibility to sky[y * width + x]: the share of the texel's bounce rays
  * that leave the model, 0 to 1, or -1 for a texel that no triangle reads.
- * That needs at least one bounce. Every emitter must be static, as
- * EmissiveEmitterInput.average makes them. Returns false, with a message in
+ * That needs at least one bounce. Without emitters, the light is 0
+ * everywhere and the bake only finds the sky visibility. Every emitter must
+ * be static, as EmissiveEmitterInput.average makes them. Returns false, with a message in
  * the tool log, when out of memory or when the GPU has no room for the
  * bake. */
 bool emissive_lightmap_bake_rgb(EmissiveLightmap* lightmap, const AeronFlightEmissiveLight* light,

@@ -281,7 +281,10 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	if (!ok)
 		goto done;
 	report->emitter_points = emitters->point_count;
-	if (!emitters->count)
+	/* A model without emitters has no light. Its lightmap then only holds
+	 * the sky visibility, which a lightmap that replaces probes can't do:
+	 * the game would draw its black light in place of theirs. */
+	if (!emitters->count && (!in->sky_visibility || in->with_probes))
 		goto done;
 
 	/* The triangles that get texels. Rays go through blended ones. */

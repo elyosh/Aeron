@@ -108,8 +108,10 @@ typedef struct InteriorSurfaceInput {
 	AeronEmissiveLightGpu* gpu;
 } InteriorSurfaceInput;
 
-/* Bakes the light of the surfaces. out->width is 0 when the model has no
- * emissive surface. Returns false on failure, with a message in the tool
+/* Bakes the light of the surfaces. out->width is 0 when no surface gets
+ * texels. It is also 0 when the model has no emissive surface, unless the
+ * bake has sky visibility and no probes: the lightmap then holds the sky
+ * visibility, and its light is black. Returns false on failure, with a message in the tool
  * log. */
 bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 						   InteriorSurfaceReport* report);
