@@ -1081,9 +1081,10 @@ typedef struct InteriorParts {
 
 /* Writes a bake's parts into the cooked GLB `glb`, in place of an earlier
  * bake's. `mesh_hash` is the hash of the model's render triangles, which
- * the block's reference records. The bake and a light pack's attach both
- * end with this, so they give the same bytes. On success, the caller frees
- * *out. On failure, `error` says why. */
+ * the block's reference records. The bake and interior_light_attach both
+ * end with this call, so a model that gets its light from a pack is
+ * identical to a model that was baked. On success, the caller frees *out.
+ * On failure, `error` says why. */
 static bool write_parts(const uint8_t* glb, size_t size, const InteriorParts* parts, uint64_t mesh_hash,
 						uint8_t** out, size_t* out_size, char* error, size_t error_size) {
 	uint8_t* bare = NULL;

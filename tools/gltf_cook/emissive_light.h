@@ -213,4 +213,10 @@ bool aeron_gltf_cook_emissive_light_attach(const uint8_t* glb, size_t size, cons
 										   size_t pack_size, const uint64_t* key, uint8_t** out,
 										   size_t* out_size, char* error, size_t error_size);
 
+/* Writes the cooked GLB `glb` without its emissive light to *out, which the
+ * caller frees. *removed says whether it had one. The block of another bake
+ * stays. Returns false with the reason in `error`. */
+bool aeron_gltf_cook_remove_emissive_light(const uint8_t* glb, size_t size, uint8_t** out, size_t* out_size,
+										   bool* removed, char* error, size_t error_size);
+
 #endif

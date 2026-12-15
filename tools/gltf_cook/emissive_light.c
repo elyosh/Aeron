@@ -448,3 +448,8 @@ bool aeron_gltf_cook_emissive_light_attach(const uint8_t* glb, size_t size, cons
 	return light_block_attach(glb, size, &kBlock, pack_bytes, pack_size, key, out, out_size, error,
 							  error_size);
 }
+
+bool aeron_gltf_cook_remove_emissive_light(const uint8_t* glb, size_t size, uint8_t** out, size_t* out_size,
+										   bool* removed, char* error, size_t error_size) {
+	return light_block_remove(glb, size, kBlock.marker, out, out_size, removed, error, error_size);
+}

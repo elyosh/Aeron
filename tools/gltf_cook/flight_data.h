@@ -58,9 +58,9 @@ bool aeron_gltf_cook_reflection_plane(const uint8_t* in, size_t in_size, AeronFl
  * its lightmap (an `emissiveLightData` with an `interiorLight` key) and the
  * reflection plane. *removed tells whether the GLB had any of them. *out is
  * always written, even when nothing was removed, and buffer 0 gets the size
- * of the binary chunk as its length. So a baked GLB and the same GLB before
- * its bake give the same bytes, and an input hash can use them. On success,
- * the caller frees *out. */
+ * of the binary chunk as its length. *out is then the same whether the GLB
+ * was already baked or not, so a bake's key can be computed from it. On
+ * success, the caller frees *out. */
 bool aeron_gltf_cook_remove_interior_light(const uint8_t* in, size_t in_size, uint8_t** out, size_t* out_size,
 										   bool* removed, char* error, size_t error_size);
 

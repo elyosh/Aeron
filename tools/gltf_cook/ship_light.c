@@ -366,34 +366,5 @@ bool ship_light_json_has_light(const char* json, size_t size) {
 
 bool aeron_gltf_cook_remove_ship_light(const uint8_t* in, size_t in_size, uint8_t** out, size_t* out_size,
 									   bool* removed, char* error, size_t error_size) {
-	Glb g = { 0 };
-	int* components = NULL;
-	int count = 0, root = 0;
-	*out = NULL;
-	*out_size = 0;
-	*removed = false;
-	bool ok = glb_parse(in, in_size, &g) && glb_uses_flight_extension(g.json) &&
-			  glb_flight_hierarchy(g.json, &root, &components, &count);
-	if (!ok) {
-		snprintf(error, error_size, "the file isn't a cooked AERON_flight_model GLB");
-	} else {
-		*removed = light_block_drop(&g, glb_root_extension(g.json, root, AERON_FLIGHT_MODEL_COOKED_EXTENSION),
-									kBlock.marker);
-		/* A model must give the same bytes here before and after its bake,
-		 * for the bake's key (ship_light_input_hash). Removing the block
-		 * sets the buffer's length to the size of the binary chunk. The
-		 * cooker's length can be up to 3 bytes shorter, so a model without
-		 * a ship light gets the chunk's size too. */
-		cJSON* buffer = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(g.json, "buffers"), 0);
-		if (g.bin && buffer && !cJSON_GetObjectItemCaseSensitive(buffer, "uri")) {
-			cJSON_DeleteItemFromObjectCaseSensitive(buffer, "byteLength");
-			ok = cJSON_AddNumberToObject(buffer, "byteLength", (double)g.bin_size) != NULL;
-		}
-		ok = ok && glb_serialize(&g, out, out_size);
-		if (!ok)
-			snprintf(error, error_size, "out of memory");
-	}
-	free(components);
-	glb_free(&g);
-	return ok;
+	return light_block_remove(in, in_size, kBlock.marker, out, out_size, removed, error, error_size);
 }

@@ -54,12 +54,19 @@ bool light_block_from_other_bake(const cJSON* cooked, const char* marker);
  * they do after a bake. A block from another bake stays. */
 bool light_block_drop(Glb* glb, cJSON* cooked, const char* marker);
 
+/* Writes the cooked GLB `glb` without the block that the bake of `marker`
+ * wrote to *out, which the caller frees. *removed says whether there was
+ * one. A block from another bake stays. Returns false with the reason in
+ * `error`. */
+bool light_block_remove(const uint8_t* glb, size_t size, const char* marker, uint8_t** out, size_t* out_size,
+						bool* removed, char* error, size_t error_size);
+
 /* Adds `block` to the model that has `root` as its root node, writes the
  * model to *out, and loads it the way the game does to check that the block
  * fits. `mesh_hash` is the hash of the model's render triangles. Returns
- * NULL, or what went wrong. A bake and its attach both end with this call,
- * which is why a light pack gives the same bytes as the bake. The caller
- * frees *out. */
+ * NULL, or what went wrong. The bakes and light_block_attach both end with
+ * this call, so a model that gets its light from a pack is identical to a
+ * model that was baked. The caller frees *out. */
 const char* light_block_add(Glb* glb, int root, const LightBlockKind* kind, const uint8_t* block,
 							size_t block_size, uint64_t mesh_hash, uint8_t** out, size_t* out_size);
 
