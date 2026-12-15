@@ -34,7 +34,6 @@ cbuffer Params : register(b0, space2) {
 #include "emissive_light_trace.hlsli"
 
 #define PI 3.14159265358979323846f
-#define LIFT 0.00005f
 #define BOUNCE_RAYS 64u
 // The most points of a texel: EMISSIVE_GPU_TEXEL_POINTS.
 #define POINTS 16u
@@ -89,7 +88,7 @@ void main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex) {
 			uint record;
 			float2 weights;
 			result = SKY;
-			if (closest(p + LIFT * front, direction, BOUNCE_LENGTH, asuint(t1.w), record, weights)) {
+			if (closest(p + lift_at(p) * front, direction, BOUNCE_LENGTH, asuint(t1.w), record, weights)) {
 				float4 ab = g_bvh[g_tris_at + 3u * record + 1u], ac = g_bvh[g_tris_at + 3u * record + 2u];
 				uint flags = asuint(g_bvh[g_tris_at + 3u * record].w);
 				float3 hit_front = cross(ab.xyz, ac.xyz) * ((flags & FLAG_FLIPPED) != 0u ? -1.0f : 1.0f);

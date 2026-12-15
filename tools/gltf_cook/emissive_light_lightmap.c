@@ -17,11 +17,24 @@
 #include <string.h>
 
 #define PI 3.14159265358979323846
-/* A texel's point moves this far past a wall, in metres. The shaders' rays
- * leave a surface this far in front of it. It is much smaller than the
- * lamps' sides, which can be 0.25 mm tall and light the surface next to
- * them. */
+/* A texel's point moves at least this far past a wall, in metres. The
+ * shaders' rays leave a surface this far in front of it. It is much smaller
+ * than the lamps' sides, which can be 0.25 mm tall and light the surface
+ * next to them. */
 #define LIFT 0.00005f
+/* Far from the model's origin, floats can't hold a step of LIFT: 4 km away
+ * they are 0.5 mm apart, and half of the rays of a slanted surface would
+ * start behind it. So the step is at least this many times the gap between
+ * the floats at the point. That passes LIFT at 26 m from the origin. The
+ * shaders have the same rule (emissive_light_trace.hlsli). */
+#define LIFT_STEPS 16.0f
+
+/* Returns how far in front of its surface a ray from point p starts. */
+static float lift_at(const float p[3]) {
+	const float largest = fmaxf(fabsf(p[0]), fmaxf(fabsf(p[1]), fabsf(p[2])));
+	return fmaxf(LIFT, LIFT_STEPS * FLT_EPSILON * largest);
+}
+
 /* Each texel takes about EMISSIVE_LIGHT_SAMPLES samples by default, split
  * between the emitters that reach its tile in proportion to the light that
  * each one is estimated to give it. Each emitter that can light the texel
@@ -656,7 +669,7 @@ static size_t tile_texel(const EmissiveLightmap* map, const AeronFlightEmissiveT
 
 /* Moves a texel's point out of a wall: when one of 8 rays in the plane of
  * its triangle, one texel long, first hits the back of a triangle, the
- * point moves LIFT past the nearest such hit. `nearby` holds the leaves
+ * point moves a little (lift_at) past the nearest such hit. `nearby` holds the leaves
  * around the texel (points_tile). */
 static void leave_walls(const EmissiveLightmapInput* in, const EmissiveNearby* nearby, uint32_t t,
 						const float front[3], float texel, uint32_t shown, float p[3], uint64_t* rays) {
@@ -689,9 +702,11 @@ static void leave_walls(const EmissiveLightmapInput* in, const EmissiveNearby* n
 			memcpy(best_direction, direction, sizeof best_direction);
 		}
 	}
-	if (best < INFINITY)
+	if (best < INFINITY) {
+		const float lift = lift_at(p);
 		for (int i = 0; i < 3; ++i)
-			p[i] += (best + LIFT) * best_direction[i];
+			p[i] += (best + lift) * best_direction[i];
+	}
 }
 
 /* ---- Texel points ------------------------------------------------------ */
@@ -753,7 +768,8 @@ static bool texel_grid_point(const EmissiveLightmap* map, const AeronFlightEmiss
 static bool point_covered(const EmissiveLightmapInput* in, const EmissiveNearby* nearby, uint32_t t,
 						  const float front[3], float texel, uint32_t shown, const float p[3],
 						  uint64_t* rays) {
-	const float o[3] = { p[0] + LIFT * front[0], p[1] + LIFT * front[1], p[2] + LIFT * front[2] };
+	const float lift = lift_at(p);
+	const float o[3] = { p[0] + lift * front[0], p[1] + lift * front[1], p[2] + lift * front[2] };
 	EmissiveHit hit;
 	++*rays;
 	if (!emissive_trace_closest_nearby(in->tracer, nearby, o, front, 4.0f * texel, shown, &hit) ||
@@ -798,7 +814,7 @@ static void points_tile(void* context, int index) {
 				box_max[i] = fmaxf(box_max[i], grid[j][i]);
 			}
 		}
-		const float longest = 4.0f * texel * 1.01f + 2.0f * LIFT;
+		const float longest = 4.0f * texel * 1.01f + 2.0f * fmaxf(lift_at(box_min), lift_at(box_max));
 		for (int i = 0; i < 3; ++i) {
 			box_min[i] -= longest;
 			box_max[i] += longest;
@@ -1307,10 +1323,10 @@ static void sealed_tile(void* context, int index) {
 			/* Stop once the rays left can't take it above the share. */
 			if ((float)(back + SEALED_RAYS - r) <= SEALED_SHARE * (float)SEALED_RAYS)
 				break;
-			const float* p =
-				points ? &job->points[(slot * POINTS + r % points) * 3] : &job->origin[3 * at];
-			const float origin[3] = { p[0] + 2.0f * LIFT * front[0], p[1] + 2.0f * LIFT * front[1],
-									  p[2] + 2.0f * LIFT * front[2] };
+			const float* p = points ? &job->points[(slot * POINTS + r % points) * 3] : &job->origin[3 * at];
+			const float lift = 2.0f * lift_at(p);
+			const float origin[3] = { p[0] + lift * front[0], p[1] + lift * front[1],
+									  p[2] + lift * front[2] };
 			const float q = ((float)r + 0.5f) / (float)SEALED_RAYS;
 			const float phi = (float)r * 2.39996323f + turn;
 			const float sin_t = sqrtf(q), cos_t = sqrtf(1.0f - q);

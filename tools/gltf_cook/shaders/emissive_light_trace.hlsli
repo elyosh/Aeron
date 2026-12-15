@@ -10,6 +10,21 @@
 // factor and the alpha cutoff; and its alpha page: first byte, width,
 // height. See emissive_trace_gpu_scene.
 
+// A ray leaves a surface from a little in front of it, so that it doesn't
+// hit that surface. The least distance is LIFT, in metres. Far from the
+// model's origin, floats can't hold such a small step: 4 km away they are
+// 0.5 mm apart, and half of the rays of a slanted surface would start
+// behind it. So the distance grows with the point's largest coordinate, to
+// at least LIFT_STEPS times the gap between the floats there. That passes
+// LIFT at 26 m from the origin. emissive_light_lightmap.c has the same
+// rule.
+#define LIFT 0.00005f
+#define LIFT_STEPS 16.0f
+float lift_at(float3 p) {
+	float largest = max(abs(p.x), max(abs(p.y), abs(p.z)));
+	return max(LIFT, LIFT_STEPS * 1.1920929e-7f * largest);
+}
+
 #define TRACE_STACK 64
 #define KIND_MASKED 1u
 #define NO_PART 0xFFu

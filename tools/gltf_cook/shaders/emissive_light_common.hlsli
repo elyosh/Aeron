@@ -57,7 +57,6 @@ cbuffer Params : register(b0, space2) {
 #include "emissive_light_trace.hlsli"
 
 #define PI 3.14159265358979323846f
-#define LIFT 0.00005f
 // Cycles' default shadow_terminator_geometry_offset (see transfer).
 #define TERMINATOR_OFFSET 0.1f
 // The cut is the tree ESTIMATE_DEPTH levels below its root, so it holds at
@@ -241,8 +240,10 @@ uint node_count(uint n) { return asuint(g_scene[g_nodes_at + 3 * n + 2].w); }
 // cosine) of grazing the shading normal or the triangle, or behind the
 // triangle, the ray starts on the smooth surface instead. A ray toward the
 // front of the triangle can't hit that triangle: Cycles leaves it out of
-// the ray's tests, and here the ray starts LIFT in front of it. A ray
-// toward the back of the triangle can hit it.
+// the ray's tests, and here the ray starts a little in front of it
+// (lift_at). The ray stops as far before the emitter's point, so that it
+// doesn't hit the emitter's triangle. A ray toward the back of the triangle
+// can hit it.
 //
 // With OMNI, the cosine at the receiver is 1, and the shadow ray starts at
 // the receiver's point.
@@ -261,7 +262,8 @@ float transfer(float3 surface, float3 front, float3 shading, float3 smooth_offse
 	if (!(cos_x > 0.0f))
 		return 0.0f;
 	++rays;
-	if (d > 2.0f * LIFT && occluded(surface, w, d - LIFT, shown))
+	float end_lift = lift_at(x0.xyz);
+	if (d > 2.0f * end_lift && occluded(surface, w, d - end_lift, shown))
 		return 0.0f;
 	return cos_x / (PI * (d2 > floor_squared ? d2 : floor_squared));
 #else
@@ -273,14 +275,16 @@ float transfer(float3 surface, float3 front, float3 shading, float3 smooth_offse
 	float amount = cos_receiver < TERMINATOR_OFFSET ? saturate(2.0f - (facing + cos_receiver) / TERMINATOR_OFFSET)
 													: saturate(1.0f - facing / TERMINATOR_OFFSET);
 	float3 origin = surface + amount * smooth_offset;
+	float lift = lift_at(origin);
 	if (facing > 0.0f)
-		origin += LIFT * front;
-	else if (!(amount * dot(smooth_offset, front) > LIFT))
+		origin += lift * front;
+	else if (!(amount * dot(smooth_offset, front) > lift))
 		return 0.0f;
 	float3 ray = x0.xyz - origin;
 	float length = sqrt(dot(ray, ray));
 	ray /= length;
-	if (length > 2.0f * LIFT && occluded(origin, ray, length - LIFT, shown))
+	float end_lift = lift_at(x0.xyz);
+	if (length > 2.0f * end_lift && occluded(origin, ray, length - end_lift, shown))
 		return 0.0f;
 	return cos_x * cos_receiver / (PI * (d2 > floor_squared ? d2 : floor_squared));
 #endif
