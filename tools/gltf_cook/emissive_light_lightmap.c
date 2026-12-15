@@ -697,8 +697,7 @@ typedef struct BakeJob {
 	/* The hot sources as emitters (hot_emitters): hot emitter e holds the
 	 * hot sources that reflect the light of emitter e, and uses its block. */
 	EmissiveEmitters hot;
-	/* Per texel of each tile, 64 per tile: the share of its bounce rays
-	 * that leave the model (gather_tile). */
+	/* emissive_gpu_sky writes the sky visibility here, 64 values per tile. */
 	float* sky;
 	/* The texels of a batch of the GPU's light step or bounce, and their
 	 * points. */
@@ -1228,25 +1227,12 @@ static void free_hot(BakeJob* job) {
  * the ray hits, or NONE. A ray brings the light that the texel it hits
  * reflects, except that of the hot sources, which the light step adds. The
  * rays follow the cosine, so a texel's bounce is the mean of its rays'
- * light. An emitter only adds its bounce to the tiles that it reaches.
- *
- * Also sets the sky visibility of the tile's texels: the share of the rays
- * that leave the model. The rays that aren't cast don't count, so that a
- * texel in the open sees all the sky, whatever its normal. */
+ * light. An emitter only adds its bounce to the tiles that it reaches. */
 static void gather_tile(BakeJob* job, uint32_t index, const uint32_t* hits) {
 	const EmissiveLightmap* map = job->map;
 	const EmissiveEmitters* emitters = map->in->emitters;
 	const AeronFlightEmissiveTile* tile = &job->light->tiles[index];
 	const uint32_t first = map->reach_first[index], count = map->reach_first[index + 1] - first;
-	for (uint32_t k = 0; k < TILE_TEXELS; ++k) {
-		uint32_t open = 0, cast = 0;
-		for (uint32_t ray = 0; ray < EMISSIVE_BOUNCE_RAYS; ++ray) {
-			const uint32_t hit = hits[k * EMISSIVE_BOUNCE_RAYS + ray];
-			open += hit == EMISSIVE_BOUNCE_SKY;
-			cast += hit != EMISSIVE_BOUNCE_BELOW;
-		}
-		job->sky[(size_t)index * TILE_TEXELS + k] = cast ? (float)open / (float)cast : 1.0f;
-	}
 	if (!count)
 		return;
 	/* Each emitter's entry in the tile, or NONE. */
@@ -1261,7 +1247,7 @@ static void gather_tile(BakeJob* job, uint32_t index, const uint32_t* hits) {
 		memset(sum, 0, 3 * count * sizeof *sum);
 		for (uint32_t ray = 0; ray < EMISSIVE_BOUNCE_RAYS; ++ray) {
 			const uint32_t hit = hits[k * EMISSIVE_BOUNCE_RAYS + ray];
-			if (hit >= EMISSIVE_BOUNCE_BELOW || map->owner[hit] == NONE)
+			if (hit == EMISSIVE_BOUNCE_NONE || map->owner[hit] == NONE)
 				continue;
 			const uint32_t x = hit % map->width, y = hit / map->width;
 			const uint32_t hit_tile = map->tile_of[(size_t)(y / TILE) * map->tiles_x + x / TILE];
@@ -1634,8 +1620,8 @@ static bool find_hidden(BakeJob* job) {
 /* ---- The bake ------------------------------------------------------------ */
 
 /* Denoises the sky visibility, as the light of an emitter with one channel
- * that reaches every tile. With 64 rays per texel, its noise is about 0.06
- * where half the sky shows. */
+ * that reaches every tile. With EMISSIVE_SKY_RAYS rays per texel, this still
+ * removes about half of the noise. */
 static EmissiveGpuResult denoise_sky(BakeJob* job, AeronEmissiveLightGpu* gpu,
 									 const EmissiveDenoiseInput* light) {
 	const uint32_t tiles = job->map->tile_count;
@@ -1664,19 +1650,17 @@ static EmissiveGpuResult denoise_sky(BakeJob* job, AeronEmissiveLightGpu* gpu,
 }
 
 /* Runs the light step with `samples` samples per texel, then `bounces`
- * passes of the bounce, then the denoiser. With `sky`, it also denoises the
- * sky visibility. The bounce starts from the light step's light before
- * denoising. A texel's bounce is the mean of the light of many texels, so
- * their noise matters little, and the denoiser removes all the noise at the
- * end. In each pass, rays find the bounce from the cooler sources. Then the
- * light step runs again with the hot sources as emitters and adds their
- * bounce. Each pass after the first reflects the light that the pass before
- * it added.
+ * passes of the bounce, then the denoiser. With `sky`, it also finds the sky
+ * visibility and denoises it. The bounce starts from the light step's light
+ * before denoising. A texel's bounce is the mean of the light of many
+ * texels, so their noise matters little, and the denoiser removes all the
+ * noise at the end. In each pass, rays find the bounce from the cooler
+ * sources. Then the light step runs again with the hot sources as emitters
+ * and adds their bounce. Each pass after the first reflects the light that
+ * the pass before it added.
  *
- * A model without emitters has no light to bake. With `sky`, its bake only
- * casts the rays of the last bounce pass, which give the sky visibility. It
- * casts the same rays as a bake with emitters, so that a model's sky
- * visibility doesn't depend on its emitters. */
+ * Without emitters, there is no light to bake, so this only finds the sky
+ * visibility. */
 static EmissiveGpuResult bake_light(BakeJob* job, uint32_t samples, uint32_t hot_samples, uint32_t bounces,
 									bool sky, EmissiveLightmapReport* report) {
 	EmissiveLightmap* map = job->map;
@@ -1746,12 +1730,12 @@ static EmissiveGpuResult bake_light(BakeJob* job, uint32_t samples, uint32_t hot
 	/* The denoiser sees the sealed texels as texels that no triangle reads. */
 	for (size_t k = 0; k < texel_count; ++k)
 		denoise_owner[k] = job->sealed[k] ? NONE : map->owner[k];
-	if (result == EMISSIVE_GPU_DONE && dark && sky && bounces) {
+	if (result == EMISSIVE_GPU_DONE && sky) {
 		const uint64_t start = Aeron_NowUs();
-		bounce_input.pass = bounces - 1;
-		result = emissive_gpu_bounce(gpu, &bounce_input, &report->bounce_rays);
-		report->bounce_seconds += (double)(Aeron_NowUs() - start) / 1e6;
-	} else if (result == EMISSIVE_GPU_DONE && !dark) {
+		result = emissive_gpu_sky(gpu, &bounce_input, job->sky, &report->sky_rays);
+		report->sky_seconds += (double)(Aeron_NowUs() - start) / 1e6;
+	}
+	if (result == EMISSIVE_GPU_DONE && !dark) {
 		const uint64_t start = Aeron_NowUs();
 		job->sources = job->values;
 		/* The light before the pass, and what the pass before added. */

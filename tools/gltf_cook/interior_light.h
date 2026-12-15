@@ -61,8 +61,9 @@ typedef struct InteriorSurfaceReport {
 	uint32_t triangles; /* with texels */
 	uint32_t charts;
 	uint32_t texels, tiles;
-	uint64_t light_rays, bounce_rays;
-	double emitter_seconds, xatlas_seconds, layout_seconds, light_seconds, bounce_seconds, denoise_seconds;
+	uint64_t light_rays, bounce_rays, sky_rays;
+	double emitter_seconds, xatlas_seconds, layout_seconds, light_seconds, bounce_seconds, sky_seconds,
+		denoise_seconds;
 	double seconds;
 	/* These describe the levels of detail that read the lightmap
 	 * (InteriorSurfaceInput.levels): their triangles, the texels that only
@@ -171,7 +172,7 @@ void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfMo
 /* The version of the interior light bake, which its probes and its
  * lightmap record. Raise it when a change gives other probes or another
  * lightmap for the same inputs. */
-#define INTERIOR_LIGHT_BAKE_VERSION 10
+#define INTERIOR_LIGHT_BAKE_VERSION 11
 
 /* This version covers what the bake does for tunnels only, and only a
  * tunnel's key includes it. Raise it instead of INTERIOR_LIGHT_BAKE_VERSION

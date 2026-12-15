@@ -113,8 +113,9 @@ typedef struct AeronEmissiveLightReport {
 	double emitter_seconds; /* finding the emitters, texture decoding included */
 	double sight_seconds;   /* the sight test */
 	double xatlas_seconds;  /* the charts and every packing */
-	double light_seconds;   /* the light of the texels, bounce, denoising and compression included */
+	double light_seconds;   /* includes the three steps below and the compression */
 	double bounce_seconds;  /* the bounce */
+	double sky_seconds;     /* doesn't include the denoising */
 	double denoise_seconds; /* the denoising */
 	uint32_t emitters;
 	uint32_t static_emitters, lamp_groups, screens;
@@ -122,7 +123,7 @@ typedef struct AeronEmissiveLightReport {
 	/* Flipbook frames missing from their library. */
 	uint32_t missing_frames;
 	uint64_t light_rays;
-	uint64_t bounce_rays;
+	uint64_t bounce_rays, sky_rays;
 	/* The share of the eye's directions that see a cockpit surface's front
 	 * face, or -1 without an eye. */
 	double surface_share;
@@ -151,7 +152,7 @@ typedef enum AeronEmissiveLightResult {
  * the denoiser or the block format, changes the light baked for the same
  * model. The mod importer then bakes the models again instead of reusing
  * the light from the previous import. */
-#define EMISSIVE_LIGHT_BAKE_VERSION 6
+#define EMISSIVE_LIGHT_BAKE_VERSION 7
 
 /* Hashes the `size` bytes of the denoiser's weights file, for the bakes'
  * keys. */

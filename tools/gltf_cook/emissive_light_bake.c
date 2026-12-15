@@ -504,7 +504,9 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 	report->data_bytes = Aeron_FlightEmissiveLightDataBytes(out);
 	report->light_rays = light_report.rays;
 	report->bounce_rays = light_report.bounce_rays;
+	report->sky_rays = light_report.sky_rays;
 	report->bounce_seconds = light_report.bounce_seconds;
+	report->sky_seconds = light_report.sky_seconds;
 	report->denoise_seconds = light_report.denoise_seconds;
 
 done:

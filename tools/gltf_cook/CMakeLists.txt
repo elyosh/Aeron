@@ -88,7 +88,7 @@ if(AERON_BUILD_TOOLS)
     # file (../cnn/CMakeLists.txt).
     set(emissive_shader_names
         emissive_light_estimate emissive_light_total emissive_light_sample emissive_light_estimate_omni
-        emissive_light_sample_omni emissive_light_bounce
+        emissive_light_sample_omni emissive_light_bounce emissive_light_sky
         emissive_light_rays emissive_light_denoise_input emissive_light_denoise_output)
     set(emissive_shader_sources)
     foreach(name IN LISTS emissive_shader_names)

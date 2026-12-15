@@ -426,11 +426,14 @@ bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
 	ok = emissive_lightmap_bake_rgb(map, &light, in->samples ? in->samples : EMISSIVE_LIGHT_SAMPLES,
 									in->hot_samples, in->bounces ? in->bounces : SURFACE_BOUNCES, out->light,
 									out->sky, &light_report);
-	report->light_seconds = seconds_since(step) - light_report.bounce_seconds - light_report.denoise_seconds;
+	report->light_seconds = seconds_since(step) - light_report.bounce_seconds - light_report.sky_seconds -
+							light_report.denoise_seconds;
 	report->bounce_seconds = light_report.bounce_seconds;
+	report->sky_seconds = light_report.sky_seconds;
 	report->denoise_seconds = light_report.denoise_seconds;
 	report->light_rays = light_report.rays;
 	report->bounce_rays = light_report.bounce_rays;
+	report->sky_rays = light_report.sky_rays;
 	if (!ok)
 		goto done;
 	uint64_t* used = malloc(((size_t)light.tile_count + 1) * sizeof *used);
@@ -680,13 +683,14 @@ void interior_surface_log(const char* bake, const char* name, const InteriorSurf
 	ToolLog_Write(TOOL_LOG_DETAIL,
 				  SURFACE_LOG "%s: surface light: %u emitter points; %u triangles in %u charts, %u texels "
 							  "of %.0f cm in %u x %u. Emitters %.2f s, xatlas %.2f s, layout %.2f s, light "
-							  "step %.2f s (%.0fM rays), bounces %.2f s (%.0fM rays), denoising %.2f s, "
-							  "%.1f s in all",
+							  "step %.2f s (%.0fM rays), bounces %.2f s (%.0fM rays), sky visibility "
+							  "%.2f s (%.0fM rays), denoising %.2f s, %.1f s in all",
 				  bake, name, report->emitter_points, report->triangles, report->charts, report->texels,
 				  100.0 * surface->texel, surface->width, surface->height, report->emitter_seconds,
 				  report->xatlas_seconds, report->layout_seconds, report->light_seconds,
 				  (double)report->light_rays / 1e6, report->bounce_seconds, (double)report->bounce_rays / 1e6,
-				  report->denoise_seconds, report->seconds);
+				  report->sky_seconds, (double)report->sky_rays / 1e6, report->denoise_seconds,
+				  report->seconds);
 	if (!report->level_count)
 		return;
 	char triangles[64] = "";

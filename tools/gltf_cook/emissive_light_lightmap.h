@@ -89,9 +89,10 @@ uint64_t emissive_lightmap_data_estimate(const EmissiveLightmap* lightmap);
 
 typedef struct EmissiveLightmapReport {
 	uint64_t rays;
-	uint64_t bounce_rays;
+	uint64_t bounce_rays, sky_rays;
 	uint32_t entries;
 	double bounce_seconds; /* the bounce's rays and their light, and the hot sources' light step */
+	double sky_seconds;    /* doesn't include the denoising */
 	double denoise_seconds;
 } EmissiveLightmapReport;
 
@@ -112,19 +113,18 @@ void emissive_lightmap_used(const EmissiveLightmap* lightmap, const AeronFlightE
 bool emissive_lightmap_bake(EmissiveLightmap* lightmap, AeronFlightEmissiveLight* light, uint32_t samples,
 							uint32_t hot_samples, EmissiveLightmapReport* report);
 
-/* For the interior light bake: bakes the light like emissive_lightmap_bake,
- * with `samples` samples per texel, `hot_samples` for the hot sources (0 for
- * the default) and `bounces` bounces, each one the
- * light that the bounce before it reflects. Then writes each texel's light,
- * irradiance / pi in RGB, to rgb[3 * (y * width + x)], and 0 for the texels
- * that no triangle reads. With `sky`, it also writes each texel's sky
- * visibility to sky[y * width + x]: the share of the texel's bounce rays
- * that leave the model, 0 to 1, or -1 for a texel that no triangle reads.
- * That needs at least one bounce. Without emitters, the light is 0
- * everywhere and the bake only finds the sky visibility. Every emitter must
- * be static, as EmissiveEmitterInput.average makes them. Returns false, with a message in
- * the tool log, when out of memory or when the GPU has no room for the
- * bake. */
+/* Bakes the light for the interior and ship light bakes, like
+ * emissive_lightmap_bake, but with `bounces` bounces. Each bounce is the
+ * light that the one before it reflects. `hot_samples` can be 0 for the
+ * default. Writes each texel's light, irradiance / pi in RGB, to
+ * rgb[3 * (y * width + x)], and 0 for the texels that no triangle reads.
+ * With `sky`, it also writes each texel's sky visibility to
+ * sky[y * width + x]. This is the share of the sky's light that reaches the
+ * texel, from 0 to 1, or -1 for a texel that no triangle reads. Without
+ * emitters, the light is 0 everywhere and the bake only finds the sky
+ * visibility. Every emitter must be static, as EmissiveEmitterInput.average
+ * makes them. Returns false, with a message in the tool log, when out of
+ * memory or when the GPU has no room for the bake. */
 bool emissive_lightmap_bake_rgb(EmissiveLightmap* lightmap, const AeronFlightEmissiveLight* light,
 								uint32_t samples, uint32_t hot_samples, uint32_t bounces, float* rgb,
 								float* sky, EmissiveLightmapReport* report);

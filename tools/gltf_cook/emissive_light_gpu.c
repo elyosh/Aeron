@@ -25,6 +25,7 @@ static const PipelineInfo PIPELINES[EMISSIVE_PIPELINE_COUNT] = {
 	[EMISSIVE_PIPELINE_ESTIMATE_OMNI] = { "emissive_light_estimate_omni", 8 },
 	[EMISSIVE_PIPELINE_SAMPLE_OMNI] = { "emissive_light_sample_omni", 8 },
 	[EMISSIVE_PIPELINE_BOUNCE] = { "emissive_light_bounce", 4 },
+	[EMISSIVE_PIPELINE_SKY] = { "emissive_light_sky", 3 },
 	[EMISSIVE_PIPELINE_RAYS] = { "emissive_light_rays", 2 },
 	[EMISSIVE_PIPELINE_DENOISE_INPUT] = { "emissive_light_denoise_input", 1 },
 	[EMISSIVE_PIPELINE_DENOISE_OUTPUT] = { "emissive_light_denoise_output", 1 },

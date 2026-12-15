@@ -502,13 +502,14 @@ static int bake_emissive_light(int argc, char** argv) {
 			100.0 * report.texel, report.texels,
 			100.0 * report.texels / ((double)report.width * report.height), report.tiles, report.entries,
 			report.data_bytes / 1048576.0, report.block_size / 1048576.0);
-		ToolLog_Write(
-			TOOL_LOG_INFO,
-			"[aeron_gltf_cook] %s: emitters %.2f s, sight test %.2f s, xatlas %.2f s, light %.2f s (%llu rays, "
-			"bounce %.2f s with %llu rays, denoising %.2f s), %.2f s in all",
-			model, report.emitter_seconds, report.sight_seconds, report.xatlas_seconds, report.light_seconds,
-			(unsigned long long)report.light_rays, report.bounce_seconds, (unsigned long long)report.bounce_rays,
-			report.denoise_seconds, report.seconds);
+		ToolLog_Write(TOOL_LOG_INFO,
+					  "[aeron_gltf_cook] %s: emitters %.2f s, sight test %.2f s, xatlas %.2f s, light %.2f s "
+					  "(%llu rays, bounce %.2f s with %llu rays, sky visibility %.2f s with %llu rays, "
+					  "denoising %.2f s), %.2f s in all",
+					  model, report.emitter_seconds, report.sight_seconds, report.xatlas_seconds,
+					  report.light_seconds, (unsigned long long)report.light_rays, report.bounce_seconds,
+					  (unsigned long long)report.bounce_rays, report.sky_seconds,
+					  (unsigned long long)report.sky_rays, report.denoise_seconds, report.seconds);
 		if (report.missing_frames)
 			ToolLog_Write(
 				TOOL_LOG_WARNING,
