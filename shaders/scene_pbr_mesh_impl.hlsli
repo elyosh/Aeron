@@ -1491,6 +1491,10 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     /* The share of the light from outside the model that reaches the
      * surface. */
     else if (isolate == 14) lit = sky_visibility.xxx;
+    /* The key light's shadow alone: 1 lit, 0 in shadow. Surfaces that face
+     * away from the light, where the shadow doesn't show, are dark blue. */
+    else if (isolate == 15)
+        lit = max(dot(N, L), dot(N_face, L)) > 0.0f ? shadow_visibility.xxx : float3(0.02f, 0.02f, 0.12f);
     if (isolate >= 4) { _out.color = float4(lit, 1.0f); return _out; }
 #endif
 
