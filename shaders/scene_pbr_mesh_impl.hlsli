@@ -45,10 +45,8 @@
  *           search, with the lightmap at t12/s12 and the storage moved up one
  *   t7/s7 — diffuse environment cube (Lambert irradiance / pi)
  *   t8/s8 — specular environment cube (GGX roughness mips)
- *   t9/s9 — unused; a white texture is bound there. The BRDF table that
- *           was there is now a storage texture (brdf_table), to free the
- *           slot for the static lightmap's sky visibility
- *           (docs/static_lightmap_mips_plan.md)
+ *   t9/s9 — the static lightmap's sky visibility
+ *           (scene_emissive_light.hlsli), or white without one
  *   t10/s10 — screen capture, graphics (premultiplied, sRGB)
  *   t11/s11 — screen capture, text (premultiplied, sRGB)
  */
@@ -266,12 +264,6 @@ TextureCube<float4> g_environment : register(t7, space2);
 SamplerState g_environment_sampler : register(s7, space2);
 TextureCube<float4> g_specular_environment : register(t8, space2);
 SamplerState g_specular_environment_sampler : register(s8, space2);
-/* Slot 9 is unused until it holds the static lightmap's sky visibility
- * (docs/static_lightmap_mips_plan.md). It must still be declared:
- * shadercross places the storage buffers on Metal after the declared
- * textures, so a missing slot would move every storage buffer. */
-Texture2D<float4> g_slot9_unused : register(t9, space2);
-SamplerState g_slot9_unused_sampler : register(s9, space2);
 
 #if AERON_PBR_DEBUG_VIEWS && !AERON_PBR_ANIM
 /* The instance's level of detail, for its tint (AeronScene_SetLodTint):

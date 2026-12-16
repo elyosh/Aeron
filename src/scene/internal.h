@@ -172,7 +172,7 @@ typedef struct AeronSceneMeshOverlayEntry {
  * the lightmap adds its light to the scene's, and every PBR shader reads
  * it. */
 #define AERON_SCENE_EMISSIVE_REPLACES_PROBES 0x4u
-/* The lightmap also holds the texels' sky visibility
+/* The lightmap has the texels' sky visibility
  * (AeronEmissiveLightSet.has_sky for the animated lightmap,
  * with_sky_visibility for a static one). A surface that takes such a
  * lightmap takes no SSAO, unless the lightmap replaces the probes' light. */
@@ -180,6 +180,11 @@ typedef struct AeronSceneMeshOverlayEntry {
 /* With STATIC and without REPLACES_PROBES: the lightmap gives no light, and
  * its sky occlusion stays (AeronSceneMeshInstance.emissive_light_dark). */
 #define AERON_SCENE_EMISSIVE_DARK 0x10u
+/* With STATIC and SKY_VISIBILITY: the sky visibility is in the lower half of
+ * the light's texture, as in blocks from older bakes
+ * (AeronEmissiveLightSet.sky_lower_half). Without this bit, it is in a
+ * texture of its own. */
+#define AERON_SCENE_EMISSIVE_SKY_LOWER_HALF 0x20u
 
 typedef struct AeronScenePreparedInstance {
 	/* float4 bases of the current and previous mesh tables in the frame's
@@ -688,8 +693,10 @@ struct AeronScene3D {
 	 * floor's reflection, not the `_anim` shaders' effect textures. */
 	int pbr_occlusion_in_effect_slot;
 	/* pbr.c: the lightmap bound for the colour shaders in the pass being
-	 * recorded, and its sampler slot: 6, or 12 in the debug shaders. */
+	 * recorded, and its sampler slot: 6, or 12 in the debug shaders. Then the
+	 * static lightmap's sky visibility bound at slot 9. */
 	AeronTexture* pbr_lightmap_bound;
+	AeronTexture* pbr_lightmap_sky_bound;
 	uint32_t pbr_lightmap_slot;
 	AeronSceneLightingUniformGPU lighting_uniform;
 	/* The lighting block that is bound now: lighting_uniform, plus the

@@ -83,7 +83,7 @@ PbrForwardVSOut main(VSIn input)
 	output.surface_flags = (receive_shadow != 0u ? PBR_SHADOW_RECEIVE : 0u) |
 						   (screen_shadow != 0u ? PBR_SHADOW_SCREEN : 0u) |
 						   (pbr_surface_dark(input.prim_id) ? PBR_SURFACE_DARK : 0u) |
-						   ((emissive_light & 31u) << 3u);
+						   ((emissive_light & 63u) << 3u);
 	output.variant_row_base = variant_row_base;
 	output.variant_group_count = variant_group_count;
 	output.material_count = material_count;

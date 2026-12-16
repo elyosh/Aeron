@@ -26,7 +26,10 @@
  *   static, holds the sky visibility.
  * - PBR_SURFACE_LIGHTMAP_DARK: a lightmap that adds its light gives none,
  *   and keeps its sky occlusion.
- * The last five are the bits of the draw's emissive_light
+ * - PBR_SURFACE_LIGHTMAP_SKY_LOWER_HALF: the static lightmap's sky
+ *   visibility is in the lower half of the light's texture, as in blocks
+ *   from older bakes. Without this bit, it is in a texture of its own.
+ * The last six are the bits of the draw's emissive_light
  * (AERON_SCENE_EMISSIVE_* in src/scene/internal.h), shifted left by 3.
  * They share one value because some variants never read some of them. On
  * its own, such a value would be dropped by the compiler from their inputs,
@@ -40,6 +43,7 @@
 #define PBR_SURFACE_LIGHTMAP_REPLACES_PROBES 32u
 #define PBR_SURFACE_LIGHTMAP_SKY 64u
 #define PBR_SURFACE_LIGHTMAP_DARK 128u
+#define PBR_SURFACE_LIGHTMAP_SKY_LOWER_HALF 256u
 
 struct PbrForwardVSOut {
 	float4 position : SV_Position;

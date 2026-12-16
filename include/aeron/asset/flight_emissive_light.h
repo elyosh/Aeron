@@ -26,10 +26,14 @@
  * sky visibility array. The renderer places its BC6H tiles into one texture
  * and reads that, with no work per frame. The WITH_PROBES flag says that it
  * was baked with the model's probes, so it holds the same light as their
- * grid. With the STATIC_SKY flag, the block has a second static RGB emitter,
+ * grid. With the STATIC_SKY flag, the block has a second static emitter,
  * and each tile has a second entry at scale 1 for it. That entry holds each
- * texel's sky visibility as grey: how much of the sky the texel sees, 0 to
- * 1. The renderer keeps that much of the scene's own light on the surface.
+ * texel's sky visibility: how much of the sky the texel sees, 0 to 1. The
+ * renderer keeps that much of the scene's own light on the surface. Newer
+ * bakes store it in BC4 (an emitter with one channel), and the renderer
+ * puts it in a texture of its own. Older bakes store it as grey in BC6H (an
+ * emitter with three channels), and the renderer puts it below the light in
+ * the same texture.
  *
  * With the LEVELS flag, a static lightmap also has levels of detail: simpler
  * sets of triangles that read the same lightmap. The model's own levels
@@ -119,16 +123,18 @@ extern "C" {
 /* Header flags. */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY 0x1u
 /* The block is a static lightmap. It has one static emitter with three
- * channels, one entry per tile at scale 1, no BC4 tiles and no sky
- * visibility array. */
+ * channels, one entry per tile at scale 1 and no sky visibility array. It
+ * has no BC4 tiles, except for the sky visibility (STATIC_SKY). */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_STATIC 0x2u
 /* Only with STATIC: the lightmap was baked with the model's probes (the
  * interior light bake), and holds the light that their grid holds, at the
  * probes' intensity. */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES 0x4u
-/* Only with STATIC: the block has a second static emitter with three
- * channels, and each tile has a second entry at scale 1, which holds the
- * texels' sky visibility. */
+/* Only with STATIC: the block has a second static emitter, and each tile
+ * has a second entry at scale 1, which holds the texels' sky visibility.
+ * The emitter has either one channel, with one BC4 tile per tile, whose
+ * values are the sky visibility itself (not squared), or three channels,
+ * with grey BC6H tiles and no BC4 tiles (older bakes). */
 #define AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY 0x8u
 /* Only with STATIC: the block has levels of detail that read the lightmap
  * (level_count is 1 or more). */
@@ -225,7 +231,10 @@ typedef struct AeronFlightEmissiveTile {
  * left, top right, bottom left, bottom right. `scale` is an fp16 above 0.
  * The light of a texel is:
  * - BC4: scale * d^2, with d the texel's value, from 0 to 1. The square root
- *   keeps more precision in the dark;
+ *   keeps more precision in the dark. In a static lightmap (the sky
+ *   visibility), the light is d itself, at scale 1: the GPU filters these
+ *   values directly, and filtering square roots, then squaring the result,
+ *   would darken edges;
  * - BC6H: scale * rgb.
  *
  * The struct matches the block's layout on little-endian machines, so the

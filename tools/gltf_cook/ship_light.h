@@ -32,7 +32,7 @@
 
 /* The version of the ship light bake, which its block records. Raise it
  * when a change gives another lightmap for the same inputs. */
-#define SHIP_LIGHT_BAKE_VERSION 6
+#define SHIP_LIGHT_BAKE_VERSION 7
 
 /* The materials with one of these tags give no light. The game can hide
  * such a material in flight, as it hides an engine glow at low throttle,

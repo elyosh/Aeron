@@ -649,8 +649,11 @@ static AeronFlightEmissiveLightResult map_model(Reader* r) {
 }
 
 /* A static lightmap (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC) has one static RGB
- * emitter, one entry per tile at scale 1, no BC4 tiles and no sky
- * visibility, so that its BC6H tiles are its light. */
+ * emitter, one entry per tile at scale 1 and no sky visibility array, so
+ * that its BC6H tiles are its light. With STATIC_SKY, a second static
+ * emitter holds the sky visibility. It has either three channels, with no
+ * BC4 tiles (the older layout), or one channel, with one BC4 tile per tile
+ * (the newer layout). */
 static AeronFlightEmissiveLightResult check_static(Reader* r) {
 	const AeronFlightEmissiveLight* out = r->out;
 	if (!(out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC))
@@ -660,12 +663,18 @@ static AeronFlightEmissiveLightResult check_static(Reader* r) {
 	const uint32_t count = out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY ? 2u : 1u;
 	bool emitters = out->emitter_count == count;
 	for (uint32_t k = 0; emitters && k < count; ++k)
-		emitters = out->emitters[k].kind == AERON_FLIGHT_EMISSIVE_STATIC && out->emitters[k].channels == 3;
-	if (!emitters || out->bc4_tile_count || (out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY))
+		emitters = out->emitters[k].kind == AERON_FLIGHT_EMISSIVE_STATIC;
+	emitters = emitters && out->emitters[0].channels == 3;
+	/* The sky visibility's tiles: BC6H in the older layout, BC4 in the newer. */
+	const bool bc4_sky = count == 2 && emitters && out->emitters[1].channels == 1;
+	if (!emitters || out->bc4_tile_count != (bc4_sky ? out->tile_count : 0u) ||
+		(out->flags & AERON_FLIGHT_EMISSIVE_LIGHT_SKY_VISIBILITY))
 		return fail(r, AERON_FLIGHT_EMISSIVE_LIGHT_MALFORMED,
-					"a static lightmap must have %s, and no BC4 tiles or sky visibility array",
-					count == 2 ? "two static RGB emitters, for its light and its sky visibility"
-							   : "one static RGB emitter");
+					"a static lightmap must have %s, and no sky visibility array",
+					count == 2 ? "a static RGB emitter for its light, and a static emitter for its sky "
+								 "visibility with either 3 channels and no BC4 tiles, or 1 channel and one "
+								 "BC4 tile per tile"
+							   : "one static RGB emitter and no BC4 tiles");
 	for (uint32_t t = 0; t < out->tile_count; ++t) {
 		const AeronFlightEmissiveTile* tile = &out->tiles[t];
 		bool entries = tile->entry_count == count;

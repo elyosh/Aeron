@@ -172,7 +172,7 @@ void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfMo
 /* The version of the interior light bake, which its probes and its
  * lightmap record. Raise it when a change gives other probes or another
  * lightmap for the same inputs. */
-#define INTERIOR_LIGHT_BAKE_VERSION 11
+#define INTERIOR_LIGHT_BAKE_VERSION 12
 
 /* This version covers what the bake does for tunnels only, and only a
  * tunnel's key includes it. Raise it instead of INTERIOR_LIGHT_BAKE_VERSION

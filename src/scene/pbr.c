@@ -11,8 +11,8 @@
  *   VS storage 2: the lightmap UVs (AeronEmissiveLightSet), in the colour
  *     and prepass vertex shaders
  *   FS sampler 7: optional diffuse environment cubemap
- *   FS sampler 9: unused, a white texture (the slot of the BRDF table before
- *     it became storage texture 4)
+ *   FS sampler 9: the static lightmap's sky visibility
+ *     (AeronEmissiveLightSet.static_sky), or white without one
  *   FS storage 0: per-mesh material entries
  *   FS storage 1: per-mesh packed variant map
  *   FS storage 2: frame point lights
@@ -887,7 +887,8 @@ static int pbr_debug_drawing(struct AeronScene3D* s) {
 }
 
 /* Binds the lightmap that the colour shaders read: the set's, or zeros
- * without one. */
+ * without one. Also binds a static lightmap's sky visibility at t9, or white
+ * without one. The shaders read it only with PBR_SURFACE_LIGHTMAP_SKY. */
 static void pbr_bind_lightmap(struct AeronScene3D* s, AeronRenderPass* pass,
 							  const AeronEmissiveLightSet* set) {
 	AeronTexture* texture = set ? set->lightmap : AeronSceneInternal_ZeroTexture();
@@ -896,13 +897,22 @@ static void pbr_bind_lightmap(struct AeronScene3D* s, AeronRenderPass* pass,
 								 set ? set->sampler : s->pbr_sampler);
 		s->pbr_lightmap_bound = texture;
 	}
+	const int has_sky = set && set->static_sky;
+	AeronTexture* sky = has_sky ? set->static_sky : AeronSceneInternal_WhiteTexture();
+	if (sky && sky != s->pbr_lightmap_sky_bound) {
+		Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 9, sky,
+								 has_sky ? set->sampler : s->pbr_sampler);
+		s->pbr_lightmap_sky_bound = sky;
+	}
 }
 
 /* Starts a colour walk's lightmaps: they go at t12 in the debug shaders,
- * else at t6, and zeros are bound until an instance binds its own. */
+ * else at t6, and zeros are bound until an instance binds its own. The sky
+ * visibility goes at t9 in all shaders, and white is bound until then. */
 static void pbr_begin_lightmaps(struct AeronScene3D* s, AeronRenderPass* pass, int debug_shaders) {
 	s->pbr_lightmap_slot = debug_shaders ? 12u : 6u;
 	s->pbr_lightmap_bound = NULL;
+	s->pbr_lightmap_sky_bound = NULL;
 	pbr_bind_lightmap(s, pass, NULL);
 }
 
@@ -1643,9 +1653,6 @@ static void pbr_bind_ao(struct AeronScene3D* s, AeronRenderPass* pass, AeronText
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 8,
 							 specular ? s->pbr_environment.specular : AeronSceneInternal_WhiteCubeTexture(),
 							 specular ? s->pbr_environment.sampler : s->pbr_sampler);
-	/* Slot 9 is unused (docs/static_lightmap_mips_plan.md). */
-	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 9, AeronSceneInternal_WhiteTexture(),
-							 s->pbr_sampler);
 	Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_FRAGMENT, 2, s->point_light_buffer);
 	AeronSceneClusteredLights_Bind(s, pass);
 	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);

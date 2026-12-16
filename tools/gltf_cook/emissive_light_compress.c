@@ -99,13 +99,18 @@ typedef struct CompressJob {
 } CompressJob;
 
 /* Encodes a BC4 entry's light into BC4 tile `slot`. Texel k takes the value
- * of texel source[k]. */
+ * of texel source[k]. Each value is stored as its square root, which keeps
+ * more precision in the dark. In a static lightmap
+ * (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC), the entry is the sky visibility,
+ * from 0 to 1. It is stored as it is, at scale 1: the renderer reads the
+ * BC4 tiles as one texture, and its filter mixes the stored values. */
 static void encode_bc4(const CompressJob* job, AeronFlightEmissiveEntry* entry, uint32_t slot, const float* v,
 					   const uint8_t* source) {
+	const bool linear = (job->light->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC) != 0;
 	float most = 0.0f;
 	for (uint32_t k = 0; k < TILE_TEXELS; ++k)
 		most = fmaxf(most, v[k]);
-	entry->scale = entry_scale(most);
+	entry->scale = linear ? HALF_ONE : entry_scale(most);
 	const float inverse = 1.0f / half_value(entry->scale);
 	uint8_t* out = &job->light->bc4_tiles[(size_t)slot * AERON_FLIGHT_EMISSIVE_LIGHT_BC4_TILE_BYTES];
 	for (uint32_t b = 0; b < 4; ++b) {
@@ -113,8 +118,8 @@ static void encode_bc4(const CompressJob* job, AeronFlightEmissiveEntry* entry, 
 		uint8_t block[16];
 		for (uint32_t y = 0; y < 4; ++y)
 			for (uint32_t x = 0; x < 4; ++x) {
-				const float d =
-					sqrtf(fminf(fmaxf(v[source[(by + y) * TILE + bx + x]] * inverse, 0.0f), 1.0f));
+				const float value = fminf(fmaxf(v[source[(by + y) * TILE + bx + x]] * inverse, 0.0f), 1.0f);
+				const float d = linear ? value : sqrtf(value);
 				block[y * 4 + x] = (uint8_t)lrintf(d * 255.0f);
 			}
 		bc5_codec_encode_bc4_block(out + 8 * b, block);

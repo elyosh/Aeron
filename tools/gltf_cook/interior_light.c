@@ -83,10 +83,10 @@ static double seconds_since(uint64_t start) { return (double)(Aeron_NowUs() - st
 
 /* Makes the emissive light block that the game reads, from the surface
  * light `rgb` and the sky visibility `sky`. It is a static lightmap
- * (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC), at strength 1, in BC6H.
- * `with_probes` sets the WITH_PROBES flag. Each tile has two entries: its
- * light, then its sky visibility as grey. Without `sky`, the block has no
- * STATIC_SKY flag, and each tile has its light only. `used` marks the texels
+ * (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC), at strength 1. `with_probes` sets
+ * the WITH_PROBES flag. Each tile has two entries: its light in BC6H, then
+ * its sky visibility in BC4. Without `sky`, the block has no STATIC_SKY
+ * flag, and each tile has its light only. `used` marks the texels
  * that a triangle reads, as emissive_lightmap_used gives them. The block
  * gets a copy of `levels` when they aren't empty. */
 static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, const float* sky,
@@ -98,8 +98,10 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 	/* A tile has one entry for its light, and a second one for its sky
 	 * visibility when the bake has it. */
 	const uint32_t per_tile = sky ? 2u : 1u;
+	/* The floats of a tile: 3 per texel for the light, 1 for the sky. */
+	const uint32_t tile_values = (sky ? 4u : 3u) * count;
 	AeronFlightEmissiveLight* b = calloc(1, sizeof *b);
-	float* values = malloc(((size_t)tiles * per_tile * 3 * count + 1) * sizeof *values);
+	float* values = malloc(((size_t)tiles * tile_values + 1) * sizeof *values);
 	const float** kept = malloc(((size_t)tiles * per_tile + 1) * sizeof *kept);
 	bool ok = b && values && kept;
 	if (ok) {
@@ -130,8 +132,10 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 			.group = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
 			.anim_material = AERON_FLIGHT_EMISSIVE_LIGHT_NONE,
 		};
-		if (sky)
+		if (sky) {
 			b->emitters[1] = b->emitters[0];
+			b->emitters[1].channels = 1;
+		}
 		for (uint32_t f = 0; f < b->frame_count; ++f)
 			b->frame_rows[f] = AERON_FLIGHT_EMISSIVE_LIGHT_NONE;
 		b->frame_keys_hash = Aeron_FlightEmissiveLightFrameKeysHash(render);
@@ -144,15 +148,18 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 		memcpy(b->levels, levels->levels, sizeof b->levels);
 		b->level_corner_count = levels->corner_count;
 		memcpy(b->level_corners, levels->corners, (size_t)levels->corner_count * sizeof *b->level_corners);
+		/* Tile i's light is BC6H tile i, and its sky visibility BC4 tile i
+		 * (Aeron_FlightEmissiveLightSlot). */
 		b->entry_count = per_tile * tiles;
-		b->bc6h_tile_count = per_tile * tiles;
+		b->bc6h_tile_count = tiles;
+		b->bc4_tile_count = sky ? tiles : 0u;
 		for (uint32_t i = 0; i < tiles; ++i) {
 			AeronFlightEmissiveTile* tile = &b->tiles[i];
 			tile->entry_first = per_tile * i;
 			tile->entry_count = (uint16_t)per_tile;
-			tile->rgb_count = (uint16_t)per_tile;
-			tile->bc6h_first = per_tile * i;
-			float* v = values + (size_t)i * per_tile * 3 * count;
+			tile->rgb_count = 1;
+			tile->bc6h_first = i;
+			float* v = values + (size_t)i * tile_values;
 			float* s = v + 3 * count;
 			for (uint32_t e = 0; e < per_tile; ++e) {
 				b->entries[per_tile * i + e] = (AeronFlightEmissiveEntry) { (uint16_t)e, 0 };
@@ -163,32 +170,10 @@ static bool make_block(const AeronFlightEmissiveLight* light, const float* rgb, 
 					const size_t at =
 						(size_t)(tile->y * side + k / side) * light->width + tile->x * side + k % side;
 					v[c * count + k] = fmaxf(rgb[3 * at + c], 0.0f);
-					if (sky)
-						s[c * count + k] = fminf(fmaxf(sky[at], 0.0f), 1.0f);
+					if (sky && c == 0)
+						s[k] = fminf(fmaxf(sky[at], 0.0f), 1.0f);
 				}
 		}
-		/* The game puts the light and the sky visibility in the two halves
-		 * of one texture, with empty rows between them. A triangle with a
-		 * corner less than half a texel from the first or the last row of
-		 * the lightmap would also read those empty rows, and be too dark
-		 * there. The packer keeps the corners half a texel inside the
-		 * lightmap, and their 16-bit UVs move them by at most 0.02 texels,
-		 * so this check allows 0.45. */
-		const float inside = 0.45f;
-		float lowest = INFINITY, highest = -INFINITY;
-		for (uint32_t c = 0; c < light->corner_count; ++c) {
-			if (light->corner_uvs[c] == AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV)
-				continue;
-			const float y = (float)(light->corner_uvs[c] >> 16) / 65535.0f * (float)light->height;
-			lowest = fminf(lowest, y);
-			highest = fmaxf(highest, y);
-		}
-		if (sky && (lowest < inside || highest > (float)light->height - inside))
-			ToolLog_Write(TOOL_LOG_WARNING,
-						  SURFACE_LOG "the triangles' corners go from row %.2f to row %.2f of the "
-									  "lightmap's %u, too close to its first or last row: the game reads "
-									  "the light and the sky visibility too dark along that row",
-						  bake, lowest, highest, light->height);
 		ok = emissive_compress(b, kept, used, jobs);
 	}
 	free(values);
