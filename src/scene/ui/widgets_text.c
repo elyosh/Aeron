@@ -372,8 +372,10 @@ static uint32_t input_text(AeronUiContext* ctx, const char* label, char* value, 
 			ui_draw_fill(ctx, &selection, ctx->theme.row_highlight, &field_clip);
 		}
 	}
+	/* text_scroll belongs to the field being edited; the others show their start. */
+	const float text_x_scroll = ctx->text_edit_id == id ? ctx->text_scroll : 0.0f;
 	if (field_visible)
-		ui_draw_text(ctx, ui_font_regular(ctx), text_rect.x - ctx->text_scroll,
+		ui_draw_text(ctx, ui_font_regular(ctx), text_rect.x - text_x_scroll,
 					 text_rect.y + (text_rect.h - text_px) * 0.5f, AERON_TEXT_LEFT, text_px,
 					 read_only ? ctx->theme.text_dim : ctx->theme.text, value, (int)length, &field_clip);
 	if (field_visible && ctx->text_edit_id == id) {
