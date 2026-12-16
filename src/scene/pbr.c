@@ -11,11 +11,14 @@
  *   VS storage 2: the lightmap UVs (AeronEmissiveLightSet), in the colour
  *     and prepass vertex shaders
  *   FS sampler 7: optional diffuse environment cubemap
- *   FS storage 0: per-mesh material entries (t8)
- *   FS storage 1: per-mesh packed variant map (t9)
- *   FS storage 2: frame point lights (t10)
- *   FS storage 3: clustered-light depth bins and tile masks (t11)
- *   FS storage 4: unused, the same buffer as storage 3 (t12)
+ *   FS sampler 9: unused, a white texture (the slot of the BRDF table before
+ *     it became storage texture 4)
+ *   FS storage 0: per-mesh material entries
+ *   FS storage 1: per-mesh packed variant map
+ *   FS storage 2: frame point lights
+ *   FS storage 3: clustered-light depth bins and tile masks
+ *   FS storage 4: the probe set; without probes, unused, the same buffer as
+ *     storage 3
  *   FS b0 space3: AeronSceneDirectionalShadowUniform
  *   FS b1 space3: fixed PBR environment and tuning
  *   FS b2 space3: clustered-light grid and camera data
@@ -25,6 +28,8 @@
  *   FS storage textures 0 to 3: the fog volume and the effects' three
  *     opacity targets (scene_effects_opacity.hlsli), which the blended colour
  *     shaders fade by
+ *   FS storage texture 4: the split-sum BRDF table
+ *     (AeronSceneInternal_BrdfLutTexture), read without a sampler
  *
  * The colour shaders with material animation (`_anim`, for meshes with
  * animation records while the scene has an effect atlas) add samplers 12
@@ -180,6 +185,10 @@ typedef enum PbrMeshFeature {
 	AERON_PBR_FEATURE_LIGHTMAP = 1 << 10,
 } PbrMeshFeature;
 
+/* The model fragment shaders' storage texture slot of the BRDF table, after
+ * the fog volume and the effects' opacity targets. */
+#define PBR_BRDF_LUT_STORAGE_SLOT (1u + AERON_SCENE_EFFECTS_OPACITY_SLOTS)
+
 typedef struct PbrMeshVariant {
 	const char* name;
 	uint32_t features;
@@ -202,17 +211,17 @@ static AeronShader* pbr_mesh_shader(uint32_t features) {
 			continue;
 		}
 		/* Resource counts. They must match scene_pbr_mesh_impl.hlsli. The
-		 * base shader uses 12 textures, 1 storage texture (the fog volume),
+		 * base shader uses 12 textures (slot 9 unused), 5 storage textures
+		 * (the fog volume, the effects' opacity targets and the BRDF table),
 		 * 3 uniform blocks and 7 storage buffers. Animation adds 2 textures,
 		 * 1 uniform block and 1 storage buffer. Probes add 2 textures. Debug
 		 * views add 1 texture (the lightmap at t12) and 1 uniform block. */
 		const uint32_t anim = (features & (AERON_PBR_FEATURE_ANIM | AERON_PBR_FEATURE_DETAILS)) != 0;
 		const uint32_t probes = (features & (AERON_PBR_FEATURE_PROBES | AERON_PBR_FEATURE_MIRROR)) != 0;
 		const uint32_t debug = (features & AERON_PBR_FEATURE_DEBUG) != 0;
-		/* storage textures: the fog volume and the effects' opacity targets */
 		return pbr_shader_with_storage_textures(k_pbr_mesh_variants[i].name,
 												12 + 2 * anim + 2 * probes + debug, 3 + anim + debug,
-												7 + anim, 1 + AERON_SCENE_EFFECTS_OPACITY_SLOTS);
+												7 + anim, PBR_BRDF_LUT_STORAGE_SLOT + 1);
 	}
 	return NULL;
 }
@@ -1628,19 +1637,22 @@ static void pbr_bind_ao(struct AeronScene3D* s, AeronRenderPass* pass, AeronText
 													: AeronSceneInternal_WhiteCubeTexture(),
 							 s->pbr_environment_set ? s->pbr_environment.sampler : s->pbr_sampler);
 	/* Specular image-based lighting: the prefiltered cube when selected
-	 * (the shader samples it only when its strength and mip count are set)
-	 * and the split-sum BRDF table. */
+	 * (the shader samples it only when its strength and mip count are set),
+	 * and the split-sum BRDF table, after the opacity targets below. */
 	const int specular = s->pbr_environment_set && s->pbr_environment.specular;
 	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 8,
 							 specular ? s->pbr_environment.specular : AeronSceneInternal_WhiteCubeTexture(),
 							 specular ? s->pbr_environment.sampler : s->pbr_sampler);
-	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 9, AeronSceneInternal_BrdfLutTexture(),
+	/* Slot 9 is unused (docs/static_lightmap_mips_plan.md). */
+	Aeron_BindTextureSampler(pass, AERON_SHADER_STAGE_FRAGMENT, 9, AeronSceneInternal_WhiteTexture(),
 							 s->pbr_sampler);
 	Aeron_BindStorageBuffer(pass, AERON_SHADER_STAGE_FRAGMENT, 2, s->point_light_buffer);
 	AeronSceneClusteredLights_Bind(s, pass);
 	AeronSceneFogVolume_Bind(s, pass, AERON_SHADER_STAGE_FRAGMENT);
 	/* the effects' opacity targets, which the blended colour shaders fade by */
 	AeronSceneEffects_BindOpacity(s, pass, AERON_SHADER_STAGE_FRAGMENT, 1);
+	Aeron_BindStorageTexture(pass, AERON_SHADER_STAGE_FRAGMENT, PBR_BRDF_LUT_STORAGE_SLOT,
+							 AeronSceneInternal_BrdfLutTexture());
 	/* Screen surfaces: the captured graphics and text (t10, t11) and the
 	 * frame's sources (storage 6). */
 	pbr_bind_screen_textures(s, pass);

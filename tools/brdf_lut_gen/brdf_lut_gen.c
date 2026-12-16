@@ -21,7 +21,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define BRDF_LUT_SIZE 64
+#define BRDF_LUT_SIZE 256
 #define BRDF_LUT_SAMPLES 512
 
 static uint16_t brdf_float_to_half(float value) {

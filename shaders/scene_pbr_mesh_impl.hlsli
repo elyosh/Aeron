@@ -22,13 +22,16 @@
  *   b1 space3 — PbrLightFS          (shared lighting and tuning)
  *   b2 space3 — scene lighting block (clustered lights + environment)
  *   t12 space2 — fog volume, a storage texture (after twelve sampled textures)
- *   t13 space2 — material storage
- *   t14 space2 — packed variant-map storage
- *   t15 space2 — scene point-light storage
- *   t16 space2 — cluster depth bins and tile masks
- *   t17 space2 — unused (the same buffer as t16)
- *   t18 space2 — mesh screen rectangles (scene_pbr_screen.hlsli)
- *   t19 space2 — scene screen frame
+ *   t13-t15 space2 — the effects' opacity targets, storage textures
+ *   t16 space2 — split-sum BRDF table, a storage texture (brdf_table)
+ *   t17 space2 — material storage
+ *   t18 space2 — packed variant-map storage
+ *   t19 space2 — scene point-light storage
+ *   t20 space2 — cluster depth bins and tile masks
+ *   t21 space2 — the probe set; unused without probes (the buffer of t20)
+ *   t22 space2 — mesh screen rectangles (scene_pbr_screen.hlsli)
+ *   t23 space2 — scene screen frame
+ * Other variants move these up (the register blocks below).
  *
  * Texture / sampler slots:
  *   t0/s0 — base_color atlas    (sRGB)
@@ -42,7 +45,10 @@
  *           search, with the lightmap at t12/s12 and the storage moved up one
  *   t7/s7 — diffuse environment cube (Lambert irradiance / pi)
  *   t8/s8 — specular environment cube (GGX roughness mips)
- *   t9/s9 — split-sum BRDF table (N.V, perceptual roughness) -> (A, B)
+ *   t9/s9 — unused; a white texture is bound there. The BRDF table that
+ *           was there is now a storage texture (brdf_table), to free the
+ *           slot for the static lightmap's sky visibility
+ *           (docs/static_lightmap_mips_plan.md)
  *   t10/s10 — screen capture, graphics (premultiplied, sRGB)
  *   t11/s11 — screen capture, text (premultiplied, sRGB)
  */
@@ -140,9 +146,9 @@
 
 #define AERON_DIRECTIONAL_SHADOW_UNIFORM_REGISTER b0
 #define AERON_PBR_LIGHT_UNIFORM_REGISTER b1
-/* Samplers first, then the storage textures (the fog volume, then the
- * effects' three opacity targets, which the blended variants fade by), then
- * the storage buffers. The probe variants' occlusion grid and floor reflection
+/* Samplers first, then the storage textures (the fog volume, the effects'
+ * three opacity targets, which the blended variants fade by, and the BRDF
+ * table), then the storage buffers. The probe variants' occlusion grid and floor reflection
  * follow the material (and `_anim` effect) textures and move the rest up
  * two. */
 #if AERON_PBR_ANIM && AERON_PBR_PROBES
@@ -154,27 +160,29 @@
 #define AERON_OPACITY_VOLUMES_REGISTER t17
 #define AERON_OPACITY_SPRITES_REGISTER t18
 #define AERON_OPACITY_PARTICLES_REGISTER t19
-#define AERON_PBR_MATERIAL_REGISTER t20
-#define AERON_PBR_VARIANT_REGISTER t21
-#define AERON_PBR_POINT_LIGHT_REGISTER t22
-#define AERON_CLUSTER_DATA_REGISTER t23
-#define AERON_PBR_PROBE_SET_REGISTER t24
-#define AERON_PBR_SCREEN_RECT_REGISTER t25
-#define AERON_PBR_SCREEN_FRAME_REGISTER t26
-#define AERON_PBR_ANIM_RECORD_REGISTER t27
+#define AERON_PBR_BRDF_LUT_REGISTER t20
+#define AERON_PBR_MATERIAL_REGISTER t21
+#define AERON_PBR_VARIANT_REGISTER t22
+#define AERON_PBR_POINT_LIGHT_REGISTER t23
+#define AERON_CLUSTER_DATA_REGISTER t24
+#define AERON_PBR_PROBE_SET_REGISTER t25
+#define AERON_PBR_SCREEN_RECT_REGISTER t26
+#define AERON_PBR_SCREEN_FRAME_REGISTER t27
+#define AERON_PBR_ANIM_RECORD_REGISTER t28
 #elif AERON_PBR_ANIM
 #define AERON_FOG_VOLUME_REGISTER t14
 #define AERON_OPACITY_VOLUMES_REGISTER t15
 #define AERON_OPACITY_SPRITES_REGISTER t16
 #define AERON_OPACITY_PARTICLES_REGISTER t17
-#define AERON_PBR_MATERIAL_REGISTER t18
-#define AERON_PBR_VARIANT_REGISTER t19
-#define AERON_PBR_POINT_LIGHT_REGISTER t20
-#define AERON_CLUSTER_DATA_REGISTER t21
-#define AERON_PBR_PROBE_SET_REGISTER t22
-#define AERON_PBR_SCREEN_RECT_REGISTER t23
-#define AERON_PBR_SCREEN_FRAME_REGISTER t24
-#define AERON_PBR_ANIM_RECORD_REGISTER t25
+#define AERON_PBR_BRDF_LUT_REGISTER t18
+#define AERON_PBR_MATERIAL_REGISTER t19
+#define AERON_PBR_VARIANT_REGISTER t20
+#define AERON_PBR_POINT_LIGHT_REGISTER t21
+#define AERON_CLUSTER_DATA_REGISTER t22
+#define AERON_PBR_PROBE_SET_REGISTER t23
+#define AERON_PBR_SCREEN_RECT_REGISTER t24
+#define AERON_PBR_SCREEN_FRAME_REGISTER t25
+#define AERON_PBR_ANIM_RECORD_REGISTER t26
 #elif AERON_PBR_PROBES
 #define AERON_PBR_OCCLUSION_TEXTURE_REGISTER t12
 #define AERON_PBR_OCCLUSION_SAMPLER_REGISTER s12
@@ -184,6 +192,21 @@
 #define AERON_OPACITY_VOLUMES_REGISTER t15
 #define AERON_OPACITY_SPRITES_REGISTER t16
 #define AERON_OPACITY_PARTICLES_REGISTER t17
+#define AERON_PBR_BRDF_LUT_REGISTER t18
+#define AERON_PBR_MATERIAL_REGISTER t19
+#define AERON_PBR_VARIANT_REGISTER t20
+#define AERON_PBR_POINT_LIGHT_REGISTER t21
+#define AERON_CLUSTER_DATA_REGISTER t22
+#define AERON_PBR_PROBE_SET_REGISTER t23
+#define AERON_PBR_SCREEN_RECT_REGISTER t24
+#define AERON_PBR_SCREEN_FRAME_REGISTER t25
+#elif AERON_PBR_DEBUG_VIEWS
+/* The emissive light's lightmap at t12, as the raw shadow depth keeps t6. */
+#define AERON_FOG_VOLUME_REGISTER t13
+#define AERON_OPACITY_VOLUMES_REGISTER t14
+#define AERON_OPACITY_SPRITES_REGISTER t15
+#define AERON_OPACITY_PARTICLES_REGISTER t16
+#define AERON_PBR_BRDF_LUT_REGISTER t17
 #define AERON_PBR_MATERIAL_REGISTER t18
 #define AERON_PBR_VARIANT_REGISTER t19
 #define AERON_PBR_POINT_LIGHT_REGISTER t20
@@ -191,12 +214,12 @@
 #define AERON_PBR_PROBE_SET_REGISTER t22
 #define AERON_PBR_SCREEN_RECT_REGISTER t23
 #define AERON_PBR_SCREEN_FRAME_REGISTER t24
-#elif AERON_PBR_DEBUG_VIEWS
-/* The emissive light's lightmap at t12, as the raw shadow depth keeps t6. */
-#define AERON_FOG_VOLUME_REGISTER t13
-#define AERON_OPACITY_VOLUMES_REGISTER t14
-#define AERON_OPACITY_SPRITES_REGISTER t15
-#define AERON_OPACITY_PARTICLES_REGISTER t16
+#else
+#define AERON_FOG_VOLUME_REGISTER t12
+#define AERON_OPACITY_VOLUMES_REGISTER t13
+#define AERON_OPACITY_SPRITES_REGISTER t14
+#define AERON_OPACITY_PARTICLES_REGISTER t15
+#define AERON_PBR_BRDF_LUT_REGISTER t16
 #define AERON_PBR_MATERIAL_REGISTER t17
 #define AERON_PBR_VARIANT_REGISTER t18
 #define AERON_PBR_POINT_LIGHT_REGISTER t19
@@ -204,18 +227,6 @@
 #define AERON_PBR_PROBE_SET_REGISTER t21
 #define AERON_PBR_SCREEN_RECT_REGISTER t22
 #define AERON_PBR_SCREEN_FRAME_REGISTER t23
-#else
-#define AERON_FOG_VOLUME_REGISTER t12
-#define AERON_OPACITY_VOLUMES_REGISTER t13
-#define AERON_OPACITY_SPRITES_REGISTER t14
-#define AERON_OPACITY_PARTICLES_REGISTER t15
-#define AERON_PBR_MATERIAL_REGISTER t16
-#define AERON_PBR_VARIANT_REGISTER t17
-#define AERON_PBR_POINT_LIGHT_REGISTER t18
-#define AERON_CLUSTER_DATA_REGISTER t19
-#define AERON_PBR_PROBE_SET_REGISTER t20
-#define AERON_PBR_SCREEN_RECT_REGISTER t21
-#define AERON_PBR_SCREEN_FRAME_REGISTER t22
 #endif
 /* Only the debug variants filter the key light's shadow with PCSS, which
  * reads the raw shadow depth at t6. The others have the emissive light's
@@ -255,8 +266,12 @@ TextureCube<float4> g_environment : register(t7, space2);
 SamplerState g_environment_sampler : register(s7, space2);
 TextureCube<float4> g_specular_environment : register(t8, space2);
 SamplerState g_specular_environment_sampler : register(s8, space2);
-Texture2D<float2> g_brdf_lut : register(t9, space2);
-SamplerState g_brdf_lut_sampler : register(s9, space2);
+/* Slot 9 is unused until it holds the static lightmap's sky visibility
+ * (docs/static_lightmap_mips_plan.md). It must still be declared:
+ * shadercross places the storage buffers on Metal after the declared
+ * textures, so a missing slot would move every storage buffer. */
+Texture2D<float4> g_slot9_unused : register(t9, space2);
+SamplerState g_slot9_unused_sampler : register(s9, space2);
 
 #if AERON_PBR_DEBUG_VIEWS && !AERON_PBR_ANIM
 /* The instance's level of detail, for its tint (AeronScene_SetLodTint):
@@ -778,6 +793,29 @@ Texture3D<float4> g_fog_volume : register(AERON_FOG_VOLUME_REGISTER, space2);
 Texture2D<float4> g_opacity_volumes : register(AERON_OPACITY_VOLUMES_REGISTER, space2);
 Texture2D<float4> g_opacity_sprites : register(AERON_OPACITY_SPRITES_REGISTER, space2);
 Texture2D<float4> g_opacity_particles : register(AERON_OPACITY_PARTICLES_REGISTER, space2);
+
+/* The split-sum BRDF table (tools/brdf_lut_gen), storage texture 4, after
+ * the opacity targets. It is 256 x 256: columns are N.V and rows are
+ * perceptual roughness. Each texel packs A (low 16 bits) and B (high 16
+ * bits) as 16-bit floats, which runs faster than RGBA16F texels.
+ *
+ * It is a storage texture so that it needs no sampler slot. Like the other
+ * storage textures, it must be declared after every sampled texture:
+ * shadercross gives Metal storage indices only to the images declared after
+ * the sampled ones.
+ *
+ * The table is fine enough to read without a filter. At 256 texels, the
+ * error of one unfiltered read is about that of the 64 x 64 table read with
+ * bilinear filtering (docs/static_lightmap_mips_plan.md, section 2.3). */
+Texture2D<uint> g_brdf_lut : register(AERON_PBR_BRDF_LUT_REGISTER, space2);
+
+/* The BRDF table's (A, B) at (N.V, perceptual roughness). */
+float2 brdf_table(float ndotv, float roughness)
+{
+    const int2 texel = min(int2(saturate(float2(ndotv, roughness)) * 256.0f), int2(255, 255));
+    const uint packed = g_brdf_lut.Load(int3(texel, 0));
+    return f16tof32(uint2(packed, packed >> 16));
+}
 
 /* `color`, seen through the fog (scene_fog.hlsli) from the camera. Shaders
  * without an environment have no sky to read, so the scene gives the fog its
@@ -1369,7 +1407,7 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
                                    g_specular_environment_sampler, normalize(environment_local(R_ibl)),
                                    mp.roughness * (fs_environment_params.z - 1.0f)).rgb, 0.0f);
         }
-        float2 split = g_brdf_lut.SampleLevel(g_brdf_lut_sampler, float2(ndotv_ibl, mp.roughness), 0.0f);
+        float2 split = brdf_table(ndotv_ibl, mp.roughness);
         float3 F_ss = mp.F0 * split.x + mp.F90 * split.y;
         float  specular_occlusion =
             saturate(pow(ndotv_ibl + ao, exp2(-16.0f * mp.roughness - 1.0f)) - 1.0f + ao);
@@ -1384,7 +1422,7 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
         float3 prefiltered = g_specular_environment.SampleLevel(
             g_specular_environment_sampler, normalize(environment_local(R)),
             mp.roughness * (fs_environment_params.z - 1.0f)).rgb;
-        float2 split = g_brdf_lut.SampleLevel(g_brdf_lut_sampler, float2(ndotv_ibl, mp.roughness), 0.0f);
+        float2 split = brdf_table(ndotv_ibl, mp.roughness);
         float3 F_ss = mp.F0 * split.x + mp.F90 * split.y;
         float  specular_occlusion =
             saturate(pow(ndotv_ibl + ao, exp2(-16.0f * mp.roughness - 1.0f)) - 1.0f + ao);
