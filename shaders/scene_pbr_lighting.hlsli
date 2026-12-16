@@ -238,13 +238,14 @@ static const float2 pcss_filter_offsets[16] = {
     float2( 0.1352f,  0.1139f)
 };
 
-/* `lit` is set when the search finds no blocker and covers the minimum
- * filter footprint: the filter would then compare against unoccluded
- * texels only, so the caller skips it. */
+/* `lit` is set when the search finds no blocker and covers `lit_radius`,
+ * the filter's extent at its smallest: the filter would then compare
+ * against unoccluded texels only, so the caller skips it. */
 float2 pcss_filter_radius(uint cascade, float2 local_uv,
                           float physical_receiver_depth, float comparison_receiver_depth,
                           float2 physical_depth_per_texel,
-                          float2 comparison_depth_per_texel, out bool lit)
+                          float2 comparison_depth_per_texel, float2 lit_radius,
+                          out bool lit)
 {
     lit = false;
     float2 normalized_depth_per_texel =
@@ -272,7 +273,7 @@ float2 pcss_filter_radius(uint cascade, float2 local_uv,
         }
     }
     if (blocker_count == 0.0f) {
-        lit = all(search_radius >= shadow_pcss.w + 1.0f);
+        lit = all(search_radius >= lit_radius + 1.0f);
         return shadow_pcss.w.xx;
     }
 
@@ -283,14 +284,15 @@ float2 pcss_filter_radius(uint cascade, float2 local_uv,
     return clamp(penumbra_radius, shadow_pcss.w.xx, shadow_pcss.z.xx);
 }
 
-float sample_shadow_pcss_disk(uint cascade, float2 local_uv, float receiver_depth,
-                              float2 receiver_depth_per_texel, float2 filter_radius,
-                              float2 rotation)
+/* 16 comparison taps over an ellipse: `shape` maps the unit disk to it. */
+float sample_shadow_pcss_ellipse(uint cascade, float2 local_uv, float receiver_depth,
+                                 float2 receiver_depth_per_texel, float2x2 shape,
+                                 float2 rotation)
 {
     float visibility = 0.0f;
     [unroll] for (int tap = 0; tap < 16; tap++) {
-        float2 offset = rotate_shadow_disk_offset(
-            pcss_filter_offsets[tap], rotation) * filter_radius;
+        float2 offset = mul(shape, rotate_shadow_disk_offset(
+            pcss_filter_offsets[tap], rotation));
         visibility += sample_shadow_tap(
             cascade, local_uv, receiver_depth, receiver_depth_per_texel, offset);
     }
@@ -380,16 +382,57 @@ float sample_shadow_cascade(uint cascade, float3 world_pos, float3 geometric_nor
         return sample_shadow_tap(cascade, local_uv, receiver_depth,
                                  receiver_depth_per_texel, float2(0.0f, 0.0f));
     }
+    float2 rotation = shadow_pcss_filter_rotation(screen_position);
+    /* The filter also covers the shadow texels under the pixel. Like a
+     * mipmap, it then reads all of them instead of
+     * skipping most where the pixel covers many, as on distant ships.
+     * Where the surface is seen at a low angle, the pixel covers a long,
+     * thin strip of the map, so the filter is an ellipse along the strip:
+     * a disk would also blur across it, which shows as a gray outline
+     * along ships. `step_x` and `step_y` are the steps to the next pixel,
+     * in shadow texels. */
+    float2 texel_scale = 0.5f * shadow_atlas_scale_bias[cascade].xy / shadow_fade.zw;
+    float2 step_x = float2(dot(view_proj[0].xyz, world_pos_dx),
+                           -dot(view_proj[1].xyz, world_pos_dx)) * texel_scale;
+    float2 step_y = float2(dot(view_proj[0].xyz, world_pos_dy),
+                           -dot(view_proj[1].xyz, world_pos_dy)) * texel_scale;
+    /* The pixel's footprint has the spread of an ellipse with covariance
+     * (step_x step_x^T + step_y step_y^T) / 3, in unit-disk terms. */
+    float footprint_xx = (step_x.x * step_x.x + step_y.x * step_y.x) / 3.0f;
+    float footprint_xy = (step_x.x * step_x.y + step_y.x * step_y.y) / 3.0f;
+    float footprint_yy = (step_x.y * step_x.y + step_y.y * step_y.y) / 3.0f;
+    float max_radius_sq = shadow_pcss.z * shadow_pcss.z;
+    float2 lit_radius = min(sqrt(shadow_pcss.w * shadow_pcss.w + float2(footprint_xx, footprint_yy)),
+                            shadow_pcss.z.xx);
     bool lit;
     float2 filter_radius = pcss_filter_radius(
         cascade, local_uv, physical_receiver_depth, receiver_depth,
-        physical_depth_per_texel, receiver_depth_per_texel, lit);
+        physical_depth_per_texel, receiver_depth_per_texel, lit_radius, lit);
     if (lit) {
         return 1.0f;
     }
-    return sample_shadow_pcss_disk(
-        cascade, local_uv, receiver_depth, receiver_depth_per_texel,
-        filter_radius, shadow_pcss_filter_rotation(screen_position));
+    /* Adding the spreads of the penumbra disk and of the footprint
+     * approximates the filter that covers both. */
+    float xx = filter_radius.x * filter_radius.x + footprint_xx;
+    float xy = footprint_xy;
+    float yy = filter_radius.y * filter_radius.y + footprint_yy;
+    /* The ellipse's axes, each limited to the largest radius. */
+    float half_trace = 0.5f * (xx + yy);
+    float spread = sqrt(max(half_trace * half_trace - (xx * yy - xy * xy), 0.0f));
+    float major = min(half_trace + spread, max_radius_sq);
+    float minor = min(max(half_trace - spread, 0.0f), max_radius_sq);
+    float2 axis = abs(xy) > 1.0e-12f ? normalize(float2(xy, half_trace + spread - xx))
+                                     : (xx >= yy ? float2(1.0f, 0.0f) : float2(0.0f, 1.0f));
+    float2 across = float2(-axis.y, axis.x);
+    float major_radius = sqrt(major);
+    float minor_radius = sqrt(minor);
+    float2x2 shape = float2x2(
+        major_radius * axis.x * axis.x + minor_radius * across.x * across.x,
+        major_radius * axis.x * axis.y + minor_radius * across.x * across.y,
+        major_radius * axis.x * axis.y + minor_radius * across.x * across.y,
+        major_radius * axis.y * axis.y + minor_radius * across.y * across.y);
+    return sample_shadow_pcss_ellipse(
+        cascade, local_uv, receiver_depth, receiver_depth_per_texel, shape, rotation);
 }
 
 float directional_shadow_visibility(float3 world_pos, float3 geometric_normal,

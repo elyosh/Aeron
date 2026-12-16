@@ -278,7 +278,9 @@ typedef struct AeronSceneDirectionalShadowDesc {
 	float split_positions[AERON_SCENE_SHADOW_MAX_CASCADES - 1];
 	/* Shadows are filtered with contact-hardening PCSS: a 16-tap blocker
 	 * search, then 16 comparison taps over a penumbra sized by the light's
-	 * angular radius, between the minimum and maximum radius. */
+	 * angular radius, between the minimum and maximum radius. The filter
+	 * also covers the shadow texels under each pixel, so it doesn't skip
+	 * most of them where a pixel covers many, as on distant ships. */
 	float light_angular_radius_degrees; /* source half-angle */
 	float max_filter_radius;            /* atlas texels */
 	float pcss_min_filter_radius;       /* atlas texels */

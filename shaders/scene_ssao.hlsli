@@ -454,6 +454,22 @@ float3 world_pos_from_view(float3 view_pos)
     return shadow_camera_pos.xyz + world_offset;
 }
 
+/* The world-space step from the receiver to where the ray through
+ * `next_uv` meets the receiver's plane. Unlike ddx and ddy, it doesn't
+ * jump across a ship's outline to the surface behind. Where the plane is
+ * seen edge-on, the step is limited to the view distance. */
+float3 receiver_plane_step(float3 view_pos, float3 view_normal, float2 next_uv)
+{
+    float3 ray = view_pos_at(next_uv, 1.0f);
+    float facing = dot(view_normal, ray);
+    facing = facing < 0.0f ? min(facing, -1.0e-6f) : max(facing, 1.0e-6f);
+    float distance = clamp(dot(view_normal, view_pos) / facing, 0.5f * view_pos.z, 2.0f * view_pos.z);
+    float3 step = ray * distance - view_pos;
+    return float3(dot(float3(view_rot[0].x, view_rot[1].x, view_rot[2].x), step),
+                  dot(float3(view_rot[0].y, view_rot[1].y, view_rot[2].y), step),
+                  dot(float3(view_rot[0].z, view_rot[1].z, view_rot[2].z), step));
+}
+
 /* Reconstruct the opaque surface represented by the prepass. Shadow
  * visibility is evaluated once per half-resolution pixel, then shares
  * AO's bilateral passes. Use the geometric G-buffer normal for bias;
@@ -567,10 +583,19 @@ float4 main(VSOut i) : SV_Target0
     float3 world_normal = oct_decode(enc);
     const uint normal_flags = oct_flags(enc);
     bool receiver_local = (normal_flags & OCT_FLAG_RECEIVER_LOCAL) != 0u;
-    /* Take the derivatives before any branch that depends on the pixel. */
     float3 world_pos = world_pos_from_view(view_pos);
-    float3 world_pos_dx = ddx(world_pos);
-    float3 world_pos_dy = ddy(world_pos);
+    /* The steps to the next visibility pixel, 2 full-resolution pixels
+     * away, on the receiver's plane. They size the shadow filter to the
+     * shadow texels the pixel covers, and give the receiver plane's depth
+     * slope. ddx and ddy would cross a ship's outline to the surface
+     * behind, which gives the largest filter there, and they are undefined
+     * where another pixel of the 2x2 quad shows the sky and has returned. */
+    float3 receiver_normal = float3(dot(view_rot[0].xyz, world_normal), dot(view_rot[1].xyz, world_normal),
+                                    dot(view_rot[2].xyz, world_normal));
+    float3 world_pos_dx =
+        receiver_plane_step(view_pos, receiver_normal, receiver_uv + float2(2.0f / depth_size.x, 0.0f));
+    float3 world_pos_dy =
+        receiver_plane_step(view_pos, receiver_normal, receiver_uv + float2(0.0f, 2.0f / depth_size.y));
 #if AERON_SSAO_RECEIVER_LOCAL_PASS
     if (!receiver_local) discard;
     return float4(0.0f, receiver_shadow(world_pos, world_pos_dx, world_pos_dy, world_normal, source_pixel), 0.0f,
