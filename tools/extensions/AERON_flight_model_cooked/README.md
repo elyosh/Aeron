@@ -9,7 +9,8 @@ only be found through it, and lists both extensions in `extensionsUsed`.
 Source files contain neither this extension nor its fields.
 
 It extends:
-- the model root node: `renderData`, `lodData` and `probeData`;
+- the model root node: `renderData`, `lodData`, `probeData`,
+  `emissiveLightData` and `shipLightLooks`;
 - component nodes: `simulationData`;
 - textures: their atlas image and page.
 
@@ -143,15 +144,27 @@ added_vertex: u32 source, u32 primitive, f32 uv[2], f32 normal[3], f32 tangent[4
 
 ## Ship lights
 
-A ship light is baked without the parts that a profile hides. The light in
-`emissiveLightData` is for the `Default` profile. A ship can also have the
-lights of other profiles, in the array `shipLightLooks`. Each one is a
-reference like `emissiveLightData`.
+A ship light is baked without the parts that a profile hides, and with the
+materials of one skin. The light in `emissiveLightData` is for the `Default`
+profile and the model's own materials. A ship can also have lights for other
+profiles and skins, in the array `shipLightLooks`. Each one is a reference
+like `emissiveLightData`, with these fields:
 
-`hidden` lists the component indices of the parts that were left out of the
-bake. The renderer draws a ship with the light whose `hidden` is closest to
-the parts that the ship hides. The `key` of a ship light identifies its bake.
-A ship light from an older version has no `key`, and may not have `hidden`.
+- `shipLight`: the version of the bake;
+- `key`: identifies the bake;
+- `hidden`: the component indices of the parts that were left out of the
+  bake;
+- `variants`: optional, the indices of the `KHR_materials_variants` variants
+  that the light is for. The light was baked with the materials of the first
+  one, and the others give nearly the same light. A light without `variants`
+  is for the model's own materials and for every variant that no other light
+  with the same `hidden` lists.
+
+The renderer draws a ship with the light whose `hidden` is closest to the
+parts that the ship hides. When several lights are equally close, it takes
+the one that lists the variant that the ship shows, or else one without
+`variants`. A ship light from an older version has no `key`, and may not
+have `hidden`.
 
 ```json
 "emissiveLightData": { "version": 1, "bufferView": 245, "meshHash": "c8a2caaa99132ad6",
@@ -159,7 +172,9 @@ A ship light from an older version has no `key`, and may not have `hidden`.
                        "hidden": [41, 42] },
 "shipLightLooks": [
   { "version": 1, "bufferView": 246, "meshHash": "c8a2caaa99132ad6", "shipLight": 7,
-    "key": "a225dd153e92389caabcca18e0c86ac7", "hidden": [7, 14, 39] }
+    "key": "a225dd153e92389caabcca18e0c86ac7", "hidden": [7, 14, 39] },
+  { "version": 1, "bufferView": 247, "meshHash": "c8a2caaa99132ad6", "shipLight": 7,
+    "key": "f2e7f7d6a8dc8f05385b3df66592f1c8", "hidden": [41, 42], "variants": [2, 5, 7] }
 ]
 ```
 

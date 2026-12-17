@@ -1410,20 +1410,27 @@ static uint64_t render_mesh_hash(const AeronFlightModel* model) {
 	return AeronFaceBvh_MeshHash(&geometry);
 }
 
-/* Reads the components that a ship light's reference lists in `hidden`. */
-static bool light_hidden(const cJSON* reference, uint32_t hidden[8]) {
-	const cJSON* list = cJSON_GetObjectItemCaseSensitive(reference, "hidden");
-	memset(hidden, 0, 8 * sizeof *hidden);
+/* Reads a list of numbers from 0 to 255 into a set. */
+static bool light_set(const cJSON* list, uint32_t set[8]) {
 	if (!cJSON_IsArray(list))
 		return false;
 	const cJSON* item;
 	cJSON_ArrayForEach(item, list) {
-		int32_t component = 0;
-		if (!json_int(item, &component) || component < 0 || component > 255)
+		int32_t number = 0;
+		if (!json_int(item, &number) || number < 0 || number > 255)
 			return false;
-		hidden[component / 32] |= 1u << (component % 32);
+		set[number / 32] |= 1u << (number % 32);
 	}
 	return true;
+}
+
+/* Reads the look of a ship light from its reference. `variants` is
+ * optional. */
+static bool light_look(const cJSON* reference, AeronFlightLook* look) {
+	const cJSON* variants = cJSON_GetObjectItemCaseSensitive(reference, "variants");
+	memset(look, 0, sizeof *look);
+	return light_set(cJSON_GetObjectItemCaseSensitive(reference, "hidden"), look->hidden) &&
+		   (!variants || light_set(variants, look->variants));
 }
 
 /* Loads the model's ship lights for other looks (`shipLightLooks`), once its
@@ -1438,7 +1445,7 @@ static void build_model_light_looks(const cgltf_data* data, const cJSON* extensi
 	AeronFlightLightLook* looks = calloc((size_t)count + 1, sizeof *looks);
 	uint32_t loaded = 1;
 	if (!looks ||
-		!light_hidden(cJSON_GetObjectItemCaseSensitive(extension, "emissiveLightData"), looks[0].hidden)) {
+		!light_look(cJSON_GetObjectItemCaseSensitive(extension, "emissiveLightData"), &looks[0].look)) {
 		SDL_Log("[flight_model] '%s': its ship lights for other looks can't be read; it draws with its "
 				"default one",
 				source_label);
@@ -1451,7 +1458,7 @@ static void build_model_light_looks(const cgltf_data* data, const cJSON* extensi
 		const uint8_t* bytes = NULL;
 		uint64_t hash = 0;
 		if (reference_view(data, reference, "meshHash", &bytes, &look->block_size, &hash) &&
-			hash == mesh_hash && light_hidden(reference, look->hidden) &&
+			hash == mesh_hash && light_look(reference, &look->look) &&
 			(look->block = malloc(look->block_size)) != NULL) {
 			memcpy(look->block, bytes, look->block_size);
 			++loaded;

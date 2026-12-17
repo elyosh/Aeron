@@ -241,13 +241,13 @@ typedef struct AeronSceneMesh {
 	 * (aeron/asset/flight_light_look.h). looks[0] is this mesh, which has the
 	 * default look and owns the others. They share its vertex buffer, textures
 	 * and materials, and have their own index buffer, emissive light and
-	 * levels of detail. look_hidden lists the components that each look hides,
-	 * and component_areas has the surface of each component. look_count is 0
-	 * in the other looks' meshes and in a mesh with one look. */
+	 * levels of detail. look_count is 0 in the other looks' meshes and in a
+	 * mesh with one look. */
 	uint32_t look_count;
 	struct AeronSceneMesh** looks;
-	uint32_t (*look_hidden)[8];
-	float* component_areas;
+	AeronFlightLook* look_targets; /* what each look was baked for */
+	float* component_areas;        /* the surface of each component */
+	uint32_t* look_variants;       /* the variant that each of the variant_rows shows */
 } AeronSceneMesh;
 
 typedef enum AeronSceneMeshCreateStatus {
@@ -305,9 +305,12 @@ AeronSceneMesh* AeronScene_MeshCreateEx(AeronCommandBuffer* cmd, const AeronScen
 
 void AeronScene_MeshDestroy(AeronSceneMesh* mesh);
 
-/* Returns the mesh of the loaded look that is closest to the components in
- * `hidden` (Aeron_FlightNearestLook), or `mesh` when it has one look. */
-const AeronSceneMesh* AeronScene_MeshForLook(const AeronSceneMesh* mesh, const uint32_t hidden[8]);
+/* Returns the mesh of the loaded look that is closest to an instance that
+ * hides the components `hidden` and has this `variant`
+ * (AeronSceneMeshInstance.variant). See Aeron_FlightNearestLook. Returns
+ * `mesh` when it has one look. */
+const AeronSceneMesh* AeronScene_MeshForLook(const AeronSceneMesh* mesh, const uint32_t hidden[8],
+											 uint32_t variant);
 
 /* The result of AeronSceneMesh_Pick or AeronSceneMesh_Nearest. */
 typedef struct AeronSceneMeshPick {

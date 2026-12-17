@@ -63,8 +63,9 @@ void AeronScene_MeshDestroy(AeronSceneMesh* m) {
 		free(m->looks[look]);
 	}
 	free(m->looks);
-	free(m->look_hidden);
+	free(m->look_targets);
 	free(m->component_areas);
+	free(m->look_variants);
 	destroy_lods(m);
 	if (m->vbo) {
 		Aeron_DestroyBuffer(m->vbo);
@@ -1025,22 +1026,28 @@ static void free_light_indices(AeronEmissiveLightSet* light) {
 /* Builds the mesh of each loaded look, once `s` is finished. Each mesh takes
  * its look's light. A look that fails is left out, with a warning. */
 static void build_looks(AeronCommandBuffer* cmd, AeronSceneMesh* s, const AeronFlightModel* model,
-						LoadedLooks* loaded, const char* name, const uint32_t* shadow_map) {
+						const AeronSceneMeshVariants* set, LoadedLooks* loaded, const char* name,
+						const uint32_t* shadow_map) {
 	const uint32_t capacity = loaded->count + 1;
 	const uint32_t components = s->component_count;
+	const uint32_t rows = s->variant_rows;
 	if (!loaded->count) {
 		return;
 	}
 	s->looks = malloc(capacity * sizeof *s->looks);
-	s->look_hidden = malloc(capacity * sizeof *s->look_hidden);
+	s->look_targets = malloc(capacity * sizeof *s->look_targets);
 	s->component_areas = malloc(components * sizeof *s->component_areas);
-	if (!s->looks || !s->look_hidden || !s->component_areas) {
+	s->look_variants = malloc((rows ? rows : 1) * sizeof *s->look_variants);
+	if (!s->looks || !s->look_targets || !s->component_areas || !s->look_variants) {
 		Aeron_LogWarn("aeron.scene", "%s: out of memory for its looks; it uses its default lightmap", name);
 		return;
 	}
 	Aeron_FlightComponentAreas(&model->render, s->component_areas, components);
 	s->looks[0] = s;
-	memcpy(s->look_hidden[0], model->light_looks[0].hidden, sizeof s->look_hidden[0]);
+	s->look_targets[0] = model->light_looks[0].look;
+	for (uint32_t row = 0; row < rows; row++) {
+		s->look_variants[row] = set && row < set->count ? set->variants[row] : AERON_GLTF_NO_VARIANT;
+	}
 	s->look_count = 1;
 	for (uint32_t i = 0; i < loaded->count; i++) {
 		LoadedLook* look = &loaded->items[i];
@@ -1067,21 +1074,27 @@ static void build_looks(AeronCommandBuffer* cmd, AeronSceneMesh* s, const AeronF
 		memset(mesh->lods, 0, sizeof mesh->lods);
 		mesh->look_count = 0;
 		mesh->looks = NULL;
-		mesh->look_hidden = NULL;
+		mesh->look_targets = NULL;
 		mesh->component_areas = NULL;
+		mesh->look_variants = NULL;
 		build_lods(cmd, mesh, &look->render, label, shadow_map);
 		free_light_indices(mesh->emissive_light);
-		memcpy(s->look_hidden[s->look_count], look->source->hidden, sizeof s->look_hidden[0]);
+		s->look_targets[s->look_count] = look->source->look;
 		s->looks[s->look_count++] = mesh;
 	}
 }
 
-const AeronSceneMesh* AeronScene_MeshForLook(const AeronSceneMesh* mesh, const uint32_t hidden[8]) {
+const AeronSceneMesh* AeronScene_MeshForLook(const AeronSceneMesh* mesh, const uint32_t hidden[8],
+											 uint32_t variant) {
 	if (!mesh || mesh->look_count < 2) {
 		return mesh;
 	}
-	return mesh->looks[Aeron_FlightNearestLook((const uint32_t (*)[8])mesh->look_hidden, mesh->look_count,
-											   mesh->component_areas, mesh->component_count, hidden)];
+	/* The shaders also use the last row for a variant past the end. */
+	const uint32_t rows = mesh->variant_rows;
+	const uint32_t shown =
+		rows ? mesh->look_variants[variant < rows ? variant : rows - 1u] : AERON_GLTF_NO_VARIANT;
+	return mesh->looks[Aeron_FlightNearestLook(mesh->look_targets, mesh->look_count, mesh->component_areas,
+											   mesh->component_count, hidden, shown)];
 }
 
 static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronSceneMeshCreateInfo* info,
@@ -1576,7 +1589,7 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronSceneMesh
 	}
 	build_lods(cmd, s, model, name, shadow_map);
 	if (s->emissive_light) {
-		build_looks(cmd, s, flight_model, looks, name, shadow_map);
+		build_looks(cmd, s, flight_model, set, looks, name, shadow_map);
 		free_light_indices(s->emissive_light);
 	}
 	free(shadow_map);

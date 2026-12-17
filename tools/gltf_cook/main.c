@@ -104,7 +104,7 @@ static void usage(void) {
 					"                       [--force] [--light-samples N] [--hot-samples N] [--threads N]\n"
 					"                       [--verbose]\n"
 					"       aeron_gltf_cook --ship-light <model.glb> [--craft <craft.glb>]\n"
-					"                       [--look <profile>]...\n"
+					"                       [--look <profile>[/<skin>]]...\n"
 					"                       [--skip-tags a,b,c] [--effects-dir <dir>]\n"
 					"                       [--debug-dir <dir>] [--remove] [--print-key]\n"
 					"                       [--light-samples N] [--hot-samples N]\n"
@@ -207,16 +207,18 @@ static void usage(void) {
 					"craft, --craft gives the craft model, whose Default profile the bake\n"
 					"then uses. Each --look adds a lightmap for another profile of the\n"
 					"ship, such as --look Medical. With --craft, it is a profile of the\n"
-					"craft model. --skip-tags gives material tags, with commas between them:\n"
-					"the materials with one of these tags give no light. Use it for the\n"
-					"lit surfaces that the game hides in flight, such as engine glows. A\n"
-					"model without lit surfaces still gets the lightmap, for the sky. A\n"
-					"model with the light of another bake keeps it and gets no ship light.\n"
-					"A model that is too large for a lightmap gets none. --debug-dir writes\n"
-					"pictures of the lightmap there. --remove removes the model's ship\n"
-					"light instead of baking it. --print-key bakes nothing, and prints the\n"
+					"craft model. --look Default/<skin> bakes the profile with the\n"
+					"materials of a variant of the model. Skins that give nearly the same\n"
+					"light share a lightmap. --skip-tags gives material tags, with commas\n"
+					"between them: the materials with one of these tags give no light. Use\n"
+					"it for the lit surfaces that the game hides in flight, such as engine\n"
+					"glows. A model without lit surfaces still gets the lightmap, for the\n"
+					"sky. A model with the light of another bake keeps it and gets no ship\n"
+					"light. A model that is too large for a lightmap gets none. --debug-dir\n"
+					"writes pictures of the lightmap there. --remove removes the model's\n"
+					"ship light instead of baking it. --print-key bakes nothing, and prints the\n"
 					"key of the bake, for --light-pack-extract, then a line with the key\n"
-					"and the profile for each --look.\n"
+					"and the look for each --look.\n"
 					"\n"
 					"The bakes take --light-samples, the light step's samples per texel\n"
 					"(1024 by default), and --hot-samples, its samples for the brightest lit\n"
@@ -765,9 +767,9 @@ typedef struct ShipLightOptions {
 } ShipLightOptions;
 
 typedef struct ShipLook {
-	const char* profile; /* from --look, or NULL for the default look */
+	const char* option;  /* from --look, or NULL for the default look */
 	char name[320];      /* for messages, such as "corvette2@freedom" */
-	ShipLightLook look;
+	AeronFlightLook look;
 	uint64_t key[2];
 	uint8_t* pack;
 	size_t pack_size;
@@ -828,9 +830,34 @@ static int read_ship_light_options(int argc, char** argv, ShipLightOptions* o) {
 	return 0;
 }
 
-/* Finds the looks to bake: the default one, then those of --look. A profile
- * that hides the same parts as an earlier one is left out. Returns their
- * number, or 0 after an error. */
+/* Reads a look from the text of a --look option, "<profile>" or
+ * "<profile>/<skin>". `json` is the JSON of the model with the profiles.
+ * Returns false after a message. */
+static bool read_ship_look(const char* option, const char* source, const char* json, size_t json_size,
+						   const ShipLightSkins* skins, AeronFlightLook* look) {
+	char profile[256];
+	const size_t length = strcspn(option, "/");
+	uint32_t variant = 0;
+	snprintf(profile, sizeof profile, "%.*s", (int)length, option);
+	if (!json || !ship_light_profile_look(json, json_size, profile, look)) {
+		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] ship light: %s has no profile '%s'", source,
+					  profile);
+		return false;
+	}
+	if (!option[length])
+		return true;
+	if (!ship_light_find_skin(skins, option + length + 1, &variant)) {
+		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] ship light: the model has no skin '%s'",
+					  option + length + 1);
+		return false;
+	}
+	ship_light_group_variants(skins, ship_light_skin_group(skins, variant), look->variants);
+	return true;
+}
+
+/* Finds the looks to bake: the default one, then those of --look. A look
+ * that is the same as an earlier one is left out. Returns their number, or 0
+ * after an error. */
 static int find_ship_looks(const ShipLightOptions* o, const char* model, const uint8_t* glb, size_t size,
 						   ShipLook* looks) {
 	const char* source = o->craft ? o->craft : o->path;
@@ -848,17 +875,18 @@ static int find_ship_looks(const ShipLightOptions* o, const char* model, const u
 	}
 	aeron_emissive_light_denoiser_hash(weights, weights_size, denoiser);
 	free(weights);
+	ShipLightSkins skins;
+	if (!ship_light_read_skins(glb, size, model, &o->skipped, o->effects_dir, &skins))
+		return 0;
 	char* json = GltfJson_Read(source, &json_size);
 	int count = 0;
 	for (int i = -1; i < o->profile_count; ++i) {
-		const char* profile = i < 0 ? "Default" : o->profiles[i];
+		const char* option = i < 0 ? "Default" : o->profiles[i];
 		ShipLook* look = &looks[count];
 		memset(look, 0, sizeof *look);
-		look->profile = i < 0 ? NULL : profile;
-		snprintf(look->name, sizeof look->name, i < 0 ? "%s" : "%s@%s", model, profile);
-		if (!json || !ship_light_profile_look(json, json_size, profile, &look->look)) {
-			ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] ship light: %s has no profile '%s'", source,
-						  profile);
+		look->option = i < 0 ? NULL : option;
+		snprintf(look->name, sizeof look->name, i < 0 ? "%s" : "%s@%s", model, option);
+		if (!read_ship_look(option, source, json, json_size, &skins, &look->look)) {
 			count = 0;
 			break;
 		}
@@ -874,13 +902,14 @@ static int find_ship_looks(const ShipLightOptions* o, const char* model, const u
 				same = &looks[k];
 		if (same)
 			ToolLog_Write(TOOL_LOG_INFO,
-						  "[aeron_gltf_cook] ship light: %s hides the same parts as %s, so they share one "
+						  "[aeron_gltf_cook] ship light: %s looks nearly the same as %s, so they share one "
 						  "lightmap",
 						  look->name, same->name);
 		else
 			++count;
 	}
 	free(json);
+	ship_light_free_skins(&skins);
 	return count;
 }
 
@@ -989,8 +1018,8 @@ static int bake_ship_light(int argc, char** argv) {
 		if (ok && o.print_key)
 			for (int i = 0; i < count; ++i)
 				printf("%016llx%016llx%s%s\n", (unsigned long long)looks[i].key[1],
-					   (unsigned long long)looks[i].key[0], looks[i].profile ? " " : "",
-					   looks[i].profile ? looks[i].profile : "");
+					   (unsigned long long)looks[i].key[0], looks[i].option ? " " : "",
+					   looks[i].option ? looks[i].option : "");
 		else if (ok)
 			ok = bake_ship_looks(&o, name, bytes, size, looks, count, &out, &out_size);
 		for (int i = 0; i < count; ++i)

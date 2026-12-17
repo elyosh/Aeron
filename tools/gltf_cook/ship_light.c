@@ -76,12 +76,8 @@ static uint8_t* mark_hidden(const AeronFlightModel* model, const uint32_t hidden
 	return left_out;
 }
 
-/* Makes the light scale of each material: 0 for the materials with a
- * skipped tag, and 1 for the others. *scales stays NULL when no material is
- * skipped. *count gets the number of materials with a skipped tag.
- * Returns false when out of memory. */
-static bool skipped_scales(const AeronGltfModel* render, const ShipLightSkippedTags* skipped, float** scales,
-						   uint32_t* count) {
+bool ship_light_material_scales(const AeronGltfModel* render, const ShipLightSkippedTags* skipped,
+								float** scales, uint32_t* count) {
 	*scales = NULL;
 	*count = 0;
 	uint32_t mask = 0;
@@ -110,7 +106,7 @@ static int compare_names(const void* a, const void* b) {
 /* Finds the components that a bake leaves out: those of `look`, or of the
  * model's own `Default` profile, `own`, when `look` is NULL. Returns whether
  * they are the same as the components of `own`. */
-static bool hidden_components(const ShipLightLook* look, const uint32_t own[8], int component_count,
+static bool hidden_components(const AeronFlightLook* look, const uint32_t own[8], int component_count,
 							  uint32_t hidden[8]) {
 	memcpy(hidden, look ? look->hidden : own, 8 * sizeof *hidden);
 	ship_light_clip_hidden(hidden, component_count);
@@ -119,7 +115,7 @@ static bool hidden_components(const ShipLightLook* look, const uint32_t own[8], 
 
 /* Does the same for the model in `glb`, and sets *own_profile to the
  * result. Returns false when the GLB can't be parsed. */
-static bool glb_hidden_components(const uint8_t* glb, size_t size, const ShipLightLook* look,
+static bool glb_hidden_components(const uint8_t* glb, size_t size, const AeronFlightLook* look,
 								  uint32_t hidden[8], bool* own_profile) {
 	Glb g = { 0 };
 	int* components = NULL;
@@ -136,7 +132,7 @@ static bool glb_hidden_components(const uint8_t* glb, size_t size, const ShipLig
 }
 
 bool ship_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, size_t size,
-						   const char* effects_dir, const ShipLightLook* look,
+						   const char* effects_dir, const AeronFlightLook* look,
 						   const ShipLightSkippedTags* skipped, const AeronEmissiveLightSamples* samples,
 						   uint64_t hash[2]) {
 	uint32_t hidden[8];
@@ -186,8 +182,13 @@ bool ship_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, 
 			XXH3_128bits_update(state, &glb_size, sizeof glb_size);
 			XXH3_128bits_update(state, bare, bare_size);
 		}
-		if (!own_profile)
+		/* The variants follow the hidden components, so a look without
+		 * variants has the key that it had before looks could have them. */
+		const bool variants = look && ship_light_has_variants(look);
+		if (!own_profile || variants)
 			XXH3_128bits_update(state, hidden, sizeof hidden);
+		if (variants)
+			XXH3_128bits_update(state, look->variants, sizeof look->variants);
 		const XXH128_hash_t digest = XXH3_128bits_digest(state);
 		hash[0] = digest.low64;
 		hash[1] = digest.high64;
@@ -206,6 +207,9 @@ struct ShipLightModel {
 	ModelTexels texels;
 	int component_count;
 	uint32_t own_hidden[8]; /* hidden by the model's own `Default` profile */
+	/* The model's own material of each primitive, because use_materials
+	 * replaces column 0 of prim_variant_material. */
+	uint32_t* own_materials;
 	bool has_levels;
 	const char* effects_dir;
 };
@@ -231,7 +235,7 @@ ShipLightModel* ship_light_open(const uint8_t* glb, size_t size, const char* nam
 		goto failed;
 	}
 	cJSON* cooked = glb_root_extension(g.json, root, AERON_FLIGHT_MODEL_COOKED_EXTENSION);
-	/* The game reads one block per model, and replacing the block of a bake
+	/* A model only has the light of one bake. Replacing the block of a bake
 	 * that also wrote probes would leave them without their lightmap. */
 	if (light_block_from_other_bake(cooked, LIGHT_BLOCK_SHIP_MARKER)) {
 		*result = SHIP_LIGHT_KEPT;
@@ -265,10 +269,19 @@ ShipLightModel* ship_light_open(const uint8_t* glb, size_t size, const char* nam
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: can't build the render BVH", name);
 		goto loaded_failed;
 	}
-	if (!skipped_scales(&m->model.render, skipped, &m->scales, &m->skipped_materials)) {
+	if (!ship_light_material_scales(&m->model.render, skipped, &m->scales, &m->skipped_materials)) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: out of memory", name);
 		goto loaded_failed;
 	}
+	const uint32_t prims = m->model.render.total_prim_count;
+	m->own_materials = malloc((prims ? prims : 1) * sizeof *m->own_materials);
+	if (!m->own_materials) {
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: out of memory", name);
+		goto loaded_failed;
+	}
+	for (uint32_t p = 0; p < prims; ++p)
+		m->own_materials[p] =
+			m->model.render.prim_variant_material[(size_t)p * m->model.render.variant_columns];
 	model_texels_open(&m->texels, &m->model.render);
 	free(bare);
 	free(components);
@@ -276,6 +289,7 @@ ShipLightModel* ship_light_open(const uint8_t* glb, size_t size, const char* nam
 	return m;
 
 loaded_failed:
+	free(m->scales);
 	AeronFaceBvh_Free(m->bvh);
 	Aeron_FlightModelFree(&m->model);
 failed:
@@ -290,13 +304,32 @@ void ship_light_close(ShipLightModel* m) {
 	if (!m)
 		return;
 	model_texels_close(&m->texels);
+	free(m->own_materials);
 	free(m->scales);
 	AeronFaceBvh_Free(m->bvh);
 	Aeron_FlightModelFree(&m->model);
 	free(m);
 }
 
-ShipLightResult ship_light_bake(ShipLightModel* m, const char* name, const ShipLightLook* look,
+/* Puts the materials of the look's first variant, or the model's own
+ * materials, in column 0 of the variant table. All the code of the bake
+ * reads that column. Returns false when the model doesn't have the variant. */
+static bool use_materials(ShipLightModel* m, const AeronFlightLook* look) {
+	AeronGltfModel* render = &m->model.render;
+	uint32_t column = 0;
+	for (uint32_t v = 0; look && v < 256 && !column; ++v)
+		if (look->variants[v / 32] & (1u << (v % 32)))
+			column = v + 1;
+	if (column >= render->variant_columns && column)
+		return false;
+	for (uint32_t p = 0; p < render->total_prim_count; ++p) {
+		uint32_t* materials = &render->prim_variant_material[(size_t)p * render->variant_columns];
+		materials[0] = column ? materials[column] : m->own_materials[p];
+	}
+	return true;
+}
+
+ShipLightResult ship_light_bake(ShipLightModel* m, const char* name, const AeronFlightLook* look,
 								const uint64_t key[2], const AeronEmissiveLightSamples* samples, int jobs,
 								AeronEmissiveLightGpu* gpu, const char* debug_dir, uint8_t** pack,
 								size_t* pack_size, ShipLightReport* report) {
@@ -311,9 +344,16 @@ ShipLightResult ship_light_bake(ShipLightModel* m, const char* name, const ShipL
 	size_t block_size = 0;
 	ShipLightResult result = SHIP_LIGHT_FAILED;
 
-	uint32_t hidden[8], hidden_triangles = 0;
-	const bool own_profile = hidden_components(look, m->own_hidden, m->component_count, hidden);
-	uint8_t* left_out = mark_hidden(&m->model, hidden, &hidden_triangles);
+	AeronFlightLook baked = { 0 };
+	uint32_t hidden_triangles = 0;
+	if (look)
+		baked = *look;
+	const bool own_profile = hidden_components(look, m->own_hidden, m->component_count, baked.hidden);
+	uint8_t* left_out = mark_hidden(&m->model, baked.hidden, &hidden_triangles);
+	if (!use_materials(m, look)) {
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: the model doesn't have this skin", name);
+		goto done;
+	}
 	if (!left_out) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: out of memory", name);
 		goto done;
@@ -354,7 +394,7 @@ ShipLightResult ship_light_bake(ShipLightModel* m, const char* name, const ShipL
 	}
 	interior_surface_log(BAKE_NAME, name, &surface, &surface_report);
 	if (!aeron_emissive_light_write(surface.block, &block, &block_size) ||
-		!ship_light_pack(key, block, block_size, own_profile ? NULL : hidden, pack, pack_size)) {
+		!ship_light_pack(key, block, block_size, &baked, own_profile, pack, pack_size)) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: out of memory", name);
 		goto done;
 	}

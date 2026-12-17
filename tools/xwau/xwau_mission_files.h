@@ -128,28 +128,42 @@
 bool XwauMissionFiles_ObjectLines(const char* game, const char* base, XwauLines* lines);
 
 /* A mission picks `profile` for a flight group whose craft loads `model` in
- * that mission, after the model swaps. */
+ * that mission, after the model swaps, and shows it with `markings`. */
 typedef struct XwauUsedProfile {
+	size_t mission;   /* a number that each mission has for itself */
 	char model[256];  /* its key (Xwau_ModelKey) */
 	char profile[64]; /* as in component sets (Xwau_EncodeName) */
+	int markings;
 } XwauUsedProfile;
 
-typedef struct XwauUsedProfiles {
-	XwauUsedProfile* items;
-	size_t count;
-} XwauUsedProfiles;
+/* A mission gives `model` another skin than its default one for `markings`. */
+typedef struct XwauUsedSkin {
+	size_t mission;
+	char model[256];
+	int markings;
+	char* variant; /* "" for the model as modelled */
+} XwauUsedSkin;
 
-void XwauUsedProfiles_Free(XwauUsedProfiles* used);
+/* What the missions of a mod show of its models. */
+typedef struct XwauUsedLooks {
+	XwauUsedProfile* profiles;
+	size_t profile_count;
+	XwauUsedSkin* skins;
+	size_t skin_count;
+	size_t mission_count;
+} XwauUsedLooks;
+
+void XwauUsedLooks_Free(XwauUsedLooks* used);
 
 /* Writes the mission files under `out`. `stock_game` is the stock game's
  * folder, which has the .TIE files of the missions that the mod doesn't
  * change. The files use the names in `game_names`. `design_scale` is the
  * number of design pixels of the mod's frontend files in one 640x480 unit,
- * across and down. Adds to `used` each pair of a model and a profile that the
- * missions pick, once. The model may not have the profile. `used` may be
- * NULL, and the caller frees it. Returns false on an error. */
+ * across and down. Adds to `used` the profiles and the skins that the
+ * missions pick. The model may not have the profile or the skin. `used` may
+ * be NULL, and the caller frees it. Returns false on an error. */
 bool XwauMissionFiles_Write(const char* game, const XwauMissions* missions, const char* stock_game,
 							const char* out, const XwauNames* game_names, const int design_scale[2],
-							XwauUsedProfiles* used);
+							XwauUsedLooks* used);
 
 #endif /* AERON_XWAU_MISSION_FILES_H */

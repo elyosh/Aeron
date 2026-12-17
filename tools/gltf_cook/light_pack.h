@@ -57,6 +57,9 @@ typedef enum LightPackPartId {
 	 * when they aren't the ones that the model's own `Default` profile
 	 * hides (ship_light.h). */
 	LIGHT_PACK_HIDDEN_PARTS = 7,
+	/* This part lists the variants that share the ship light, as u32[8] in
+	 * the same way. A pack only has it when the light is for variants. */
+	LIGHT_PACK_VARIANTS = 8,
 } LightPackPartId;
 
 typedef struct LightPackPart {

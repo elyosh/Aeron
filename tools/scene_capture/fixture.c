@@ -76,7 +76,7 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time);
  * markings list entry, as the game maps markings, any other the own
  * materials, and only the used variants' textures are loaded. Others get
  * their whole markings list. When an instance of a model has a
- * profile, the mesh loads all the model's looks. */
+ * profile or markings, the mesh loads all the model's looks. */
 static AeronSceneMesh* create_mesh(AeronCommandBuffer* cmd, const Fixture* f, int model_index,
 								   const AeronFlightModel* model, const char* path) {
 	uint32_t light_looks[256];
@@ -89,7 +89,7 @@ static AeronSceneMesh* create_mesh(AeronCommandBuffer* cmd, const Fixture* f, in
 			used[in->markings] = true;
 			highest = in->markings > highest ? in->markings : highest;
 		}
-		if (in->model == model_index && in->profile[0] && !light_look_count)
+		if (in->model == model_index && (in->profile[0] || in->markings >= 0) && !light_look_count)
 			for (uint32_t look = 1; look < model->light_look_count && look < 256u; ++look)
 				light_looks[light_look_count++] = look;
 	}
@@ -112,13 +112,20 @@ static AeronSceneMesh* create_mesh(AeronCommandBuffer* cmd, const Fixture* f, in
 }
 
 /* Makes the mesh tables of the model's instances that have a profile, and
- * chooses their looks. */
+ * chooses the looks of those that have a profile or markings. */
 static int apply_profiles(Fixture* f, int model_index, const AeronFlightModel* model, const char* path) {
 	const AeronSceneMesh* mesh = f->meshes[model_index].mesh;
 	for (int i = 0; i < f->config.game.instance_count; ++i) {
 		const CaptureInstance* in = &f->config.game.instances[i];
-		if (in->model != model_index || !in->profile[0])
+		const uint32_t markings = in->markings >= 0 ? (uint32_t)in->markings : 0;
+		if (in->model != model_index)
 			continue;
+		if (!in->profile[0]) {
+			static const uint32_t none[8];
+			if (in->emissive_light && in->markings >= 0)
+				f->looks[i] = AeronScene_MeshForLook(mesh, none, markings);
+			continue;
+		}
 		char name[2 * AERON_FLIGHT_TAG_MAX];
 		snprintf(name, sizeof name, "hidden_by_profile.%s", in->profile);
 		const AeronFlightComponentSet* set = NULL;
@@ -137,7 +144,7 @@ static int apply_profiles(Fixture* f, int model_index, const AeronFlightModel* m
 			table->visibility_packed[row / 4][row % 4] = hidden ? 0.0f : 1.0f;
 			table->emissive_packed[row / 4][row % 4] = 1.0f;
 		}
-		f->looks[i] = in->emissive_light ? AeronScene_MeshForLook(mesh, set->members) : mesh;
+		f->looks[i] = in->emissive_light ? AeronScene_MeshForLook(mesh, set->members, markings) : mesh;
 	}
 	return 1;
 }

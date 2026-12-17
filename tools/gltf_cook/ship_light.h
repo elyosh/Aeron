@@ -14,10 +14,14 @@
  *
  * Each bake uses one profile of the ship. The parts that the profile hides
  * get no texels, give no light and cast no shadow. The other parts are all
- * in place and at rest. The set of hidden parts is called the look of the
- * bake (ShipLightLook). The default look is the one of the `Default` profile.
- * A model always has its light, and can also have the lights of other looks,
- * each with its own lightmap.
+ * in place and at rest. Each bake also uses one skin: the model's own
+ * materials, or those of a variant. Skins that give nearly the same light
+ * share a lightmap (ship_light_read_skins).
+ *
+ * The hidden parts and the skins are the look of the bake
+ * (AeronFlightLook). The default look has the `Default` profile and the
+ * model's own materials. A model always has its light, and can also have the
+ * lights of other looks, each with its own lightmap.
  *
  * A craft's exterior model has no profiles of its own. The game hides the
  * same parts in it as in the craft model, so its looks come from the craft
@@ -35,6 +39,8 @@
  * texels that fit. */
 
 #include "emissive_light.h"
+
+#include "aeron/asset/flight_light_look.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -56,26 +62,25 @@ typedef struct ShipLightSkippedTags {
 	uint32_t count;
 } ShipLightSkippedTags;
 
-/* This lists the parts of a ship that are hidden for a bake. Bit c % 32 of
- * hidden[c / 32] is component c. The functions below take NULL for the parts
- * that the model's own `Default` profile hides. They ignore the components
- * that the model doesn't have. */
-typedef struct ShipLightLook {
-	uint32_t hidden[8];
-} ShipLightLook;
+/* Each bake has a look (aeron/asset/flight_light_look.h): the parts that are
+ * hidden, and the skins that share the lightmap. The functions below take
+ * NULL for the default look: the parts that the model's own `Default` profile
+ * hides, and the model's own materials. They ignore the components that the
+ * model doesn't have. The bake uses the materials of the look's first
+ * variant, or the model's own materials when the look has no variant. */
 
 /* Sets *look to the parts that a profile hides, such as "Default" or
- * "Medical". The name can be written in any case. `json` is the model's JSON
- * (GltfJson_Read). For a craft's exterior model, give the craft model's JSON.
- * As in the game, a profile that hides nothing gives the parts of `Default`.
- * Returns false when it isn't a flight model, or when it has no such profile.
- * `Default` is never missing: it hides nothing in a model that doesn't have
- * it. */
-bool ship_light_profile_look(const char* json, size_t size, const char* profile, ShipLightLook* look);
+ * "Medical", without a variant. The name can be written in any case. `json`
+ * is the model's JSON (GltfJson_Read). For a craft's exterior model, give the
+ * craft model's JSON. As in the game, a profile that hides nothing gives the
+ * parts of `Default`. Returns false when it isn't a flight model, or when it
+ * has no such profile. `Default` is never missing: it hides nothing in a
+ * model that doesn't have it. */
+bool ship_light_profile_look(const char* json, size_t size, const char* profile, AeronFlightLook* look);
 
 typedef struct ShipLightProfile {
 	char name[SHIP_LIGHT_PROFILE_NAME]; /* as in component sets, such as "default_2" */
-	ShipLightLook look;
+	AeronFlightLook look;
 } ShipLightProfile;
 
 /* Lists all the profiles of a ship, with the parts that they hide in the
@@ -89,6 +94,41 @@ typedef struct ShipLightProfile {
 bool ship_light_list_profiles(const char* json, size_t size, const char* craft_json, size_t craft_size,
 							  ShipLightProfile** profiles, size_t* count);
 
+/* The skins of a ship, which are the model's variants. Those that give
+ * nearly the same light are in the same group. Group 0 also has the model's
+ * own materials, so the default look is right for its skins. */
+typedef struct ShipLightSkins {
+	uint32_t count;
+	char** names;    /* a name can be NULL */
+	uint8_t* groups; /* the group of each variant */
+	uint32_t group_count;
+	/* The variant that each markings value shows, or AERON_GLTF_NO_VARIANT
+	 * (AeronGltfModel.markings). */
+	uint32_t* markings;
+	uint32_t markings_count;
+} ShipLightSkins;
+
+/* Reads the skins of the cooked GLB `glb` (named `name` in messages), and
+ * compares the light that they give. The materials with one of the `skipped`
+ * tags don't count. `effects_dir` has the effect libraries of the animated
+ * materials, and can be NULL. A model without variants has no skins and one
+ * group. The caller frees *skins with ship_light_free_skins. Returns false
+ * after an error, which the tool log has. */
+bool ship_light_read_skins(const uint8_t* glb, size_t size, const char* name,
+						   const ShipLightSkippedTags* skipped, const char* effects_dir,
+						   ShipLightSkins* skins);
+void ship_light_free_skins(ShipLightSkins* skins);
+
+/* Finds a skin by its name. Returns false when the model doesn't have it. */
+bool ship_light_find_skin(const ShipLightSkins* skins, const char* name, uint32_t* variant);
+
+/* Returns the group of a variant, which is 0 for AERON_GLTF_NO_VARIANT. */
+uint32_t ship_light_skin_group(const ShipLightSkins* skins, uint32_t variant);
+
+/* Sets `variants` to the variants of a look for this group. It is empty for
+ * group 0 (AeronFlightLook.variants). */
+void ship_light_group_variants(const ShipLightSkins* skins, uint32_t group, uint32_t variants[8]);
+
 typedef enum ShipLightResult {
 	/* *pack holds the light pack of the bake. */
 	SHIP_LIGHT_BAKED,
@@ -97,7 +137,7 @@ typedef enum ShipLightResult {
 	 * are all blended. */
 	SHIP_LIGHT_NO_SURFACE,
 	/* The model has the emissive light block of another bake, such as a
-	 * cockpit's, and the game reads one block per model. */
+	 * cockpit's. A model only has the light of one bake. */
 	SHIP_LIGHT_KEPT,
 	/* The model is too large for a lightmap, so it gets none. The tool log
 	 * has a warning with the limits. */
@@ -124,13 +164,13 @@ typedef struct ShipLightReport {
  * of the tags doesn't change the key. `samples` may be NULL for the
  * defaults.
  *
- * A `look` that hides other parts than the model's own `Default` profile is
- * hashed too. A `look` that hides the same parts gives the same key as
- * NULL, so it gets the same light pack.
+ * A `look` that isn't the default one is hashed too. A `look` that is the
+ * same as the default one gives the same key as NULL, so it gets the same
+ * light pack.
  *
  * Returns false if the GLB can't be parsed or a file can't be read. */
 bool ship_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, size_t size,
-						   const char* effects_dir, const ShipLightLook* look,
+						   const char* effects_dir, const AeronFlightLook* look,
 						   const ShipLightSkippedTags* skipped, const AeronEmissiveLightSamples* samples,
 						   uint64_t hash[2]);
 
@@ -155,7 +195,7 @@ void ship_light_close(ShipLightModel* model);
  *
  * With `debug_dir`, it writes the lightmap's pictures there, named after
  * `name` (interior_surface_write_images). */
-ShipLightResult ship_light_bake(ShipLightModel* model, const char* name, const ShipLightLook* look,
+ShipLightResult ship_light_bake(ShipLightModel* model, const char* name, const AeronFlightLook* look,
 								const uint64_t key[2], const AeronEmissiveLightSamples* samples, int jobs,
 								AeronEmissiveLightGpu* gpu, const char* debug_dir, uint8_t** pack,
 								size_t* pack_size, ShipLightReport* report);
@@ -177,7 +217,7 @@ typedef struct ShipLightPack {
  * The default look's light is the model's `emissiveLightData`, and the
  * other ones are in the array `shipLightLooks` beside it. Each light has the
  * `key` of its bake, and lists the components that its look hides in
- * `hidden`. */
+ * `hidden`. A look with variants lists them in `variants`. */
 bool ship_light_write(const uint8_t* glb, size_t size, const ShipLightPack* packs, uint32_t count,
 					  uint8_t** out, size_t* out_size, char* error, size_t error_size);
 

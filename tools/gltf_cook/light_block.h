@@ -1,14 +1,14 @@
 #ifndef AERON_GLTF_COOK_LIGHT_BLOCK_H
 #define AERON_GLTF_COOK_LIGHT_BLOCK_H
 
-/* A model holds at most one emissive light block (`emissiveLightData`), and
- * more than one bake can write it. This is the code that the bakes share:
- * it puts a block into a model, removes one, and moves one through a light
- * pack. A bake that also writes other data, such as the interior light
- * bake's probes, keeps its own extract and attach, and uses the first
- * three functions for its block. The ship light bake can write more blocks,
- * for the other looks of the ship (LIGHT_BLOCK_SHIP_LOOKS), and has its own
- * code for them in ship_light_file.c. */
+/* A model only has the light of one bake, in its emissive light block
+ * (`emissiveLightData`). This is the code that the bakes share: it puts a
+ * block into a model, removes one, and moves one through a light pack. A
+ * bake that also writes other data, such as the interior light bake's
+ * probes, keeps its own extract and attach, and uses the first three
+ * functions for its block. The ship light bake writes one more block for
+ * each other look of the ship (LIGHT_BLOCK_SHIP_LOOKS), and has its own code
+ * for them in ship_light_file.c. */
 
 #include "cooked_glb.h"
 
@@ -51,15 +51,16 @@ typedef struct LightBlockKind {
 bool light_block_is_from(const cJSON* cooked, const char* marker);
 
 /* Tells whether the model has a block from a bake other than the one that
- * writes `marker` (NULL for the cockpit bake). The game reads one block per
- * model, so a bake must leave such a block where it is. `cooked` is the
- * model root's cooked object, and may be NULL. */
+ * writes `marker` (NULL for the cockpit bake). A model only has the light
+ * of one bake, so a bake must leave such a block where it is. `cooked` is
+ * the model root's cooked object, and may be NULL. */
 bool light_block_from_other_bake(const cJSON* cooked, const char* marker);
 
 /* Removes the block that the bake of `marker` wrote, and returns whether
- * there was one. For the ship light bake, this also removes its blocks for other
- * looks. The bytes of the blocks are only removed when they are at the end of
- * the file, as they are after a bake. A block from another bake stays. */
+ * there was one. For the ship light bake, this also removes its blocks for
+ * other looks. The bytes of the blocks are only removed when they are at the
+ * end of the file, as they are after a bake. A block from another bake
+ * stays. */
 bool light_block_drop(Glb* glb, cJSON* cooked, const char* marker);
 
 /* Writes the cooked GLB `glb` without the block that the bake of `marker`

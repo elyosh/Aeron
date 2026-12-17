@@ -365,7 +365,7 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 		goto done;
 	settings.material_scales = light_scales;
 	cJSON* cooked = glb_root_extension(g.json, root, AERON_FLIGHT_MODEL_COOKED_EXTENSION);
-	/* The game reads one block per model, and replacing the block of a bake
+	/* A model only has the light of one bake. Replacing the block of a bake
 	 * that also wrote probes would leave them without their lightmap. */
 	if (light_block_from_other_bake(cooked, kBlock.marker)) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the model already has the light block of another bake");

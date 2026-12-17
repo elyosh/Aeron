@@ -26,12 +26,12 @@
 #define DEFAULT_PROFILE "default"
 #define COMPONENTS 256
 #define HIDDEN_WORDS (COMPONENTS / 32)
-#define HIDDEN_BYTES (COMPONENTS / 8)
+#define SET_BYTES (COMPONENTS / 8) /* of a set of components or variants, in a pack */
 #define KEY_TEXT 33 /* fits 32 hex digits and the terminating zero */
 
-/* Adds the components in the array `list` to `hidden`. Returns false when
- * an item isn't a component. */
-static bool read_components(const cJSON* list, uint32_t hidden[HIDDEN_WORDS]) {
+/* Adds the numbers in the array `list` to a set of components or variants.
+ * Returns false when an item isn't a number from 0 to 255. */
+static bool read_set(const cJSON* list, uint32_t set[HIDDEN_WORDS]) {
 	if (!cJSON_IsArray(list))
 		return false;
 	const cJSON* item;
@@ -39,7 +39,7 @@ static bool read_components(const cJSON* list, uint32_t hidden[HIDDEN_WORDS]) {
 		if (!cJSON_IsNumber(item) || item->valuedouble != item->valueint || item->valueint < 0 ||
 			item->valueint >= COMPONENTS)
 			return false;
-		hidden[item->valueint / 32] |= 1u << (item->valueint % 32);
+		set[item->valueint / 32] |= 1u << (item->valueint % 32);
 	}
 	return true;
 }
@@ -54,7 +54,7 @@ static bool read_profile(const cJSON* flight, const char* profile, uint32_t hidd
 						   ? cJSON_GetObjectItemCaseSensitive(
 								 cJSON_GetObjectItemCaseSensitive(flight, "componentSets"), name)
 						   : NULL;
-	return set && read_components(set, hidden);
+	return set && read_set(set, hidden);
 }
 
 /* Writes a profile's name as component sets have it: in lower case, with
@@ -83,7 +83,7 @@ void ship_light_own_hidden(cJSON* json, int root, int component_count, uint32_t 
 	ship_light_clip_hidden(hidden, component_count);
 }
 
-bool ship_light_profile_look(const char* json, size_t size, const char* profile, ShipLightLook* look) {
+bool ship_light_profile_look(const char* json, size_t size, const char* profile, AeronFlightLook* look) {
 	char name[AERON_FLIGHT_TAG_MAX];
 	cJSON* document = cJSON_ParseWithLength(json, size);
 	int* components = NULL;
@@ -157,15 +157,37 @@ bool ship_light_list_profiles(const char* json, size_t size, const char* craft_j
 	return ok;
 }
 
-bool ship_light_pack(const uint64_t key[2], const uint8_t* block, size_t block_size, const uint32_t* hidden,
-					 uint8_t** pack, size_t* pack_size) {
-	uint8_t bytes[HIDDEN_BYTES] = { 0 };
-	for (uint32_t c = 0; hidden && c < COMPONENTS; ++c)
-		if (hidden[c / 32] & (1u << (c % 32)))
-			bytes[c / 8] |= (uint8_t)(1u << (c % 8));
-	const LightPackPart parts[] = { { LIGHT_PACK_SHIP_LIGHT_BLOCK, block, block_size },
-									{ LIGHT_PACK_HIDDEN_PARTS, bytes, sizeof bytes } };
-	return light_pack_write(key, 0, parts, hidden ? 2 : 1, pack, pack_size);
+bool ship_light_has_variants(const AeronFlightLook* look) {
+	static const uint32_t none[HIDDEN_WORDS];
+	return memcmp(look->variants, none, sizeof none) != 0;
+}
+
+static void pack_set(const uint32_t set[HIDDEN_WORDS], uint8_t bytes[SET_BYTES]) {
+	memset(bytes, 0, SET_BYTES);
+	for (uint32_t n = 0; n < COMPONENTS; ++n)
+		if (set[n / 32] & (1u << (n % 32)))
+			bytes[n / 8] |= (uint8_t)(1u << (n % 8));
+}
+
+static void unpack_set(const uint8_t* bytes, uint32_t set[HIDDEN_WORDS]) {
+	memset(set, 0, HIDDEN_WORDS * sizeof *set);
+	for (uint32_t n = 0; n < COMPONENTS; ++n)
+		if (bytes[n / 8] & (1u << (n % 8)))
+			set[n / 32] |= 1u << (n % 32);
+}
+
+bool ship_light_pack(const uint64_t key[2], const uint8_t* block, size_t block_size,
+					 const AeronFlightLook* look, bool own_profile, uint8_t** pack, size_t* pack_size) {
+	uint8_t hidden[SET_BYTES], variants[SET_BYTES];
+	LightPackPart parts[3] = { { LIGHT_PACK_SHIP_LIGHT_BLOCK, block, block_size } };
+	uint32_t count = 1;
+	pack_set(look->hidden, hidden);
+	pack_set(look->variants, variants);
+	if (!own_profile)
+		parts[count++] = (LightPackPart) { LIGHT_PACK_HIDDEN_PARTS, hidden, sizeof hidden };
+	if (ship_light_has_variants(look))
+		parts[count++] = (LightPackPart) { LIGHT_PACK_VARIANTS, variants, sizeof variants };
+	return light_pack_write(key, 0, parts, count, pack, pack_size);
 }
 
 /* `block` points into the pack that the light comes from. */
@@ -173,7 +195,7 @@ typedef struct Light {
 	uint64_t key[2];
 	const uint8_t* block;
 	size_t block_size;
-	uint32_t hidden[HIDDEN_WORDS];
+	AeronFlightLook look;
 } Light;
 
 /* Reads the light of a pack for a model whose own `Default` profile hides
@@ -185,25 +207,41 @@ static bool read_pack(const ShipLightPack* in, const uint32_t own[HIDDEN_WORDS],
 		return false;
 	const LightPackPart* block = light_pack_find(&pack, LIGHT_PACK_SHIP_LIGHT_BLOCK);
 	const LightPackPart* hidden = light_pack_find(&pack, LIGHT_PACK_HIDDEN_PARTS);
-	if (!block || pack.part_count != (hidden ? 2u : 1u) || (hidden && hidden->size != HIDDEN_BYTES)) {
+	const LightPackPart* variants = light_pack_find(&pack, LIGHT_PACK_VARIANTS);
+	if (!block || pack.part_count != 1u + (hidden != NULL) + (variants != NULL) ||
+		(hidden && hidden->size != SET_BYTES) || (variants && variants->size != SET_BYTES)) {
 		snprintf(error, error_size, "the pack doesn't come from the ship light bake");
 		return false;
 	}
+	memset(light, 0, sizeof *light);
 	memcpy(light->key, pack.key, sizeof light->key);
 	light->block = block->bytes;
 	light->block_size = block->size;
-	memcpy(light->hidden, own, sizeof light->hidden);
-	if (hidden) {
-		memset(light->hidden, 0, sizeof light->hidden);
-		for (uint32_t c = 0; c < COMPONENTS; ++c)
-			if (hidden->bytes[c / 8] & (1u << (c % 8)))
-				light->hidden[c / 32] |= 1u << (c % 32);
-	}
+	memcpy(light->look.hidden, own, sizeof light->look.hidden);
+	if (hidden)
+		unpack_set(hidden->bytes, light->look.hidden);
+	if (variants)
+		unpack_set(variants->bytes, light->look.variants);
 	return true;
 }
 
 static void key_text(const uint64_t key[2], char text[KEY_TEXT]) {
 	snprintf(text, KEY_TEXT, "%016llx%016llx", (unsigned long long)key[1], (unsigned long long)key[0]);
+}
+
+/* Adds a set of components or variants to `reference` as a list. */
+static bool add_set(cJSON* reference, const char* name, const uint32_t set[HIDDEN_WORDS]) {
+	cJSON* list = cJSON_AddArrayToObject(reference, name);
+	for (uint32_t n = 0; list && n < COMPONENTS; ++n) {
+		if (!(set[n / 32] & (1u << (n % 32))))
+			continue;
+		cJSON* item = cJSON_CreateNumber(n);
+		if (!item || !cJSON_AddItemToArray(list, item)) {
+			cJSON_Delete(item);
+			return false;
+		}
+	}
+	return list != NULL;
 }
 
 /* Adds a light's block at the end of the file, and its reference to `parent`.
@@ -230,17 +268,8 @@ static bool add_light(Glb* glb, cJSON* parent, bool default_look, const Light* l
 	if (!cJSON_AddNumberToObject(reference, LIGHT_BLOCK_SHIP_MARKER, SHIP_LIGHT_BAKE_VERSION) ||
 		!cJSON_AddStringToObject(reference, "key", text))
 		return false;
-	cJSON* list = cJSON_AddArrayToObject(reference, "hidden");
-	for (uint32_t c = 0; list && c < COMPONENTS; ++c) {
-		if (!(light->hidden[c / 32] & (1u << (c % 32))))
-			continue;
-		cJSON* item = cJSON_CreateNumber(c);
-		if (!item || !cJSON_AddItemToArray(list, item)) {
-			cJSON_Delete(item);
-			return false;
-		}
-	}
-	return list != NULL;
+	return add_set(reference, "hidden", light->look.hidden) &&
+		   (!ship_light_has_variants(&light->look) || add_set(reference, "variants", light->look.variants));
 }
 
 /* Loads the new model as the game does, and checks that every light fits
@@ -268,10 +297,13 @@ static const char* check_model(const uint8_t* glb, size_t size, const Light* lig
 }
 
 static int compare_lights(const void* a, const void* b) {
-	const Light *x = a, *y = b;
+	const AeronFlightLook *x = &((const Light*)a)->look, *y = &((const Light*)b)->look;
 	for (int w = 0; w < HIDDEN_WORDS; ++w)
 		if (x->hidden[w] != y->hidden[w])
 			return x->hidden[w] < y->hidden[w] ? -1 : 1;
+	for (int w = 0; w < HIDDEN_WORDS; ++w)
+		if (x->variants[w] != y->variants[w])
+			return x->variants[w] < y->variants[w] ? -1 : 1;
 	return 0;
 }
 
@@ -403,15 +435,17 @@ bool ship_light_extract(const uint8_t* glb, size_t size, const uint64_t key[2], 
 		snprintf(error, error_size, "the model's light block isn't inside the file");
 		goto done;
 	}
-	uint32_t own[HIDDEN_WORDS], hidden[HIDDEN_WORDS] = { 0 };
+	uint32_t own[HIDDEN_WORDS];
+	AeronFlightLook baked = { 0 };
 	ship_light_own_hidden(g.json, root, component_count, own);
-	const cJSON* list = cJSON_GetObjectItemCaseSensitive(reference, "hidden");
-	if (list && !read_components(list, hidden)) {
-		snprintf(error, error_size, "the light's `hidden` list isn't valid");
+	const cJSON* hidden = cJSON_GetObjectItemCaseSensitive(reference, "hidden");
+	const cJSON* variants = cJSON_GetObjectItemCaseSensitive(reference, "variants");
+	if ((hidden && !read_set(hidden, baked.hidden)) || (variants && !read_set(variants, baked.variants))) {
+		snprintf(error, error_size, "the light's `hidden` or `variants` list isn't valid");
 		goto done;
 	}
-	const bool own_profile = !list || memcmp(hidden, own, sizeof own) == 0;
-	ok = ship_light_pack(key, block, block_size, own_profile ? NULL : hidden, pack, pack_size);
+	const bool own_profile = !hidden || memcmp(baked.hidden, own, sizeof own) == 0;
+	ok = ship_light_pack(key, block, block_size, &baked, own_profile, pack, pack_size);
 	if (!ok)
 		snprintf(error, error_size, "out of memory");
 

@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "aeron/asset/flight_emissive_light.h"
+#include "aeron/asset/flight_light_look.h"
 #include "aeron/asset/flight_tags.h"
 #include "aeron/collision/face_bvh.h"
 #include "aeron/scene/gltf_mesh.h"
@@ -192,13 +193,13 @@ typedef struct AeronFlightComponentSet {
 	uint32_t members[8]; /* bit n % 32 of word n / 32: component n */
 } AeronFlightComponentSet;
 
-/* A model can have several ship lights, each baked without the components in
- * `hidden` (flight_light_look.h). `block` is the emissive light block as the
+/* A model can have several ship lights, each baked for a look
+ * (flight_light_look.h). `block` is the emissive light block as the
  * file has it, because AeronScene_MeshCreateEx only unpacks the ones that it
  * loads. It is NULL in the first look, whose light is the model's
  * emissive_light. */
 typedef struct AeronFlightLightLook {
-	uint32_t hidden[8]; /* see AeronFlightComponentSet.members */
+	AeronFlightLook look;
 	uint8_t* block;
 	size_t block_size;
 } AeronFlightLightLook;

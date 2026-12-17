@@ -197,8 +197,8 @@ static const LightBlockKind kBlock = { .marker = LIGHT_BLOCK_INTERIOR_MARKER,
 									   .needs_probes = true };
 
 /* Tells whether the cooked GLB has an emissive light block from another
- * bake, such as the cockpit bake. The game reads one block per model, so
- * such a model keeps its block and gets no lightmap. */
+ * bake, such as the cockpit bake. A model only has the light of one bake,
+ * so such a model keeps its block and gets no lightmap. */
 static bool has_other_block(const uint8_t* glb, size_t size) {
 	Glb g = { 0 };
 	int root = 0, count = 0;
@@ -1517,7 +1517,7 @@ bool interior_light_attach(const uint8_t* glb, size_t size, const uint8_t* pack_
 		snprintf(error, error_size, "the pack doesn't come from an interior light bake");
 		return false;
 	}
-	/* The game reads one block per model, and the pack brings one. */
+	/* A model only has the light of one bake, and the pack brings one. */
 	if (has_other_block(glb, size)) {
 		snprintf(error, error_size, "the model already has the light block of another bake");
 		return false;

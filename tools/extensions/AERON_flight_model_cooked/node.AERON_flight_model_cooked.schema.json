@@ -1,11 +1,18 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "AERON_flight_model_cooked node extension",
-  "description": "Data that aeron_gltf_cook computes for a node of an AERON_flight_model asset. Only cooked files contain it. The model root has renderData, lodData and probeData, and each component has simulationData. Unknown fields are ignored.",
+  "description": "Data that aeron_gltf_cook computes for a node of an AERON_flight_model asset. Only cooked files contain it. The model root has renderData, lodData, probeData, emissiveLightData and shipLightLooks, and each component has simulationData. Unknown fields are ignored.",
   "type": "object",
   "properties": {
     "renderData": { "$ref": "#/$defs/renderData" },
     "lodData": { "$ref": "#/$defs/lodData" },
+    "emissiveLightData": { "$ref": "#/$defs/lightData" },
+    "shipLightLooks": {
+      "title": "Other ship lights",
+      "description": "The ship lights for other hidden parts and other variants than emissiveLightData's (README.md).",
+      "type": "array",
+      "items": { "$ref": "#/$defs/lightData" }
+    },
     "probeData": { "$ref": "#/$defs/probeData" },
     "simulationData": { "$ref": "#/$defs/simulationData" }
   },
@@ -59,6 +66,50 @@
         "version": { "title": "Version", "description": "The data layout's version.", "const": 1 },
         "bufferView": { "title": "Buffer view", "description": "The buffer view holding the data.", "type": "integer", "minimum": 0 },
         "meshHash": { "$ref": "#/$defs/hash", "description": "The hash of the merged render triangles that the levels were made from, as renderData's." }
+      }
+    },
+    "indices": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 0, "maximum": 255 }
+    },
+    "lightData": {
+      "title": "Baked light",
+      "description": "The baked light of the model's lit surfaces. A light that doesn't fit the model is ignored with a message.",
+      "type": "object",
+      "required": ["version", "bufferView", "meshHash"],
+      "properties": {
+        "version": { "title": "Version", "description": "The version of this object.", "const": 1 },
+        "bufferView": {
+          "title": "Buffer view",
+          "description": "The buffer view holding the data.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "meshHash": {
+          "$ref": "#/$defs/hash",
+          "description": "The hash of the merged render triangles that the light was baked for, as renderData's."
+        },
+        "interiorLight": {
+          "description": "The version of the interior light bake, when it made this light.",
+          "type": "integer"
+        },
+        "shipLight": {
+          "description": "The version of the ship light bake, when it made this light.",
+          "type": "integer"
+        },
+        "key": {
+          "description": "Identifies the bake of a ship light.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "hidden": {
+          "$ref": "#/$defs/indices",
+          "description": "The components that a ship light was baked without."
+        },
+        "variants": {
+          "$ref": "#/$defs/indices",
+          "description": "The KHR_materials_variants variants that a ship light is for. Without it, the light is for the model's own materials and for every variant that no other light with the same hidden lists."
+        }
       }
     },
     "probeData": {

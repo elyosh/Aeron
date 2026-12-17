@@ -796,27 +796,61 @@ static void write_values(FILE* f, const XwauNames* names, const XwauGameTables* 
 
 /* ---- Mission files -------------------------------------------------------- */
 
-void XwauUsedProfiles_Free(XwauUsedProfiles* used) {
-	free(used->items);
+void XwauUsedLooks_Free(XwauUsedLooks* used) {
+	for (size_t i = 0; i < used->skin_count; ++i)
+		free(used->skins[i].variant);
+	free(used->skins);
+	free(used->profiles);
 	memset(used, 0, sizeof *used);
 }
 
-/* Adds the pair to the list, unless it is already there. Returns false when
- * out of memory. */
-static bool add_used_profile(XwauUsedProfiles* used, const char* model, const char* profile) {
-	XwauUsedProfile pair;
+/* Adds a profile to the list, unless the mission already has it with these
+ * markings. Returns false when out of memory. */
+static bool add_used_profile(XwauUsedLooks* used, const char* model, const char* profile, int markings) {
+	XwauUsedProfile item = { .mission = used->mission_count, .markings = markings };
 	/* The game uses Default for a profile whose name is too long for a set. */
-	if (!model[0] || !Xwau_EncodeName(profile, pair.profile, sizeof pair.profile))
+	if (!model[0] || !Xwau_EncodeName(profile, item.profile, sizeof item.profile))
 		return true;
-	snprintf(pair.model, sizeof pair.model, "%s", model);
-	for (size_t i = 0; i < used->count; ++i)
-		if (strcmp(used->items[i].model, pair.model) == 0 &&
-			strcmp(used->items[i].profile, pair.profile) == 0)
+	snprintf(item.model, sizeof item.model, "%s", model);
+	for (size_t i = used->profile_count; i > 0 && used->profiles[i - 1].mission == item.mission; --i)
+		if (used->profiles[i - 1].markings == markings && strcmp(used->profiles[i - 1].model, model) == 0 &&
+			strcmp(used->profiles[i - 1].profile, item.profile) == 0)
 			return true;
-	XwauUsedProfile* added = ARRAY_PUSH(used->items, used->count);
+	XwauUsedProfile* added = ARRAY_PUSH(used->profiles, used->profile_count);
 	if (added)
-		*added = pair;
+		*added = item;
 	return added != NULL;
+}
+
+/* Adds the profile of flight group `fg` with each markings value that its
+ * craft have. */
+static bool add_flight_group(XwauUsedLooks* used, const char* model, const char* profile, const Tie* tie,
+							 const XwauMissionTie* values, int fg) {
+	const XwauMissionTieFlightGroup* entry = XwauMissionTie_FlightGroup(values, fg);
+	bool ok =
+		add_used_profile(used, model, profile,
+						 entry && entry->has_markings ? entry->markings : tie->groups[fg].markings & 0xFF);
+	for (size_t i = 0; ok && i < values->craft_marking_count; ++i)
+		if (values->craft_markings[i].fg == fg)
+			ok = add_used_profile(used, model, profile, values->craft_markings[i].markings);
+	return ok;
+}
+
+static bool add_used_skins(XwauUsedLooks* used, const SkinModels* models, const SkinChoice* skins,
+						   size_t count) {
+	for (size_t i = 0; i < count; ++i) {
+		char* variant = StrDup(skins[i].variant);
+		XwauUsedSkin* added = variant ? ARRAY_PUSH(used->skins, used->skin_count) : NULL;
+		if (!added) {
+			free(variant);
+			return false;
+		}
+		*added = (XwauUsedSkin) { .mission = used->mission_count,
+								  .markings = (int)skins[i].markings,
+								  .variant = variant };
+		snprintf(added->model, sizeof added->model, "%s", models->models[skins[i].model].key);
+	}
+	return true;
 }
 
 /* Returns the flight group of each selection, or -1 when the mission has no
@@ -951,7 +985,7 @@ static bool import_mission(const char* game, const XwauMissions* missions, const
 						   bool* skins_loaded, const XwauSettingsConfig* config,
 						   const XwauMissionNumbers* numbers, const char* models,
 						   const XwauGameTables* tables, const XwauNames* game_names,
-						   const int design_scale[2], XwauUsedProfiles* used, Totals* totals) {
+						   const int design_scale[2], XwauUsedLooks* used, Totals* totals) {
 	char base[1100];
 	if (!PathFormat(base, sizeof base, "%s/%s", dir, name))
 		return false;
@@ -1060,12 +1094,16 @@ static bool import_mission(const char* game, const XwauMissions* missions, const
 	for (size_t i = 0; fg_targets && i < fg_count; ++i)
 		fgs_kept += fg_targets[i] >= 0;
 	ok = profile_targets && fg_targets;
+	const size_t values_kept = check_values(&values, &tie, totals);
 	for (size_t i = 0; ok && used && i < profile_count; ++i)
 		if (profile_targets[i] >= 0)
-			ok = add_used_profile(used,
+			ok = add_flight_group(used,
 								  craft_model(tables, &tie.groups[profile_targets[i]], swap_list, swap_count),
-								  profile_list[i].profile);
-	const size_t values_kept = check_values(&values, &tie, totals);
+								  profile_list[i].profile, &tie, &values, profile_targets[i]);
+	if (ok && used) {
+		ok = add_used_skins(used, skin_models, skins, skin_count);
+		++used->mission_count;
+	}
 	const size_t pools_kept = check_pools(&pools, &tie, totals);
 	const size_t choices_kept = check_choices(game, &choices, &tie, tables, swap_list, swap_count, base);
 	XwauMissionSettings_CheckFlightGroups(&settings, tie.count);
@@ -1124,7 +1162,7 @@ static bool import_mission(const char* game, const XwauMissions* missions, const
 
 bool XwauMissionFiles_Write(const char* game, const XwauMissions* missions, const char* stock_game,
 							const char* out, const XwauNames* game_names, const int design_scale[2],
-							XwauUsedProfiles* used) {
+							XwauUsedLooks* used) {
 	SkinModels skin_models = { 0 };
 	bool skins_loaded = false;
 	Totals totals = { 0 };

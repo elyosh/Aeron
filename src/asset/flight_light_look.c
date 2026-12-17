@@ -19,20 +19,32 @@ void Aeron_FlightComponentAreas(const AeronGltfModel* render, float* areas, uint
 	}
 }
 
-uint32_t Aeron_FlightNearestLook(const uint32_t (*looks)[8], uint32_t look_count, const float* areas,
-								 uint32_t area_count, const uint32_t hidden[8]) {
+/* Returns 0 when the look has the variant, 1 when it is for every skin, and 2
+ * when it is for other skins. */
+static int variant_rank(const AeronFlightLook* look, uint32_t variant) {
+	static const uint32_t none[8];
+	if (variant < 256u && (look->variants[variant / 32] >> (variant % 32) & 1u))
+		return 0;
+	return memcmp(look->variants, none, sizeof none) == 0 ? 1 : 2;
+}
+
+uint32_t Aeron_FlightNearestLook(const AeronFlightLook* looks, uint32_t look_count, const float* areas,
+								 uint32_t area_count, const uint32_t hidden[8], uint32_t variant) {
 	uint32_t nearest = 0;
 	float least = INFINITY;
+	int least_rank = 3;
 	for (uint32_t look = 0; look < look_count; ++look) {
 		float difference = 0.0f;
 		for (uint32_t word = 0; word < 8; ++word) {
-			const uint32_t differing = looks[look][word] ^ hidden[word];
+			const uint32_t differing = looks[look].hidden[word] ^ hidden[word];
 			for (uint32_t bit = 0; differing && bit < 32u; ++bit)
 				if ((differing >> bit & 1u) && word * 32u + bit < area_count)
 					difference += areas[word * 32u + bit];
 		}
-		if (difference < least) {
+		const int rank = variant_rank(&looks[look], variant);
+		if (difference < least || (difference == least && rank < least_rank)) {
 			least = difference;
+			least_rank = rank;
 			nearest = look;
 		}
 	}
