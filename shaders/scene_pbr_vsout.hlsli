@@ -55,8 +55,14 @@ struct PbrForwardVSOut {
 	float  tangent_sign : TEXCOORD2;
 	float2 uv : TEXCOORD0;
 	/* Where the surface samples the emissive light's lightmap, from 0 to 1;
-	 * (-1, -1) where it doesn't. Every fragment variant reads it. */
-	float2 lightmap_uv : TEXCOORD3;
+	 * (-1, -1) where it doesn't. Every fragment variant reads it.
+	 * Interpolated at the centroid: with MSAA, a pixel on the edge of a thin
+	 * triangle is shaded when one of its samples is covered, and at its
+	 * centre the UV would be extrapolated past the triangle, into another
+	 * chart of the atlas. Far ships then showed flickering specks of the
+	 * light of unrelated surfaces. The lightmap reads take no gradients, so
+	 * the centroid costs them nothing. */
+	centroid float2 lightmap_uv : TEXCOORD3;
 	float  emissive_mul : COLOR0;
 	/* Flat-interpolated material identity for the FS atlas-sample
 	 * resolution. */
