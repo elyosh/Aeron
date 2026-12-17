@@ -1,5 +1,6 @@
 #include "emissive_light_emitters.h"
 
+#include "aeron/sync.h"
 #include "effect_library_texels.h"
 #include "emissive_light_model.h"
 #include "emissive_light_tree.h"
@@ -395,6 +396,12 @@ static bool spread_points(const EmissiveEmitterInput* in, ModelTexels* texels, c
 #define EVEN_SAMPLES 4
 /* The tasks of spread_even, by area. */
 #define EVEN_TASKS 64u
+/* spread_even gives up when a surface has more points than this. The points
+ * of a large ship would otherwise fill the computer's memory before
+ * emissive_emitters_build can enlarge the squares. It is far more than
+ * EMISSIVE_MAX_SCENE_BYTES can hold, so the surface gets larger squares in
+ * any case. */
+#define EVEN_MOST_POINTS 20000000
 
 /* Places the even points of triangle t into `out`: see spread_even. */
 static bool even_triangle(const EmissiveEmitterInput* in, ModelTexels* texels, uint32_t t, float side,
@@ -437,7 +444,7 @@ static bool even_triangle(const EmissiveEmitterInput* in, ModelTexels* texels, u
 	const uint32_t columns = (uint32_t)ceilf((x_max - x_min) / side);
 	const uint32_t rows = (uint32_t)ceilf(cy / side);
 	EmissiveRandom random = emissive_random_seed(seed, t);
-	for (uint32_t row = 0; row < rows; ++row)
+	for (uint32_t row = 0; row < rows && out->count <= EVEN_MOST_POINTS; ++row)
 		for (uint32_t column = 0; column < columns; ++column) {
 			double light[3] = { 0.0, 0.0, 0.0 }, centre[3] = { 0.0, 0.0, 0.0 }, centre_uv[2] = { 0.0, 0.0 };
 			double weight = 0.0;
@@ -500,6 +507,7 @@ typedef struct EvenTask {
 	float side;
 	bool lit;
 	uint64_t seed;
+	volatile int* made; /* counts the points of all the tasks */
 	RawPoints points;
 	bool ok;
 } EvenTask;
@@ -507,9 +515,13 @@ typedef struct EvenTask {
 static void even_task(void* context, int index) {
 	EvenTask* task = &((EvenTask*)context)[index];
 	task->ok = true;
-	for (uint32_t k = task->first; task->ok && k < task->end; ++k)
+	for (uint32_t k = task->first;
+		 task->ok && k < task->end && Aeron_AtomicLoad(task->made) <= EVEN_MOST_POINTS; ++k) {
+		const uint32_t before = task->points.count;
 		task->ok = even_triangle(task->in, task->texels, task->triangles[k], task->side, task->lit,
 								 task->seed, &task->points);
+		Aeron_AtomicAdd(task->made, (int)(task->points.count - before));
+	}
 }
 
 /* Spreads the points of an emitter evenly (EmissiveEmitterInput.even).
@@ -523,10 +535,14 @@ static void even_task(void* context, int index) {
  * - without, the point sits at the centre of the samples, and its UV is
  *   their mean UV.
  * Each triangle has its own random numbers, so the points don't depend on
- * the number of threads. Returns false when out of memory. */
+ * the number of threads. When there are more than EVEN_MOST_POINTS, it sets
+ * *too_many and returns no points. Returns false when out of memory. */
 static bool spread_even(const EmissiveEmitterInput* in, ModelTexels* texels, const uint32_t* triangles,
-						uint32_t triangle_count, float side, bool lit, uint64_t seed, RawPoints* out) {
+						uint32_t triangle_count, float side, bool lit, uint64_t seed, RawPoints* out,
+						bool* too_many) {
 	const AeronGltfModel* render = &in->model->render;
+	volatile int made = 0;
+	*too_many = false;
 	out->count = 0;
 	/* The pages are decoded here, so that the threads only read them. */
 	double area = 0.0;
@@ -550,7 +566,7 @@ static bool spread_even(const EmissiveEmitterInput* in, ModelTexels* texels, con
 		done += emissive_triangle_front(render, triangles[k], normal);
 		if (k + 1 == triangle_count || done >= area * (task_count + 1) / EVEN_TASKS) {
 			tasks[task_count++] =
-				(EvenTask) { in, texels, triangles, first, k + 1, side, lit, seed, { 0 }, false };
+				(EvenTask) { in, texels, triangles, first, k + 1, side, lit, seed, &made, { 0 }, false };
 			first = k + 1;
 			if (task_count == EVEN_TASKS - 1)
 				break;
@@ -558,13 +574,14 @@ static bool spread_even(const EmissiveEmitterInput* in, ModelTexels* texels, con
 	}
 	if (first < triangle_count)
 		tasks[task_count++] =
-			(EvenTask) { in, texels, triangles, first, triangle_count, side, lit, seed, { 0 }, false };
+			(EvenTask) { in, texels, triangles, first, triangle_count, side, lit, seed, &made, { 0 }, false };
 	envmap_parallel_for((int)task_count, in->jobs > 1 ? in->jobs : 1, even_task, tasks);
+	*too_many = Aeron_AtomicLoad(&made) > EVEN_MOST_POINTS;
 	bool ok = true;
 	for (uint32_t i = 0; i < task_count; ++i) {
 		const RawPoints* points = &tasks[i].points;
 		ok = ok && tasks[i].ok;
-		for (uint32_t k = 0; ok && k < points->count; ++k)
+		for (uint32_t k = 0; ok && !*too_many && k < points->count; ++k)
 			ok = raw_push(out, &points->items[k]);
 		free(points->items);
 	}
@@ -654,9 +671,17 @@ static bool spread(Builder* b, const uint32_t* triangles, uint32_t triangle_coun
 		s->capacity = capacity;
 	}
 	b->surface = s->count++;
-	const float side = s->sides[b->surface];
-	b->min_distance = side > usual ? side : 0.0f;
-	return spread_even(b->input, b->texels, triangles, triangle_count, side, lit, seed, &b->raw);
+	float* side = &s->sides[b->surface];
+	bool too_many = false;
+	while (
+		spread_even(b->input, b->texels, triangles, triangle_count, *side, lit, seed, &b->raw, &too_many)) {
+		if (!too_many) {
+			b->min_distance = *side > usual ? *side : 0.0f;
+			return true;
+		}
+		*side *= 2.0f;
+	}
+	return false;
 }
 
 static EmissivePoint emitter_point(const RawPoint* raw, const float value[3], float weight) {
