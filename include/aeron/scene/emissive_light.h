@@ -15,6 +15,9 @@
  * the model's vertices, then copies of those whose corners need other UVs.
  * The model, its hashes and its CPU copy keep the original vertices.
  *
+ * A ship can have a lightmap for each of its looks (AeronSceneMesh.looks).
+ * Each has its own set, and they all share the mesh's vertices.
+ *
  * Each frame, two compute passes update the lightmap of the instance that
  * gets the light (AeronSceneEmissiveLight_Update). The colour pass computes
  * the colour of each emitter, and finds the emitters whose colour changed
@@ -79,10 +82,15 @@ typedef struct AeronEmissiveLightSet {
 	float texel_size;
 	/* One u32 per GPU vertex: its lightmap UV, u in the low 16 bits and v in
 	 * the high 16 bits, as in the block's corner UVs, or
-	 * AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV. */
+	 * AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV. The vertices that the mesh's later
+	 * looks added aren't in it, because this set's indices don't use them. */
 	AeronBuffer* uvs;
 	/* The vertices added after the model's for their UVs. */
 	uint32_t copy_count;
+	/* These are the model's level 0 indices, changed to use a copy where a
+	 * corner needs one. The mesh uploads them and then frees the array, as it
+	 * does with level_indices. */
+	uint32_t* indices;
 	/* The first level_count levels of detail of the model are the light's
 	 * own levels, which read the lightmap. level_indices holds their
 	 * indices. They are the model's lod_indices for these levels, changed
@@ -134,27 +142,28 @@ typedef struct AeronEmissiveLightSet {
 	uint64_t bytes; /* GPU memory of all the textures and buffers */
 } AeronEmissiveLightSet;
 
-/* What a mesh with an emissive light uploads in place of the model's
- * vertices and indices. */
+/* A mesh with emissive light uploads these vertices in place of the model's.
+ * Start with a zeroed struct. Each set that is created for the mesh adds the
+ * copies that it needs. */
 typedef struct AeronEmissiveLightGeometry {
 	/* The model's vertices, the levels' added vertices included, then the
 	 * copies. */
 	AeronGltfVertex* vertices;
 	uint32_t vertex_count;
-	/* The model's indices (level 0), pointing at a copy where a corner needs
-	 * one. */
-	uint32_t* indices;
+	/* A vertex and its copies form a list. For each vertex, this is the next
+	 * one of its list, or UINT32_MAX. */
+	uint32_t* next;
 } AeronEmissiveLightGeometry;
 
-/* Builds the set of `model`, whose render arrays the block `light` was read
- * against, and uploads it with `cmd`. The lightmap starts at zero, except a
- * static one, which holds its light. Fills
- * `geometry`, which the caller uploads and frees with
- * AeronEmissiveLightGeometry_Free. Returns NULL and leaves `geometry` empty
- * when the set can't be made, with a warning that names `name`: the mesh
- * then draws without the light. */
-AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, const AeronFlightModel* model,
-													const char* name, AeronEmissiveLightGeometry* geometry);
+/* Builds the set of the block `light`, which was read against `render`, and
+ * uploads it with `cmd`. The lightmap starts at zero, except a static one,
+ * which holds its light. Adds the copies that the set needs to `geometry`,
+ * which the caller uploads once all its sets are created, and frees with
+ * AeronEmissiveLightGeometry_Free. Returns NULL when the set can't be made,
+ * with a warning that names `name`. */
+AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, const AeronGltfModel* render,
+													const AeronFlightEmissiveLight* light, const char* name,
+													AeronEmissiveLightGeometry* geometry);
 /* Creates the tables buffer, after the mesh's animation records are built.
  * Does nothing for a static set, which has no tables.
  * `frame_records[f]` is the animation record of the model's flipbook frame

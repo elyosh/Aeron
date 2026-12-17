@@ -104,7 +104,7 @@ forward).
 | `isolate` | Shows one PBR term alone, as the game's debug view does, in builds with the debug UI (0, the default, for none). 12 shows the texels of the emissive light's lightmap as a checker, and the surfaces without lightmap texels in dark blue-grey. 13 shows the emissive light alone, before the surface colour, to compare with Cycles' Diffuse Direct pass. 14 shows the sky visibility after the sky occlusion's strength. 13 and 14 show nothing for a lightmap baked with probes, such as a hangar's. 15 shows the key light's shadow alone, white where lit, and the surfaces that face away from the light in dark blue. |
 | `bolts` | `{ models, count, center, extent, seed }`: up to 8192 bolts of the `models` listed (taken in turn), drawn as the game draws laser bolts, at random places in the box `center` ± `extent` (metres, camera axes) with random headings. They don't move. `seed` (default 1) picks the places. `min_width_px` (default 0, off) widens the bolts thinner than this many pixels and spreads their light over the wider strip, as the game's `projectiles.min_width_px` does. `fade_width_px` and `fade_power` (default 0, off) fade them as the game's `projectiles` settings do, in render pixels. |
 
-Each instance is `{ model, role, position, rotation_degrees, velocity, markings, probes, emissive_light, emissive_light_dark }`:
+Each instance is `{ model, role, position, rotation_degrees, velocity, markings, probes, emissive_light, emissive_light_dark, profile }`:
 
 - `model`: one of `models`.
 - `role`: `ship` (default) or `hangar`, placed at `position` with
@@ -121,6 +121,10 @@ Each instance is `{ model, role, position, rotation_degrees, velocity, markings,
   lightmap baked with probes needs the instance to use its model's probes.
 - `emissive_light_dark`: `true` turns off the light of a ship's static
   lightmap and keeps its sky occlusion, as for a disabled craft.
+- `profile`: hides the parts in the model's component set
+  `hidden_by_profile.<profile>`, such as `freedom`. Without it, the instance
+  shows the parts of all the profiles at once. A ship that has several
+  lightmaps is drawn with the one that fits these parts best.
 
 ## Outputs
 

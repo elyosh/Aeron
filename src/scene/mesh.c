@@ -5,6 +5,7 @@
 
 #include "aeron/scene/mesh.h"
 
+#include "aeron/asset/flight_light_look.h"
 #include "aeron/log.h"
 #include "aeron/scene/emissive_light.h"
 #include "aeron/scene/image_cache.h"
@@ -40,16 +41,31 @@ static void close_channel_payloads(Ktx2* channels[AERON_GLTF_CHANNEL_COUNT]) {
 	}
 }
 
-void AeronScene_MeshDestroy(AeronSceneMesh* m) {
-	if (!m) {
-		return;
-	}
-	/* A level shares everything but its index buffers with this mesh. */
+/* Destroys the mesh's levels of detail. A level shares everything but its
+ * index buffers with the mesh. */
+static void destroy_lods(AeronSceneMesh* m) {
 	for (uint32_t level = 0; level < m->lod_count; level++) {
 		Aeron_DestroyBuffer(m->lods[level]->ibo);
 		Aeron_DestroyBuffer(m->lods[level]->shadow_ibo);
 		free(m->lods[level]);
 	}
+}
+
+void AeronScene_MeshDestroy(AeronSceneMesh* m) {
+	if (!m) {
+		return;
+	}
+	/* The looks share everything else with this mesh. */
+	for (uint32_t look = 1; look < m->look_count; look++) {
+		destroy_lods(m->looks[look]);
+		Aeron_DestroyBuffer(m->looks[look]->ibo);
+		AeronEmissiveLightSet_Destroy(m->looks[look]->emissive_light);
+		free(m->looks[look]);
+	}
+	free(m->looks);
+	free(m->look_hidden);
+	free(m->component_areas);
+	destroy_lods(m);
 	if (m->vbo) {
 		Aeron_DestroyBuffer(m->vbo);
 	}
@@ -936,10 +952,142 @@ static void build_lods(AeronCommandBuffer* cmd, AeronSceneMesh* s, const AeronGl
 	}
 }
 
-static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightModel* flight_model,
-								   const char* debug_name, const AeronSceneMeshVariants* set,
-								   AeronEffectAtlas* effect_atlas, const AeronEffectData* effect_data,
-								   AeronSceneMeshCreateStatus* status) {
+typedef struct LoadedLook {
+	const AeronFlightLightLook* source;
+	AeronEmissiveLightSet* light;
+	/* This is the model's render data with the look's levels of detail. Only
+	 * lod_indices belongs to the look. */
+	AeronGltfModel render;
+} LoadedLook;
+
+typedef struct LoadedLooks {
+	LoadedLook* items;
+	uint32_t count;
+} LoadedLooks;
+
+/* Reads the lightmaps of the looks in `info`, and adds the vertices that
+ * they need to `geometry`. A look that can't be loaded is left out, with a
+ * warning. */
+static void load_looks(AeronCommandBuffer* cmd, const AeronSceneMeshCreateInfo* info, const char* name,
+					   AeronEmissiveLightGeometry* geometry, LoadedLooks* looks) {
+	const AeronFlightModel* model = info->model;
+	looks->items = info->light_look_count ? calloc(info->light_look_count, sizeof *looks->items) : NULL;
+	for (uint32_t i = 0; looks->items && i < info->light_look_count; i++) {
+		const uint32_t number = info->light_looks[i];
+		if (number == 0 || number >= model->light_look_count) {
+			continue;
+		}
+		const AeronFlightLightLook* source = &model->light_looks[number];
+		LoadedLook* look = &looks->items[looks->count];
+		AeronFlightEmissiveLight light;
+		char label[256], detail[192];
+		snprintf(label, sizeof label, "%s.look%u", name, number);
+		if (Aeron_FlightEmissiveLightRead(source->block, source->block_size, &model->render,
+										  model->component_count, &light, detail,
+										  sizeof detail) != AERON_FLIGHT_EMISSIVE_LIGHT_OK) {
+			Aeron_LogWarn("aeron.scene", "%s: the lightmap can't be read (%s); another one is used", label,
+						  detail);
+			continue;
+		}
+		if (!(light.flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC)) {
+			Aeron_LogWarn("aeron.scene", "%s: the lightmap isn't a ship's; another one is used", label);
+		} else if (!Aeron_FlightModelLightLevels(&model->render, &light, &look->render)) {
+			Aeron_LogWarn("aeron.scene", "%s: out of memory for the lightmap; another one is used", label);
+		} else {
+			look->source = source;
+			look->light = AeronEmissiveLightSet_Create(cmd, &look->render, &light, label, geometry);
+			if (look->light) {
+				looks->count++;
+			} else {
+				free(look->render.lod_indices);
+			}
+		}
+		Aeron_FlightEmissiveLightFree(&light);
+	}
+}
+
+static void free_loaded_looks(LoadedLooks* looks) {
+	for (uint32_t i = 0; i < looks->count; i++) {
+		AeronEmissiveLightSet_Destroy(looks->items[i].light);
+		free(looks->items[i].render.lod_indices);
+	}
+	free(looks->items);
+}
+
+/* Call this once the mesh has uploaded the indices. */
+static void free_light_indices(AeronEmissiveLightSet* light) {
+	free(light->indices);
+	free(light->level_indices);
+	light->indices = NULL;
+	light->level_indices = NULL;
+}
+
+/* Builds the mesh of each loaded look, once `s` is finished. Each mesh takes
+ * its look's light. A look that fails is left out, with a warning. */
+static void build_looks(AeronCommandBuffer* cmd, AeronSceneMesh* s, const AeronFlightModel* model,
+						LoadedLooks* loaded, const char* name, const uint32_t* shadow_map) {
+	const uint32_t capacity = loaded->count + 1;
+	const uint32_t components = s->component_count;
+	if (!loaded->count) {
+		return;
+	}
+	s->looks = malloc(capacity * sizeof *s->looks);
+	s->look_hidden = malloc(capacity * sizeof *s->look_hidden);
+	s->component_areas = malloc(components * sizeof *s->component_areas);
+	if (!s->looks || !s->look_hidden || !s->component_areas) {
+		Aeron_LogWarn("aeron.scene", "%s: out of memory for its looks; it uses its default lightmap", name);
+		return;
+	}
+	Aeron_FlightComponentAreas(&model->render, s->component_areas, components);
+	s->looks[0] = s;
+	memcpy(s->look_hidden[0], model->light_looks[0].hidden, sizeof s->look_hidden[0]);
+	s->look_count = 1;
+	for (uint32_t i = 0; i < loaded->count; i++) {
+		LoadedLook* look = &loaded->items[i];
+		char label[256], buffer_name[512];
+		snprintf(label, sizeof label, "%s.look%u", name, (uint32_t)(look->source - model->light_looks));
+		snprintf(buffer_name, sizeof buffer_name, "%s.indices", label);
+		const uint32_t bytes = s->index_count * (uint32_t)sizeof(uint32_t);
+		AeronBuffer* ibo =
+			Aeron_CreateBuffer(&(AeronBufferDesc) { .usage = AERON_BUFFER_USAGE_INDEX, .size = bytes });
+		const AeronBufferUploadDesc upload = { .buffer = ibo, .data = look->light->indices, .size = bytes };
+		AeronSceneMesh* mesh = ibo ? malloc(sizeof *mesh) : NULL;
+		if (!mesh || !Aeron_UploadBufferBatchCmd(cmd, &upload, 1)) {
+			Aeron_LogWarn("aeron.scene", "%s: the lightmap failed to load; another one is used", label);
+			Aeron_DestroyBuffer(ibo);
+			free(mesh);
+			continue;
+		}
+		Aeron_GpuDebugNameBuffer(ibo, buffer_name);
+		*mesh = *s;
+		mesh->ibo = ibo;
+		mesh->emissive_light = look->light;
+		look->light = NULL;
+		mesh->lod_count = 0;
+		memset(mesh->lods, 0, sizeof mesh->lods);
+		mesh->look_count = 0;
+		mesh->looks = NULL;
+		mesh->look_hidden = NULL;
+		mesh->component_areas = NULL;
+		build_lods(cmd, mesh, &look->render, label, shadow_map);
+		free_light_indices(mesh->emissive_light);
+		memcpy(s->look_hidden[s->look_count], look->source->hidden, sizeof s->look_hidden[0]);
+		s->looks[s->look_count++] = mesh;
+	}
+}
+
+const AeronSceneMesh* AeronScene_MeshForLook(const AeronSceneMesh* mesh, const uint32_t hidden[8]) {
+	if (!mesh || mesh->look_count < 2) {
+		return mesh;
+	}
+	return mesh->looks[Aeron_FlightNearestLook((const uint32_t (*)[8])mesh->look_hidden, mesh->look_count,
+											   mesh->component_areas, mesh->component_count, hidden)];
+}
+
+static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronSceneMeshCreateInfo* info,
+								   LoadedLooks* looks, AeronSceneMeshCreateStatus* status) {
+	const AeronFlightModel* flight_model = info->model;
+	const AeronSceneMeshVariants* set = info->variants;
 	if (status) {
 		*status = AERON_SCENE_MESH_CREATE_RESOURCE_FAILURE;
 	}
@@ -947,7 +1095,7 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 		return NULL;
 	}
 	const AeronGltfModel* model = &flight_model->render;
-	const char* name = debug_name ? debug_name : "<mesh>";
+	const char* name = info->debug_name ? info->debug_name : "<mesh>";
 	const AeronSceneMeshVariants own_markings = { model->markings, model->markings_count };
 	if (!set && model->markings_count)
 		set = &own_markings;
@@ -1052,7 +1200,13 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 	if (model->vertex_count > 0 && model->index_count > 0) {
 		AeronEmissiveLightGeometry lit = { 0 };
 		if (flight_model->emissive_light) {
-			s->emissive_light = AeronEmissiveLightSet_Create(cmd, flight_model, name, &lit);
+			s->emissive_light =
+				AeronEmissiveLightSet_Create(cmd, model, flight_model->emissive_light, name, &lit);
+			if (s->emissive_light) {
+				load_looks(cmd, info, name, &lit, looks);
+			} else {
+				AeronEmissiveLightGeometry_Free(&lit);
+			}
 		}
 		/* The levels' added vertices follow level 0's in the same buffer,
 		 * then the emissive light's copies. */
@@ -1082,7 +1236,7 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 		if (s->vbo && s->ibo && lit.vertices) {
 			const AeronBufferUploadDesc uploads[2] = {
 				{ .buffer = s->vbo, .data = lit.vertices, .size = vbo_bytes },
-				{ .buffer = s->ibo, .data = lit.indices, .size = ibo_bytes },
+				{ .buffer = s->ibo, .data = s->emissive_light->indices, .size = ibo_bytes },
 			};
 			geometry_uploaded = Aeron_UploadBufferBatchCmd(cmd, uploads, 2) != 0;
 			if (!geometry_uploaded) {
@@ -1255,7 +1409,7 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 	snprintf(tag_group_name, sizeof tag_group_name, "%s.tag_groups", name);
 	snprintf(screen_name, sizeof screen_name, "%s.screen_rects", name);
 	snprintf(anim_name, sizeof anim_name, "%s.material_anim", name);
-	s->effect_atlas = effect_atlas;
+	s->effect_atlas = info->effect_atlas;
 	/* Energy effects tile by the model's largest extent. */
 	const float extent = fmaxf(flight_model->bounds.max.x - flight_model->bounds.min.x,
 							   fmaxf(flight_model->bounds.max.y - flight_model->bounds.min.y,
@@ -1269,7 +1423,7 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 			frame_records[f] = AERON_FLIGHT_EMISSIVE_LIGHT_NONE;
 	}
 	int built = (!s->emissive_light || frame_records) &&
-				build_anim_records(s, cmd, model, effect_data, extent > 0.0f ? extent : 1.0f, name,
+				build_anim_records(s, cmd, model, info->effect_data, extent > 0.0f ? extent : 1.0f, name,
 								   &anim_records, &anim, frame_records);
 	if (built && anim_records.count > 1) {
 		s->anim_buffer = Aeron_CreateBuffer(&(AeronBufferDesc) {
@@ -1421,27 +1575,15 @@ static AeronSceneMesh* mesh_create(AeronCommandBuffer* cmd, const AeronFlightMod
 									   model->indices, s->opaque_index_count, buffer_name);
 	}
 	build_lods(cmd, s, model, name, shadow_map);
-	free(shadow_map);
 	if (s->emissive_light) {
-		free(s->emissive_light->level_indices);
-		s->emissive_light->level_indices = NULL;
+		build_looks(cmd, s, flight_model, looks, name, shadow_map);
+		free_light_indices(s->emissive_light);
 	}
+	free(shadow_map);
 	if (status) {
 		*status = AERON_SCENE_MESH_CREATE_SUCCESS;
 	}
 	return s;
-}
-
-AeronSceneMesh* AeronScene_MeshCreate(AeronCommandBuffer* cmd, const AeronFlightModel* model,
-									  const char* debug_name, AeronSceneMeshCreateStatus* status) {
-	return mesh_create(cmd, model, debug_name, NULL, NULL, NULL, status);
-}
-
-AeronSceneMesh* AeronScene_MeshCreateWithVariants(AeronCommandBuffer* cmd, const AeronFlightModel* model,
-												  const char* debug_name,
-												  const AeronSceneMeshVariants* variants,
-												  AeronSceneMeshCreateStatus* status) {
-	return mesh_create(cmd, model, debug_name, variants, NULL, NULL, status);
 }
 
 AeronSceneMesh* AeronScene_MeshCreateEx(AeronCommandBuffer* cmd, const AeronSceneMeshCreateInfo* info,
@@ -1451,6 +1593,22 @@ AeronSceneMesh* AeronScene_MeshCreateEx(AeronCommandBuffer* cmd, const AeronScen
 			*status = AERON_SCENE_MESH_CREATE_RESOURCE_FAILURE;
 		return NULL;
 	}
-	return mesh_create(cmd, info->model, info->debug_name, info->variants, info->effect_atlas,
-					   info->effect_data, status);
+	LoadedLooks looks = { 0 };
+	AeronSceneMesh* mesh = mesh_create(cmd, info, &looks, status);
+	free_loaded_looks(&looks);
+	return mesh;
+}
+
+AeronSceneMesh* AeronScene_MeshCreateWithVariants(AeronCommandBuffer* cmd, const AeronFlightModel* model,
+												  const char* debug_name,
+												  const AeronSceneMeshVariants* variants,
+												  AeronSceneMeshCreateStatus* status) {
+	return AeronScene_MeshCreateEx(
+		cmd, &(AeronSceneMeshCreateInfo) { .model = model, .debug_name = debug_name, .variants = variants },
+		status);
+}
+
+AeronSceneMesh* AeronScene_MeshCreate(AeronCommandBuffer* cmd, const AeronFlightModel* model,
+									  const char* debug_name, AeronSceneMeshCreateStatus* status) {
+	return AeronScene_MeshCreateWithVariants(cmd, model, debug_name, NULL, status);
 }

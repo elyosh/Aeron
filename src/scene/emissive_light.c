@@ -190,53 +190,55 @@ static AeronTexture* create_light_texture(AeronCommandBuffer* cmd, const AeronTe
 
 /* Gives each corner a vertex with its UV. The first corner that uses a
  * vertex gives the vertex its UV. A later corner with another UV uses a copy
- * of the vertex with that UV, made the first time it's needed. Fills
- * `geometry` and the UV of each of its vertices. */
-static bool build_geometry(const AeronGltfModel* model, const AeronFlightEmissiveLight* light,
-						   AeronEmissiveLightGeometry* geometry, uint32_t** out_uvs) {
+ * of the vertex: one that another set of the mesh added, or else a new one.
+ * Returns the indices, and the UV of each vertex of `geometry` in *out_uvs.
+ * Returns NULL when out of memory. */
+static uint32_t* build_geometry(const AeronGltfModel* model, const AeronFlightEmissiveLight* light,
+								AeronEmissiveLightGeometry* geometry, uint32_t** out_uvs) {
 	const uint32_t base = model->vertex_count + model->lod_vertex_count;
+	const uint32_t first = geometry->vertices ? geometry->vertex_count : base;
 	const uint32_t corners = model->index_count;
 	/* Each corner adds at most one copy. */
-	const size_t capacity = (size_t)base + corners;
+	const size_t capacity = (size_t)first + corners;
 	uint32_t* uvs = malloc(capacity * sizeof *uvs);
-	/* The copies of a vertex form a chain from the vertex: its next copy,
-	 * or NO_VERTEX. */
 	uint32_t* next = malloc(capacity * sizeof *next);
 	uint32_t* source = malloc((corners ? corners : 1u) * sizeof *source);
-	uint8_t* used = calloc(base ? base : 1u, 1);
+	/* This marks the vertices that have a UV. In a list, they come before the
+	 * others. */
+	uint8_t* used = calloc(capacity ? capacity : 1u, 1);
 	uint32_t* indices = malloc((corners ? corners : 1u) * sizeof *indices);
 	bool ok = uvs && next && source && used && indices;
-	uint32_t count = base;
-	for (uint32_t v = 0; ok && v < base; ++v) {
+	uint32_t count = first;
+	for (uint32_t v = 0; ok && v < first; ++v) {
 		uvs[v] = AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV;
-		next[v] = NO_VERTEX;
+		next[v] = geometry->vertices ? geometry->next[v] : NO_VERTEX;
 	}
 	for (uint32_t i = 0; ok && i < corners; ++i) {
 		const uint32_t vertex = model->indices[i];
 		const uint32_t uv = light->corner_uvs[i];
-		if (!used[vertex]) {
-			used[vertex] = 1;
-			uvs[vertex] = uv;
-			indices[i] = vertex;
-			continue;
-		}
 		uint32_t copy = vertex;
-		while (copy != NO_VERTEX && uvs[copy] != uv)
+		while (copy != NO_VERTEX && used[copy] && uvs[copy] != uv)
 			copy = next[copy];
 		if (copy == NO_VERTEX) {
 			copy = count++;
-			uvs[copy] = uv;
-			source[copy - base] = vertex;
+			source[copy - first] = vertex;
 			next[copy] = next[vertex];
 			next[vertex] = copy;
 		}
+		used[copy] = 1;
+		uvs[copy] = uv;
 		indices[i] = copy;
 	}
-	AeronGltfVertex* vertices = ok ? malloc((size_t)count * sizeof *vertices) : NULL;
+	AeronGltfVertex* vertices =
+		ok ? realloc(geometry->vertices, (size_t)(count ? count : 1u) * sizeof *vertices) : NULL;
 	if (vertices) {
-		memcpy(vertices, model->vertices, (size_t)base * sizeof *vertices);
-		for (uint32_t c = base; c < count; ++c)
-			vertices[c] = model->vertices[source[c - base]];
+		if (!geometry->vertices)
+			memcpy(vertices, model->vertices, (size_t)base * sizeof *vertices);
+		for (uint32_t c = first; c < count; ++c)
+			vertices[c] = vertices[source[c - first]];
+		free(geometry->next);
+		*geometry = (AeronEmissiveLightGeometry) { vertices, count, next };
+		next = NULL;
 	}
 	free(next);
 	free(source);
@@ -244,23 +246,20 @@ static bool build_geometry(const AeronGltfModel* model, const AeronFlightEmissiv
 	if (!vertices) {
 		free(uvs);
 		free(indices);
-		return false;
+		return NULL;
 	}
-	geometry->vertices = vertices;
-	geometry->vertex_count = count;
-	geometry->indices = indices;
 	*out_uvs = uvs;
-	return true;
+	return indices;
 }
 
 /* Fills the indices of the light's levels of detail. A corner of such a
  * level is a corner of level 0, so it takes that corner's vertex in
- * `geometry`, which has its UV. The flight model's loader put these levels
+ * set->indices, which has its UV. The flight model's loader put these levels
  * first in the model's levels. A model that was loaded another way doesn't
  * have them, and then the levels draw without the lightmap. Returns false
  * when out of memory. */
 static bool build_level_indices(const AeronGltfModel* model, const AeronFlightEmissiveLight* light,
-								const AeronEmissiveLightGeometry* geometry, AeronEmissiveLightSet* set) {
+								AeronEmissiveLightSet* set) {
 	if (!light->level_count || model->lod_count < light->level_count)
 		return true;
 	const AeronFlightEmissiveLightLevel* last = &light->levels[light->level_count - 1];
@@ -273,7 +272,7 @@ static bool build_level_indices(const AeronGltfModel* model, const AeronFlightEm
 	if (!set->level_indices)
 		return false;
 	for (uint32_t i = 0; i < count; ++i)
-		set->level_indices[i] = geometry->indices[light->level_corners[i]];
+		set->level_indices[i] = set->indices[light->level_corners[i]];
 	set->level_count = light->level_count;
 	return true;
 }
@@ -358,15 +357,13 @@ static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const Aeron
 	uint8_t* blocks = calloc(texture_bytes, 1);
 	uint8_t* sky_blocks = calloc(sky_bytes ? sky_bytes : 1u, 1);
 	uint32_t* uvs = NULL;
-	if (!set || !blocks || !sky_blocks || !build_geometry(render, light, geometry, &uvs) ||
-		!build_level_indices(render, light, geometry, set)) {
+	if (!set || !blocks || !sky_blocks || !(set->indices = build_geometry(render, light, geometry, &uvs)) ||
+		!build_level_indices(render, light, set)) {
 		Aeron_LogWarn("aeron.scene", "%s: out of memory for the lightmap; the model draws without it", name);
-		free(set ? set->level_indices : NULL);
-		free(set);
+		AeronEmissiveLightSet_Destroy(set);
 		free(blocks);
 		free(sky_blocks);
 		free(uvs);
-		AeronEmissiveLightGeometry_Free(geometry);
 		return NULL;
 	}
 	for (uint32_t t = 0; t < light->tile_count; ++t) {
@@ -435,22 +432,20 @@ static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const Aeron
 	if (!ok) {
 		Aeron_LogWarn("aeron.scene", "%s: the lightmap failed to load; the model draws without it", name);
 		AeronEmissiveLightSet_Destroy(set);
-		AeronEmissiveLightGeometry_Free(geometry);
 		return NULL;
 	}
 	set->bytes = (uint64_t)texture_bytes + sky_bytes + uv_bytes;
 	return set;
 }
 
-AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, const AeronFlightModel* model,
-													const char* name, AeronEmissiveLightGeometry* geometry) {
-	memset(geometry, 0, sizeof *geometry);
-	const AeronFlightEmissiveLight* light = model ? model->emissive_light : NULL;
-	const AeronGltfModel* render = model ? &model->render : NULL;
-	if (!cmd || !light || light->corner_count != render->index_count || render->vertex_count == 0)
+AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, const AeronGltfModel* render,
+													const AeronFlightEmissiveLight* light, const char* name,
+													AeronEmissiveLightGeometry* geometry) {
+	if (!cmd || !render || !light || light->corner_count != render->index_count || render->vertex_count == 0)
 		return NULL;
 	const uint64_t base = (uint64_t)render->vertex_count + render->lod_vertex_count;
-	if (base + render->index_count > UINT32_MAX / sizeof(AeronGltfVertex)) {
+	if ((geometry->vertices ? geometry->vertex_count : base) + render->index_count >
+		UINT32_MAX / sizeof(AeronGltfVertex)) {
 		Aeron_LogWarn("aeron.scene", "%s: too many vertices for the emissive light; it draws without it",
 					  name);
 		return NULL;
@@ -494,10 +489,10 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 	uint32_t* uvs = NULL;
 	/* The lightmap's first texels: no light, and the sky visibility. */
 	uint16_t* texels = calloc((size_t)light->width * light->height * 4u + 1u, sizeof *texels);
-	if (!set || !texels || !build_geometry(render, light, geometry, &uvs)) {
+	if (!set || !texels || !(set->indices = build_geometry(render, light, geometry, &uvs))) {
 		Aeron_LogWarn("aeron.scene", "%s: out of memory for the emissive light; the model draws without it",
 					  name);
-		free(set);
+		AeronEmissiveLightSet_Destroy(set);
 		free(texels);
 		return NULL;
 	}
@@ -511,8 +506,7 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 		free(tile_emitters);
 		free(uvs);
 		free(texels);
-		free(set);
-		AeronEmissiveLightGeometry_Free(geometry);
+		AeronEmissiveLightSet_Destroy(set);
 		return NULL;
 	}
 	set->width = light->width;
@@ -592,7 +586,6 @@ AeronEmissiveLightSet* AeronEmissiveLightSet_Create(AeronCommandBuffer* cmd, con
 		Aeron_LogWarn("aeron.scene", "%s: the emissive light failed to load; the model draws without it",
 					  name);
 		AeronEmissiveLightSet_Destroy(set);
-		AeronEmissiveLightGeometry_Free(geometry);
 		return NULL;
 	}
 	set->bytes = (uint64_t)lightmap_bytes + uv_bytes + emitter_bytes + tile_bytes + entry_bytes + mask_bytes +
@@ -657,13 +650,14 @@ void AeronEmissiveLightSet_Destroy(AeronEmissiveLightSet* set) {
 	Aeron_DestroyBuffer(set->colours);
 	Aeron_DestroyBuffer(set->changed);
 	Aeron_DestroyBuffer(set->sky);
+	free(set->indices);
 	free(set->level_indices);
 	free(set);
 }
 
 void AeronEmissiveLightGeometry_Free(AeronEmissiveLightGeometry* geometry) {
 	free(geometry->vertices);
-	free(geometry->indices);
+	free(geometry->next);
 	memset(geometry, 0, sizeof *geometry);
 }
 

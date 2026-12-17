@@ -6,8 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define BLOCK_KEY "emissiveLightData"
-
 /* Every marker that a bake writes. The cockpit bake writes none, so its
  * blocks are the ones with none of these. */
 static const char* const kMarkers[] = { LIGHT_BLOCK_INTERIOR_MARKER, LIGHT_BLOCK_SHIP_MARKER };
@@ -23,23 +21,36 @@ static bool block_is_from(const cJSON* reference, const char* marker) {
 }
 
 bool light_block_is_from(const cJSON* cooked, const char* marker) {
-	const cJSON* reference = cJSON_GetObjectItemCaseSensitive(cooked, BLOCK_KEY);
+	const cJSON* reference = cJSON_GetObjectItemCaseSensitive(cooked, LIGHT_BLOCK_KEY);
 	return reference && block_is_from(reference, marker);
 }
 
 bool light_block_from_other_bake(const cJSON* cooked, const char* marker) {
-	const cJSON* reference = cJSON_GetObjectItemCaseSensitive(cooked, BLOCK_KEY);
+	const cJSON* reference = cJSON_GetObjectItemCaseSensitive(cooked, LIGHT_BLOCK_KEY);
 	return reference && !block_is_from(reference, marker);
 }
 
-bool light_block_drop(Glb* glb, cJSON* cooked, const char* marker) {
-	const cJSON* reference = cJSON_GetObjectItemCaseSensitive(cooked, BLOCK_KEY);
-	if (!reference || !block_is_from(reference, marker))
-		return false;
+/* Removes a block's bytes when they are at the end of the file. */
+static void drop_view(Glb* glb, const cJSON* reference) {
 	const cJSON* view = cJSON_GetObjectItemCaseSensitive(reference, "bufferView");
 	if (cJSON_IsNumber(view))
 		glb_drop_last_view(glb, view->valueint);
-	cJSON_DeleteItemFromObjectCaseSensitive(cooked, BLOCK_KEY);
+}
+
+bool light_block_drop(Glb* glb, cJSON* cooked, const char* marker) {
+	const cJSON* reference = cJSON_GetObjectItemCaseSensitive(cooked, LIGHT_BLOCK_KEY);
+	if (!reference || !block_is_from(reference, marker))
+		return false;
+	if (marker && strcmp(marker, LIGHT_BLOCK_SHIP_MARKER) == 0) {
+		/* Start with the last block, because only the bytes at the end of the
+		 * file can be removed. */
+		const cJSON* looks = cJSON_GetObjectItemCaseSensitive(cooked, LIGHT_BLOCK_SHIP_LOOKS);
+		for (int i = cJSON_GetArraySize(looks); i-- > 0;)
+			drop_view(glb, cJSON_GetArrayItem(looks, i));
+		cJSON_DeleteItemFromObjectCaseSensitive(cooked, LIGHT_BLOCK_SHIP_LOOKS);
+	}
+	drop_view(glb, reference);
+	cJSON_DeleteItemFromObjectCaseSensitive(cooked, LIGHT_BLOCK_KEY);
 	return true;
 }
 
@@ -83,12 +94,12 @@ const char* light_block_add(Glb* glb, int root, const LightBlockKind* kind, cons
 	*out = NULL;
 	*out_size = 0;
 	cJSON* cooked = glb_cooked_extension(glb->json, root);
-	if (cJSON_GetObjectItemCaseSensitive(cooked, BLOCK_KEY))
+	if (cJSON_GetObjectItemCaseSensitive(cooked, LIGHT_BLOCK_KEY))
 		return "the model already has a light block";
 	uint32_t view = 0;
 	if (!glb_append_view(glb, block, block_size, &view) ||
-		!glb_add_reference(cooked, BLOCK_KEY, "meshHash", view, mesh_hash) ||
-		(kind->marker && !cJSON_AddNumberToObject(cJSON_GetObjectItemCaseSensitive(cooked, BLOCK_KEY),
+		!glb_add_reference(cooked, LIGHT_BLOCK_KEY, "meshHash", view, mesh_hash) ||
+		(kind->marker && !cJSON_AddNumberToObject(cJSON_GetObjectItemCaseSensitive(cooked, LIGHT_BLOCK_KEY),
 												  kind->marker, kind->marker_version)) ||
 		!glb_serialize(glb, out, out_size))
 		return "out of memory";
@@ -138,7 +149,7 @@ bool light_block_extract(const uint8_t* glb, size_t size, const LightBlockKind* 
 		goto done;
 	}
 	const cJSON* cooked = glb_root_extension(g.json, root, AERON_FLIGHT_MODEL_COOKED_EXTENSION);
-	const cJSON* reference = cJSON_GetObjectItemCaseSensitive(cooked, BLOCK_KEY);
+	const cJSON* reference = cJSON_GetObjectItemCaseSensitive(cooked, LIGHT_BLOCK_KEY);
 	LightPackPart block = { kind->pack_part, NULL, 0 };
 	if (light_block_from_other_bake(cooked, kind->marker)) {
 		snprintf(error, error_size, "the model's light block comes from another bake than the %s bake",

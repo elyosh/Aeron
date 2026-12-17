@@ -349,8 +349,8 @@ static int load_game_instances(const AeronConfigNode* list, CaptureConfig* confi
 		return 0;
 	}
 	static const char* const keys[] = {
-		"model",  "role",     "position",       "rotation_degrees",   "markings",
-		"probes", "velocity", "emissive_light", "emissive_light_dark"
+		"model",  "role",     "position",       "rotation_degrees",    "markings",
+		"probes", "velocity", "emissive_light", "emissive_light_dark", "profile"
 	};
 	for (size_t i = 0; i < count; ++i) {
 		const AeronConfigNode* item = AeronConfigNode_SequenceGet(list, i);
@@ -409,6 +409,14 @@ static int load_game_instances(const AeronConfigNode* list, CaptureConfig* confi
 			return 0;
 		}
 		out->emissive_light_dark = AeronConfigNode_Bool(dark, 0);
+		const AeronConfigNode* profile = AeronConfigNode_MapGet(item, "profile");
+		const char* profile_name = AeronConfigNode_String(profile, "");
+		if (profile && (AeronConfigNode_Type(profile) != AERON_CONFIG_STRING || !profile_name[0] ||
+						strlen(profile_name) >= sizeof out->profile)) {
+			fprintf(stderr, "game_scene.instances[%zu].profile must be a profile's name\n", i);
+			return 0;
+		}
+		snprintf(out->profile, sizeof out->profile, "%s", profile_name);
 		const AeronConfigNode* position = AeronConfigNode_MapGet(item, "position");
 		const AeronConfigNode* rotation = AeronConfigNode_MapGet(item, "rotation_degrees");
 		const AeronConfigNode* velocity = AeronConfigNode_MapGet(item, "velocity");

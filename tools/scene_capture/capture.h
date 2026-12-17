@@ -51,6 +51,10 @@ typedef struct CaptureInstance {
 	/* The instance's static lightmap gives no light
 	 * (AeronSceneMeshInstance.emissive_light_dark). */
 	int emissive_light_dark;
+	/* The instance hides the parts that the model lists in its component set
+	 * `hidden_by_profile.<profile>`. When this is empty, it shows all the
+	 * parts. */
+	char profile[AERON_FLIGHT_TAG_MAX];
 } CaptureInstance;
 
 /* A game light: position in metres and intensity (the linear illuminance
@@ -322,6 +326,10 @@ typedef struct Fixture {
 	struct AeronEnvironmentLibrary* environment_library;
 	int environment_reference;
 	struct AeronProbeSet* probes[CAPTURE_MAX_INSTANCES];
+	/* An instance with a profile has a mesh table that hides its parts, and
+	 * the mesh of the look that fits them. Both are NULL without a profile. */
+	AeronSceneMeshTable* tables[CAPTURE_MAX_INSTANCES];
+	const AeronSceneMesh* looks[CAPTURE_MAX_INSTANCES];
 	AeronEffectAtlas* effect_atlas;
 	AeronEffectData* effect_data;
 	CaptureMesh meshes[CAPTURE_MAX_MODELS];

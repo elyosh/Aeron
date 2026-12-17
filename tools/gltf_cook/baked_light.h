@@ -10,15 +10,20 @@
  * - the interior light bake (interior_light.h) writes probes, a lightmap
  *   as the light block, and a reflection plane;
  * - the ship light bake (ship_light.h) writes a lightmap as the light
- *   block.
+ *   block, and can write one more for each other look of the ship.
  *
  * The callers don't say which bake it is. The extract takes what the model
  * has, and the attach writes what the pack has. A model that gets a pack is
  * the same bytes as the model that the pack was made from.
  *
- * A pack holds the light of one bake, under that bake's key. So a model
- * with the probes of the interior light bake and the light block of
- * another bake can't be extracted. No model gets both today. */
+ * A pack holds the light of one bake, under that bake's key. So a ship
+ * with several looks has a pack for each one, and the key tells the extract
+ * which one to return. The attach removes the ship's other lights, so use
+ * ship_light_write to write several packs.
+ *
+ * For the same reason, a model with the probes of the interior light bake
+ * and the light block of another bake can't be extracted. No model gets
+ * both today. */
 
 #include <stdbool.h>
 #include <stddef.h>

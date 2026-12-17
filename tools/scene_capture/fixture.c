@@ -75,9 +75,12 @@ static void add_volume_effects(Fixture* f, AeronScene3D* scene, double time);
  * index per markings value up to the highest: a used value shows its
  * markings list entry, as the game maps markings, any other the own
  * materials, and only the used variants' textures are loaded. Others get
- * their whole markings list. */
+ * their whole markings list. When an instance of a model has a
+ * profile, the mesh loads all the model's looks. */
 static AeronSceneMesh* create_mesh(AeronCommandBuffer* cmd, const Fixture* f, int model_index,
 								   const AeronFlightModel* model, const char* path) {
+	uint32_t light_looks[256];
+	uint32_t light_look_count = 0;
 	bool used[CAPTURE_MAX_MARKINGS + 1] = { false };
 	int highest = -1;
 	for (int i = 0; i < f->config.game.instance_count; ++i) {
@@ -86,9 +89,17 @@ static AeronSceneMesh* create_mesh(AeronCommandBuffer* cmd, const Fixture* f, in
 			used[in->markings] = true;
 			highest = in->markings > highest ? in->markings : highest;
 		}
+		if (in->model == model_index && in->profile[0] && !light_look_count)
+			for (uint32_t look = 1; look < model->light_look_count && look < 256u; ++look)
+				light_looks[light_look_count++] = look;
 	}
 	AeronSceneMeshCreateInfo info = {
-		.model = model, .debug_name = path, .effect_atlas = f->effect_atlas, .effect_data = f->effect_data
+		.model = model,
+		.debug_name = path,
+		.effect_atlas = f->effect_atlas,
+		.effect_data = f->effect_data,
+		.light_looks = light_looks,
+		.light_look_count = light_look_count,
 	};
 	if (highest < 0)
 		return AeronScene_MeshCreateEx(cmd, &info, NULL);
@@ -98,6 +109,37 @@ static AeronSceneMesh* create_mesh(AeronCommandBuffer* cmd, const Fixture* f, in
 		variants[m] = used[m] ? Aeron_GltfMarkingsVariant(render, (uint32_t)m) : AERON_GLTF_NO_VARIANT;
 	info.variants = &(AeronSceneMeshVariants) { .variants = variants, .count = (uint32_t)highest + 1u };
 	return AeronScene_MeshCreateEx(cmd, &info, NULL);
+}
+
+/* Makes the mesh tables of the model's instances that have a profile, and
+ * chooses their looks. */
+static int apply_profiles(Fixture* f, int model_index, const AeronFlightModel* model, const char* path) {
+	const AeronSceneMesh* mesh = f->meshes[model_index].mesh;
+	for (int i = 0; i < f->config.game.instance_count; ++i) {
+		const CaptureInstance* in = &f->config.game.instances[i];
+		if (in->model != model_index || !in->profile[0])
+			continue;
+		char name[2 * AERON_FLIGHT_TAG_MAX];
+		snprintf(name, sizeof name, "hidden_by_profile.%s", in->profile);
+		const AeronFlightComponentSet* set = NULL;
+		for (uint32_t s = 0; s < model->component_set_count && !set; ++s)
+			if (!strcmp(model->component_sets[s].name, name))
+				set = &model->component_sets[s];
+		AeronSceneMeshTable* table = f->tables[i] = calloc(1, sizeof *table);
+		if (!set || !table) {
+			Aeron_LogError("scene_capture", "'%s' has no profile '%s'", path, in->profile);
+			return 0;
+		}
+		table->component_count = mesh->row_count;
+		for (uint32_t row = 0; row < mesh->row_count; ++row) {
+			const bool hidden = row < mesh->component_count && (set->members[row / 32] >> row % 32 & 1u);
+			table->rows[row][0][0] = table->rows[row][1][1] = table->rows[row][2][2] = 1.0f;
+			table->visibility_packed[row / 4][row % 4] = hidden ? 0.0f : 1.0f;
+			table->emissive_packed[row / 4][row % 4] = 1.0f;
+		}
+		f->looks[i] = in->emissive_light ? AeronScene_MeshForLook(mesh, set->members) : mesh;
+	}
+	return 1;
 }
 
 static int load_models(Fixture* f, AeronCommandBuffer* cmd) {
@@ -151,7 +193,7 @@ static int load_models(Fixture* f, AeronCommandBuffer* cmd) {
 			mesh->center[1] = (model.bounds.min.y + model.bounds.max.y) * .5f;
 			mesh->center[2] = (model.bounds.min.z + model.bounds.max.z) * .5f;
 			mesh->mesh = create_mesh(cmd, f, i, &model, path);
-			ok = mesh->mesh != NULL;
+			ok = mesh->mesh != NULL && apply_profiles(f, i, &model, path);
 		}
 		Aeron_FlightModelFree(&model);
 	}
@@ -424,6 +466,8 @@ void Fixture_Destroy(Fixture* f) {
 	AeronEnvironmentDefinitionSet_Destroy(f->environment_definitions);
 	for (int i = 0; i < CAPTURE_MAX_INSTANCES; ++i)
 		AeronProbeSet_Destroy(f->probes[i]);
+	for (int i = 0; i < CAPTURE_MAX_INSTANCES; ++i)
+		free(f->tables[i]);
 	AeronConfigFile_Destroy(f->environment_file);
 	for (int i = 0; i < CAPTURE_MAX_MODELS; ++i)
 		AeronScene_MeshDestroy(f->meshes[i].mesh);
@@ -684,8 +728,8 @@ static void add_model_lights(AeronScene3D* scene, const Fixture* f, const AeronS
 	for (uint32_t li = 0; li < instance->mesh->light_count && f->config.game.model_light_intensity > 0;
 		 ++li) {
 		AeronSceneLight light;
-		if (AeronScene_MeshLight(instance->mesh, li, instance->transform, GAME_UNITS_PER_METER, NULL,
-								 instance->variant, instance->hidden_tag_groups,
+		if (AeronScene_MeshLight(instance->mesh, li, instance->transform, GAME_UNITS_PER_METER,
+								 instance->mesh_table, instance->variant, instance->hidden_tag_groups,
 								 f->config.game.model_light_intensity, exposure, &light))
 			AeronScene_AddLight(scene, &light);
 	}
@@ -732,7 +776,8 @@ static void add_game_instances(AeronScene3D* scene, const Fixture* f, double tim
 	for (int i = 0; i < f->config.game.instance_count; ++i) {
 		const CaptureInstance* in = &f->config.game.instances[i];
 		AeronSceneMeshInstance instance = {
-			.mesh = f->meshes[in->model].mesh,
+			.mesh = f->looks[i] ? f->looks[i] : f->meshes[in->model].mesh,
+			.mesh_table = f->tables[i],
 			.cull_mode = (AeronCullMode)f->config.cull_mode,
 			.variant = in->markings > 0 ? (uint32_t)in->markings : 0u,
 			.emissive_light = (uint8_t)in->emissive_light,

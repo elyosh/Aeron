@@ -600,16 +600,10 @@ static bool parse_hash(const cJSON* value, uint64_t* out) {
 	return true;
 }
 
-/* Parses an optional cooked-data reference ({ version, bufferView, <hash> }).
- * Sets *bytes to its buffer view, or NULL when the reference is missing. */
-static bool cooked_reference_view(const cgltf_data* data, const cJSON* extension, const char* field,
-								  const char* hash_field, const uint8_t** bytes, size_t* size,
-								  uint64_t* hash) {
-	const cJSON* reference = cJSON_GetObjectItemCaseSensitive(extension, field);
-	*bytes = NULL;
-	*size = 0;
-	if (!reference)
-		return true;
+/* Parses a cooked-data reference ({ version, bufferView, <hash> }) and sets
+ * *bytes to its buffer view. */
+static bool reference_view(const cgltf_data* data, const cJSON* reference, const char* hash_field,
+						   const uint8_t** bytes, size_t* size, uint64_t* hash) {
 	int32_t version = 0;
 	uint32_t buffer_view = 0;
 	if (!cJSON_IsObject(reference) ||
@@ -625,6 +619,17 @@ static bool cooked_reference_view(const cgltf_data* data, const cJSON* extension
 	*bytes = (const uint8_t*)view->buffer->data + view->offset;
 	*size = view->size;
 	return true;
+}
+
+/* Parses the cooked-data reference in an optional field. Sets *bytes to NULL
+ * when the field is missing. */
+static bool cooked_reference_view(const cgltf_data* data, const cJSON* extension, const char* field,
+								  const char* hash_field, const uint8_t** bytes, size_t* size,
+								  uint64_t* hash) {
+	const cJSON* reference = cJSON_GetObjectItemCaseSensitive(extension, field);
+	*bytes = NULL;
+	*size = 0;
+	return !reference || reference_view(data, reference, hash_field, bytes, size, hash);
 }
 
 /* Parses an optional cooked-data reference ({ version, bufferView, <hash> })
@@ -1405,19 +1410,72 @@ static uint64_t render_mesh_hash(const AeronFlightModel* model) {
 	return AeronFaceBvh_MeshHash(&geometry);
 }
 
+/* Reads the components that a ship light's reference lists in `hidden`. */
+static bool light_hidden(const cJSON* reference, uint32_t hidden[8]) {
+	const cJSON* list = cJSON_GetObjectItemCaseSensitive(reference, "hidden");
+	memset(hidden, 0, 8 * sizeof *hidden);
+	if (!cJSON_IsArray(list))
+		return false;
+	const cJSON* item;
+	cJSON_ArrayForEach(item, list) {
+		int32_t component = 0;
+		if (!json_int(item, &component) || component < 0 || component > 255)
+			return false;
+		hidden[component / 32] |= 1u << (component % 32);
+	}
+	return true;
+}
+
+/* Loads the model's ship lights for other looks (`shipLightLooks`), once its
+ * emissive light is loaded. The blocks stay packed. A look with an invalid
+ * reference is left out, with a message. */
+static void build_model_light_looks(const cgltf_data* data, const cJSON* extension, AeronFlightModel* model,
+									uint64_t mesh_hash, const char* source_label) {
+	const cJSON* list = cJSON_GetObjectItemCaseSensitive(extension, "shipLightLooks");
+	const int count = cJSON_GetArraySize(list);
+	if (count <= 0)
+		return;
+	AeronFlightLightLook* looks = calloc((size_t)count + 1, sizeof *looks);
+	uint32_t loaded = 1;
+	if (!looks ||
+		!light_hidden(cJSON_GetObjectItemCaseSensitive(extension, "emissiveLightData"), looks[0].hidden)) {
+		SDL_Log("[flight_model] '%s': its ship lights for other looks can't be read; it draws with its "
+				"default one",
+				source_label);
+		free(looks);
+		return;
+	}
+	const cJSON* reference;
+	cJSON_ArrayForEach(reference, list) {
+		AeronFlightLightLook* look = &looks[loaded];
+		const uint8_t* bytes = NULL;
+		uint64_t hash = 0;
+		if (reference_view(data, reference, "meshHash", &bytes, &look->block_size, &hash) &&
+			hash == mesh_hash && light_hidden(reference, look->hidden) &&
+			(look->block = malloc(look->block_size)) != NULL) {
+			memcpy(look->block, bytes, look->block_size);
+			++loaded;
+		} else {
+			SDL_Log("[flight_model] '%s': one of its ship lights for other looks can't be read; it draws "
+					"with another one",
+					source_label);
+			memset(look, 0, sizeof *look);
+		}
+	}
+	model->light_looks = looks;
+	model->light_look_count = loaded;
+}
+
 /* Loads the cooked emissive light (`emissiveLightData`) of the model root,
  * if it has one. A block that doesn't fit the model or is malformed is
  * dropped with a message, and the model loads without it. */
-static void build_model_emissive_light(const cgltf_data* data, AeronFlightModel* model,
-									   const char* source_label) {
-	cJSON* extension = NULL;
+static void read_model_emissive_light(const cgltf_data* data, const cJSON* extension, AeronFlightModel* model,
+									  const char* source_label) {
 	const uint8_t* bytes = NULL;
 	size_t size = 0;
 	uint64_t hash = 0;
 	const bool parsed =
-		parse_cooked_extension(data->scene->nodes[0], &extension) &&
 		cooked_reference_view(data, extension, "emissiveLightData", "meshHash", &bytes, &size, &hash);
-	cJSON_Delete(extension);
 	if (!parsed) {
 		SDL_Log(
 			"[flight_model] '%s' has an invalid emissiveLightData reference; it draws without the emissive "
@@ -1442,6 +1500,7 @@ static void build_model_emissive_light(const cgltf_data* data, AeronFlightModel*
 			  : AERON_FLIGHT_EMISSIVE_LIGHT_OUT_OF_MEMORY;
 	if (result == AERON_FLIGHT_EMISSIVE_LIGHT_OK) {
 		model->emissive_light = light;
+		build_model_light_looks(data, extension, model, hash, source_label);
 		return;
 	}
 	free(light);
@@ -1457,6 +1516,17 @@ static void build_model_emissive_light(const cgltf_data* data, AeronFlightModel*
 		SDL_Log("[flight_model] '%s' has invalid emissive light data (%s); it draws without the emissive "
 				"light",
 				source_label, detail);
+}
+
+static void build_model_emissive_light(const cgltf_data* data, AeronFlightModel* model,
+									   const char* source_label) {
+	cJSON* extension = NULL;
+	if (parse_cooked_extension(data->scene->nodes[0], &extension))
+		read_model_emissive_light(data, extension, model, source_label);
+	else
+		SDL_Log("[flight_model] '%s' has invalid cooked data; it draws without the emissive light",
+				source_label);
+	cJSON_Delete(extension);
 }
 
 static uint32_t lod_read_u32(const uint8_t* p) {
@@ -1583,14 +1653,8 @@ static bool load_lod_data(AeronFlightModel* model, char* detail, size_t detail_s
 	return true;
 }
 
-/* Puts the levels of the emissive light first in render.lods, in place of
- * the `lodData` levels that add no vertices. Those can't read the lightmap.
- * The light's levels are the same levels, made again so that they can. The
- * `lodData` levels that add vertices follow them, unchanged. Returns false
- * when out of memory, and the model's levels are then unchanged. */
-static bool use_light_levels(AeronFlightModel* model) {
-	const AeronFlightEmissiveLight* light = model->emissive_light;
-	AeronGltfModel* render = &model->render;
+bool Aeron_FlightModelLightLevels(const AeronGltfModel* render, const AeronFlightEmissiveLight* light,
+								  AeronGltfModel* out) {
 	uint64_t total = light->level_corner_count;
 	for (uint32_t l = 0; l < render->lod_count; l++)
 		if (render->lods[l].added_vertex_count)
@@ -1621,12 +1685,23 @@ static bool use_light_levels(AeronFlightModel* model) {
 		offset += lod->index_count;
 		count++;
 	}
-	free(render->lod_indices);
-	render->lod_indices = indices;
-	render->lod_index_count = offset;
-	render->lod_count = count;
-	memset(render->lods, 0, sizeof render->lods);
-	memcpy(render->lods, lods, sizeof lods[0] * count);
+	*out = *render;
+	out->lod_indices = indices;
+	out->lod_index_count = offset;
+	out->lod_count = count;
+	memset(out->lods, 0, sizeof out->lods);
+	memcpy(out->lods, lods, sizeof lods[0] * count);
+	return true;
+}
+
+/* Replaces the model's levels of detail with the ones that can read its
+ * lightmap. Returns false when out of memory, and doesn't change them. */
+static bool use_light_levels(AeronFlightModel* model) {
+	AeronGltfModel render;
+	if (!Aeron_FlightModelLightLevels(&model->render, model->emissive_light, &render))
+		return false;
+	free(model->render.lod_indices);
+	model->render = render;
 	return true;
 }
 
@@ -1777,6 +1852,11 @@ void Aeron_FlightModelReleaseRenderData(AeronFlightModel* model) {
 	Aeron_FlightEmissiveLightFree(model->emissive_light);
 	free(model->emissive_light);
 	model->emissive_light = NULL;
+	for (uint32_t look = 0; look < model->light_look_count; ++look)
+		free(model->light_looks[look].block);
+	free(model->light_looks);
+	model->light_looks = NULL;
+	model->light_look_count = 0;
 }
 
 void Aeron_FlightModelReleaseSimulationData(AeronFlightModel* model) {
@@ -1849,11 +1929,15 @@ void Aeron_FlightModelFreeSemantics(AeronFlightModel* model) {
 	AeronFaceBvh* const render_bvh = model->render_bvh;
 	AeronFlightProbes* const probes = model->probes;
 	AeronFlightEmissiveLight* const emissive_light = model->emissive_light;
+	AeronFlightLightLook* const light_looks = model->light_looks;
+	const uint32_t light_look_count = model->light_look_count;
 	memset(model, 0, sizeof *model);
 	model->render = render;
 	model->render_bvh = render_bvh;
 	model->probes = probes;
 	model->emissive_light = emissive_light;
+	model->light_looks = light_looks;
+	model->light_look_count = light_look_count;
 }
 
 uint32_t Aeron_FlightModelCountTag(const AeronFlightModel* model, const char* tag) {

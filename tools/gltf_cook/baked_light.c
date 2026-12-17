@@ -65,8 +65,8 @@ bool aeron_gltf_cook_baked_light_attach(const uint8_t* glb, size_t size, const u
 		*has_light =
 			interior_light_attach(glb, size, pack_bytes, pack_size, key, out, out_size, error, error_size);
 	else if (light_pack_find(&pack, LIGHT_PACK_SHIP_LIGHT_BLOCK))
-		*has_light =
-			ship_light_attach(glb, size, pack_bytes, pack_size, key, out, out_size, error, error_size);
+		*has_light = ship_light_write(glb, size, &(ShipLightPack) { pack_bytes, pack_size }, 1, out, out_size,
+									  error, error_size);
 	else
 		*has_light = aeron_gltf_cook_emissive_light_attach(glb, size, pack_bytes, pack_size, key, out,
 														   out_size, error, error_size);

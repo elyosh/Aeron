@@ -192,6 +192,17 @@ typedef struct AeronFlightComponentSet {
 	uint32_t members[8]; /* bit n % 32 of word n / 32: component n */
 } AeronFlightComponentSet;
 
+/* A model can have several ship lights, each baked without the components in
+ * `hidden` (flight_light_look.h). `block` is the emissive light block as the
+ * file has it, because AeronScene_MeshCreateEx only unpacks the ones that it
+ * loads. It is NULL in the first look, whose light is the model's
+ * emissive_light. */
+typedef struct AeronFlightLightLook {
+	uint32_t hidden[8]; /* see AeronFlightComponentSet.members */
+	uint8_t* block;
+	size_t block_size;
+} AeronFlightLightLook;
+
 typedef struct AeronFlightComponent {
 	int32_t mesh_type;        /* an index in AERON_FLIGHT_MESH_TYPES */
 	uint32_t explosion_flags; /* bits of AERON_FLIGHT_EXPLOSION_FLAGS */
@@ -371,6 +382,12 @@ typedef struct AeronFlightModel {
 	 * render data. A block that doesn't fit the model or is malformed is
 	 * dropped with a message, and the model loads without it. */
 	AeronFlightEmissiveLight* emissive_light;
+	/* When the model has several ship lights (`shipLightLooks` on the model
+	 * root), this lists them. Otherwise the count is 0. The first one is the
+	 * default, and its light is emissive_light. They are freed with the
+	 * render data. */
+	uint32_t light_look_count;
+	AeronFlightLightLook* light_looks;
 } AeronFlightModel;
 
 bool Aeron_FlightModelBuildData(const struct cgltf_data* data, const char* source_label,
@@ -392,6 +409,15 @@ bool Aeron_FlightModelBuildSemanticsMemory(const void* bytes, size_t size, const
  * component has no descriptor geometry: its bounds then come from its mesh,
  * which needs the binary chunk. */
 bool Aeron_FlightModelReadDescriptorBounds(const void* json, size_t size, AeronFlightBounds* out);
+
+/* Makes the levels of detail for drawing `render` with the ship light
+ * `light`: the light's own levels, then the model's levels that add vertices.
+ * The model's other levels are left out, because they can't read a lightmap.
+ * *out is a copy of *render with these levels. The caller frees
+ * out->lod_indices, and the other arrays still belong to `render`. Returns
+ * false when out of memory. */
+bool Aeron_FlightModelLightLevels(const AeronGltfModel* render, const AeronFlightEmissiveLight* light,
+								  AeronGltfModel* out);
 
 void Aeron_FlightModelReleaseRenderData(AeronFlightModel* model);
 /* Frees the data only simulation consumers read: each component's topology,

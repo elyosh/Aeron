@@ -141,6 +141,28 @@ added_vertex: u32 source, u32 primitive, f32 uv[2], f32 normal[3], f32 tangent[4
   level, and the indices number them in that order. A level uses only the
   merged vertices and the added vertices of levels up to its own.
 
+## Ship lights
+
+A ship light is baked without the parts that a profile hides. The light in
+`emissiveLightData` is for the `Default` profile. A ship can also have the
+lights of other profiles, in the array `shipLightLooks`. Each one is a
+reference like `emissiveLightData`.
+
+`hidden` lists the component indices of the parts that were left out of the
+bake. The renderer draws a ship with the light whose `hidden` is closest to
+the parts that the ship hides. The `key` of a ship light identifies its bake.
+A ship light from an older version has no `key`, and may not have `hidden`.
+
+```json
+"emissiveLightData": { "version": 1, "bufferView": 245, "meshHash": "c8a2caaa99132ad6",
+                       "shipLight": 7, "key": "82c5a2046c22a97ab5b6c3d86d602cf6",
+                       "hidden": [41, 42] },
+"shipLightLooks": [
+  { "version": 1, "bufferView": 246, "meshHash": "c8a2caaa99132ad6", "shipLight": 7,
+    "key": "a225dd153e92389caabcca18e0c86ac7", "hidden": [7, 14, 39] }
+]
+```
+
 ## probeData
 
 `probeData` holds the probes that an authoring tool baked, together with

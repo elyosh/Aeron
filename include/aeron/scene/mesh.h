@@ -237,6 +237,17 @@ typedef struct AeronSceneMesh {
 	const struct AeronSceneMesh* lod_base;
 	/* On a level's mesh, its number (1 for the most detailed); 0 otherwise. */
 	uint32_t lod_level;
+	/* A ship with several lightmaps has a mesh for each of its looks
+	 * (aeron/asset/flight_light_look.h). looks[0] is this mesh, which has the
+	 * default look and owns the others. They share its vertex buffer, textures
+	 * and materials, and have their own index buffer, emissive light and
+	 * levels of detail. look_hidden lists the components that each look hides,
+	 * and component_areas has the surface of each component. look_count is 0
+	 * in the other looks' meshes and in a mesh with one look. */
+	uint32_t look_count;
+	struct AeronSceneMesh** looks;
+	uint32_t (*look_hidden)[8];
+	float* component_areas;
 } AeronSceneMesh;
 
 typedef enum AeronSceneMeshCreateStatus {
@@ -278,6 +289,10 @@ typedef struct AeronSceneMeshCreateInfo {
 	/* The game's effect data (energy effects), loaded in effect_atlas; NULL:
 	 * no energy effects. Borrowed: it must outlive the mesh. */
 	const AeronEffectData* effect_data;
+	/* This lists the looks to load, by their numbers in the model's
+	 * light_looks. The default look, number 0, is always loaded. */
+	const uint32_t* light_looks;
+	uint32_t light_look_count;
 } AeronSceneMeshCreateInfo;
 
 /* AeronScene_MeshCreateWithVariants with an effect atlas: the model's
@@ -289,6 +304,10 @@ AeronSceneMesh* AeronScene_MeshCreateEx(AeronCommandBuffer* cmd, const AeronScen
 										AeronSceneMeshCreateStatus* status);
 
 void AeronScene_MeshDestroy(AeronSceneMesh* mesh);
+
+/* Returns the mesh of the loaded look that is closest to the components in
+ * `hidden` (Aeron_FlightNearestLook), or `mesh` when it has one look. */
+const AeronSceneMesh* AeronScene_MeshForLook(const AeronSceneMesh* mesh, const uint32_t hidden[8]);
 
 /* The result of AeronSceneMesh_Pick or AeronSceneMesh_Nearest. */
 typedef struct AeronSceneMeshPick {

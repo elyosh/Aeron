@@ -6,7 +6,9 @@
  * it puts a block into a model, removes one, and moves one through a light
  * pack. A bake that also writes other data, such as the interior light
  * bake's probes, keeps its own extract and attach, and uses the first
- * three functions for its block. */
+ * three functions for its block. The ship light bake can write more blocks,
+ * for the other looks of the ship (LIGHT_BLOCK_SHIP_LOOKS), and has its own
+ * code for them in ship_light_file.c. */
 
 #include "cooked_glb.h"
 
@@ -22,6 +24,11 @@
  * from the cockpit bake. */
 #define LIGHT_BLOCK_INTERIOR_MARKER "interiorLight"
 #define LIGHT_BLOCK_SHIP_MARKER "shipLight"
+
+/* The cooked object has the model's block under the first key, and an array
+ * with the ship light bake's other blocks under the second one. */
+#define LIGHT_BLOCK_KEY "emissiveLightData"
+#define LIGHT_BLOCK_SHIP_LOOKS "shipLightLooks"
 
 /* What differs between the bakes when they write a block. */
 typedef struct LightBlockKind {
@@ -50,8 +57,9 @@ bool light_block_is_from(const cJSON* cooked, const char* marker);
 bool light_block_from_other_bake(const cJSON* cooked, const char* marker);
 
 /* Removes the block that the bake of `marker` wrote, and returns whether
- * there was one. The block's bytes go too when they end the file, which
- * they do after a bake. A block from another bake stays. */
+ * there was one. For the ship light bake, this also removes its blocks for other
+ * looks. The bytes of the blocks are only removed when they are at the end of
+ * the file, as they are after a bake. A block from another bake stays. */
 bool light_block_drop(Glb* glb, cJSON* cooked, const char* marker);
 
 /* Writes the cooked GLB `glb` without the block that the bake of `marker`

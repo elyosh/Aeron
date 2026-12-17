@@ -12,9 +12,19 @@
  * It is the surface light step of the interior light bake
  * (interior_surface_bake) without an interior: no probes and no light grid.
  *
- * The bake is of the ship as its `Default` profile shows it, with every
- * other part in place and at rest. The parts that this profile hides get no
- * texels, give no light and cast no shadow.
+ * Each bake uses one profile of the ship. The parts that the profile hides
+ * get no texels, give no light and cast no shadow. The other parts are all
+ * in place and at rest. The set of hidden parts is called the look of the
+ * bake (ShipLightLook). The default look is the one of the `Default` profile.
+ * A model always has its light, and can also have the lights of other looks,
+ * each with its own lightmap.
+ *
+ * A craft's exterior model has no profiles of its own. The game hides the
+ * same parts in it as in the craft model, so its looks come from the craft
+ * model.
+ *
+ * Each bake gives a light pack (light_pack.h). ship_light_write then writes
+ * the packs of all the looks into the model.
  *
  * The lightmap covers the triangles of the full-detail level. A model with
  * levels of detail also gets lower levels that read the same lightmap
@@ -43,19 +53,34 @@ typedef struct ShipLightSkippedTags {
 	uint32_t count;
 } ShipLightSkippedTags;
 
+/* This lists the parts of a ship that are hidden for a bake. Bit c % 32 of
+ * hidden[c / 32] is component c. The functions below take NULL for the parts
+ * that the model's own `Default` profile hides. They ignore the components
+ * that the model doesn't have. */
+typedef struct ShipLightLook {
+	uint32_t hidden[8];
+} ShipLightLook;
+
+/* Sets *look to the parts that a profile hides, such as "Default" or
+ * "Medical". The name can be written in any case. `json` is the model's JSON (GltfJson_Read). For a
+ * craft's exterior model, give the craft model's JSON. As in the game, a
+ * profile that hides nothing gives the parts of `Default`. Returns false
+ * when it isn't a flight model, or when it has no such profile. `Default` is
+ * never missing: it hides nothing in a model that doesn't have it. */
+bool ship_light_profile_look(const char* json, size_t size, const char* profile, ShipLightLook* look);
+
 typedef enum ShipLightResult {
-	/* *out holds the GLB with its new lightmap. */
+	/* *pack holds the light pack of the bake. */
 	SHIP_LIGHT_BAKED,
-	/* No surface of the model gets texels, so the model gets no lightmap:
-	 * it has no triangle, or the default profile hides them all, or they
-	 * are all blended. When the model had a ship light from an earlier
-	 * bake, *out holds the GLB without it. Otherwise *out stays NULL. */
+	/* No surface of the model gets texels, so this look gets no lightmap:
+	 * the model has no triangle, or the profile hides them all, or they
+	 * are all blended. */
 	SHIP_LIGHT_NO_SURFACE,
 	/* The model has the emissive light block of another bake, such as a
 	 * cockpit's, and the game reads one block per model. */
 	SHIP_LIGHT_KEPT,
 	/* The model is too large for a lightmap, so it gets none. The tool log
-	 * has a warning with the limits. *out is as for SHIP_LIGHT_NO_SURFACE. */
+	 * has a warning with the limits. */
 	SHIP_LIGHT_TOO_LARGE,
 	/* The tool log says why. */
 	SHIP_LIGHT_FAILED,
@@ -77,51 +102,79 @@ typedef struct ShipLightReport {
  * which differs between machines. Those bytes leave out an earlier ship
  * light, so a baked model keeps the key it had before its bake. The order
  * of the tags doesn't change the key. `samples` may be NULL for the
- * defaults. Returns false if the GLB can't be parsed or a file can't be
- * read. */
+ * defaults.
+ *
+ * A `look` that hides other parts than the model's own `Default` profile is
+ * hashed too. A `look` that hides the same parts gives the same key as
+ * NULL, so it gets the same light pack.
+ *
+ * Returns false if the GLB can't be parsed or a file can't be read. */
 bool ship_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, size_t size,
-						   const char* effects_dir, const ShipLightSkippedTags* skipped,
-						   const AeronEmissiveLightSamples* samples, uint64_t hash[2]);
+						   const char* effects_dir, const ShipLightLook* look,
+						   const ShipLightSkippedTags* skipped, const AeronEmissiveLightSamples* samples,
+						   uint64_t hash[2]);
 
-/* Bakes the ship light of the cooked GLB `glb` (named `name` in messages),
- * with the light step's `samples` (NULL for the defaults). An earlier ship
- * light in the GLB is replaced. When *out isn't NULL, it holds the new GLB,
- * which the caller frees. On SHIP_LIGHT_BAKED, *report gives the result
- * for the caller to log. The details go to the tool log.
- *
- * With `debug_dir`, it writes the lightmap's pictures there
- * (interior_surface_write_images). */
-ShipLightResult ship_light_bake_glb(const uint8_t* glb, size_t size, const char* name,
-									const ShipLightSkippedTags* skipped,
-									const AeronEmissiveLightSamples* samples, const char* effects_dir,
-									int jobs, AeronEmissiveLightGpu* gpu, const char* debug_dir,
-									uint8_t** out, size_t* out_size, ShipLightReport* report);
+typedef struct ShipLightModel ShipLightModel;
 
-/* These two functions do this bake's part of baked_light.h, which is what
- * callers use.
+/* Opens the cooked GLB `glb` (named `name` in messages). An earlier ship
+ * light in it has no effect on the bakes. `effects_dir` must stay valid
+ * until ship_light_close, and `glb` can be freed. Returns NULL when nothing
+ * can be baked, with the reason in *result: SHIP_LIGHT_KEPT,
+ * SHIP_LIGHT_NO_SURFACE or SHIP_LIGHT_FAILED. */
+ShipLightModel* ship_light_open(const uint8_t* glb, size_t size, const char* name,
+								const ShipLightSkippedTags* skipped, const char* effects_dir,
+								ShipLightResult* result);
+void ship_light_close(ShipLightModel* model);
+
+/* Bakes one look of the model, with the light step's `samples` (NULL for
+ * the defaults). `name` names the model and the look in messages, and `key`
+ * is the key of the bake (ship_light_input_hash). On SHIP_LIGHT_BAKED, *pack
+ * is the light pack, which the caller frees, and *report gives the result
+ * for the caller to log. Otherwise *pack stays NULL. The details go to the
+ * tool log.
  *
- * ship_light_extract makes the light pack of the cooked GLB `glb`. The pack
- * holds the model's ship light, or says "no light" when the model has no
- * light block. The caller frees *pack.
+ * With `debug_dir`, it writes the lightmap's pictures there, named after
+ * `name` (interior_surface_write_images). */
+ShipLightResult ship_light_bake(ShipLightModel* model, const char* name, const ShipLightLook* look,
+								const uint64_t key[2], const AeronEmissiveLightSamples* samples, int jobs,
+								AeronEmissiveLightGpu* gpu, const char* debug_dir, uint8_t** pack,
+								size_t* pack_size, ShipLightReport* report);
+
+typedef struct ShipLightPack {
+	const uint8_t* bytes;
+	size_t size;
+} ShipLightPack;
+
+/* Writes the cooked GLB `glb` with the lights of `packs` to *out, which the
+ * caller frees. The first pack is the light of the default look. The order
+ * of the others doesn't change the result. All the ship lights that the
+ * model already has are removed.
  *
- * ship_light_attach writes a pack's light into the cooked GLB `glb`, in
- * place of an earlier ship light, with the step that the bake ends with.
- * The pack is refused when it comes from another bake, when the model has
- * the light block of another bake, or when the model doesn't load with its
- * light. The caller frees *out.
+ * It refuses a pack that isn't from this bake or that doesn't fit the model,
+ * two packs for the same look, and a model with the light block of another
+ * bake. Returns false with the reason in `error`.
  *
- * Both return false with the reason in `error`. */
+ * The default look's light is the model's `emissiveLightData`, and the
+ * other ones are in the array `shipLightLooks` beside it. Each light has the
+ * `key` of its bake, and lists the components that its look hides in
+ * `hidden`. */
+bool ship_light_write(const uint8_t* glb, size_t size, const ShipLightPack* packs, uint32_t count,
+					  uint8_t** out, size_t* out_size, char* error, size_t error_size);
+
+/* Makes the light pack of the model's ship light whose bake had the key
+ * `key`. The pack is identical to the one that the bake gave. A model from
+ * an older version has one light without a key, and gives that one for any
+ * key. The caller frees *pack. Returns false with the reason in `error` when
+ * the model has no such light. */
 bool ship_light_extract(const uint8_t* glb, size_t size, const uint64_t key[2], uint8_t** pack,
 						size_t* pack_size, char* error, size_t error_size);
-bool ship_light_attach(const uint8_t* glb, size_t size, const uint8_t* pack, size_t pack_size,
-					   const uint64_t* key, uint8_t** out, size_t* out_size, char* error, size_t error_size);
 
 /* Returns whether the model whose JSON chunk is `json` has a ship light.
  * A caller that reads only that chunk (GltfJson_Read) can tell this way
  * which models aeron_gltf_cook_remove_ship_light would change. */
 bool ship_light_json_has_light(const char* json, size_t size);
 
-/* Writes the cooked GLB `in` without its ship light to *out, which the
+/* Writes the cooked GLB `in` without its ship lights to *out, which the
  * caller frees. *removed says whether it had one. The block of another bake
  * stays. Returns false with the reason in `error`. */
 bool aeron_gltf_cook_remove_ship_light(const uint8_t* in, size_t in_size, uint8_t** out, size_t* out_size,

@@ -52,6 +52,11 @@ typedef enum LightPackPartId {
 	/* This part is the ship light bake's emissive light block. It has its
 	 * own id so that a pack of one bake is never attached as another's. */
 	LIGHT_PACK_SHIP_LIGHT_BLOCK = 6,
+	/* This part lists the model's parts that were hidden for the bake, as
+	 * u32[8]: bit c % 32 of word c / 32 is component c. A pack only has it
+	 * when they aren't the ones that the model's own `Default` profile
+	 * hides (ship_light.h). */
+	LIGHT_PACK_HIDDEN_PARTS = 7,
 } LightPackPartId;
 
 typedef struct LightPackPart {
