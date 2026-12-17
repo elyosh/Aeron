@@ -106,6 +106,57 @@ bool ship_light_profile_look(const char* json, size_t size, const char* profile,
 	return found;
 }
 
+static int compare_profile_names(const void* a, const void* b) {
+	return strcmp(((const ShipLightProfile*)a)->name, ((const ShipLightProfile*)b)->name);
+}
+
+bool ship_light_list_profiles(const char* json, size_t size, const char* craft_json, size_t craft_size,
+							  ShipLightProfile** profiles, size_t* count) {
+	static const uint32_t none[HIDDEN_WORDS];
+	cJSON* document = cJSON_ParseWithLength(json, size);
+	cJSON* craft = craft_json ? cJSON_ParseWithLength(craft_json, craft_size) : NULL;
+	cJSON* source = craft_json ? craft : document;
+	int *components = NULL, *craft_components = NULL;
+	int component_count = 0, craft_count = 0, root = 0, craft_root = 0;
+	const bool models = document && source &&
+						glb_flight_hierarchy(document, &root, &components, &component_count) &&
+						glb_flight_hierarchy(source, &craft_root, &craft_components, &craft_count);
+	const cJSON* flight =
+		models ? glb_root_extension(source, craft_root, AERON_FLIGHT_MODEL_EXTENSION) : NULL;
+	const cJSON* sets = cJSON_GetObjectItemCaseSensitive(flight, "componentSets");
+	*count = 0;
+	*profiles = models ? calloc((size_t)cJSON_GetArraySize(sets) + 1, sizeof **profiles) : NULL;
+	const bool ok = *profiles != NULL;
+	if (ok) {
+		ShipLightProfile* own = &(*profiles)[(*count)++];
+		snprintf(own->name, sizeof own->name, DEFAULT_PROFILE);
+		read_profile(flight, DEFAULT_PROFILE, own->look.hidden);
+		const size_t prefix = strlen(PROFILE_SET_PREFIX);
+		const cJSON* set;
+		cJSON_ArrayForEach(set, sets) {
+			if (strncmp(set->string, PROFILE_SET_PREFIX, prefix) != 0)
+				continue;
+			const char* name = set->string + prefix;
+			ShipLightProfile* added = &(*profiles)[*count];
+			if (strcmp(name, DEFAULT_PROFILE) == 0 || strlen(name) >= sizeof added->name ||
+				!read_profile(flight, name, added->look.hidden))
+				continue;
+			snprintf(added->name, sizeof added->name, "%s", name);
+			if (memcmp(added->look.hidden, none, sizeof none) == 0)
+				added->look = own->look;
+			++*count;
+		}
+		for (size_t i = 0; i < *count; ++i)
+			ship_light_clip_hidden((*profiles)[i].look.hidden, component_count);
+		qsort(*profiles + 1, *count - 1, sizeof **profiles, compare_profile_names);
+	}
+	free(components);
+	free(craft_components);
+	cJSON_Delete(document);
+	cJSON_Delete(craft);
+	return ok;
+}
+
 bool ship_light_pack(const uint64_t key[2], const uint8_t* block, size_t block_size, const uint32_t* hidden,
 					 uint8_t** pack, size_t* pack_size) {
 	uint8_t bytes[HIDDEN_BYTES] = { 0 };
@@ -368,6 +419,39 @@ done:
 	free(components);
 	glb_free(&g);
 	return ok;
+}
+
+bool ship_light_matches(const uint8_t* glb, size_t size, const uint64_t (*keys)[2], size_t count) {
+	Glb g = { 0 };
+	int* components = NULL;
+	int component_count = 0, root = 0;
+	bool matches = false;
+	if (!glb_parse(glb, size, &g) || !glb_flight_hierarchy(g.json, &root, &components, &component_count))
+		goto done;
+	const cJSON* cooked = glb_root_extension(g.json, root, AERON_FLIGHT_MODEL_COOKED_EXTENSION);
+	if (!light_block_is_from(cooked, LIGHT_BLOCK_SHIP_MARKER)) {
+		matches = count == 0;
+		goto done;
+	}
+	const cJSON* first = cJSON_GetObjectItemCaseSensitive(cooked, LIGHT_BLOCK_KEY);
+	const cJSON* others = cJSON_GetObjectItemCaseSensitive(cooked, LIGHT_BLOCK_SHIP_LOOKS);
+	if (count != (size_t)cJSON_GetArraySize(others) + 1)
+		goto done;
+	char text[KEY_TEXT];
+	key_text(keys[0], text);
+	matches = has_key(first, text) || (count == 1 && !cJSON_GetObjectItemCaseSensitive(first, "key"));
+	for (size_t i = 1; matches && i < count; ++i) {
+		key_text(keys[i], text);
+		bool found = false;
+		const cJSON* look;
+		cJSON_ArrayForEach(look, others) found = found || has_key(look, text);
+		matches = found;
+	}
+
+done:
+	free(components);
+	glb_free(&g);
+	return matches;
 }
 
 bool ship_light_json_has_light(const char* json, size_t size) {

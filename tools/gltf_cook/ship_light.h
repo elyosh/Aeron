@@ -44,6 +44,9 @@
  * when a change gives another lightmap for the same inputs. */
 #define SHIP_LIGHT_BAKE_VERSION 7
 
+/* This fits every profile name that a component set can have. */
+#define SHIP_LIGHT_PROFILE_NAME 64
+
 /* The materials with one of these tags give no light. The game can hide
  * such a material in flight, as it hides an engine glow at low throttle,
  * and the baked light would then stay on the hull without its source. A
@@ -62,12 +65,29 @@ typedef struct ShipLightLook {
 } ShipLightLook;
 
 /* Sets *look to the parts that a profile hides, such as "Default" or
- * "Medical". The name can be written in any case. `json` is the model's JSON (GltfJson_Read). For a
- * craft's exterior model, give the craft model's JSON. As in the game, a
- * profile that hides nothing gives the parts of `Default`. Returns false
- * when it isn't a flight model, or when it has no such profile. `Default` is
- * never missing: it hides nothing in a model that doesn't have it. */
+ * "Medical". The name can be written in any case. `json` is the model's JSON
+ * (GltfJson_Read). For a craft's exterior model, give the craft model's JSON.
+ * As in the game, a profile that hides nothing gives the parts of `Default`.
+ * Returns false when it isn't a flight model, or when it has no such profile.
+ * `Default` is never missing: it hides nothing in a model that doesn't have
+ * it. */
 bool ship_light_profile_look(const char* json, size_t size, const char* profile, ShipLightLook* look);
+
+typedef struct ShipLightProfile {
+	char name[SHIP_LIGHT_PROFILE_NAME]; /* as in component sets, such as "default_2" */
+	ShipLightLook look;
+} ShipLightProfile;
+
+/* Lists all the profiles of a ship, with the parts that they hide in the
+ * model whose JSON is `json`. `craft_json` is the JSON of the craft model for
+ * an exterior model, and NULL otherwise. `default` comes first, and the
+ * others are sorted by name. The looks follow the same rules as
+ * ship_light_profile_look, and leave out the components that the model
+ * doesn't have, so profiles that look the same have equal looks. The caller
+ * frees *profiles. Returns false when one isn't a flight model, or when out
+ * of memory. */
+bool ship_light_list_profiles(const char* json, size_t size, const char* craft_json, size_t craft_size,
+							  ShipLightProfile** profiles, size_t* count);
 
 typedef enum ShipLightResult {
 	/* *pack holds the light pack of the bake. */
@@ -168,6 +188,12 @@ bool ship_light_write(const uint8_t* glb, size_t size, const ShipLightPack* pack
  * the model has no such light. */
 bool ship_light_extract(const uint8_t* glb, size_t size, const uint64_t key[2], uint8_t** pack,
 						size_t* pack_size, char* error, size_t error_size);
+
+/* Returns whether the ship lights of the model are exactly the ones of these
+ * bakes. `keys` has the default look's key first. With a `count` of 0,
+ * returns whether the model has no ship light. A model from an older version
+ * has one light without a key, which any single key matches. */
+bool ship_light_matches(const uint8_t* glb, size_t size, const uint64_t (*keys)[2], size_t count);
 
 /* Returns whether the model whose JSON chunk is `json` has a ship light.
  * A caller that reads only that chunk (GltfJson_Read) can tell this way

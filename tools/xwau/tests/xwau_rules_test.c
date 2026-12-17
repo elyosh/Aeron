@@ -1911,7 +1911,7 @@ static void test_mission_files(const char* scratch) {
 	snprintf(path, sizeof path, "%s/Missions/c.ini", game);
 	write_file(path, "[Objects]\nObjectProfile_fg_0 = None\n");
 	XwauMissions* missions = XwauMissions_Load(game, false);
-	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale),
+	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale, NULL),
 		  "mission files: written");
 	XwauMissions_Free(missions);
 	size_t size = 0;
@@ -2011,7 +2011,7 @@ static void test_mission_tie(const char* scratch) {
 	snprintf(path, sizeof path, "%s/FlightModels/Equipment0.LST", game);
 	write_file(path, "");
 	XwauMissions* missions = XwauMissions_Load(game, false);
-	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale),
+	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale, NULL),
 		  "mission_tie: mission file written");
 	XwauMissions_Free(missions);
 	size_t size = 0;
@@ -2315,7 +2315,7 @@ static void test_warhead_pools(const char* scratch) {
 	snprintf(path, sizeof path, "%s/Missions/w.tie", game);
 	write_tie(path, 3, kNames, kCrafts);
 	XwauMissions* missions = XwauMissions_Load(game, false);
-	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale),
+	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale, NULL),
 		  "warhead pools: mission file written");
 	XwauMissions_Free(missions);
 	size_t size = 0;
@@ -2392,7 +2392,7 @@ static void test_mission_settings(const char* scratch) {
 	write_file(path, "IsWarheadCollisionDamagesEnabled = 0\nTargetCraftKeyMethod = 1\n");
 
 	XwauMissions* missions = XwauMissions_Load(game, false);
-	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale),
+	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale, NULL),
 		  "mission settings: files written");
 	XwauMissions_Free(missions);
 	size_t size = 0;
@@ -2457,7 +2457,7 @@ static void test_model_swaps(const char* scratch) {
 	snprintf(path, sizeof path, "%s/Missions/s.tie", game);
 	write_tie(path, 2, kNames, kCrafts);
 	XwauMissions* missions = XwauMissions_Load(game, false);
-	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale),
+	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale, NULL),
 		  "model swaps: mission file written");
 	XwauMissions_Free(missions);
 	size_t size = 0;
@@ -2508,7 +2508,7 @@ static void test_craft_names(const char* scratch) {
 	snprintf(path, sizeof path, "%s/Missions/c.tie", game);
 	write_tie(path, 1, kNames, kCrafts);
 	XwauMissions* missions = XwauMissions_Load(game, false);
-	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale),
+	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale, NULL),
 		  "craft names: mission file written");
 	XwauMissions_Free(missions);
 	size_t size = 0;
@@ -2566,7 +2566,7 @@ static void test_front_planet(const char* scratch) {
 		write_tie(path, 1, kNames, kCrafts);
 	}
 	XwauMissions* missions = XwauMissions_Load(game, false);
-	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale),
+	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale, NULL),
 		  "front planet: mission files written");
 	XwauMissions_Free(missions);
 	size_t size = 0;
@@ -3139,7 +3139,7 @@ static void test_object_limits(const char* scratch) {
 	snprintf(path, sizeof path, "%s/Missions/n.tie", game);
 	write_tie(path, 1, kNames, kCrafts);
 	XwauMissions* missions = XwauMissions_Load(game, false);
-	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale),
+	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale, NULL),
 		  "object limits: mission files written");
 	XwauMissions_Free(missions);
 	size_t size = 0;
@@ -3184,7 +3184,7 @@ static void test_headlights(const char* scratch) {
 		write_tie(path, 1, kNames, kCrafts);
 	}
 	XwauMissions* missions = XwauMissions_Load(game, false);
-	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale),
+	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale, NULL),
 		  "headlights: mission files written");
 	XwauMissions_Free(missions);
 	size_t size = 0;
@@ -3915,7 +3915,7 @@ static void test_hyperspace(const char* scratch) {
 	free(text);
 
 	XwauMissions* missions = XwauMissions_Load(game, false);
-	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale),
+	check(missions && XwauMissionFiles_Write(game, missions, stock, out, &g_names, kDesignScale, NULL),
 		  "hyperspace: mission files written");
 	XwauMissions_Free(missions);
 	snprintf(path, sizeof path, "%s/missions/m1.yaml", out);

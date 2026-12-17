@@ -116,6 +116,7 @@
  */
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "xwau_config.h"
 #include "xwau_missions.h"
@@ -126,12 +127,29 @@
  * Returns false when out of memory. */
 bool XwauMissionFiles_ObjectLines(const char* game, const char* base, XwauLines* lines);
 
+/* A mission picks `profile` for a flight group whose craft loads `model` in
+ * that mission, after the model swaps. */
+typedef struct XwauUsedProfile {
+	char model[256];  /* its key (Xwau_ModelKey) */
+	char profile[64]; /* as in component sets (Xwau_EncodeName) */
+} XwauUsedProfile;
+
+typedef struct XwauUsedProfiles {
+	XwauUsedProfile* items;
+	size_t count;
+} XwauUsedProfiles;
+
+void XwauUsedProfiles_Free(XwauUsedProfiles* used);
+
 /* Writes the mission files under `out`. `stock_game` is the stock game's
  * folder, which has the .TIE files of the missions that the mod doesn't
  * change. The files use the names in `game_names`. `design_scale` is the
  * number of design pixels of the mod's frontend files in one 640x480 unit,
- * across and down. Returns false on an error. */
+ * across and down. Adds to `used` each pair of a model and a profile that the
+ * missions pick, once. The model may not have the profile. `used` may be
+ * NULL, and the caller frees it. Returns false on an error. */
 bool XwauMissionFiles_Write(const char* game, const XwauMissions* missions, const char* stock_game,
-							const char* out, const XwauNames* game_names, const int design_scale[2]);
+							const char* out, const XwauNames* game_names, const int design_scale[2],
+							XwauUsedProfiles* used);
 
 #endif /* AERON_XWAU_MISSION_FILES_H */
