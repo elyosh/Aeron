@@ -19,6 +19,7 @@
  * it doesn't go into another enclosed space. The interior is the bounding
  * box of the filled voxels. */
 
+#include "emissive_light.h"
 #include "emissive_light_trace.h"
 #include "interior_settings.h"
 
@@ -103,10 +104,13 @@ typedef struct Interior {
 void interior_free(Interior* interior);
 
 /* Finds the interior around `floor`. `tracer` must cover the model's
- * level-0 triangles (emissive_trace_create_solid). The search runs on up to
- * `jobs` threads, and gives the same result with any number of threads. */
+ * level-0 triangles (emissive_trace_create_solid). The search traces its
+ * rays on `gpu`, which it takes while it works, or on up to `jobs` threads
+ * when `gpu` is NULL. It gives the same result with any number of threads.
+ * On the GPU, rounding can make a voxel next to a limit come out the other
+ * way. Returns INTERIOR_FAILED when the GPU fails or memory runs out. */
 InteriorResult interior_find(const AeronFlightModel* model, const EmissiveTracer* tracer,
-							 const float floor[3], int jobs, Interior* interior);
+							 const float floor[3], int jobs, AeronEmissiveLightGpu* gpu, Interior* interior);
 
 /* Gets the floor point of a hangar model, which is its inside_hangar
  * hardpoint. Returns false when the model has no such hardpoint. */
@@ -122,10 +126,11 @@ bool interior_hangar_floor(const AeronFlightModel* model, float floor[3]);
  * `geometry_hash` is the hash of the geometry of the OPT file that the model
  * was converted from (interior_settings.h): the settings use it to tell
  * models with the same name apart. Pass 0 for a model that has no OPT file.
- * It then gets the default settings. */
+ * It then gets the default settings. The search runs on `gpu` or on `jobs`
+ * threads, as in interior_find. */
 InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, const InteriorSettings* settings,
-								 const char* name, uint64_t geometry_hash, int jobs, Interior* interior,
-								 InteriorEntry* entry);
+								 const char* name, uint64_t geometry_hash, int jobs, AeronEmissiveLightGpu* gpu,
+								 Interior* interior, InteriorEntry* entry);
 
 /* Loads a cooked GLB and looks up its settings like interior_find_glb, but
  * doesn't search. Returns false when the model doesn't load. */

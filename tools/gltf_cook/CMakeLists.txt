@@ -68,7 +68,7 @@ if(AERON_BUILD_TOOLS)
         emissive_light.c emissive_light_bake.c emissive_light_blob.c emissive_light_charts.c
         emissive_light_sight.c emissive_light_trace.c emissive_light_emitters.c emissive_light_lightmap.c
         emissive_light_tree.c emissive_light_compress.c emissive_light_gpu.c emissive_light_gpu_bvh.c
-        emissive_light_gpu_bake.c emissive_light_gpu_bounce.c emissive_light_gpu_rays.c
+        emissive_light_gpu_bake.c emissive_light_gpu_bounce.c emissive_light_gpu_rays.c probe_blur_gpu.c
         emissive_light_denoise.c effect_library_texels.c interior.c interior_light.c interior_probes.c
         interior_settings.c light_block.c light_levels.c light_pack.c ship_light.c)
     target_include_directories(aeron_gltf_cook_tool PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -89,7 +89,7 @@ if(AERON_BUILD_TOOLS)
     set(emissive_shader_names
         emissive_light_estimate emissive_light_total emissive_light_sample emissive_light_estimate_omni
         emissive_light_sample_omni emissive_light_bounce emissive_light_sky
-        emissive_light_rays emissive_light_denoise_input emissive_light_denoise_output)
+        emissive_light_rays emissive_light_denoise_input emissive_light_denoise_output probe_ggx)
     set(emissive_shader_sources)
     foreach(name IN LISTS emissive_shader_names)
         list(APPEND emissive_shader_sources ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${name}.comp.hlsl)

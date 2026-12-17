@@ -108,6 +108,15 @@ typedef struct EnvBakeProbesInput {
 	int size;             /* the face size of the cubes: a power of two from 16 to 2048 */
 	int specular_samples; /* GGX samples per texel: 16 to 65536 */
 	int jobs;
+	/* Blurs the specular cubes in place of envmap_ggx_prefilter, such as on
+	 * a GPU, or NULL to blur them on the CPU. It gets the `count` probes'
+	 * radiance cubes, with their box mips, and as many cubes of the same size
+	 * and levels to fill as envmap_ggx_prefilter does, with `samples`
+	 * samples per texel. When it returns false, the bake fails. Its results
+	 * can differ from the CPU's by rounding. */
+	bool (*prefilter)(void* context, struct EnvCube* out, const struct EnvCube* src, unsigned count,
+					  int samples);
+	void* prefilter_context;
 } EnvBakeProbesInput;
 
 /* The result of a probes bake from memory: the files that

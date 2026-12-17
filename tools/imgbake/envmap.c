@@ -433,18 +433,12 @@ void envmap_axis_irradiance(const EnvCube* src, float out[7][3]) {
 
 /* ---- GGX prefiltering ------------------------------------------------ */
 
-typedef struct GgxSample {
-	float l[3];   /* tangent-space light direction, N = V = +Z */
-	float weight; /* N.L */
-	float lod;
-} GgxSample;
-
 typedef struct GgxContext {
 	EnvCube* out;
 	const EnvCube* src;
 	int level;
 	float base_lod; /* level 0: src lod matching out's size */
-	const GgxSample* samples;
+	const EnvGgxSample* samples;
 	int sample_count;
 } GgxContext;
 
@@ -458,7 +452,7 @@ static float radical_inverse(uint32_t bits) {
 }
 
 /* Importance samples for one roughness. Returns the number kept (N.L > 0). */
-static int ggx_build_samples(GgxSample* out, int sample_count, float roughness, int src_size,
+static int ggx_build_samples(EnvGgxSample* out, int sample_count, float roughness, int src_size,
 							 int src_levels) {
 	const float alpha = roughness * roughness;
 	const float a2 = alpha * alpha;
@@ -519,7 +513,7 @@ static void ggx_row(void* context, int face, int y) {
 		double sum[3] = { 0.0, 0.0, 0.0 };
 		double total = 0.0;
 		for (int i = 0; i < ctx->sample_count; ++i) {
-			const GgxSample* s = &ctx->samples[i];
+			const EnvGgxSample* s = &ctx->samples[i];
 			float l[3];
 			for (int c = 0; c < 3; ++c)
 				l[c] = tangent[c] * s->l[0] + bitangent[c] * s->l[1] + normal[c] * s->l[2];
@@ -537,20 +531,28 @@ static void ggx_row(void* context, int face, int y) {
 	}
 }
 
-void envmap_ggx_prefilter(EnvCube* out, const EnvCube* src, int samples, int jobs) {
-	GgxSample* buffer = (GgxSample*)malloc((size_t)samples * sizeof *buffer);
-	if (!buffer)
-		return;
-	const int levels = out->level_count;
-	for (int level = 0; level < levels; ++level) {
-		GgxContext ctx = { out, src, level, 0.0f, buffer, 0 };
-		if (level == 0) {
-			ctx.base_lod = log2f((float)src->size / (float)out->size);
-		} else {
-			const float roughness = (float)level / (float)(levels - 1);
-			ctx.sample_count = ggx_build_samples(buffer, samples, roughness, src->size, src->level_count);
-		}
-		env_parallel_rows(envmap_level_size(out, level), jobs, ggx_row, &ctx);
+int envmap_ggx_samples(EnvGgxSample* out, int samples, const EnvCube* out_cube, const EnvCube* src, int level) {
+	const float roughness = (float)level / (float)(out_cube->level_count - 1);
+	return ggx_build_samples(out, samples, roughness, src->size, src->level_count);
+}
+
+void envmap_ggx_prefilter_level(EnvCube* out, const EnvCube* src, int level, int samples, int jobs) {
+	EnvGgxSample* buffer = NULL;
+	GgxContext ctx = { out, src, level, 0.0f, NULL, 0 };
+	if (level == 0) {
+		ctx.base_lod = log2f((float)src->size / (float)out->size);
+	} else {
+		buffer = (EnvGgxSample*)malloc((size_t)samples * sizeof *buffer);
+		if (!buffer)
+			return;
+		ctx.samples = buffer;
+		ctx.sample_count = envmap_ggx_samples(buffer, samples, out, src, level);
 	}
+	env_parallel_rows(envmap_level_size(out, level), jobs, ggx_row, &ctx);
 	free(buffer);
+}
+
+void envmap_ggx_prefilter(EnvCube* out, const EnvCube* src, int samples, int jobs) {
+	for (int level = 0; level < out->level_count; ++level)
+		envmap_ggx_prefilter_level(out, src, level, samples, jobs);
 }

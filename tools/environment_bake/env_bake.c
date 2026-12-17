@@ -943,24 +943,37 @@ static bool bake_probe_cubes(const EnvBakeProbesInput* in, EnvBakeProbesOutput* 
 	const int levels = envmap_mip_count(size);
 	const size_t face_bytes = (size_t)size * (size_t)size * 3u * sizeof(float);
 	EnvCube* cubes = (EnvCube*)calloc(count, sizeof *cubes);
+	/* The prefilter callback gets every probe's radiance at once. The CPU
+	 * only needs one at a time. */
+	const uint32_t sources = in->prefilter ? count : 1u;
+	EnvCube* radiance = (EnvCube*)calloc(sources, sizeof *radiance);
 	const float** images = (const float**)malloc((size_t)levels * 6u * count * sizeof *images);
 	int sizes[ENVMAP_MAX_LEVELS];
 	const double start = now_seconds();
-	bool ok = cubes && images;
+	bool ok = cubes && radiance && images;
 	for (uint32_t p = 0; ok && p < count; ++p) {
-		EnvCube radiance;
-		memset(&radiance, 0, sizeof radiance);
-		ok = envmap_cube_alloc(&radiance, size, levels) && envmap_cube_alloc(&cubes[p], size, levels);
+		EnvCube* source = &radiance[in->prefilter ? p : 0u];
+		if (!in->prefilter)
+			envmap_cube_free(source);
+		ok = envmap_cube_alloc(source, size, levels) && envmap_cube_alloc(&cubes[p], size, levels);
 		if (ok) {
 			for (int face = 0; face < 6; ++face)
-				memcpy(radiance.faces[0][face], in->probe_faces[6u * p + (uint32_t)face], face_bytes);
-			envmap_build_box_mips(&radiance);
-			envmap_ggx_prefilter(&cubes[p], &radiance, in->specular_samples, in->jobs);
+				memcpy(source->faces[0][face], in->probe_faces[6u * p + (uint32_t)face], face_bytes);
+			envmap_build_box_mips(source);
+			if (!in->prefilter)
+				envmap_ggx_prefilter(&cubes[p], source, in->specular_samples, in->jobs);
 		}
-		envmap_cube_free(&radiance);
 	}
 	if (!ok)
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: out of memory");
+	if (ok && in->prefilter &&
+		!in->prefilter(in->prefilter_context, cubes, radiance, count, in->specular_samples)) {
+		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: the GPU has no room for the probes' blur, or failed");
+		ok = false;
+	}
+	for (uint32_t p = 0; radiance && p < sources; ++p)
+		envmap_cube_free(&radiance[p]);
+	free(radiance);
 	const double blurred = now_seconds();
 	if (ok) {
 		for (int level = 0; level < levels; ++level) {
@@ -976,9 +989,9 @@ static bool bake_probe_cubes(const EnvBakeProbesInput* in, EnvBakeProbesOutput* 
 		ToolLog_Write(
 			TOOL_LOG_DETAIL,
 			"cubes: %u probes, %d px, %d roughness levels, %d samples, %.2f MiB. The blur took %.2f s "
-			"and BC6H %.2f s",
+			"on the %s and BC6H %.2f s",
 			count, size, levels, in->specular_samples, (double)out->cubes_size / (1024.0 * 1024.0),
-			blurred - start, now_seconds() - blurred);
+			blurred - start, in->prefilter ? "GPU" : "CPU", now_seconds() - blurred);
 	for (uint32_t p = 0; cubes && p < count; ++p)
 		envmap_cube_free(&cubes[p]);
 	free(cubes);

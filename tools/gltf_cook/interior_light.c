@@ -17,6 +17,7 @@
 #include "light_levels.h"
 #include "light_pack.h"
 #include "png_write.h"
+#include "probe_blur_gpu.h"
 
 #include "aeron/asset/flight_emissive_light.h"
 #include "aeron/asset/flight_names.h"
@@ -1099,7 +1100,9 @@ static bool write_parts(const uint8_t* glb, size_t size, const InteriorParts* pa
 
 /* Blurs and compresses the probes into `baked`, which the caller frees
  * with EnvBake_ProbesFree. */
-static bool blur_probes(const InteriorProbes* probes, int jobs, EnvBakeProbesOutput* baked) {
+/* Blurs the probes on the GPU. */
+static bool blur_probes(const InteriorProbes* probes, int jobs, AeronEmissiveLightGpu* gpu,
+						EnvBakeProbesOutput* baked) {
 	const uint32_t face_count = 6 * probes->layout.probe_count;
 	const float** faces = malloc((face_count + 1) * sizeof *faces);
 	if (!faces) {
@@ -1116,6 +1119,8 @@ static bool blur_probes(const InteriorProbes* probes, int jobs, EnvBakeProbesOut
 		.size = probes->size,
 		.specular_samples = PROBE_SPECULAR_SAMPLES,
 		.jobs = jobs,
+		.prefilter = probe_blur_gpu,
+		.prefilter_context = gpu,
 	};
 	const bool ok = EnvBake_ProbesFromMemory(&input, baked) == ENV_BAKE_OK;
 	free(faces);
@@ -1303,7 +1308,7 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 					  LOG_PREFIX "%s: the model already has an emissive light block from another bake, so it "
 								 "keeps it and gets no lightmap",
 					  name);
-	ok = ok && blur_probes(&probes, jobs, &baked);
+	ok = ok && blur_probes(&probes, jobs, gpu, &baked);
 	if (ok && !kept_block && !aeron_emissive_light_write(surface.block, &block, &block_size)) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: out of memory", name);
 		ok = false;

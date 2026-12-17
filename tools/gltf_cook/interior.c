@@ -1,6 +1,7 @@
 #include "interior.h"
 
 #include "cooked_glb.h"
+#include "emissive_light_gpu_rays.h"
 #include "emissive_light_model.h"
 #include "envmap.h"
 #include "tool_log.h"
@@ -29,6 +30,8 @@
  * out of the Super Star Destroyer bay. With 64 rays, the boxes stay within a
  * few voxels for any rotation. */
 #define ESCAPE_RAYS 64
+/* The rays of a voxel's test: the escape rays, then the ray straight up. */
+#define CLASSIFY_RAYS (ESCAPE_RAYS + 1)
 #define ESCAPE_MAX 0.35f
 #define BACK_MAX 0.3f
 /* A ray that hits nothing within this distance leaves the model. */
@@ -67,6 +70,12 @@ typedef struct Voxel {
 static const int32_t STEPS[6][3] = { { 1, 0, 0 },  { -1, 0, 0 }, { 0, 1, 0 },
 									 { 0, -1, 0 }, { 0, 0, 1 },  { 0, 0, -1 } };
 
+/* What a voxel's rays hit, counted as classify counts them. */
+typedef struct RayCounts {
+	uint32_t escape, back;
+	bool covered;
+} RayCounts;
+
 typedef struct Search {
 	const AeronGltfModel* render;
 	const EmissiveTracer* tracer;
@@ -91,6 +100,18 @@ typedef struct Search {
 	/* Voxels that still need to be classified. */
 	uint32_t* todo;
 	uint32_t todo_count, todo_capacity;
+
+	/* The model on the GPU, or NULL when the rays are traced on the CPU. */
+	EmissiveGpuRays* gpu_rays;
+	/* EMISSIVE_GPU_NO_ROOM once the GPU has failed. */
+	EmissiveGpuResult gpu_result;
+	/* The steps of the layer that the GPU tests, as indices into
+	 * open_steps. */
+	uint32_t* tests;
+	uint32_t test_count, test_capacity;
+	/* The GPU's counts for each voxel of todo. */
+	RayCounts* counts;
+	uint32_t counts_capacity;
 } Search;
 
 static void center(const Search* s, const int32_t c[3], float p[3]) {
@@ -176,6 +197,26 @@ static bool reserve(uint32_t** array, uint32_t* capacity, uint32_t wanted) {
 	return true;
 }
 
+static const float UP[3] = { 0.0f, 0.0f, 1.0f };
+
+/* Tells whether escape ray k, which hit `triangle`, hit its back face. */
+static bool hits_back(const Search* s, int k, uint32_t triangle) {
+	float front[3];
+	emissive_triangle_front(s->render, triangle, front);
+	return front[0] * s->dirs[k][0] + front[1] * s->dirs[k][1] + front[2] * s->dirs[k][2] > 0.0f;
+}
+
+/* Sets a voxel's state from what its rays hit. */
+static void classify_counts(const Search* s, Voxel* v, uint32_t escape, uint32_t back, bool covered) {
+	float p[3];
+	center(s, v->c, p);
+	v->escape = (float)escape / ESCAPE_RAYS;
+	v->back = (float)back / ESCAPE_RAYS;
+	const bool open =
+		p[2] >= s->floor_z - BELOW_FLOOR && v->escape <= ESCAPE_MAX && v->back <= BACK_MAX && covered;
+	v->state |= VOXEL_CLASSIFIED | (open ? VOXEL_OPEN : 0u) | (covered ? VOXEL_COVERED : 0u);
+}
+
 /* Tests whether a voxel can be part of the interior. */
 static void classify(const Search* s, Voxel* v) {
 	float p[3];
@@ -183,23 +224,14 @@ static void classify(const Search* s, Voxel* v) {
 	uint32_t escape = 0, back = 0;
 	for (int k = 0; k < ESCAPE_RAYS; ++k) {
 		EmissiveHit hit;
-		if (!emissive_trace_closest(s->tracer, p, s->dirs[k], REACH, ALL_PARTS, &hit)) {
+		if (!emissive_trace_closest(s->tracer, p, s->dirs[k], REACH, ALL_PARTS, &hit))
 			++escape;
-			continue;
-		}
-		float front[3];
-		emissive_triangle_front(s->render, hit.triangle, front);
-		if (front[0] * s->dirs[k][0] + front[1] * s->dirs[k][1] + front[2] * s->dirs[k][2] > 0.0f)
+		else if (hits_back(s, k, hit.triangle))
 			++back;
 	}
-	static const float up[3] = { 0.0f, 0.0f, 1.0f };
 	EmissiveHit hit;
-	const bool covered = emissive_trace_closest(s->tracer, p, up, REACH, ALL_PARTS, &hit);
-	v->escape = (float)escape / ESCAPE_RAYS;
-	v->back = (float)back / ESCAPE_RAYS;
-	const bool open =
-		p[2] >= s->floor_z - BELOW_FLOOR && v->escape <= ESCAPE_MAX && v->back <= BACK_MAX && covered;
-	v->state |= VOXEL_CLASSIFIED | (open ? VOXEL_OPEN : 0u) | (covered ? VOXEL_COVERED : 0u);
+	const bool covered = emissive_trace_closest(s->tracer, p, UP, REACH, ALL_PARTS, &hit);
+	classify_counts(s, v, escape, back, covered);
 }
 
 static void classify_task(void* context, int index) {
@@ -220,6 +252,95 @@ static void step_task(void* context, int index) {
 	EmissiveHit hit;
 	s->open_steps[index] = !emissive_trace_closest(s->tracer, p, dir, VOXEL, ALL_PARTS, &hit);
 }
+
+/* The GPU rays of the step tests: from a voxel's centre to its neighbour's. */
+static void make_step_rays(void* context, uint64_t first, uint32_t count, EmissiveGpuRay* rays) {
+	const Search* s = context;
+	for (uint32_t r = 0; r < count; ++r) {
+		const uint32_t index = s->tests[first + r];
+		const int32_t* step = STEPS[index % 6];
+		EmissiveGpuRay* ray = &rays[r];
+		center(s, s->voxels[s->layer[index / 6]].c, ray->origin);
+		ray->length = VOXEL;
+		for (int k = 0; k < 3; ++k)
+			ray->direction[k] = (float)step[k];
+		ray->reserved = 0;
+	}
+}
+
+static void take_step_hits(void* context, uint64_t first, uint32_t count, const EmissiveGpuHit* hits) {
+	Search* s = context;
+	for (uint32_t r = 0; r < count; ++r)
+		s->open_steps[s->tests[first + r]] = hits[r].triangle == EMISSIVE_TRACE_NO_HIT;
+}
+
+/* The GPU rays of the voxels of todo: CLASSIFY_RAYS each. */
+static void make_classify_rays(void* context, uint64_t first, uint32_t count, EmissiveGpuRay* rays) {
+	const Search* s = context;
+	for (uint32_t r = 0; r < count; ++r) {
+		const uint64_t at = first + r;
+		const int k = (int)(at % CLASSIFY_RAYS);
+		EmissiveGpuRay* ray = &rays[r];
+		center(s, s->voxels[s->todo[at / CLASSIFY_RAYS]].c, ray->origin);
+		ray->length = REACH;
+		memcpy(ray->direction, k < ESCAPE_RAYS ? s->dirs[k] : UP, sizeof ray->direction);
+		ray->reserved = 0;
+	}
+}
+
+static void take_classify_hits(void* context, uint64_t first, uint32_t count, const EmissiveGpuHit* hits) {
+	Search* s = context;
+	for (uint32_t r = 0; r < count; ++r) {
+		const uint64_t at = first + r;
+		const int k = (int)(at % CLASSIFY_RAYS);
+		RayCounts* counts = &s->counts[at / CLASSIFY_RAYS];
+		const uint32_t triangle = hits[r].triangle;
+		if (k == ESCAPE_RAYS)
+			counts->covered = triangle != EMISSIVE_TRACE_NO_HIT;
+		else if (triangle == EMISSIVE_TRACE_NO_HIT)
+			++counts->escape;
+		else if (hits_back(s, k, triangle & ~EMISSIVE_GPU_HIT_BACK))
+			++counts->back;
+	}
+}
+
+/* Runs the step tests of the layer on the GPU. Returns false when the GPU
+ * fails or memory runs out. */
+static bool gpu_steps(Search* s, uint32_t steps) {
+	s->test_count = 0;
+	for (uint32_t i = 0; i < steps; ++i) {
+		if (s->open_steps[i] == 2)
+			continue;
+		if (!reserve(&s->tests, &s->test_capacity, s->test_count + 1))
+			return false;
+		s->tests[s->test_count++] = i;
+	}
+	s->gpu_result = emissive_gpu_rays_trace(s->gpu_rays, s->test_count, make_step_rays, take_step_hits, s);
+	return s->gpu_result == EMISSIVE_GPU_DONE;
+}
+
+/* Classifies the voxels of todo on the GPU. Returns false when the GPU
+ * fails or memory runs out. */
+static bool gpu_classify(Search* s) {
+	if (s->todo_count > s->counts_capacity) {
+		RayCounts* grown = realloc(s->counts, (size_t)s->todo_count * sizeof *grown);
+		if (!grown)
+			return false;
+		s->counts = grown;
+		s->counts_capacity = s->todo_count;
+	}
+	memset(s->counts, 0, (size_t)s->todo_count * sizeof *s->counts);
+	s->gpu_result = emissive_gpu_rays_trace(s->gpu_rays, (uint64_t)s->todo_count * CLASSIFY_RAYS,
+											make_classify_rays, take_classify_hits, s);
+	if (s->gpu_result != EMISSIVE_GPU_DONE)
+		return false;
+	for (uint32_t i = 0; i < s->todo_count; ++i) {
+		const RayCounts* c = &s->counts[i];
+		classify_counts(s, &s->voxels[s->todo[i]], c->escape, c->back, c->covered);
+	}
+	return true;
+}
+
 
 /* Spreads ESCAPE_RAYS directions evenly over the sphere (a Fibonacci set). */
 static void sphere_directions(float dirs[ESCAPE_RAYS][3]) {
@@ -257,6 +378,8 @@ static void free_search(Search* s) {
 	free(s->next);
 	free(s->open_steps);
 	free(s->todo);
+	free(s->tests);
+	free(s->counts);
 }
 
 /* Fills the interior from the start voxel. It processes the layers in order,
@@ -286,7 +409,10 @@ static bool fill(Search* s, int jobs, Interior* interior) {
 			if (s->open_steps[i] != 2)
 				++interior->rays;
 		}
-		envmap_parallel_for((int)steps, jobs, step_task, s);
+		if (!s->gpu_rays)
+			envmap_parallel_for((int)steps, jobs, step_task, s);
+		else if (!gpu_steps(s, steps))
+			return false;
 
 		/* List the neighbours that the layer can reach. */
 		s->todo_count = 0;
@@ -306,7 +432,10 @@ static bool fill(Search* s, int jobs, Interior* interior) {
 		}
 		for (uint32_t i = 0; i < s->todo_count; ++i)
 			s->voxels[s->todo[i]].state &= ~VOXEL_CLASSIFIED;
-		envmap_parallel_for((int)s->todo_count, jobs, classify_task, s);
+		if (!s->gpu_rays)
+			envmap_parallel_for((int)s->todo_count, jobs, classify_task, s);
+		else if (!gpu_classify(s))
+			return false;
 		interior->rays += (uint64_t)s->todo_count * (ESCAPE_RAYS + 1);
 
 		/* Accept the neighbours, in order. */
@@ -349,7 +478,7 @@ static bool fill(Search* s, int jobs, Interior* interior) {
 }
 
 InteriorResult interior_find(const AeronFlightModel* model, const EmissiveTracer* tracer,
-							 const float floor[3], int jobs, Interior* interior) {
+							 const float floor[3], int jobs, AeronEmissiveLightGpu* gpu, Interior* interior) {
 	const uint64_t begin = Aeron_NowUs();
 	memset(interior, 0, sizeof *interior);
 	memcpy(interior->floor, floor, sizeof interior->floor);
@@ -378,7 +507,16 @@ InteriorResult interior_find(const AeronFlightModel* model, const EmissiveTracer
 		goto done;
 	}
 
-	if (!fill(&s, jobs, interior))
+	if (gpu) {
+		emissive_gpu_lock(gpu);
+		s.gpu_rays = emissive_gpu_rays_open(gpu, tracer, ALL_PARTS, &s.gpu_result);
+	}
+	const bool filled = (!gpu || s.gpu_rays) && fill(&s, jobs, interior);
+	emissive_gpu_rays_close(s.gpu_rays);
+	s.gpu_rays = NULL;
+	if (gpu)
+		emissive_gpu_unlock(gpu);
+	if (!filled)
 		goto done;
 
 	float lo[3] = { INFINITY, INFINITY, INFINITY }, hi[3] = { -INFINITY, -INFINITY, -INFINITY };
@@ -422,7 +560,9 @@ done:
 	free_search(&s);
 	interior->seconds = (double)(Aeron_NowUs() - begin) / 1e6;
 	if (result == INTERIOR_FAILED)
-		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "out of memory");
+		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s", s.gpu_result == EMISSIVE_GPU_NO_ROOM
+														   ? "the GPU has no room for the search, or failed"
+														   : "out of memory");
 	return result;
 }
 
@@ -487,8 +627,8 @@ bool interior_entry_glb(const uint8_t* bytes, size_t size, const InteriorSetting
 }
 
 InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, const InteriorSettings* settings,
-								 const char* name, uint64_t geometry_hash, int jobs, Interior* interior,
-								 InteriorEntry* entry) {
+								 const char* name, uint64_t geometry_hash, int jobs, AeronEmissiveLightGpu* gpu,
+								 Interior* interior, InteriorEntry* entry) {
 	AeronFlightModel model;
 	AeronFaceBvh* bvh = NULL;
 	EmissiveTracer* tracer = NULL;
@@ -552,7 +692,7 @@ InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, const Interi
 		goto done;
 	float floor[3];
 	memcpy(floor, interior->floor, sizeof floor);
-	result = interior_find(&model, tracer, floor, jobs, interior);
+	result = interior_find(&model, tracer, floor, jobs, gpu, interior);
 
 done:
 	emissive_trace_free(tracer);

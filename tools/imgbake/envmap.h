@@ -85,6 +85,22 @@ void envmap_axis_irradiance(const EnvCube* src, float out[7][3]);
  * solid angle. Level 0 is `src` resampled to `out`'s size. Requires `src`
  * box mips. */
 void envmap_ggx_prefilter(EnvCube* out, const EnvCube* src, int samples, int jobs);
+/* Level `level` of envmap_ggx_prefilter alone. */
+void envmap_ggx_prefilter_level(EnvCube* out, const EnvCube* src, int level, int samples, int jobs);
+
+/* A sample of envmap_ggx_prefilter, for a texel whose normal is +Z. */
+typedef struct EnvGgxSample {
+	float l[3];   /* the direction to read, in the texel's tangent frame */
+	float weight; /* N.L */
+	float lod;    /* the level of `src` to read */
+} EnvGgxSample;
+
+/* Writes into `out` the samples that envmap_ggx_prefilter takes for
+ * level `level` of `out_cube`, from 1 to its last level, out of `samples`.
+ * Returns how many it keeps: the ones with N.L > 0. Each texel's value is
+ * the mean of `src` sampled at these, weighted by their N.L, with the
+ * texel's tangent frame as in envmap.c. Lets a GPU apply the same filter. */
+int envmap_ggx_samples(EnvGgxSample* out, int samples, const EnvCube* out_cube, const EnvCube* src, int level);
 
 #ifdef __cplusplus
 }

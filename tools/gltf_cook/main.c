@@ -97,8 +97,9 @@ static void usage(void) {
 					"                       [--light-samples N] [--hot-samples N] [--threads N] [--verbose]\n"
 					"       aeron_gltf_cook --light-pack-extract <model.glb> --key <key> --out <pack.aelp>\n"
 					"       aeron_gltf_cook --light-pack-attach <model.glb> <pack.aelp> [--key <key>]\n"
-					"       aeron_gltf_cook --interior-light <model.glb> [--find-only] [--settings FILE]\n"
-					"                       [--opt FILE] [--effects-dir <dir>] [--debug-dir <dir>]\n"
+					"       aeron_gltf_cook --interior-light <model.glb> [--find-only] [--cpu-search]\n"
+					"                       [--settings FILE] [--opt FILE] [--effects-dir <dir>]\n"
+					"                       [--debug-dir <dir>]\n"
 					"                       [--force] [--light-samples N] [--hot-samples N] [--threads N]\n"
 					"                       [--verbose]\n"
 					"       aeron_gltf_cook --ship-light <model.glb> [--skip-tags a,b,c]\n"
@@ -173,7 +174,9 @@ static void usage(void) {
 					"with --key, a pack with another key.\n"
 					"\n"
 					"--interior-light finds the interior of a cooked model: the enclosed\n"
-					"space around its inside_hangar hardpoint, such as a hangar bay.\n"
+					"space around its inside_hangar hardpoint, such as a hangar bay. The\n"
+					"search traces its rays on the GPU, or on the CPU with --cpu-search,\n"
+					"to compare: rounding can move a wall of the interior by a voxel.\n"
 					"--settings reads resources/remaster/interior_light.yaml. An entry for\n"
 					"the model there can set the box, which replaces the search, or turn off\n"
 					"the bake. The file tells models with the same name apart by the\n"
@@ -630,17 +633,17 @@ static const char* floor_reflection_text(InteriorFloorReflection reflection) {
 }
 
 /* Bakes the interior light of the model at `path`: its probes and its
- * lightmap (interior_light.h). */
+ * lightmap (interior_light.h). `gpu` is NULL when it didn't open. */
 static int bake_interior(const char* path, const char* name, const Interior* interior,
 						 const InteriorEntry* entry, const AeronEmissiveLightSamples* samples,
-						 const char* effects_dir, int threads, const char* debug_dir, bool force) {
+						 const char* effects_dir, int threads, const char* debug_dir, bool force,
+						 AeronEmissiveLightGpu* gpu) {
 	uint8_t* bytes = NULL;
 	size_t size = 0;
 	if (!read_whole_file(path, &bytes, &size)) {
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] can't read %s", path);
 		return 1;
 	}
-	AeronEmissiveLightGpu* gpu = open_light_gpu();
 	uint8_t* out = NULL;
 	size_t out_size = 0;
 	InteriorLightReport report;
@@ -648,7 +651,6 @@ static int bake_interior(const char* path, const char* name, const Interior* int
 	if (gpu)
 		result = interior_light_bake_glb(bytes, size, name, interior, entry, samples, effects_dir, threads,
 										 gpu, debug_dir, force, &out, &out_size, &report);
-	aeron_emissive_light_gpu_close(gpu);
 	if (result == INTERIOR_LIGHT_KEPT)
 		ToolLog_Write(TOOL_LOG_INFO,
 					  "[aeron_gltf_cook] interior light: %s: the model already has probes from another bake, "
@@ -826,13 +828,18 @@ static int bake_ship_light(int argc, char** argv) {
 	return ok ? 0 : 1;
 }
 
+static int report_interior(const char* path, const char* name, uint64_t geometry, InteriorResult result,
+						   Interior* interior, const InteriorEntry* entry, const AeronEmissiveLightSamples* samples,
+						   const char* effects_dir, int threads, const char* debug_dir, bool find_only, bool force,
+						   AeronEmissiveLightGpu* gpu);
+
 static int find_interior(int argc, char** argv) {
 	const char* path = argc > 2 ? argv[2] : NULL;
 	const char* settings_path = NULL;
 	const char* opt_path = NULL;
 	const char* effects_dir = NULL;
 	const char* debug_dir = NULL;
-	bool find_only = false, force = false;
+	bool find_only = false, force = false, cpu_search = false;
 	int threads = Aeron_CpuThreadCount();
 	AeronEmissiveLightSamples samples = { 0 };
 	if (!path || path[0] == '-')
@@ -841,6 +848,8 @@ static int find_interior(int argc, char** argv) {
 		const char* a = argv[i];
 		if (strcmp(a, "--find-only") == 0) {
 			find_only = true;
+		} else if (strcmp(a, "--cpu-search") == 0) {
+			cpu_search = true;
 		} else if (strcmp(a, "--settings") == 0 && i + 1 < argc) {
 			settings_path = argv[++i];
 		} else if (strcmp(a, "--opt") == 0 && i + 1 < argc) {
@@ -898,44 +907,59 @@ static int find_interior(int argc, char** argv) {
 	}
 	char name[256];
 	model_name(path, name, sizeof name);
+	/* The search and the bake share the GPU. The bake needs it, and the
+	 * search runs on the CPU without it. */
+	AeronEmissiveLightGpu* gpu = find_only && cpu_search ? NULL : open_light_gpu();
 	Interior interior;
 	InteriorEntry entry;
-	const InteriorResult result =
-		interior_find_glb(bytes, size, settings, name, geometry, threads, &interior, &entry);
+	const InteriorResult result = interior_find_glb(bytes, size, settings, name, geometry, threads,
+													cpu_search ? NULL : gpu, &interior, &entry);
 	free(bytes);
 	interior_settings_free(settings);
+	const int status = report_interior(path, name, geometry, result, &interior, &entry, &samples, effects_dir,
+									   threads, debug_dir, find_only, force, gpu);
+	aeron_emissive_light_gpu_close(gpu);
+	return status;
+}
+
+/* Reports the interior that find_interior found, and bakes it unless
+ * `find_only` is true. */
+static int report_interior(const char* path, const char* name, uint64_t geometry, InteriorResult result,
+						   Interior* interior, const InteriorEntry* entry, const AeronEmissiveLightSamples* samples,
+						   const char* effects_dir, int threads, const char* debug_dir, bool find_only, bool force,
+						   AeronEmissiveLightGpu* gpu) {
 	char geometry_text[40] = "";
 	if (geometry)
 		snprintf(geometry_text, sizeof geometry_text, ". Geometry: %016llx", (unsigned long long)geometry);
-	if (entry.tunnel)
+	if (entry->tunnel)
 		ToolLog_Write(TOOL_LOG_INFO,
 					  "[aeron_gltf_cook] %s: the settings file lists it as a tunnel, with light strength %g",
-					  name, entry.light_strength);
+					  name, entry->light_strength);
 	const char* without_entry =
-		entry.tunnel ? "the tunnels' settings and the model's bounds" : "the default settings and the search";
-	if (entry.matched && entry.bake && entry.tunnel) {
+		entry->tunnel ? "the tunnels' settings and the model's bounds" : "the default settings and the search";
+	if (entry->matched && entry->bake && entry->tunnel) {
 		ToolLog_Write(TOOL_LOG_INFO,
 					  "[aeron_gltf_cook] %s: using its settings entry (geometry %016llx): box from the %s, "
 					  "light strength %g",
-					  name, (unsigned long long)geometry, entry.has_box ? "file" : "model's bounds",
-					  entry.light_strength);
-	} else if (entry.matched && entry.bake) {
+					  name, (unsigned long long)geometry, entry->has_box ? "file" : "model's bounds",
+					  entry->light_strength);
+	} else if (entry->matched && entry->bake) {
 		ToolLog_Write(
 			TOOL_LOG_INFO,
 			"[aeron_gltf_cook] %s: using its settings entry (geometry %016llx): box from the %s, light "
 			"strength %g, floor reflection %s",
-			name, (unsigned long long)geometry, entry.has_box ? "file" : "search", entry.light_strength,
-			floor_reflection_text(entry.floor_reflection));
-	} else if (!geometry && entry.name_entries > 0) {
+			name, (unsigned long long)geometry, entry->has_box ? "file" : "search", entry->light_strength,
+			floor_reflection_text(entry->floor_reflection));
+	} else if (!geometry && entry->name_entries > 0) {
 		ToolLog_Write(TOOL_LOG_WARNING,
 					  "[aeron_gltf_cook] %s: the settings file has %u %s for this name. To use one, give "
 					  "the model's OPT file with --opt. Using %s",
-					  name, entry.name_entries, entry.name_entries == 1 ? "entry" : "entries", without_entry);
-	} else if (!entry.matched && entry.name_entries > 0) {
+					  name, entry->name_entries, entry->name_entries == 1 ? "entry" : "entries", without_entry);
+	} else if (!entry->matched && entry->name_entries > 0) {
 		ToolLog_Write(TOOL_LOG_WARNING,
 					  "[aeron_gltf_cook] %s: the settings file has %u %s for this name, but none for "
 					  "geometry %016llx. Using %s",
-					  name, entry.name_entries, entry.name_entries == 1 ? "entry" : "entries",
+					  name, entry->name_entries, entry->name_entries == 1 ? "entry" : "entries",
 					  (unsigned long long)geometry, without_entry);
 	}
 	switch (result) {
@@ -956,8 +980,8 @@ static int find_interior(int argc, char** argv) {
 						  "[aeron_gltf_cook] %s: no interior above the floor point. Of the rays from there, "
 						  "%.0f%% leave the model and %.0f%% hit the back of a face, and the ray straight up "
 						  "%s%s",
-						  name, 100.0 * interior.start_escape, 100.0 * interior.start_back,
-						  interior.start_covered ? "hits the model" : "leaves the model", geometry_text);
+						  name, 100.0 * interior->start_escape, 100.0 * interior->start_back,
+						  interior->start_covered ? "hits the model" : "leaves the model", geometry_text);
 			return 1;
 		case INTERIOR_FOUND:
 			break;
@@ -965,28 +989,28 @@ static int find_interior(int argc, char** argv) {
 	float size_m[3], center_m[3];
 	/* Round first, so that a box bottom a few centimetres above the floor
 	 * point doesn't print as -0.0. */
-	const float below = roundf(10.0f * (interior.floor[2] - interior.min[2])) / 10.0f + 0.0f;
+	const float below = roundf(10.0f * (interior->floor[2] - interior->min[2])) / 10.0f + 0.0f;
 	for (int k = 0; k < 3; ++k) {
-		size_m[k] = interior.max[k] - interior.min[k];
-		center_m[k] = 0.5f * (interior.max[k] + interior.min[k]);
+		size_m[k] = interior->max[k] - interior->min[k];
+		center_m[k] = 0.5f * (interior->max[k] + interior->min[k]);
 	}
-	if (interior.from_settings || interior.from_bounds) {
+	if (interior->from_settings || interior->from_bounds) {
 		char floor_text[64] = "";
-		if (interior.has_floor)
+		if (interior->has_floor)
 			snprintf(floor_text, sizeof floor_text, ", bottom %.1f m below the floor point", below);
 		ToolLog_Write(TOOL_LOG_INFO, "[aeron_gltf_cook] %s: interior %.0f x %.0f x %.0f m from the %s%s",
 					  name, size_m[0], size_m[1], size_m[2],
-					  interior.from_settings ? "settings file" : "model's bounds", floor_text);
+					  interior->from_settings ? "settings file" : "model's bounds", floor_text);
 		return find_only ? 0
-						 : bake_interior(path, name, &interior, &entry, &samples, effects_dir, threads,
-										 debug_dir, force);
+						 : bake_interior(path, name, interior, entry, samples, effects_dir, threads,
+										 debug_dir, force, gpu);
 	}
 	ToolLog_Write(TOOL_LOG_INFO,
 				  "[aeron_gltf_cook] %s: interior %.0f x %.0f x %.0f m, bottom %.1f m below the floor point, "
 				  "%u voxels (%.0f%% of the box), %.1fM rays, %.2f s",
-				  name, size_m[0], size_m[1], size_m[2], below, interior.voxels, 100.0 * interior.filled,
-				  interior.rays / 1e6, interior.seconds);
-	const uint32_t problems = interior_problems(&interior);
+				  name, size_m[0], size_m[1], size_m[2], below, interior->voxels, 100.0 * interior->filled,
+				  interior->rays / 1e6, interior->seconds);
+	const uint32_t problems = interior_problems(interior);
 	if (problems & INTERIOR_FILL_LIMIT)
 		ToolLog_Write(
 			TOOL_LOG_WARNING,
@@ -997,7 +1021,7 @@ static int find_interior(int argc, char** argv) {
 		ToolLog_Write(TOOL_LOG_WARNING,
 					  "[aeron_gltf_cook] %s: the voxels fill only %.0f%% of the box. The fill may have "
 					  "leaked out of the interior",
-					  name, 100.0 * interior.filled);
+					  name, 100.0 * interior->filled);
 	if (problems)
 		ToolLog_Write(TOOL_LOG_WARNING,
 					  "[aeron_gltf_cook] %s: check the interior. If it's wrong, add its box to "
@@ -1018,9 +1042,9 @@ static int find_interior(int argc, char** argv) {
 					  name);
 	}
 	const int status = find_only ? 0
-								 : bake_interior(path, name, &interior, &entry, &samples, effects_dir,
-												 threads, debug_dir, force);
-	interior_free(&interior);
+								 : bake_interior(path, name, interior, entry, samples, effects_dir,
+												 threads, debug_dir, force, gpu);
+	interior_free(interior);
 	return status;
 }
 

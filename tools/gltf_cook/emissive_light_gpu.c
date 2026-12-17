@@ -29,6 +29,7 @@ static const PipelineInfo PIPELINES[EMISSIVE_PIPELINE_COUNT] = {
 	[EMISSIVE_PIPELINE_RAYS] = { "emissive_light_rays", 2 },
 	[EMISSIVE_PIPELINE_DENOISE_INPUT] = { "emissive_light_denoise_input", 1 },
 	[EMISSIVE_PIPELINE_DENOISE_OUTPUT] = { "emissive_light_denoise_output", 1 },
+	[EMISSIVE_PIPELINE_PROBE_GGX] = { "probe_ggx", 2 },
 };
 
 /* Lists the layers' tensor names in the weights file, with their input and

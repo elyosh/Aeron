@@ -29,6 +29,7 @@ typedef enum EmissivePipeline {
 	EMISSIVE_PIPELINE_RAYS,
 	EMISSIVE_PIPELINE_DENOISE_INPUT,
 	EMISSIVE_PIPELINE_DENOISE_OUTPUT,
+	EMISSIVE_PIPELINE_PROBE_GGX, /* the probes' blur (probe_blur_gpu.h) */
 	EMISSIVE_PIPELINE_COUNT
 } EmissivePipeline;
 
