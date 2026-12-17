@@ -87,24 +87,36 @@ static void encode_bc6h_task(void* context, int index) {
 
 /* Encodes square RGB float images as a BC6H (format "bc6h") or RGBA16F
  * KTX2 image in a new buffer. `face_count` counts every slice of a level:
- * 6 per cube of a cube array of `layer_count` cubes (0 for one image). */
+ * 6 per cube of a cube array of `layer_count` cubes (0 for one image).
+ * `encoder` can be NULL. */
 static bool encode_levels(const char* format, const float* const* images, const int* sizes, int face_count,
-						  int layer_count, int level_count, int jobs, uint8_t** out, size_t* out_size) {
+						  int layer_count, int level_count, int jobs, const EnvBakeBc6hEncoder* encoder,
+						  uint8_t** out, size_t* out_size) {
 	const bool bc6h = strcmp(format, "bc6h") == 0;
 	uint8_t* blobs[ENVMAP_MAX_LEVELS] = { 0 };
 	size_t face_bytes[ENVMAP_MAX_LEVELS] = { 0 };
 	Ktx2WriteLevel levels[ENVMAP_MAX_LEVELS];
 	bool ok = true;
 	int task_count = 0;
+	/* `encoder` gets the large levels before this one. */
+	int first_cpu_level = 0;
 	for (int level = 0; level < level_count; ++level) {
 		const size_t n = (size_t)sizes[level];
 		face_bytes[level] = bc6h ? bc6h_codec_image_size((int)n, (int)n) : n * n * 8u;
 		blobs[level] = (uint8_t*)malloc(face_bytes[level] * (size_t)face_count);
 		if (!blobs[level])
 			ok = false;
-		task_count += face_count * (int)((n + 3) / 4);
+		if (bc6h && encoder && encoder->encode && first_cpu_level == level &&
+			face_bytes[level] / 16u >= encoder->min_blocks)
+			first_cpu_level = level + 1;
+		else
+			task_count += face_count * (int)((n + 3) / 4);
 	}
-	if (ok && bc6h) {
+	for (int level = 0; ok && level < first_cpu_level; ++level)
+		for (int face = 0; ok && face < face_count; ++face)
+			ok = encoder->encode(encoder->context, images[level * face_count + face], sizes[level], jobs,
+								 blobs[level] + (size_t)face * face_bytes[level]);
+	if (ok && bc6h && task_count) {
 		bc6h_codec_init();
 		EncodeTask t = { images, sizes, face_count, level_count, blobs, face_bytes, NULL, NULL, NULL };
 		t.task_level = (int*)malloc((size_t)task_count * sizeof(int));
@@ -112,7 +124,7 @@ static bool encode_levels(const char* format, const float* const* images, const 
 		t.task_row = (int*)malloc((size_t)task_count * sizeof(int));
 		if (t.task_level && t.task_face && t.task_row) {
 			int k = 0;
-			for (int level = 0; level < level_count; ++level)
+			for (int level = first_cpu_level; level < level_count; ++level)
 				for (int face = 0; face < face_count; ++face)
 					for (int by = 0; by < (sizes[level] + 3) / 4; ++by, ++k) {
 						t.task_level[k] = level;
@@ -126,7 +138,7 @@ static bool encode_levels(const char* format, const float* const* images, const 
 		free(t.task_level);
 		free(t.task_face);
 		free(t.task_row);
-	} else if (ok) {
+	} else if (ok && !bc6h) {
 		for (int level = 0; level < level_count; ++level) {
 			const size_t n = (size_t)sizes[level];
 			for (int face = 0; face < face_count; ++face) {
@@ -176,17 +188,18 @@ static bool write_file(const char* path, const void* bytes, size_t size) {
 /* Writes square RGB float images as a KTX2 file, as encode_levels makes
  * them. */
 static bool write_levels(const char* path, const char* format, const float* const* images, const int* sizes,
-						 int face_count, int layer_count, int level_count, int jobs) {
+						 int face_count, int layer_count, int level_count, int jobs,
+						 const EnvBakeBc6hEncoder* encoder) {
 	uint8_t* bytes = NULL;
 	size_t size = 0;
-	const bool ok =
-		encode_levels(format, images, sizes, face_count, layer_count, level_count, jobs, &bytes, &size) &&
-		write_file(path, bytes, size);
+	const bool ok = encode_levels(format, images, sizes, face_count, layer_count, level_count, jobs, encoder,
+								  &bytes, &size) &&
+					write_file(path, bytes, size);
 	free(bytes);
 	return ok;
 }
 
-static bool write_cube(const char* path, const EnvCube* cube, int jobs) {
+static bool write_cube(const char* path, const EnvCube* cube, int jobs, const EnvBakeBc6hEncoder* encoder) {
 	const float* images[ENVMAP_MAX_LEVELS * 6];
 	int sizes[ENVMAP_MAX_LEVELS];
 	for (int level = 0; level < cube->level_count; ++level) {
@@ -194,7 +207,7 @@ static bool write_cube(const char* path, const EnvCube* cube, int jobs) {
 		for (int face = 0; face < 6; ++face)
 			images[level * 6 + face] = cube->faces[level][face];
 	}
-	return write_levels(path, "bc6h", images, sizes, 6, 0, cube->level_count, jobs);
+	return write_levels(path, "bc6h", images, sizes, 6, 0, cube->level_count, jobs, encoder);
 }
 
 static double file_size_mib(const char* path) {
@@ -504,9 +517,9 @@ static bool bake_cubes(const EnvBakeOptions* o, EnvCube* radiance, int specular_
 						  lights[i].name);
 	}
 
-	const bool ok = (!radiance_out || write_cube(radiance_out, radiance, o->jobs)) &&
-					write_cube(diffuse_out, &diffuse, o->jobs) &&
-					write_cube(specular_out, &specular, o->jobs);
+	const bool ok = (!radiance_out || write_cube(radiance_out, radiance, o->jobs, &o->bc6h_encoder)) &&
+					write_cube(diffuse_out, &diffuse, o->jobs, &o->bc6h_encoder) &&
+					write_cube(specular_out, &specular, o->jobs, &o->bc6h_encoder);
 	if (ok) {
 		if (radiance_out)
 			ToolLog_Write(TOOL_LOG_DETAIL, "radiance %s: %d px, %d levels, %.2f MiB", radiance_out,
@@ -758,7 +771,7 @@ static int run_overlay(const EnvBakeOptions* o) {
 		levels[l] = (Ktx2WriteLevel) { .width = n, .height = n, .data = blobs[l], .size = face_bytes * 6u };
 	}
 	if (!ok)
-		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: out of memory");
+		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: cannot make the overlay: the encoder failed, or there isn't enough memory");
 	else if (!(ok = write_ktx2_bc7_levels(o->overlay_out, 6, 0, levels, level_count, KTX2_TF_SRGB, true,
 										  KTX2_ALPHA_PREMULTIPLIED)))
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: cannot write %s", o->overlay_out);
@@ -982,8 +995,8 @@ static bool bake_probe_cubes(const EnvBakeProbesInput* in, EnvBakeProbesOutput* 
 				for (int face = 0; face < 6; ++face)
 					images[((size_t)level * count + p) * 6u + face] = cubes[p].faces[level][face];
 		}
-		ok = encode_levels("bc6h", images, sizes, 6 * (int)count, (int)count, levels, in->jobs, &out->cubes,
-						   &out->cubes_size);
+		ok = encode_levels("bc6h", images, sizes, 6 * (int)count, (int)count, levels, in->jobs, NULL,
+						   &out->cubes, &out->cubes_size);
 	}
 	if (ok)
 		ToolLog_Write(
@@ -1400,7 +1413,7 @@ static int run_diagnostic(const EnvBakeOptions* o) {
 		}
 	}
 	envmap_build_box_mips(&cube);
-	const bool ok = write_cube(o->diagnostic_out, &cube, o->jobs);
+	const bool ok = write_cube(o->diagnostic_out, &cube, o->jobs, NULL);
 	envmap_cube_free(&cube);
 	if (!ok)
 		return 1;
@@ -1522,7 +1535,7 @@ static bool bake_sprite(const char* input, const char* output, int size, const c
 			if (dn >= 4)
 				zero_border(images[level], dn, 1);
 		}
-		ok = write_levels(output, format, (const float* const*)images, sizes, 1, 0, levels, jobs);
+		ok = write_levels(output, format, (const float* const*)images, sizes, 1, 0, levels, jobs, NULL);
 	}
 	for (int level = 0; level < levels; ++level)
 		free(images[level]);

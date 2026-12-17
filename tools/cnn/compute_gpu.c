@@ -62,8 +62,12 @@ bool compute_gpu_open(ComputeGpu* gpu, SDL_GPUShaderFormat formats) {
 	if (!gpu->empty)
 		goto fail;
 	return true;
-fail:
+fail:;
+	/* Closing can set another error, so keep the reason. */
+	char reason[256];
+	SDL_strlcpy(reason, SDL_GetError(), sizeof reason);
 	compute_gpu_close(gpu);
+	SDL_SetError("%s", reason);
 	return false;
 }
 

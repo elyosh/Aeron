@@ -244,14 +244,15 @@ static void halve(const float* in, int width, int height, float* out) {
 }
 
 /* Compresses a crop of the picture into its LEVELS mip levels, each made from the linear colour of the one
- * above. */
-static void compress_colour(const float* picture, int cw, Crop* crop) {
+ * above. Returns 0 when the encoder fails. */
+static int compress_colour(const float* picture, int cw, Crop* crop) {
 	int width = crop->width, height = crop->height;
 	float* level = malloc(sizeof(float) * (size_t)width * height * 4);
 	for (int y = 0; y < height; ++y)
 		memcpy(level + (size_t)y * width * 4, picture + ((size_t)(crop->y + y) * cw + crop->x) * 4,
 			   sizeof(float) * (size_t)width * 4);
-	for (int l = 0; l < LEVELS; ++l) {
+	int ok = 1;
+	for (int l = 0; ok && l < LEVELS; ++l) {
 		uint8_t* rgba = malloc((size_t)width * height * 4);
 		for (size_t p = 0; p < (size_t)width * height; ++p) {
 			for (int c = 0; c < 3; ++c)
@@ -260,7 +261,7 @@ static void compress_colour(const float* picture, int cw, Crop* crop) {
 		}
 		const size_t bytes = bc7_codec_image_size(width, height);
 		crop->blocks[0][l] = malloc(bytes);
-		bc7_codec_encode_image(crop->blocks[0][l], bytes, rgba, width, height, BC7_QUALITY_MED);
+		ok = bc7_codec_encode_image(crop->blocks[0][l], bytes, rgba, width, height, BC7_QUALITY_MED) == bytes;
 		free(rgba);
 		if (l + 1 == LEVELS)
 			break;
@@ -270,6 +271,7 @@ static void compress_colour(const float* picture, int cw, Crop* crop) {
 		level = halved, width /= 2, height /= 2;
 	}
 	free(level);
+	return ok;
 }
 
 /* ---- Files ---- */
@@ -446,14 +448,15 @@ int flat_flipbook_write(const FlatBake* bake, StepTimes* steps) {
 
 	/* the colour crops, compressed one after the other: the BC7 encoder runs on all threads */
 	bc7_codec_init();
-	int shown = 0;
-	for (int i = 0; i < count; ++i)
+	int shown = 0, ok = 1;
+	for (int i = 0; ok && i < count; ++i)
 		if (colours[i].width) {
-			compress_colour(bake->pictures[kept[i]], s.cw, &colours[i]);
+			ok = compress_colour(bake->pictures[kept[i]], s.cw, &colours[i]);
 			++shown;
 		}
-	int ok = 1;
-	if (!shown) {
+	if (!ok) {
+		report(bake, 1, "the pictures can't be compressed");
+	} else if (!shown) {
 		report(bake, 1, "every picture is empty");
 		ok = 0;
 	}

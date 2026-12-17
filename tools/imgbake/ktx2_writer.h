@@ -59,6 +59,12 @@ typedef struct {
 bool ktx2_set_zstd_level(int level);
 int ktx2_zstd_level(void);
 
+/* Sets how many threads zstd uses for each mip level, for every writer in the
+ * process. Keep the default of 1 when several threads write images at the same
+ * time. Files written with more threads have different bytes, but the same
+ * content. Don't call this while a thread is writing. */
+void ktx2_set_zstd_threads(int threads);
+
 /* Transfer-function tag — picks between the _UNORM and _SRGB variants
  * of the chosen Vulkan format. Every 2D writer needs the same choice:
  * sRGB-authored colour textures (palette art, cockpit bitmaps, film

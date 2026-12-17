@@ -44,13 +44,24 @@ void bc7_codec_set_max_threads(unsigned threads);
  * model's cook, so that the cache doesn't keep growing. */
 void bc7_codec_clear_cache(void);
 
+/* Encodes `count` blocks of 64 bytes each (16 RGBA8 pixels, row by row) into
+ * 16 bytes each. Returns false on failure. It must allow calls from several
+ * threads at the same time. */
+typedef bool (*Bc7BlockEncoder)(void* context, const uint8_t* blocks, size_t count, uint8_t* out);
+
+/* Makes bc7_codec_encode_image use `encode` at BC7_QUALITY_MED, for the images
+ * that have at least `min_blocks` blocks left to encode after it skips the
+ * repeated ones. When `encode` fails, bc7_codec_encode_image fails too. NULL
+ * goes back to the CPU encoder. Don't call this while a thread is encoding. */
+void bc7_codec_set_block_encoder(Bc7BlockEncoder encode, void* context, size_t min_blocks);
+
 /* Encode a whole RGBA8 image (tightly-packed, R first) into a flat
  * BC7 block stream. Out buffer must be ≥ ceil(w/4)*ceil(h/4)*16
  * bytes. Pixels at the right/bottom edges that don't fill a full
  * 4×4 block are padded with the last row/col before encode. Large
  * images are encoded on several threads (bc7_codec_set_max_threads);
  * the output is the same as a single-threaded encode. Returns the number
- * of bytes written. */
+ * of bytes written, or 0 on failure. */
 size_t bc7_codec_encode_image(uint8_t* out_blocks, size_t out_cap, const uint8_t* rgba, int w, int h,
 							  Bc7Quality quality);
 

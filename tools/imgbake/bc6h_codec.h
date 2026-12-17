@@ -56,6 +56,14 @@ size_t bc6h_codec_encode_image(uint8_t* out_blocks, size_t out_cap, const float*
 size_t bc6h_codec_encode_image_serial(uint8_t* out_blocks, size_t out_cap, const float* rgb, int w, int h,
 									  Bc6hQuality quality);
 
+/* A block has 16 pixels of 3 half floats. */
+#define BC6H_HALF_BLOCK 48
+
+/* Converts `count` blocks of an image to half floats for the GPU encoder
+ * (bcn_gpu.h), starting at block `first` in raster order. Each block has its 16
+ * RGB pixels row by row. */
+void bc6h_codec_half_blocks(uint16_t* out, const float* rgb, int w, int h, size_t first, size_t count);
+
 /* Convenience: byte length of the BC6H block stream for a (w, h)
  * image. Identical to bc7's because the block geometry matches. */
 size_t bc6h_codec_image_size(int w, int h);

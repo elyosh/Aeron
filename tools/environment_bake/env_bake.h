@@ -41,6 +41,17 @@
  * from the previous import. */
 #define SKY_BAKE_VERSION 1
 
+/* This replaces bc6h_codec, for example with a GPU encoder. */
+typedef struct EnvBakeBc6hEncoder {
+	/* Encodes a `size` x `size` image of RGB floats, like
+	 * bc6h_codec_encode_image, with up to `jobs` threads. The bake fails when
+	 * this returns false. When `encode` is NULL, bc6h_codec encodes every
+	 * image. */
+	bool (*encode)(void* context, const float* rgb, int size, int jobs, unsigned char* out);
+	void* context;
+	size_t min_blocks; /* bc6h_codec encodes the images with fewer blocks */
+} EnvBakeBc6hEncoder;
+
 /* The options of every mode. Each mode reads the ones that it uses. */
 typedef struct EnvBakeOptions {
 	const char* input;
@@ -75,7 +86,8 @@ typedef struct EnvBakeOptions {
 	int specular_samples;
 	int sprite_size;
 	int jobs;
-	bool specular_size_given; /* probes mode defaults to 256 */
+	bool specular_size_given;        /* probes mode defaults to 256 */
+	EnvBakeBc6hEncoder bc6h_encoder; /* EnvBake_Sky and EnvBake_Capture use it for the cubes */
 } EnvBakeOptions;
 
 /* The result of a bake. Its values are environment_bake's exit codes. */

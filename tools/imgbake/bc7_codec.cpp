@@ -45,6 +45,16 @@ static std::atomic<unsigned> s_max_threads(0);
 
 extern "C" void bc7_codec_set_max_threads(unsigned threads) { s_max_threads = threads; }
 
+static Bc7BlockEncoder s_block_encoder;
+static void* s_block_encoder_context;
+static size_t s_block_encoder_min;
+
+extern "C" void bc7_codec_set_block_encoder(Bc7BlockEncoder encode, void* context, size_t min_blocks) {
+	s_block_encoder = encode;
+	s_block_encoder_context = context;
+	s_block_encoder_min = min_blocks;
+}
+
 extern "C" void bc7_codec_init(void) {
 	std::call_once(s_init_flag, []() { bc7enc_compress_block_init(); });
 }
@@ -313,7 +323,10 @@ extern "C" size_t bc7_codec_encode_image(uint8_t* out_blocks, size_t out_cap, co
 #endif
 	};
 	unsigned threads = s_max_threads ? s_max_threads.load() : std::thread::hardware_concurrency();
-	if (count < 4096u || threads < 2) {
+	if (s_block_encoder && quality == BC7_QUALITY_MED && count > 0 && count >= s_block_encoder_min) {
+		if (!s_block_encoder(s_block_encoder_context, todo.data(), count, encoded.data()))
+			return 0;
+	} else if (count < 4096u || threads < 2) {
 		encode_chunks();
 	} else {
 		const size_t chunks = (count + chunk - 1) / chunk;

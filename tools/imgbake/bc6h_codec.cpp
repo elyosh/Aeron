@@ -59,6 +59,22 @@ static uint16_t to_half(float value) {
 	return (uint16_t)half;
 }
 
+extern "C" void bc6h_codec_half_blocks(uint16_t* out, const float* rgb, int w, int h, size_t first,
+									   size_t count) {
+	const size_t bx = (size_t)(w + 3) / 4u;
+	for (size_t i = first; i < first + count; ++i) {
+		const int x0 = (int)(i % bx) * 4, y0 = (int)(i / bx) * 4;
+		for (int y = y0; y < y0 + 4; ++y) {
+			const float* row = rgb + (size_t)(y < h ? y : h - 1) * (size_t)w * 3u;
+			for (int x = x0; x < x0 + 4; ++x) {
+				const float* src = row + (size_t)(x < w ? x : w - 1) * 3u;
+				for (int c = 0; c < 3; ++c)
+					*out++ = to_half(src[c]);
+			}
+		}
+	}
+}
+
 static void basic_settings(bc6h_enc_settings* settings) { GetProfile_bc6h_basic(settings); }
 
 /* Encodes block rows [row_begin, row_end) of a w x h image into

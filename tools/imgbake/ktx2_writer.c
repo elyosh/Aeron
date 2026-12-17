@@ -25,6 +25,24 @@ bool ktx2_set_zstd_level(int level) {
 
 int ktx2_zstd_level(void) { return g_zstd_level; }
 
+static int g_zstd_threads = 1;
+
+void ktx2_set_zstd_threads(int threads) { g_zstd_threads = threads; }
+
+static size_t compress_zstd(uint8_t* out, size_t out_cap, const uint8_t* src, size_t src_size) {
+	if (g_zstd_threads < 2)
+		return ZSTD_compress(out, out_cap, src, src_size, g_zstd_level);
+	ZSTD_CCtx* context = ZSTD_createCCtx();
+	if (!context)
+		return ZSTD_compress(out, out_cap, src, src_size, g_zstd_level);
+	ZSTD_CCtx_setParameter(context, ZSTD_c_compressionLevel, g_zstd_level);
+	/* This has no effect when zstd was built without threads. */
+	ZSTD_CCtx_setParameter(context, ZSTD_c_nbWorkers, g_zstd_threads);
+	const size_t size = ZSTD_compress2(context, out, out_cap, src, src_size);
+	ZSTD_freeCCtx(context);
+	return size;
+}
+
 /* Encode level: zstd-compress the given bytes if `enabled`, else
  * memcpy into a fresh malloc. Caller frees the returned buffer.
  * Returns NULL on failure. */
@@ -41,7 +59,7 @@ static uint8_t* encode_level(const uint8_t* src, size_t src_size, bool enabled, 
 	uint8_t* buf = (uint8_t*)malloc(bound);
 	if (!buf)
 		return NULL;
-	size_t got = ZSTD_compress(buf, bound, src, src_size, g_zstd_level);
+	size_t got = compress_zstd(buf, bound, src, src_size);
 	if (ZSTD_isError(got)) {
 		ToolLog_Write(TOOL_LOG_ERROR, "[ktx2-write] zstd compress failed: %s", ZSTD_getErrorName(got));
 		free(buf);

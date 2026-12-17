@@ -1395,6 +1395,8 @@ add_subdirectory(tools/gltf_cook)
 if(AERON_BUILD_TOOLS)
     # Restores the colors of 8-bit textures on the GPU (texture_restore.h).
     add_subdirectory(tools/texture_restore)
+    # Encodes BC7 and BC6H on the GPU (bcn_gpu.h).
+    add_subdirectory(tools/bcn_gpu)
 endif()
 add_subdirectory(tools/fontbake)
 add_subdirectory(tools/brdf_lut_gen)
