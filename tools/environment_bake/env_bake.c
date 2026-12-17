@@ -498,7 +498,15 @@ static bool bake_cubes(const EnvBakeOptions* o, EnvCube* radiance, int specular_
 	envmap_build_box_mips(radiance);
 	envmap_irradiance(&diffuse, radiance, o->jobs);
 	envmap_build_box_mips(&diffuse);
-	envmap_ggx_prefilter(&specular, radiance, o->specular_samples, o->jobs);
+	if (!o->prefilter) {
+		envmap_ggx_prefilter(&specular, radiance, o->specular_samples, o->jobs);
+	} else if (!o->prefilter(o->prefilter_context, &specular, radiance, 1, o->specular_samples)) {
+		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: the GPU can't blur the cube");
+		envmap_cube_free(radiance);
+		envmap_cube_free(&diffuse);
+		envmap_cube_free(&specular);
+		return false;
+	}
 
 	/* The stats are only used in a detail line, and they take a long time on a
 	   large sky. */

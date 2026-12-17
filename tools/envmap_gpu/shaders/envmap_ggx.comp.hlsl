@@ -1,28 +1,28 @@
-// One level of a probe's specular cube, from level 1 up, on the GPU
-// (probe_blur_gpu.c). It does what ggx_row in tools/imgbake/envmap.c does,
-// with the samples that envmap_ggx_samples makes for the level. Each thread
-// makes one texel: the mean of the source cube read along each sample's
-// direction in the texel's tangent frame, weighted by the sample's N.L. The
-// reads filter as envmap_sample does: bilinear within a face, clamped at
-// its edges, and linear between two levels.
+// Makes one level of a blurred cube, from level 1 up (envmap_gpu.c), like ggx_row
+// in tools/imgbake/envmap.c. Each thread makes one texel. It reads the source
+// cube along the directions of envmap_ggx_samples, and weights them by N.L.
 
-StructuredBuffer<float> g_src : register(t0, space0);      // the source cube: each level's 6 faces, RGB, top row first
-StructuredBuffer<float4> g_samples : register(t1, space0); // the direction in the tangent frame, and the level to read
-RWStructuredBuffer<float> g_out : register(u0, space1);    // the levels from 1: each level's 6 faces, RGB, top row first
+StructuredBuffer<float> g_src : register(t0, space0);      // has the 6 faces of each level, in RGB, top row first
+StructuredBuffer<float4> g_samples : register(t1, space0); // xyz is the direction in the tangent frame, w is the level to read
+RWStructuredBuffer<float> g_out : register(u0, space1);    // has the same layout as g_src, but starts at level 1
 
+// Level 0 of the source is the first level that envmap_gpu.c uploads.
 cbuffer Params : register(b0, space2) {
-	uint g_size;       // the level's face size
-	uint g_count;      // the level's samples
-	uint g_src_size;   // the face size of the source's level 0
-	uint g_src_levels; // the source's levels
-	uint g_stride;     // threads per row of the dispatch
-	uint g_out_at;     // where the level starts in g_out, in floats
-	uint g_samples_at; // where the level's samples start in g_samples
+	uint g_size;  // is the face size of the level to make
+	uint g_count; // counts the samples of the level
+	uint g_src_size;
+	uint g_src_levels;
+	uint g_stride;     // counts the threads in a row of the dispatch
+	uint g_out_at;     // is where the level starts in g_out, in floats
+	uint g_samples_at; // is where the samples of the level start in g_samples
 	uint g_pad0;
-	uint4 g_level_at[4]; // where each source level starts in g_src, in floats
+	uint4 g_level_at[4]; // says where each source level starts in g_src, in floats
 };
 
-// face_direction in envmap.c.
+// The functions below must match the ones with the same purpose in envmap.c:
+// face_direction, normalize3, direction_to_face, sample_level and
+// envmap_sample.
+
 float3 face_direction(uint face, float s, float t) {
 	switch (face) {
 		case 0: return float3(1.0f, -t, -s);
@@ -34,13 +34,11 @@ float3 face_direction(uint face, float s, float t) {
 	}
 }
 
-// normalize3 in envmap.c.
 float3 normalized(float3 v) {
 	float length = sqrt(dot(v, v));
 	return length > 0.0f ? v / length : v;
 }
 
-// direction_to_face in envmap.c.
 void direction_to_face(float3 d, out uint face, out float u, out float v) {
 	float ax = abs(d.x), ay = abs(d.y), az = abs(d.z);
 	float sc, tc, ma;
@@ -68,7 +66,6 @@ void direction_to_face(float3 d, out uint face, out float u, out float v) {
 
 float3 texel(uint at) { return float3(g_src[at], g_src[at + 1u], g_src[at + 2u]); }
 
-// sample_level in envmap.c.
 float3 sample_level(uint level, uint face, float u, float v) {
 	uint n = max(g_src_size >> level, 1u);
 	uint base = g_level_at[level / 4u][level % 4u] + face * n * n * 3u;
@@ -84,7 +81,6 @@ float3 sample_level(uint level, uint face, float u, float v) {
 	return top + (bottom - top) * ay;
 }
 
-// envmap_sample in envmap.c.
 float3 sample_cube(float3 dir, float lod) {
 	uint face;
 	float u, v;

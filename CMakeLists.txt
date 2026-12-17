@@ -1390,6 +1390,8 @@ if(AERON_BUILD_TOOLS)
     # Runs convolutional networks on the GPU (cnn.h). The emissive light
     # bake's denoiser and the texture restoration use it.
     add_subdirectory(tools/cnn)
+    # Blurs environment cubes on the GPU (envmap_gpu.h).
+    add_subdirectory(tools/envmap_gpu)
 endif()
 add_subdirectory(tools/gltf_cook)
 if(AERON_BUILD_TOOLS)

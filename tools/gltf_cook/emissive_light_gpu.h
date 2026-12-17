@@ -11,6 +11,7 @@
 #include "cnn.h"
 #include "compute_gpu.h"
 #include "emissive_light.h"
+#include "envmap_gpu.h"
 
 #include <SDL3/SDL_gpu.h>
 #include <SDL3/SDL_mutex.h>
@@ -29,7 +30,6 @@ typedef enum EmissivePipeline {
 	EMISSIVE_PIPELINE_RAYS,
 	EMISSIVE_PIPELINE_DENOISE_INPUT,
 	EMISSIVE_PIPELINE_DENOISE_OUTPUT,
-	EMISSIVE_PIPELINE_PROBE_GGX, /* the probes' blur (probe_blur_gpu.h) */
 	EMISSIVE_PIPELINE_COUNT
 } EmissivePipeline;
 
@@ -58,7 +58,8 @@ struct AeronEmissiveLightGpu {
 	ComputeGpu compute;
 	SDL_Mutex* lock;
 	SDL_GPUComputePipeline* pipelines[EMISSIVE_PIPELINE_COUNT];
-	Cnn denoiser; /* holds the convolutions' pipelines */
+	EnvmapGpu envmap; /* blurs the interior light's probes */
+	Cnn denoiser;     /* holds the convolutions' pipelines */
 	CnnConv layers[EMISSIVE_DENOISE_LAYERS];
 };
 

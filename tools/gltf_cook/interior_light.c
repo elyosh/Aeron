@@ -17,7 +17,6 @@
 #include "light_levels.h"
 #include "light_pack.h"
 #include "png_write.h"
-#include "probe_blur_gpu.h"
 
 #include "aeron/asset/flight_emissive_light.h"
 #include "aeron/asset/flight_names.h"
@@ -1098,9 +1097,17 @@ static bool write_parts(const uint8_t* glb, size_t size, const InteriorParts* pa
 	return ok;
 }
 
+/* This is the prefilter of EnvBakeProbesInput. */
+static bool blur_on_gpu(void* context, EnvCube* out, const EnvCube* src, unsigned count, int samples) {
+	AeronEmissiveLightGpu* gpu = context;
+	emissive_gpu_lock(gpu);
+	const bool ok = envmap_gpu_ggx_prefilter(&gpu->envmap, out, src, count, samples, 1);
+	emissive_gpu_unlock(gpu);
+	return ok;
+}
+
 /* Blurs and compresses the probes into `baked`, which the caller frees
  * with EnvBake_ProbesFree. */
-/* Blurs the probes on the GPU. */
 static bool blur_probes(const InteriorProbes* probes, int jobs, AeronEmissiveLightGpu* gpu,
 						EnvBakeProbesOutput* baked) {
 	const uint32_t face_count = 6 * probes->layout.probe_count;
@@ -1119,7 +1126,7 @@ static bool blur_probes(const InteriorProbes* probes, int jobs, AeronEmissiveLig
 		.size = probes->size,
 		.specular_samples = PROBE_SPECULAR_SAMPLES,
 		.jobs = jobs,
-		.prefilter = probe_blur_gpu,
+		.prefilter = blur_on_gpu,
 		.prefilter_context = gpu,
 	};
 	const bool ok = EnvBake_ProbesFromMemory(&input, baked) == ENV_BAKE_OK;

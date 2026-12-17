@@ -41,6 +41,13 @@
  * from the previous import. */
 #define SKY_BAKE_VERSION 1
 
+/* Replaces envmap_ggx_prefilter, for example with a GPU version. It fills the
+ * `count` cubes of `out` from the cubes of `src`, which have their box mips, with
+ * `samples` samples per texel. The bake fails when this returns false. The
+ * results can differ from the CPU's by rounding. */
+typedef bool (*EnvBakePrefilter)(void* context, struct EnvCube* out, const struct EnvCube* src,
+								 unsigned count, int samples);
+
 /* This replaces bc6h_codec, for example with a GPU encoder. */
 typedef struct EnvBakeBc6hEncoder {
 	/* Encodes a `size` x `size` image of RGB floats, like
@@ -86,8 +93,11 @@ typedef struct EnvBakeOptions {
 	int specular_samples;
 	int sprite_size;
 	int jobs;
-	bool specular_size_given;        /* probes mode defaults to 256 */
-	EnvBakeBc6hEncoder bc6h_encoder; /* EnvBake_Sky and EnvBake_Capture use it for the cubes */
+	bool specular_size_given; /* probes mode defaults to 256 */
+	/* EnvBake_Sky and EnvBake_Capture use these for the cubes. */
+	EnvBakeBc6hEncoder bc6h_encoder;
+	EnvBakePrefilter prefilter; /* can be NULL, to blur on the CPU */
+	void* prefilter_context;
 } EnvBakeOptions;
 
 /* The result of a bake. Its values are environment_bake's exit codes. */
@@ -120,14 +130,7 @@ typedef struct EnvBakeProbesInput {
 	int size;             /* the face size of the cubes: a power of two from 16 to 2048 */
 	int specular_samples; /* GGX samples per texel: 16 to 65536 */
 	int jobs;
-	/* Blurs the specular cubes in place of envmap_ggx_prefilter, such as on
-	 * a GPU, or NULL to blur them on the CPU. It gets the `count` probes'
-	 * radiance cubes, with their box mips, and as many cubes of the same size
-	 * and levels to fill as envmap_ggx_prefilter does, with `samples`
-	 * samples per texel. When it returns false, the bake fails. Its results
-	 * can differ from the CPU's by rounding. */
-	bool (*prefilter)(void* context, struct EnvCube* out, const struct EnvCube* src, unsigned count,
-					  int samples);
+	EnvBakePrefilter prefilter; /* can be NULL, to blur on the CPU */
 	void* prefilter_context;
 } EnvBakeProbesInput;
 

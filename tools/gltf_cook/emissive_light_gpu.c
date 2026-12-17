@@ -29,7 +29,6 @@ static const PipelineInfo PIPELINES[EMISSIVE_PIPELINE_COUNT] = {
 	[EMISSIVE_PIPELINE_RAYS] = { "emissive_light_rays", 2 },
 	[EMISSIVE_PIPELINE_DENOISE_INPUT] = { "emissive_light_denoise_input", 1 },
 	[EMISSIVE_PIPELINE_DENOISE_OUTPUT] = { "emissive_light_denoise_output", 1 },
-	[EMISSIVE_PIPELINE_PROBE_GGX] = { "probe_ggx", 2 },
 };
 
 /* Lists the layers' tensor names in the weights file, with their input and
@@ -80,6 +79,10 @@ AeronEmissiveLightGpu* aeron_emissive_light_gpu_open(const void* denoiser, size_
 			goto fail;
 		}
 	}
+	if (!envmap_gpu_open(&gpu->envmap, &gpu->compute)) {
+		problem = SDL_GetError();
+		goto fail;
+	}
 	const uint32_t kinds = 1u << CNN_CONV | 1u << CNN_CONV_POOL | 1u << CNN_CONV_UP_CAT;
 	if (!cnn_open(&gpu->denoiser, &gpu->compute, kinds, CNN_HALF_VALUES)) {
 		problem = SDL_GetError();
@@ -109,6 +112,7 @@ void aeron_emissive_light_gpu_close(AeronEmissiveLightGpu* gpu) {
 		for (int l = 0; l < EMISSIVE_DENOISE_LAYERS; ++l)
 			cnn_free_conv(&gpu->compute, &gpu->layers[l]);
 		cnn_close(&gpu->denoiser);
+		envmap_gpu_close(&gpu->envmap);
 		for (int p = 0; p < EMISSIVE_PIPELINE_COUNT; ++p)
 			if (gpu->pipelines[p])
 				SDL_ReleaseGPUComputePipeline(gpu->compute.device, gpu->pipelines[p]);
