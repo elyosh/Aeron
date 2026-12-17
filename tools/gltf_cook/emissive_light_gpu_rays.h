@@ -10,8 +10,6 @@
  * batch while the GPU traces the next one. */
 
 #include "emissive_light_gpu.h"
-#include "emissive_light_gpu_bake.h"
-#include "emissive_light_trace.h"
 
 #include <stdint.h>
 
@@ -45,14 +43,14 @@ typedef void (*EmissiveGpuMakeRaysFn)(void* context, uint64_t first, uint32_t co
 typedef void (*EmissiveGpuTakeHitsFn)(void* context, uint64_t first, uint32_t count,
 									  const EmissiveGpuHit* hits);
 
-/* A model's triangles on the GPU, ready for any number of ray passes. */
+/* Holds the buffers of the batches, for any number of ray passes. */
 typedef struct EmissiveGpuRays EmissiveGpuRays;
 
-/* Uploads the triangles that stop the tracer's rays. `shown_parts` gives
- * the optional parts that are shown, bit p for part p. The caller holds the
- * GPU until it closes the scene. Returns NULL with *result set when the GPU
- * has no room or memory runs out. */
-EmissiveGpuRays* emissive_gpu_rays_open(AeronEmissiveLightGpu* gpu, const EmissiveTracer* tracer,
+/* `shown_parts` gives the optional parts that are shown, bit p for part p. The
+ * scene must stay open until emissive_gpu_rays_close, and the caller holds the
+ * GPU until then. Returns NULL with *result set when the GPU has no room or
+ * memory runs out. */
+EmissiveGpuRays* emissive_gpu_rays_open(AeronEmissiveLightGpu* gpu, const EmissiveGpuScene* scene,
 										uint32_t shown_parts, EmissiveGpuResult* result);
 void emissive_gpu_rays_close(EmissiveGpuRays* rays);
 

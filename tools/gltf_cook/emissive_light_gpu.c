@@ -27,6 +27,7 @@ static const PipelineInfo PIPELINES[EMISSIVE_PIPELINE_COUNT] = {
 	[EMISSIVE_PIPELINE_BOUNCE] = { "emissive_light_bounce", 4 },
 	[EMISSIVE_PIPELINE_SKY] = { "emissive_light_sky", 3 },
 	[EMISSIVE_PIPELINE_RAYS] = { "emissive_light_rays", 2 },
+	[EMISSIVE_PIPELINE_POINTS] = { "emissive_light_points", 3 },
 	[EMISSIVE_PIPELINE_DENOISE_INPUT] = { "emissive_light_denoise_input", 1 },
 	[EMISSIVE_PIPELINE_DENOISE_OUTPUT] = { "emissive_light_denoise_output", 1 },
 };
@@ -49,6 +50,27 @@ static const struct {
 void emissive_gpu_lock(AeronEmissiveLightGpu* gpu) { SDL_LockMutex(gpu->lock); }
 
 void emissive_gpu_unlock(AeronEmissiveLightGpu* gpu) { SDL_UnlockMutex(gpu->lock); }
+
+EmissiveGpuResult emissive_gpu_scene_open(AeronEmissiveLightGpu* gpu, const EmissiveTracer* tracer,
+										  EmissiveGpuScene* scene) {
+	memset(scene, 0, sizeof *scene);
+	EmissiveTraceGpuScene data;
+	if (!emissive_trace_gpu_scene(tracer, &data))
+		return EMISSIVE_GPU_OUT_OF_MEMORY;
+	*scene = (EmissiveGpuScene) {
+		.bvh = compute_gpu_upload(&gpu->compute, data.data, data.size * 16),
+		.tris_at = data.tris_at,
+		.masked_at = data.masked_at,
+		.alpha_at = data.alpha_at,
+	};
+	free(data.data);
+	return scene->bvh ? EMISSIVE_GPU_DONE : EMISSIVE_GPU_NO_ROOM;
+}
+
+void emissive_gpu_scene_close(AeronEmissiveLightGpu* gpu, EmissiveGpuScene* scene) {
+	compute_gpu_release(&gpu->compute, scene->bvh);
+	memset(scene, 0, sizeof *scene);
+}
 
 void emissive_gpu_dispatch(AeronEmissiveLightGpu* gpu, SDL_GPUCommandBuffer* commands,
 						   EmissivePipeline pipeline, SDL_GPUBuffer* const* reads, uint32_t read_count,

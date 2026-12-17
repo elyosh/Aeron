@@ -521,67 +521,6 @@ bool emissive_trace_closest(const EmissiveTracer* tracer, const float origin[3],
 	return hit->triangle != EMISSIVE_TRACE_NO_HIT;
 }
 
-void emissive_trace_nearby(const EmissiveTracer* tracer, const float min[3], const float max[3],
-						   EmissiveNearby* nearby) {
-	const AeronFaceBvh* bvh = tracer->bvh;
-	nearby->count = 0;
-	nearby->all = false;
-	uint32_t stack[TRACE_STACK];
-	int depth = 0;
-	stack[depth++] = 0;
-	while (depth) {
-		const AeronFaceBvhNode* node = &bvh->nodes[stack[--depth]];
-		if (node->min[0] > max[0] || node->max[0] < min[0] || node->min[1] > max[1] ||
-			node->max[1] < min[1] || node->min[2] > max[2] || node->max[2] < min[2])
-			continue;
-		if (!node->count) {
-			if (depth + 2 > TRACE_STACK) {
-				nearby->all = true;
-				return;
-			}
-			stack[depth++] = node->first_or_child;
-			stack[depth++] = node->first_or_child + 1;
-			continue;
-		}
-		if (nearby->count == EMISSIVE_NEARBY_LEAVES) {
-			nearby->all = true;
-			return;
-		}
-		nearby->leaves[nearby->count++] = (uint32_t)(node - bvh->nodes);
-	}
-}
-
-/* A ray that stays inside the box can only hit triangles of the box's
- * leaves. emissive_trace_closest tests a leaf's triangles when the ray
- * meets the boxes of the leaf and of the nodes above it. The ray meets a
- * node's box whenever it meets the box of a leaf under it, so testing each
- * leaf's box alone finds the same triangles.
- *
- * The hit can still be another one when two triangles are hit at the same
- * distance, within rounding. Both functions skip a leaf whose box is
- * farther than the closest hit so far, and rounding can put the box of the
- * other triangle just past that hit. The leaf visited first then wins, and
- * the two functions visit the leaves in different orders. In the X-wing's
- * cockpit this changes 51 of the 257 million rays of the texels' points. */
-bool emissive_trace_closest_nearby(const EmissiveTracer* tracer, const EmissiveNearby* nearby,
-								   const float origin[3], const float direction[3], float max_distance,
-								   uint32_t shown_parts, EmissiveHit* hit) {
-	if (nearby->all)
-		return emissive_trace_closest(tracer, origin, direction, max_distance, shown_parts, hit);
-	Ray ray;
-	ray_init(&ray, origin, direction);
-	hit->triangle = EMISSIVE_TRACE_NO_HIT;
-	hit->distance = max_distance;
-	hit->u = hit->v = 0.0f;
-	for (uint32_t i = 0; i < nearby->count; ++i) {
-		const AeronFaceBvhNode* node = &tracer->bvh->nodes[nearby->leaves[i]];
-		float enter = 0.0f;
-		if (ray_box(&ray, node, hit->distance, &enter))
-			closest_in_leaf(tracer, &ray, node, shown_parts, hit);
-	}
-	return hit->triangle != EMISSIVE_TRACE_NO_HIT;
-}
-
 void emissive_trace_sight(const EmissiveTracer* tracer, const float origin[3], const float direction[3],
 						  EmissiveHit* hit, EmissiveHit part_hits[EMISSIVE_TRACE_MAX_PARTS]) {
 	const AeronFaceBvh* bvh = tracer->bvh;

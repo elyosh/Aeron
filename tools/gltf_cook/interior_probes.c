@@ -454,8 +454,9 @@ static void direct_texels(void* context, uint32_t first, uint32_t end, EmissiveG
 
 /* Runs the light step on `per_point` texels per grid point, and writes
  * their light, irradiance / pi in RGB, to out[3 * (per_point * j + f) + c]. */
-static EmissiveGpuResult direct_light(const InteriorProbesInput* in, const float (*points)[3], uint32_t count,
-									  uint32_t per_point, float* out, uint64_t* rays) {
+static EmissiveGpuResult direct_light(const InteriorProbesInput* in, const EmissiveGpuScene* scene,
+									  const float (*points)[3], uint32_t count, uint32_t per_point, float* out,
+									  uint64_t* rays) {
 	const uint64_t texel_count = (uint64_t)count * per_point;
 	const uint32_t tiles = (uint32_t)((texel_count + 63) / 64);
 	float* values = malloc(((size_t)tiles * 192 + 1) * sizeof *values);
@@ -471,7 +472,7 @@ static EmissiveGpuResult direct_light(const InteriorProbesInput* in, const float
 		DirectJob job = { points, count, per_point };
 		const EmissiveGpuLightInput light_input = {
 			.emitters = &in->surface->emitters,
-			.tracer = in->tracer,
+			.scene = scene,
 			.tile_count = tiles,
 			.reach_first = reach_first,
 			.reach = reach,
@@ -723,20 +724,22 @@ bool interior_probes_bake(const InteriorProbesInput* in, InteriorProbes* out, In
 	}
 
 	emissive_gpu_lock(in->gpu);
+	EmissiveGpuScene scene = { 0 };
+	ok = ok && !gpu_failed(emissive_gpu_scene_open(in->gpu, in->tracer, &scene), "the grid's light step");
 	/* The emitters' light at the grid points. */
 	uint64_t step = Aeron_NowUs();
 	if (ok)
-		ok = !gpu_failed(direct_light(in, (const float (*)[3])points, count, 6, axes, &report->direct_rays),
+		ok = !gpu_failed(direct_light(in, &scene, (const float (*)[3])points, count, 6, axes, &report->direct_rays),
 						 "the grid's light step");
 	if (ok)
-		ok = !gpu_failed(direct_light(in, (const float (*)[3])points, count, 1, mean, &report->direct_rays),
+		ok = !gpu_failed(direct_light(in, &scene, (const float (*)[3])points, count, 1, mean, &report->direct_rays),
 						 "the grid's light step");
 	report->direct_seconds = seconds_since(step);
 
 	/* The light that the surfaces reflect, at the grid points and in the
 	 * probes. */
 	EmissiveGpuResult result = EMISSIVE_GPU_DONE;
-	EmissiveGpuRays* scene = ok ? emissive_gpu_rays_open(in->gpu, in->tracer, ~0u, &result) : NULL;
+	EmissiveGpuRays* rays = ok ? emissive_gpu_rays_open(in->gpu, &scene, ~0u, &result) : NULL;
 	ok = ok && !gpu_failed(result, "the rays");
 	step = Aeron_NowUs();
 	if (ok) {
@@ -749,7 +752,7 @@ bool interior_probes_bake(const InteriorProbesInput* in, InteriorProbes* out, In
 			fibonacci(i, GRID_RAYS, grid->directions[i]);
 		report->grid_rays = (uint64_t)count * GRID_RAYS;
 		ok = !gpu_failed(
-			emissive_gpu_rays_trace(scene, report->grid_rays, make_grid_rays, take_grid_hits, grid),
+			emissive_gpu_rays_trace(rays, report->grid_rays, make_grid_rays, take_grid_hits, grid),
 			"the grid's rays");
 	}
 	report->grid_seconds = seconds_since(step);
@@ -759,11 +762,12 @@ bool interior_probes_bake(const InteriorProbesInput* in, InteriorProbes* out, In
 		report->probe_rays =
 			(uint64_t)layout->probe_count * 6 * INTERIOR_PROBE_SIZE * INTERIOR_PROBE_SIZE * PROBE_SUBSAMPLES;
 		ok = !gpu_failed(
-			emissive_gpu_rays_trace(scene, report->probe_rays, make_probe_rays, take_probe_hits, &probes),
+			emissive_gpu_rays_trace(rays, report->probe_rays, make_probe_rays, take_probe_hits, &probes),
 			"the probes' rays");
 	}
 	report->probe_seconds = seconds_since(step);
-	emissive_gpu_rays_close(scene);
+	emissive_gpu_rays_close(rays);
+	emissive_gpu_scene_close(in->gpu, &scene);
 	emissive_gpu_unlock(in->gpu);
 
 	/* Each term: the emitters' light plus the reflected light. The light

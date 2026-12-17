@@ -39,7 +39,7 @@ typedef void (*EmissiveGpuTexelFn)(void* context, uint32_t first, uint32_t end, 
 
 typedef struct EmissiveGpuLightInput {
 	const EmissiveEmitters* emitters;
-	const EmissiveTracer* tracer;
+	const EmissiveGpuScene* scene;
 	uint32_t tile_count;
 	/* The emitters that reach tile i are entries [reach_first[i],
 	 * reach_first[i + 1]) of reach. */
@@ -64,12 +64,6 @@ typedef struct EmissiveGpuLightInput {
 	EmissiveGpuTexelFn texels;
 	void* context;
 } EmissiveGpuLightInput;
-
-typedef enum EmissiveGpuResult {
-	EMISSIVE_GPU_DONE,
-	EMISSIVE_GPU_NO_ROOM, /* the GPU has no room for the step, or failed */
-	EMISSIVE_GPU_OUT_OF_MEMORY,
-} EmissiveGpuResult;
 
 /* Writes or adds the light of every entry into `values`, and adds the
  * shadow rays that it traces to *rays. The caller holds the GPU. */

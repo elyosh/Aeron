@@ -58,26 +58,6 @@ uint32_t emissive_trace_part_count(const EmissiveTracer* tracer);
 bool emissive_trace_closest(const EmissiveTracer* tracer, const float origin[3], const float direction[3],
 							float max_distance, uint32_t shown_parts, EmissiveHit* hit);
 
-/* The leaves of the BVH that meet a box, for many short rays inside it. */
-#define EMISSIVE_NEARBY_LEAVES 48u
-
-typedef struct EmissiveNearby {
-	uint32_t leaves[EMISSIVE_NEARBY_LEAVES];
-	uint32_t count;
-	bool all; /* the box meets too many leaves: rays go through the whole BVH */
-} EmissiveNearby;
-
-/* Finds the leaves that meet the box. */
-void emissive_trace_nearby(const EmissiveTracer* tracer, const float min[3], const float max[3],
-						   EmissiveNearby* nearby);
-
-/* emissive_trace_closest for a ray that stays inside the box of `nearby`,
- * found from the box's leaves alone. When two triangles are hit at the same
- * distance, within rounding, it can give the other one. */
-bool emissive_trace_closest_nearby(const EmissiveTracer* tracer, const EmissiveNearby* nearby,
-								   const float origin[3], const float direction[3], float max_distance,
-								   uint32_t shown_parts, EmissiveHit* hit);
-
 /* The triangles that the bake's rays meet on the GPU, in the layout of
  * shaders/emissive_light_trace.hlsli, as float4s: the nodes of a BVH over
  * them (emissive_light_gpu_bvh.h), 2 each; the triangles, 3 each; the

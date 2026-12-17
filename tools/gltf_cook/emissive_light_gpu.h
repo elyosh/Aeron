@@ -11,6 +11,7 @@
 #include "cnn.h"
 #include "compute_gpu.h"
 #include "emissive_light.h"
+#include "emissive_light_trace.h"
 #include "envmap_gpu.h"
 
 #include <SDL3/SDL_gpu.h>
@@ -28,6 +29,7 @@ typedef enum EmissivePipeline {
 	EMISSIVE_PIPELINE_BOUNCE,
 	EMISSIVE_PIPELINE_SKY,
 	EMISSIVE_PIPELINE_RAYS,
+	EMISSIVE_PIPELINE_POINTS,
 	EMISSIVE_PIPELINE_DENOISE_INPUT,
 	EMISSIVE_PIPELINE_DENOISE_OUTPUT,
 	EMISSIVE_PIPELINE_COUNT
@@ -63,8 +65,28 @@ struct AeronEmissiveLightGpu {
 	CnnConv layers[EMISSIVE_DENOISE_LAYERS];
 };
 
+typedef enum EmissiveGpuResult {
+	EMISSIVE_GPU_DONE,
+	EMISSIVE_GPU_NO_ROOM, /* the GPU has no room for the step, or failed */
+	EMISSIVE_GPU_OUT_OF_MEMORY,
+} EmissiveGpuResult;
+
+/* Holds the triangles that stop a tracer's rays, on the GPU
+ * (emissive_trace_gpu_scene). */
+typedef struct EmissiveGpuScene {
+	SDL_GPUBuffer* bvh;
+	uint32_t tris_at, masked_at, alpha_at;
+} EmissiveGpuScene;
+
 void emissive_gpu_lock(AeronEmissiveLightGpu* gpu);
 void emissive_gpu_unlock(AeronEmissiveLightGpu* gpu);
+
+/* Builds and uploads the scene. The caller holds the GPU until it closes the
+ * scene. After a failure, `scene` is closed. */
+EmissiveGpuResult emissive_gpu_scene_open(AeronEmissiveLightGpu* gpu, const EmissiveTracer* tracer,
+										  EmissiveGpuScene* scene);
+/* Does nothing when the scene is zeroed or already closed. */
+void emissive_gpu_scene_close(AeronEmissiveLightGpu* gpu, EmissiveGpuScene* scene);
 
 /* Records a dispatch of `pipeline` (compute_gpu_dispatch). */
 void emissive_gpu_dispatch(AeronEmissiveLightGpu* gpu, SDL_GPUCommandBuffer* commands,

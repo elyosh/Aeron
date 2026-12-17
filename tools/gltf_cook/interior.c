@@ -507,15 +507,20 @@ InteriorResult interior_find(const AeronFlightModel* model, const EmissiveTracer
 		goto done;
 	}
 
+	EmissiveGpuScene scene = { 0 };
 	if (gpu) {
 		emissive_gpu_lock(gpu);
-		s.gpu_rays = emissive_gpu_rays_open(gpu, tracer, ALL_PARTS, &s.gpu_result);
+		s.gpu_result = emissive_gpu_scene_open(gpu, tracer, &scene);
+		if (s.gpu_result == EMISSIVE_GPU_DONE)
+			s.gpu_rays = emissive_gpu_rays_open(gpu, &scene, ALL_PARTS, &s.gpu_result);
 	}
 	const bool filled = (!gpu || s.gpu_rays) && fill(&s, jobs, interior);
 	emissive_gpu_rays_close(s.gpu_rays);
 	s.gpu_rays = NULL;
-	if (gpu)
+	if (gpu) {
+		emissive_gpu_scene_close(gpu, &scene);
 		emissive_gpu_unlock(gpu);
+	}
 	if (!filled)
 		goto done;
 

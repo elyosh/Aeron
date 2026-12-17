@@ -29,7 +29,7 @@
 typedef void (*EmissiveGpuHitsFn)(void* context, uint32_t first, uint32_t end, const uint32_t* hits);
 
 typedef struct EmissiveGpuBounceInput {
-	const EmissiveTracer* tracer;
+	const EmissiveGpuScene* scene;
 	const uint32_t* corner_uvs; /* the block's, 3 per triangle */
 	uint32_t corner_count;
 	uint32_t width, height; /* the lightmap's */
