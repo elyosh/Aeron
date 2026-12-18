@@ -306,28 +306,19 @@ static void place_tile(uint8_t* blocks, size_t row_bytes, size_t first_row, uint
  * places without a tile are 0: a BC6H block of zeros decodes to 0.
  *
  * With sky visibility (AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY), each tile
- * has a second entry. When it is BC4, its blocks go to a BC4 texture of the
- * same size, at the same places. In an older block, it is grey BC6H, and the
- * light's texture has two halves instead: the light, then the sky
- * visibility at the same places, `half` rows lower. Each half ends with one
- * row of empty tiles, so that the sampler's filter never mixes the two. The
- * vertices' V is scaled to the upper half, which puts a texel's sky
- * visibility at its UV plus (0, 0.5) in every lightmap. */
+ * has a second entry in BC4. Its blocks go to a BC4 texture of the same
+ * size, at the same places. */
 static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const AeronFlightEmissiveLight* light,
 											const AeronGltfModel* render, const char* name,
 											AeronEmissiveLightGeometry* geometry) {
 	char label[512], sky_label[512];
 	snprintf(label, sizeof label, "%s.emissive_light.lightmap", name);
 	snprintf(sky_label, sizeof sky_label, "%s.emissive_light.sky", name);
+	/* The loader checked that the sky visibility has one BC4 tile per tile. */
 	const bool sky = (light->flags & AERON_FLIGHT_EMISSIVE_LIGHT_STATIC_SKY) != 0;
-	/* The loader allows BC4 tiles in a static lightmap only for the sky. */
-	const bool bc4_sky = sky && light->bc4_tile_count != 0;
-	const bool lower_half = sky && !bc4_sky;
-	const uint32_t half = light->height + AERON_FLIGHT_EMISSIVE_LIGHT_TILE;
-	const uint32_t height = lower_half ? 2u * half : light->height;
 	const AeronTextureDesc desc = {
 		.width = (int)light->width,
-		.height = (int)height,
+		.height = (int)light->height,
 		.mip_count = 1,
 		.format = AERON_TEXTURE_FORMAT_BC6H_RGB_UFLOAT,
 		.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
@@ -341,7 +332,7 @@ static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const Aeron
 		.usage = AERON_TEXTURE_USAGE_SAMPLED | AERON_TEXTURE_USAGE_TRANSFER_DST,
 		.debug_name = sky_label,
 	};
-	if (!Aeron_TextureDescSupported(&desc) || (bc4_sky && !Aeron_TextureDescSupported(&sky_desc))) {
+	if (!Aeron_TextureDescSupported(&desc) || (sky && !Aeron_TextureDescSupported(&sky_desc))) {
 		Aeron_LogWarn("aeron.scene",
 					  "%s: the device can't sample BC6H or BC4 textures; the model draws without its lightmap",
 					  name);
@@ -349,10 +340,10 @@ static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const Aeron
 	}
 	const uint32_t block_bytes = AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES / 4u;
 	const size_t row_bytes = (size_t)(light->width / 4u) * block_bytes;
-	const size_t texture_bytes = row_bytes * (height / 4u);
+	const size_t texture_bytes = row_bytes * (light->height / 4u);
 	const uint32_t sky_block_bytes = AERON_FLIGHT_EMISSIVE_LIGHT_BC4_TILE_BYTES / 4u;
 	const size_t sky_row_bytes = (size_t)(light->width / 4u) * sky_block_bytes;
-	const size_t sky_bytes = bc4_sky ? sky_row_bytes * (light->height / 4u) : 0u;
+	const size_t sky_bytes = sky ? sky_row_bytes * (light->height / 4u) : 0u;
 	AeronEmissiveLightSet* set = calloc(1, sizeof *set);
 	uint8_t* blocks = calloc(texture_bytes, 1);
 	uint8_t* sky_blocks = calloc(sky_bytes ? sky_bytes : 1u, 1);
@@ -372,30 +363,15 @@ static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const Aeron
 		place_tile(blocks, row_bytes, 2u * tile->y, tile->x,
 				   light->bc6h_tiles + (size_t)tile->bc6h_first * AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES,
 				   block_bytes);
-		if (bc4_sky)
+		if (sky)
 			place_tile(sky_blocks, sky_row_bytes, 2u * tile->y, tile->x,
 					   light->bc4_tiles + (size_t)Aeron_FlightEmissiveLightSlot(tile, 1) *
 											  AERON_FLIGHT_EMISSIVE_LIGHT_BC4_TILE_BYTES,
 					   sky_block_bytes);
-		else if (lower_half)
-			place_tile(blocks, row_bytes, 2u * tile->y + half / 4u, tile->x,
-					   light->bc6h_tiles +
-						   (size_t)(tile->bc6h_first + 1u) * AERON_FLIGHT_EMISSIVE_LIGHT_BC6H_TILE_BYTES,
-					   block_bytes);
-	}
-	if (lower_half) {
-		for (uint32_t v = 0; v < geometry->vertex_count; ++v) {
-			if (uvs[v] == AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV)
-				continue;
-			const uint32_t scaled =
-				(uint32_t)lrint((double)(uvs[v] >> 16) * (double)light->height / (double)height);
-			uvs[v] = (uvs[v] & 0xFFFFu) | scaled << 16;
-		}
 	}
 	set->is_static = true;
 	set->with_probes = (light->flags & AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES) != 0;
 	set->with_sky_visibility = sky;
-	set->sky_lower_half = lower_half;
 	set->width = light->width;
 	set->height = light->height;
 	set->texel_size = light->texel_size;
@@ -403,10 +379,8 @@ static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const Aeron
 	set->part_count = light->part_count;
 	memcpy(set->parts, light->parts, sizeof set->parts);
 	set->lightmap = Aeron_CreateTexture(&desc);
-	if (bc4_sky)
+	if (sky)
 		set->static_sky = Aeron_CreateTexture(&sky_desc);
-	else if (lower_half)
-		set->static_sky = set->lightmap;
 	set->sampler = create_sampler();
 	const uint32_t uv_bytes = geometry->vertex_count * (uint32_t)sizeof *uvs;
 	set->uvs = create_buffer(name, "uvs", uv_bytes, AERON_BUFFER_USAGE_STORAGE);
@@ -425,7 +399,7 @@ static AeronEmissiveLightSet* create_static(AeronCommandBuffer* cmd, const Aeron
 	};
 	const bool ok = set->lightmap && (!sky || set->static_sky) && set->sampler && set->uvs &&
 					Aeron_UploadBufferBatchCmd(cmd, &upload, 1) &&
-					Aeron_UploadTextureBatchCmd(cmd, textures, bc4_sky ? 2u : 1u);
+					Aeron_UploadTextureBatchCmd(cmd, textures, sky ? 2u : 1u);
 	free(uvs);
 	free(blocks);
 	free(sky_blocks);
@@ -634,9 +608,7 @@ bool AeronEmissiveLightSet_SetFrameRecords(AeronEmissiveLightSet* set, AeronComm
 void AeronEmissiveLightSet_Destroy(AeronEmissiveLightSet* set) {
 	if (!set)
 		return;
-	/* An older block's sky visibility is in the light's texture. */
-	if (set->static_sky != set->lightmap)
-		Aeron_DestroyTexture(set->static_sky);
+	Aeron_DestroyTexture(set->static_sky);
 	Aeron_DestroyTexture(set->lightmap);
 	Aeron_DestroySampler(set->sampler);
 	Aeron_DestroyBuffer(set->uvs);

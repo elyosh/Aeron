@@ -20,24 +20,18 @@
 Texture2D<float4> g_emissive_light : register(AERON_EMISSIVE_LIGHT_TEXTURE_REGISTER, space2);
 SamplerState g_emissive_light_sampler : register(AERON_EMISSIVE_LIGHT_SAMPLER_REGISTER, space2);
 /* A static lightmap's sky visibility, in r (AeronEmissiveLightSet.static_sky).
- * It is a BC4 texture. In a block from an older bake, it is the light's
- * texture, with the sky visibility in its lower half
- * (PBR_SURFACE_LIGHTMAP_SKY_LOWER_HALF). Every variant declares it, even
- * those that don't read it: on Metal, shadercross places the storage buffers
- * after all the declared textures, so a missing slot would move them all. */
+ * It is a BC4 texture. Every variant declares it, even those that don't read
+ * it: on Metal, shadercross places the storage buffers after all the declared
+ * textures, so a missing slot would move them all. */
 Texture2D<float4> g_emissive_sky : register(AERON_EMISSIVE_SKY_TEXTURE_REGISTER, space2);
 SamplerState g_emissive_sky_sampler : register(AERON_EMISSIVE_SKY_SAMPLER_REGISTER, space2);
 
 /* Returns the sky visibility that a static lightmap holds at `lightmap_uv`:
  * how much of the sky the surface sees past the model itself, 0 to 1. The
- * bake measures it. It is at the light's UV in its own texture, or at the
- * light's UV plus (0, 0.5) in the lower half of the light's texture. */
-float static_lightmap_sky_at(uint surface_flags, float2 lightmap_uv)
+ * bake measures it. It is at the light's UV, in its own texture. */
+float static_lightmap_sky_at(float2 lightmap_uv)
 {
-    const float2 at = (surface_flags & PBR_SURFACE_LIGHTMAP_SKY_LOWER_HALF) != 0u
-                          ? lightmap_uv + float2(0.0f, 0.5f)
-                          : lightmap_uv;
-    return saturate(g_emissive_sky.SampleLevel(g_emissive_sky_sampler, at, 0.0f).r);
+    return saturate(g_emissive_sky.SampleLevel(g_emissive_sky_sampler, lightmap_uv, 0.0f).r);
 }
 
 /* Returns the light that the surface takes from the animated lightmap or
@@ -61,7 +55,7 @@ float4 emissive_light_sample(uint surface_flags, float2 lightmap_uv)
     const bool  dark = (surface_flags & PBR_SURFACE_LIGHTMAP_DARK) != 0u;
     const float strength = dark ? 0.0f : fs_emissive_light_strengths.y;
     const bool  has_sky = (surface_flags & PBR_SURFACE_LIGHTMAP_SKY) != 0u;
-    return float4(strength * lm.rgb, has_sky ? static_lightmap_sky_at(surface_flags, lightmap_uv) : 1.0f);
+    return float4(strength * lm.rgb, has_sky ? static_lightmap_sky_at(lightmap_uv) : 1.0f);
 }
 
 /* Returns whether the surface takes no SSAO. A lightmap that adds its light
@@ -98,7 +92,7 @@ float static_lightmap_sky(uint surface_flags, float2 lightmap_uv)
     const uint needed = PBR_SURFACE_LIGHTMAP_REPLACES_PROBES | PBR_SURFACE_LIGHTMAP_SKY;
     if ((surface_flags & needed) != needed || lightmap_uv.x < 0.0f)
         return 0.0f;
-    return static_lightmap_sky_at(surface_flags, lightmap_uv);
+    return static_lightmap_sky_at(lightmap_uv);
 }
 
 /* Isolate mode 12: the lightmap's texels as a checker, so their size and

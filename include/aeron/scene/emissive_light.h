@@ -48,8 +48,8 @@ extern "C" {
 
 typedef struct AeronEmissiveLightSet {
 	/* A static lightmap: `lightmap` is BC6H and holds the light, and only
-	 * `lightmap`, `static_sky`, `sky_lower_half`, `sampler`, the sizes,
-	 * `uvs`, `copy_count` and `bytes` are set. */
+	 * `lightmap`, `static_sky`, `sampler`, the sizes, `uvs`, `copy_count`
+	 * and `bytes` are set. */
 	bool is_static;
 	/* With is_static: the lightmap was baked with the model's probes
 	 * (AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES). */
@@ -59,15 +59,8 @@ typedef struct AeronEmissiveLightSet {
 	bool with_sky_visibility;
 	/* With with_sky_visibility: the sky visibility in r, read with
 	 * `sampler` at the same UV as the light. It is a BC4 texture of its own,
-	 * width x height texels. In a block from an older bake, the sky
-	 * visibility is grey BC6H, and `static_sky` is `lightmap`, with
-	 * `sky_lower_half` set. That texture is then 2 x (height + 8) texels
-	 * tall: the light is in the upper half and the sky visibility in the
-	 * lower half, each with 8 empty rows under it. The V of `uvs` is scaled
-	 * to the upper half, so a texel's sky visibility is at its UV plus
-	 * (0, 0.5). NULL without sky visibility. */
+	 * width x height texels. NULL without sky visibility. */
 	AeronTexture* static_sky;
-	bool sky_lower_half;
 	/* RGBA16F, width x height texels: the light in rgb, as irradiance / pi,
 	 * and the sky visibility in alpha. The PBR shaders sample it with
 	 * `sampler`, linear and clamped to the edge. Its light starts at 0,

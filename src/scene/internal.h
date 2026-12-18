@@ -180,11 +180,6 @@ typedef struct AeronSceneMeshOverlayEntry {
 /* With STATIC and without REPLACES_PROBES: the lightmap gives no light, and
  * its sky occlusion stays (AeronSceneMeshInstance.emissive_light_dark). */
 #define AERON_SCENE_EMISSIVE_DARK 0x10u
-/* With STATIC and SKY_VISIBILITY: the sky visibility is in the lower half of
- * the light's texture, as in blocks from older bakes
- * (AeronEmissiveLightSet.sky_lower_half). Without this bit, it is in a
- * texture of its own. */
-#define AERON_SCENE_EMISSIVE_SKY_LOWER_HALF 0x20u
 
 typedef struct AeronScenePreparedInstance {
 	/* float4 bases of the current and previous mesh tables in the frame's
