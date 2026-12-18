@@ -9,8 +9,8 @@
  * A ship without lit surfaces gets the lightmap too, for its sky
  * visibility, and its light is black.
  *
- * It is the surface light step of the interior light bake
- * (interior_surface_bake) without an interior: no probes and no light grid.
+ * It runs the static lightmap bake (static_lightmap.h) without an interior,
+ * so every triangle gets texels.
  *
  * Each bake uses one profile of the ship. The parts that the profile hides
  * get no texels, give no light and cast no shadow. The other parts are all
@@ -194,7 +194,7 @@ void ship_light_close(ShipLightModel* model);
  * tool log.
  *
  * With `debug_dir`, it writes the lightmap's pictures there, named after
- * `name` (interior_surface_write_images). */
+ * `name` (static_lightmap_write_images). */
 ShipLightResult ship_light_bake(ShipLightModel* model, const char* name, const AeronFlightLook* look,
 								const uint64_t key[2], const AeronEmissiveLightSamples* samples, int jobs,
 								AeronEmissiveLightGpu* gpu, const char* debug_dir, uint8_t** pack,

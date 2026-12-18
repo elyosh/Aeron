@@ -4,17 +4,12 @@
 /* This is the interior light bake of a hangar
  * (docs/interior_light_bake_plan.md) or of a tunnel
  * (docs/death_star_tunnel_light_plan.md).
- * It bakes the light of the surfaces in and around the bay into a lightmap.
- * The rays of the probes and the grid (interior_probes.h) read that light
- * where they hit (interior_surface_radiance). The lightmap also goes into
- * the model as its emissive light block (`emissiveLightData`), for the
- * game to light those surfaces with. It covers the triangles of the
- * full-detail level, so the model's lower levels can't read it. The ship
- * light bake also makes lower levels that can
- * (InteriorSurfaceInput.levels).
- *
- * The ship light bake (ship_light.h) uses the surface light step,
- * interior_surface_bake, for a whole model without an interior. */
+ * It bakes the light of the surfaces in and around the bay into a static
+ * lightmap (static_lightmap.h). The rays of the probes and the grid
+ * (interior_probes.h) read that light where they hit
+ * (interior_surface_radiance). The lightmap also goes into the model as its
+ * emissive light block (`emissiveLightData`), for the game to light those
+ * surfaces with. */
 
 #include "effect_library_texels.h"
 #include "emissive_light.h"
@@ -22,6 +17,7 @@
 #include "emissive_light_trace.h"
 #include "interior.h"
 #include "interior_settings.h"
+#include "static_lightmap.h"
 
 #include "aeron/asset/flight_model.h"
 
@@ -29,144 +25,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* The light of the surfaces: a lightmap of the triangles whose bounds touch
- * the interior's box, grown by 4 m, or of the whole model when the bake has
- * no interior. */
-typedef struct InteriorSurface {
-	uint32_t width, height;
-	float texel; /* the texel size, in metres */
-	/* Per corner of the level-0 index list: its lightmap UV, as in
-	 * AeronFlightEmissiveLight.corner_uvs. The triangles without texels have
-	 * AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV. */
-	uint32_t* corner_uvs;
-	uint32_t corner_count;
-	/* Per texel: the light that reaches it, irradiance / pi in RGB. */
-	float* light;
-	/* This holds each texel's sky visibility: how much of the sky it sees,
-	 * 0 to 1, or -1 for a texel that no triangle reads. Only the model
-	 * itself counts as hiding the sky. It is NULL for a bake without sky
-	 * visibility. */
-	float* sky;
-	/* All the emitters of the model, merged into one at their average
-	 * light. The grid's light step uses them too. */
-	EmissiveEmitters emitters;
-	/* The game reads the light, and the sky visibility when the bake has
-	 * it, from this emissive light block. It is a static lightmap at
-	 * strength 1, in BC6H. */
-	AeronFlightEmissiveLight* block;
-} InteriorSurface;
-
-typedef struct InteriorSurfaceReport {
-	uint32_t emitter_points;
-	uint32_t triangles; /* with texels */
-	uint32_t charts;
-	uint32_t texels, tiles;
-	uint64_t light_rays, bounce_rays, sky_rays;
-	double emitter_seconds, xatlas_seconds, layout_seconds, light_seconds, bounce_seconds, sky_seconds,
-		denoise_seconds;
-	double seconds;
-	/* These describe the levels of detail that read the lightmap
-	 * (InteriorSurfaceInput.levels): their triangles, the texels that only
-	 * they read, the tiles added for those texels, and the texels that they
-	 * read but that another chart owns. */
-	uint32_t level_count;
-	uint32_t level_triangles[AERON_GLTF_MAX_LODS];
-	uint32_t level_texels, level_tiles, level_shared_texels;
-	double level_seconds;
-	/* The bake failed because the texels don't fit in the largest lightmap,
-	 * even at the largest texel size that it tries. */
-	bool too_large;
-} InteriorSurfaceReport;
-
-typedef struct InteriorSurfaceInput {
-	const AeronFlightModel* model;
-	/* Over the model's level-0 triangles, made with `left_out`. */
-	const EmissiveTracer* tracer;
-	/* Only the triangles around the interior get texels. NULL gives texels
-	 * to the whole model, and then the bake can't find the texels that
-	 * other geometry hides, because that needs the voxels of the interior
-	 * search. */
-	const Interior* interior;
-	/* Per level-0 triangle, EMISSIVE_TRACE_NO_PART, or a part slot for a
-	 * triangle that the bake leaves out, as if the model didn't have it:
-	 * it gets no texels, gives no light, and no texel's rays meet it. NULL
-	 * leaves out none. */
-	const uint8_t* left_out;
-	/* Per material, what its light is multiplied by, where 0 leaves the
-	 * material's light out. NULL for 1 everywhere. */
-	const float* material_scales;
-	/* The lightmap holds the same light as the probes that the caller
-	 * bakes from it. The game then draws it in place of their grid's
-	 * light (AERON_FLIGHT_EMISSIVE_LIGHT_WITH_PROBES). */
-	bool with_probes;
-	/* The bake's name, which starts the messages: "interior light" or
-	 * "ship light". */
-	const char* bake;
-	ModelTexels* texels; /* the model's atlases */
-	const char* effects_dir;
-	/* The light step's samples per texel, its samples for the hot sources
-	 * and the passes of the bounce, 0 for the defaults
-	 * (EMISSIVE_LIGHT_SAMPLES, EMISSIVE_LIGHT_HOT_SAMPLES and 2). */
-	uint32_t samples, hot_samples, bounces;
-	/* The smallest texel size, in metres. 0 gives the default of 50 cm. */
-	float texel_floor;
-	/* The most texels that triangles read. 0 gives the default of 1.5
-	 * million. Above about 3 million, only the size of the largest lightmap
-	 * limits the texels. */
-	uint32_t max_texels;
-	/* Bake the sky visibility too. A tunnel has none: the rays that leave
-	 * it through its ends go into the next tunnel segment, not to the sky. */
-	bool sky_visibility;
-	/* When true, the bake makes levels of detail that read the lightmap
-	 * (light_levels.h) and stores them in the block. */
-	bool levels;
-	/* The caller goes on without a lightmap when the model is too large for
-	 * one (InteriorSurfaceReport.too_large). The bake then logs that as a
-	 * warning, and not as an error. */
-	bool optional;
-	int jobs;
-	AeronEmissiveLightGpu* gpu;
-} InteriorSurfaceInput;
-
-/* Bakes the light of the surfaces. out->width is 0 when no surface gets
- * texels. It is also 0 when the model has no emissive surface, unless the
- * bake has sky visibility and no probes: the lightmap then holds the sky
- * visibility, and its light is black. Returns false on failure, with a message in the tool
- * log. */
-bool interior_surface_bake(const InteriorSurfaceInput* in, InteriorSurface* out,
-						   InteriorSurfaceReport* report);
-void interior_surface_free(InteriorSurface* surface);
-
-/* Writes the bake's numbers and times to the tool log, as a detail. `bake`
- * is InteriorSurfaceInput.bake, and `name` is the model's name. */
-void interior_surface_log(const char* bake, const char* name, const InteriorSurface* surface,
-						  const InteriorSurfaceReport* report);
-
-/* Writes the lightmap's pictures into the folder `dir`, to look at a bake:
- * - <name>_surface.png: the light, tone mapped so that its median is a mid
- *   grey; texels without light are black;
- * - <name>_sky.png: the sky visibility as grey, where white is 1; the
- *   texels that no triangle reads are dark blue; a bake without sky
- *   visibility has none.
- * Returns false with a message in the tool log when a file can't be
- * written. */
-bool interior_surface_write_images(const InteriorSurface* surface, const char* bake, const char* dir,
-								   const char* name);
-
 /* Decodes every page of the model's atlases that its materials use, so that
  * several threads can then call interior_surface_radiance. Returns false
  * when out of memory. */
 bool interior_decode_pages(ModelTexels* texels, const AeronGltfModel* render);
 
-/* Reads the light that reaches a hit triangle, irradiance / pi in RGB, with
- * bilinear filtering. Returns false when the triangle has no texels. */
-bool interior_surface_light(const InteriorSurface* surface, const EmissiveHit* hit, float rgb[3]);
-
 /* The light that leaves the front of a hit triangle toward the ray, as
  * radiance in RGB: its emission plus its diffuse colour times the light of
  * the surface there. A triangle without texels gives only its emission.
  * Without `emission`, only the light that the triangle reflects. */
-void interior_surface_radiance(const InteriorSurface* surface, const AeronGltfModel* render,
+void interior_surface_radiance(const StaticLightmap* surface, const AeronGltfModel* render,
 							   ModelTexels* texels, const EmissiveHit* hit, bool emission, float rgb[3]);
 
 /* The version of the interior light bake, which its probes and its

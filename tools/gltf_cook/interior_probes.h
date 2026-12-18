@@ -34,7 +34,7 @@ typedef struct InteriorProbesInput {
 	const EmissiveTracer* tracer;
 	const Interior* interior;
 	/* The surface light, with the emitters that it was baked from. */
-	const InteriorSurface* surface;
+	const StaticLightmap* surface;
 	/* The model's atlases, decoded (interior_decode_pages). */
 	ModelTexels* texels;
 	/* The layout's intensity: the light strength from the settings file. */

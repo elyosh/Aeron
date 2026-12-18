@@ -4,6 +4,7 @@
 /* The charts of the emissive light's lightmap, and their packing, made with
  * xatlas through its C API. */
 
+#include "aeron/asset/flight_emissive_light.h"
 #include "aeron/scene/gltf_mesh.h"
 
 #include <stdbool.h>
@@ -45,5 +46,10 @@ void emissive_charts_free(EmissiveCharts* charts);
  * the tool log. `seconds` receives xatlas's time. */
 bool emissive_charts_pack(EmissiveCharts* charts, float texel, EmissivePacking* out, double* seconds);
 void emissive_packing_free(EmissivePacking* packing);
+
+/* Sets the lightmap's size and its corner UVs from a packing. out->corner_uvs
+ * must hold 3 * triangle_count UVs. */
+void emissive_packing_corner_uvs(const EmissivePacking* packing, uint32_t triangle_count,
+								 AeronFlightEmissiveLight* out);
 
 #endif

@@ -31,16 +31,6 @@ bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 						 const EmissiveBakeSettings* settings, AeronFlightEmissiveLight* out,
 						 AeronEmissiveLightReport* report);
 
-/* Returns the component of a level-0 triangle: the component of its
- * mesh-table row, or of the control that the row belongs to. UINT32_MAX
- * when it has none. */
-uint32_t emissive_triangle_component(const AeronFlightModel* model, uint32_t triangle);
-
-/* Sets the lightmap's size and its corner UVs from a packing. out->corner_uvs
- * must hold 3 * triangle_count UVs. */
-void emissive_bake_corner_uvs(const EmissivePacking* packing, uint32_t triangle_count,
-							  AeronFlightEmissiveLight* out);
-
 /* Hashes the files in `effects_dir` of the effect libraries that the GLB
  * `glb` names, with the libraries' names, for the input hash of a bake that
  * reads them. A file that doesn't exist is hashed as missing. Returns false

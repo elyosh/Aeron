@@ -241,3 +241,28 @@ void emissive_packing_free(EmissivePacking* packing) {
 	free(packing->corner_uv);
 	memset(packing, 0, sizeof *packing);
 }
+
+static long clamp_uv(long code) {
+	if (code < 0)
+		return 0;
+	return code > (long)AERON_FLIGHT_EMISSIVE_LIGHT_MAX_UV ? (long)AERON_FLIGHT_EMISSIVE_LIGHT_MAX_UV : code;
+}
+
+static uint32_t encode_uv(float u, float v, uint32_t width, uint32_t height) {
+	const long code_u = clamp_uv(lroundf(u / (float)width * 65535.0f));
+	const long code_v = clamp_uv(lroundf(v / (float)height * 65535.0f));
+	return (uint32_t)code_u | (uint32_t)code_v << 16;
+}
+
+void emissive_packing_corner_uvs(const EmissivePacking* packing, uint32_t triangle_count,
+								 AeronFlightEmissiveLight* out) {
+	out->width = packing->width;
+	out->height = packing->height;
+	for (uint32_t t = 0; t < triangle_count; ++t)
+		for (uint32_t c = 0; c < 3; ++c)
+			out->corner_uvs[3 * t + c] =
+				packing->triangle_chart[t] < 0
+					? AERON_FLIGHT_EMISSIVE_LIGHT_NO_UV
+					: encode_uv(packing->corner_uv[6 * (size_t)t + 2 * c],
+								packing->corner_uv[6 * (size_t)t + 2 * c + 1], out->width, out->height);
+}

@@ -5,9 +5,9 @@
 #include "emissive_light_blob.h"
 #include "emissive_light_model.h"
 #include "emissive_light_trace.h"
-#include "interior_light.h"
 #include "light_block.h"
 #include "ship_light_file.h"
+#include "static_lightmap.h"
 
 #include "aeron/asset/flight_model.h"
 #include "aeron/collision/face_bvh.h"
@@ -57,7 +57,7 @@ static float texel_floor(const AeronGltfModel* render, const uint8_t* left_out) 
 }
 
 /* Marks the triangles of the parts in `hidden`. Returns a new array with one
- * slot per level-0 triangle (InteriorSurfaceInput.left_out), and the number
+ * slot per level-0 triangle (StaticLightmapInput.left_out), and the number
  * of marked triangles in *count. Returns NULL when out of memory. */
 static uint8_t* mark_hidden(const AeronFlightModel* model, const uint32_t hidden[8], uint32_t* count) {
 	const uint32_t triangle_count = model->render.index_count / 3;
@@ -338,7 +338,7 @@ ShipLightResult ship_light_bake(ShipLightModel* m, const char* name, const Aeron
 	*pack_size = 0;
 	memset(report, 0, sizeof *report);
 	const AeronGltfModel* render = &m->model.render;
-	InteriorSurface surface = { 0 };
+	StaticLightmap surface = { 0 };
 	EmissiveTracer* tracer = NULL;
 	uint8_t* block = NULL;
 	size_t block_size = 0;
@@ -362,7 +362,7 @@ ShipLightResult ship_light_bake(ShipLightModel* m, const char* name, const Aeron
 	if (!tracer)
 		goto done;
 
-	const InteriorSurfaceInput input = {
+	const StaticLightmapInput input = {
 		.model = &m->model,
 		.tracer = tracer,
 		.left_out = left_out,
@@ -382,8 +382,8 @@ ShipLightResult ship_light_bake(ShipLightModel* m, const char* name, const Aeron
 		.jobs = jobs > 0 ? jobs : 1,
 		.gpu = gpu,
 	};
-	InteriorSurfaceReport surface_report;
-	if (!interior_surface_bake(&input, &surface, &surface_report)) {
+	StaticLightmapReport surface_report;
+	if (!static_lightmap_bake(&input, &surface, &surface_report)) {
 		if (surface_report.too_large)
 			result = SHIP_LIGHT_TOO_LARGE;
 		goto done;
@@ -392,13 +392,13 @@ ShipLightResult ship_light_bake(ShipLightModel* m, const char* name, const Aeron
 		result = SHIP_LIGHT_NO_SURFACE;
 		goto done;
 	}
-	interior_surface_log(BAKE_NAME, name, &surface, &surface_report);
+	static_lightmap_log(BAKE_NAME, name, &surface, &surface_report);
 	if (!aeron_emissive_light_write(surface.block, &block, &block_size) ||
 		!ship_light_pack(key, block, block_size, &baked, own_profile, pack, pack_size)) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: out of memory", name);
 		goto done;
 	}
-	if (debug_dir && !interior_surface_write_images(&surface, BAKE_NAME, debug_dir, name)) {
+	if (debug_dir && !static_lightmap_write_images(&surface, BAKE_NAME, debug_dir, name)) {
 		free(*pack);
 		*pack = NULL;
 		*pack_size = 0;
@@ -422,7 +422,7 @@ ShipLightResult ship_light_bake(ShipLightModel* m, const char* name, const Aeron
 done:
 	report->seconds = (double)(Aeron_NowUs() - start) / 1e6;
 	free(block);
-	interior_surface_free(&surface);
+	static_lightmap_free(&surface);
 	emissive_trace_free(tracer);
 	free(left_out);
 	return result;

@@ -1,9 +1,10 @@
 #ifndef AERON_GLTF_COOK_EMISSIVE_LIGHT_MODEL_H
 #define AERON_GLTF_COOK_EMISSIVE_LIGHT_MODEL_H
 
-/* Small helpers that the emissive light bake's files share: the model's
- * triangles and a random number generator. */
+/* Small helpers that the light bakes' files share: the model's triangles
+ * and a random number generator. */
 
+#include "aeron/asset/flight_model.h"
 #include "aeron/scene/gltf_mesh.h"
 
 #include <math.h>
@@ -12,6 +13,18 @@
 static inline const AeronGltfVertex* emissive_corner(const AeronGltfModel* render, uint32_t triangle,
 													 uint32_t c) {
 	return &render->vertices[render->indices[3 * (size_t)triangle + c]];
+}
+
+/* Returns the component of a level-0 triangle: the component of its
+ * mesh-table row, or of the control that the row belongs to. UINT32_MAX
+ * when it has none. */
+static inline uint32_t emissive_triangle_component(const AeronFlightModel* model, uint32_t triangle) {
+	const uint32_t row = (uint32_t)emissive_corner(&model->render, triangle, 0)->component;
+	if (row < model->component_count)
+		return row;
+	if (row - model->component_count < model->control_count)
+		return model->controls[row - model->component_count].component;
+	return UINT32_MAX;
 }
 
 /* The column-0 material of a level-0 triangle, or AERON_GLTF_NO_MATERIAL. */
