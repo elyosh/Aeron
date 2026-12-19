@@ -63,6 +63,19 @@ int Aeron_Init(const AeronConfig* config) {
 					 config && config->app_name ? config->app_name : "aeron");
 	SDL_SetAppMetadata(g_aeron.app_name, NULL, NULL);
 
+	/* Before the game opens any of its files, because the updater may move
+	   them. Before SDL starts too, so that a new build that can't start SDL
+	   still counts as a build that failed to start. */
+#ifdef AERON_HAS_UPDATE
+	if (Aeron_UpdateStartup(config)) {
+		return 0;
+	}
+#else
+	if (config && config->update) {
+		Aeron_LogWarn("aeron.update", "aeron is built without the updater");
+	}
+#endif
+
 #if defined(__APPLE__)
 	if (!SDL_SetHint(SDL_HINT_MAC_OPTION_AS_ALT, "both")) {
 		Aeron_LogWarn("aeron.input", "could not configure macOS Option keys as Alt");
@@ -76,18 +89,6 @@ int Aeron_Init(const AeronConfig* config) {
 		Aeron_LogError("aeron", "SDL_Init failed: %s", SDL_GetError());
 		return 0;
 	}
-	/* Before the game opens any of its files, because the updater may move
-	   them. */
-#ifdef AERON_HAS_UPDATE
-	if (Aeron_UpdateStartup(config)) {
-		SDL_Quit();
-		return 0;
-	}
-#else
-	if (config && config->update) {
-		Aeron_LogWarn("aeron.update", "aeron is built without the updater");
-	}
-#endif
 	if (!Aeron_ResolveShaderRoot(config)) {
 		SDL_Quit();
 		return 0;
