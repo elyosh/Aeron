@@ -675,6 +675,17 @@ void Aeron_ClearRenderSubmissions(void);
 void Aeron_RelaunchBeforeWindowClose(void);
 void Aeron_RelaunchRun(void);
 void Aeron_RelaunchCancel(void);
+/* Aeron_Init calls it first, to keep the program's path for a relaunch. */
+void Aeron_RelaunchSavePath(void);
+/* Starts the program again at once, for a caller that then ends the
+ * process itself. */
+void Aeron_RelaunchNow(const char* const* args, int count);
+
+/* The updater's part of Aeron_Init and Aeron_Shutdown (src/update.c), built
+ * with AERON_ENABLE_UPDATE. Aeron_UpdateStartup returns 1 when it changed
+ * the installed files: Aeron_Init then stops, and the process must end. */
+int Aeron_UpdateStartup(const AeronConfig* config);
+void Aeron_UpdateShutdown(void);
 
 /* ---- Debug UI internal hooks (src/debug_ui.cpp) ----
  * Real implementations only when built with AERON_DEBUG_UI; the macros

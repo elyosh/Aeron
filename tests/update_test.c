@@ -316,8 +316,9 @@ static bool swap_crash(SwapTest* test, const char* bundle, int at) {
 /* Returns true when a start of build `build` repairs the install to
  * `expected` and leaves the state `kind`. */
 static bool swap_repairs(SwapTest* test, int build, const char* expected, AeronUpdateStateKind kind) {
+	bool moved;
 	test->swap.installed = &test->builds[build];
-	return AeronUpdateSwap_Repair(&test->swap, NULL, 0) != AERON_UPDATE_SWAP_FAILED &&
+	return AeronUpdateSwap_Repair(&test->swap, &moved, NULL, 0) != AERON_UPDATE_SWAP_FAILED &&
 		   swap_is(test, expected) && swap_state(test) == kind;
 }
 
@@ -350,8 +351,9 @@ static void test_swap(const char* bundle) {
 		test.fail_at = -1;
 		/* When the move that fails is one of the undo, the state stays that
 		   of a swap, and the next start undoes the rest. */
+		bool moved;
 		if (swap_state(&test) == AERON_UPDATE_STATE_SWAPPING)
-			AeronUpdateSwap_Repair(&test.swap, NULL, 0);
+			AeronUpdateSwap_Repair(&test.swap, &moved, NULL, 0);
 		ok = ok && swap_is(&test, OLD_INSTALL) && swap_state(&test) == AERON_UPDATE_STATE_STAGED;
 		ok = ok && AeronUpdateSwap_Run(&test.swap, NULL, 0) == AERON_UPDATE_SWAP_INSTALLED &&
 			 swap_is(&test, NEW_INSTALL);

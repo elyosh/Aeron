@@ -101,6 +101,10 @@ typedef enum AeronUpdateResult {
 	/* The files can't be written: the drive is full, or the game may not
 	   write to its folder. */
 	AERON_UPDATE_WRITE_FAILED,
+	/* Another copy of the game is downloading or installing a build. */
+	AERON_UPDATE_BUSY,
+	/* The game can't update itself (AeronUpdate_InstallStatus). */
+	AERON_UPDATE_CANT_INSTALL,
 } AeronUpdateResult;
 
 /* The version of the install steps that this updater knows. It installs a
@@ -215,6 +219,95 @@ typedef struct AeronUpdateBuild {
  * "windows-x86_64", "linux-x86_64" or "macos-arm64". Returns "" on a
  * platform that it doesn't know. */
 const char* AeronUpdate_Platform(void);
+
+/*
+ * How a game updates itself
+ *
+ * The game sets AeronConfig.update before Aeron_Init. The functions below
+ * then work between Aeron_Init and Aeron_Shutdown:
+ *
+ * 1. AeronUpdate_Check reads a channel's feed.
+ * 2. AeronUpdate_Stage downloads the build that the feed offers into the
+ *    staging folder.
+ * 3. Aeron_Shutdown installs the staged build: it exchanges it with the
+ *    installed files and keeps the old files. If the game asked for a
+ *    relaunch, the new build starts. Only one copy of the game may run for
+ *    this. When another one runs, the build stays staged until a copy
+ *    quits or starts alone.
+ * 4. The new build calls AeronUpdate_Confirm once it runs well.
+ *
+ * Aeron_Init also installs a build that is still staged, and repairs an
+ * install that was stopped halfway. When it changes the installed files,
+ * it starts the program again and returns 0, and
+ * Aeron_UpdateRelaunched returns 1. The game then ends without an error.
+ *
+ * When a new build starts three times without confirming, Aeron_Init asks
+ * the player in a message box whether to go back to the build before.
+ *
+ * Aeron_Init copies the config. What the config points to must stay valid
+ * until Aeron_Shutdown returns.
+ */
+typedef struct AeronUpdateConfig {
+	/* A channel's feed is at `feed_url` followed by the channel's name.
+	   `feed_url` starts with "https://" and ends with '/'. For tests, it
+	   can be a folder of the computer that holds the feeds and the
+	   packages. A feed from a folder still needs a valid signature. */
+	const char* feed_url;
+	/* Describes the build that runs. It needs `channel`, `number` and
+	   `version`. */
+	AeronUpdateBuild build;
+	/* Lists the channels that the game can follow, with their keys. */
+	const AeronUpdateChannel* channels;
+	int channel_count;
+	/* Aeron_Init gives these arguments to the program when it starts it
+	   again. A game gives those that it got from main. */
+	const char* const* args;
+	int arg_count;
+	/* Optional. It is called after a build was installed, with that build.
+	   The game's files are closed then, and the program that runs is still
+	   the one of the build before. */
+	void (*after_swap)(void* user, const AeronUpdateBuild* installed);
+	void* user;
+} AeronUpdateConfig;
+
+/* Returns 1 when Aeron_Init changed the installed files and started the
+ * program again. */
+int Aeron_UpdateRelaunched(void);
+
+/* Tells whether the game can install an update by itself. With `info`, it
+ * also tells whether this computer can install that build. `info` may be
+ * NULL. */
+AeronUpdateInstallStatus AeronUpdate_InstallStatus(const AeronUpdateInfo* info);
+
+/* Downloads and reads the feed of `channel`, which must be one of the
+ * config's channels. It blocks, so call it from a worker thread. It also
+ * works when the game can't install an update, so that the game can tell
+ * the player that there is one. */
+AeronUpdateResult AeronUpdate_Check(const char* channel, AeronUpdateInfo* out);
+
+/* Downloads the build that `info` describes and stages it. It blocks, so
+ * call it from a worker thread. `progress` may be NULL. A build that was
+ * staged before is replaced. */
+AeronUpdateResult AeronUpdate_Stage(const AeronUpdateInfo* info, AeronUpdateProgress* progress);
+
+/* Gives the build that is staged. Returns false when there is none. */
+bool AeronUpdate_Staged(AeronUpdateBuild* out);
+
+/* Gives the build that was installed before this one, which the player can
+ * go back to. Returns false when there is none. */
+bool AeronUpdate_Previous(AeronUpdateBuild* out);
+
+/* Stages the previous build, so that Aeron_Shutdown installs it again. A
+ * build that was staged is dropped. */
+AeronUpdateResult AeronUpdate_StagePrevious(void);
+
+/* Drops the staged build. */
+void AeronUpdate_DiscardStaged(void);
+
+/* Tells the updater that this build runs well. A game calls it after it
+ * ran for a while, and when the player quits. Until then, the build counts
+ * as one that may fail to start. */
+void AeronUpdate_Confirm(void);
 
 #ifdef __cplusplus
 }

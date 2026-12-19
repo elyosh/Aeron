@@ -524,7 +524,7 @@ static int run_installed(const char* program) {
 	char folder[PATH_SIZE], path[PATH_SIZE], text[PATH_SIZE];
 	AeronUpdateInstall install;
 	AeronUpdateBuild installed;
-	bool ok = false;
+	bool ok = false, moved = false;
 
 	parent(folder, program);
 	const int build = atoi(read_text(join(path, folder, "build.txt"), text));
@@ -547,7 +547,7 @@ static int run_installed(const char* program) {
 				? AeronUpdateLock_Open(text)
 				: NULL;
 		ok = expect(run_lock && AeronUpdateLock_Take(run_lock, false), "the program takes the run lock") &&
-			 expect(AeronUpdateSwap_Repair(&swap, NULL, 0) == AERON_UPDATE_SWAP_NOTHING,
+			 expect(AeronUpdateSwap_Repair(&swap, &moved, NULL, 0) == AERON_UPDATE_SWAP_NOTHING,
 					"no install had stopped halfway");
 		if (ok && build == 1) {
 			ok = update_from_1(&install, &swap, run_lock, program);

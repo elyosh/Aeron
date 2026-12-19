@@ -12,6 +12,24 @@ static struct {
 	int count;
 } s_relaunch;
 
+/* Holds the program's path as it was when Aeron_Init started. After an
+ * update moved the program, Linux gives the path that the old file has
+ * now, and the new program is at the path that it had before. */
+static char s_program[AERON_MAX_PATH];
+
+void Aeron_RelaunchSavePath(void) {
+	if (!Aeron_ExecutablePath(s_program, sizeof s_program)) {
+		s_program[0] = '\0';
+	}
+}
+
+static int program_path(char* out, size_t capacity) {
+	if (!s_program[0]) {
+		return Aeron_ExecutablePath(out, capacity);
+	}
+	return SDL_strlcpy(out, s_program, capacity) < capacity;
+}
+
 static void free_args(void) {
 	for (int i = 0; i < s_relaunch.count; ++i) {
 		SDL_free(s_relaunch.args[i]);
@@ -54,7 +72,7 @@ static int request_relaunch(const char* const* args, int count) {
 		SDL_SetError("invalid relaunch arguments");
 		return 0;
 	}
-	if (!Aeron_ExecutablePath(path, sizeof path)) {
+	if (!program_path(path, sizeof path)) {
 		return 0;
 	}
 	if (!SDL_GetPathInfo(path, NULL)) {
@@ -173,7 +191,7 @@ static int relaunch(void) {
 		return ok;
 	}
 #endif
-	if (Aeron_ExecutablePath(path, sizeof path)) {
+	if (program_path(path, sizeof path)) {
 		SDL_Process* process;
 
 		argv[argc++] = path;
@@ -189,6 +207,14 @@ static int relaunch(void) {
 	}
 	SDL_free(argv);
 	return ok;
+}
+
+void Aeron_RelaunchNow(const char* const* args, int count) {
+	if (!request_relaunch(args, count)) {
+		Aeron_LogError("aeron", "cannot start %s again: %s", g_aeron.app_name, SDL_GetError());
+		return;
+	}
+	Aeron_RelaunchRun();
 }
 
 void Aeron_RelaunchRun(void) {

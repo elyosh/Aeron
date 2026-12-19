@@ -969,6 +969,16 @@ if(AERON_ENABLE_UPDATE)
         target_compile_options(aeron_update PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 
+    # The part of the updater that aeron itself calls: Aeron_Init and
+    # Aeron_Shutdown install a staged build, and the AeronUpdate_ functions
+    # download with aeron_http.
+    if(NOT AERON_ENABLE_HTTP)
+        message(FATAL_ERROR "AERON_ENABLE_UPDATE needs AERON_ENABLE_HTTP")
+    endif()
+    target_sources(aeron PRIVATE src/update.c)
+    target_compile_definitions(aeron PRIVATE AERON_HAS_UPDATE=1)
+    target_link_libraries(aeron PRIVATE aeron_update aeron_http)
+
     # Tests what the feed reader must refuse, and what the swap does when it
     # fails or is stopped. It needs no network. It is built whenever the
     # library is, and not only with the tools, so that every build with the

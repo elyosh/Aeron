@@ -42,12 +42,11 @@ typedef struct AeronUpdateSwap {
 typedef enum AeronUpdateSwapResult {
 	/* There was nothing to do, and the installed files didn't change. */
 	AERON_UPDATE_SWAP_NOTHING,
-	/* The installed files are now those of the staged build. The program
-	   that runs is still the old one, so the game starts again. */
+	/* The installed files are now those of the staged build, and the state
+	   says that it is applied. */
 	AERON_UPDATE_SWAP_INSTALLED,
-	/* A swap that had stopped was undone, and it moved files to do so. The
-	   game starts again, because it may have loaded files of both
-	   builds. */
+	/* A swap that had stopped was undone. The installed files are those of
+	   the old build, and the other build is staged again. */
 	AERON_UPDATE_SWAP_RESTORED,
 	/* A move failed. The installed files are those of the old build, and
 	   the build is still staged, unless `error` says that the undo failed
@@ -55,7 +54,9 @@ typedef enum AeronUpdateSwapResult {
 	AERON_UPDATE_SWAP_FAILED,
 } AeronUpdateSwapResult;
 
-/* Installs the staged build, if there is one. `error` may be NULL. */
+/* Installs the staged build, if there is one. `error` may be NULL. After
+ * AERON_UPDATE_SWAP_INSTALLED, the program that runs is still the old one,
+ * so the game starts again. */
 AeronUpdateSwapResult AeronUpdateSwap_Run(const AeronUpdateSwap* swap, char* error, size_t error_size);
 
 /* Finishes or undoes a swap that stopped halfway, if the state says that
@@ -63,9 +64,10 @@ AeronUpdateSwapResult AeronUpdateSwap_Run(const AeronUpdateSwap* swap, char* err
  * AeronUpdateSwap_Run. It finishes the swap when the build that runs is
  * the one that was being installed, and undoes it when not.
  *
- * It returns AERON_UPDATE_SWAP_INSTALLED or AERON_UPDATE_SWAP_RESTORED only
- * when it moved files. */
-AeronUpdateSwapResult AeronUpdateSwap_Repair(const AeronUpdateSwap* swap, char* error, size_t error_size);
+ * *moved tells whether it moved files to do so. The game then starts
+ * again, because it may have loaded files of both builds. */
+AeronUpdateSwapResult AeronUpdateSwap_Repair(const AeronUpdateSwap* swap, bool* moved, char* error,
+											 size_t error_size);
 
 /* Counts one start of an installed build that hasn't confirmed yet, and
  * returns the count. Returns 0 when there is no such build. A game calls

@@ -54,6 +54,8 @@ typedef struct AeronStartupOptions {
 typedef void (*AeronStartupOptionsFn)(AeronVfs* vfs, void* userdata, AeronStartupOptions* options);
 
 /* Startup configuration for the Aeron runtime. */
+struct AeronUpdateConfig;
+
 typedef struct AeronConfig {
 	const char* org_name;
 	const char* app_name;
@@ -96,6 +98,9 @@ typedef struct AeronConfig {
 	 * it creates the window and the GPU device. */
 	AeronStartupOptionsFn startup_options;
 	void* startup_userdata;
+	/* Optional. Lets the game update itself (aeron/update.h). It is ignored
+	 * unless aeron is built with AERON_ENABLE_UPDATE. */
+	const struct AeronUpdateConfig* update;
 } AeronConfig;
 
 /* Initializes SDL, the VFS, the Aeron window, render backend and text input.
@@ -128,6 +133,9 @@ void Aeron_ClearQuitRequest(void);
  * the window, and doesn't wait for it. Returns 0, logs why and requests
  * nothing when the executable can't be found. */
 int Aeron_RequestRelaunch(const char* const* args, int count);
+/* Opens a web address in the user's browser. It only opens an address that
+ * starts with "https://". Returns 1 when the system took the request. */
+int Aeron_OpenUrl(const char* url);
 /* Reports one fatal application error, requests orderly shutdown, and latches a
  * nonzero process result. Later reports do not replace the first diagnostic. */
 void Aeron_RequestFatalError(const char* title, const char* message);

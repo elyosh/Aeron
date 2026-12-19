@@ -46,6 +46,7 @@ int Aeron_Init(const AeronConfig* config) {
 	/* Before the log file, which can fail, so thread sinks always work. */
 	Aeron_LogInstallOutput();
 	Aeron_DiagnosticsInit(config);
+	Aeron_RelaunchSavePath();
 
 	memset(&g_aeron, 0, sizeof(g_aeron));
 	g_aeron.clear_color_rgba[0] = 0.035f;
@@ -75,6 +76,18 @@ int Aeron_Init(const AeronConfig* config) {
 		Aeron_LogError("aeron", "SDL_Init failed: %s", SDL_GetError());
 		return 0;
 	}
+	/* Before the game opens any of its files, because the updater may move
+	   them. */
+#ifdef AERON_HAS_UPDATE
+	if (Aeron_UpdateStartup(config)) {
+		SDL_Quit();
+		return 0;
+	}
+#else
+	if (config && config->update) {
+		Aeron_LogWarn("aeron.update", "aeron is built without the updater");
+	}
+#endif
 	if (!Aeron_ResolveShaderRoot(config)) {
 		SDL_Quit();
 		return 0;
@@ -155,11 +168,28 @@ void Aeron_Shutdown(void) {
 	Aeron_RelaunchBeforeWindowClose();
 	Aeron_WindowShutdown();
 	AeronVfs_DeinitInternal(&g_aeron.vfs);
+#ifdef AERON_HAS_UPDATE
+	/* After the files are closed, so that they can be moved, and before the
+	   relaunch, so that it starts the new build. */
+	Aeron_UpdateShutdown();
+#endif
 	/* After the window and the files are closed, so the new process doesn't
 	   share them. */
 	Aeron_RelaunchRun();
 	SDL_Quit();
 	memset(&g_aeron, 0, sizeof(g_aeron));
+}
+
+int Aeron_OpenUrl(const char* url) {
+	if (!url || SDL_strncmp(url, "https://", 8) != 0) {
+		Aeron_LogWarn("aeron", "not opening an address that isn't https");
+		return 0;
+	}
+	if (!SDL_OpenURL(url)) {
+		Aeron_LogWarn("aeron", "cannot open %s: %s", url, SDL_GetError());
+		return 0;
+	}
+	return 1;
 }
 
 void Aeron_RequestQuit(void) { g_aeron.quit_requested = 1; }

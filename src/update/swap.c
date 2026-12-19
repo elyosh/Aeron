@@ -250,10 +250,12 @@ AeronUpdateSwapResult AeronUpdateSwap_Run(const AeronUpdateSwap* swap, char* err
 	return AERON_UPDATE_SWAP_FAILED;
 }
 
-AeronUpdateSwapResult AeronUpdateSwap_Repair(const AeronUpdateSwap* swap, char* error, size_t error_size) {
+AeronUpdateSwapResult AeronUpdateSwap_Repair(const AeronUpdateSwap* swap, bool* moved, char* error,
+											 size_t error_size) {
 	AeronUpdateState state;
-	int moved = 0;
+	int count = 0;
 
+	*moved = false;
 	set_error(error, error_size, "%s", "");
 	AeronUpdateState_Read(swap->staging, &state);
 	if (state.kind != AERON_UPDATE_STATE_SWAPPING)
@@ -263,17 +265,18 @@ AeronUpdateSwapResult AeronUpdateSwap_Repair(const AeronUpdateSwap* swap, char* 
 	   that runs is the new one, the swap was almost done, and it is
 	   finished. When it is the old one, the swap is undone. */
 	const bool is_new = is_same_build(swap->installed, &state.staged);
-	const bool ok = is_new ? move_all_in(swap, &state, &moved) : move_all_out(swap, &state, &moved);
+	const bool ok = is_new ? move_all_in(swap, &state, &count) : move_all_out(swap, &state, &count);
+	*moved = count > 0;
 	if (!ok) {
 		set_error(error, error_size, "a file of the game can't be moved to repair an install that stopped");
 		return AERON_UPDATE_SWAP_FAILED;
 	}
 	if (is_new) {
 		write_applied(swap, &state);
-		return moved > 0 ? AERON_UPDATE_SWAP_INSTALLED : AERON_UPDATE_SWAP_NOTHING;
+		return AERON_UPDATE_SWAP_INSTALLED;
 	}
 	write_staged(swap, &state, false, "the install was stopped");
-	return moved > 0 ? AERON_UPDATE_SWAP_RESTORED : AERON_UPDATE_SWAP_NOTHING;
+	return AERON_UPDATE_SWAP_RESTORED;
 }
 
 int AeronUpdateSwap_CountStart(const char* staging) {
