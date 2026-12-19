@@ -28,6 +28,12 @@
  * stock game plays nothing then, and neither does XWAU past the end of the
  * lists.
  *
+ * hook_slam loads Wave/OverDrive.lst by itself, without
+ * hook_sounds_count.dll. Its first two lines play when SLAM turns on and
+ * off. They become the overdrive_on and overdrive_off entries of the sounds
+ * bank, next to the entries of Wave/Sfx_Sounds.lst. A line without a file,
+ * or a line that the list doesn't have, is silent.
+ *
  * Entries for object types that the game has no name for are left out,
  * since no craft can use them.
  *

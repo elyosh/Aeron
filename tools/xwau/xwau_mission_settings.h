@@ -96,6 +96,8 @@ typedef struct XwauSettingsConfig {
 	 * defense and the rack count. */
 	bool weapon_type;
 	bool weapon_type_missiles;
+	/* hook_slam.dll: the K key shows a message in a craft without SLAM. */
+	bool slam;
 	/* hook_crafts_count.dll, turned on, with the patch that lets the fly-by
 	 * sounds of several craft play at once. */
 	bool crafts_count_sounds;

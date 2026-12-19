@@ -3815,6 +3815,173 @@ static void write_glb(const char* path, const char* json) {
 
 /* The craft phase gives the illumination rule to the models whose converted
    GLB has a material tagged illumination. */
+/* hook_slam: the [Slam] sections, SlamEnablePenalty and Wave/OverDrive.lst. */
+static void test_slam(const char* scratch) {
+	char game[1024], flight[1024], files[1024], path[1200], txt[1200], hooks[1200];
+	snprintf(game, sizeof game, "%s/slam", scratch);
+	snprintf(flight, sizeof flight, "%s/slam_flight", scratch);
+	snprintf(files, sizeof files, "%s/slam_game", scratch);
+	snprintf(path, sizeof path, "%s/FlightModels", game);
+	MakeDirs(path);
+
+	/* A model's section. */
+	XwauCraftSlam slam;
+	snprintf(path, sizeof path, "%s/Slam.ini", scratch);
+	snprintf(txt, sizeof txt, "%s/SlamSlam.txt", scratch);
+	write_file(path, "[Slam]\nHasSlam = 1\t\t;0 = No. 1 = Has Slam Boost (Press K key)\n");
+	XwauCraft_ReadSlam(NULL, path, &slam);
+	check(slam.has_section && slam.equipped, "slam: HasSlam = 1, with a comment after the number");
+	write_file(path, "[Slam]\nHasSlam = 0\n");
+	XwauCraft_ReadSlam(NULL, path, &slam);
+	check(slam.has_section && !slam.equipped, "slam: HasSlam = 0");
+	write_file(path, "[Slam]\nOther = 1\nHasSlam_Default = 1\n");
+	XwauCraft_ReadSlam(NULL, path, &slam);
+	check(slam.has_section && !slam.equipped,
+		  "slam: a section without HasSlam gives no SLAM, and a key for an object profile isn't read");
+	write_file(path, "[Slam]\nHasSlam = yes\n");
+	XwauCraft_ReadSlam(NULL, path, &slam);
+	check(slam.has_section && !slam.equipped, "slam: a HasSlam that would crash XWAU gives no SLAM");
+	write_file(path, "[Slam]\n; HasSlam = 1\n[Other]\nHasSlam = 1\n");
+	XwauCraft_ReadSlam(NULL, path, &slam);
+	check(!slam.has_section && !slam.equipped, "slam: a section with only comments counts as missing");
+	write_file(txt, "HasSlam = 2\n");
+	XwauCraft_ReadSlam(txt, path, &slam);
+	check(slam.has_section && slam.equipped,
+		  "slam: <model>Slam.txt is read first, and any value but 0 is on");
+	FILE* f = fopen(txt, "wb");
+	slam.cost = 6;
+	XwauCraft_WriteSlam(f, &slam);
+	slam.cost = -1;
+	XwauCraft_WriteSlam(f, &slam);
+	fclose(f);
+	check(same_file(txt, "slam: {equipped: true, enable_cost: 6}\nslam: {equipped: true}\n"),
+		  "slam: the group is written with its cost, or without it");
+
+	/* The hook's setting. */
+	int cost = 99;
+	check(!XwauCraft_ReadSlamCost(game, &cost) && cost == -1, "slam: no cost without hook_slam.dll");
+	snprintf(path, sizeof path, "%s/hook_slam.dll", game);
+	write_file(path, "MZ HasSlam");
+	check(XwauCraft_ReadSlamCost(game, &cost) && cost == 0,
+		  "slam: a hook without SlamEnablePenalty takes no charge");
+	write_file(path, "MZ HasSlam SlamEnablePenalty wave\\overdrive.lst");
+	check(XwauCraft_ReadSlamCost(game, &cost) && cost == 4, "slam: the hook's default cost is 4");
+	snprintf(hooks, sizeof hooks, "%s/Hooks.ini", game);
+	write_file(hooks, "[hook_slam]\nSlamEnablePenalty = 9\n");
+	check(XwauCraft_ReadSlamCost(game, &cost) && cost == 9, "slam: the cost comes from Hooks.ini");
+	snprintf(path, sizeof path, "%s/hook_slam.cfg", game);
+	write_file(path, "SlamEnablePenalty = 0x10\n");
+	check(XwauCraft_ReadSlamCost(game, &cost) && cost == 16, "slam: hook_slam.cfg is read first");
+	write_file(path, "SlamEnablePenalty = -1\n");
+	check(XwauCraft_ReadSlamCost(game, &cost) && cost == -1, "slam: a cost outside 0 to 127 is left out");
+	remove(path);
+
+	/* The model files. Object type 12 loads the first list row. */
+	snprintf(path, sizeof path, "%s/FlightModels/Spacecraft0.LST", game);
+	write_file(path, "FlightModels\\MissileBoat.opt\r\nFlightModels\\Tug.opt\r\n");
+	snprintf(path, sizeof path, "%s/FlightModels/Equipment0.LST", game);
+	write_file(path, "");
+	FakeExe exe;
+	fake_exe_init(&exe);
+	fake_type(&exe, 12, 0, 0);
+	fake_type(&exe, 13, 1, 1);
+	fake_exe_write(&exe, game);
+	snprintf(path, sizeof path, "%s/FlightModels/MissileBoat.ini", game);
+	write_file(path, "[Other]\nA = 1\n");
+	snprintf(path, sizeof path, "%s/FlightModels/Tug.ini", game);
+	write_file(path, "[Slam]\nHasSlam = 0\n");
+	snprintf(path, sizeof path, "%s/FlightModels/Racer.ini", game);
+	write_file(path, "[Slam]\nHasSlam = 1\n");
+	check(XwauCraft_Write(game, flight, &g_names, &g_stock, NULL, NULL), "slam: the model files are written");
+	snprintf(path, sizeof path, "%s/models/racer.yaml", flight);
+	check(same_file(path, "# Made by the OpenXWA mod importer.\nslam: {equipped: true, enable_cost: 9}\n"),
+		  "slam: a model with HasSlam = 1 gets the group, with the hook's cost");
+	snprintf(path, sizeof path, "%s/models/missileboat.yaml", flight);
+	check(same_file(path, "# Made by the OpenXWA mod importer.\nslam: {equipped: true, enable_cost: 9}\n"),
+		  "slam: the Missile Boat's model has SLAM without a section");
+	snprintf(path, sizeof path, "%s/models/tug.yaml", flight);
+	check(!IsFile(path), "slam: a model with HasSlam = 0 gets no group");
+	snprintf(path, sizeof path, "%s/FlightModels/MissileBoat.ini", game);
+	write_file(path, "[Slam]\nHasSlam = 0\n");
+	snprintf(path, sizeof path, "%s/models/missileboat.yaml", flight);
+	remove(path);
+	check(XwauCraft_Write(game, flight, &g_names, &g_stock, NULL, NULL) && !IsFile(path),
+		  "slam: the Missile Boat's model has no SLAM with HasSlam = 0");
+	snprintf(path, sizeof path, "%s/models/racer.yaml", flight);
+	remove(path);
+	snprintf(txt, sizeof txt, "%s/hook_slam.dll", game);
+	remove(txt);
+	check(XwauCraft_Write(game, flight, &g_names, &g_stock, NULL, NULL) && !IsFile(path),
+		  "slam: nothing is written without hook_slam.dll");
+
+	/* The rule. */
+	char settings[1200];
+	snprintf(settings, sizeof settings, "%s/slam_flight.yaml", scratch);
+	remove(hooks);
+	write_file(txt, "MZ HasSlam SlamEnablePenalty wave\\overdrive.lst");
+	check(XwauFlightSettings_Write(game, &g_names, &g_stock, settings) &&
+			  same_file(settings, "# Made by the OpenXWA mod importer.\nrules:\n"
+								  "  slam_not_equipped_message: true\n"),
+		  "slam: hook_slam makes a craft without SLAM answer the key");
+
+	/* The sounds. */
+	uint8_t fmt[64], wav[512];
+	const uint8_t samples[] = { 0, 1, 2, 3 };
+	snprintf(path, sizeof path, "%s/Wave/OverDrive", game);
+	MakeDirs(path);
+	make_fmt(fmt, 1, 1, 2, 16);
+	const size_t wav_size = make_wav(wav, fmt, 16, samples, 4);
+	snprintf(path, sizeof path, "%s/Wave/OverDrive/PowerUp.wav", game);
+	WriteWholeFile(path, wav, wav_size);
+	snprintf(path, sizeof path, "%s/Wave/OverDrive/PowerDn.wav", game);
+	WriteWholeFile(path, wav, wav_size);
+	snprintf(path, sizeof path, "%s/Wave/OverDrive.lst", game);
+	write_file(path, "PowerUp.wav\t96 2000\r\nPowerDn.wav\t90 2800\r\n");
+	snprintf(path, sizeof path, "%s/sounds.yaml", flight);
+	check(
+		XwauSoundBanks_Write(game, &g_names, flight, files) &&
+			same_file(
+				path,
+				"# Made by the OpenXWA mod importer.\nbanks:\n  sounds: # Wave/OverDrive.lst\n"
+				"    sounds:\n"
+				"      overdrive_on: {file: \"Wave/OverDrive/PowerUp.wav\", volume: 96, distance_m: 200}\n"
+				"      overdrive_off: {file: \"Wave/OverDrive/PowerDn.wav\", volume: 90, distance_m: 250}\n"),
+		"slam: the two sounds of OverDrive.lst, without hook_sounds_count.dll");
+	snprintf(path, sizeof path, "%s/Wave/OverDrive/PowerUp.wav", files);
+	check(IsFile(path), "slam: the sound files are copied");
+
+	/* With a Sounds bank, both lists go into one bank. A line without a
+	   file is silent, and so is a missing line. */
+	snprintf(path, sizeof path, "%s/hook_sounds_count.dll", game);
+	write_file(path, "");
+	snprintf(path, sizeof path, "%s/hook_engine_sound.dll", game);
+	write_file(path, "");
+	snprintf(path, sizeof path, "%s/Wave/Sfx_Sounds", game);
+	MakeDirs(path);
+	snprintf(path, sizeof path, "%s/Wave/Sfx_Sounds/Target.wav", game);
+	WriteWholeFile(path, wav, wav_size);
+	snprintf(path, sizeof path, "%s/Wave/Sfx_Sounds.lst", game);
+	write_file(path, "Target.wav\r\n");
+	snprintf(path, sizeof path, "%s/Wave/OverDrive.lst", game);
+	write_file(path, "Missing.wav 96 2000\r\n");
+	snprintf(path, sizeof path, "%s/sounds.yaml", flight);
+	size_t size = 0;
+	char* text = XwauSoundBanks_Write(game, &g_names, flight, files) ? ReadWholeFile(path, &size) : NULL;
+	check(text && strstr(text, "  sounds: # Wave/Sfx_Sounds.lst and Wave/OverDrive.lst\n    sounds:\n"
+							   "      player_targeted: {file: \"Wave/Sfx_Sounds/Target.wav\", volume: 127, "
+							   "distance_m: 200}\n"
+							   "      overdrive_on: {silent: true}\n      overdrive_off: {silent: true}\n"),
+		  "slam: the sounds join the Sounds bank; a missing file and a missing line are silent");
+	free(text);
+
+	/* A hook that doesn't load the list. */
+	write_file(txt, "MZ HasSlam SlamEnablePenalty");
+	text = XwauSoundBanks_Write(game, &g_names, flight, files) ? ReadWholeFile(path, &size) : NULL;
+	check(text && strstr(text, "  sounds: # Wave/Sfx_Sounds.lst\n") && !strstr(text, "overdrive"),
+		  "slam: the list isn't read when the hook doesn't load it");
+	free(text);
+}
+
 static void test_illumination_rule(const char* scratch) {
 	char game[1024], flight[1024], path[1300];
 	snprintf(game, sizeof game, "%s/illumination_game", scratch);
@@ -4008,6 +4175,7 @@ int main(void) {
 	test_weapon_stats(scratch);
 	test_stats_profiles(scratch);
 	test_sound_banks(scratch);
+	test_slam(scratch);
 	test_hyperspace(scratch);
 	test_illumination_rule(scratch);
 	RemoveTree(scratch);

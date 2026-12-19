@@ -64,6 +64,12 @@ void XwauSoundBanks_RangeName(int position, char* out, size_t cap) {
 static const char* const g_soundNames[] = { "player_targeted", "map_enter", "map_exit", "turret_switch",
 											"target_select" };
 
+/* The entries of the Sounds bank that come from Wave/OverDrive.lst, in the
+   list's order. hook_slam loads that list by itself. */
+static const char* const g_overdriveNames[] = { "overdrive_on", "overdrive_off" };
+
+enum { OVERDRIVE_SOUNDS = 2 };
+
 enum { DEFAULT_VOLUME = 127, DEFAULT_DISTANCE = 8192 };
 
 bool XwauSoundBanks_ParseLine(const char* line, XwauSoundLine* out) {
@@ -466,7 +472,7 @@ static bool write_type_entries(FILE* f, const XwauNames* names, const BankInfo* 
 /* Writes the entries of one bank. `entries[i]` is NULL for a silent slot.
    `slots` is the length of XWAU's list. */
 static void write_bank(FILE* f, const XwauNames* names, const BankInfo* bank, const char* list,
-					   Entry* const* entries, int slots) {
+					   Entry* const* entries, int slots, Entry* const* overdrive) {
 	/* The entries of weapon sound groups without a name can't be written.
 	   The entries of object types that the game has no name for are left
 	   out, since no craft can use them. */
@@ -485,7 +491,7 @@ static void write_bank(FILE* f, const XwauNames* names, const BankInfo* bank, co
 	if (unnamed_groups)
 		ReportFatal(list, "%d entries are for weapon sound groups that the game has no name for",
 					unnamed_groups);
-	fprintf(f, "  %s: # %s\n", bank->key, list);
+	fprintf(f, "  %s: # %s%s\n", bank->key, list, overdrive ? " and Wave/OverDrive.lst" : "");
 	if (bank->past_count_silent)
 		fputs("    unlisted: silent\n", f);
 	fputs("    sounds:", f);
@@ -516,28 +522,31 @@ static void write_bank(FILE* f, const XwauNames* names, const BankInfo* bank, co
 			fputc('\n', f);
 		}
 	}
+	for (int i = 0; overdrive && i < OVERDRIVE_SOUNDS; ++i) {
+		if (!any)
+			fputc('\n', f);
+		any = true;
+		fprintf(f, "      %s: ", g_overdriveNames[i]);
+		write_entry(f, overdrive[i]);
+		fputc('\n', f);
+	}
 	if (!any)
 		fputs(" {}\n", f);
 }
 
-/* Reads one bank list, copies its files and writes the bank. */
-static bool import_bank(Import* im, FILE* f, const XwauNames* names, const BankInfo* bank,
-						const char* list_path, const char* stem, int* entry_count) {
-	char list[300];
+/* Reads the lines of the list `list_path` into `entries`, and copies their
+   files from Wave/<stem>/. `used[i]` points to entry `i` when line `i` has a
+   sound, and stays NULL for a silent line. Lines from `slots` on are
+   skipped. `list` names the list in reports. Returns false on an error. */
+static bool read_list(Import* im, const char* list_path, const char* list, const char* stem, int slots,
+					  Entry* entries, Entry** used, int* entry_count) {
 	size_t size = 0;
-	snprintf(list, sizeof list, "Wave/%s.lst", stem);
 	char* text = ReadWholeFile(list_path, &size);
 	if (!text) {
 		Report(list_path, "cannot be read");
 		return false;
 	}
-	const int count = xwau_line_count(text);
-	int slots = bank->layout == BANK_BY_NAME ? (int)(sizeof g_soundNames / sizeof g_soundNames[0]) : count;
-	if (slots > count)
-		slots = count;
-	Entry* entries = (Entry*)calloc(slots ? (size_t)slots : 1, sizeof *entries);
-	Entry** used = (Entry**)calloc(slots ? (size_t)slots : 1, sizeof *used);
-	bool error = !entries || !used;
+	bool error = false;
 	/* `missing` counts the entries that name files that the installation
 	   doesn't have. They are silent in XWAU too. */
 	int slot = 0, missing = 0;
@@ -558,7 +567,7 @@ static bool import_bank(Import* im, FILE* f, const XwauNames* names, const BankI
 		if (!XwauSoundBanks_ParseLine(part, &parsed))
 			continue;
 		/* No hook reads the entries past the lines that XWAU counts, or past
-		   the fixed names that hook_engine_sound reads. */
+		   the fixed names that the hook reads. */
 		const int this_slot = slot++;
 		if (this_slot >= slots)
 			continue;
@@ -584,12 +593,71 @@ static bool import_bank(Import* im, FILE* f, const XwauNames* names, const BankI
 		*entry_count += 1;
 	}
 	im->missing += missing;
-	if (!error)
-		write_bank(f, names, bank, list, used, slots);
-	free(entries);
-	free(used);
 	free(text);
 	return !error;
+}
+
+/* Reads one bank list, copies its files and writes the bank. `overdrive`
+   holds the entries of Wave/OverDrive.lst for the Sounds bank, or is NULL. */
+static bool import_bank(Import* im, FILE* f, const XwauNames* names, const BankInfo* bank,
+						const char* list_path, const char* stem, int* entry_count, Entry* const* overdrive) {
+	char list[300];
+	size_t size = 0;
+	snprintf(list, sizeof list, "Wave/%s.lst", stem);
+	char* text = ReadWholeFile(list_path, &size);
+	if (!text) {
+		Report(list_path, "cannot be read");
+		return false;
+	}
+	const int count = xwau_line_count(text);
+	free(text);
+	int slots = bank->layout == BANK_BY_NAME ? (int)(sizeof g_soundNames / sizeof g_soundNames[0]) : count;
+	if (slots > count)
+		slots = count;
+	Entry* entries = (Entry*)calloc(slots ? (size_t)slots : 1, sizeof *entries);
+	Entry** used = (Entry**)calloc(slots ? (size_t)slots : 1, sizeof *used);
+	const bool ok =
+		entries && used && read_list(im, list_path, list, stem, slots, entries, used, entry_count);
+	if (ok)
+		write_bank(f, names, bank, list, used, slots, overdrive);
+	free(entries);
+	free(used);
+	return ok;
+}
+
+/* The sounds of hook_slam, from Wave/OverDrive.lst: line 1 plays when SLAM
+   turns on, and line 2 when it turns off. `used[i]` is NULL for a silent
+   sound. */
+typedef struct Overdrive {
+	bool has;
+	Entry entries[OVERDRIVE_SOUNDS];
+	Entry* used[OVERDRIVE_SOUNDS];
+} Overdrive;
+
+/* Reads the list when the installation's hook_slam loads it. Without the
+   list, the hook plays two stock sounds, and so does the game without the
+   entries. With the list, a line without a file is silent, and so is a
+   line that the list doesn't have. */
+static bool read_overdrive(Import* im, Overdrive* out, int* entry_count) {
+	char list_path[1024];
+	memset(out, 0, sizeof *out);
+	if (!Xwau_DllHasText(im->game, "hook_slam.dll", "overdrive.lst") ||
+		!Xwau_FindFile(im->game, "Wave/OverDrive.lst", list_path, sizeof list_path))
+		return true;
+	size_t size = 0;
+	char* text = ReadWholeFile(list_path, &size);
+	if (!text) {
+		Report(list_path, "cannot be read");
+		return false;
+	}
+	/* The hook loads the whole list from sound slot 1, so later lines would
+	   replace other sounds of the game. */
+	if (xwau_line_count(text) > OVERDRIVE_SOUNDS)
+		ReportUnsupported("lines after the second in Wave/OverDrive.lst");
+	free(text);
+	out->has = true;
+	return read_list(im, list_path, "Wave/OverDrive.lst", "OverDrive", OVERDRIVE_SOUNDS, out->entries,
+					 out->used, entry_count);
 }
 
 int XwauSoundBanks_LineCount(const char* game, const char* name) {
@@ -608,16 +676,25 @@ int XwauSoundBanks_LineCount(const char* game, const char* name) {
 bool XwauSoundBanks_Write(const char* game, const XwauNames* game_names, const char* output_dir,
 						  const char* game_files) {
 	char hook[1024], wave[1024];
-	if (!Xwau_FindFile(game, "hook_sounds_count.dll", hook, sizeof hook) ||
-		!Xwau_FindDir(game, "Wave", wave, sizeof wave))
+	if (!Xwau_FindDir(game, "Wave", wave, sizeof wave))
 		return true;
-	size_t count = 0;
-	char** names = ListDir(wave, true, &count);
 	Import im = { .game = game, .game_files = game_files };
-	char path[1024];
-	bool ok = PathFormat(path, sizeof path, "%s/sounds.yaml", output_dir) && MakeDirs(output_dir);
-	FILE* f = ok ? fopen(path, "wb") : NULL;
 	int banks = 0, entries = 0;
+	/* XWAU loads the bank lists with hook_sounds_count.dll. hook_slam loads
+	   its own list. */
+	const bool bank_lists = Xwau_FindFile(game, "hook_sounds_count.dll", hook, sizeof hook);
+	Overdrive overdrive;
+	bool ok = read_overdrive(&im, &overdrive, &entries);
+	if (!bank_lists && !overdrive.has) {
+		free(im.known);
+		return ok;
+	}
+	size_t count = 0;
+	char** names = bank_lists ? ListDir(wave, true, &count) : NULL;
+	char path[1024];
+	ok = ok && PathFormat(path, sizeof path, "%s/sounds.yaml", output_dir) && MakeDirs(output_dir);
+	FILE* f = ok ? fopen(path, "wb") : NULL;
+	bool overdrive_written = false;
 	if (ok && !f) {
 		Report(path, "can't be written");
 		ok = false;
@@ -640,7 +717,21 @@ bool XwauSoundBanks_Write(const char* game, const XwauNames* game_names, const c
 		/* XWAU doesn't read a bank that no hook of the installation reads. */
 		if (!bank || !Xwau_FindFile(game, bank->hook, dll, sizeof dll))
 			continue;
-		ok = import_bank(&im, f, game_names, bank, list_path, stem, &entries);
+		const bool with_overdrive = overdrive.has && bank->layout == BANK_BY_NAME;
+		ok = import_bank(&im, f, game_names, bank, list_path, stem, &entries,
+						 with_overdrive ? overdrive.used : NULL);
+		overdrive_written = overdrive_written || with_overdrive;
+		++banks;
+	}
+	/* The installation has no Sounds bank, so the bank only has the sounds
+	   of hook_slam. */
+	if (ok && overdrive.has && !overdrive_written) {
+		fputs("  sounds: # Wave/OverDrive.lst\n    sounds:\n", f);
+		for (int i = 0; i < OVERDRIVE_SOUNDS; ++i) {
+			fprintf(f, "      %s: ", g_overdriveNames[i]);
+			write_entry(f, overdrive.used[i]);
+			fputc('\n', f);
+		}
 		++banks;
 	}
 	if (f && fclose(f) != 0 && ok) {

@@ -516,6 +516,58 @@ void XwauCraft_WriteJamming(FILE* f, const XwauCraftJamming* jamming) {
 	fprintf(f, ", rule: %s}\n", g_jammingRuleNames[jamming->rule]);
 }
 
+bool XwauCraft_ReadSlamCost(const char* game, int* cost) {
+	char path[1024];
+	XwauSection settings;
+	*cost = -1;
+	if (!Xwau_FindFile(game, "hook_slam.dll", path, sizeof path))
+		return false;
+	/* Before the hook had the setting, turning SLAM on took no charge and
+	   needed a rack with some charge. */
+	if (!Xwau_FileHasText(path, "SlamEnablePenalty")) {
+		*cost = 0;
+		return true;
+	}
+	if (!XwauSection_ReadHook(game, "hook_slam", &settings))
+		return true;
+	const long long penalty = XwauSection_IntOr(&settings, "SlamEnablePenalty", 4);
+	if (penalty < 0 || penalty > 127)
+		Report(settings.source[0] ? settings.source : NULL,
+			   "SlamEnablePenalty = %lld isn't from 0 to 127. It is left out", penalty);
+	else
+		*cost = (int)penalty;
+	XwauSection_Free(&settings);
+	return true;
+}
+
+void XwauCraft_ReadSlam(const char* slam_txt, const char* ini, XwauCraftSlam* slam) {
+	XwauSection section;
+	long long number;
+	memset(slam, 0, sizeof *slam);
+	slam->cost = -1;
+	XwauSection_ReadPaths(slam_txt, ini, "Slam", XWAU_RULES_CPP, &section);
+	if (section.lines.count == 0) {
+		XwauSection_Free(&section);
+		return;
+	}
+	slam->has_section = true;
+	slam->equipped = XwauSection_Int(&section, "HasSlam", &number) == XWAU_VALUE_SET && number != 0;
+	/* A key for an object profile is HasSlam_<profile>. */
+	for (size_t i = 0; i < section.lines.count; ++i) {
+		char key[256];
+		if (XwauSection_KeyAt(&section, i, key, sizeof key) && strncasecmp(key, "HasSlam_", 8) == 0 && key[8])
+			ReportUnsupported("[Slam] keys for object profiles");
+	}
+	XwauSection_Free(&section);
+}
+
+void XwauCraft_WriteSlam(FILE* f, const XwauCraftSlam* slam) {
+	if (slam->cost < 0)
+		fputs("slam: {equipped: true}\n", f);
+	else
+		fprintf(f, "slam: {equipped: true, enable_cost: %d}\n", slam->cost);
+}
+
 void XwauCraft_ReadDock(const char* dock_txt, const char* ini, XwauCraftDock* dock) {
 	XwauSection section;
 	long long number;
@@ -1342,8 +1394,9 @@ static bool write_craft_file(const char* path, const XwauNames* names, const Xwa
 							 const XwauCraftComponents* components, const XwauGunnerSeats* gunner,
 							 const XwauCraftWarheadLock* lock, const XwauCraftJamming* jamming,
 							 const XwauCraftDock* dock, const XwauCraftHyperspace* hyperspace,
-							 const XwauAiAttack* attack, const XwauMagPulse* pulse, const XwauCockpitFov* fov,
-							 const XwauMatFile* mat, bool illumination, XwauLines* cockpits) {
+							 const XwauAiAttack* attack, const XwauMagPulse* pulse, const XwauCraftSlam* slam,
+							 const XwauCockpitFov* fov, const XwauMatFile* mat, bool illumination,
+							 XwauLines* cockpits) {
 	FILE* f = fopen(path, "wb");
 	if (!f) {
 		Report(path, "can't be written");
@@ -1377,6 +1430,8 @@ static bool write_craft_file(const char* path, const XwauNames* names, const Xwa
 		XwauAiAttack_Write(f, names, attack);
 	if (pulse->has)
 		XwauMagPulse_Write(f, pulse, false);
+	if (slam->equipped)
+		XwauCraft_WriteSlam(f, slam);
 	if (fov->has_large)
 		fprintf(f, "cockpit_view: {wide_vertical_fov: %.2f}\n", (double)XwauModel_VerticalFov(fov->large));
 	bool ok = XwauGunnerSeats_Write(f, gunner, cockpits);
@@ -1845,7 +1900,8 @@ static const char* const g_sideFiles[] = { "Reticle.txt",
 										   "AttackBreakDistance.txt",
 										   "WeaponLockBehaviors.txt",
 										   "Interdictor.txt",
-										   "Hyperspace.txt" };
+										   "Hyperspace.txt",
+										   "Slam.txt" };
 
 enum {
 	SIDE_RETICLE,
@@ -1868,6 +1924,7 @@ enum {
 	SIDE_WEAPON_LOCK_BEHAVIORS,
 	SIDE_INTERDICTOR,
 	SIDE_HYPERSPACE,
+	SIDE_SLAM,
 	SIDE_FILES
 };
 
@@ -1932,6 +1989,7 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 	int stats_profiles = 0, shields = 0, sounds = 0, components = 0;
 	int weapon_profiles = 0, warhead_locks = 0, jammings = 0, docks = 0, surfaces = 0, cockpit_views = 0;
 	int ai_attacks = 0, mag_pulses = 0, hyperspaces = 0, turret_ignores = 0, weapon_model_files = 0;
+	int slams = 0;
 	/* The materials that the .mat files start from (as opt2gltf reads them). */
 	XwauMatParams global;
 	char global_path[1024];
@@ -1949,6 +2007,9 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 	/* hook_dock reads the [Dock] sections. */
 	char dock_dll[1024];
 	const bool dock_hook = Xwau_FindFile(xwau_root, "hook_dock.dll", dock_dll, sizeof dock_dll);
+	/* hook_slam reads the [Slam] sections. */
+	int slam_cost;
+	const bool slam_hook = XwauCraft_ReadSlamCost(xwau_root, &slam_cost);
 	/* hook_jamming reads the [Jamming] sections. */
 	char jamming_dll[1024];
 	const bool jamming_hook = Xwau_FindFile(xwau_root, "hook_jamming.dll", jamming_dll, sizeof jamming_dll);
@@ -2114,6 +2175,19 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 		memset(&pulse, 0, sizeof pulse);
 		if (weapon_lock_features.mag_pulse && strcasecmp(model, "default") != 0)
 			XwauMagPulse_Read(side_path[SIDE_WEAPON_LOCK_BEHAVIORS], has_ini ? ini : NULL, &pulse);
+		XwauCraftSlam slam;
+		const bool model_slam = slam_hook && strcasecmp(model, "default") != 0;
+		XwauCraft_ReadSlam(model_slam ? side_path[SIDE_SLAM] : NULL, model_slam && has_ini ? ini : NULL,
+						   &slam);
+		/* Without a section, the hook gives SLAM to object type 12, the
+		   Missile Boat. The settings file belongs to the model, so the model
+		   of that type's list row gets it. */
+		if (model_slam && !slam.has_section && tables) {
+			char lower[256];
+			LowerCopy(lower, sizeof lower, model);
+			slam.equipped = strcmp(XwauGameTables_RowModel(tables, 12), lower) == 0;
+		}
+		slam.cost = slam_cost;
 		XwauCockpitFov fov;
 		XwauModel_CockpitFov(xwau_root, model, &fov);
 		XwauGunnerSeats gunner;
@@ -2145,7 +2219,8 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 		if (!has_reticle(&hud) && !has_colors(&hud) && !has_engine_glows(&glows) && !has_weapons(weapons) &&
 			!stats.count && !shield.has && !XwauCraft_HasSound(&sound) && !strengths.has && !gunner.has &&
 			!lock.has && !jamming.has && !dock.has && !XwauHyperspace_HasModel(&hyperspace) && !attack.has &&
-			!pulse.has && !fov.has_large && !XwauMat_SurfaceRuleCount(mat) && !illumination) {
+			!pulse.has && !slam.equipped && !fov.has_large && !XwauMat_SurfaceRuleCount(mat) &&
+			!illumination) {
 			XwauAiAttack_Free(&attack);
 			XwauMat_Free(mat);
 			XwauStatsProfiles_Free(&stats);
@@ -2156,8 +2231,8 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 		surfaces += XwauMat_SurfaceRuleCount(mat) != 0 || illumination;
 		if (!PathFormat(path, sizeof path, "%s/%s.yaml", craft_dir, key) || !MakeDirs(craft_dir) ||
 			!write_craft_file(path, game_names, &craft_stock, &hud, &glows, weapons, &stats, &shield, &sound,
-							  &strengths, &gunner, &lock, &jamming, &dock, &hyperspace, &attack, &pulse, &fov,
-							  mat, illumination, cockpits)) {
+							  &strengths, &gunner, &lock, &jamming, &dock, &hyperspace, &attack, &pulse,
+							  &slam, &fov, mat, illumination, cockpits)) {
 			XwauAiAttack_Free(&attack);
 			XwauMat_Free(mat);
 			XwauStatsProfiles_Free(&stats);
@@ -2180,6 +2255,7 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 		hyperspaces += XwauHyperspace_HasModel(&hyperspace);
 		ai_attacks += attack.has;
 		mag_pulses += pulse.has;
+		slams += slam.equipped;
 		XwauAiAttack_Free(&attack);
 		cockpit_views += fov.has_large;
 		XwauMat_Free(mat);
@@ -2201,10 +2277,10 @@ bool XwauCraft_Write(const char* xwau_root, const char* output_dir, const XwauNa
 		"%d with sounds, %d with component strengths, %d with gunner seats, %d with warhead lock settings, "
 		"%d with jamming rules, %d with a docking approach height, %d with hyperspace settings, %d with AI "
 		"attack settings, %d with mag pulse settings, %d with surface rules, %d with a wide cockpit view, "
-		"%d with turret target blocks, %d with weapon models",
+		"%d with turret target blocks, %d with weapon models, %d with SLAM",
 		written, reticles, colors, engine_glows, weapon_colors, weapon_profiles, stats_profiles, shields,
 		sounds, components, gunner_seats, warhead_locks, jammings, docks, hyperspaces, ai_attacks, mag_pulses,
-		surfaces, cockpit_views, turret_ignores, weapon_model_files);
+		surfaces, cockpit_views, turret_ignores, weapon_model_files, slams);
 	if (engine_sound) {
 		/* The default ambient distance of hook_engine_sound. */
 		XwauSection global;

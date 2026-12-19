@@ -14,14 +14,14 @@
  * A model settings file has one group for each kind of setting: `hud`,
  * `engine_glows`, `weapons`, `shield`, `component_strength`,
  * `warhead_lock`, `jamming`, `docking`, `hyperspace`, `ai_attack`,
- * `mag_pulse`, `sound` and `cockpit_view`.
+ * `mag_pulse`, `slam`, `sound` and `cockpit_view`.
  *
  * Each group comes from FlightModels/<model><Name>.txt, or else from the
  * [<Name>] section of the model's INI, and is read the way the XWAU hook or
  * ddraw reads it. The names are Reticle, HUDColor, EngineGlows, WeaponColor,
  * WeaponRate, Shield, SubcomponentsStrength, Turrets (xwau_gunner_seats.h),
  * WarheadLock, Jamming, Dock, Interdictor, Hyperspace, Sound,
- * AttackBreakDistance and WeaponLockBehaviors. `hyperspace` is described in
+ * AttackBreakDistance, WeaponLockBehaviors and Slam. `hyperspace` is described in
  * xwau_hyperspace.h. A section that needs a hook is only
  * read when the installation has that hook. The weapon profiles of
  * [WeaponStats], [WarheadStats], [EnergyStats], [LinkingStats] and
@@ -39,6 +39,10 @@
  *   - `jamming` always has all four keys, because the hook's default for a
  *     missing key isn't the game's stock rule. A jamming distance below -1
  *     never jams, so it gives `enabled: false`.
+ *   - `slam` is only written for a model that has SLAM. It also gets the
+ *     cost of turning SLAM on, which hook_slam has once for every craft. The
+ *     model of the Missile Boat's list row gets the group when it has no
+ *     [Slam] section, since the hook then gives SLAM to that object type.
  *   - The lock ranges, the jamming distance and the docking approach height
  *     are written in metres.
  *   - `docking` gets 22.75 metres (932 game units) when the [Dock] section
@@ -243,6 +247,27 @@ typedef struct XwauCraftJamming {
 void XwauCraft_ReadJamming(const char* jamming_txt, const char* ini, XwauCraftJamming* jamming);
 /* Writes the `jamming` group of `jamming`. */
 void XwauCraft_WriteJamming(FILE* f, const XwauCraftJamming* jamming);
+
+/* The [Slam] section of a model. */
+typedef struct XwauCraftSlam {
+	bool has_section; /* the section has lines */
+	bool equipped;
+	int cost; /* -1 when it isn't written */
+} XwauCraftSlam;
+
+/* The cost of turning SLAM on, from SlamEnablePenalty of hook_slam
+ * (hook_slam.cfg, else Hooks.ini): 4 by default, and 0 with an older hook
+ * that has no such setting. Writes -1 for a cost outside 0 to 127, which is
+ * reported: the game then uses its default. Returns false when the
+ * installation doesn't have hook_slam.dll, and then writes -1. */
+bool XwauCraft_ReadSlamCost(const char* game, int* cost);
+/* Reads the [Slam] section of a model: `slam_txt` (<model>Slam.txt) when it
+ * has lines, else the section of `ini`. Either path can be NULL. The model
+ * has SLAM when HasSlam isn't 0. A HasSlam that isn't a number would crash
+ * XWAU, and gives no SLAM. The HasSlam_<profile> keys aren't converted. */
+void XwauCraft_ReadSlam(const char* slam_txt, const char* ini, XwauCraftSlam* slam);
+/* Writes the `slam` group of a model that has SLAM. */
+void XwauCraft_WriteSlam(FILE* f, const XwauCraftSlam* slam);
 
 /* The [Dock] section of a model: the cap of the player's docking approach
  * height above it. */

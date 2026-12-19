@@ -85,6 +85,7 @@ bool XwauSettingsConfig_Read(const char* game, XwauSettingsConfig* out) {
 		out->weapon_type = true;
 		out->weapon_type_missiles = Xwau_FileHasText(path, "To call the hook that fixes missile count");
 	}
+	out->slam = Xwau_FindFile(game, "hook_slam.dll", path, sizeof path);
 	if (Xwau_FindFile(game, "hook_jamming.dll", path, sizeof path)) {
 		out->jamming = true;
 		if (!XwauSection_ReadHook(game, "hook_jamming", &settings))
@@ -177,7 +178,7 @@ bool XwauMissionSettings_WriteDefaults(FILE* f, const XwauSettingsConfig* config
 					   config->weapon_rate_slot_cap || config->gunner_seats ||
 					   config->weapon_rate_mesh_filter || config->weapon_rate_hardpoint_types ||
 					   config->weapon_rate_rearm_statuses || config->jamming || config->weapon_type ||
-					   config->crafts_count_sounds || config->pilot_hangar_droids ||
+					   config->slam || config->crafts_count_sounds || config->pilot_hangar_droids ||
 					   config->hyperspace.hyperspace || config->tour_multiplayer;
 	if (rules)
 		fputs("rules:\n", f);
@@ -220,6 +221,8 @@ bool XwauMissionSettings_WriteDefaults(FILE* f, const XwauSettingsConfig* config
 		fputs("  super_star_destroyer_jamming: true\n", f);
 	if (config->weapon_type)
 		fputs("  two_launcher_fixes: true\n", f);
+	if (config->slam)
+		fputs("  slam_not_equipped_message: true\n", f);
 	if (config->weapon_type_missiles)
 		fputs("  starship_missile_defense_any_warhead: true\n  weapon_rack_count_from_record: true\n", f);
 	if (config->crafts_count_sounds)
