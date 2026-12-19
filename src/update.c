@@ -79,14 +79,6 @@ static AeronHttpResult fetch(void* user, const char* url, size_t max_size, Aeron
 	return AERON_HTTP_OK;
 }
 
-static void call_after_swap(void) {
-	AeronUpdateState state;
-	AeronUpdateState_Read(s_update.install.staging, &state);
-	if (state.kind == AERON_UPDATE_STATE_APPLIED && s_update.config.after_swap) {
-		s_update.config.after_swap(s_update.config.user, &state.staged);
-	}
-}
-
 /* Repairs an install that stopped halfway, or installs the staged build.
  * The caller holds the run lock as exclusive. Returns true when it moved
  * installed files. */
@@ -98,14 +90,12 @@ static bool install_pending(void) {
 
 	if (result == AERON_UPDATE_SWAP_INSTALLED) {
 		Aeron_LogInfo(LOG, "finished an install that had stopped");
-		call_after_swap();
 	} else if (result == AERON_UPDATE_SWAP_RESTORED) {
 		Aeron_LogWarn(LOG, "undid an install that had stopped");
 	} else if (result == AERON_UPDATE_SWAP_NOTHING) {
 		result = AeronUpdateSwap_Run(&swap, error, sizeof error);
 		if (result == AERON_UPDATE_SWAP_INSTALLED) {
 			Aeron_LogInfo(LOG, "installed the staged build");
-			call_after_swap();
 			moved = true;
 		}
 	}
@@ -293,7 +283,15 @@ AeronUpdateInstallStatus AeronUpdate_InstallStatus(const AeronUpdateInfo* info) 
 	return status;
 }
 
-AeronUpdateResult AeronUpdate_Check(const char* channel, AeronUpdateInfo* out) {
+static bool check_goes_on(void* user, uint64_t received, uint64_t total) {
+	const AeronUpdateProgress* progress = (const AeronUpdateProgress*)user;
+	(void)received;
+	(void)total;
+	return !progress || !progress->cancel;
+}
+
+AeronUpdateResult AeronUpdate_Check(const char* channel, AeronUpdateInfo* out,
+									AeronUpdateProgress* progress) {
 	char url[AERON_UPDATE_URL_SIZE], error[256] = "";
 	const AeronUpdateChannel* keys = NULL;
 	uint8_t* feed = NULL;
@@ -312,7 +310,11 @@ AeronUpdateResult AeronUpdate_Check(const char* channel, AeronUpdateInfo* out) {
 		Aeron_LogWarn(LOG, "can't check for updates: the game doesn't follow this channel");
 		return AERON_UPDATE_FEED_INVALID;
 	}
-	http = fetch(NULL, url, AERON_UPDATE_FEED_MAX_SIZE, NULL, NULL, &feed, &size, error, sizeof error);
+	http = fetch(NULL, url, AERON_UPDATE_FEED_MAX_SIZE, check_goes_on, progress, &feed, &size, error,
+				 sizeof error);
+	if (http == AERON_HTTP_CANCELLED) {
+		return AERON_UPDATE_CANCELLED;
+	}
 	if (http != AERON_HTTP_OK) {
 		Aeron_LogWarn(LOG, "can't download %s: %s", url, error[0] ? error : "the server doesn't have it");
 		return http == AERON_HTTP_NO_CONNECTION ? AERON_UPDATE_NO_CONNECTION : AERON_UPDATE_DOWNLOAD_FAILED;

@@ -263,11 +263,6 @@ typedef struct AeronUpdateConfig {
 	   again. A game gives those that it got from main. */
 	const char* const* args;
 	int arg_count;
-	/* Optional. It is called after a build was installed, with that build.
-	   The game's files are closed then, and the program that runs is still
-	   the one of the build before. */
-	void (*after_swap)(void* user, const AeronUpdateBuild* installed);
-	void* user;
 } AeronUpdateConfig;
 
 /* Returns 1 when Aeron_Init changed the installed files and started the
@@ -282,8 +277,9 @@ AeronUpdateInstallStatus AeronUpdate_InstallStatus(const AeronUpdateInfo* info);
 /* Downloads and reads the feed of `channel`, which must be one of the
  * config's channels. It blocks, so call it from a worker thread. It also
  * works when the game can't install an update, so that the game can tell
- * the player that there is one. */
-AeronUpdateResult AeronUpdate_Check(const char* channel, AeronUpdateInfo* out);
+ * the player that there is one. `progress` may be NULL. The check only
+ * reads its `cancel`. */
+AeronUpdateResult AeronUpdate_Check(const char* channel, AeronUpdateInfo* out, AeronUpdateProgress* progress);
 
 /* Downloads the build that `info` describes and stages it. It blocks, so
  * call it from a worker thread. `progress` may be NULL. A build that was
