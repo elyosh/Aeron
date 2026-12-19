@@ -925,7 +925,7 @@ if(AERON_ENABLE_HTTP)
     target_link_libraries(aeron_http PRIVATE CURL::libcurl SDL3::SDL3)
 endif()
 
-option(AERON_ENABLE_UPDATE "Build aeron_update, which reads a game's signed update feed" OFF)
+option(AERON_ENABLE_UPDATE "Build aeron_update, which reads a game's signed update feed and stages its update package" OFF)
 if(AERON_ENABLE_UPDATE)
     # Monocypher checks Ed25519 signatures and computes SHA-512.
     add_library(aeron_monocypher STATIC
@@ -943,15 +943,23 @@ if(AERON_ENABLE_UPDATE)
 
     add_library(aeron_update STATIC
         src/update/feed.c
+        src/update/stage.c
+        src/update/state.c
+        src/update/tar.c
         src/update/verify.c
     )
+    if(WIN32)
+        target_sources(aeron_update PRIVATE src/update/files_win32.c)
+    else()
+        target_sources(aeron_update PRIVATE src/update/files_posix.c)
+    endif()
     set_target_properties(aeron_update PROPERTIES
         C_STANDARD 11
         C_STANDARD_REQUIRED ON
         C_EXTENSIONS OFF
     )
     target_include_directories(aeron_update PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-    target_link_libraries(aeron_update PRIVATE aeron_monocypher aeron_cjson)
+    target_link_libraries(aeron_update PRIVATE aeron_monocypher aeron_cjson ${AERON_ZSTD})
     if(MSVC)
         target_compile_options(aeron_update PRIVATE /W4)
     else()

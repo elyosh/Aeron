@@ -2,8 +2,9 @@
 #define AERON_UPDATE_H
 
 /*
- * Reads the signed feed that tells a game about its newest build. Build it
- * with AERON_ENABLE_UPDATE.
+ * Reads the signed feed that tells a game about its newest build, and
+ * downloads that build into a staging folder beside the game. Build it with
+ * AERON_ENABLE_UPDATE.
  *
  * A feed is a small file that describes the newest build of a channel, such
  * as "stable" or "development". Its first line is an Ed25519 signature in
@@ -80,7 +81,47 @@ typedef enum AeronUpdateResult {
 	   build can't read it, and the player has to download the new version
 	   by hand. */
 	AERON_UPDATE_FEED_TOO_NEW,
+	/* The caller set `cancel` in the progress. */
+	AERON_UPDATE_CANCELLED,
+	/* The server can't be reached. */
+	AERON_UPDATE_NO_CONNECTION,
+	/* The download failed for another reason. */
+	AERON_UPDATE_DOWNLOAD_FAILED,
+	/* The server doesn't have the package. For a channel whose packages are
+	   replaced at each build, a newer build was published since the feed was
+	   read. */
+	AERON_UPDATE_PACKAGE_GONE,
+	/* The package doesn't have the size or the hash that the feed gives, it
+	   can't be decompressed, or its archive has an entry that isn't
+	   allowed. */
+	AERON_UPDATE_PACKAGE_DAMAGED,
+	/* The package is larger than the updater accepts, or the computer
+	   doesn't have the memory to unpack it. */
+	AERON_UPDATE_NO_MEMORY,
+	/* The files can't be written: the drive is full, or the game may not
+	   write to its folder. */
+	AERON_UPDATE_WRITE_FAILED,
 } AeronUpdateResult;
+
+typedef enum AeronUpdatePhase {
+	AERON_UPDATE_PHASE_DOWNLOAD,
+	AERON_UPDATE_PHASE_CHECK,
+	AERON_UPDATE_PHASE_EXTRACT,
+} AeronUpdatePhase;
+
+/* Shows how far a download is, and stops it. The thread that downloads
+ * writes `phase`, `done` and `total`. Another thread may read them and may
+ * set `cancel`. Each one is a single int, so a read never sees half of a
+ * write. */
+typedef struct AeronUpdateProgress {
+	/* `phase` is an AeronUpdatePhase. `done` and `total` are in KiB, and
+	   start again from 0 in each phase. `total` is 0 in the check phase. */
+	volatile int phase;
+	volatile int done;
+	volatile int total;
+	/* Set it to a value that isn't 0 to stop the download. */
+	volatile int cancel;
+} AeronUpdateProgress;
 
 /* Names a channel and lists the public keys that may sign its feed. */
 typedef struct AeronUpdateChannel {
