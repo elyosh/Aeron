@@ -2,12 +2,12 @@
 """Writes tests/update_test_feed.h: an update feed signed by OpenSSL.
 
 aeron_update_test reads this feed to prove that the updater accepts the
-signature that `openssl pkeyutl -sign -rawin` makes with an Ed25519 key.
+signature that `openssl pkeyutl -sign` makes with an SLH-DSA-SHA2-192s key.
 That is the command that signs the real feeds.
 
 The script makes a new key pair every time it runs, so the header changes
-every time. It deletes the private key when it ends. It needs OpenSSL 3 or
-later.
+every time. It deletes the private key when it ends. It needs OpenSSL 3.5
+or later.
 
 usage: update_test_feed.py [--openssl PROGRAM]
 """
@@ -21,6 +21,8 @@ import subprocess
 import tempfile
 
 PLATFORMS = ["windows-x86_64", "linux-x86_64", "macos-arm64"]
+KEY_SIZE = 48
+SIGNATURE_SIZE = 16224
 MIN_OS = {"windows-x86_64": "10.0.17763", "linux-x86_64": "2.31", "macos-arm64": "13.0"}
 
 
@@ -75,33 +77,48 @@ def main():
         signature_file = os.path.join(folder, "feed.sig")
         with open(message, "wb") as f:
             f.write(text)
-        openssl("genpkey", "-algorithm", "ed25519", "-out", key)
-        openssl("pkeyutl", "-sign", "-rawin", "-inkey", key, "-in", message, "-out", signature_file)
+        openssl("genpkey", "-algorithm", "SLH-DSA-SHA2-192s", "-out", key)
+        openssl("pkeyutl", "-sign", "-inkey", key, "-in", message, "-out", signature_file)
         openssl("pkey", "-in", key, "-pubout", "-out", public)
-        openssl("pkeyutl", "-verify", "-rawin", "-pubin", "-inkey", public, "-in", message,
+        openssl("pkeyutl", "-verify", "-pubin", "-inkey", public, "-in", message,
                 "-sigfile", signature_file)
-        # The last 32 bytes of the DER form are the key itself.
-        public_key = openssl("pkey", "-in", key, "-pubout", "-outform", "DER")[-32:]
+        # The last 48 bytes of the DER form are the key itself.
+        public_key = openssl("pkey", "-in", key, "-pubout", "-outform", "DER")[-KEY_SIZE:]
         with open(signature_file, "rb") as f:
             signature = f.read()
-    if len(signature) != 64:
-        raise SystemExit("the signature has {} bytes, not 64".format(len(signature)))
+    if len(signature) != SIGNATURE_SIZE:
+        raise SystemExit("the signature has {} bytes, not {}".format(len(signature), SIGNATURE_SIZE))
     version = openssl("version").decode("ascii").split(" (")[0].strip()
 
     feed = base64.b64encode(signature) + b"\n" + text
     lines = [
-        "/* This file holds an update feed signed by `openssl pkeyutl -sign -rawin`,",
+        "/* This file holds an update feed signed by `openssl pkeyutl -sign`,",
         " * and the public key that matches. tests/update_test_feed.py made it with",
         " * {}. Don't edit it: run the script again. */".format(version),
         "",
-        "static const uint8_t k_openssl_key[32] = {",
+        "static const uint8_t k_openssl_key[{}] = {{".format(KEY_SIZE),
     ]
-    for start in range(0, 32, 8):
+    for start in range(0, KEY_SIZE, 8):
         lines.append("\t" + " ".join("0x{:02x},".format(b) for b in public_key[start:start + 8]))
-    lines += ["};", "", "static const char k_openssl_feed[] ="]
-    feed_lines = feed.decode("ascii").splitlines(keepends=True)
-    for index, line in enumerate(feed_lines):
-        lines.append("\t" + c_string(line) + (";" if index == len(feed_lines) - 1 else ""))
+    lines += [
+        "};",
+        "",
+        "/* The feed is longer than the 4095 characters that C99 promises for a",
+        "   string. The compilers that build Aeron accept it. */",
+        "#if defined(__GNUC__)",
+        "#pragma GCC diagnostic push",
+        '#pragma GCC diagnostic ignored "-Woverlength-strings"',
+        "#endif",
+        "static const char k_openssl_feed[] =",
+    ]
+    # The signature line is cut into short strings: some compilers refuse a
+    # long one.
+    pieces = []
+    for line in feed.decode("ascii").splitlines(keepends=True):
+        pieces += [line[start:start + 96] for start in range(0, len(line), 96)]
+    for index, piece in enumerate(pieces):
+        lines.append("\t" + c_string(piece) + (";" if index == len(pieces) - 1 else ""))
+    lines += ["#if defined(__GNUC__)", "#pragma GCC diagnostic pop", "#endif"]
 
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "update_test_feed.h")
     with open(out, "w", encoding="ascii", newline="\n") as f:

@@ -1,0 +1,10 @@
+slhdsa-c, commit 4d41884ab277ad7511fdc54123744a565b79b9a1 (6 December 2026)
+https://github.com/pq-code-package/slhdsa-c
+
+Only the sources that the SHA-2 parameter sets need are kept: the SHAKE
+and pre-hash files and the project's tests are left out. The files are not
+changed.
+
+The project has no release yet, and its README says that it isn't ready
+for production. Aeron only checks signatures with it, so no private key
+goes through this code outside of Aeron's tests.

@@ -7,8 +7,9 @@
  * the installed files. Build it with AERON_ENABLE_UPDATE.
  *
  * A feed is a small file that describes the newest build of a channel, such
- * as "stable" or "development". Its first line is an Ed25519 signature in
- * base64. The rest is the JSON text that was signed:
+ * as "stable" or "development". Its first line is an SLH-DSA-SHA2-192s
+ * signature (FIPS 205) in base64: 21,632 characters. The rest is the JSON
+ * text that was signed:
  *
  *   {
  *     "format": 1,
@@ -50,8 +51,8 @@
 extern "C" {
 #endif
 
-/* A key is an Ed25519 public key. */
-#define AERON_UPDATE_KEY_SIZE 32
+/* A key is an SLH-DSA-SHA2-192s public key. */
+#define AERON_UPDATE_KEY_SIZE 48
 #define AERON_UPDATE_SHA512_SIZE 64
 
 /* The reader only reads a feed with this "format". */

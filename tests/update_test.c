@@ -21,12 +21,12 @@
 
 #include "feed.h"
 #include "files.h"
-#include "monocypher-ed25519.h"
 #include "state.h"
 #include "swap.h"
 #include "verify.h"
 
 #include "update_test_feed.h"
+#include "update_test_sign.h"
 
 #define LINUX "linux-x86_64"
 
@@ -47,11 +47,10 @@ static size_t unhex(const char* text, uint8_t* out) {
 	return size;
 }
 
-/* Checks one known value for each Monocypher function that the updater
- * calls. This shows that Monocypher works as it is built here. */
-static void test_verify(void) {
+/* Checks a known SHA-512 value. This shows that the hash code works as it
+ * is built here. test_openssl_feed does the same for the signature code. */
+static void test_sha512(void) {
 	uint8_t hash[AERON_UPDATE_SHA512_SIZE], expected[AERON_UPDATE_SHA512_SIZE];
-	uint8_t key[AERON_UPDATE_KEY_SIZE], signature[AERON_UPDATE_SIGNATURE_SIZE], message[2];
 
 	/* This is the "abc" example of FIPS 180-4. */
 	unhex("ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
@@ -59,18 +58,6 @@ static void test_verify(void) {
 		  expected);
 	AeronUpdateVerify_Sha512((const uint8_t*)"abc", 3, hash);
 	check(memcmp(hash, expected, sizeof hash) == 0, "the SHA-512 of \"abc\" is right");
-
-	/* This is TEST 3 of RFC 8032, section 7.1. */
-	unhex("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025", key);
-	unhex("6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac"
-		  "18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a",
-		  signature);
-	unhex("af82", message);
-	check(AeronUpdateVerify_Signature(signature, key, message, sizeof message),
-		  "the signature of RFC 8032's test 3 is accepted");
-	message[0] ^= 0x01;
-	check(!AeronUpdateVerify_Signature(signature, key, message, sizeof message),
-		  "the signature is refused when the message is changed");
 }
 
 /* Reads the feed that OpenSSL signed (update_test_feed.h). CI signs the real
@@ -105,11 +92,24 @@ static void test_openssl_feed(void) {
 	result = AeronUpdateFeed_Read(file, size, &channel, LINUX, &info, NULL, 0);
 	check(result == AERON_UPDATE_FEED_BAD_SIGNATURE && info.build == 0,
 		  "the OpenSSL feed is refused when its build number is changed");
+
+	/* A signature has three parts: a random value, then a FORS signature
+	   from character 32, then a hypertree signature from character 8192. A
+	   change in any of them must be refused. */
+	static const size_t parts[] = { 0, 4000, 16000, TEST_SIGNATURE_LINE_SIZE - 2 };
+	bool refused = true;
+	for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) {
+		memcpy(file, k_openssl_feed, sizeof file);
+		file[parts[i]] = file[parts[i]] == 'A' ? 'B' : 'A';
+		refused = refused && AeronUpdateFeed_Read(file, size, &channel, LINUX, &info, NULL, 0) ==
+								 AERON_UPDATE_FEED_BAD_SIGNATURE;
+	}
+	check(refused, "the OpenSSL feed is refused when any part of its signature is changed");
 }
 
 enum { KEY_STABLE, KEY_BACKUP, KEY_DEVELOPMENT, KEY_OTHER, KEY_COUNT };
 
-static uint8_t g_secret[KEY_COUNT][64];
+static uint8_t g_secret[KEY_COUNT][TEST_SECRET_SIZE];
 static uint8_t g_public[KEY_COUNT][AERON_UPDATE_KEY_SIZE];
 
 static const char k_text[] =
@@ -131,26 +131,9 @@ static void edit(const char* text, const char* from, const char* to, char out[TE
  * it as the feed of `channel`. */
 static AeronUpdateResult read_feed(int key, const char* text, const AeronUpdateChannel* channel,
 								   const char* platform, AeronUpdateInfo* info) {
-	static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-	static uint8_t file[89 + TEXT_SIZE];
-	const size_t size = strlen(text);
-	uint8_t signature[AERON_UPDATE_SIGNATURE_SIZE + 2] = { 0 };
-	crypto_ed25519_sign(signature, g_secret[key], (const uint8_t*)text, size);
-	/* Writes the signature in base64. Its last group has one byte, so it
-	   ends with "==". */
-	for (int i = 0; i < 22; i++) {
-		const uint8_t* in = signature + i * 3;
-		uint8_t* out = file + i * 4;
-		out[0] = (uint8_t)alphabet[in[0] >> 2];
-		out[1] = (uint8_t)alphabet[(in[0] & 0x03) << 4 | in[1] >> 4];
-		out[2] = (uint8_t)alphabet[(in[1] & 0x0F) << 2 | in[2] >> 6];
-		out[3] = (uint8_t)alphabet[in[2] & 0x3F];
-	}
-	file[86] = '=';
-	file[87] = '=';
-	file[88] = '\n';
-	memcpy(file + 89, text, size);
-	return AeronUpdateFeed_Read(file, 89 + size, channel, platform, info, NULL, 0);
+	static uint8_t file[TEST_SIGNATURE_LINE_SIZE + TEXT_SIZE];
+	const size_t size = test_sign_feed(g_secret[key], text, file);
+	return AeronUpdateFeed_Read(file, size, channel, platform, info, NULL, 0);
 }
 
 static void test_feed(void) {
@@ -377,13 +360,10 @@ static void test_swap(const char* bundle) {
 }
 
 int main(void) {
-	for (int key = 0; key < KEY_COUNT; key++) {
-		uint8_t seed[32];
-		memset(seed, key + 1, sizeof seed);
-		crypto_ed25519_key_pair(g_secret[key], g_public[key], seed);
-	}
+	for (int key = 0; key < KEY_COUNT; key++)
+		test_key_pair((uint8_t)(key + 1), g_secret[key], g_public[key]);
 
-	test_verify();
+	test_sha512();
 	test_openssl_feed();
 	test_feed();
 	test_swap(NULL);

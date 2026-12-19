@@ -927,19 +927,26 @@ endif()
 
 option(AERON_ENABLE_UPDATE "Build aeron_update, which reads a game's signed update feed, and downloads and installs its update package" OFF)
 if(AERON_ENABLE_UPDATE)
-    # Monocypher checks Ed25519 signatures and computes SHA-512.
-    add_library(aeron_monocypher STATIC
-        third_party/monocypher/monocypher.c
-        third_party/monocypher/monocypher-ed25519.c
+    # slhdsa-c checks SLH-DSA-SHA2-192s signatures and computes SHA-512.
+    add_library(aeron_slhdsa STATIC
+        third_party/slhdsa-c/sha2_256.c
+        third_party/slhdsa-c/sha2_512.c
+        third_party/slhdsa-c/slh_dsa.c
+        third_party/slhdsa-c/slh_sha2.c
     )
-    target_include_directories(aeron_monocypher PUBLIC
-        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher
+    target_include_directories(aeron_slhdsa PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/slhdsa-c
     )
-    set_target_properties(aeron_monocypher PROPERTIES
+    set_target_properties(aeron_slhdsa PROPERTIES
         C_STANDARD 99
         C_STANDARD_REQUIRED ON
         C_EXTENSIONS OFF
     )
+    # The updater's tests sign with this library. A signature takes half a
+    # second with optimization, and several seconds without.
+    if(NOT MSVC)
+        target_compile_options(aeron_slhdsa PRIVATE -O2)
+    endif()
 
     add_library(aeron_update STATIC
         src/update/feed.c
@@ -962,7 +969,7 @@ if(AERON_ENABLE_UPDATE)
         C_EXTENSIONS OFF
     )
     target_include_directories(aeron_update PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-    target_link_libraries(aeron_update PRIVATE aeron_monocypher aeron_cjson ${AERON_ZSTD})
+    target_link_libraries(aeron_update PRIVATE aeron_slhdsa aeron_cjson ${AERON_ZSTD})
     if(MSVC)
         target_compile_options(aeron_update PRIVATE /W4)
     else()
@@ -985,7 +992,7 @@ if(AERON_ENABLE_UPDATE)
     # updater can run it.
     add_executable(aeron_update_test tests/update_test.c)
     target_include_directories(aeron_update_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/update)
-    target_link_libraries(aeron_update_test PRIVATE aeron_update aeron_monocypher)
+    target_link_libraries(aeron_update_test PRIVATE aeron_update aeron_slhdsa)
     set_target_properties(aeron_update_test PROPERTIES
         C_STANDARD 11
         C_STANDARD_REQUIRED ON
@@ -1012,7 +1019,7 @@ if(AERON_ENABLE_UPDATE)
     target_compile_definitions(aeron_update_selftest PRIVATE
         SELFTEST_LIBRARY="$<TARGET_FILE_NAME:aeron_update_selftest_lib>")
     target_link_libraries(aeron_update_selftest PRIVATE
-        aeron_update aeron_monocypher ${AERON_ZSTD} ${CMAKE_DL_LIBS})
+        aeron_update aeron_slhdsa ${AERON_ZSTD} ${CMAKE_DL_LIBS})
     set_target_properties(aeron_update_selftest PROPERTIES
         C_STANDARD 11
         C_STANDARD_REQUIRED ON

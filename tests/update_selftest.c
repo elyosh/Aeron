@@ -39,11 +39,11 @@
 #include "feed.h"
 #include "files.h"
 #include "lock.h"
-#include "monocypher-ed25519.h"
 #include "stage.h"
 #include "state.h"
 #include "status.h"
 #include "swap.h"
+#include "update_test_sign.h"
 #include "verify.h"
 
 #ifdef _WIN32
@@ -313,20 +313,14 @@ static bool make_build(int build, const Buffer* program, const Buffer* library, 
 	return true;
 }
 
-/* The feed is signed with a key that is made from this seed. */
-static void test_key(uint8_t secret[64], uint8_t public_key[AERON_UPDATE_KEY_SIZE]) {
-	uint8_t seed[32];
-	memset(seed, 0x5E, sizeof seed);
-	crypto_ed25519_key_pair(secret, public_key, seed);
-}
+/* The feed is signed with the key that this seed gives. */
+#define KEY_SEED 0x5E
 
 /* Writes the package of build 2 and its signed feed into feed/. */
 static bool make_feed(const Buffer* tar) {
-	static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-	char path[PATH_SIZE], feed[89 + 1024], hex[2 * AERON_UPDATE_SHA512_SIZE + 1];
-	uint8_t hash[AERON_UPDATE_SHA512_SIZE], secret[64], public_key[AERON_UPDATE_KEY_SIZE];
-	uint8_t signature[AERON_UPDATE_SIGNATURE_SIZE + 2] = { 0 };
-	char* text = feed + 89;
+	static uint8_t feed[TEST_SIGNATURE_LINE_SIZE + 1024];
+	char path[PATH_SIZE], text[1024], hex[2 * AERON_UPDATE_SHA512_SIZE + 1];
+	uint8_t hash[AERON_UPDATE_SHA512_SIZE], secret[TEST_SECRET_SIZE], public_key[AERON_UPDATE_KEY_SIZE];
 
 	const size_t bound = ZSTD_compressBound(tar->size);
 	uint8_t* package = malloc(bound);
@@ -339,27 +333,14 @@ static bool make_feed(const Buffer* tar) {
 	const bool is_written = write_file(join(path, g_work, "feed/package.tar.zst"), package, size, false);
 	free(package);
 
-	snprintf(text, 1024,
+	snprintf(text, sizeof text,
 			 "{\"format\": 1, \"channel\": \"development\", \"build\": 2, \"version\": \"selftest-2\","
 			 " \"packages\": {\"%s\": {\"url\": \"https://selftest.invalid/package.tar.zst\","
 			 " \"size\": %lu, \"unpacked_size\": %lu, \"updater\": 1, \"sha512\": \"%s\"}}}",
 			 AeronUpdate_Platform(), (unsigned long)size, (unsigned long)tar->size, hex);
-	test_key(secret, public_key);
-	crypto_ed25519_sign(signature, secret, (const uint8_t*)text, strlen(text));
-	/* The first line of a feed is the signature in base64. Its last group
-	   has one byte, so it ends with "==". */
-	for (int i = 0; i < 22; i++) {
-		const uint8_t* in = signature + i * 3;
-		char* out = feed + i * 4;
-		out[0] = alphabet[in[0] >> 2];
-		out[1] = alphabet[(in[0] & 0x03) << 4 | in[1] >> 4];
-		out[2] = alphabet[(in[1] & 0x0F) << 2 | in[2] >> 6];
-		out[3] = alphabet[in[2] & 0x3F];
-	}
-	feed[86] = '=';
-	feed[87] = '=';
-	feed[88] = '\n';
-	return is_written && write_file(join(path, g_work, "feed/development"), feed, 89 + strlen(text), false);
+	test_key_pair(KEY_SEED, secret, public_key);
+	const size_t feed_size = test_sign_feed(secret, text, feed);
+	return is_written && write_file(join(path, g_work, "feed/development"), feed, feed_size, false);
 }
 
 /* Gives the file of feed/ that has the name at the end of `url`, as a
@@ -442,13 +423,13 @@ static bool expect(bool ok, const char* what) {
 static bool update_from_1(const AeronUpdateInstall* install, const AeronUpdateSwap* swap,
 						  AeronUpdateLock* run_lock, const char* program) {
 	char path[PATH_SIZE], error[256] = "";
-	uint8_t secret[64], public_key[AERON_UPDATE_KEY_SIZE];
+	uint8_t secret[TEST_SECRET_SIZE], public_key[AERON_UPDATE_KEY_SIZE];
 	uint8_t* feed = NULL;
 	size_t feed_size = 0;
 	AeronUpdateInfo info;
 	AeronUpdateState state;
 
-	test_key(secret, public_key);
+	test_key_pair(KEY_SEED, secret, public_key);
 	const AeronUpdateChannel channel = { "development", (const uint8_t (*)[AERON_UPDATE_KEY_SIZE])public_key,
 										 1 };
 	const AeronUpdateStage stage = { install->staging, install->bundle[0] ? install->bundle : NULL,

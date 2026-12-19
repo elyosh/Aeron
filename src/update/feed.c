@@ -8,8 +8,9 @@
 #include "cJSON.h"
 #include "verify.h"
 
-/* The signature line is 64 bytes in base64, then a line feed. */
-#define SIGNATURE_TEXT_SIZE 88
+/* The signature line is the signature in base64, then a line feed. The
+   signature's size is a multiple of 3, so the base64 text has no padding. */
+#define SIGNATURE_TEXT_SIZE (AERON_UPDATE_SIGNATURE_SIZE / 3 * 4)
 #define SIGNATURE_LINE_SIZE (SIGNATURE_TEXT_SIZE + 1)
 
 /* A JSON number is a double, which holds every integer up to 2^53
@@ -72,14 +73,11 @@ static int base64_value(uint8_t c) {
 	return -1;
 }
 
-/* Decodes the SIGNATURE_TEXT_SIZE characters of a signature. 64 bytes are
- * 21 groups of 3 bytes and one last byte. In base64 that is 21 groups of 4
- * characters, then 2 characters and "==". The bits of the last group that
- * hold no data must be 0, so that a signature can be written in only one
- * way. */
+/* Decodes the SIGNATURE_TEXT_SIZE characters of a signature: groups of 4
+ * characters that each give 3 bytes. */
 static bool decode_signature(const uint8_t* text, uint8_t signature[AERON_UPDATE_SIGNATURE_SIZE]) {
 	int v[4];
-	for (int group = 0; group < 21; group++) {
+	for (int group = 0; group < AERON_UPDATE_SIGNATURE_SIZE / 3; group++) {
 		for (int i = 0; i < 4; i++) {
 			v[i] = base64_value(text[group * 4 + i]);
 			if (v[i] < 0)
@@ -89,11 +87,6 @@ static bool decode_signature(const uint8_t* text, uint8_t signature[AERON_UPDATE
 		signature[group * 3 + 1] = (uint8_t)((v[1] & 0x0F) << 4 | v[2] >> 2);
 		signature[group * 3 + 2] = (uint8_t)((v[2] & 0x03) << 6 | v[3]);
 	}
-	v[0] = base64_value(text[84]);
-	v[1] = base64_value(text[85]);
-	if (v[0] < 0 || v[1] < 0 || (v[1] & 0x0F) != 0 || text[86] != '=' || text[87] != '=')
-		return false;
-	signature[63] = (uint8_t)(v[0] << 2 | v[1] >> 4);
 	return true;
 }
 
