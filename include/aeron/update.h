@@ -1,0 +1,144 @@
+#ifndef AERON_UPDATE_H
+#define AERON_UPDATE_H
+
+/*
+ * Reads the signed feed that tells a game about its newest build. Build it
+ * with AERON_ENABLE_UPDATE.
+ *
+ * A feed is a small file that describes the newest build of a channel, such
+ * as "stable" or "development". Its first line is an Ed25519 signature in
+ * base64. The rest is the JSON text that was signed:
+ *
+ *   {
+ *     "format": 1,
+ *     "channel": "development",
+ *     "build": 1532,
+ *     "version": "70a22b3",
+ *     "commit": "70a22b310abaeb96693a02865ae70cb074f1872d",
+ *     "date": "2026-12-13T22:04:00Z",
+ *     "notes": ["One line for each change"],
+ *     "notes_url": "https://example.org/notes",
+ *     "packages": {
+ *       "linux-x86_64": {
+ *         "url": "https://example.org/game-linux-x86_64-update.tar.zst",
+ *         "size": 51234567,
+ *         "unpacked_size": 143000000,
+ *         "sha512": "128 hexadecimal characters",
+ *         "min_os": "2.31",
+ *         "updater": 1,
+ *         "config_version": 2
+ *       }
+ *     }
+ *   }
+ *
+ * - "commit", "date", "notes", "notes_url", "min_os" and "config_version"
+ *   are optional. The other keys are required.
+ * - The reader ignores keys that it doesn't know.
+ * - "packages" has one entry for each platform. The entry's key is the name
+ *   that AeronUpdate_Platform returns. A platform without an entry gets no
+ *   update.
+ * - A game trusts a feed only because of its signature. It doesn't trust
+ *   the server that the feed comes from.
+ */
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* A key is an Ed25519 public key. */
+#define AERON_UPDATE_KEY_SIZE 32
+#define AERON_UPDATE_SHA512_SIZE 64
+
+/* The reader only reads a feed with this "format". */
+#define AERON_UPDATE_FEED_FORMAT 1
+/* The reader refuses a feed file that is larger than this. */
+#define AERON_UPDATE_FEED_MAX_SIZE (64 * 1024)
+
+/* The string sizes include the terminator. */
+#define AERON_UPDATE_NAME_SIZE 32
+#define AERON_UPDATE_VERSION_SIZE 64
+#define AERON_UPDATE_COMMIT_SIZE 41
+#define AERON_UPDATE_URL_SIZE 512
+#define AERON_UPDATE_MAX_NOTES 20
+#define AERON_UPDATE_NOTE_SIZE 121
+
+typedef enum AeronUpdateResult {
+	AERON_UPDATE_OK,
+	/* The file isn't a feed: it is too large, it has no signature line, its
+	   text isn't JSON, or a key is missing or has a value that isn't
+	   allowed. */
+	AERON_UPDATE_FEED_INVALID,
+	/* None of the channel's keys signed the feed's text. */
+	AERON_UPDATE_FEED_BAD_SIGNATURE,
+	/* The feed is signed, but it is another channel's feed. */
+	AERON_UPDATE_FEED_WRONG_CHANNEL,
+	/* The feed's "format" is higher than AERON_UPDATE_FEED_FORMAT. This
+	   build can't read it, and the player has to download the new version
+	   by hand. */
+	AERON_UPDATE_FEED_TOO_NEW,
+} AeronUpdateResult;
+
+/* Names a channel and lists the public keys that may sign its feed. */
+typedef struct AeronUpdateChannel {
+	const char* name;
+	const uint8_t (*keys)[AERON_UPDATE_KEY_SIZE];
+	int key_count;
+} AeronUpdateChannel;
+
+/* Describes the file to download for one platform. */
+typedef struct AeronUpdatePackage {
+	/* The reader only accepts an address that starts with "https://". */
+	char url[AERON_UPDATE_URL_SIZE];
+	/* `size` and `sha512` are those of the file at `url`. `unpacked_size`
+	   is the size of the tar archive inside it. Sizes are in bytes. */
+	uint64_t size;
+	uint64_t unpacked_size;
+	uint8_t sha512[AERON_UPDATE_SHA512_SIZE];
+	/* The build doesn't run on a system older than this: a Windows version
+	   and build, a macOS version, or a glibc version on Linux. "" means
+	   that it runs on any system. */
+	char min_os[AERON_UPDATE_NAME_SIZE];
+	/* An updater can install the package only when it knows this version
+	   of the install steps. */
+	int updater;
+	/* The build writes this version of the settings file. It is 0 when the
+	   feed doesn't give it. */
+	int config_version;
+} AeronUpdatePackage;
+
+/* Describes the build that a channel's feed offers. `commit`, `date` and
+ * `notes_url` are "" when the feed doesn't give them. */
+typedef struct AeronUpdateInfo {
+	char channel[AERON_UPDATE_NAME_SIZE];
+	/* A newer build has a higher number. */
+	int64_t build;
+	/* The game shows this name, such as "0.0.18". */
+	char version[AERON_UPDATE_VERSION_SIZE];
+	char commit[AERON_UPDATE_COMMIT_SIZE];
+	char date[AERON_UPDATE_NAME_SIZE];
+	/* Each line describes one change. A line has only printable ASCII
+	   characters. */
+	char notes[AERON_UPDATE_MAX_NOTES][AERON_UPDATE_NOTE_SIZE];
+	int note_count;
+	/* When it isn't "", this address starts with "https://". */
+	char notes_url[AERON_UPDATE_URL_SIZE];
+	/* `has_package` is false when the feed has no package for this
+	   platform. `package` is then all zeros. */
+	bool has_package;
+	AeronUpdatePackage package;
+} AeronUpdateInfo;
+
+/* Returns the name of the platform that this code is built for, such as
+ * "windows-x86_64", "linux-x86_64" or "macos-arm64". Returns "" on a
+ * platform that it doesn't know. */
+const char* AeronUpdate_Platform(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* AERON_UPDATE_H */

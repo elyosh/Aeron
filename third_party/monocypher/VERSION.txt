@@ -1,0 +1,6 @@
+Monocypher 4.0.3
+https://monocypher.org/download/monocypher-4.0.3.tar.gz
+
+Only the sources Aeron uses are kept: monocypher.c and monocypher.h from
+src/, and monocypher-ed25519.c and monocypher-ed25519.h from src/optional/.
+The four files are in one folder here. They are not changed.

@@ -925,6 +925,57 @@ if(AERON_ENABLE_HTTP)
     target_link_libraries(aeron_http PRIVATE CURL::libcurl SDL3::SDL3)
 endif()
 
+option(AERON_ENABLE_UPDATE "Build aeron_update, which reads a game's signed update feed" OFF)
+if(AERON_ENABLE_UPDATE)
+    # Monocypher checks Ed25519 signatures and computes SHA-512.
+    add_library(aeron_monocypher STATIC
+        third_party/monocypher/monocypher.c
+        third_party/monocypher/monocypher-ed25519.c
+    )
+    target_include_directories(aeron_monocypher PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher
+    )
+    set_target_properties(aeron_monocypher PROPERTIES
+        C_STANDARD 99
+        C_STANDARD_REQUIRED ON
+        C_EXTENSIONS OFF
+    )
+
+    add_library(aeron_update STATIC
+        src/update/feed.c
+        src/update/verify.c
+    )
+    set_target_properties(aeron_update PROPERTIES
+        C_STANDARD 11
+        C_STANDARD_REQUIRED ON
+        C_EXTENSIONS OFF
+    )
+    target_include_directories(aeron_update PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(aeron_update PRIVATE aeron_monocypher aeron_cjson)
+    if(MSVC)
+        target_compile_options(aeron_update PRIVATE /W4)
+    else()
+        target_compile_options(aeron_update PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    # Tests that the feed reader refuses what it must. It needs no network
+    # and no files. It is built whenever the library is, and not only with
+    # the tools, so that every build with the updater can run it.
+    add_executable(aeron_update_test tests/update_test.c)
+    target_include_directories(aeron_update_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/update)
+    target_link_libraries(aeron_update_test PRIVATE aeron_update aeron_monocypher)
+    set_target_properties(aeron_update_test PROPERTIES
+        C_STANDARD 11
+        C_STANDARD_REQUIRED ON
+        C_EXTENSIONS OFF
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    if(MSVC)
+        target_compile_options(aeron_update_test PRIVATE /W4)
+    else()
+        target_compile_options(aeron_update_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endif()
+
 option(AERON_ENABLE_AUDIO_DECODE "Build the FFmpeg-backed Aeron audio decoder" OFF)
 option(AERON_ENABLE_VIDEO "Build the FFmpeg-backed Aeron video player" ON)
 
