@@ -2,9 +2,9 @@
 #define AERON_UPDATE_H
 
 /*
- * Reads the signed feed that tells a game about its newest build, and
- * downloads that build into a staging folder beside the game. Build it with
- * AERON_ENABLE_UPDATE.
+ * Reads the signed feed that tells a game about its newest build, downloads
+ * that build into a staging folder beside the game, and exchanges it with
+ * the installed files. Build it with AERON_ENABLE_UPDATE.
  *
  * A feed is a small file that describes the newest build of a channel, such
  * as "stable" or "development". Its first line is an Ed25519 signature in
@@ -103,6 +103,29 @@ typedef enum AeronUpdateResult {
 	AERON_UPDATE_WRITE_FAILED,
 } AeronUpdateResult;
 
+/* The version of the install steps that this updater knows. It installs a
+ * package only when the package's `updater` isn't higher. */
+#define AERON_UPDATE_UPDATER_VERSION 1
+
+/* Tells whether a game can install an update by itself. For every value
+ * but AERON_UPDATE_INSTALL_OK, the player has to download the new version
+ * by hand. */
+typedef enum AeronUpdateInstallStatus {
+	AERON_UPDATE_INSTALL_OK,
+	/* The build has no updater. On Windows and Linux, its folder has no
+	   package-files.txt. */
+	AERON_UPDATE_INSTALL_NO_UPDATER,
+	/* The game may not write to the folder that it is in. */
+	AERON_UPDATE_INSTALL_CANT_WRITE,
+	/* macOS runs the game from its disk image, or from a temporary copy
+	   because the player didn't move it after the download. */
+	AERON_UPDATE_INSTALL_NOT_MOVED,
+	/* The new build needs a newer system than this computer has. */
+	AERON_UPDATE_INSTALL_SYSTEM_TOO_OLD,
+	/* The package needs a newer updater than this build has. */
+	AERON_UPDATE_INSTALL_UPDATER_TOO_OLD,
+} AeronUpdateInstallStatus;
+
 typedef enum AeronUpdatePhase {
 	AERON_UPDATE_PHASE_DOWNLOAD,
 	AERON_UPDATE_PHASE_CHECK,
@@ -172,6 +195,21 @@ typedef struct AeronUpdateInfo {
 	bool has_package;
 	AeronUpdatePackage package;
 } AeronUpdateInfo;
+
+/* Identifies a build that is on the computer: the build that runs, the
+ * build that is staged, or the build that the player can go back to. */
+typedef struct AeronUpdateBuild {
+	char channel[AERON_UPDATE_NAME_SIZE];
+	/* A newer build has a higher number. */
+	int64_t number;
+	char version[AERON_UPDATE_VERSION_SIZE];
+	/* `commit` and `date` are "" when they aren't known. */
+	char commit[AERON_UPDATE_COMMIT_SIZE];
+	char date[AERON_UPDATE_NAME_SIZE];
+	/* The build writes this version of the settings file. It is 0 when it
+	   isn't known. */
+	int config_version;
+} AeronUpdateBuild;
 
 /* Returns the name of the platform that this code is built for, such as
  * "windows-x86_64", "linux-x86_64" or "macos-arm64". Returns "" on a

@@ -1,6 +1,6 @@
 /* Asks the system headers for the POSIX functions, which a strict C
  * compiler otherwise hides. */
-#define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700
 
 #include "files.h"
 
@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 
 #define PATH_SIZE 4096
@@ -97,6 +98,33 @@ bool AeronUpdateFiles_Read(const char* path, size_t max_size, uint8_t** data, si
 bool AeronUpdateFiles_Link(const char* path, const char* target) { return symlink(target, path) == 0; }
 
 bool AeronUpdateFiles_Rename(const char* from, const char* to) { return rename(from, to) == 0; }
+
+bool AeronUpdateFiles_Exists(const char* path) {
+	struct stat st;
+	return lstat(path, &st) == 0;
+}
+
+bool AeronUpdateFiles_Move(const char* from, const char* to) {
+	return !AeronUpdateFiles_Exists(to) && rename(from, to) == 0;
+}
+
+void AeronUpdateFiles_Touch(const char* path) { utimensat(AT_FDCWD, path, NULL, 0); }
+
+uint64_t AeronUpdateFiles_FreeSpace(const char* path) {
+	struct statvfs drive;
+	if (statvfs(path, &drive) != 0)
+		return 0;
+	return (uint64_t)drive.f_bavail * drive.f_frsize;
+}
+
+bool AeronUpdateFiles_RealPath(const char* path, char* out, size_t out_size) {
+	char* real = realpath(path, NULL);
+	const bool ok = real && strlen(real) < out_size;
+	if (ok)
+		memcpy(out, real, strlen(real) + 1);
+	free(real);
+	return ok;
+}
 
 bool AeronUpdateFiles_RemoveTree(const char* path) {
 	struct stat st;

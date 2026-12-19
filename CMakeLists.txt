@@ -925,7 +925,7 @@ if(AERON_ENABLE_HTTP)
     target_link_libraries(aeron_http PRIVATE CURL::libcurl SDL3::SDL3)
 endif()
 
-option(AERON_ENABLE_UPDATE "Build aeron_update, which reads a game's signed update feed and stages its update package" OFF)
+option(AERON_ENABLE_UPDATE "Build aeron_update, which reads a game's signed update feed, and downloads and installs its update package" OFF)
 if(AERON_ENABLE_UPDATE)
     # Monocypher checks Ed25519 signatures and computes SHA-512.
     add_library(aeron_monocypher STATIC
@@ -943,15 +943,18 @@ if(AERON_ENABLE_UPDATE)
 
     add_library(aeron_update STATIC
         src/update/feed.c
+        src/update/names.c
         src/update/stage.c
         src/update/state.c
+        src/update/status.c
+        src/update/swap.c
         src/update/tar.c
         src/update/verify.c
     )
     if(WIN32)
-        target_sources(aeron_update PRIVATE src/update/files_win32.c)
+        target_sources(aeron_update PRIVATE src/update/files_win32.c src/update/lock_win32.c)
     else()
-        target_sources(aeron_update PRIVATE src/update/files_posix.c)
+        target_sources(aeron_update PRIVATE src/update/files_posix.c src/update/lock_posix.c)
     endif()
     set_target_properties(aeron_update PROPERTIES
         C_STANDARD 11
@@ -966,9 +969,10 @@ if(AERON_ENABLE_UPDATE)
         target_compile_options(aeron_update PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 
-    # Tests that the feed reader refuses what it must. It needs no network
-    # and no files. It is built whenever the library is, and not only with
-    # the tools, so that every build with the updater can run it.
+    # Tests what the feed reader must refuse, and what the swap does when it
+    # fails or is stopped. It needs no network. It is built whenever the
+    # library is, and not only with the tools, so that every build with the
+    # updater can run it.
     add_executable(aeron_update_test tests/update_test.c)
     target_include_directories(aeron_update_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/update)
     target_link_libraries(aeron_update_test PRIVATE aeron_update aeron_monocypher)
@@ -981,6 +985,33 @@ if(AERON_ENABLE_UPDATE)
         target_compile_options(aeron_update_test PRIVATE /W4)
     else()
         target_compile_options(aeron_update_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    # Updates a small install of itself on the real system, with a library
+    # that it has loaded (tests/update_selftest.c). Run it from the folder
+    # that holds both files.
+    add_library(aeron_update_selftest_lib MODULE tests/update_selftest_lib.c)
+    set_target_properties(aeron_update_selftest_lib PROPERTIES
+        PREFIX ""
+        OUTPUT_NAME update_selftest_lib
+        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_executable(aeron_update_selftest tests/update_selftest.c)
+    add_dependencies(aeron_update_selftest aeron_update_selftest_lib)
+    target_include_directories(aeron_update_selftest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/update)
+    target_compile_definitions(aeron_update_selftest PRIVATE
+        SELFTEST_LIBRARY="$<TARGET_FILE_NAME:aeron_update_selftest_lib>")
+    target_link_libraries(aeron_update_selftest PRIVATE
+        aeron_update aeron_monocypher ${AERON_ZSTD} ${CMAKE_DL_LIBS})
+    set_target_properties(aeron_update_selftest PROPERTIES
+        C_STANDARD 11
+        C_STANDARD_REQUIRED ON
+        C_EXTENSIONS OFF
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    if(MSVC)
+        target_compile_options(aeron_update_selftest PRIVATE /W4)
+    else()
+        target_compile_options(aeron_update_selftest PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 endif()
 

@@ -8,6 +8,7 @@
 #include <zstd.h>
 
 #include "files.h"
+#include "names.h"
 #include "state.h"
 #include "tar.h"
 #include "verify.h"
@@ -16,6 +17,8 @@
  * limited. */
 #define MAX_PACKAGE_SIZE ((uint64_t)1 << 30)
 #define MAX_UNPACKED_SIZE ((uint64_t)2 << 30)
+/* The drive must have this much free space beside the unpacked build. */
+#define FREE_SPACE_MARGIN ((uint64_t)64 << 20)
 
 #define PATH_SIZE 4096
 
@@ -56,12 +59,61 @@ static bool join(char out[PATH_SIZE], const char* folder, const char* name) {
 	return length > 0 && length < PATH_SIZE;
 }
 
+/* Adds the first part of `path`, which is its name at the top of the
+ * archive, to `names`, once. */
+static bool add_top_name(AeronUpdateNames* names, const char* path) {
+	char name[AERON_UPDATE_FILE_NAME_SIZE];
+	const size_t length = strcspn(path, "/");
+	if (length >= sizeof name)
+		return false;
+	memcpy(name, path, length);
+	name[length] = '\0';
+	if (AeronUpdateNames_Find(names, name) >= 0)
+		return true;
+	if (!AeronUpdateNames_IsValid(name) || names->count == AERON_UPDATE_MAX_NAMES)
+		return false;
+	memcpy(names->names[names->count++], name, length + 1);
+	return true;
+}
+
+/* Checks package-files.txt against the entries at the top of the archive.
+ * The swap moves the names that the file lists and no others, so a name
+ * that is missing from the file would stay in new/. The swap also moves
+ * them in the file's order, and the program must be moved last (swap.h). */
+static bool check_file_list(const AeronUpdateStage* stage, const uint8_t* text, size_t size,
+							const AeronUpdateNames* top, char* error, size_t error_size) {
+	AeronUpdateNames list;
+	const size_t program_length = strcspn(stage->program, "/");
+	if (!AeronUpdateNames_Read(text, size, &list)) {
+		fail(AERON_UPDATE_PACKAGE_DAMAGED, error, error_size,
+			 "package-files.txt has a name that isn't allowed, or too many names");
+		return false;
+	}
+	for (int i = 0; i < top->count; i++) {
+		if (AeronUpdateNames_Find(&list, top->names[i]) < 0) {
+			fail(AERON_UPDATE_PACKAGE_DAMAGED, error, error_size, "%s isn't in package-files.txt",
+				 top->names[i]);
+			return false;
+		}
+	}
+	const char* last = list.names[list.count - 1];
+	if (strlen(last) != program_length || strncmp(last, stage->program, program_length) != 0) {
+		fail(AERON_UPDATE_PACKAGE_DAMAGED, error, error_size,
+			 "package-files.txt doesn't end with the program");
+		return false;
+	}
+	return true;
+}
+
 /* Reads every entry of the archive without writing anything. Returns false
  * when the archive can't be a package of this game for this system. */
 static bool check_archive(const AeronUpdateStage* stage, const uint8_t* archive, size_t size, char* error,
 						  size_t error_size) {
 	const size_t bundle_length = stage->bundle ? strlen(stage->bundle) : 0;
-	bool has_file_list = false, has_program = false;
+	const uint8_t* file_list = NULL;
+	size_t file_list_size = 0;
+	bool has_program = false;
+	AeronUpdateNames top = { .count = 0 };
 	AeronUpdateTar tar;
 	AeronUpdateTarEntry entry;
 	int next;
@@ -82,17 +134,28 @@ static bool check_archive(const AeronUpdateStage* stage, const uint8_t* archive,
 		/* Windows runs a file whatever its mode in the archive says. */
 		entry.executable = true;
 #endif
+		if (!stage->bundle && !add_top_name(&top, entry.path)) {
+			fail(AERON_UPDATE_PACKAGE_DAMAGED, error, error_size,
+				 "%s has a first part that isn't allowed, or the package has too many entries at its top",
+				 entry.path);
+			return false;
+		}
 		if (entry.type == AERON_UPDATE_TAR_FILE) {
-			has_file_list = has_file_list || strcmp(entry.path, "package-files.txt") == 0;
+			if (strcmp(entry.path, AERON_UPDATE_NAMES_FILE) == 0) {
+				file_list = entry.data;
+				file_list_size = (size_t)entry.size;
+			}
 			has_program = has_program || (strcmp(entry.path, stage->program) == 0 && entry.executable);
 		}
 	}
 	if (next < 0)
 		return false;
-	if (!stage->bundle && !has_file_list) {
+	if (!stage->bundle && !file_list) {
 		fail(AERON_UPDATE_PACKAGE_DAMAGED, error, error_size, "the package has no package-files.txt");
 		return false;
 	}
+	if (!stage->bundle && !check_file_list(stage, file_list, file_list_size, &top, error, error_size))
+		return false;
 	if (!has_program) {
 		fail(AERON_UPDATE_PACKAGE_DAMAGED, error, error_size,
 			 "the package doesn't have the program %s, or the program can't be run", stage->program);
@@ -162,8 +225,10 @@ static AeronUpdateResult replace_staged(const AeronUpdateStage* stage, const Aer
 	   changes. If the game crashed during the extraction with the old
 	   state, the next start would install half a build. */
 	AeronUpdateState_Read(stage->folder, &state);
+	if (state.kind == AERON_UPDATE_STATE_SWAPPING)
+		return fail(AERON_UPDATE_WRITE_FAILED, error, error_size, "an install stopped halfway");
 	if (state.kind == AERON_UPDATE_STATE_STAGED) {
-		memset(&state, 0, sizeof state);
+		state.kind = AERON_UPDATE_STATE_NONE;
 		if (!AeronUpdateState_Write(stage->folder, &state))
 			return fail(AERON_UPDATE_WRITE_FAILED, error, error_size, "%s/state.json can't be written",
 						stage->folder);
@@ -176,8 +241,18 @@ static AeronUpdateResult replace_staged(const AeronUpdateStage* stage, const Aer
 	set_phase(progress, AERON_UPDATE_PHASE_EXTRACT, size);
 	AeronUpdateResult result = extract(archive, size, new_folder, progress, error, error_size);
 	if (result == AERON_UPDATE_OK) {
+		/* The build in previous/ stays in the state, so that the player can
+		   still go back to it. */
 		state.kind = AERON_UPDATE_STATE_STAGED;
-		state.staged = *info;
+		memset(&state.staged, 0, sizeof state.staged);
+		snprintf(state.staged.channel, sizeof state.staged.channel, "%s", info->channel);
+		snprintf(state.staged.version, sizeof state.staged.version, "%s", info->version);
+		snprintf(state.staged.commit, sizeof state.staged.commit, "%s", info->commit);
+		snprintf(state.staged.date, sizeof state.staged.date, "%s", info->date);
+		state.staged.number = info->build;
+		state.staged.config_version = info->package.config_version;
+		state.starts = 0;
+		state.error[0] = '\0';
 		if (!AeronUpdateState_Write(stage->folder, &state))
 			result = fail(AERON_UPDATE_WRITE_FAILED, error, error_size, "%s/state.json can't be written",
 						  stage->folder);
@@ -245,6 +320,14 @@ AeronUpdateResult AeronUpdateStage_Run(const AeronUpdateStage* stage, const Aero
 		return fail(AERON_UPDATE_NO_MEMORY, error, error_size,
 					"the package is larger than the updater accepts");
 
+	const uint64_t free_space =
+		AeronUpdateFiles_MakeFolder(stage->folder) ? AeronUpdateFiles_FreeSpace(stage->folder) : 0;
+	if (free_space != 0 && free_space < expected->unpacked_size + FREE_SPACE_MARGIN)
+		return fail(AERON_UPDATE_WRITE_FAILED, error, error_size,
+					"the drive has %llu MiB free, and the build needs %llu MiB",
+					(unsigned long long)(free_space >> 20),
+					(unsigned long long)((expected->unpacked_size + FREE_SPACE_MARGIN) >> 20));
+
 	AeronUpdateResult result = download(stage, expected, progress, &package, error, error_size);
 	if (result != AERON_UPDATE_OK)
 		return result;
@@ -276,8 +359,10 @@ bool AeronUpdateStage_Discard(const char* folder) {
 	char new_folder[PATH_SIZE];
 	AeronUpdateState state;
 	AeronUpdateState_Read(folder, &state);
+	if (state.kind == AERON_UPDATE_STATE_SWAPPING)
+		return false;
 	if (state.kind == AERON_UPDATE_STATE_STAGED) {
-		memset(&state, 0, sizeof state);
+		state.kind = AERON_UPDATE_STATE_NONE;
 		if (!AeronUpdateState_Write(folder, &state))
 			return false;
 	}

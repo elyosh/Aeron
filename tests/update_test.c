@@ -1,20 +1,29 @@
 /*
- * Tests what the updater must refuse (src/update/feed.h): a feed that the
- * channel's keys didn't sign, another channel's feed, a feed in a newer
- * format, and a build that isn't newer. A mistake in these checks doesn't
- * show when the game updates, so only a test finds it.
+ * Tests the parts of the updater that nobody sees work by using it.
  *
- * Built with AERON_ENABLE_UPDATE as aeron_update_test. It needs no network
- * and no files. It prints each check and exits with a non-zero status when
- * a check fails.
+ * - What the feed reader must refuse (src/update/feed.h): a feed that the
+ *   channel's keys didn't sign, another channel's feed, a feed in a newer
+ *   format, and a build that isn't newer.
+ * - What the swap does when it fails or is stopped (src/update/swap.h): it
+ *   undoes its moves, and the next start finishes or undoes a swap that
+ *   was stopped at any point.
+ *
+ * Built with AERON_ENABLE_UPDATE as aeron_update_test. It needs no network.
+ * It makes the folder aeron_update_test.tmp where it is run, and deletes
+ * it at the end. It prints each check and exits with a non-zero status
+ * when a check fails.
  */
 
+#include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "feed.h"
+#include "files.h"
 #include "monocypher-ed25519.h"
+#include "state.h"
+#include "swap.h"
 #include "verify.h"
 
 #include "update_test_feed.h"
@@ -177,6 +186,194 @@ static void test_feed(void) {
 		  "a feed without a package for the platform gives no update");
 }
 
+#define WORK "aeron_update_test.tmp"
+
+/* Holds one install to swap. Without `bundle`, it has the layout of Windows
+ * and Linux, with a package-files.txt. With it, it has the layout of
+ * macOS. */
+typedef struct SwapTest {
+	const char* bundle;
+	const char* staging;
+	AeronUpdateBuild builds[3]; /* [1] is installed, and [2] is staged */
+	AeronUpdateSwap swap;
+	/* The move number `fail_at` fails. With `crashes`, the swap stops there
+	   as if the program had crashed. */
+	int moves;
+	int fail_at;
+	bool crashes;
+	jmp_buf crash;
+} SwapTest;
+
+static bool allow_move(void* user) {
+	SwapTest* test = user;
+	if (test->moves++ != test->fail_at)
+		return true;
+	if (test->crashes)
+		longjmp(test->crash, 1);
+	return false;
+}
+
+/* Writes a small file, and makes its folder. */
+static void put(const char* path, const char* text) {
+	char folder[256];
+	snprintf(folder, sizeof folder, "%.*s", (int)(strrchr(path, '/') - path), path);
+	AeronUpdateFiles_MakeFolder(folder);
+	AeronUpdateFiles_Write(path, (const uint8_t*)text, strlen(text), false);
+}
+
+/* Returns the first character of a file, or '-' when the file is missing. */
+static char get(const char* folder, const char* path) {
+	char full[256];
+	uint8_t* data = NULL;
+	size_t size = 0;
+	snprintf(full, sizeof full, "%s/%s", folder, path);
+	const char first = AeronUpdateFiles_Read(full, 16, &data, &size) && size > 0 ? (char)data[0] : '-';
+	free(data);
+	return first;
+}
+
+/* Makes build 1 installed and build 2 staged, with no failure planned. */
+static void swap_setup(SwapTest* test, const char* bundle) {
+	AeronUpdateState state;
+	memset(test, 0, sizeof *test);
+	memset(&state, 0, sizeof state);
+	for (int build = 1; build <= 2; build++) {
+		snprintf(test->builds[build].channel, sizeof test->builds[build].channel, "development");
+		snprintf(test->builds[build].version, sizeof test->builds[build].version, "test-%d", build);
+		test->builds[build].number = build;
+	}
+	AeronUpdateFiles_RemoveTree(WORK);
+	if (bundle) {
+		test->staging = WORK "/.Game-update";
+		put(WORK "/Game.app/program", "1");
+		put(WORK "/.Game-update/new/Game.app/program", "2");
+	} else {
+		test->staging = WORK "/.update";
+		put(WORK "/package-files.txt", "data\nremoved.txt\nprogram\n");
+		put(WORK "/data/file", "1");
+		put(WORK "/removed.txt", "1");
+		put(WORK "/program", "1");
+		put(WORK "/player.txt", "p");
+		put(WORK "/.update/new/package-files.txt", "data\nadded.txt\nprogram\n");
+		put(WORK "/.update/new/data/file", "2");
+		put(WORK "/.update/new/added.txt", "2");
+		put(WORK "/.update/new/program", "2");
+	}
+	state.kind = AERON_UPDATE_STATE_STAGED;
+	state.staged = test->builds[2];
+	AeronUpdateState_Write(test->staging, &state);
+
+	test->bundle = bundle;
+	test->fail_at = -1;
+	test->swap.folder = WORK;
+	test->swap.staging = test->staging;
+	test->swap.bundle = bundle;
+	test->swap.installed = &test->builds[1];
+	test->swap.allow_move = allow_move;
+	test->swap.allow_move_user = test;
+}
+
+/* Returns true when the install is as `expected` describes it: the build of
+ * the program, of the data file, of the file that only build 1 has, of the
+ * file that only build 2 has, the player's file, and the build of the
+ * program in previous/. A bundle only has the first and the last. */
+static bool swap_is(const SwapTest* test, const char* expected) {
+	char found[8], previous[64];
+	snprintf(previous, sizeof previous, "%s/previous", test->staging);
+	if (test->bundle)
+		snprintf(found, sizeof found, "%c----%c", get(WORK, "Game.app/program"),
+				 get(previous, "Game.app/program"));
+	else
+		snprintf(found, sizeof found, "%c%c%c%c%c%c", get(WORK, "program"), get(WORK, "data/file"),
+				 get(WORK, "removed.txt"), get(WORK, "added.txt"), get(WORK, "player.txt"),
+				 get(previous, "program"));
+	return test->bundle ? found[0] == expected[0] && found[5] == expected[5] : strcmp(found, expected) == 0;
+}
+
+static AeronUpdateStateKind swap_state(const SwapTest* test) {
+	AeronUpdateState state;
+	AeronUpdateState_Read(test->staging, &state);
+	return state.kind;
+}
+
+#define OLD_INSTALL "111-p-"
+#define NEW_INSTALL "22-2p1"
+
+/* Starts a swap that stops before the move number `at`. Returns false when
+ * the swap has fewer moves. */
+static bool swap_crash(SwapTest* test, const char* bundle, int at) {
+	swap_setup(test, bundle);
+	test->fail_at = at;
+	test->crashes = true;
+	if (setjmp(test->crash) == 0) {
+		AeronUpdateSwap_Run(&test->swap, NULL, 0);
+		return false;
+	}
+	test->fail_at = -1;
+	return true;
+}
+
+/* Returns true when a start of build `build` repairs the install to
+ * `expected` and leaves the state `kind`. */
+static bool swap_repairs(SwapTest* test, int build, const char* expected, AeronUpdateStateKind kind) {
+	test->swap.installed = &test->builds[build];
+	return AeronUpdateSwap_Repair(&test->swap, NULL, 0) != AERON_UPDATE_SWAP_FAILED &&
+		   swap_is(test, expected) && swap_state(test) == kind;
+}
+
+static void test_swap(const char* bundle) {
+	static SwapTest test;
+	char what[128];
+	const char* layout = bundle ? "bundle" : "folder";
+
+	swap_setup(&test, bundle);
+	snprintf(what, sizeof what, "%s: the swap installs the staged build and keeps the old one", layout);
+	check(AeronUpdateSwap_Run(&test.swap, NULL, 0) == AERON_UPDATE_SWAP_INSTALLED &&
+			  swap_is(&test, NEW_INSTALL) && swap_state(&test) == AERON_UPDATE_STATE_APPLIED,
+		  what);
+	const int move_count = test.moves;
+
+	snprintf(what, sizeof what, "%s: the player can go back to the old build", layout);
+	AeronUpdateSwap_Confirm(test.staging);
+	test.swap.installed = &test.builds[2];
+	check(swap_state(&test) == AERON_UPDATE_STATE_NONE &&
+			  AeronUpdateSwap_StagePrevious(test.staging, NULL, 0) &&
+			  AeronUpdateSwap_Run(&test.swap, NULL, 0) == AERON_UPDATE_SWAP_INSTALLED &&
+			  swap_is(&test, "111-p2"),
+		  what);
+
+	bool ok = move_count > 0;
+	for (int at = 0; at < move_count; at++) {
+		swap_setup(&test, bundle);
+		test.fail_at = at;
+		ok = ok && AeronUpdateSwap_Run(&test.swap, NULL, 0) == AERON_UPDATE_SWAP_FAILED;
+		test.fail_at = -1;
+		/* When the move that fails is one of the undo, the state stays that
+		   of a swap, and the next start undoes the rest. */
+		if (swap_state(&test) == AERON_UPDATE_STATE_SWAPPING)
+			AeronUpdateSwap_Repair(&test.swap, NULL, 0);
+		ok = ok && swap_is(&test, OLD_INSTALL) && swap_state(&test) == AERON_UPDATE_STATE_STAGED;
+		ok = ok && AeronUpdateSwap_Run(&test.swap, NULL, 0) == AERON_UPDATE_SWAP_INSTALLED &&
+			 swap_is(&test, NEW_INSTALL);
+	}
+	snprintf(what, sizeof what, "%s: a move that fails is undone, and the next swap works (%d moves)", layout,
+			 move_count);
+	check(ok, what);
+
+	bool is_undone = true, is_finished = true;
+	for (int at = 0; swap_crash(&test, bundle, at); at++) {
+		is_undone = is_undone && swap_state(&test) == AERON_UPDATE_STATE_SWAPPING &&
+					swap_repairs(&test, 1, OLD_INSTALL, AERON_UPDATE_STATE_STAGED);
+		swap_crash(&test, bundle, at);
+		is_finished = is_finished && swap_repairs(&test, 2, NEW_INSTALL, AERON_UPDATE_STATE_APPLIED);
+	}
+	snprintf(what, sizeof what, "%s: a swap that stopped is undone when build 1 starts", layout);
+	check(is_undone, what);
+	snprintf(what, sizeof what, "%s: a swap that stopped is finished when build 2 starts", layout);
+	check(is_finished, what);
+	AeronUpdateFiles_RemoveTree(WORK);
+}
+
 int main(void) {
 	for (int key = 0; key < KEY_COUNT; key++) {
 		uint8_t seed[32];
@@ -187,5 +384,7 @@ int main(void) {
 	test_verify();
 	test_openssl_feed();
 	test_feed();
+	test_swap(NULL);
+	test_swap("Game.app");
 	return g_failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }

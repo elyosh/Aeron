@@ -1,5 +1,6 @@
 #include "files.h"
 
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -16,6 +17,12 @@ static wchar_t* widen(const char* path) {
 		wide = NULL;
 	}
 	return wide;
+}
+
+/* Writes `wide` to `out` as UTF-8. */
+static bool narrow(const wchar_t* wide, char* out, size_t out_size) {
+	return out_size <= INT_MAX &&
+		   WideCharToMultiByte(CP_UTF8, 0, wide, -1, out, (int)out_size, NULL, NULL) > 0;
 }
 
 static bool is_folder(const wchar_t* path) {
@@ -115,6 +122,71 @@ bool AeronUpdateFiles_Rename(const char* from, const char* to) {
 	free(wide_from);
 	free(wide_to);
 	return ok;
+}
+
+bool AeronUpdateFiles_Exists(const char* path) {
+	wchar_t* wide = widen(path);
+	const bool ok = wide && GetFileAttributesW(wide) != INVALID_FILE_ATTRIBUTES;
+	free(wide);
+	return ok;
+}
+
+bool AeronUpdateFiles_Move(const char* from, const char* to) {
+	wchar_t* wide_from = widen(from);
+	wchar_t* wide_to = widen(to);
+	bool ok = false;
+	for (int attempt = 0; wide_from && wide_to && !ok && attempt < 50; attempt++) {
+		if (attempt > 0)
+			Sleep(100);
+		ok = MoveFileExW(wide_from, wide_to, MOVEFILE_WRITE_THROUGH) != 0;
+		/* Windows gives these errors while another program has the file,
+		   or a file of the folder, open. */
+		const DWORD error = ok ? ERROR_SUCCESS : GetLastError();
+		if (!ok && error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION &&
+			error != ERROR_LOCK_VIOLATION)
+			break;
+	}
+	free(wide_from);
+	free(wide_to);
+	return ok;
+}
+
+void AeronUpdateFiles_Touch(const char* path) { (void)path; }
+
+uint64_t AeronUpdateFiles_FreeSpace(const char* path) {
+	wchar_t* wide = widen(path);
+	ULARGE_INTEGER available;
+	const bool ok = wide && GetDiskFreeSpaceExW(wide, &available, NULL, NULL);
+	free(wide);
+	return ok ? available.QuadPart : 0;
+}
+
+bool AeronUpdateFiles_RealPath(const char* path, char* out, size_t out_size) {
+	wchar_t real[4096];
+	wchar_t* wide = widen(path);
+	if (!wide)
+		return false;
+	/* FILE_FLAG_BACKUP_SEMANTICS lets CreateFileW open a folder. */
+	const HANDLE file = CreateFileW(wide, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+									OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+	free(wide);
+	if (file == INVALID_HANDLE_VALUE)
+		return false;
+	const DWORD length = GetFinalPathNameByHandleW(file, real, 4096, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+	CloseHandle(file);
+	if (length == 0 || length >= 4096)
+		return false;
+	/* The path comes as "\\?\C:\folder", or "\\?\UNC\server\folder" for
+	   a network drive. The other functions here join paths with '/', which
+	   Windows doesn't accept after "\\?\", so the prefix is removed. */
+	const wchar_t* start = real;
+	if (wcsncmp(real, L"\\\\?\\UNC\\", 8) == 0) {
+		real[6] = L'\\';
+		start = real + 6;
+	} else if (wcsncmp(real, L"\\\\?\\", 4) == 0) {
+		start = real + 4;
+	}
+	return narrow(start, out, out_size);
 }
 
 static bool remove_tree(const wchar_t* path) {
