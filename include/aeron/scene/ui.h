@@ -221,7 +221,8 @@ void AeronUi_BeginColumns(AeronUiContext* ctx, int count, const float* weights);
 void AeronUi_NextColumn(AeronUiContext* ctx);
 void AeronUi_EndColumns(AeronUiContext* ctx);
 
-/* Focusable tab strip + page: `*active` is the game-owned page index.
+/* Focusable tab strip + page: `*active` is the game-owned page index. A
+ * strip has at most 16 tabs. Each tab is as wide as its title needs.
  * Left/Right changes the focused strip; Q/E and shoulder buttons are global
  * shortcuts. Body declared between Begin/End belongs to the active page. */
 int AeronUi_BeginTabBar(AeronUiContext* ctx, const char* id, const char* const* titles, int count,

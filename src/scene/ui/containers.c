@@ -6,10 +6,12 @@
 
 /* ============================== tab bar ============================== */
 
+enum { UI_TAB_MAX = 16 };
+
 int AeronUi_BeginTabBar(AeronUiContext* ctx, const char* id, const char* const* titles, int count,
 						int* active) {
 	UiRect row;
-	if (!ctx || !ctx->frame_active || !titles || !active || count <= 0 ||
+	if (!ctx || !ctx->frame_active || !titles || !active || count <= 0 || count > UI_TAB_MAX ||
 		!ui_layout_row(ctx, ui_ref(ctx, ctx->theme.row_height), &row)) {
 		return 0;
 	}
@@ -41,12 +43,27 @@ int AeronUi_BeginTabBar(AeronUiContext* ctx, const char* id, const char* const* 
 	else if (adjust > 0)
 		page = page + 1 < count ? page + 1 : count - 1;
 
-	const float tab_w = row.w / (float)count;
+	/* A tab is as wide as its title, plus an equal share of the space that
+	   is left. So a long title fits without a wider window. */
 	const float text_px = ui_ref(ctx, ctx->theme.text_px);
+	float edges[UI_TAB_MAX + 1];
+	float titles_w = 0.0f;
+	for (int i = 0; i < count; i++) {
+		edges[i + 1] = ui_text_width(ctx, ui_font_regular(ctx), text_px, ui_label_text(titles[i]),
+									 ui_label_text_len(titles[i]));
+		titles_w += edges[i + 1];
+	}
+	const float padding = (row.w - titles_w) / (float)count;
+	edges[0] = row.x;
+	for (int i = 0; i < count; i++) {
+		edges[i + 1] += edges[i] + padding;
+	}
 	if (activated) {
 		if (ctx->mouse_present && ctx->hot_id == tab_id) {
-			page = (int)((ctx->mouse_x - row.x) / tab_w);
-			page = page < 0 ? 0 : (page >= count ? count - 1 : page);
+			page = 0;
+			while (page + 1 < count && ctx->mouse_x >= edges[page + 1]) {
+				page++;
+			}
 		} else {
 			page = (page + 1) % count;
 		}
@@ -55,7 +72,8 @@ int AeronUi_BeginTabBar(AeronUiContext* ctx, const char* id, const char* const* 
 		ui_draw_row_focus_bg(ctx, &row, clip);
 
 	for (int i = 0; i < count; i++) {
-		const UiRect tab = { ui_snap(row.x + tab_w * (float)i), row.y, ui_snap(tab_w), row.h };
+		const float left = ui_snap(edges[i]);
+		const UiRect tab = { left, row.y, ui_snap(edges[i + 1]) - left, row.h };
 		const int hovered = ctx->hot_id == tab_id && ui_mouse_in(ctx, &tab, clip);
 		const int selected = page == i;
 		ui_draw_surface(ctx, &tab, selected || hovered ? ctx->theme.widget_bg_hot : ctx->theme.widget_bg,
