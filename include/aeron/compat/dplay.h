@@ -21,8 +21,12 @@ typedef struct IDirectPlay IDirectPlay;
 typedef struct IDirectPlayVtbl IDirectPlayVtbl;
 typedef struct IDirectPlay2A IDirectPlay2A;
 typedef struct IDirectPlay2AVtbl IDirectPlay2AVtbl;
+typedef struct IDirectPlay4A IDirectPlay4A;
+typedef struct IDirectPlay4AVtbl IDirectPlay4AVtbl;
 typedef struct IDirectPlayLobbyA IDirectPlayLobbyA;
 typedef struct IDirectPlayLobbyAVtbl IDirectPlayLobbyAVtbl;
+typedef struct IDirectPlayLobby3A IDirectPlayLobby3A;
+typedef struct IDirectPlayLobby3AVtbl IDirectPlayLobby3AVtbl;
 
 typedef uint32_t DPID;
 
@@ -31,7 +35,11 @@ enum {
 	DPID_ALLPLAYERS = 0,
 	DPOPEN_JOIN = 1,
 	DPOPEN_CREATE = 2,
+	DPSESSION_KEEPALIVE = 0x40,
 	DPENUMSESSIONS_AVAILABLE = 1,
+	DPENUMSESSIONS_ASYNC = 0x10,
+	DPENUMSESSIONS_STOPASYNC = 0x20,
+	DPENUMSESSIONS_RETURNSTATUS = 0x80,
 	DPESC_TIMEDOUT = 1,
 	DPRECEIVE_ALL = 1,
 	DPPLAYERTYPE_PLAYER = 1,
@@ -87,6 +95,12 @@ struct DPCOMPORTADDRESS {
 	uint32_t dwParity;
 	uint32_t dwFlowControl;
 };
+
+typedef struct DPCOMPOUNDADDRESSELEMENT {
+	GUID guidDataType;
+	uint32_t dwDataSize;
+	void* lpData;
+} DPCOMPOUNDADDRESSELEMENT;
 
 struct DPCAPS {
 	uint32_t dwSize;
@@ -236,16 +250,106 @@ struct IDirectPlay2AVtbl {
 	HRESULT(AERON_DXAPI* SetSessionDesc)(IDirectPlay2A* self, DPSESSIONDESC2* sessionDesc, uint32_t flags);
 };
 
+/* The methods up to SetSessionDesc are the same as in IDirectPlay2A, and the next ones come from
+ * IDirectPlay3A. DirectX 6 has more methods after these, which X-Wing Alliance does not call. */
+struct IDirectPlay4A {
+	IDirectPlay4AVtbl* lpVtbl;
+};
+
+typedef int(AERON_DXAPI* DPEnumConnectionsCallback)(const GUID* serviceProviderGuid, void* connection,
+													uint32_t connectionSize, const DPNAME* name,
+													uint32_t flags, void* context);
+
+struct IDirectPlay4AVtbl {
+	HRESULT(AERON_DXAPI* QueryInterface)(IDirectPlay4A* self, const GUID* iid, void** outObject);
+	uint32_t(AERON_DXAPI* AddRef)(IDirectPlay4A* self);
+	uint32_t(AERON_DXAPI* Release)(IDirectPlay4A* self);
+	HRESULT(AERON_DXAPI* AddPlayerToGroup)(IDirectPlay4A* self, DPID groupId, DPID playerId);
+	HRESULT(AERON_DXAPI* Close)(IDirectPlay4A* self);
+	HRESULT(AERON_DXAPI* CreateGroup)
+	(IDirectPlay4A* self, DPID* outGroupId, DPNAME* groupName, void* data, uint32_t dataSize, uint32_t flags);
+	HRESULT(AERON_DXAPI* CreatePlayer)
+	(IDirectPlay4A* self, DPID* outPlayerId, DPNAME* playerName, void* eventHandle, void* data,
+	 uint32_t dataSize, uint32_t flags);
+	HRESULT(AERON_DXAPI* DeletePlayerFromGroup)(IDirectPlay4A* self, DPID groupId, DPID playerId);
+	HRESULT(AERON_DXAPI* DestroyGroup)(IDirectPlay4A* self, DPID groupId);
+	HRESULT(AERON_DXAPI* DestroyPlayer)(IDirectPlay4A* self, DPID playerId);
+	HRESULT(AERON_DXAPI* EnumGroupPlayers)
+	(IDirectPlay4A* self, DPID groupId, GUID* instanceGuid, DPEnumPlayersCallback2 callback, void* context,
+	 uint32_t flags);
+	HRESULT(AERON_DXAPI* EnumGroups)
+	(IDirectPlay4A* self, GUID* instanceGuid, DPEnumPlayersCallback2 callback, void* context, uint32_t flags);
+	HRESULT(AERON_DXAPI* EnumPlayers)
+	(IDirectPlay4A* self, GUID* instanceGuid, DPEnumPlayersCallback2 callback, void* context, uint32_t flags);
+	HRESULT(AERON_DXAPI* EnumSessions)
+	(IDirectPlay4A* self, DPSESSIONDESC2* sessionDesc, uint32_t timeoutMs, DPEnumSessionsCallback2 callback,
+	 void* context, uint32_t flags);
+	HRESULT(AERON_DXAPI* GetCaps)(IDirectPlay4A* self, DPCAPS* caps, uint32_t flags);
+	HRESULT(AERON_DXAPI* GetGroupData)
+	(IDirectPlay4A* self, DPID groupId, void* data, uint32_t* dataSize, uint32_t flags);
+	HRESULT(AERON_DXAPI* GetGroupName)(IDirectPlay4A* self, DPID groupId, void* data, uint32_t* dataSize);
+	HRESULT(AERON_DXAPI* GetMessageCount)(IDirectPlay4A* self, DPID playerId, uint32_t* outCount);
+	HRESULT(AERON_DXAPI* GetPlayerAddress)(IDirectPlay4A* self, DPID playerId, void* data,
+										   uint32_t* dataSize);
+	HRESULT(AERON_DXAPI* GetPlayerCaps)(IDirectPlay4A* self, DPID playerId, DPCAPS* caps, uint32_t flags);
+	HRESULT(AERON_DXAPI* GetPlayerData)
+	(IDirectPlay4A* self, DPID playerId, void* data, uint32_t* dataSize, uint32_t flags);
+	HRESULT(AERON_DXAPI* GetPlayerName)(IDirectPlay4A* self, DPID playerId, void* data, uint32_t* dataSize);
+	HRESULT(AERON_DXAPI* GetSessionDesc)(IDirectPlay4A* self, void* data, uint32_t* dataSize);
+	HRESULT(AERON_DXAPI* Initialize)(IDirectPlay4A* self, GUID* serviceProviderGuid);
+	HRESULT(AERON_DXAPI* Open)(IDirectPlay4A* self, DPSESSIONDESC2* sessionDesc, uint32_t flags);
+	HRESULT(AERON_DXAPI* Receive)
+	(IDirectPlay4A* self, DPID* fromId, DPID* toId, uint32_t flags, void* data, uint32_t* dataSize);
+	HRESULT(AERON_DXAPI* Send)
+	(IDirectPlay4A* self, DPID fromId, DPID toId, uint32_t flags, void* data, uint32_t dataSize);
+	HRESULT(AERON_DXAPI* SetGroupData)(IDirectPlay4A* self, DPID groupId, void* data, uint32_t dataSize,
+									   uint32_t flags);
+	HRESULT(AERON_DXAPI* SetGroupName)(IDirectPlay4A* self, DPID groupId, DPNAME* groupName, uint32_t flags);
+	HRESULT(AERON_DXAPI* SetPlayerData)
+	(IDirectPlay4A* self, DPID playerId, void* data, uint32_t dataSize, uint32_t flags);
+	HRESULT(AERON_DXAPI* SetPlayerName)
+	(IDirectPlay4A* self, DPID playerId, DPNAME* playerName, uint32_t flags);
+	HRESULT(AERON_DXAPI* SetSessionDesc)(IDirectPlay4A* self, DPSESSIONDESC2* sessionDesc, uint32_t flags);
+	HRESULT(AERON_DXAPI* AddGroupToGroup)(IDirectPlay4A* self, DPID parentGroupId, DPID groupId);
+	HRESULT(AERON_DXAPI* CreateGroupInGroup)
+	(IDirectPlay4A* self, DPID parentGroupId, DPID* outGroupId, DPNAME* groupName, void* data,
+	 uint32_t dataSize, uint32_t flags);
+	HRESULT(AERON_DXAPI* DeleteGroupFromGroup)(IDirectPlay4A* self, DPID parentGroupId, DPID groupId);
+	HRESULT(AERON_DXAPI* EnumConnections)
+	(IDirectPlay4A* self, const GUID* applicationGuid, DPEnumConnectionsCallback callback, void* context,
+	 uint32_t flags);
+	HRESULT(AERON_DXAPI* EnumGroupsInGroup)
+	(IDirectPlay4A* self, DPID groupId, GUID* instanceGuid, DPEnumPlayersCallback2 callback, void* context,
+	 uint32_t flags);
+	HRESULT(AERON_DXAPI* GetGroupConnectionSettings)
+	(IDirectPlay4A* self, uint32_t flags, DPID groupId, void* data, uint32_t* dataSize);
+	HRESULT(AERON_DXAPI* InitializeConnection)(IDirectPlay4A* self, void* connection, uint32_t flags);
+	HRESULT(AERON_DXAPI* SecureOpen)
+	(IDirectPlay4A* self, const DPSESSIONDESC2* sessionDesc, uint32_t flags, const void* securityDesc,
+	 const void* credentials);
+	HRESULT(AERON_DXAPI* SendChatMessage)
+	(IDirectPlay4A* self, DPID fromId, DPID toId, uint32_t flags, void* chatMessage);
+	HRESULT(AERON_DXAPI* SetGroupConnectionSettings)
+	(IDirectPlay4A* self, uint32_t flags, DPID groupId, DPLCONNECTION* connection);
+	HRESULT(AERON_DXAPI* StartSession)(IDirectPlay4A* self, uint32_t flags, DPID groupId);
+	HRESULT(AERON_DXAPI* GetGroupFlags)(IDirectPlay4A* self, DPID groupId, uint32_t* outFlags);
+	HRESULT(AERON_DXAPI* GetGroupParent)(IDirectPlay4A* self, DPID groupId, DPID* outParentGroupId);
+	HRESULT(AERON_DXAPI* GetPlayerAccount)
+	(IDirectPlay4A* self, DPID playerId, uint32_t flags, void* data, uint32_t* dataSize);
+	HRESULT(AERON_DXAPI* GetPlayerFlags)(IDirectPlay4A* self, DPID playerId, uint32_t* outFlags);
+};
+
 struct IDirectPlayLobbyA {
 	IDirectPlayLobbyAVtbl* lpVtbl;
 };
 
-typedef int (*DPEnumAddressCallback)(const GUID* dataType, uint32_t dataSize, const void* data,
-									 void* context);
+typedef int(AERON_DXAPI* DPEnumAddressCallback)(const GUID* dataType, uint32_t dataSize, const void* data,
+												void* context);
 
-typedef int (*DPEnumAddressTypesCallback)(const GUID* dataType, void* context, uint32_t flags);
+typedef int(AERON_DXAPI* DPEnumAddressTypesCallback)(const GUID* dataType, void* context, uint32_t flags);
 
-typedef int (*DPEnumLocalApplicationsCallback)(const DPLAPPINFO* appInfo, void* context, uint32_t flags);
+typedef int(AERON_DXAPI* DPEnumLocalApplicationsCallback)(const DPLAPPINFO* appInfo, void* context,
+														  uint32_t flags);
 
 struct IDirectPlayLobbyAVtbl {
 	HRESULT(AERON_DXAPI* QueryInterface)(IDirectPlayLobbyA* self, const GUID* iid, void** outObject);
@@ -279,6 +383,48 @@ struct IDirectPlayLobbyAVtbl {
 	(IDirectPlayLobbyA* self, uint32_t flags, uint32_t appId, void* eventHandle);
 };
 
+/* The methods up to SetLobbyMessageEvent are the same as in IDirectPlayLobbyA, and
+ * CreateCompoundAddress comes from IDirectPlayLobby2A. DirectX 6 has more methods after these,
+ * which X-Wing Alliance does not call. */
+struct IDirectPlayLobby3A {
+	IDirectPlayLobby3AVtbl* lpVtbl;
+};
+
+struct IDirectPlayLobby3AVtbl {
+	HRESULT(AERON_DXAPI* QueryInterface)(IDirectPlayLobby3A* self, const GUID* iid, void** outObject);
+	uint32_t(AERON_DXAPI* AddRef)(IDirectPlayLobby3A* self);
+	uint32_t(AERON_DXAPI* Release)(IDirectPlayLobby3A* self);
+	HRESULT(AERON_DXAPI* Connect)
+	(IDirectPlayLobby3A* self, uint32_t flags, IDirectPlay2A** outDirectPlay, void* outerUnknown);
+	HRESULT(AERON_DXAPI* CreateAddress)
+	(IDirectPlayLobby3A* self, const GUID* serviceProviderGuid, const GUID* dataTypeGuid, const void* data,
+	 uint32_t dataSize, void* address, uint32_t* addressSize);
+	HRESULT(AERON_DXAPI* EnumAddress)
+	(IDirectPlayLobby3A* self, DPEnumAddressCallback callback, const void* address, uint32_t addressSize,
+	 void* context);
+	HRESULT(AERON_DXAPI* EnumAddressTypes)
+	(IDirectPlayLobby3A* self, DPEnumAddressTypesCallback callback, const GUID* serviceProviderGuid,
+	 void* context, uint32_t flags);
+	HRESULT(AERON_DXAPI* EnumLocalApplications)
+	(IDirectPlayLobby3A* self, DPEnumLocalApplicationsCallback callback, void* context, uint32_t flags);
+	HRESULT(AERON_DXAPI* GetConnectionSettings)(IDirectPlayLobby3A* self, uint32_t appId, void* data,
+												uint32_t* dataSize);
+	HRESULT(AERON_DXAPI* ReceiveLobbyMessage)
+	(IDirectPlayLobby3A* self, uint32_t flags, uint32_t appId, uint32_t* messageFlags, void* data,
+	 uint32_t* dataSize);
+	HRESULT(AERON_DXAPI* RunApplication)
+	(IDirectPlayLobby3A* self, uint32_t flags, uint32_t* appId, DPLCONNECTION* connection, void* eventHandle);
+	HRESULT(AERON_DXAPI* SendLobbyMessage)
+	(IDirectPlayLobby3A* self, uint32_t flags, uint32_t appId, void* data, uint32_t dataSize);
+	HRESULT(AERON_DXAPI* SetConnectionSettings)
+	(IDirectPlayLobby3A* self, uint32_t flags, uint32_t appId, DPLCONNECTION* connection);
+	HRESULT(AERON_DXAPI* SetLobbyMessageEvent)
+	(IDirectPlayLobby3A* self, uint32_t flags, uint32_t appId, void* eventHandle);
+	HRESULT(AERON_DXAPI* CreateCompoundAddress)
+	(IDirectPlayLobby3A* self, const DPCOMPOUNDADDRESSELEMENT* elements, uint32_t elementCount, void* address,
+	 uint32_t* addressSize);
+};
+
 /* Pending is a distinct result; callers must retain arguments until completion. */
 #define DPERR_PENDING ((HRESULT)0x8000000a)
 #define DPERR_NOINTERFACE ((HRESULT)0x80004002)
@@ -291,6 +437,27 @@ struct IDirectPlayLobbyAVtbl {
 #define DPERR_INVALIDPLAYER ((HRESULT)(0x88770000u + 150))
 #define DPERR_SESSIONLOST ((HRESULT)(0x88770000u + 310))
 #define DPERR_NONEWPLAYERS ((HRESULT)(0x88770000u + 330))
+#define DPERR_CONNECTING ((HRESULT)(0x88770000u + 350))
+
+/* Class and interface ids. */
+extern const GUID CLSID_DirectPlay;
+extern const GUID CLSID_DirectPlayLobby;
+extern const GUID IID_IDirectPlay4A;
+extern const GUID IID_IDirectPlayLobby3A;
+
+/* Service providers. aeron connects through TCP/IP, and through IPX for games on the local network. */
+extern const GUID DPSPGUID_IPX;
+extern const GUID DPSPGUID_TCPIP;
+extern const GUID DPSPGUID_SERIAL;
+extern const GUID DPSPGUID_MODEM;
+
+/* Types of the elements of a DirectPlay address. */
+extern const GUID DPAID_ServiceProvider;
+extern const GUID DPAID_Phone;
+extern const GUID DPAID_Modem;
+extern const GUID DPAID_INet;
+extern const GUID DPAID_INetPort;
+extern const GUID DPAID_ComPort;
 
 HRESULT AERON_DXAPI DirectPlayCreate(const GUID* provider, IDirectPlay** out, void* outer);
 

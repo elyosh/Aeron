@@ -3,8 +3,10 @@
 #include "dplay_internal.h"
 
 static IDirectPlay2AVtbl g_play_vtable;
+static IDirectPlay4AVtbl g_play4_vtable;
 static IDirectPlayVtbl g_legacy_vtable;
 static IDirectPlay2A g_play = { &g_play_vtable };
+static IDirectPlay4A g_play4 = { &g_play4_vtable };
 static IDirectPlay g_legacy = { &g_legacy_vtable };
 static uint32_t g_references;
 static const GUID g_play_iid = {
@@ -19,6 +21,8 @@ static HRESULT DpQuery(const GUID* iid, void** out) {
 	*out = NULL;
 	if (!memcmp(iid, &g_play_iid, sizeof(*iid)))
 		*out = &g_play;
+	else if (!memcmp(iid, &IID_IDirectPlay4A, sizeof(*iid)))
+		*out = &g_play4;
 	else if (!memcmp(iid, &g_legacy_iid, sizeof(*iid)) || !memcmp(iid, &g_unknown_iid, sizeof(*iid)))
 		*out = &g_legacy;
 	else
@@ -160,7 +164,11 @@ static HRESULT AERON_DXAPI DpEnumSessions(IDirectPlay2A* self, DPSESSIONDESC2* d
 	AeronDplayDirectoryRoom rooms[AERON_DPLAY_DIRECTORY_PAGE_SIZE];
 	(void)self;
 	(void)timeout;
-	if (!desc || !callback || flags != DPENUMSESSIONS_AVAILABLE)
+	/* A search only reads the rooms that are already downloaded, so there is nothing to stop. */
+	if (flags == DPENUMSESSIONS_STOPASYNC)
+		return 0;
+	if (!desc || !callback ||
+		(flags & ~(DPENUMSESSIONS_ASYNC | DPENUMSESSIONS_RETURNSTATUS)) != DPENUMSESSIONS_AVAILABLE)
 		return DX_E_INVALIDARG;
 	unsigned count = DpDirectory_GetPage(&desc->guidApplication, rooms);
 	for (unsigned i = 0; i < count; ++i) {
@@ -280,6 +288,116 @@ static IDirectPlay2AVtbl g_play_vtable = { .QueryInterface = DpQuery2,
 										   .Receive = DpReceive,
 										   .Send = DpSendGame,
 										   .SetPlayerName = DpSetName };
+
+/* IDirectPlay4A: the same object with the longer method table. */
+static HRESULT AERON_DXAPI Dp4Query(IDirectPlay4A* self, const GUID* iid, void** out) {
+	(void)self;
+	return DpQuery(iid, out);
+}
+
+static uint32_t AERON_DXAPI Dp4AddRef(IDirectPlay4A* self) {
+	(void)self;
+	return ++g_references;
+}
+
+static uint32_t AERON_DXAPI Dp4Release(IDirectPlay4A* self) {
+	(void)self;
+	return DpRelease();
+}
+
+static HRESULT AERON_DXAPI Dp4AddPlayerToGroup(IDirectPlay4A* self, DPID group, DPID player) {
+	(void)self;
+	return DpAddGroup(&g_play, group, player);
+}
+
+static HRESULT AERON_DXAPI Dp4Close(IDirectPlay4A* self) {
+	(void)self;
+	return DpClose2(&g_play);
+}
+
+static HRESULT AERON_DXAPI Dp4CreateGroup(IDirectPlay4A* self, DPID* out, DPNAME* name, void* data,
+										  uint32_t size, uint32_t flags) {
+	(void)self;
+	return DpCreateGroup(&g_play, out, name, data, size, flags);
+}
+
+static HRESULT AERON_DXAPI Dp4CreatePlayer(IDirectPlay4A* self, DPID* out, DPNAME* name, void* event,
+										   void* data, uint32_t size, uint32_t flags) {
+	(void)self;
+	return DpCreatePlayer(&g_play, out, name, event, data, size, flags);
+}
+
+static HRESULT AERON_DXAPI Dp4DeletePlayerFromGroup(IDirectPlay4A* self, DPID group, DPID player) {
+	(void)self;
+	return DpDeleteGroup(&g_play, group, player);
+}
+
+static HRESULT AERON_DXAPI Dp4DestroyGroup(IDirectPlay4A* self, DPID group) {
+	(void)self;
+	return DpDestroyGroup(&g_play, group);
+}
+
+static HRESULT AERON_DXAPI Dp4DestroyPlayer(IDirectPlay4A* self, DPID player) {
+	(void)self;
+	return DpDestroyPlayer(&g_play, player);
+}
+
+static HRESULT AERON_DXAPI Dp4EnumPlayers(IDirectPlay4A* self, GUID* instance,
+										  DPEnumPlayersCallback2 callback, void* context, uint32_t flags) {
+	(void)self;
+	return DpEnumPlayers(&g_play, instance, callback, context, flags);
+}
+
+static HRESULT AERON_DXAPI Dp4EnumSessions(IDirectPlay4A* self, DPSESSIONDESC2* desc, uint32_t timeout,
+										   DPEnumSessionsCallback2 callback, void* context, uint32_t flags) {
+	(void)self;
+	return DpEnumSessions(&g_play, desc, timeout, callback, context, flags);
+}
+
+static HRESULT AERON_DXAPI Dp4GetCaps(IDirectPlay4A* self, DPCAPS* caps, uint32_t flags) {
+	(void)self;
+	return DpGetCaps(&g_play, caps, flags);
+}
+
+static HRESULT AERON_DXAPI Dp4Open(IDirectPlay4A* self, DPSESSIONDESC2* desc, uint32_t flags) {
+	(void)self;
+	return DpOpen(desc, flags);
+}
+
+static HRESULT AERON_DXAPI Dp4Receive(IDirectPlay4A* self, DPID* from, DPID* to, uint32_t flags, void* data,
+									  uint32_t* size) {
+	(void)self;
+	return DpReceive(&g_play, from, to, flags, data, size);
+}
+
+static HRESULT AERON_DXAPI Dp4Send(IDirectPlay4A* self, DPID from, DPID to, uint32_t flags, void* data,
+								   uint32_t size) {
+	(void)self;
+	return DpSendGame(&g_play, from, to, flags, data, size);
+}
+
+static HRESULT AERON_DXAPI Dp4SetPlayerName(IDirectPlay4A* self, DPID player, DPNAME* name, uint32_t flags) {
+	(void)self;
+	return DpSetName(&g_play, player, name, flags);
+}
+
+static IDirectPlay4AVtbl g_play4_vtable = { .QueryInterface = Dp4Query,
+											.AddRef = Dp4AddRef,
+											.Release = Dp4Release,
+											.AddPlayerToGroup = Dp4AddPlayerToGroup,
+											.Close = Dp4Close,
+											.CreateGroup = Dp4CreateGroup,
+											.CreatePlayer = Dp4CreatePlayer,
+											.DeletePlayerFromGroup = Dp4DeletePlayerFromGroup,
+											.DestroyGroup = Dp4DestroyGroup,
+											.DestroyPlayer = Dp4DestroyPlayer,
+											.EnumPlayers = Dp4EnumPlayers,
+											.EnumSessions = Dp4EnumSessions,
+											.GetCaps = Dp4GetCaps,
+											.Open = Dp4Open,
+											.Receive = Dp4Receive,
+											.Send = Dp4Send,
+											.SetPlayerName = Dp4SetPlayerName };
 static IDirectPlayVtbl g_legacy_vtable = { .QueryInterface = DpQuery1,
 										   .AddRef = DpAddRef1,
 										   .Release = DpRelease1 };
