@@ -2,6 +2,7 @@
 #include "dplay_directory_internal.h"
 #include "dplay_internal.h"
 
+#include <SDL3/SDL_timer.h>
 #include <stdarg.h>
 
 DpCore g_dp;
@@ -369,6 +370,10 @@ int AeronDplay_IsActive(void) {
 }
 
 void AeronDplay_Shutdown(void) {
+	while (g_dp.closing) {
+		AeronDplay_Update();
+		SDL_Delay(DP_WAKE_DELAY_US / 1000);
+	}
 	DpDirectory_Shutdown();
 	DpIce_Reset();
 	DpResetSession();

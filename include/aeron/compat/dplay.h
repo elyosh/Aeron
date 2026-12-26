@@ -482,6 +482,8 @@ void AeronDplay_SetWakeCallback(void (*callback)(void*), void* user);
 void AeronDplay_Update(void);
 uint64_t AeronDplay_NextWakeDelayUs(void);
 int AeronDplay_IsActive(void);
+/* First finishes a Close that is still in progress, so that the other players
+ * hear of it. This blocks for a quarter of a second at most. */
 void AeronDplay_Shutdown(void);
 
 #ifdef __cplusplus
