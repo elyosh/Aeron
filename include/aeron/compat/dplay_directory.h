@@ -15,6 +15,8 @@ enum {
 	AERON_DPLAY_DIRECTORY_MAX_PLAYERS = 8,
 	AERON_DPLAY_DIRECTORY_NAME_CAPACITY = 32,
 	AERON_DPLAY_DIRECTORY_MISSION_NAME_CAPACITY = 64,
+	AERON_DPLAY_DIRECTORY_MOD_NAME_CAPACITY = 64,
+	AERON_DPLAY_DIRECTORY_MOD_CHECKSUM_CAPACITY = 17,
 	AERON_DPLAY_DIRECTORY_VERSION_CAPACITY = 33,
 	AERON_DPLAY_DIRECTORY_URL_CAPACITY = 512
 };
@@ -41,6 +43,13 @@ typedef struct AeronDplayDirectoryMission {
 	char name[AERON_DPLAY_DIRECTORY_MISSION_NAME_CAPACITY]; /* Empty encodes name:null. */
 } AeronDplayDirectoryMission;
 
+/* The mod that all players of the room need. */
+typedef struct AeronDplayDirectoryMod {
+	uint8_t present;                                    /* 0 leaves the field out, for a game without mods. */
+	char name[AERON_DPLAY_DIRECTORY_MOD_NAME_CAPACITY]; /* Empty encodes name:null: no mod. */
+	char checksum[AERON_DPLAY_DIRECTORY_MOD_CHECKSUM_CAPACITY]; /* 16 digits 0-9a-f; compared by the game. */
+} AeronDplayDirectoryMod;
+
 typedef enum AeronDplayRoomState { AERON_DPLAY_ROOM_LOBBY = 0, AERON_DPLAY_ROOM_FLIGHT } AeronDplayRoomState;
 
 /* Game-owned advertisement fields. Aeron supplies revision, protocol and the
@@ -54,6 +63,7 @@ typedef struct AeronDplayRoomMetadata {
 	uint8_t joinable;
 	AeronDplayRoomState state;
 	AeronDplayDirectoryMission mission;
+	AeronDplayDirectoryMod mod;
 	AeronDplayDirectoryPlayer roster[AERON_DPLAY_DIRECTORY_MAX_PLAYERS];
 } AeronDplayRoomMetadata;
 

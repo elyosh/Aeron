@@ -90,11 +90,16 @@ int DpDirectory_Version(const char* text) {
 	return 1;
 }
 
+static int ModChecksum(const char* text) {
+	const size_t length = AERON_DPLAY_DIRECTORY_MOD_CHECKSUM_CAPACITY - 1;
+	return memchr(text, 0, length + 1) == text + length && strspn(text, "0123456789abcdef") == length;
+}
+
 int DpDirectory_Metadata(const AeronDplayRoomMetadata* in, AeronDplayRoomMetadata* out) {
 	if (!in || !DpDirectory_Text(in->name, sizeof(in->name), 0) || !in->name[0] || in->players < 1 ||
 		in->players > in->max_players || in->max_players > 8 || in->password_required > 1 ||
 		in->joinable > 1 || (in->state != AERON_DPLAY_ROOM_LOBBY && in->state != AERON_DPLAY_ROOM_FLIGHT) ||
-		in->mission.present > 1)
+		in->mission.present > 1 || in->mod.present > 1)
 		return 0;
 	memset(out, 0, sizeof(*out));
 	strcpy(out->name, in->name);
@@ -111,6 +116,13 @@ int DpDirectory_Metadata(const AeronDplayRoomMetadata* in, AeronDplayRoomMetadat
 		out->mission.directory = in->mission.directory;
 		out->mission.id = in->mission.id;
 		strcpy(out->mission.name, in->mission.name);
+	}
+	if (in->mod.present) {
+		if (!DpDirectory_Text(in->mod.name, sizeof(in->mod.name), 0) || !ModChecksum(in->mod.checksum))
+			return 0;
+		out->mod.present = 1;
+		strcpy(out->mod.name, in->mod.name);
+		strcpy(out->mod.checksum, in->mod.checksum);
 	}
 	for (unsigned i = 0; i < in->players; ++i) {
 		if (!DpDirectory_Text(in->roster[i].name, sizeof(in->roster[i].name), 0) || !in->roster[i].name[0])
@@ -200,11 +212,11 @@ static int Timestamp(const cJSON* value, int64_t* out) {
 int DpDirectory_ReadRoom(const cJSON* json, AeronDplayDirectoryRoom* room) {
 	AeronDplayRoomMetadata metadata = { 0 };
 	int revision, protocol, players, maximum, n;
-	const cJSON *mission = Field(json, "mission"), *roster = Field(json, "roster");
+	const cJSON *mission = Field(json, "mission"), *roster = Field(json, "roster"), *mod = Field(json, "mod");
 	const cJSON *password = Field(json, "password_required"), *joinable = Field(json, "joinable"),
 				*state = Field(json, "state");
 	memset(room, 0, sizeof(*room));
-	if (!Fields(json, 13) || !Guid(Field(json, "room_id"), &room->room_id) ||
+	if (!Fields(json, mod ? 14 : 13) || !Guid(Field(json, "room_id"), &room->room_id) ||
 		!Timestamp(Field(json, "expires_at"), &room->expires_at_unix) ||
 		!Number(Field(json, "revision"), 1, INT32_MAX, &revision) ||
 		!Number(Field(json, "protocol"), 1, INT32_MAX, &protocol) ||
@@ -236,6 +248,14 @@ int DpDirectory_ReadRoom(const cJSON* json, AeronDplayDirectoryRoom* room) {
 		metadata.mission.present = 1;
 		if (!cJSON_IsNull(name) && !Text(name, metadata.mission.name, sizeof(metadata.mission.name), 0, 0))
 			return 0;
+	}
+	if (mod) {
+		const cJSON* name = Field(mod, "name");
+		if (!Fields(mod, 2) || !name ||
+			(!cJSON_IsNull(name) && !Text(name, metadata.mod.name, sizeof(metadata.mod.name), 0, 0)) ||
+			!Text(Field(mod, "checksum"), metadata.mod.checksum, sizeof(metadata.mod.checksum), 0, 0))
+			return 0;
+		metadata.mod.present = 1;
 	}
 	if (cJSON_GetArraySize(roster) != players)
 		return 0;
@@ -391,7 +411,7 @@ AeronDplayDirectoryError DpDirectory_ReadError(const cJSON* json) {
 }
 
 char* DpDirectory_RoomJSON(const AeronDplayRoomMetadata* m, uint32_t revision, const char* version) {
-	cJSON *root = cJSON_CreateObject(), *mission = NULL, *roster = NULL;
+	cJSON *root = cJSON_CreateObject(), *mission = NULL, *mod = NULL, *roster = NULL;
 	char* result = NULL;
 	if (!root || !cJSON_AddNumberToObject(root, "revision", revision) ||
 		!cJSON_AddNumberToObject(root, "protocol", 2) ||
@@ -412,6 +432,13 @@ char* DpDirectory_RoomJSON(const AeronDplayRoomMetadata* m, uint32_t revision, c
 			goto done;
 	} else if (!cJSON_AddNullToObject(root, "mission"))
 		goto done;
+	if (m->mod.present) {
+		mod = cJSON_AddObjectToObject(root, "mod");
+		if (!mod || !cJSON_AddStringToObject(mod, "checksum", m->mod.checksum) ||
+			!(m->mod.name[0] ? cJSON_AddStringToObject(mod, "name", m->mod.name)
+							 : cJSON_AddNullToObject(mod, "name")))
+			goto done;
+	}
 	roster = cJSON_AddArrayToObject(root, "roster");
 	if (!roster)
 		goto done;
