@@ -1231,6 +1231,8 @@ set_target_properties(aeron_cgltf PROPERTIES
     C_STANDARD_REQUIRED ON
     C_EXTENSIONS OFF
 )
+# Its node transforms feed game simulation data: no floating-point contraction.
+target_compile_options(aeron_cgltf PRIVATE -ffp-contract=off)
 
 # meshoptimizer: the simplifier, for the generated levels of detail, and the
 # index generator and vertex cache optimizer, for the scene's shadow index
@@ -1317,6 +1319,8 @@ if(NOT MSVC)
     target_link_libraries(opt2gltf_lib PUBLIC m)
 endif()
 set_target_properties(opt2gltf_lib PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+# The converted models feed game simulation data: no floating-point contraction.
+target_compile_options(opt2gltf_lib PRIVATE -ffp-contract=off)
 
 # ---------- aeron_collision — triangle BVH for collision queries ----------
 #
