@@ -1863,6 +1863,22 @@ static bool same_file(const char* path, const char* text) {
 	return same;
 }
 
+static void test_decimals(const char* scratch) {
+	char path[1300];
+	snprintf(path, sizeof path, "%s/decimals", scratch);
+	FILE* f = fopen(path, "wb");
+	if (f) {
+		for (int steps = 512; steps <= 1536; steps += 512) {
+			Xwau_WriteUnit(f, XWAU_UNIT_DEGREES, steps);
+			fputc(' ', f);
+		}
+		Xwau_WriteDecimal(f, -0.0001);
+		fclose(f);
+	}
+	check(same_file(path, "2.812 5.625 8.438 0"),
+		  "decimals: a value halfway between two decimals is rounded to the even one on every system");
+}
+
 static void test_game_files(const char* scratch) {
 	char game[1024], stock[1024], out[1024], path[1300];
 	snprintf(game, sizeof game, "%s/files_game", scratch);
@@ -4353,6 +4369,7 @@ int main(void) {
 	test_text(scratch);
 	test_objects(scratch);
 	test_hangars(scratch);
+	test_decimals(scratch);
 	test_game_files(scratch);
 	test_stock_tour(scratch);
 	test_mission_files(scratch);

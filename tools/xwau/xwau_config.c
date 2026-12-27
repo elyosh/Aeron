@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -692,7 +693,9 @@ void Xwau_WriteString(FILE* f, const char* text) {
 
 void Xwau_WriteDecimal(FILE* f, double value) {
 	char text[64];
-	snprintf(text, sizeof text, "%.3f", value);
+	/* For 2.8125, printf writes 2.812 on some systems and 2.813 on others. Two players who
+	 * imported the same mod need the same files, so round the value first. */
+	snprintf(text, sizeof text, "%.3f", rint(value * 1000.0) / 1000.0);
 	size_t length = strlen(text);
 	while (length > 0 && text[length - 1] == '0')
 		text[--length] = 0;
