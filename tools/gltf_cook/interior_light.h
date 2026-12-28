@@ -47,25 +47,6 @@ void interior_surface_radiance(const StaticLightmap* surface, const AeronGltfMod
  * when a change alters the bake of tunnels but not of other models. */
 #define INTERIOR_LIGHT_TUNNEL_VERSION 1
 
-/* Computes the key of a bake of the cooked GLB `glb`, without a GPU. It
- * hashes the model's `sourceHash` (cooked_glb.h), the settings of `entry`
- * that change the bake (not the light strength), the samples, `denoiser_hash`
- * (aeron_emissive_light_denoiser_hash) and INTERIOR_LIGHT_BAKE_VERSION, so
- * every machine computes the same key for the same model of the same mod. A
- * tunnel's key also includes INTERIOR_LIGHT_TUNNEL_VERSION, and leaves out
- * the floor reflection, which a tunnel doesn't have. A model without a
- * `sourceHash` gets a hash of the effect library files that it names and of
- * its own bytes instead, which differs between machines. Those bytes leave
- * out the probes, the lightmap and the reflection plane that an earlier bake
- * wrote (aeron_gltf_cook_remove_interior_light), so a baked model keeps the
- * key it had before its bake. `samples` may be NULL for the defaults. Two
- * bakes with the same key give the same probes and lightmap, except for the
- * probes' intensity. Returns false if the GLB can't be parsed or a file can't
- * be read. */
-bool interior_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, size_t size,
-							   const char* effects_dir, const InteriorEntry* entry,
-							   const AeronEmissiveLightSamples* samples, uint64_t hash[2]);
-
 typedef enum InteriorLightResult {
 	/* *out holds the GLB with its new probes and lightmap. */
 	INTERIOR_LIGHT_BAKED,

@@ -207,6 +207,8 @@ bool model_texels_sample(ModelTexels* texels, const AeronGltfMaterial* m, uint32
 typedef struct Library {
 	char* name;
 	bool readable;
+	/* open_library_pages sets this, so that it opens the pages only once. */
+	bool opened;
 	cJSON* index;
 	double page_size;
 	uint8_t* files[EFFECT_TEXELS_PARTS];
@@ -220,14 +222,6 @@ struct EffectTexels {
 };
 
 static const char* const k_part_suffix[EFFECT_TEXELS_PARTS] = { "layer", "emissive" };
-
-bool effect_texels_library_file(const char* effects_dir, const char* library, int file, char* out,
-								size_t cap) {
-	const int length = file == EFFECT_TEXELS_INDEX_FILE
-						   ? snprintf(out, cap, "%s/%s.yaml", effects_dir, library)
-						   : snprintf(out, cap, "%s/%s.%s.ktx2", effects_dir, library, k_part_suffix[file]);
-	return length >= 0 && (size_t)length < cap;
-}
 
 EffectTexels* effect_texels_open(const char* effects_dir) {
 	EffectTexels* texels = calloc(1, sizeof *texels);
@@ -282,9 +276,17 @@ static bool read_file(const char* path, uint8_t** out, size_t* size) {
 	return true;
 }
 
-/* Reads a library's index and opens its pages. A library that can't be
- * read is still kept, without an index, so that its warning is logged only
- * once. Returns false when out of memory. */
+/* `error` is the reason, or an empty string when it isn't known. */
+static void warn_unreadable(const EffectTexels* texels, const Library* l, const char* error) {
+	ToolLog_Write(TOOL_LOG_WARNING,
+				  LOG_PREFIX "can't read effect library \"%s\" in %s%s%s, so the bake uses the materials' "
+							 "static emission for its flipbook frames",
+				  l->name, texels->dir, error[0] ? ": " : "", error);
+}
+
+/* Finds a library, and reads its index the first time. A library that can't
+ * be read is still kept, so that its warning is logged only once. Returns
+ * false when out of memory. */
 static bool load_library(EffectTexels* texels, const char* name, Library** out) {
 	for (uint32_t k = 0; k < texels->library_count; ++k)
 		if (strcmp(texels->libraries[k].name, name) == 0) {
@@ -311,29 +313,47 @@ static bool load_library(EffectTexels* texels, const char* name, Library** out) 
 	if (!path)
 		return false;
 	char error[256] = "";
-	effect_texels_library_file(texels->dir, name, EFFECT_TEXELS_INDEX_FILE, path, path_size);
+	snprintf(path, path_size, "%s/%s.yaml", texels->dir, name);
 	l->index = YamlJson_Load(path, error, sizeof error);
+	free(path);
 	const cJSON* page_size = cJSON_GetObjectItemCaseSensitive(l->index, "page_size");
 	l->page_size = cJSON_IsNumber(page_size) ? page_size->valuedouble : 0.0;
-	bool readable = l->index && l->page_size > 0.0;
-	for (int part = 0; readable && part < EFFECT_TEXELS_PARTS; ++part) {
-		effect_texels_library_file(texels->dir, name, part, path, path_size);
+	l->readable = l->index && l->page_size > 0.0;
+	if (!l->readable)
+		warn_unreadable(texels, l, error);
+	return true;
+}
+
+/* Opens the pages of a library that load_library returned. Returns false when
+ * out of memory. */
+static bool open_library_pages(const EffectTexels* texels, Library* l) {
+	if (!l->readable || l->opened)
+		return true;
+	const size_t path_size = strlen(texels->dir) + strlen(l->name) + 32;
+	char* path = malloc(path_size);
+	if (!path)
+		return false;
+	l->opened = true;
+	for (int part = 0; l->readable && part < EFFECT_TEXELS_PARTS; ++part) {
+		snprintf(path, path_size, "%s/%s.%s.ktx2", texels->dir, l->name, k_part_suffix[part]);
 		size_t size = 0;
 		/* A library with no image that has this part has no file for it. */
 		if (!read_file(path, &l->files[part], &size))
 			continue;
 		l->pages[part] = decoded_pages_open(l->files[part], size, path);
-		readable = l->pages[part] != NULL;
+		l->readable = l->pages[part] != NULL;
 	}
-	if (!readable)
-		ToolLog_Write(TOOL_LOG_WARNING,
-					  LOG_PREFIX
-					  "can't read effect library \"%s\" in %s%s%s, so the bake uses the materials' "
-					  "static emission for its flipbook frames",
-					  name, texels->dir, error[0] ? ": " : "", error);
-	l->readable = readable;
 	free(path);
+	if (!l->readable)
+		warn_unreadable(texels, l, "");
 	return true;
+}
+
+/* Returns the index entry of image `key`, or NULL. */
+static const cJSON* library_image(const Library* l, const char* key) {
+	const cJSON* image =
+		cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(l->index, "images"), key);
+	return cJSON_IsObject(image) ? image : NULL;
 }
 
 /* Reads `{ page, rect: [x, y, w, h] }` into the image's part. */
@@ -361,15 +381,12 @@ bool effect_texels_find(EffectTexels* texels, const char* library, const char* k
 	Library* l = NULL;
 	if (!library || !key)
 		return false;
-	if (!load_library(texels, library, &l)) {
+	if (!load_library(texels, library, &l) || !open_library_pages(texels, l)) {
 		*out_of_memory = true;
 		return false;
 	}
-	if (!l->readable)
-		return false;
-	const cJSON* image =
-		cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(l->index, "images"), key);
-	if (!cJSON_IsObject(image))
+	const cJSON* image = l->readable ? library_image(l, key) : NULL;
+	if (!image)
 		return false;
 	bool any = false;
 	for (int part = 0; part < EFFECT_TEXELS_PARTS; ++part) {
@@ -386,6 +403,20 @@ bool effect_texels_find(EffectTexels* texels, const char* library, const char* k
 		any = true;
 	}
 	return any;
+}
+
+bool effect_texels_light_source(EffectTexels* texels, const char* library, const char* key,
+								const char** source) {
+	*source = NULL;
+	Library* l = NULL;
+	if (!library || !key)
+		return true;
+	if (!load_library(texels, library, &l))
+		return false;
+	if (l->readable)
+		*source =
+			cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(library_image(l, key), "lightSource"));
+	return true;
 }
 
 void effect_texels_sample(const EffectTexelsImage* image, int part, const float uv[2], float rgba[4]) {

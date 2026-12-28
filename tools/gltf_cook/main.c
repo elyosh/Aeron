@@ -11,6 +11,7 @@
  *        aeron_gltf_cook --light-pack-attach <model.glb> <pack.aelp>... [--key <key>]
  *        aeron_gltf_cook --interior-light <model.glb> [--find-only] [options]
  *        aeron_gltf_cook --ship-light <model.glb> [options]
+ *        aeron_gltf_cook --light-inputs <bake> <model.glb> [options]
  *
  * Cooks an artist-authored .gltf into a runtime-ready .glb with per-channel
  * KTX2 atlases (tools/extensions/AERON_flight_model_cooked, "Textures and
@@ -31,6 +32,8 @@
  * interior.
  * --ship-light bakes the light that a ship's lit surfaces cast on the whole
  * ship into a lightmap, in place (ship_light.h).
+ * --light-inputs prints the key of a bake and the hash of each part of the key
+ * (light_inputs.h).
  */
 
 #include "baked_light.h"
@@ -45,6 +48,7 @@
 #include "interior.h"
 #include "interior_light.h"
 #include "ktx2_writer.h"
+#include "light_inputs.h"
 #include "material_checks.h"
 #include "opt.h"
 #include "project_build.h"
@@ -109,6 +113,8 @@ static void usage(void) {
 					"                       [--debug-dir <dir>] [--remove] [--print-key]\n"
 					"                       [--light-samples N] [--hot-samples N]\n"
 					"                       [--threads N] [--verbose]\n"
+					"       aeron_gltf_cook --light-inputs {emissive|interior|ship} <model.glb>\n"
+					"                       [the options of that light bake]\n"
 					"\n"
 					"Cooks an artist-made .gltf into a .glb that the game loads. Its\n"
 					"textures become compressed atlases, and its skin layers become\n"
@@ -219,6 +225,11 @@ static void usage(void) {
 					"ship light instead of baking it. --print-key bakes nothing, and prints the\n"
 					"key of the bake, for --light-pack-extract, then a line with the key\n"
 					"and the look for each --look.\n"
+					"\n"
+					"--light-inputs bakes nothing. It prints the key of a bake, and a hash\n"
+					"for each part of the key, such as the geometry or one material. When\n"
+					"two computers or two mods have different keys for the same model,\n"
+					"compare the output to find the part that differs.\n"
 					"\n"
 					"The bakes take --light-samples, the light step's samples per texel\n"
 					"(1024 by default), and --hot-samples, its samples for the brightest lit\n"
@@ -399,26 +410,86 @@ static bool read_eye(const char* text, float eye[3]) {
 	return true;
 }
 
-/* Opens the GPU of the light bakes, with the denoiser's weights from
- * networks/ beside the program. Returns NULL on failure, with a message in
- * the tool log. */
-static AeronEmissiveLightGpu* open_light_gpu(void) {
+/* Reads the denoiser's weights. The caller frees *weights. Returns false and
+ * logs an error on failure. */
+static bool read_denoiser(uint8_t** weights, size_t* size) {
 	char path[4096];
+	if (cnn_network_path(AERON_EMISSIVE_LIGHT_DENOISER, path, sizeof path) &&
+		read_whole_file(path, weights, size))
+		return true;
+	ToolLog_Write(TOOL_LOG_ERROR,
+				  "[aeron_gltf_cook] can't read the denoiser's weights, %s, in networks/ "
+				  "beside the program",
+				  AERON_EMISSIVE_LIGHT_DENOISER);
+	return false;
+}
+
+/* Returns false and logs an error on failure. */
+static bool hash_denoiser(uint64_t hash[2]) {
+	uint8_t* weights = NULL;
+	size_t size = 0;
+	if (!read_denoiser(&weights, &size))
+		return false;
+	aeron_emissive_light_denoiser_hash(weights, size, hash);
+	free(weights);
+	return true;
+}
+
+/* Returns NULL and logs an error on failure. */
+static AeronEmissiveLightGpu* open_light_gpu(void) {
 	uint8_t* denoiser = NULL;
 	size_t size = 0;
-	if (!cnn_network_path(AERON_EMISSIVE_LIGHT_DENOISER, path, sizeof path) ||
-		!read_whole_file(path, &denoiser, &size)) {
-		ToolLog_Write(TOOL_LOG_ERROR,
-					  "[aeron_gltf_cook] can't read the denoiser's weights, %s, in networks/ "
-					  "beside the program",
-					  AERON_EMISSIVE_LIGHT_DENOISER);
+	if (!read_denoiser(&denoiser, &size))
 		return NULL;
-	}
 	AeronEmissiveLightGpu* gpu = aeron_emissive_light_gpu_open(denoiser, size);
 	free(denoiser);
 	return gpu;
 }
-static int bake_emissive_light(int argc, char** argv) {
+
+static void print_hash(const uint64_t hash[2], const char* name) {
+	printf("%016llx%016llx  %s\n", (unsigned long long)hash[1], (unsigned long long)hash[0], name);
+}
+
+static void print_light_part(void* user, const char* name, const uint64_t hash[2]) {
+	(void)user;
+	print_hash(hash, name);
+}
+
+/* Opens a model so that the key functions print each part of its keys. Also
+ * hashes the denoiser's weights, which the key functions need. Returns NULL and
+ * logs an error on failure. */
+static LightInputs* open_light_inputs(const uint8_t* glb, size_t size, const char* effects_dir,
+									  uint64_t denoiser[2]) {
+	return hash_denoiser(denoiser) ? light_inputs_open(glb, size, effects_dir, print_light_part, NULL) : NULL;
+}
+
+static int print_emissive_inputs(const uint8_t* glb, size_t size, const char* effects_dir,
+								 const AeronEmissiveLightHints* hints,
+								 const AeronEmissiveLightSamples* samples, bool force) {
+	uint64_t denoiser[2], key[2];
+	LightInputs* inputs = open_light_inputs(glb, size, effects_dir, denoiser);
+	const bool ok = inputs && light_inputs_emissive_key(inputs, denoiser, hints, samples, force, key);
+	if (ok)
+		print_hash(key, "key");
+	light_inputs_close(inputs);
+	return ok ? 0 : 1;
+}
+
+static int print_interior_inputs(const uint8_t* glb, size_t size, const char* effects_dir,
+								 const InteriorEntry* entry, const AeronEmissiveLightSamples* samples) {
+	uint64_t denoiser[2], key[2];
+	LightInputs* inputs = open_light_inputs(glb, size, effects_dir, denoiser);
+	const bool ok = inputs && light_inputs_interior_key(inputs, denoiser, entry, samples, key);
+	if (ok)
+		print_hash(key, "key");
+	light_inputs_close(inputs);
+	return ok ? 0 : 1;
+}
+
+/* Bakes the emissive light of the model at argv[2] in place
+ * (emissive_light.h). When `inputs` is true, prints the parts of the key
+ * instead. */
+static int bake_emissive_light(int argc, char** argv, bool inputs) {
 	const char* model = argc > 2 ? argv[2] : NULL;
 	const char* effects_dir = NULL;
 	const char* craft = NULL;
@@ -480,6 +551,11 @@ static int bake_emissive_light(int argc, char** argv) {
 	if (!read_whole_file(model, &bytes, &size)) {
 		ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] can't read %s", model);
 		return 1;
+	}
+	if (inputs) {
+		const int status = print_emissive_inputs(bytes, size, effects_dir, &hints, &samples, force);
+		free(bytes);
+		return status;
 	}
 	uint8_t* out = NULL;
 	size_t out_size = 0;
@@ -767,8 +843,8 @@ typedef struct ShipLightOptions {
 } ShipLightOptions;
 
 typedef struct ShipLook {
-	const char* option;  /* from --look, or NULL for the default look */
-	char name[320];      /* for messages, such as "corvette2@freedom" */
+	const char* option; /* from --look, or NULL for the default look */
+	char name[320];     /* for messages, such as "corvette2@freedom" */
 	AeronFlightLook look;
 	uint64_t key[2];
 	uint8_t* pack;
@@ -861,26 +937,17 @@ static bool read_ship_look(const char* option, const char* source, const char* j
 static int find_ship_looks(const ShipLightOptions* o, const char* model, const uint8_t* glb, size_t size,
 						   ShipLook* looks) {
 	const char* source = o->craft ? o->craft : o->path;
-	char weights_path[4096];
-	uint8_t* weights = NULL;
-	size_t weights_size = 0, json_size = 0;
+	size_t json_size = 0;
 	uint64_t denoiser[2];
-	if (!cnn_network_path(AERON_EMISSIVE_LIGHT_DENOISER, weights_path, sizeof weights_path) ||
-		!read_whole_file(weights_path, &weights, &weights_size)) {
-		ToolLog_Write(TOOL_LOG_ERROR,
-					  "[aeron_gltf_cook] can't read the denoiser's weights, %s, in networks/ "
-					  "beside the program",
-					  AERON_EMISSIVE_LIGHT_DENOISER);
+	if (!hash_denoiser(denoiser))
 		return 0;
-	}
-	aeron_emissive_light_denoiser_hash(weights, weights_size, denoiser);
-	free(weights);
 	ShipLightSkins skins;
 	if (!ship_light_read_skins(glb, size, model, &o->skipped, o->effects_dir, &skins))
 		return 0;
+	LightInputs* inputs = light_inputs_open(glb, size, o->effects_dir, NULL, NULL);
 	char* json = GltfJson_Read(source, &json_size);
 	int count = 0;
-	for (int i = -1; i < o->profile_count; ++i) {
+	for (int i = -1; inputs && i < o->profile_count; ++i) {
 		const char* option = i < 0 ? "Default" : o->profiles[i];
 		ShipLook* look = &looks[count];
 		memset(look, 0, sizeof *look);
@@ -890,8 +957,7 @@ static int find_ship_looks(const ShipLightOptions* o, const char* model, const u
 			count = 0;
 			break;
 		}
-		if (!ship_light_input_hash(denoiser, glb, size, o->effects_dir, &look->look, &o->skipped, &o->samples,
-								   look->key)) {
+		if (!light_inputs_ship_key(inputs, denoiser, &look->look, &o->skipped, &o->samples, look->key)) {
 			ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] ship light: %s: can't compute the key", model);
 			count = 0;
 			break;
@@ -909,6 +975,7 @@ static int find_ship_looks(const ShipLightOptions* o, const char* model, const u
 			++count;
 	}
 	free(json);
+	light_inputs_close(inputs);
 	ship_light_free_skins(&skins);
 	return count;
 }
@@ -977,10 +1044,27 @@ static bool bake_ship_looks(const ShipLightOptions* o, const char* name, const u
 	return ok;
 }
 
+static bool print_ship_inputs(const ShipLightOptions* o, const uint8_t* glb, size_t size,
+							  const ShipLook* looks, int count) {
+	uint64_t denoiser[2];
+	LightInputs* inputs = open_light_inputs(glb, size, o->effects_dir, denoiser);
+	bool ok = inputs != NULL;
+	for (int i = 0; ok && i < count; ++i) {
+		uint64_t key[2];
+		if (count > 1)
+			printf("%s%s\n", i ? "\n" : "", looks[i].name);
+		ok = light_inputs_ship_key(inputs, denoiser, &looks[i].look, &o->skipped, &o->samples, key);
+		if (ok)
+			print_hash(key, "key");
+	}
+	light_inputs_close(inputs);
+	return ok;
+}
+
 /* Bakes the ship light of the model at argv[2] in place (ship_light.h),
  * removes it with --remove, or prints the keys of the bakes with
- * --print-key. */
-static int bake_ship_light(int argc, char** argv) {
+ * --print-key. When `inputs` is true, prints the parts of the keys instead. */
+static int bake_ship_light(int argc, char** argv, bool inputs) {
 	ShipLightOptions o;
 	const int bad = read_ship_light_options(argc, argv, &o);
 	if (bad)
@@ -996,7 +1080,7 @@ static int bake_ship_light(int argc, char** argv) {
 	uint8_t* out = NULL;
 	size_t out_size = 0;
 	bool ok = false;
-	if (o.remove && !o.print_key) {
+	if (o.remove && !o.print_key && !inputs) {
 		char error[256];
 		bool removed = false;
 		ok = aeron_gltf_cook_remove_ship_light(bytes, size, &out, &out_size, &removed, error, sizeof error);
@@ -1015,7 +1099,9 @@ static int bake_ship_light(int argc, char** argv) {
 		ShipLook* looks = calloc(SHIP_LIGHT_MAX_LOOKS + 1, sizeof *looks);
 		const int count = looks ? find_ship_looks(&o, name, bytes, size, looks) : 0;
 		ok = count > 0;
-		if (ok && o.print_key)
+		if (ok && inputs)
+			ok = print_ship_inputs(&o, bytes, size, looks, count);
+		else if (ok && o.print_key)
 			for (int i = 0; i < count; ++i)
 				printf("%016llx%016llx%s%s\n", (unsigned long long)looks[i].key[1],
 					   (unsigned long long)looks[i].key[0], looks[i].option ? " " : "",
@@ -1037,11 +1123,14 @@ static int bake_ship_light(int argc, char** argv) {
 }
 
 static int report_interior(const char* path, const char* name, uint64_t geometry, InteriorResult result,
-						   Interior* interior, const InteriorEntry* entry, const AeronEmissiveLightSamples* samples,
-						   const char* effects_dir, int threads, const char* debug_dir, bool find_only, bool force,
-						   AeronEmissiveLightGpu* gpu);
+						   Interior* interior, const InteriorEntry* entry,
+						   const AeronEmissiveLightSamples* samples, const char* effects_dir, int threads,
+						   const char* debug_dir, bool find_only, bool force, AeronEmissiveLightGpu* gpu);
 
-static int find_interior(int argc, char** argv) {
+/* Finds the interior of the model at argv[2], and bakes its light in place
+ * (interior_light.h) unless --find-only is given. When `inputs` is true, prints
+ * the parts of the key instead. */
+static int find_interior(int argc, char** argv, bool inputs) {
 	const char* path = argc > 2 ? argv[2] : NULL;
 	const char* settings_path = NULL;
 	const char* opt_path = NULL;
@@ -1115,6 +1204,14 @@ static int find_interior(int argc, char** argv) {
 	}
 	char name[256];
 	model_name(path, name, sizeof name);
+	if (inputs) {
+		InteriorEntry found;
+		const bool loaded = interior_entry_glb(bytes, size, settings, name, geometry, &found);
+		const int printed = loaded ? print_interior_inputs(bytes, size, effects_dir, &found, &samples) : 1;
+		free(bytes);
+		interior_settings_free(settings);
+		return printed;
+	}
 	/* The search and the bake share the GPU. The bake needs it, and the
 	 * search runs on the CPU without it. */
 	AeronEmissiveLightGpu* gpu = find_only && cpu_search ? NULL : open_light_gpu();
@@ -1133,9 +1230,9 @@ static int find_interior(int argc, char** argv) {
 /* Reports the interior that find_interior found, and bakes it unless
  * `find_only` is true. */
 static int report_interior(const char* path, const char* name, uint64_t geometry, InteriorResult result,
-						   Interior* interior, const InteriorEntry* entry, const AeronEmissiveLightSamples* samples,
-						   const char* effects_dir, int threads, const char* debug_dir, bool find_only, bool force,
-						   AeronEmissiveLightGpu* gpu) {
+						   Interior* interior, const InteriorEntry* entry,
+						   const AeronEmissiveLightSamples* samples, const char* effects_dir, int threads,
+						   const char* debug_dir, bool find_only, bool force, AeronEmissiveLightGpu* gpu) {
 	char geometry_text[40] = "";
 	if (geometry)
 		snprintf(geometry_text, sizeof geometry_text, ". Geometry: %016llx", (unsigned long long)geometry);
@@ -1143,8 +1240,8 @@ static int report_interior(const char* path, const char* name, uint64_t geometry
 		ToolLog_Write(TOOL_LOG_INFO,
 					  "[aeron_gltf_cook] %s: the settings file lists it as a tunnel, with light strength %g",
 					  name, entry->light_strength);
-	const char* without_entry =
-		entry->tunnel ? "the tunnels' settings and the model's bounds" : "the default settings and the search";
+	const char* without_entry = entry->tunnel ? "the tunnels' settings and the model's bounds"
+											  : "the default settings and the search";
 	if (entry->matched && entry->bake && entry->tunnel) {
 		ToolLog_Write(TOOL_LOG_INFO,
 					  "[aeron_gltf_cook] %s: using its settings entry (geometry %016llx): box from the %s, "
@@ -1162,7 +1259,8 @@ static int report_interior(const char* path, const char* name, uint64_t geometry
 		ToolLog_Write(TOOL_LOG_WARNING,
 					  "[aeron_gltf_cook] %s: the settings file has %u %s for this name. To use one, give "
 					  "the model's OPT file with --opt. Using %s",
-					  name, entry->name_entries, entry->name_entries == 1 ? "entry" : "entries", without_entry);
+					  name, entry->name_entries, entry->name_entries == 1 ? "entry" : "entries",
+					  without_entry);
 	} else if (!entry->matched && entry->name_entries > 0) {
 		ToolLog_Write(TOOL_LOG_WARNING,
 					  "[aeron_gltf_cook] %s: the settings file has %u %s for this name, but none for "
@@ -1250,10 +1348,23 @@ static int report_interior(const char* path, const char* name, uint64_t geometry
 					  name);
 	}
 	const int status = find_only ? 0
-								 : bake_interior(path, name, interior, entry, samples, effects_dir,
-												 threads, debug_dir, force, gpu);
+								 : bake_interior(path, name, interior, entry, samples, effects_dir, threads,
+												 debug_dir, force, gpu);
 	interior_free(interior);
 	return status;
+}
+
+/* argv[1] is the bake, argv[2] is the model, and the options of the bake
+ * follow. */
+static int print_light_inputs(int argc, char** argv) {
+	if (argc > 1 && strcmp(argv[1], "emissive") == 0)
+		return bake_emissive_light(argc, argv, true);
+	if (argc > 1 && strcmp(argv[1], "interior") == 0)
+		return find_interior(argc, argv, true);
+	if (argc > 1 && strcmp(argv[1], "ship") == 0)
+		return bake_ship_light(argc, argv, true);
+	usage();
+	return 2;
 }
 
 int main(int argc, char** argv) {
@@ -1272,13 +1383,15 @@ int main(int argc, char** argv) {
 	if (strcmp(argv[1], "--build-project") == 0)
 		return build_project(argc, argv);
 	if (strcmp(argv[1], "--emissive-light") == 0)
-		return bake_emissive_light(argc, argv);
+		return bake_emissive_light(argc, argv, false);
 	if (strcmp(argv[1], "--light-pack-extract") == 0 || strcmp(argv[1], "--light-pack-attach") == 0)
 		return light_pack(argc, argv);
 	if (strcmp(argv[1], "--interior-light") == 0)
-		return find_interior(argc, argv);
+		return find_interior(argc, argv, false);
 	if (strcmp(argv[1], "--ship-light") == 0)
-		return bake_ship_light(argc, argv);
+		return bake_ship_light(argc, argv, false);
+	if (strcmp(argv[1], "--light-inputs") == 0)
+		return print_light_inputs(argc - 1, argv + 1);
 	if (strcmp(argv[1], "--library-json") == 0) {
 		if (argc != 3)
 			usage();

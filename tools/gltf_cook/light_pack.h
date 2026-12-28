@@ -2,10 +2,10 @@
 #define AERON_GLTF_COOK_LIGHT_PACK_H
 
 /*
- * A light pack holds what one light bake added to one model. Another
- * machine that has the same model can then add that light without baking
- * it. A pack is found by the key of its bake (emissive_light.h,
- * interior_light.h), and its file is named <key as 32 hex digits>.aelp.
+ * A light pack holds what one light bake added to a model. Its file is named
+ * <key as 32 hex digits>.aelp, with the key of the bake (light_inputs.h). The
+ * light can be added to any model with the same key, on any machine, so that
+ * the model doesn't need a bake.
  *
  * The file is little-endian, with 4-byte alignment:
  *
@@ -53,9 +53,8 @@ typedef enum LightPackPartId {
 	 * own id so that a pack of one bake is never attached as another's. */
 	LIGHT_PACK_SHIP_LIGHT_BLOCK = 6,
 	/* This part lists the model's parts that were hidden for the bake, as
-	 * u32[8]: bit c % 32 of word c / 32 is component c. A pack only has it
-	 * when they aren't the ones that the model's own `Default` profile
-	 * hides (ship_light.h). */
+	 * u32[8]: bit c % 32 of word c / 32 is component c. Every ship light
+	 * pack has it. */
 	LIGHT_PACK_HIDDEN_PARTS = 7,
 	/* This part lists the variants that share the ship light, as u32[8] in
 	 * the same way. A pack only has it when the light is for variants. */

@@ -55,12 +55,6 @@ typedef struct AeronEmissiveLightHints {
 	/* The components that a profile can hide: bit n % 32 of word n / 32 is
 	 * component n. */
 	uint32_t optional_parts[8];
-	/* When the craft model that gave the eye and the parts has a
-	 * `sourceHash` (cooked_glb.h), craft_source holds it. The bake's key
-	 * then hashes it instead of the eye and the parts, because the eye's
-	 * floats come out of that model's conversion. */
-	bool has_craft_source;
-	uint64_t craft_source[2];
 } AeronEmissiveLightHints;
 
 /* The light step's samples per texel, 0 for the default. More samples
@@ -157,23 +151,6 @@ typedef enum AeronEmissiveLightResult {
 /* Hashes the `size` bytes of the denoiser's weights file, for the bakes'
  * keys. */
 void aeron_emissive_light_denoiser_hash(const void* denoiser, size_t size, uint64_t hash[2]);
-
-/* Computes the key of a bake of the cooked GLB `glb`. It doesn't need a
- * GPU, so the caller can look for a stored bake before it opens one. It
- * hashes the model's `sourceHash` (cooked_glb.h), the hints, the samples,
- * `force`, `denoiser_hash` (aeron_emissive_light_denoiser_hash) and
- * EMISSIVE_LIGHT_BAKE_VERSION. When the hints
- * have the craft model's `sourceHash`, it hashes that instead of the eye
- * and the parts. The key then only depends on file contents and constants,
- * so every machine computes the same key for the same model of the same
- * mod. A model without a `sourceHash` gets a hash of the model's bytes and
- * of the effect library files that it names instead. That key differs
- * between machines.
- * Two bakes with the same key give the same light. Returns false if the
- * GLB can't be parsed or a file can't be read. */
-bool aeron_emissive_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, size_t size,
-									 const char* effects_dir, const AeronEmissiveLightHints* hints,
-									 const AeronEmissiveLightSamples* samples, bool force, uint64_t hash[2]);
 
 /* Bakes the emissive light of the cooked GLB `glb` on `gpu`, which can't be
  * NULL, and on up to `jobs` threads. `effects_dir`, which may be NULL, is the

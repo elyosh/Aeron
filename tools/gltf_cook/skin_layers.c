@@ -17,6 +17,9 @@
 #include "png_read.h"
 #include "tool_log.h"
 
+#define XXH_INLINE_ALL
+#include "xxhash.h"
+
 #define TAG "[aeron_gltf_cook] skins"
 #define COMPOSITE_SCHEME "aeron-composite:"
 
@@ -31,6 +34,8 @@ typedef struct MaterialSkin {
 	char* name;
 	int image[CH_COUNT];
 	float emissive_strength; /* < 0: not given */
+	/* This is NULL when the skin has no `lightSource`. */
+	char* light_source;
 } MaterialSkin;
 
 typedef struct SkinLayer {
@@ -214,8 +219,10 @@ typedef struct Inputs {
 
 static void inputs_free(Inputs* in) {
 	for (size_t m = 0; in->skins && m < in->material_count; ++m) {
-		for (size_t s = 0; s < in->skin_count[m]; ++s)
+		for (size_t s = 0; s < in->skin_count[m]; ++s) {
 			free(in->skins[m][s].name);
+			free(in->skins[m][s].light_source);
+		}
 		free(in->skins[m]);
 	}
 	free(in->skins);
@@ -279,6 +286,9 @@ static bool read_material_skins(const cJSON* document, Inputs* in) {
 			if (strength && (!cJSON_IsNumber(strength) || strength->valuedouble < 0.0))
 				return fail("material '%s', skin '%s': emissiveStrength is a number >= 0",
 							material_name(document, m), skin->string);
+			const cJSON* light_source = get(skin, "lightSource");
+			if (cJSON_IsString(light_source) && !(out->light_source = dup_string(light_source->valuestring)))
+				return fail("out of memory");
 		}
 	}
 	return true;
@@ -592,6 +602,39 @@ static bool composite_channel(Expansion* x, cJSON* mat, size_t m, const Material
 	return true;
 }
 
+/* Computes the `lightSource` of a composite material from the `lightSource` of
+ * the base material, and from the `lightSource` and the opacity of each layer.
+ * `own` is the composite's AERON_flight_model object, which still has the base
+ * material's value. When a layer has no `lightSource`, the composite gets none.
+ * Returns false when out of memory. */
+static bool composite_light_source(cJSON* own, const MaterialSkin* const* skins, const SkinLayer* chain,
+								   size_t count) {
+	const cJSON* material = get(own, "lightSource");
+	if (!cJSON_IsString(material))
+		return true;
+	XXH3_state_t state;
+	XXH3_128bits_reset(&state);
+	XXH3_128bits_update(&state, material->valuestring, strlen(material->valuestring) + 1);
+	bool known = true;
+	for (size_t l = 0; known && l < count; ++l) {
+		char opacity[16];
+		known = skins[l]->light_source != NULL;
+		if (!known)
+			break;
+		snprintf(opacity, sizeof opacity, "%d", chain[l].opacity);
+		XXH3_128bits_update(&state, skins[l]->light_source, strlen(skins[l]->light_source) + 1);
+		XXH3_128bits_update(&state, opacity, strlen(opacity) + 1);
+	}
+	cJSON_DeleteItemFromObjectCaseSensitive(own, "lightSource");
+	if (!known)
+		return true;
+	const XXH128_hash_t digest = XXH3_128bits_digest(&state);
+	char text[40];
+	snprintf(text, sizeof text, "%016llx%016llx", (unsigned long long)digest.high64,
+			 (unsigned long long)digest.low64);
+	return cJSON_AddStringToObject(own, "lightSource", text) != NULL;
+}
+
 /* The composite material of material m with `chain` (the variant's layers
  * that m has), created when new. Returns its index, or -1. */
 static int composite_material(Expansion* x, size_t m, const SkinLayer* chain, size_t count) {
@@ -629,6 +672,7 @@ static int composite_material(Expansion* x, size_t m, const SkinLayer* chain, si
 		cJSON* extensions = (cJSON*)get(mat, "extensions");
 		cJSON* own = flight_model(mat);
 		cJSON_DeleteItemFromObjectCaseSensitive(own, "skins");
+		ok = composite_light_source(own, skins, chain, count);
 		if (own && !own->child)
 			cJSON_DeleteItemFromObjectCaseSensitive(extensions, "AERON_flight_model");
 		if (extensions && !extensions->child)

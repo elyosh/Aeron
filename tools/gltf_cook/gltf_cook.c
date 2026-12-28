@@ -1403,6 +1403,25 @@ static bool set_bin(const AeronGltfCookInput* input, cgltf_data* data) {
 	return true;
 }
 
+/* Removes the `lightSource` of each material and of its skins. Returns true
+ * when there was one. */
+static bool drop_light_sources(cJSON* document) {
+	bool dropped = false;
+	cJSON* material;
+	cJSON_ArrayForEach(material, cJSON_GetObjectItemCaseSensitive(document, "materials")) {
+		cJSON* model = cJSON_GetObjectItemCaseSensitive(
+			cJSON_GetObjectItemCaseSensitive(material, "extensions"), "AERON_flight_model");
+		dropped |= cJSON_HasObjectItem(model, "lightSource");
+		cJSON_DeleteItemFromObjectCaseSensitive(model, "lightSource");
+		cJSON* skin;
+		cJSON_ArrayForEach(skin, cJSON_GetObjectItemCaseSensitive(model, "skins")) {
+			dropped |= cJSON_HasObjectItem(skin, "lightSource");
+			cJSON_DeleteItemFromObjectCaseSensitive(skin, "lightSource");
+		}
+	}
+	return dropped;
+}
+
 bool aeron_gltf_cook_input(const AeronGltfCookInput* input, AeronGltfCookConsumer consumer,
 						   void* consumer_context, const AeronGltfCookOptions* opts) {
 	if (!input || !input->json || !input->label)
@@ -1412,21 +1431,20 @@ bool aeron_gltf_cook_input(const AeronGltfCookInput* input, AeronGltfCookConsume
 	cJSON* doc = input->json_size >= 4 && memcmp(input->json, "glTF", 4) != 0
 					 ? cJSON_ParseWithLength(input->json, input->json_size)
 					 : NULL;
-	if (doc && !SkinLayers_Present(doc)) {
-		cJSON_Delete(doc);
-		doc = NULL;
-	}
+	bool changed = doc && !input->keep_light_sources && drop_light_sources(doc);
+	const bool skins = doc && SkinLayers_Present(doc);
 	SkinLayers* layers = NULL;
 	char* expanded = NULL;
-	if (doc) {
+	if (skins)
 		layers =
 			SkinLayers_Expand(doc, input->label, input->images, input->images_context, opts && opts->verbose);
-		expanded = layers ? cJSON_PrintUnformatted(doc) : NULL;
-		cJSON_Delete(doc);
-		if (!expanded) {
-			SkinLayers_Free(layers);
-			return false;
-		}
+	changed |= skins;
+	if (changed && (layers || !skins))
+		expanded = cJSON_PrintUnformatted(doc);
+	cJSON_Delete(doc);
+	if (changed && !expanded) {
+		SkinLayers_Free(layers);
+		return false;
 	}
 	const char* json = expanded ? expanded : input->json;
 	const size_t json_size = expanded ? strlen(expanded) : input->json_size;

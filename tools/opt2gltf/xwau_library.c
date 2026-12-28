@@ -18,11 +18,13 @@
 #include "classic_radiance.h"
 #include "effect_files.h"
 #include "gltf_json.h"
+#include "opt_json.h"
 #include "png_write.h"
 #include "srgb8.h"
 #include "util.h"
 #include "xwau_dat.h"
 #include "xwau_effect_bake.h"
+#include "xwau_gltf_material.h"
 #include "xwau_lava.h"
 #include "xwau_mat.h"
 #include "yaml_json.h"
@@ -562,7 +564,8 @@ static bool put_input(Sink* sink, const char* file, int w, int h, uint8_t** rgba
  * already has are skipped. The inputs of each key use the kinds of the
  * library file, with XWAU's rules applied: an illumination frame becomes an
  * emissive image and a base colour image with coverage, and the tint and
- * alpha mode are baked in. Counts the images made in `*images`, and keeps in
+ * alpha mode are baked in. The `lightSource` of each entry is a hash of the
+ * original DAT image. Counts the images made in `*images`, and keeps in
  * `*diff` the largest per-channel difference between what the library
  * builder bakes from these inputs and the XWAU bake. The difference comes
  * from the 8-bit rounding of the base colour. */
@@ -586,6 +589,8 @@ static bool make_inputs(const Library* l, const char* path, Sink* sink, cJSON* e
 		}
 		const int w = (int)im.width, h = (int)im.height;
 		const size_t n = (size_t)w * h;
+		uint64_t light_source[2];
+		XwauGltf_ImageLightSource(im.rgba, im.width, im.height, light_source);
 		/* BC5 holds a normal's X and Y, so Z is rebuilt, as for the
 		 * NormalMap key. */
 		for (size_t t = 0; r->kind == XWAU_FX_DETAIL_NORMAL && im.encoding == XWAU_DAT_ENCODING_BC5 && t < n;
@@ -668,7 +673,7 @@ static bool make_inputs(const Library* l, const char* path, Sink* sink, cJSON* e
 				cJSON_AddNumberToObject(entry, "maxSize", ENERGY_MAX);
 			if (r->crop)
 				cJSON_AddItemToObject(entry, "crop", cJSON_CreateFloatArray(kBlastMarkCrop, 4));
-			ok = entry != NULL;
+			ok = OptJson_AddHash(entry, "lightSource", light_source);
 			(*images)++;
 		}
 		free(layer);

@@ -10,6 +10,9 @@
  * removes `skins` and `skinVariants`. The composite images get URIs
  * "aeron-composite:<n>", and SkinLayers_ImageProvider gives their pixels
  * (and those of the file's PNG images) to aeron_gltf_cook_data.
+ *
+ * When the material and all the layers have a `lightSource`, the composite also
+ * gets one, which is computed from them.
  */
 #ifndef AERON_GLTF_COOK_SKIN_LAYERS_H
 #define AERON_GLTF_COOK_SKIN_LAYERS_H

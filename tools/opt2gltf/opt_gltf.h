@@ -178,6 +178,8 @@ typedef struct OptGltfSkinLayer {
 	struct OptGltfImage emissive;
 	struct OptGltfImage metallic_roughness;
 	float emissive_strength; /* emissiveStrength when > 0 */
+	/* This is written as `lightSource`, unless it is zero. */
+	uint64_t light_source[2];
 } OptGltfSkinLayer;
 
 /* The most tags of a material (OptGltfMaterial.tags). */
@@ -214,6 +216,8 @@ typedef struct OptGltfMaterial {
 	const char* tags[OPT_GLTF_MATERIAL_TAGS];
 	const OptGltfSkinLayer* skins; /* its skin layers, written as `skins` */
 	size_t skin_count;
+	/* This is written as `lightSource`, unless it is zero. */
+	uint64_t light_source[2];
 } OptGltfMaterial;
 
 /*
@@ -329,6 +333,9 @@ typedef struct OptGltfScreen {
 	OptGltfImageView cover_emissive;
 	const char* cover_name;
 	float cover_emissive_strength; /* KHR_materials_emissive_strength of the lit cover texels */
+	/* This replaces the `lightSource` of the material, because the game draws
+	 * the cover and not the texture. */
+	uint64_t light_source[2];
 } OptGltfScreen;
 
 /* How vertex normals are made. */

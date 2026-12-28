@@ -12,7 +12,8 @@
  * in a converted model. It is the game's radiance of a white pixel of the
  * classic images (classic_lighting.image_radiance), so the converted models
  * match the classic emission. The default makes a white pixel as bright as
- * a white surface that faces a light of CLASSIC_ILLUMINANCE. */
+ * a white surface that faces a light of CLASSIC_ILLUMINANCE. If you change
+ * it, raise LIGHT_SOURCE_VERSION. */
 #define CLASSIC_RADIANCE 59.2056f
 
 #endif

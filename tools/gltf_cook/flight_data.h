@@ -14,12 +14,10 @@
  * (bake.json, probes.ktx2, grid.ktx2) is added as the model root's
  * `probeData`, and the call fails if the bake files do not match. GLBs
  * without the extension are left unchanged (*applied = false, returns true);
- * with `probes_dir` set, they fail instead. When `source_hash` isn't NULL,
- * its two values are written as the model's `sourceHash` (cooked_glb.h). On
- * success with *applied, the caller frees *out. */
-bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* probes_dir,
-								 const uint64_t* source_hash, uint8_t** out, size_t* out_size, bool* applied,
-								 char* error, size_t error_size);
+ * with `probes_dir` set, they fail instead. On success with *applied, the
+ * caller frees *out. */
+bool aeron_gltf_cook_flight_data(const uint8_t* in, size_t in_size, const char* probes_dir, uint8_t** out,
+								 size_t* out_size, bool* applied, char* error, size_t error_size);
 
 /* What made the probes of a cooked GLB. */
 typedef enum AeronCookedProbes {
@@ -57,10 +55,8 @@ bool aeron_gltf_cook_reflection_plane(const uint8_t* in, size_t in_size, AeronFl
 /* Removes what the interior light bake added to a cooked GLB: its probes,
  * its lightmap (an `emissiveLightData` with an `interiorLight` key) and the
  * reflection plane. *removed tells whether the GLB had any of them. *out is
- * always written, even when nothing was removed, and buffer 0 gets the size
- * of the binary chunk as its length. *out is then the same whether the GLB
- * was already baked or not, so a bake's key can be computed from it. On
- * success, the caller frees *out. */
+ * always written, even when nothing was removed. On success, the caller
+ * frees *out. */
 bool aeron_gltf_cook_remove_interior_light(const uint8_t* in, size_t in_size, uint8_t** out, size_t* out_size,
 										   bool* removed, char* error, size_t error_size);
 

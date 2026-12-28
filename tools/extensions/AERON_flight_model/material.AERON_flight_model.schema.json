@@ -68,9 +68,16 @@
       "description": "Game-defined names the game finds the material by, such as engine_glow. A model's materials and lights have at most 32 distinct tags. Duplicates are ignored.",
       "type": "array",
       "items": { "$ref": "#/$defs/tag" }
-    }
+    },
+    "lightSource": { "$ref": "#/$defs/lightSource" }
   },
   "$defs": {
+    "lightSource": {
+      "title": "Light source",
+      "description": "A hash of the original texture and of the settings for emission, metalness and roughness. The mod importer writes it, and uses it to recognise a material whose baked light it can reuse. Don't write it yourself. aeron_gltf_cook removes it from a .gltf file.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
     "tag": {
       "title": "Name",
       "description": "A game-defined name: 1 to 63 characters among lower-case ASCII letters, digits, '.' and '_'.",
@@ -97,7 +104,8 @@
           "description": "The KHR_materials_emissive_strength of the layer's emissive. Default: the material's, or 1.",
           "type": "number",
           "minimum": 0
-        }
+        },
+        "lightSource": { "$ref": "#/$defs/lightSource" }
       }
     },
     "textureInfo": {

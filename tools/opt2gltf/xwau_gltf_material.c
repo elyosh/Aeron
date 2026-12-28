@@ -12,6 +12,9 @@
 #include "xwau_mat.h"
 #include "xwau_skins.h"
 
+#define XXH_INLINE_ALL
+#include "xxhash.h"
+
 /* ===== XWAU material bake ============================================
  *
  * Reproduces, texel by texel, how the X-Wing Alliance Upgrade "effects"
@@ -176,11 +179,99 @@ uint8_t* XwauGltf_RgbaDup(const uint8_t* rgba, size_t n) {
 	return copy;
 }
 
+/* Returns true when the material shows the illumination of its texture. A shadeless
+ * transparent texture (cockpit glass) returns before the illumination branch
+ * (XwaD3dPixelShader.hlsl:80). A transparent `lit` texture is treated the
+ * same way, because the `lit` override cleared its Shadeless flag. A laser
+ * returns before it too, but a warhead doesn't. */
+static bool xwau_has_illum(const opt_texture_t* t, const XwauGltfMaterial* xm) {
+	if (xm->projectile)
+		return xm->projectile == XWAU_GLTF_WARHEAD && XwauGltf_TextureHasIllum(t);
+	return XwauGltf_TextureHasIllum(t) && !(t->alpha && (xm->shadeless || xm->lit));
+}
+
+static bool xwau_is_glass(const opt_texture_t* t, const XwauGltfMaterial* xm, bool has_illum) {
+	return t->alpha && !xm->projectile && !xm->lit && !xm->shadeless && !xm->alpha_isnt_glass &&
+		   !xm->alpha_to_bloom && !has_illum;
+}
+
+/* Only call this for a texture that has illumination. */
+static uint8_t xwau_texel_illum(const opt_texture_t* t, size_t i) {
+	if (t->bytes_per_texel == 4)
+		return t->illum ? t->illum[i] : 0;
+	return xwau_palette_lit(t->palette, t->pixels[i]) ? 0x7F : 0;
+}
+
+/* A material's `lightSource` is a hash of the source data that its baked light
+ * depends on. The baked light keys contain it instead of the converted
+ * textures, because the texture restoration and the GPU encoder give different
+ * textures on different computers.
+ *
+ * Only hash values that come directly from the mod's files. Don't hash restored
+ * colours or the results of powf, because they can differ between computers.
+ *
+ * The bakes don't read the normal map, Intensity, or the damage and detail
+ * images, so they aren't hashed. light_inputs.c hashes the flipbooks. */
+
+static void end_light_source(XXH3_state_t* state, uint64_t hash[2]) {
+	const XXH128_hash_t digest = XXH3_128bits_digest(state);
+	hash[0] = digest.low64;
+	hash[1] = digest.high64;
+}
+
+void XwauGltf_ImageLightSource(const uint8_t* rgba, uint32_t width, uint32_t height, uint64_t hash[2]) {
+	const uint32_t values[] = { LIGHT_SOURCE_VERSION, width, height };
+	XXH3_state_t state;
+	XXH3_128bits_reset(&state);
+	XXH3_128bits_update(&state, values, sizeof values);
+	if (rgba)
+		XXH3_128bits_update(&state, rgba, (size_t)width * height * 4);
+	end_light_source(&state, hash);
+}
+
+/* `rgba` has the decoded colours of `t`, before the restoration. When
+ * XwauGltf_BakeRgba, XwauGltf_AnimBase or xwau_lava_base starts to read a new
+ * value, hash it here too. */
+static void texture_light_source(const opt_texture_t* t, const uint8_t* rgba, const XwauGltfMaterial* xm,
+								 const XwauGltfAnim* a, uint64_t hash[2]) {
+	const size_t n = (size_t)t->width * (size_t)t->height;
+	const bool has_illum = xwau_has_illum(t, xm);
+	const uint32_t values[] = { LIGHT_SOURCE_VERSION,
+								(uint32_t)t->width,
+								(uint32_t)t->height,
+								t->alpha != NULL,
+								has_illum,
+								xwau_is_glass(t, xm, has_illum),
+								XwauGltf_Unlit(xm) != 0.0f,
+								(uint32_t)xm->projectile,
+								a && a->anim_base,
+								a && a->always_illumination,
+								a && a->lava };
+	const float numbers[] = { xm->metallic, xm->glossiness, xm->specular_val };
+	const char* tag = xm->surface_tag ? xm->surface_tag : "";
+	XXH3_state_t state;
+	XXH3_128bits_reset(&state);
+	XXH3_128bits_update(&state, values, sizeof values);
+	XXH3_128bits_update(&state, numbers, sizeof numbers);
+	XXH3_128bits_update(&state, tag, strlen(tag) + 1);
+	XXH3_128bits_update(&state, rgba, n * 4);
+	uint8_t illum[1024];
+	for (size_t i = 0; has_illum && i < n; i += sizeof illum) {
+		const size_t count = n - i < sizeof illum ? n - i : sizeof illum;
+		for (size_t k = 0; k < count; ++k)
+			illum[k] = xwau_texel_illum(t, i + k);
+		XXH3_128bits_update(&state, illum, count);
+	}
+	end_light_source(&state, hash);
+}
+
 /* When `colour` is set, it receives a copy of the decoded colours before the
  * bake, or NULL when the texture has no pixels. Sets `*restored` to false
- * when the colour restoration fails. */
+ * when the colour restoration fails. Computes `light_source` before the
+ * restoration. */
 static bool xwau_bake_texture(const opt_texture_t* t, int base_shade, const OptGltfRestore* restore,
-							  const XwauGltfMaterial* xm, XwauBaked* out, uint8_t** colour, bool* restored) {
+							  const XwauGltfMaterial* xm, const XwauGltfAnim* anim, XwauBaked* out,
+							  uint8_t** colour, uint64_t light_source[2], bool* restored) {
 	memset(out, 0, sizeof *out);
 	*restored = true;
 	if (colour)
@@ -188,6 +279,7 @@ static bool xwau_bake_texture(const opt_texture_t* t, int base_shade, const OptG
 	uint8_t* rgba = OptGltf_DecodeTexture(t, base_shade);
 	if (!rgba)
 		return true; /* no pixels: the caller emits the missing-image material */
+	texture_light_source(t, rgba, xm, anim, light_source);
 	if (!OptGltf_RestoreTexture(restore, t, rgba)) {
 		free(rgba);
 		*restored = false;
@@ -237,23 +329,15 @@ void XwauGltf_AnimBase(uint8_t** colour, uint32_t w, uint32_t h, const XwauGltfA
 
 /* Bakes `rgba`, the decoded colors of texture `t`. The function takes
  * ownership of `rgba` and bakes it in place into out->base. `t` gives the
- * alpha, the illumination and the format. */
+ * alpha, the illumination and the format. If you change the results, raise
+ * LIGHT_SOURCE_VERSION. */
 bool XwauGltf_BakeRgba(const opt_texture_t* t, const XwauGltfMaterial* xm, uint8_t* rgba, XwauBaked* out) {
 	memset(out, 0, sizeof *out);
 	out->base = rgba;
 	const size_t n = (size_t)t->width * (size_t)t->height;
-	const bool bpp32 = t->bytes_per_texel == 4;
 	const bool transparent = t->alpha != NULL;
-	/* A shadeless transparent texture (cockpit glass) returns before the
-	   illumination branch (XwaD3dPixelShader.hlsl:80). A transparent `lit`
-	   texture is treated the same way, because the `lit` override cleared
-	   its Shadeless flag. A laser returns before it too, but a warhead
-	   doesn't. */
-	const bool has_illum = xm->projectile
-							   ? xm->projectile == XWAU_GLTF_WARHEAD && XwauGltf_TextureHasIllum(t)
-							   : XwauGltf_TextureHasIllum(t) && !(transparent && (xm->shadeless || xm->lit));
-	const bool glass = transparent && !xm->projectile && !xm->lit && !xm->shadeless &&
-					   !xm->alpha_isnt_glass && !xm->alpha_to_bloom && !has_illum;
+	const bool has_illum = xwau_has_illum(t, xm);
+	const bool glass = xwau_is_glass(t, xm, has_illum);
 	const float metallic = xm->projectile ? 0.0f : xwau_metallic(xm->metallic);
 	const float roughness = xm->projectile ? 1.0f : xwau_roughness(xm->glossiness);
 	const float glass_rough = XWAU_GLASS_ROUGHNESS;
@@ -275,10 +359,7 @@ bool XwauGltf_BakeRgba(const opt_texture_t* t, const XwauGltfMaterial* xm, uint8
 			xwau_laser_colour(c);
 		const float a = px[3] / 255.0f;
 
-		uint8_t illum = 0;
-		if (has_illum)
-			illum = bpp32 ? (t->illum ? t->illum[i] : 0)
-						  : (xwau_palette_lit(t->palette, t->pixels[i]) ? 0x7F : 0);
+		const uint8_t illum = has_illum ? xwau_texel_illum(t, i) : 0;
 		const float v = fmaxf(c[0], fmaxf(c[1], c[2]));
 		const float w = illum ? (transparent ? 1.0f : smoothstepf(0.75f, 0.85f, v)) *
 									smoothstepf(0.2f, 0.9f, 5.0f * illum / 255.0f)
@@ -541,8 +622,9 @@ bool XwauGltf_Bake(const opt_file_t* opt, const char* basename, const XwauGltfMa
 		const XwauGltfAnim* a = anims ? &anims[i] : NULL;
 		uint8_t* colour = NULL;
 		bool restored = true;
-		if (!xwau_bake_texture(t, base_shade, restore, &materials[i], &s->baked[i],
-							   a && a->anim_base ? &colour : NULL, &restored)) {
+		if (!xwau_bake_texture(t, base_shade, restore, &materials[i], a, &s->baked[i],
+							   a && a->anim_base ? &colour : NULL, out->textures[i].light_source,
+							   &restored)) {
 			if (restored)
 				Report(NULL, "out of memory (xwau bake)");
 			else

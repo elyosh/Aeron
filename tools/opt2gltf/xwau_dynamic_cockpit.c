@@ -213,7 +213,8 @@ static void color_to_linear(uint32_t color, float out[3]) {
 
 /* Bakes the base image of the cover (premultiplied colour, cover alpha) and
  * its lit texels. In PixelShaderDC, a texel with V * a >= 0.8 is shadeless and
- * 20% brighter. It shows no HUD, so its base alpha is 1. */
+ * 20% brighter. It shows no HUD, so its base alpha is 1. If you change the
+ * results, raise LIGHT_SOURCE_VERSION. */
 static bool bake_cover(XwauDynamicCockpitCover* cover) {
 	const size_t n = (size_t)cover->image.width * cover->image.height;
 	cover->base = (uint8_t*)malloc(n * 4);
@@ -525,10 +526,11 @@ bool XwauDynamicCockpit_Load(const char* dc_path, const opt_file_t* opt, const c
 		}
 		/* Without rectangles, XWAU draws the texture as it is, and the
 		 * section only erases HUD regions. */
+		const XwauDynamicCockpitCover* cover = NULL;
 		if (screen->rect_count == 0) {
 			screen->transparent = screen->hologram = screen->noisy = false;
 		} else if (section->cover[0] && !section->hologram) {
-			const XwauDynamicCockpitCover* cover = load_cover(out, section->cover, find, find_context, label);
+			cover = load_cover(out, section->cover, find, find_context, label);
 			if (cover) {
 				screen->cover_base =
 					(OptGltfImageView) { cover->base, cover->image.width, cover->image.height };
@@ -540,6 +542,10 @@ bool XwauDynamicCockpit_Load(const char* dc_path, const opt_file_t* opt, const c
 				screen->cover_emissive_strength = XWAU_GLTF_ILLUM_GAIN;
 			}
 		}
+		/* The light bakes read the cover and not the OPT texture. They also read
+		 * the brightness of the rectangles, which light_inputs.c hashes. */
+		XwauGltf_ImageLightSource(cover ? cover->image.rgba : NULL, cover ? cover->image.width : 0,
+								  cover ? cover->image.height : 0, screen->light_source);
 		holograms += screen->hologram ? 1 : 0;
 		rects += (int)screen->rect_count;
 		bound++;

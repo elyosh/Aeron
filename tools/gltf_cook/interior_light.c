@@ -1,7 +1,6 @@
 #include "interior_light.h"
 
 #include "cooked_glb.h"
-#include "emissive_light_bake.h"
 #include "emissive_light_blob.h"
 #include "emissive_light_gpu.h"
 #include "emissive_light_model.h"
@@ -19,9 +18,6 @@
 #include "aeron/collision/face_bvh.h"
 #include "aeron/time.h"
 #include "tool_log.h"
-
-#define XXH_INLINE_ALL
-#include "xxhash.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -589,71 +585,6 @@ static bool blur_probes(const InteriorProbes* probes, int jobs, AeronEmissiveLig
 	return ok;
 }
 
-bool interior_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, size_t size,
-							   const char* effects_dir, const InteriorEntry* entry,
-							   const AeronEmissiveLightSamples* samples, uint64_t hash[2]) {
-	uint8_t* bare = NULL;
-	size_t bare_size = 0;
-	bool removed = false;
-	uint64_t libraries[2] = { 0, 0 };
-	char error[256];
-	XXH3_state_t* state = XXH3_createState();
-	uint64_t source[2];
-	const bool has_source = glb_bytes_source_hash(glb, size, source);
-	bool ok = state && XXH3_128bits_reset(state) == XXH_OK &&
-			  (has_source || (aeron_gltf_cook_remove_interior_light(glb, size, &bare, &bare_size, &removed,
-																	error, sizeof error) &&
-							  (!effects_dir || emissive_hash_libraries(glb, size, effects_dir, libraries))));
-	if (ok) {
-		/* The settings that change the bake. The light strength only sets
-		 * the probes' intensity. */
-		/* The samples that the bake takes, with the defaults filled in, so
-		 * that a new default changes the hash. */
-		const uint32_t light_samples =
-			samples && samples->samples ? samples->samples : EMISSIVE_LIGHT_SAMPLES;
-		const uint32_t hot_samples =
-			samples && samples->hot_samples ? samples->hot_samples : EMISSIVE_LIGHT_HOT_SAMPLES;
-		/* A tunnel has no floor reflection, so the setting doesn't change
-		 * its key. */
-		const uint32_t floor_reflection =
-			entry->tunnel ? (uint32_t)INTERIOR_FLOOR_REFLECTION_AUTO : (uint32_t)entry->floor_reflection;
-		const uint32_t numbers[] = { INTERIOR_LIGHT_BAKE_VERSION,
-									 entry->bake,
-									 entry->has_box,
-									 floor_reflection,
-									 light_samples,
-									 hot_samples,
-									 has_source };
-		/* Only a tunnel's key includes these, so the other models keep the
-		 * keys they had before tunnels were baked. */
-		const uint32_t tunnel[] = { 1u, INTERIOR_LIGHT_TUNNEL_VERSION };
-		float box[6] = { 0 };
-		if (entry->has_box) {
-			memcpy(box, entry->box_min, sizeof entry->box_min);
-			memcpy(box + 3, entry->box_max, sizeof entry->box_max);
-		}
-		const uint64_t glb_size = bare_size;
-		XXH3_128bits_update(state, numbers, sizeof numbers);
-		if (entry->tunnel)
-			XXH3_128bits_update(state, tunnel, sizeof tunnel);
-		XXH3_128bits_update(state, box, sizeof box);
-		XXH3_128bits_update(state, denoiser_hash, 2 * sizeof *denoiser_hash);
-		if (has_source) {
-			XXH3_128bits_update(state, source, sizeof source);
-		} else {
-			XXH3_128bits_update(state, libraries, sizeof libraries);
-			XXH3_128bits_update(state, &glb_size, sizeof glb_size);
-			XXH3_128bits_update(state, bare, bare_size);
-		}
-		const XXH128_hash_t digest = XXH3_128bits_digest(state);
-		hash[0] = digest.low64;
-		hash[1] = digest.high64;
-	}
-	free(bare);
-	XXH3_freeState(state);
-	return ok;
-}
-
 InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, const char* name,
 											const Interior* interior, const InteriorEntry* entry,
 											const AeronEmissiveLightSamples* samples, const char* effects_dir,
@@ -728,9 +659,8 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 	float strength = entry->light_strength;
 	if (strength > PROBE_MAX_INTENSITY) {
 		ToolLog_Write(TOOL_LOG_WARNING,
-					  LOG_PREFIX
-					  "%s: the light strength %g is above the game's limit, so the probes use %g", name,
-					  strength, PROBE_MAX_INTENSITY);
+					  LOG_PREFIX "%s: the light strength %g is above the game's limit, so the probes use %g",
+					  name, strength, PROBE_MAX_INTENSITY);
 		strength = PROBE_MAX_INTENSITY;
 	}
 	InteriorProbesReport probes_report;

@@ -31,10 +31,10 @@ struct cJSON;
  * from a library's inputs: baking the images by kind, packing them, or
  * encoding them, including in the encoder (imgbake). Each library's index
  * records an inputs hash that includes this number, so the tools then
- * rebuild every library once. The cockpit light depends on the libraries,
- * so the mod importer also converts the models again instead of reusing
- * them with their light. */
-#define EFFECT_LIBRARY_BAKE_VERSION 5
+ * rebuild every library once. If the colours or the emission of the images
+ * change, also raise LIGHT_SOURCE_VERSION (xwau_gltf_material.h), because the
+ * light bakes read them. */
+#define EFFECT_LIBRARY_BAKE_VERSION 6
 
 #define EFFECT_LIBRARY_PAGE_SIZE 2176
 #define EFFECT_LIBRARY_IMAGE_MAX 1024  /* longest side; larger images are box-downscaled */
@@ -63,6 +63,8 @@ typedef struct EffectLibraryImage {
 	int max_size;      /* longest side cap; 0: EFFECT_LIBRARY_IMAGE_MAX, or EFFECT_LIBRARY_DETAIL_MAX
 						* for a detail image */
 	const float* crop; /* [x0, y0, x1, y1] written to the index, or NULL */
+	/* This is written to the index as `lightSource`, unless it is NULL. */
+	const char* light_source;
 } EffectLibraryImage;
 
 typedef struct EffectLibraryResult {
@@ -124,7 +126,9 @@ typedef bool (*EffectLibraryInputSource)(void* context, const char* name, uint8_
 /* Builds library file content `library` into `out_dir`, as
  * EffectLibrary_BuildLibrary does, with its inputs from `source` instead of
  * files. `label` names it in messages. The library is always built, and its
- * index records no inputs hash. */
+ * index records no inputs hash. It keeps the `lightSource` of the images.
+ * EffectLibrary_BuildLibrary doesn't, because someone may have edited the
+ * image files. */
 bool EffectLibrary_BuildFromInputs(const char* tool, const char* label, const struct cJSON* library,
 								   EffectLibraryInputSource source, void* context, const char* out_dir);
 

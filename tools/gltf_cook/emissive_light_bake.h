@@ -7,6 +7,7 @@
 #include "emissive_light_charts.h"
 
 #include "aeron/asset/flight_model.h"
+#include "cJSON.h"
 
 #include <stdbool.h>
 
@@ -24,17 +25,21 @@ typedef struct EmissiveBakeSettings {
 	AeronEmissiveLightGpu* gpu;
 } EmissiveBakeSettings;
 
+/* Reads the box and the texel size from the model root's `emissiveLight` key.
+ * When `key` is NULL, the defaults are used. Returns false and logs an error
+ * when a value is wrong. */
+bool emissive_light_read_settings(const cJSON* key, EmissiveBakeSettings* settings);
+
+/* Reads the `emissiveLightScale` of each material into a new array. *scales is
+ * NULL when no material has one. Returns false when a value is wrong, and logs
+ * an error, or when out of memory. */
+bool emissive_light_read_scales(const cJSON* json, float** scales);
+
 /* Bakes the model's level-0 triangles, with `bvh` over them. out->width is 0
  * when no surface gets light. Returns false on failure, with a message in the
  * tool log. Free *out with Aeron_FlightEmissiveLightFree. */
 bool emissive_light_bake(const AeronFlightModel* model, const AeronFaceBvh* bvh,
 						 const EmissiveBakeSettings* settings, AeronFlightEmissiveLight* out,
 						 AeronEmissiveLightReport* report);
-
-/* Hashes the files in `effects_dir` of the effect libraries that the GLB
- * `glb` names, with the libraries' names, for the input hash of a bake that
- * reads them. A file that doesn't exist is hashed as missing. Returns false
- * when the GLB can't be parsed or a file can't be read. */
-bool emissive_hash_libraries(const uint8_t* glb, size_t size, const char* effects_dir, uint64_t hash[2]);
 
 #endif

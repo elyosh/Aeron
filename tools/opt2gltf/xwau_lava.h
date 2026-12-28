@@ -32,6 +32,9 @@
 #include "xwau_library.h"
 
 #define XWAU_LAVA_LIBRARY "lava"
+/* Raise this when you change the frames. It is their `lightSource`, so models
+ * with lava then get new baked light keys. */
+#define XWAU_LAVA_VERSION 1u
 #define XWAU_LAVA_FRAMES 48
 #define XWAU_LAVA_SECONDS 4.0f
 #define XWAU_LAVA_SIZE 256

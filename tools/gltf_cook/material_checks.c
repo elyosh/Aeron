@@ -424,8 +424,8 @@ static bool check_tags(Check* c, const cJSON* in) {
 /* A material's AERON_flight_model object. */
 static bool check_material(Check* c, const char* json) {
 	/* The cook checks `skins` when it expands them (skin_layers.h). */
-	static const char* const fields[] = { "buttons", "flipbooks", "damage", "details",
-										  "energy",  "screen",    "skins",  "tags" };
+	static const char* const fields[] = { "buttons",     "flipbooks", "damage", "details", "energy",
+										  "lightSource", "screen",    "skins",  "tags" };
 	cJSON* object = cJSON_Parse(json);
 	const cJSON* books = cJSON_GetObjectItemCaseSensitive(object, "flipbooks");
 	const cJSON* damage = cJSON_GetObjectItemCaseSensitive(object, "damage");

@@ -85,6 +85,9 @@ typedef struct {
 	/* For each material, the given material whose skin layers it writes
 	 * (OptGltfMaterial.skins), or NULL. Copies of a material share it. */
 	const OptGltfMaterial** material_given;
+	/* Each entry points to the material's `lightSource`, or is NULL. Copies of
+	 * a material point to the same one. */
+	const uint64_t** material_light_source;
 	cgltf_mesh* meshes;
 	size_t meshes_count;
 	cgltf_primitive* primitives;

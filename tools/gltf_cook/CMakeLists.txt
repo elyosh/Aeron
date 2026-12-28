@@ -9,7 +9,8 @@ target_include_directories(aeron_gltf_cook_lib
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
     PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/cgltf)
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/cgltf
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/xxhash)
 
 target_link_libraries(aeron_gltf_cook_lib PUBLIC imgbake aeron_cgltf PRIVATE aeron_cjson aeron_tool_log)
 if(NOT MSVC)
@@ -72,7 +73,7 @@ if(AERON_BUILD_TOOLS)
         emissive_light_gpu_bake.c emissive_light_gpu_batches.c emissive_light_gpu_bounce.c
         emissive_light_gpu_points.c emissive_light_gpu_rays.c
         emissive_light_denoise.c effect_library_texels.c interior.c interior_light.c interior_probes.c
-        interior_settings.c light_block.c light_image.c light_levels.c light_pack.c ship_light.c
+        interior_settings.c light_block.c light_image.c light_inputs.c light_levels.c light_pack.c ship_light.c
         ship_light_file.c ship_light_skins.c static_lightmap.c)
     target_include_directories(aeron_gltf_cook_tool PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     target_include_directories(aeron_gltf_cook_tool PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/bcdec

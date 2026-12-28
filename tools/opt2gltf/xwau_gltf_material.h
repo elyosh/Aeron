@@ -135,6 +135,17 @@ float XwauGltf_Unlit(const XwauGltfMaterial* xm);
  * projectile, its linear colour divided by its largest value. */
 float XwauGltf_EmissiveStrength(const XwauGltfMaterial* xm);
 
+/* Raise this when the converter gives a texture, skin, screen cover or effect
+ * image other colours, transparency, roughness, metalness or emission than
+ * before. It changes every `lightSource` (tools/extensions/AERON_flight_model,
+ * "Materials"), and so the baked light keys. If you forget it, players download
+ * light that was baked with the old materials. */
+#define LIGHT_SOURCE_VERSION 1u
+
+/* Computes the `lightSource` of a skin, a screen cover or an effect image. For
+ * a screen without a cover, `rgba` is NULL and the size is 0. */
+void XwauGltf_ImageLightSource(const uint8_t* rgba, uint32_t width, uint32_t height, uint64_t hash[2]);
+
 /* The baked materials of an OPT: one per texture, the untextured one, and
  * the skin variants. This struct owns the images they use, so it must
  * outlive the documents built from it. */

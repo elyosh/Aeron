@@ -1,7 +1,6 @@
 #include "ship_light.h"
 
 #include "cooked_glb.h"
-#include "emissive_light_bake.h"
 #include "emissive_light_blob.h"
 #include "emissive_light_model.h"
 #include "emissive_light_trace.h"
@@ -18,9 +17,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#define XXH_INLINE_ALL
-#include "xxhash.h"
 
 #define BAKE_NAME "ship light"
 #define LOG_PREFIX "[aeron_gltf_cook] " BAKE_NAME ": "
@@ -97,106 +93,6 @@ bool ship_light_material_scales(const AeronGltfModel* render, const ShipLightSki
 		*count += skip;
 	}
 	return true;
-}
-
-static int compare_names(const void* a, const void* b) {
-	return strcmp(*(const char* const*)a, *(const char* const*)b);
-}
-
-/* Finds the components that a bake leaves out: those of `look`, or of the
- * model's own `Default` profile, `own`, when `look` is NULL. Returns whether
- * they are the same as the components of `own`. */
-static bool hidden_components(const AeronFlightLook* look, const uint32_t own[8], int component_count,
-							  uint32_t hidden[8]) {
-	memcpy(hidden, look ? look->hidden : own, 8 * sizeof *hidden);
-	ship_light_clip_hidden(hidden, component_count);
-	return memcmp(hidden, own, 8 * sizeof *hidden) == 0;
-}
-
-/* Does the same for the model in `glb`, and sets *own_profile to the
- * result. Returns false when the GLB can't be parsed. */
-static bool glb_hidden_components(const uint8_t* glb, size_t size, const AeronFlightLook* look,
-								  uint32_t hidden[8], bool* own_profile) {
-	Glb g = { 0 };
-	int* components = NULL;
-	int count = 0, root = 0;
-	const bool ok = glb_parse(glb, size, &g) && glb_flight_hierarchy(g.json, &root, &components, &count);
-	if (ok) {
-		uint32_t own[8];
-		ship_light_own_hidden(g.json, root, count, own);
-		*own_profile = hidden_components(look, own, count, hidden);
-	}
-	free(components);
-	glb_free(&g);
-	return ok;
-}
-
-bool ship_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, size_t size,
-						   const char* effects_dir, const AeronFlightLook* look,
-						   const ShipLightSkippedTags* skipped, const AeronEmissiveLightSamples* samples,
-						   uint64_t hash[2]) {
-	uint32_t hidden[8];
-	bool own_profile = true;
-	if (look && !glb_hidden_components(glb, size, look, hidden, &own_profile))
-		return false;
-	uint8_t* bare = NULL;
-	size_t bare_size = 0;
-	bool removed = false;
-	uint64_t libraries[2] = { 0, 0 };
-	char error[256];
-	const uint32_t tag_count = skipped ? skipped->count : 0;
-	const char** tags = malloc((tag_count ? tag_count : 1) * sizeof *tags);
-	XXH3_state_t* state = XXH3_createState();
-	uint64_t source[2];
-	const bool has_source = glb_bytes_source_hash(glb, size, source);
-	bool ok = tags && state && XXH3_128bits_reset(state) == XXH_OK &&
-			  (has_source || (aeron_gltf_cook_remove_ship_light(glb, size, &bare, &bare_size, &removed, error,
-																sizeof error) &&
-							  (!effects_dir || emissive_hash_libraries(glb, size, effects_dir, libraries))));
-	if (ok) {
-		/* The samples that the bake takes, with the defaults filled in, so
-		 * that a new default changes the hash. */
-		const uint32_t light_samples =
-			samples && samples->samples ? samples->samples : EMISSIVE_LIGHT_SAMPLES;
-		const uint32_t hot_samples =
-			samples && samples->hot_samples ? samples->hot_samples : EMISSIVE_LIGHT_HOT_SAMPLES;
-		const uint32_t numbers[] = { SHIP_LIGHT_BAKE_VERSION,
-									 AERON_FLIGHT_EMISSIVE_LIGHT_VERSION,
-									 light_samples,
-									 hot_samples,
-									 has_source,
-									 tag_count };
-		XXH3_128bits_update(state, numbers, sizeof numbers);
-		XXH3_128bits_update(state, denoiser_hash, 2 * sizeof *denoiser_hash);
-		/* Sorted, so that the caller's order doesn't change the key. */
-		for (uint32_t k = 0; k < tag_count; ++k)
-			tags[k] = skipped->names[k];
-		qsort(tags, tag_count, sizeof *tags, compare_names);
-		for (uint32_t k = 0; k < tag_count; ++k)
-			XXH3_128bits_update(state, tags[k], strlen(tags[k]) + 1);
-		if (has_source) {
-			XXH3_128bits_update(state, source, sizeof source);
-		} else {
-			const uint64_t glb_size = bare_size;
-			XXH3_128bits_update(state, libraries, sizeof libraries);
-			XXH3_128bits_update(state, &glb_size, sizeof glb_size);
-			XXH3_128bits_update(state, bare, bare_size);
-		}
-		/* The variants follow the hidden components, so a look without
-		 * variants has the key that it had before looks could have them. */
-		const bool variants = look && ship_light_has_variants(look);
-		if (!own_profile || variants)
-			XXH3_128bits_update(state, hidden, sizeof hidden);
-		if (variants)
-			XXH3_128bits_update(state, look->variants, sizeof look->variants);
-		const XXH128_hash_t digest = XXH3_128bits_digest(state);
-		hash[0] = digest.low64;
-		hash[1] = digest.high64;
-	}
-	free(bare);
-	free(tags);
-	XXH3_freeState(state);
-	return ok;
 }
 
 struct ShipLightModel {
@@ -348,7 +244,9 @@ ShipLightResult ship_light_bake(ShipLightModel* m, const char* name, const Aeron
 	uint32_t hidden_triangles = 0;
 	if (look)
 		baked = *look;
-	const bool own_profile = hidden_components(look, m->own_hidden, m->component_count, baked.hidden);
+	else
+		memcpy(baked.hidden, m->own_hidden, sizeof baked.hidden);
+	ship_light_clip_hidden(baked.hidden, m->component_count);
 	uint8_t* left_out = mark_hidden(&m->model, baked.hidden, &hidden_triangles);
 	if (!use_materials(m, look)) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: the model doesn't have this skin", name);
@@ -394,7 +292,7 @@ ShipLightResult ship_light_bake(ShipLightModel* m, const char* name, const Aeron
 	}
 	static_lightmap_log(BAKE_NAME, name, &surface, &surface_report);
 	if (!aeron_emissive_light_write(surface.block, &block, &block_size) ||
-		!ship_light_pack(key, block, block_size, &baked, own_profile, pack, pack_size)) {
+		!ship_light_pack(key, block, block_size, &baked, pack, pack_size)) {
 		ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "%s: out of memory", name);
 		goto done;
 	}
@@ -406,7 +304,8 @@ ShipLightResult ship_light_bake(ShipLightModel* m, const char* name, const Aeron
 	}
 	char levels[96] = "";
 	if (surface_report.level_count == 1)
-		snprintf(levels, sizeof levels, ", one lower level of %u triangles", surface_report.level_triangles[0]);
+		snprintf(levels, sizeof levels, ", one lower level of %u triangles",
+				 surface_report.level_triangles[0]);
 	else if (surface_report.level_count)
 		snprintf(levels, sizeof levels, ", lower levels of %u and %u triangles",
 				 surface_report.level_triangles[0], surface_report.level_triangles[1]);

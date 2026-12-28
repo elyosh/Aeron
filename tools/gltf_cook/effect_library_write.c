@@ -153,6 +153,8 @@ bool EffectLibrary_Write(const char* tool, const char* out_dir, const char* name
 				if (im->crop)
 					fprintf(f, ", crop: [%g, %g, %g, %g]", (double)im->crop[0], (double)im->crop[1],
 							(double)im->crop[2], (double)im->crop[3]);
+				if (im->light_source)
+					fprintf(f, ", lightSource: \"%s\"", im->light_source);
 				fprintf(f, " }\n");
 			}
 			ok = fclose(f) == 0;

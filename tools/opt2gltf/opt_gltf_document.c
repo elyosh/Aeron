@@ -203,6 +203,7 @@ bool opt_gltf_prune_unused(OptGltfDocument* document) {
 		gb->material_buttons[kept] = gb->material_buttons[m];
 		if (gb->material_given)
 			gb->material_given[kept] = gb->material_given[m];
+		gb->material_light_source[kept] = gb->material_light_source[m];
 		to[m] = kept++;
 	}
 	for (size_t p = 0; p < gb->primitives_count; ++p) {
@@ -333,6 +334,7 @@ void OptGltf_Free(OptGltfDocument* document) {
 	free(gb->material_screen);
 	free(gb->material_buttons);
 	free(gb->material_given);
+	free(gb->material_light_source);
 	free(gb->meshes);
 	free(gb->primitives);
 	free(gb->attributes);

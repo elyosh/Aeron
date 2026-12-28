@@ -258,7 +258,6 @@ bool emissive_lamp_groups(const EmissiveLampInput* in, EmissiveLampGroups* out) 
 					denominator[g] > 0.0 ? (float)(n / denominator[g]) : 0.0f;
 			}
 
-
 done:
 	free(lum);
 	free(brightest);
@@ -703,20 +702,18 @@ static bool has_static_emission(const AeronGltfMaterial* m) {
 		   (m->emissive_factor[0] > 0.0f || m->emissive_factor[1] > 0.0f || m->emissive_factor[2] > 0.0f);
 }
 
-/* A flipbook that gives light: an emissive flipbook, or a colour flipbook
- * drawn partly unlit. */
-static bool light_flipbook(const AeronGltfFlipbook* book) {
+bool emissive_light_flipbook(const AeronGltfFlipbook* book) {
 	return book->layer == AERON_ANIM_LAYER_ILLUMINATION || book->unlit > 0.0f;
 }
 
 static bool animated(const AeronGltfModel* render, const AeronGltfMaterial* m) {
 	for (uint32_t f = m->flipbook_first; f < m->flipbook_first + m->flipbook_count; ++f)
-		if (light_flipbook(&render->flipbooks[f]))
+		if (emissive_light_flipbook(&render->flipbooks[f]))
 			return true;
 	return false;
 }
 
-static bool is_screen(const AeronGltfMaterial* m) {
+bool emissive_is_screen(const AeronGltfMaterial* m) {
 	return m->screen_count && !(m->screen_flags & AERON_GLTF_SCREEN_HOLOGRAM);
 }
 
@@ -844,7 +841,7 @@ static uint32_t material_images(Builder* b, const AeronGltfMaterial* m, Image* i
 	images[0] = (Image) { .kind = IMAGE_STATIC };
 	for (uint32_t f = m->flipbook_first; f < m->flipbook_first + m->flipbook_count; ++f) {
 		const AeronGltfFlipbook* book = &render->flipbooks[f];
-		if (!light_flipbook(book))
+		if (!emissive_light_flipbook(book))
 			continue;
 		const bool emissive = book->layer == AERON_ANIM_LAYER_ILLUMINATION;
 		for (uint32_t i = book->frame_first; i < book->frame_first + book->frame_count; ++i) {
@@ -906,7 +903,7 @@ static void usual_light(const AeronGltfModel* render, const AeronGltfMaterial* m
 			if (book->layer == (uint32_t)layer && book->state == AERON_ANIM_STATE_ALWAYS)
 				always = book;
 		}
-	if (!always || !light_flipbook(always) || !always->frame_count) {
+	if (!always || !emissive_light_flipbook(always) || !always->frame_count) {
 		usual[0] = 1.0f;
 		return;
 	}
@@ -930,7 +927,7 @@ static bool static_shows(const AeronGltfModel* render, const AeronGltfMaterial* 
 	for (uint32_t f = m->flipbook_first; f < m->flipbook_first + m->flipbook_count; ++f) {
 		const AeronGltfFlipbook* book = &render->flipbooks[f];
 		for (uint32_t i = book->frame_first;
-			 light_flipbook(book) && i < book->frame_first + book->frame_count; ++i)
+			 emissive_light_flipbook(book) && i < book->frame_first + book->frame_count; ++i)
 			if (frame_rows[i] == 0)
 				return true;
 	}
@@ -1178,9 +1175,7 @@ static bool build_animated(Builder* b, uint32_t material, Image* images, uint32_
 	return ok;
 }
 
-/* The brightest light that a screen material's rects can show, before the
- * image radiance and the display strength. */
-static float screen_peak(const AeronGltfModel* render, const AeronGltfMaterial* m) {
+float emissive_screen_peak(const AeronGltfModel* render, const AeronGltfMaterial* m) {
 	float peak = 0.0f;
 	for (uint32_t r = m->screen_first; r < m->screen_first + m->screen_count && r < render->screen_rect_count;
 		 ++r) {
@@ -1207,7 +1202,7 @@ static bool build_screen(Builder* b, uint32_t material) {
 	uint8_t parts[256];
 	const uint32_t part_count = point_parts(raw, NULL, parts);
 	const float scale = material_scale(b, material);
-	const float peak = EMISSIVE_IMAGE_RADIANCE * DISPLAY_STRENGTH * screen_peak(render, m);
+	const float peak = EMISSIVE_IMAGE_RADIANCE * DISPLAY_STRENGTH * emissive_screen_peak(render, m);
 	for (uint32_t p = 0; p < part_count; ++p) {
 		uint32_t n = 0;
 		for (uint32_t k = 0; k < raw->count; ++k)
@@ -1477,7 +1472,7 @@ static bool build(const EmissiveEmitterInput* input, Surfaces* surfaces, Emissiv
 		if (material_scale(&b, m) > 0.0f && animated(render, &render->materials[m]))
 			ok = build_animated(&b, m, images, image_capacity);
 	for (uint32_t m = 0; ok && m < render->material_count; ++m)
-		if (material_scale(&b, m) > 0.0f && is_screen(&render->materials[m]))
+		if (material_scale(&b, m) > 0.0f && emissive_is_screen(&render->materials[m]))
 			ok = build_screen(&b, m);
 	if (ok && input->even && surfaces->count) {
 		memset(surfaces->points, 0, surfaces->count * sizeof *surfaces->points);

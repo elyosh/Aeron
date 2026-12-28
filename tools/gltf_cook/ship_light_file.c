@@ -27,7 +27,7 @@
 #define COMPONENTS 256
 #define HIDDEN_WORDS (COMPONENTS / 32)
 #define SET_BYTES (COMPONENTS / 8) /* of a set of components or variants, in a pack */
-#define KEY_TEXT 33 /* fits 32 hex digits and the terminating zero */
+#define KEY_TEXT 33                /* fits 32 hex digits and the terminating zero */
 
 /* Adds the numbers in the array `list` to a set of components or variants.
  * Returns false when an item isn't a number from 0 to 255. */
@@ -157,7 +157,7 @@ bool ship_light_list_profiles(const char* json, size_t size, const char* craft_j
 	return ok;
 }
 
-bool ship_light_has_variants(const AeronFlightLook* look) {
+static bool has_variants(const AeronFlightLook* look) {
 	static const uint32_t none[HIDDEN_WORDS];
 	return memcmp(look->variants, none, sizeof none) != 0;
 }
@@ -177,15 +177,14 @@ static void unpack_set(const uint8_t* bytes, uint32_t set[HIDDEN_WORDS]) {
 }
 
 bool ship_light_pack(const uint64_t key[2], const uint8_t* block, size_t block_size,
-					 const AeronFlightLook* look, bool own_profile, uint8_t** pack, size_t* pack_size) {
+					 const AeronFlightLook* look, uint8_t** pack, size_t* pack_size) {
 	uint8_t hidden[SET_BYTES], variants[SET_BYTES];
-	LightPackPart parts[3] = { { LIGHT_PACK_SHIP_LIGHT_BLOCK, block, block_size } };
-	uint32_t count = 1;
+	LightPackPart parts[3] = { { LIGHT_PACK_SHIP_LIGHT_BLOCK, block, block_size },
+							   { LIGHT_PACK_HIDDEN_PARTS, hidden, sizeof hidden } };
+	uint32_t count = 2;
 	pack_set(look->hidden, hidden);
 	pack_set(look->variants, variants);
-	if (!own_profile)
-		parts[count++] = (LightPackPart) { LIGHT_PACK_HIDDEN_PARTS, hidden, sizeof hidden };
-	if (ship_light_has_variants(look))
+	if (has_variants(look))
 		parts[count++] = (LightPackPart) { LIGHT_PACK_VARIANTS, variants, sizeof variants };
 	return light_pack_write(key, 0, parts, count, pack, pack_size);
 }
@@ -198,18 +197,16 @@ typedef struct Light {
 	AeronFlightLook look;
 } Light;
 
-/* Reads the light of a pack for a model whose own `Default` profile hides
- * `own`. Returns false with the reason in `error`. */
-static bool read_pack(const ShipLightPack* in, const uint32_t own[HIDDEN_WORDS], Light* light, char* error,
-					  size_t error_size) {
+/* Reads the light of a pack. Returns false with the reason in `error`. */
+static bool read_pack(const ShipLightPack* in, Light* light, char* error, size_t error_size) {
 	LightPack pack;
 	if (!light_pack_read(in->bytes, in->size, NULL, &pack, error, error_size))
 		return false;
 	const LightPackPart* block = light_pack_find(&pack, LIGHT_PACK_SHIP_LIGHT_BLOCK);
 	const LightPackPart* hidden = light_pack_find(&pack, LIGHT_PACK_HIDDEN_PARTS);
 	const LightPackPart* variants = light_pack_find(&pack, LIGHT_PACK_VARIANTS);
-	if (!block || pack.part_count != 1u + (hidden != NULL) + (variants != NULL) ||
-		(hidden && hidden->size != SET_BYTES) || (variants && variants->size != SET_BYTES)) {
+	if (!block || !hidden || pack.part_count != 2u + (variants != NULL) || hidden->size != SET_BYTES ||
+		(variants && variants->size != SET_BYTES)) {
 		snprintf(error, error_size, "the pack doesn't come from the ship light bake");
 		return false;
 	}
@@ -217,9 +214,7 @@ static bool read_pack(const ShipLightPack* in, const uint32_t own[HIDDEN_WORDS],
 	memcpy(light->key, pack.key, sizeof light->key);
 	light->block = block->bytes;
 	light->block_size = block->size;
-	memcpy(light->look.hidden, own, sizeof light->look.hidden);
-	if (hidden)
-		unpack_set(hidden->bytes, light->look.hidden);
+	unpack_set(hidden->bytes, light->look.hidden);
 	if (variants)
 		unpack_set(variants->bytes, light->look.variants);
 	return true;
@@ -269,7 +264,7 @@ static bool add_light(Glb* glb, cJSON* parent, bool default_look, const Light* l
 		!cJSON_AddStringToObject(reference, "key", text))
 		return false;
 	return add_set(reference, "hidden", light->look.hidden) &&
-		   (!ship_light_has_variants(&light->look) || add_set(reference, "variants", light->look.variants));
+		   (!has_variants(&light->look) || add_set(reference, "variants", light->look.variants));
 }
 
 /* Loads the new model as the game does, and checks that every light fits
@@ -337,10 +332,8 @@ bool ship_light_write(const uint8_t* glb, size_t size, const ShipLightPack* pack
 		snprintf(error, error_size, "the model already has the light block of another bake");
 		goto done;
 	}
-	uint32_t own[HIDDEN_WORDS];
-	ship_light_own_hidden(g.json, root, component_count, own);
 	for (uint32_t i = 0; i < count; ++i)
-		if (!read_pack(&packs[i], own, &lights[i], error, error_size))
+		if (!read_pack(&packs[i], &lights[i], error, error_size))
 			goto done;
 	/* Sort the looks so that the order of the packs doesn't change the file. */
 	if (count > 2)
@@ -435,17 +428,18 @@ bool ship_light_extract(const uint8_t* glb, size_t size, const uint64_t key[2], 
 		snprintf(error, error_size, "the model's light block isn't inside the file");
 		goto done;
 	}
-	uint32_t own[HIDDEN_WORDS];
 	AeronFlightLook baked = { 0 };
-	ship_light_own_hidden(g.json, root, component_count, own);
 	const cJSON* hidden = cJSON_GetObjectItemCaseSensitive(reference, "hidden");
 	const cJSON* variants = cJSON_GetObjectItemCaseSensitive(reference, "variants");
 	if ((hidden && !read_set(hidden, baked.hidden)) || (variants && !read_set(variants, baked.variants))) {
 		snprintf(error, error_size, "the light's `hidden` or `variants` list isn't valid");
 		goto done;
 	}
-	const bool own_profile = !hidden || memcmp(baked.hidden, own, sizeof own) == 0;
-	ok = ship_light_pack(key, block, block_size, &baked, own_profile, pack, pack_size);
+	/* Older versions didn't write the hidden parts when they were the ones
+	 * that the model's own `Default` profile hides. */
+	if (!hidden)
+		ship_light_own_hidden(g.json, root, component_count, baked.hidden);
+	ok = ship_light_pack(key, block, block_size, &baked, pack, pack_size);
 	if (!ok)
 		snprintf(error, error_size, "out of memory");
 

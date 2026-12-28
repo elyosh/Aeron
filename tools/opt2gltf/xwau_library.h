@@ -27,13 +27,6 @@
 
 #include "xwau_config.h"
 
-/* Raise this version number when a change, including to
- * xwau_effect_bake.c, changes the libraries made from XWAU's images (the
- * library files and their input images) for the same installation. The
- * cockpit light depends on the libraries, so the mod importer then converts
- * the models again instead of reusing them with their light. */
-#define XWAU_LIBRARY_VERSION 1
-
 struct cJSON;
 
 /* Writes every library that the models in `inputs` use into

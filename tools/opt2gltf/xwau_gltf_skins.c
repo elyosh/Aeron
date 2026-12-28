@@ -129,6 +129,7 @@ static void mr_texel(const XwauBaked* b, size_t i, uint8_t out[4]) {
  * channels its layers carry. */
 typedef struct LayerCandidate {
 	size_t skin;
+	uint64_t light_source[2];
 	uint8_t* base;                     /* baked base color, the skin's alpha as coverage */
 	uint8_t* emissive;                 /* baked emissive, NULL when neither it nor the texture emits */
 	uint8_t* mr;                       /* baked metallic-roughness */
@@ -143,7 +144,8 @@ static void candidate_free(LayerCandidate* c) {
 }
 
 /* Bakes skin `skin` (image `img`) on texture `ti`: the skin's colors with the
- * texture's alpha, illumination and material. */
+ * texture's alpha, illumination and material. If you change the results, raise
+ * LIGHT_SOURCE_VERSION. */
 static bool layer_bake(const opt_file_t* opt, int base_shade, const XwauGltfMaterial* xwau,
 					   const XwauGltfAnim* anims, const XwauBaked* own, int32_t ti,
 					   const OptGltfImageView* img, LayerCandidate* out) {
@@ -163,6 +165,9 @@ static bool layer_bake(const opt_file_t* opt, int base_shade, const XwauGltfMate
 		return false;
 	}
 	XwauGltf_AnimBase(&colour, w, h, a, &lay);
+	/* The layer also depends on the texture's alpha, illumination and material,
+	 * but the `lightSource` of the base material already covers them. */
+	XwauGltf_ImageLightSource(img->rgba, w, h, out->light_source);
 	out->base = (uint8_t*)malloc(n * 4);
 	out->mr = (uint8_t*)malloc(n * 4);
 	out->emissive = lay.emissive || own->emissive ? (uint8_t*)malloc(n * 4) : NULL;
@@ -211,6 +216,7 @@ static bool layers_finish(XwauGltfSkins* s, const char* basename, int32_t ti, ui
 		const char* skin = s->skin_names[in->skin];
 		memset(out, 0, sizeof *out);
 		out->skin = skin;
+		memcpy(out->light_source, in->light_source, sizeof out->light_source);
 		out->base.view = (OptGltfImageView) { keep_pixels(s, in->base, n * 4, sizes), w, h };
 		in->base = NULL;
 		out->base.name = keep(s, "skin_%s_Tex%02d", skin, (int)ti);

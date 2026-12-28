@@ -74,9 +74,11 @@ typedef struct AeronGltfCookInput {
 	size_t bin_size;
 	AeronGltfCookUriImageSource images;
 	void* images_context;
-	/* The cook writes these two values in the cooked model as its
-	 * `sourceHash` (cooked_glb.h). With NULL, the model gets none. */
-	const uint64_t* source_hash;
+	/* By default, the cook removes the `lightSource` of the materials
+	 * (tools/extensions/AERON_flight_model, "Materials"), because someone may
+	 * have edited the materials after the conversion. Set this to keep it, for
+	 * a glTF that comes straight from the converter. */
+	bool keep_light_sources;
 } AeronGltfCookInput;
 
 /* Cooker tunables. Pass NULL for all-defaults; partial structs are not

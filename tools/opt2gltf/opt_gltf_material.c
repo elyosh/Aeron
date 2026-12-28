@@ -179,6 +179,7 @@ cgltf_material* opt_gltf_promoted_material(GltfBuild* build, cgltf_material* bas
 		build->material_screen[copy - build->materials] = build->material_screen[index];
 		build->material_buttons[copy - build->materials] = build->material_buttons[index];
 		build->material_given[copy - build->materials] = build->material_given[index];
+		build->material_light_source[copy - build->materials] = build->material_light_source[index];
 	}
 	*slot = copy;
 	return copy;
@@ -434,6 +435,7 @@ static bool skins_json(const OptGltfDocument* document, cJSON* entry, const OptG
 		if (ok && strength > 0.0f)
 			ok = OptJson_Add(object, "emissiveStrength",
 							 cJSON_CreateNumber(strength * document->gb.emission_radiance));
+		ok = ok && OptJson_AddHash(object, "lightSource", layer->light_source);
 	}
 	return ok;
 }
@@ -511,6 +513,9 @@ bool opt_gltf_material_extensions(OptGltfDocument* document, unsigned* common_en
 				tags = OptJson_AddArray(entry, "tags");
 			ok = tags && OptJson_Add(tags, NULL, cJSON_CreateString(given->tags[t]));
 		}
+		const uint64_t* light_source = gb->material_light_source ? gb->material_light_source[m] : NULL;
+		if (ok && light_source)
+			ok = OptJson_AddHash(entry, "lightSource", light_source);
 		if (ok && entry->child) {
 			char* printed = cJSON_PrintUnformatted(entry);
 			cgltf_extension* extension = (cgltf_extension*)calloc(1, sizeof *extension);
@@ -669,12 +674,14 @@ bool opt_gltf_prepare_textures(Build* b) {
 	gb->material_screen = (const char**)calloc(materials, sizeof *gb->material_screen);
 	gb->material_buttons = (const char**)calloc(materials, sizeof *gb->material_buttons);
 	gb->material_given = (const OptGltfMaterial**)calloc(materials, sizeof *gb->material_given);
+	gb->material_light_source = (const uint64_t**)calloc(materials, sizeof *gb->material_light_source);
 	b->document->image_pixels =
 		(OptGltfOwnedImage*)calloc(images ? images : 1, sizeof *b->document->image_pixels);
 	b->document->image_pixels_count = images;
 	b->image_count = images;
 	if (!gb->images || !gb->textures || !gb->materials || !gb->material_anim || !gb->material_screen ||
-		!gb->material_buttons || !gb->material_given || !b->document->image_pixels)
+		!gb->material_buttons || !gb->material_given || !gb->material_light_source ||
+		!b->document->image_pixels)
 		return opt_gltf_build_fail(b, "out of memory (textures)");
 	b->image_slot = (size_t)opt->texture_count;
 	return true;
@@ -886,6 +893,7 @@ static bool screen_material(Build* b, int32_t i, cgltf_material* mat) {
 	}
 	if (!screen_apply(b->gb, mat, s, base, glow))
 		return opt_gltf_build_fail(b, "out of memory (screen)");
+	b->gb->material_light_source[i] = s->light_source;
 	return true;
 }
 
@@ -940,8 +948,10 @@ static bool texture_material(Build* b, int32_t i) {
 	}
 	if (b->tex_emissive[i])
 		stock_emissive(b, i, mat);
-	if (given && rgba)
+	if (given && rgba) {
 		given_material(b, mat, given);
+		gb->material_light_source[i] = given->light_source;
+	}
 	if (b->buttons && b->buttons[i])
 		gb->material_buttons[mat - gb->materials] = b->buttons[i];
 	return !(b->screens && b->screens[i].present) || screen_material(b, i, mat);

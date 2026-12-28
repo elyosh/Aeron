@@ -80,6 +80,11 @@ texels on their longer side, detail images at 2048, or `maxSize`.
 `crop: [x0, y0, x1, y1]` (blast marks) records the part of the image that
 the classic texture's `[0, 1]` maps to.
 
+The mod importer also writes `lightSource`, a hash of the original image in the
+mod. It uses it to know whether a model that shows the image can reuse baked
+light. Don't write it yourself. `--library` doesn't copy it to the index,
+because the image files may have changed since the import.
+
 A detail image repeats over a whole material and is seen both up close and
 far away, so it fills a page of its own, resampled to the page size, and
 uses every mip level. Paint it so that it tiles. The other images share

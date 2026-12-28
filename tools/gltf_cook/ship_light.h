@@ -153,27 +153,6 @@ typedef struct ShipLightReport {
 	char summary[384];
 } ShipLightReport;
 
-/* Computes the key of a bake of the cooked GLB `glb`, without a GPU. It
- * hashes the model's `sourceHash` (cooked_glb.h), the skipped tags, the
- * samples, `denoiser_hash` (aeron_emissive_light_denoiser_hash) and
- * SHIP_LIGHT_BAKE_VERSION, so every machine computes the same key for the
- * same model of the same mod. A model without a `sourceHash` gets a hash of
- * the effect library files that it names and of its own bytes instead,
- * which differs between machines. Those bytes leave out an earlier ship
- * light, so a baked model keeps the key it had before its bake. The order
- * of the tags doesn't change the key. `samples` may be NULL for the
- * defaults.
- *
- * A `look` that isn't the default one is hashed too. A `look` that is the
- * same as the default one gives the same key as NULL, so it gets the same
- * light pack.
- *
- * Returns false if the GLB can't be parsed or a file can't be read. */
-bool ship_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, size_t size,
-						   const char* effects_dir, const AeronFlightLook* look,
-						   const ShipLightSkippedTags* skipped, const AeronEmissiveLightSamples* samples,
-						   uint64_t hash[2]);
-
 typedef struct ShipLightModel ShipLightModel;
 
 /* Opens the cooked GLB `glb` (named `name` in messages). An earlier ship
@@ -188,7 +167,7 @@ void ship_light_close(ShipLightModel* model);
 
 /* Bakes one look of the model, with the light step's `samples` (NULL for
  * the defaults). `name` names the model and the look in messages, and `key`
- * is the key of the bake (ship_light_input_hash). On SHIP_LIGHT_BAKED, *pack
+ * is the key of the bake (light_inputs_ship_key). On SHIP_LIGHT_BAKED, *pack
  * is the light pack, which the caller frees, and *report gives the result
  * for the caller to log. Otherwise *pack stays NULL. The details go to the
  * tool log.

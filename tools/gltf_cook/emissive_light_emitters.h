@@ -181,6 +181,20 @@ uint64_t emissive_emitters_scene_bytes(const EmissiveEmitters* emitters);
 float emissive_emitter_bound(const EmissiveEmitters* emitters, uint32_t e, const float min[3],
 							 const float max[3], float min_distance);
 
+/* light_inputs.c also uses the three functions below, to compute the keys.
+ *
+ * emissive_light_flipbook returns true when a flipbook emits light. A colour
+ * flipbook does when it is drawn partly unlit. */
+bool emissive_light_flipbook(const AeronGltfFlipbook* book);
+
+/* Returns true when the material is a screen that emits light. Holograms don't
+ * emit light. */
+bool emissive_is_screen(const AeronGltfMaterial* m);
+
+/* Returns the maximum brightness of a screen's rects. The caller multiplies it
+ * by the image radiance and the display strength. */
+float emissive_screen_peak(const AeronGltfModel* render, const AeronGltfMaterial* m);
+
 /* ---- Lamp groups --------------------------------------------------------- */
 
 /* One animated material, sampled for its lamp groups. Its texels are the

@@ -1,7 +1,6 @@
 #include "emissive_light.h"
 
 #include "cooked_glb.h"
-#include "effect_library_texels.h"
 #include "emissive_light_bake.h"
 #include "emissive_light_blob.h"
 #include "light_block.h"
@@ -51,7 +50,6 @@ bool aeron_emissive_light_craft_hints(const uint8_t* craft_glb, size_t size, Aer
 			for (uint32_t c = craft.component_count; c < 256; ++c)
 				hints->optional_parts[c / 32] |= craft.component_sets[s].members[c / 32] & (1u << (c % 32));
 	Aeron_FlightModelFreeSemantics(&craft);
-	hints->has_craft_source = glb_bytes_source_hash(craft_glb, size, hints->craft_source);
 	return true;
 }
 
@@ -76,9 +74,7 @@ static bool read_vec3(const cJSON* array, float out[3]) {
 	return true;
 }
 
-/* Reads the model root's `emissiveLight` key. Returns false when a value is
- * wrong, with a message in the tool log. */
-static bool read_settings(const cJSON* key, EmissiveBakeSettings* settings) {
+bool emissive_light_read_settings(const cJSON* key, EmissiveBakeSettings* settings) {
 	settings->texel = DEFAULT_TEXEL;
 	if (!key)
 		return true;
@@ -118,10 +114,7 @@ static bool read_settings(const cJSON* key, EmissiveBakeSettings* settings) {
 	return true;
 }
 
-/* Reads each material's `emissiveLightScale` into a new array. *scales stays
- * NULL when no material has one. Returns false when a value is wrong, with
- * a message in the tool log, or when out of memory. */
-static bool read_light_scales(const cJSON* json, float** scales) {
+bool emissive_light_read_scales(const cJSON* json, float** scales) {
 	*scales = NULL;
 	const cJSON* materials = cJSON_GetObjectItemCaseSensitive(json, "materials");
 	const int count = cJSON_GetArraySize(materials);
@@ -179,142 +172,10 @@ bool aeron_emissive_light_wanted(const char* json) {
 	return wanted;
 }
 
-/* Adds the size and contents of `path` to `state`, or a size of -1 if the
- * file doesn't exist. Returns false on a read error. */
-static bool hash_file(XXH3_state_t* state, const char* path) {
-	FILE* f = fopen(path, "rb");
-	long long size = -1;
-	bool ok =
-		f == NULL || (fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) >= 0 && fseek(f, 0, SEEK_SET) == 0);
-	XXH3_128bits_update(state, &size, sizeof size);
-	uint8_t buffer[1 << 16];
-	size_t n;
-	while (ok && f && (n = fread(buffer, 1, sizeof buffer, f)) > 0)
-		XXH3_128bits_update(state, buffer, n);
-	if (f) {
-		ok = ok && !ferror(f);
-		fclose(f);
-	}
-	return ok;
-}
-
-/* Adds to `names` the value of every `library` key in `node`, at any depth,
- * without duplicates. Some may be libraries that the bake doesn't read,
- * which only makes the hash change when it doesn't need to. */
-static bool find_libraries(const cJSON* node, const char*** names, size_t* count) {
-	const cJSON* child;
-	cJSON_ArrayForEach(child, node) {
-		if (child->string && strcmp(child->string, "library") == 0 && cJSON_IsString(child)) {
-			size_t k = 0;
-			while (k < *count && strcmp((*names)[k], child->valuestring) != 0)
-				++k;
-			if (k == *count) {
-				const char** grown = realloc(*names, (*count + 1) * sizeof *grown);
-				if (!grown)
-					return false;
-				*names = grown;
-				grown[(*count)++] = child->valuestring;
-			}
-		} else if ((cJSON_IsObject(child) || cJSON_IsArray(child)) && !find_libraries(child, names, count)) {
-			return false;
-		}
-	}
-	return true;
-}
-
 void aeron_emissive_light_denoiser_hash(const void* denoiser, size_t size, uint64_t hash[2]) {
 	const XXH128_hash_t h = XXH3_128bits(denoiser, size);
 	hash[0] = h.low64;
 	hash[1] = h.high64;
-}
-
-bool aeron_emissive_light_input_hash(const uint64_t denoiser_hash[2], const uint8_t* glb, size_t size,
-									 const char* effects_dir, const AeronEmissiveLightHints* hints,
-									 const AeronEmissiveLightSamples* samples, bool force, uint64_t hash[2]) {
-	Glb g = { 0 };
-	const char** libraries = NULL;
-	size_t library_count = 0;
-	XXH3_state_t* state = XXH3_createState();
-	bool ok = state && XXH3_128bits_reset(state) == XXH_OK && glb_parse(glb, size, &g) &&
-			  find_libraries(g.json, &libraries, &library_count);
-	uint64_t source[2];
-	const bool has_source = ok && glb_source_hash(g.json, source);
-	if (ok) {
-		/* The samples that the bake takes, with the defaults filled in, so
-		 * that a new default changes the hash. */
-		const uint32_t light_samples =
-			samples && samples->samples ? samples->samples : EMISSIVE_LIGHT_SAMPLES;
-		const uint32_t hot_samples =
-			samples && samples->hot_samples ? samples->hot_samples : EMISSIVE_LIGHT_HOT_SAMPLES;
-		const uint32_t numbers[] = { EMISSIVE_LIGHT_BAKE_VERSION,
-									 AERON_FLIGHT_EMISSIVE_LIGHT_VERSION,
-									 force,
-									 hints->has_eye,
-									 light_samples,
-									 hot_samples,
-									 has_source,
-									 hints->has_craft_source };
-		XXH3_128bits_update(state, numbers, sizeof numbers);
-		XXH3_128bits_update(state, denoiser_hash, 2 * sizeof *denoiser_hash);
-		if (hints->has_craft_source) {
-			XXH3_128bits_update(state, hints->craft_source, sizeof hints->craft_source);
-		} else {
-			XXH3_128bits_update(state, hints->eye, sizeof hints->eye);
-			XXH3_128bits_update(state, hints->optional_parts, sizeof hints->optional_parts);
-		}
-		if (has_source) {
-			XXH3_128bits_update(state, source, sizeof source);
-		} else {
-			const uint64_t glb_size = size;
-			XXH3_128bits_update(state, &glb_size, sizeof glb_size);
-			XXH3_128bits_update(state, glb, size);
-		}
-	}
-	/* A model with a source hash doesn't need its effect libraries hashed.
-	 * They are made from the installation whose version is in that hash. */
-	for (size_t i = 0; ok && !has_source && effects_dir && i < library_count; ++i) {
-		XXH3_128bits_update(state, libraries[i], strlen(libraries[i]) + 1);
-		for (int file = 0; ok && file < EFFECT_TEXELS_FILES; ++file) {
-			char path[4096];
-			ok = effect_texels_library_file(effects_dir, libraries[i], file, path, sizeof path) &&
-				 hash_file(state, path);
-		}
-	}
-	if (ok) {
-		const XXH128_hash_t digest = XXH3_128bits_digest(state);
-		hash[0] = digest.low64;
-		hash[1] = digest.high64;
-	}
-	free(libraries);
-	glb_free(&g);
-	XXH3_freeState(state);
-	return ok;
-}
-
-bool emissive_hash_libraries(const uint8_t* glb, size_t size, const char* effects_dir, uint64_t hash[2]) {
-	Glb g = { 0 };
-	const char** libraries = NULL;
-	size_t library_count = 0;
-	XXH3_state_t* state = XXH3_createState();
-	bool ok = state && XXH3_128bits_reset(state) == XXH_OK && glb_parse(glb, size, &g) &&
-			  find_libraries(g.json, &libraries, &library_count);
-	for (size_t i = 0; ok && effects_dir && i < library_count; ++i) {
-		XXH3_128bits_update(state, libraries[i], strlen(libraries[i]) + 1);
-		for (int file = 0; ok && file < EFFECT_TEXELS_FILES; ++file) {
-			char path[4096];
-			ok = effect_texels_library_file(effects_dir, libraries[i], file, path, sizeof path) &&
-				 hash_file(state, path);
-		}
-	}
-	if (ok) {
-		const XXH128_hash_t digest = XXH3_128bits_digest(state);
-		hash[0] = digest.low64;
-		hash[1] = digest.high64;
-	}
-	free(libraries);
-	glb_free(&g);
-	XXH3_freeState(state);
-	return ok;
 }
 
 AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size_t size,
@@ -361,7 +222,7 @@ AeronEmissiveLightResult aeron_gltf_cook_emissive_light(const uint8_t* glb, size
 		result = AERON_EMISSIVE_LIGHT_NOT_WANTED;
 		goto done;
 	}
-	if (!read_settings(key, &settings) || !read_light_scales(g.json, &light_scales))
+	if (!emissive_light_read_settings(key, &settings) || !emissive_light_read_scales(g.json, &light_scales))
 		goto done;
 	settings.material_scales = light_scales;
 	cJSON* cooked = glb_root_extension(g.json, root, AERON_FLIGHT_MODEL_COOKED_EXTENSION);

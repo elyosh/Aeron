@@ -47,7 +47,8 @@ bool XwauFx_HasLayer(XwauFxKind kind);
 bool XwauFx_HasEmissive(XwauFxKind kind);
 
 /* Bakes `n` texels of `src` (RGBA). `layer` and `emissive` receive n RGBA
- * texels each when the kind writes them (otherwise they may be NULL). */
+ * texels each when the kind writes them (otherwise they may be NULL). If you
+ * change the results, raise LIGHT_SOURCE_VERSION (xwau_gltf_material.h). */
 void XwauFx_Bake(XwauFxKind kind, const uint8_t* src, size_t n, const float tint[3], int alpha_mode,
 				 uint8_t* layer, uint8_t* emissive);
 

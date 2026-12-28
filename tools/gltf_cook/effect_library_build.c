@@ -188,7 +188,8 @@ static bool library_current(const char* out_dir, const char* name, const char* i
 }
 
 /* Bakes one checked image entry into `out` (layer/emissive owned by the
- * caller). */
+ * caller). If you change the results, raise LIGHT_SOURCE_VERSION
+ * (xwau_gltf_material.h). */
 static bool bake(const char* tool, const Inputs* inputs, const char* key, const cJSON* entry,
 				 EffectLibraryImage* out) {
 	const EffectLibraryKind kind = EffectLibrary_ImageKind(entry);
@@ -243,6 +244,10 @@ static bool bake(const char* tool, const Inputs* inputs, const char* key, const 
 		else
 			out->layer = image;
 	}
+	/* Someone may have edited image files after `lightSource` was written, so
+	 * only keep it when the images don't come from files. */
+	if (inputs->source)
+		out->light_source = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(entry, "lightSource"));
 	out->key = key;
 	out->kind = kind;
 	out->width = w;

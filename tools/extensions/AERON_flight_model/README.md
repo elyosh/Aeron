@@ -399,7 +399,13 @@ beyond its glTF definition. It may hold:
 - `screen`: displays the game draws live on it (cockpit screens);
 - `buttons`: rectangles that the player can press (see Buttons);
 - `skins`: its skin layers (see Skins);
-- `tags`: game-defined names (see Tags).
+- `tags`: game-defined names (see Tags);
+- `lightSource`: a hash of the original texture and of the settings for
+  emission, metalness and roughness, as 32 hex digits. Each entry of `skins`
+  can have one too. The mod importer writes it, and uses it to recognise a
+  material whose baked light it can reuse. Don't write it yourself.
+  `aeron_gltf_cook` removes it from a `.gltf` file, because the material may
+  have changed since the import.
 
 Frames, damage stages and details are image keys of effect libraries,
 files the models share and the game loads from `flight/effects/` in its mod

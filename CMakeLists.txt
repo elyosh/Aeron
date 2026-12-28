@@ -1652,7 +1652,8 @@ if(AERON_BUILD_TOOLS)
             ${CMAKE_CURRENT_SOURCE_DIR}/tools/opt2gltf
         PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cgltf
-            ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+            ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb
+            ${CMAKE_CURRENT_SOURCE_DIR}/third_party/xxhash)
     target_link_libraries(opt2gltf_tool
         PUBLIC opt2gltf_lib xwau_files
         PRIVATE imgbake aeron_yaml_json aeron_gltf_json aeron_effect_files aeron_cjson aeron_tool_log

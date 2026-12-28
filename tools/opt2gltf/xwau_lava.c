@@ -12,6 +12,7 @@
 
 #include "cJSON.h"
 #include "effect_files.h"
+#include "opt_json.h"
 #include "png_write.h"
 #include "srgb8.h"
 #include "util.h"
@@ -19,6 +20,10 @@
 #define NOISE_SIZE 256
 /* rz is kept up to LAVA_RZ_MAX. */
 #define LAVA_RZ_MAX 2.0f
+/* This is the result of linear(LAVA_RZ_MAX * kLavaColor[0]). The baked light
+ * keys contain it, so it must be the same on every computer, and powf can give
+ * slightly different results. */
+#define LAVA_STRENGTH 4.95384741f
 
 static const float kLavaColor[3] = { 1.0f, 0.35f, 0.05f };
 
@@ -121,7 +126,7 @@ void XwauLava_Key(char* out, size_t cap, bool tiling, int frame) {
 	snprintf(out, cap, "t%d-%02d", tiling ? 2 : 3, frame);
 }
 
-float XwauLava_Strength(void) { return linear(LAVA_RZ_MAX * kLavaColor[0]); }
+float XwauLava_Strength(void) { return LAVA_STRENGTH; }
 
 /* Renders frame `frame` of a flipbook into `rgba`. */
 static void render_frame(bool tiling, int frame, uint8_t* rgba) {
@@ -155,11 +160,15 @@ static cJSON* library_doc(cJSON** images) {
 	return doc;
 }
 
-/* Adds image `key`, whose frame is `name`. */
+/* Adds image `key`, whose frame is `name`. Its `lightSource` is a version number
+ * instead of a hash of the pixels, because the pixels can differ slightly
+ * between computers. */
 static bool add_image(cJSON* images, const char* key, const char* name) {
+	const uint64_t light_source[2] = { XWAU_LAVA_VERSION, 0 };
 	cJSON* entry = cJSON_AddObjectToObject(images, key);
 	return entry && cJSON_AddStringToObject(entry, "kind", "emissive") &&
-		   cJSON_AddStringToObject(entry, "emissive", name);
+		   cJSON_AddStringToObject(entry, "emissive", name) &&
+		   OptJson_AddHash(entry, "lightSource", light_source);
 }
 
 bool XwauLava_WriteLibrary(const char* effects_dir, bool merge) {

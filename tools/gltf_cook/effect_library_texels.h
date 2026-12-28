@@ -87,17 +87,8 @@ typedef struct EffectTexelsImage {
 
 typedef struct EffectTexels EffectTexels;
 
-/* Numbers of the library files that effect_texels_find reads: each part's
- * pages use the part's number, then comes the index file. */
-enum { EFFECT_TEXELS_INDEX_FILE = EFFECT_TEXELS_PARTS, EFFECT_TEXELS_FILES };
-
-/* Writes to `out` the path in `effects_dir` of file number `file` of
- * `library`. Returns false when the path doesn't fit. */
-bool effect_texels_library_file(const char* effects_dir, const char* library, int file, char* out,
-								size_t cap);
-
-/* Opens the effect libraries in `effects_dir`. Each library is read the
- * first time one of its images is needed. With a NULL folder, every image
+/* Opens the effect libraries in `effects_dir`. The index and the pages of a
+ * library are only read when they are needed. With a NULL folder, every image
  * is missing. Returns NULL when out of memory. */
 EffectTexels* effect_texels_open(const char* effects_dir);
 void effect_texels_close(EffectTexels* texels);
@@ -108,6 +99,13 @@ void effect_texels_close(EffectTexels* texels);
  * or when out of memory; *out_of_memory tells which. */
 bool effect_texels_find(EffectTexels* texels, const char* library, const char* key, EffectTexelsImage* out,
 						bool* out_of_memory);
+
+/* Finds the `lightSource` of image `key` of library `library`. It only reads
+ * the library's index, which is much faster than reading the pages. *source is
+ * NULL when the image isn't found or has no `lightSource`. It is valid until
+ * effect_texels_close. Returns false when out of memory. */
+bool effect_texels_light_source(EffectTexels* texels, const char* library, const char* key,
+								const char** source);
 
 /* Samples a part of the image at `uv`, as the shader samples a flipbook
  * frame: at rect.xy + frac(uv) * rect.zw. Returns linear RGB and alpha, or

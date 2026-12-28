@@ -11,6 +11,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 
 #include "cJSON.h"
@@ -58,6 +59,16 @@ static inline cJSON* OptJson_Floats(const float* values, size_t count) {
 		return NULL;
 	}
 	return array;
+}
+
+/* Adds `hash` to `object` as 32 hex digits. It adds nothing when the hash is
+ * zero. Returns false when out of memory. */
+static inline bool OptJson_AddHash(cJSON* object, const char* key, const uint64_t hash[2]) {
+	char text[40];
+	if (!hash[0] && !hash[1])
+		return true;
+	snprintf(text, sizeof text, "%016llx%016llx", (unsigned long long)hash[1], (unsigned long long)hash[0]);
+	return OptJson_Add(object, key, cJSON_CreateString(text));
 }
 
 /* Prints `object` unformatted and deletes it. Returns NULL when out of
