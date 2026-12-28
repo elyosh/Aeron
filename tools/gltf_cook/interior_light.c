@@ -338,14 +338,14 @@ static double floor_light(const StaticLightmap* surface, const AeronGltfModel* r
 /* axis_mean_radiance takes this many samples along the axis. */
 #define AXIS_SAMPLES 256
 
-/* Returns the mean radiance along a tunnel's axis, in the game's units
- * (W/m²/sr), at light strength 1. The axis is the line between the model's
- * first two acceleration_end hardpoints, where the game joins the tunnel's
- * segments. Ships fly along it, so this is the light that they get. Each
- * sample reads the grid point nearest to it, and the points inside geometry
- * don't count. The mean of the whole grid would be too high: it has many
- * points behind the pipes, next to the lit panels. Returns -1 when the
- * model has fewer than two such hardpoints, or when no sample counts. */
+/* Returns the mean radiance along the line that ships fly through a model, in
+ * the game's units (W/m²/sr), at light strength 1. This line, the axis, goes
+ * between the model's first two acceleration_end hardpoints, where the game
+ * joins the segments of a tunnel. Each sample reads the grid point nearest to
+ * it, and the points inside geometry don't count. The mean of the whole grid
+ * would be too high: it has many points behind the pipes, next to the lit
+ * panels. Returns -1 when the model has fewer than two such hardpoints, or when
+ * no sample counts. */
 static double axis_mean_radiance(const AeronFlightModel* model, const InteriorProbes* probes) {
 	const int type = Aeron_FlightNameFind(AERON_FLIGHT_HARDPOINT_TYPES, "acceleration_end");
 	float ends[2][3];
@@ -638,7 +638,7 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 			.effects_dir = effects_dir,
 			.samples = samples ? samples->samples : 0u,
 			.hot_samples = samples ? samples->hot_samples : 0u,
-			.sky_visibility = !entry->tunnel,
+			.sky_visibility = entry->sky_visibility,
 			.with_probes = true,
 			.bake = "interior light",
 			.jobs = jobs,
@@ -681,8 +681,7 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 	FloorScan scan = { 0 };
 	AeronFlightReflectionPlane plane = { 0 };
 	bool has_plane = false;
-	/* The plane lies on the floor below the floor point, which a tunnel
-	 * doesn't have. */
+	/* The plane lies on the floor below the floor point. */
 	if (ok && interior->has_floor) {
 		scan_floor(render, tracer, &texels, interior, &scan);
 		has_plane = choose_plane(&scan, entry->floor_reflection, &plane);
@@ -739,9 +738,9 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 						  scan.roughness_sum / scan.samples);
 		const float* box_min = interior->min;
 		const float* box_max = interior->max;
-		/* A tunnel has no floor to measure. Its log line gives the light on
-		 * its axis instead, which is the value to tune its light strength
-		 * with. */
+		/* The log line gives the light on the floor, or on the axis for a
+		 * model without a floor point. Use this value to tune the light
+		 * strength. */
 		char floor_text[64] = "no floor found";
 		const double axis = interior->has_floor ? -1.0 : axis_mean_radiance(&model, &probes);
 		if (floor >= 0.0)
@@ -752,7 +751,7 @@ InteriorLightResult interior_light_bake_glb(const uint8_t* glb, size_t size, con
 			snprintf(floor_text, sizeof floor_text, "no axis to measure the light on");
 		char plane_text[96];
 		if (!interior->has_floor)
-			snprintf(plane_text, sizeof plane_text, "no reflection plane (a tunnel has none)");
+			snprintf(plane_text, sizeof plane_text, "no reflection plane (no floor point)");
 		else if (has_plane)
 			snprintf(plane_text, sizeof plane_text, "reflection plane %.0f x %.0f m", plane.size[0],
 					 plane.size[1]);

@@ -651,32 +651,25 @@ InteriorResult interior_find_glb(const uint8_t* bytes, size_t size, const Interi
 		result = INTERIOR_NOT_BAKED;
 		goto done;
 	}
-	if (entry->tunnel) {
-		/* A tunnel is closed all around its axis, so its interior is the
-		 * whole model. */
-		if (entry->has_box) {
-			memcpy(interior->min, entry->box_min, sizeof interior->min);
-			memcpy(interior->max, entry->box_max, sizeof interior->max);
-			interior->from_settings = true;
-		} else if (level0_bounds(render, interior->min, interior->max)) {
-			interior->from_bounds = true;
-		} else {
-			ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the model has no triangles");
-			goto done;
-		}
-		result = INTERIOR_FOUND;
-		goto done;
-	}
-	if (!interior_hangar_floor(&model, interior->floor)) {
-		result = INTERIOR_NO_START;
-		goto done;
-	}
-	interior->has_floor = true;
+	interior->has_floor = interior_hangar_floor(&model, interior->floor);
 	if (entry->has_box) {
 		memcpy(interior->min, entry->box_min, sizeof interior->min);
 		memcpy(interior->max, entry->box_max, sizeof interior->max);
 		interior->from_settings = true;
 		result = INTERIOR_FOUND;
+		goto done;
+	}
+	if (entry->whole_model) {
+		if (level0_bounds(render, interior->min, interior->max)) {
+			interior->from_bounds = true;
+			result = INTERIOR_FOUND;
+		} else {
+			ToolLog_Write(TOOL_LOG_ERROR, LOG_PREFIX "the model has no triangles");
+		}
+		goto done;
+	}
+	if (!interior->has_floor) {
+		result = INTERIOR_NO_START;
 		goto done;
 	}
 	if (render->index_count < 3) {

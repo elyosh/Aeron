@@ -2,16 +2,11 @@
 #define AERON_GLTF_COOK_INTERIOR_SETTINGS_H
 
 /* Reads the settings file of the interior light bake. OpenXWA ships it as
- * resources/remaster/interior_light.yaml (docs/interior_light_bake_plan.md,
- * 4.3). The file sets the light strength for all models. It can also have
- * settings for single models: a box that replaces the search, a light
- * strength, the floor reflection, or turning off the bake.
+ * resources/remaster/interior_light.yaml, which describes the settings.
  *
- * The file can also list the models that are tunnels, with a light strength
- * for them (docs/death_star_tunnel_light_plan.md). A tunnel is a closed
- * tube or room that is open at its ends, such as a segment of the Death
- * Star tunnel. A model with a listed name is a tunnel whatever its geometry,
- * so the list has no geometry hashes.
+ * A model gets the settings of the file, then those of the group that lists its
+ * name, then those of its own entry. Each step only replaces the settings that
+ * it gives.
  *
  * Two mods can ship different models with the same name. So each model name
  * has a list of entries, and each entry has a geometry hash. An entry only
@@ -49,19 +44,21 @@ typedef struct InteriorEntry {
 	/* How many entries the file has for the model's name, whether one of
 	 * them matches or not. */
 	uint32_t name_entries;
-	/* False when the entry says not to bake the model. */
+	/* True when a group of the file lists the model. */
+	bool in_group;
+	/* False when the settings say not to bake the model. */
 	bool bake;
 	/* True when the entry gives a box for the interior. The box replaces the
 	 * search. It is in metres, in the model frame (aeron axes, z up). */
 	bool has_box;
 	float box_min[3], box_max[3];
+	/* True when the interior is the whole model instead of the space that the
+	 * search finds. A box replaces both. */
+	bool whole_model;
+	/* False when the model's openings don't lead to the sky. */
+	bool sky_visibility;
 	InteriorFloorReflection floor_reflection;
-	/* This is true when the file lists the model's name as a tunnel,
-	 * whatever the model's geometry. */
-	bool tunnel;
-	/* Multiplies the light from the emissive surfaces. It comes from the
-	 * entry. Without one, a tunnel takes the tunnels' strength. Otherwise it
-	 * is the file's strength, or 1 when the file gives none. */
+	/* Multiplies the light from the emissive surfaces. */
 	float light_strength;
 } InteriorEntry;
 
@@ -75,17 +72,15 @@ void interior_settings_free(InteriorSettings* settings);
 
 /* Looks up the settings for a model. `name` is its file name without the
  * extension, and `geometry` is its geometry hash, or 0 for a model without
- * an OPT file, which no entry matches. When `settings` is NULL or has no
- * entry for the model, *entry gets the default settings. For a model that
- * the file lists as a tunnel, the default settings also have `tunnel` set
- * and the tunnels' light strength. */
+ * an OPT file, which no entry matches. When `settings` is NULL, *entry gets
+ * the default settings. */
 void interior_settings_entry(const InteriorSettings* settings, const char* name, uint64_t geometry,
 							 InteriorEntry* entry);
 
-/* These return the number of tunnel models that the file lists, and the
- * name of the model at `index` as the file spells it. `settings` can be
- * NULL, and the count is then 0. */
-uint32_t interior_settings_tunnel_count(const InteriorSettings* settings);
-const char* interior_settings_tunnel_name(const InteriorSettings* settings, uint32_t index);
+/* These return the number of models that the file's groups list, and the name
+ * of the model at `index` as the file spells it. `settings` can be NULL, and
+ * the count is then 0. */
+uint32_t interior_settings_group_model_count(const InteriorSettings* settings);
+const char* interior_settings_group_model(const InteriorSettings* settings, uint32_t index);
 
 #endif

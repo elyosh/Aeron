@@ -194,10 +194,8 @@ static void usage(void) {
 					"was converted from. With it, the command uses the model's entry, and\n"
 					"prints the interior that the search finds as an entry for the file.\n"
 					"Without it, no entry applies.\n"
-					"The file also lists the models that are tunnels, by name. A tunnel\n"
-					"needs no inside_hangar hardpoint: its interior is its entry's box, or\n"
-					"else the bounds of the model. Its lightmap has no sky visibility, and\n"
-					"it gets no reflection plane.\n"
+					"The file can also give settings to groups of models, by name. These\n"
+					"apply without --opt.\n"
 					"Then, unless --find-only is given, the command bakes the light of the\n"
 					"model's lit surfaces into the interior's probes and into a lightmap of\n"
 					"the surfaces around it, and writes them into the model in place. A\n"
@@ -1236,46 +1234,34 @@ static int report_interior(const char* path, const char* name, uint64_t geometry
 	char geometry_text[40] = "";
 	if (geometry)
 		snprintf(geometry_text, sizeof geometry_text, ". Geometry: %016llx", (unsigned long long)geometry);
-	if (entry->tunnel)
-		ToolLog_Write(TOOL_LOG_INFO,
-					  "[aeron_gltf_cook] %s: the settings file lists it as a tunnel, with light strength %g",
-					  name, entry->light_strength);
-	const char* without_entry = entry->tunnel ? "the tunnels' settings and the model's bounds"
-											  : "the default settings and the search";
-	if (entry->matched && entry->bake && entry->tunnel) {
-		ToolLog_Write(TOOL_LOG_INFO,
-					  "[aeron_gltf_cook] %s: using its settings entry (geometry %016llx): box from the %s, "
-					  "light strength %g",
-					  name, (unsigned long long)geometry, entry->has_box ? "file" : "model's bounds",
-					  entry->light_strength);
-	} else if (entry->matched && entry->bake) {
-		ToolLog_Write(
-			TOOL_LOG_INFO,
-			"[aeron_gltf_cook] %s: using its settings entry (geometry %016llx): box from the %s, light "
-			"strength %g, floor reflection %s",
-			name, (unsigned long long)geometry, entry->has_box ? "file" : "search", entry->light_strength,
-			floor_reflection_text(entry->floor_reflection));
-	} else if (!geometry && entry->name_entries > 0) {
+	if (!geometry && entry->name_entries > 0)
 		ToolLog_Write(TOOL_LOG_WARNING,
 					  "[aeron_gltf_cook] %s: the settings file has %u %s for this name. To use one, give "
-					  "the model's OPT file with --opt. Using %s",
-					  name, entry->name_entries, entry->name_entries == 1 ? "entry" : "entries",
-					  without_entry);
-	} else if (!entry->matched && entry->name_entries > 0) {
+					  "the model's OPT file with --opt",
+					  name, entry->name_entries, entry->name_entries == 1 ? "entry" : "entries");
+	else if (!entry->matched && entry->name_entries > 0)
 		ToolLog_Write(TOOL_LOG_WARNING,
 					  "[aeron_gltf_cook] %s: the settings file has %u %s for this name, but none for "
-					  "geometry %016llx. Using %s",
+					  "geometry %016llx",
 					  name, entry->name_entries, entry->name_entries == 1 ? "entry" : "entries",
-					  (unsigned long long)geometry, without_entry);
-	}
+					  (unsigned long long)geometry);
+	if (entry->bake)
+		ToolLog_Write(TOOL_LOG_INFO,
+					  "[aeron_gltf_cook] %s: settings: interior from the %s, sky visibility %s, floor "
+					  "reflection %s, light strength %g",
+					  name,
+					  entry->has_box       ? "settings file"
+					  : entry->whole_model ? "model's bounds"
+										   : "search",
+					  entry->sky_visibility ? "on" : "off", floor_reflection_text(entry->floor_reflection),
+					  entry->light_strength);
 	switch (result) {
 		case INTERIOR_FAILED:
 			return 1;
 		case INTERIOR_NOT_BAKED:
 			ToolLog_Write(TOOL_LOG_INFO,
-						  "[aeron_gltf_cook] %s: skipped, because its settings entry (geometry %016llx) "
-						  "turns off the bake",
-						  name, (unsigned long long)geometry);
+						  "[aeron_gltf_cook] %s: skipped, because its settings turn off the bake%s", name,
+						  geometry_text);
 			return 0;
 		case INTERIOR_NO_START:
 			ToolLog_Write(TOOL_LOG_WARNING, "[aeron_gltf_cook] %s: the model has no inside_hangar hardpoint",

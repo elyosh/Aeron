@@ -1,10 +1,9 @@
 #ifndef AERON_GLTF_COOK_INTERIOR_LIGHT_H
 #define AERON_GLTF_COOK_INTERIOR_LIGHT_H
 
-/* This is the interior light bake of a hangar
- * (docs/interior_light_bake_plan.md) or of a tunnel
- * (docs/death_star_tunnel_light_plan.md).
- * It bakes the light of the surfaces in and around the bay into a static
+/* This is the interior light bake of a hangar or of another closed model
+ * (docs/interior_light_bake_plan.md).
+ * It bakes the light of the surfaces in and around the interior into a static
  * lightmap (static_lightmap.h). The rays of the probes and the grid
  * (interior_probes.h) read that light where they hit
  * (interior_surface_radiance). The lightmap also goes into the model as its
@@ -42,11 +41,6 @@ void interior_surface_radiance(const StaticLightmap* surface, const AeronGltfMod
  * lightmap for the same inputs. */
 #define INTERIOR_LIGHT_BAKE_VERSION 12
 
-/* This version covers what the bake does for tunnels only, and only a
- * tunnel's key includes it. Raise it instead of INTERIOR_LIGHT_BAKE_VERSION
- * when a change alters the bake of tunnels but not of other models. */
-#define INTERIOR_LIGHT_TUNNEL_VERSION 1
-
 typedef enum InteriorLightResult {
 	/* *out holds the GLB with its new probes and lightmap. */
 	INTERIOR_LIGHT_BAKED,
@@ -75,18 +69,19 @@ typedef struct InteriorLightReport {
  * cockpit bake keeps it and gets no lightmap, as the game reads one block per
  * model. The model also gets a reflection plane on the floor when enough of
  * the floor is smooth, or when `entry` turns it on, and loses any plane it
- * had otherwise. A tunnel (`entry->tunnel`) gets a lightmap without sky
- * visibility, and no reflection plane. On INTERIOR_LIGHT_BAKED, *out holds
- * the new GLB, which the caller frees, and *report gives the result for the
- * caller to log. The details go to the tool log. A model with probes from another bake
- * keeps them, unless `force` is set.
+ * had otherwise. A model without a floor point gets no plane. On
+ * INTERIOR_LIGHT_BAKED, *out holds the new GLB, which the caller frees, and
+ * *report gives the result for the caller to log. The details go to the tool
+ * log. A model with probes from another bake keeps them, unless `force` is
+ * set.
  *
  * With `debug_dir`, it writes these images there:
  * - <name>_surface.png: the lightmap;
  * - <name>_sky.png: the lightmap's sky visibility as grey, where white is 1;
- *   the texels that no triangle reads are dark blue; a tunnel has none;
+ *   the texels that no triangle reads are dark blue. This image is only
+ *   written when the settings ask for the sky visibility;
  * - <name>_view.png: what the probes see, as a panorama from 3 m above the
- *   floor point, or from the middle of a tunnel's box;
+ *   floor point, or from the middle of the box when there is no floor point;
  * - <name>_light.png: the same panorama, with only the light that reaches
  *   the surfaces;
  * - <name>_probes.png: the six faces of each probe, one probe per row;

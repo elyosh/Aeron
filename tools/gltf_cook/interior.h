@@ -63,17 +63,15 @@ typedef struct Interior {
 	/* The floor point where the search starts. All positions here are in
 	 * metres, in the model frame (aeron axes). */
 	float floor[3];
-	/* This is false for a tunnel, which has no floor point. `floor` is then
-	 * 0. */
+	/* False when the model has no inside_hangar hardpoint. `floor` is then 0. */
 	bool has_floor;
 	/* The box around the interior. */
 	float min[3], max[3];
 	/* True when the box comes from the settings file. There is no search
 	 * then, and the fields below are 0. */
 	bool from_settings;
-	/* This is true when the box is the bounds of the model's level-0
-	 * triangles, as for a tunnel that has no box in the settings file. The
-	 * search doesn't run then either. */
+	/* True when the settings say that the interior is the whole model. The box
+	 * is then the bounds of its level-0 triangles, and there is no search. */
 	bool from_bounds;
 	/* voxels is the number of filled voxels. filled is the part of the box
 	 * that they fill, from 0 to 1. */
@@ -117,12 +115,10 @@ InteriorResult interior_find(const AeronFlightModel* model, const EmissiveTracer
 bool interior_hangar_floor(const AeronFlightModel* model, float floor[3]);
 
 /* Loads a cooked GLB and finds its interior. `name` is the model's name,
- * which is looked up in `settings`. `settings` can be NULL. When the model's
- * entry gives a box, the function uses that box. Otherwise, it searches
- * around the inside_hangar hardpoint, which is the only floor point that the
- * bake knows so far. A model that the settings list as a tunnel needs no
- * floor point and gets no search: its interior is the entry's box, or else
- * the bounds of its level-0 triangles. The model's settings go to *entry.
+ * which is looked up in `settings`. `settings` can be NULL. The settings
+ * can give the interior's box, or say that it is the whole model. Otherwise,
+ * the function searches around the inside_hangar hardpoint, which is the only
+ * floor point that the bake knows so far. The model's settings go to *entry.
  * `geometry_hash` is the hash of the geometry of the OPT file that the model
  * was converted from (interior_settings.h): the settings use it to tell
  * models with the same name apart. Pass 0 for a model that has no OPT file.

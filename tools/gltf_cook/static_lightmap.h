@@ -5,7 +5,7 @@
  * surfaces cast on the model, which never changes, with each texel's sky
  * visibility. Two bakes run it:
  * - the interior light bake (interior_light.h), for the surfaces in and
- *   around a hangar's bay or a tunnel;
+ *   around a hangar's bay or another interior;
  * - the ship light bake (ship_light.h), for a whole ship.
  *
  * The lightmap covers the triangles of the full-detail level, so the
@@ -109,8 +109,8 @@ typedef struct StaticLightmapInput {
 	 * million. Above about 3 million, only the size of the largest lightmap
 	 * limits the texels. */
 	uint32_t max_texels;
-	/* Bake the sky visibility too. A tunnel has none: the rays that leave
-	 * it through its ends go into the next tunnel segment, not to the sky. */
+	/* Bake the sky visibility too. Turn it off for a model whose openings
+	 * don't lead to the sky, such as a tunnel segment that is joined to others. */
 	bool sky_visibility;
 	/* When true, the bake makes levels of detail that read the lightmap
 	 * (light_levels.h) and stores them in the block. */

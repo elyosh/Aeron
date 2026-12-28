@@ -519,17 +519,16 @@ bool light_inputs_interior_key(LightInputs* in, const uint64_t denoiser_hash[2],
 		memcpy(box, entry->box_min, sizeof entry->box_min);
 		memcpy(box + 3, entry->box_max, sizeof entry->box_max);
 	}
-	const bool has_floor = !entry->tunnel && interior_hangar_floor(&in->model, floor);
+	const bool has_floor = interior_hangar_floor(&in->model, floor);
 	Key key;
 	begin_key(&key, in, BAKE_INTERIOR, INTERIOR_LIGHT_BAKE_VERSION, denoiser_hash, samples);
 	put_u32(&key, entry->bake);
 	put_u32(&key, entry->has_box);
 	put(&key, box, sizeof box);
-	/* A tunnel has no floor reflection, so that setting isn't hashed for a
-	 * tunnel. The light strength is never hashed, because it is applied after
-	 * the bake. */
-	put_u32(&key, entry->tunnel ? INTERIOR_LIGHT_TUNNEL_VERSION : 0);
-	put_u32(&key, entry->tunnel ? INTERIOR_FLOOR_REFLECTION_AUTO : entry->floor_reflection);
+	put_u32(&key, entry->whole_model);
+	put_u32(&key, entry->sky_visibility);
+	put_u32(&key, entry->floor_reflection);
+	/* The light strength isn't hashed, because it is applied after the bake. */
 	put_u32(&key, has_floor);
 	put(&key, floor, sizeof floor);
 	/* The bake doesn't replace probes from another tool. It writes no lightmap
