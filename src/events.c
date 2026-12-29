@@ -155,6 +155,9 @@ int32_t Aeron_BeginFrame(void) {
 	Aeron_LogFramePipelines();
 	Aeron_ClearRenderSubmissions();
 	SDL_zero(g_aeron.render_data_stats);
+	/* Re-asserted every frame, so a UI that stops drawing releases text input. */
+	Aeron_SyncTextInput(Aeron_DebugUiWantsTextInput());
+	g_aeron.text_input_ui_editing = 0;
 	Aeron_BeginInputFrame(&g_aeron.input);
 	Aeron_PumpEvents();
 	/* Flip the swapchain composition here, between the event pump and any
