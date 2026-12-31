@@ -562,14 +562,21 @@ float3 world_ambient(float3 N)
     return n2.x * amb_x + n2.y * amb_y + n2.z * amb_z;
 }
 
+/* Returns how much light to add to `light` to reach the ambient minimum.
+ * Returns 0 if `light` is already as bright as the minimum. */
+float3 ambient_fill_missing(float3 light)
+{
+    float lit = dot(light, float3(0.2126f, 0.7152f, 0.0722f));
+    return fs_ambient_minimum.rgb * saturate(1.0f - lit * fs_ambient_minimum.w);
+}
+
 /* Raises the environment's diffuse light to the ambient minimum. Where the
  * light is dimmer than the minimum, adds the part of the minimum that is
  * missing, so the light reaches the minimum's luminance but keeps its own
  * colour as much as it can. Brighter light is left as it is. */
 float3 apply_ambient_minimum(float3 light)
 {
-    float lit = dot(light, float3(0.2126f, 0.7152f, 0.0722f));
-    return light + fs_ambient_minimum.rgb * saturate(1.0f - lit * fs_ambient_minimum.w);
+    return light + ambient_fill_missing(light);
 }
 
 /* Returns the share of the ambient light that a surface keeps when it sees

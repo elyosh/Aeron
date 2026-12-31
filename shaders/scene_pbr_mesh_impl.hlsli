@@ -1108,7 +1108,11 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
 #else
     float3 environment_diffuse_rgb = float3(0.0f, 0.0f, 0.0f);
 #endif
-    environment_diffuse_rgb = apply_ambient_minimum(environment_diffuse_rgb);
+    /* fill_rgb adds up the ambient light and the light added to reach the
+     * ambient minimum. The metallic code below uses it to light metal. */
+    float3 fill_rgb = ambient_fill_missing(environment_diffuse_rgb);
+    environment_diffuse_rgb += fill_rgb;
+    fill_rgb += ambient_rgb;
 #if AERON_PBR_PROBES
     /* Inside the grid, its baked light replaces the scene's own light on
      * the surfaces that don't see the sky: the environment, the ambient
@@ -1155,6 +1159,7 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     const float direct_keep  = 1.0f - grid_weight * (1.0f - smoothstep(0.25f, 0.75f, sky));
     environment_diffuse_rgb = environment_diffuse_rgb * ambient_keep + grid_rgb * occlusion_diffuse * grid_weight;
     ambient_rgb *= ambient_keep;
+    fill_rgb *= ambient_keep;
 #endif
     uint shadow_cascade = 4u;
     float shadow_cascade_blend = 0.0f;
@@ -1283,6 +1288,7 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     const float3 sky_ambient = ambient_occlusion_multi_bounce(sky_visibility, albedo);
     environment_diffuse_rgb = environment_diffuse_rgb * sky_ambient + emissive_light_rgb;
     ambient_rgb *= sky_ambient;
+    fill_rgb *= sky_ambient;
     float3 base_rgb = albedo *
         ((key_color * lambert_term * shadow_visibility + extra_rgb) * ao_direct + ambient_rgb * ao_ambient);
 
@@ -1322,7 +1328,10 @@ FSOut main(PbrForwardVSOut i, bool is_front : SV_IsFrontFace)
     float3 f0_dielectric = min(0.04f * g_materials[mat].specular.rgb, 1.0f) * specular_factor;
     mp.F0  = lerp(f0_dielectric, albedo, metallic);
     mp.F90 = lerp(specular_factor, 1.0f, metallic);
-    base_rgb *= (1.0f - metallic);
+    /* Metal has no diffuse lighting, so without fill_rgb it would be black
+     * where it reflects a dark sky. The ambient light comes from every
+     * direction, so metal reflects it evenly, tinted by its own colour. */
+    base_rgb = base_rgb * (1.0f - metallic) + albedo * fill_rgb * (metallic * ao_ambient);
 
     /* ===== Cook-Torrance specular ================================
      * Geometric-aware shading-normal adaptation. The Gouraud / normal-
