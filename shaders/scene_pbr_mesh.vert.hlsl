@@ -75,7 +75,10 @@ PbrForwardVSOut main(VSIn input)
 	output.world_pos = current.world_position.xyz;
 	output.world_normal = world_normal;
 	output.world_tangent = world_tangent;
-	output.tangent_sign = input.tangent.w;
+	/* The game draws its ships with a mirrored transform. Mirroring also
+	 * reverses the bitangent that the fragment shader rebuilds with a cross
+	 * product, so the sign changes with it. */
+	output.tangent_sign = determinant((float3x3)craft_to_world) < 0.0f ? -input.tangent.w : input.tangent.w;
 	output.uv = input.uv;
 	output.lightmap_uv = pbr_lightmap_uv(input);
 	output.emissive_mul = mesh_table_lane(AERON_MESH_LANE_EMISSIVE, component);
