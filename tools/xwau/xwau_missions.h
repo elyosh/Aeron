@@ -97,13 +97,27 @@ typedef struct XwauTieFlightGroup {
  * cannot be read. */
 XwauTieFlightGroup* XwauTie_FlightGroups(const char* path, size_t* count);
 
-/* Returns the light in region `region`. It's the sum of the region's lights, as
- * XWAU's clouds get it: each light is its colour multiplied by its intensity,
- * which counts as 1 at most, and a light that isn't a sun counts for a quarter.
- * As in the game, a backdrop is a light when its cargo is an intensity above 0,
- * and its name is the light's colour ("1.0 0.41 0.23"). Without lights, the
- * result is white: 1, 1, 1. */
-void XwauTie_RegionLight(const XwauTieFlightGroup* groups, size_t count, int region, float out[3]);
+typedef struct XwauRegionLight {
+	float color[3];
+	float backdrop_scale;
+} XwauRegionLight;
+
+/* Reads the light of region `region` as XWAU's renderer uses it. As in the
+ * game, a backdrop is a light when its cargo is an intensity above 0, and its
+ * name is the light's colour ("1.0 0.41 0.23"). XWAU limits the intensity to 1,
+ * and dims the lights that aren't suns to a quarter. When a region has no lit
+ * sun, XWAU uses its first light as the sun and doesn't dim it.
+ *
+ * When `cube_sun` isn't NULL, it's the light of an HDR cube's sun. It replaces
+ * the light of the region's suns, or the first light when no sun is lit.
+ *
+ * `color` gets the sum of the lights, or white (1, 1, 1) without lights.
+ * `backdrop_scale` gets the backdrop_light_scale for the environment manifest,
+ * which is 0.25 when a sun is lit. OpenXWA applies it to every light that isn't
+ * a sun, so it can't leave the first one undimmed. When no sun is lit, the scale
+ * gives all these lights together the same luminance as in XWAU instead. */
+void XwauTie_RegionLight(const XwauTieFlightGroup* groups, size_t count, int region, const float* cube_sun,
+						 XwauRegionLight* out);
 
 /* Reports each mission of folder `dir` (Missions, Melee or Combat) that has
  * flight groups with an AI rank above 5. The game only has ranks 0 to 5, and

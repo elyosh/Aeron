@@ -12,6 +12,7 @@
 #include "xwau_clouds.h"
 #include "xwau_config.h"
 #include "xwau_cube_faces.h"
+#include "xwau_hdr_cube.h"
 #include "xwau_missions.h"
 
 #define SKY_REGIONS 4
@@ -25,10 +26,11 @@
 /* The environment's diffuse_strength and specular_strength: how much the
  * sky lights the models, compared with how bright it is drawn. */
 #define SKY_LIGHT_STRENGTH 0.5f
-/* The region's backdrop_light_scale. XWAU's renderer dims the lights of
- * backdrops that are not suns (PBRAddCommon.h), and its missions are tuned
- * for that. */
-#define SKY_BACKDROP_LIGHT_SCALE 0.25f
+/* The game gives a mission's sun of intensity 1 this illuminance, in W/m^2. Keep
+ * this equal to classic_lighting.illuminance in the game's remaster/config.yaml,
+ * so that the sun of an HDR cube matches the suns of the other regions.
+ * CLASSIC_ILLUMINANCE still has an older value of that setting. */
+#define SKY_SUN_ILLUMINANCE 300.0f
 /* The importer multiplies AmbientMin by this to get the ambient_fill in
  * W/m^2/sr. An AmbientMin of 1 is then as bright as a white surface that
  * faces a classic light of brightness 1. */
@@ -48,6 +50,10 @@ static const char* const kMissionDirs[] = { "Missions", "Melee", "Combat" };
  * brightness. */
 #define SKY_DEATH_STAR_ENVIRONMENT "openxwa.death_star"
 #define SKY_DEATH_STAR_AMBIENT 5.9
+
+/* Regions that have [Clouds] but no cube use this environment. It has no sky, no
+ * cubes and no lights, so the region keeps the game's. */
+#define SKY_NO_SKY_ENVIRONMENT "openxwa.no_sky"
 
 /* The starfield images that the ddraw wrapper hides under a cube
  * (EffectsRenderer.cpp). */
@@ -118,13 +124,23 @@ typedef struct SkyFolder {
 	char path[1024];   /* the folder found in the game folder */
 	char key[128];     /* lower-case encoded name */
 	bool sky, overlay; /* how the folder is used */
+	bool hdr;          /* true for an HDR cube, which also sets `sun` */
+	XwauHdrSun sun;
 } SkyFolder;
 
-typedef struct SkyDefinition {
+/* Regions with the same settings share an environment. */
+typedef struct SkySettings {
 	size_t folder;
 	float ambient_fill;
 	long overlay;              /* overlay folder, or -1 */
-	float overlay_rotation[3]; /* XWAU angles */
+	float overlay_rotation[3]; /* XWAU angles; 0 without an overlay */
+	float light_strength;      /* used for diffuse_strength and specular_strength */
+	float sun_intensity;       /* in W/m^2, or 0 to keep the mission's suns */
+	bool sun_flare;
+} SkySettings;
+
+typedef struct SkyDefinition {
+	SkySettings settings;
 	char name[64];
 } SkyDefinition;
 
@@ -132,6 +148,12 @@ typedef struct SkyRegion {
 	long definition; /* -1: no cube */
 	float rotation[3];
 	bool overlay_without_sky;
+	/* When has_cube_sun is set, the HDR cube's sun replaces the mission's suns.
+	 * Like a mission's light, `cube_sun` is a colour multiplied by an
+	 * intensity. */
+	bool has_cube_sun;
+	float cube_sun[3];
+	float backdrop_light_scale;
 	AeronEnvironmentFog fog; /* the region's [Clouds] */
 } SkyRegion;
 
@@ -243,10 +265,18 @@ static void report_unknown_keys(const XwauLines* lines) {
 			if (strlen(name) < length)
 				continue;
 			snprintf(prefix, sizeof prefix, "%.*s", (int)length, name);
-			if (Xwau_SameName(prefix, kPrefixes[p]) && Xwau_SameName(name + length, "ReflectionRes")) {
-				ReportUnsupported("the [SkyBoxes] key %sReflectionRes", p == 0 ? "AllRegions" : "Region<N>");
-				break;
-			}
+			if (!Xwau_SameName(prefix, kPrefixes[p]))
+				continue;
+			const char* key = NULL;
+			if (Xwau_SameName(name + length, "ReflectionRes"))
+				key = "ReflectionRes";
+			else if (sky_float(lines, name, 1.0f) != 1.0f)
+				key = Xwau_SameName(name + length, "IllumBoost")             ? "IllumBoost"
+					  : Xwau_SameName(name + length, "HDRAmbientSaturation") ? "HDRAmbientSaturation"
+																			 : NULL;
+			if (key)
+				ReportUnsupported("the [SkyBoxes] key %s%s", p == 0 ? "AllRegions" : "Region<N>", key);
+			break;
 		}
 		if (other && (strcmp(other, "RenderMode") == 0 || strncmp(other, "Hangar", 6) == 0))
 			ReportUnsupported("the [SkyBoxes] key %s", other);
@@ -296,22 +326,32 @@ static long folder_index(SkyState* st, const char* found, bool overlay, const ch
 	snprintf(f->key, sizeof f->key, "%s", key);
 	f->sky = !overlay;
 	f->overlay = overlay;
+	char err[1400];
+	const XwauHdrCube hdr = XwauHdrCube_Read(found, &f->sun, err, sizeof err);
+	f->hdr = hdr == XWAU_HDR_CUBE_FOUND;
+	if (hdr == XWAU_HDR_CUBE_BAD)
+		Report(name, "the HDR cube is imported as an ordinary skybox, because %s", err);
 	return (long)st->folder_count++;
 }
 
-/* Returns the index of the environment with this cube folder, ambient fill
- * and overlay, and adds it when it is new. The first one is named
- * xwau.<folder>, or xwau.<folder>.<overlay> with an overlay. The next ones
- * with the same name get .2, .3 and so on. */
-static long definition_index(SkyState* st, size_t folder, float ambient_fill, long overlay,
-							 const float overlay_rotation[3], const char* base) {
+static bool same_settings(const SkySettings* a, const SkySettings* b) {
+	return a->folder == b->folder && a->ambient_fill == b->ambient_fill && a->overlay == b->overlay &&
+		   memcmp(a->overlay_rotation, b->overlay_rotation, sizeof a->overlay_rotation) == 0 &&
+		   a->light_strength == b->light_strength && a->sun_intensity == b->sun_intensity &&
+		   a->sun_flare == b->sun_flare;
+}
+
+/* Returns the index of the environment with these settings, and adds it when it
+ * is new. xwau_skyboxes.h explains the names. */
+static long definition_index(SkyState* st, const SkySettings* settings, const char* base) {
+	const size_t folder = settings->folder;
+	const long overlay = settings->overlay;
 	size_t same_name = 0;
 	for (size_t i = 0; i < st->definition_count; ++i) {
-		const SkyDefinition* d = &st->definitions[i];
-		if (d->folder != folder || d->overlay != overlay)
+		const SkySettings* other = &st->definitions[i].settings;
+		if (other->folder != folder || other->overlay != overlay)
 			continue;
-		if (d->ambient_fill == ambient_fill &&
-			(overlay < 0 || memcmp(d->overlay_rotation, overlay_rotation, sizeof d->overlay_rotation) == 0))
+		if (same_settings(other, settings))
 			return (long)i;
 		++same_name;
 	}
@@ -327,12 +367,84 @@ static long definition_index(SkyState* st, size_t folder, float ambient_fill, lo
 	if (!ArrayGrow((void**)&st->definitions, st->definition_count, sizeof *st->definitions))
 		return SKY_NO_MEMORY;
 	SkyDefinition* d = &st->definitions[st->definition_count];
-	d->folder = folder;
-	d->ambient_fill = ambient_fill;
-	d->overlay = overlay;
-	memcpy(d->overlay_rotation, overlay_rotation, sizeof d->overlay_rotation);
+	d->settings = *settings;
 	snprintf(d->name, sizeof d->name, "%s", name);
 	return (long)st->definition_count++;
+}
+
+/* The flare keys apply to every cube, and the other keys only to HDR cubes. */
+typedef struct SkyHdrKeys {
+	float intensity, ambient_intensity, flare_size;
+	bool sun_enabled, flare_enabled;
+} SkyHdrKeys;
+
+/* Reads the keys that start with `prefix`. A key that isn't set keeps the value
+ * that `keys` already has. */
+static void read_hdr_keys(const XwauLines* lines, const char* prefix, SkyHdrKeys* keys) {
+	const struct {
+		const char* name;
+		float* value;
+	} numbers[] = {
+		{ "HDRIntensity", &keys->intensity },
+		{ "HDRAmbientIntensity", &keys->ambient_intensity },
+		{ "FlareSize", &keys->flare_size },
+	};
+
+	const struct {
+		const char* name;
+		bool* value;
+	} switches[] = {
+		{ "HDRSunEnabled", &keys->sun_enabled },
+		{ "EnableFlare", &keys->flare_enabled },
+	};
+
+	char name[64];
+	for (size_t i = 0; i < sizeof numbers / sizeof numbers[0]; ++i) {
+		snprintf(name, sizeof name, "%s%s", prefix, numbers[i].name);
+		const float value = sky_float(lines, name, *numbers[i].value);
+		*numbers[i].value = isfinite(value) ? fmaxf(value, 0.0f) : *numbers[i].value;
+	}
+	for (size_t i = 0; i < sizeof switches / sizeof switches[0]; ++i) {
+		long long value;
+		snprintf(name, sizeof name, "%s%s", prefix, switches[i].name);
+		if (XwauLines_Int(lines, XWAU_RULES_CPP, name, &value) == XWAU_VALUE_SET)
+			*switches[i].value = value != 0;
+	}
+}
+
+/* Limits `value` to what the game accepts, and reports it when it's too large. */
+static float limit_value(float value, float limit, const char* what, const char* base) {
+	if (value <= limit)
+		return value;
+	Report(base, "[SkyBoxes]: %s would be %g, so it is limited to %g", what, (double)value, (double)limit);
+	return limit;
+}
+
+/* Converts the light and the sun of an HDR cube as the ddraw wrapper uses them
+ * (PrimarySurface.cpp UpdateHDRSun), except for the ambient fill. */
+static void read_hdr_light(const SkyState* st, const SkyHdrKeys* keys, const char* base,
+						   SkySettings* settings, SkyRegion* region) {
+	const XwauHdrSun* sun = &st->folders[settings->folder].sun;
+	const float* c = sun->color;
+	const float luminance = 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2];
+	/* XWAU divides light.dds by the luminance of the cube's sun, even when
+	 * HDRSunEnabled is 0. Without a sun, it uses the values as they are. */
+	const float scale = keys->intensity * SKY_SUN_ILLUMINANCE / (sun->present ? luminance : (float)SKY_PI);
+	settings->light_strength = limit_value(scale * keys->ambient_intensity / SKY_RADIANCE,
+										   AERON_ENV_MAX_CUBE_STRENGTH, "the light of an HDR cube", base);
+	region->has_cube_sun = sun->present && keys->sun_enabled;
+	if (region->has_cube_sun) {
+		/* XWAU ignores AmbientMin here and adds a fixed ambient light, which
+		 * makes the shadows too bright under a weak sun. The fill follows the
+		 * brightness of the sun instead, so that the shadows are as dark as in
+		 * the regions with a mission's sun. */
+		settings->ambient_fill = SKY_FILL_MAX * fminf(keys->intensity, 1.0f);
+		settings->sun_intensity = limit_value(scale * fmaxf(c[0], fmaxf(c[1], c[2])),
+											  AERON_ENV_MAX_LIGHT_INTENSITY, "the sun of an HDR cube", base);
+		settings->sun_flare = keys->flare_enabled && keys->flare_size > 0.0f;
+		for (int i = 0; i < 3; ++i)
+			region->cube_sun[i] = keys->intensity * c[i] / luminance;
+	}
 }
 
 /* The AllRegions values that a region without its own cube uses. */
@@ -341,7 +453,14 @@ typedef struct SkyAllRegions {
 	const char* overlay_found; /* the overlay folder, or NULL */
 	float angles[3];           /* RotationX, Y and Z */
 	float overlay_angles[3];   /* OverlayRotationX, Y and Z */
+	SkyHdrKeys hdr;
 } SkyAllRegions;
+
+static void report_missing_folder(const char* written) {
+	ReportRepeated("[SkyBoxes]: the cube folder %s is missing or doesn't have six faces, so it is "
+				   "ignored, as in XWAU",
+				   written);
+}
 
 /* Reads region `r`. The region uses its own cube folder when it loads,
  * otherwise the AllRegions one. The overlay follows the same rule. The
@@ -356,6 +475,8 @@ static bool read_region(SkyState* st, const XwauLines* lines, int r, const SkyAl
 	XwauLines_Value(lines, key, XWAU_RULES_CPP, written, sizeof written);
 	/* The wrapper ignores a folder that doesn't load. */
 	const bool own = folder_loads(st->game, written, found, sizeof found);
+	if (written[0] && !own)
+		report_missing_folder(written);
 
 	/* The wrapper tries the region's overlay only when Region<N> or
 	 * Region<N>Illum is set. */
@@ -374,12 +495,16 @@ static bool read_region(SkyState* st, const XwauLines* lines, int r, const SkyAl
 		region->overlay_without_sky = overlay_found != NULL;
 		return true;
 	}
+	const long folder = folder_index(st, own ? found : all->found, false, base);
+	if (folder < 0)
+		return folder != SKY_NO_MEMORY;
+	const bool hdr = st->folders[folder].hdr;
 	const char* prefix = own ? key : "AllRegions";
-	/* The importer doesn't convert these. Every sky lights the models with the
-	 * same strength (SKY_LIGHT_STRENGTH), and with its own images instead of
-	 * the Illum ones. */
+	/* The importer doesn't convert these. Every ordinary sky lights the models
+	 * with the same strength (SKY_LIGHT_STRENGTH), and with its own images
+	 * instead of the Illum ones. XWAU ignores these keys for an HDR cube. */
 	static const char* const kNotImported[] = { "Specular", "AmbientInt", "Illum" };
-	for (size_t k = 0; k < sizeof kNotImported / sizeof kNotImported[0]; ++k) {
+	for (size_t k = 0; !hdr && k < sizeof kNotImported / sizeof kNotImported[0]; ++k) {
 		char value[600];
 		snprintf(name, sizeof name, "%s%s", prefix, kNotImported[k]);
 		XwauLines_Value(lines, name, XWAU_RULES_CPP, value, sizeof value);
@@ -388,26 +513,31 @@ static bool read_region(SkyState* st, const XwauLines* lines, int r, const SkyAl
 	}
 	snprintf(name, sizeof name, "%sAmbientMin", prefix);
 	const float ambient_min = sky_float(lines, name, 0.01f);
-	const float ambient_fill =
+	SkySettings settings = { .folder = (size_t)folder, .overlay = -1 };
+	settings.light_strength = SKY_LIGHT_STRENGTH;
+	settings.ambient_fill =
 		ambient_min > 0.0f ? fminf(ambient_min * (float)SKY_FILL_RADIANCE, SKY_FILL_MAX) : 0.0f;
 	for (int axis = 0; axis < 3; ++axis) {
 		snprintf(name, sizeof name, "%sRotation%c", key, 'X' + axis);
 		region->rotation[axis] = own ? sky_float(lines, name, 0.0f) : all->angles[axis];
 	}
-	float overlay_rotation[3] = { 0.0f, 0.0f, 0.0f };
 	for (int axis = 0; overlay_found && axis < 3; ++axis) {
 		snprintf(name, sizeof name, "%sOverlayRotation%c", key, 'X' + axis);
-		overlay_rotation[axis] =
+		settings.overlay_rotation[axis] =
 			own ? sky_float(lines, name, region->rotation[axis]) : all->overlay_angles[axis];
 	}
-	const long folder = folder_index(st, own ? found : all->found, false, base);
-	const long overlay_folder =
-		folder < 0 || !overlay_found ? SKY_LEFT_OUT : folder_index(st, overlay_found, true, base);
-	if (folder == SKY_NO_MEMORY || overlay_folder == SKY_NO_MEMORY)
+	if (overlay_found && (settings.overlay = folder_index(st, overlay_found, true, base)) == SKY_NO_MEMORY)
 		return false;
-	const long definition = folder < 0 ? folder
-									   : definition_index(st, (size_t)folder, ambient_fill, overlay_folder,
-														  overlay_rotation, base);
+	SkyHdrKeys keys = all->hdr;
+	if (own)
+		read_hdr_keys(lines, key, &keys);
+	if (hdr)
+		read_hdr_light(st, &keys, base, &settings, region);
+	if (keys.flare_size != 0.0f && keys.flare_size != 1.0f)
+		ReportUnsupported("the [SkyBoxes] key FlareSize");
+	if (!region->has_cube_sun && (!keys.flare_enabled || keys.flare_size == 0.0f))
+		ReportUnsupported("the [SkyBoxes] keys EnableFlare and FlareSize for a mission's sun");
+	const long definition = definition_index(st, &settings, base);
 	if (definition == SKY_NO_MEMORY)
 		return false;
 	if (definition >= 0)
@@ -432,7 +562,15 @@ static bool read_skyboxes(SkyState* st, const XwauLines* lines, const char* base
 		.found = all_loads ? all_found : NULL,
 		.overlay_found =
 			folder_loads(st->game, overlay, overlay_found, sizeof overlay_found) ? overlay_found : NULL,
+		.hdr = { .intensity = 1.0f,
+				 .ambient_intensity = 1.0f,
+				 .flare_size = 1.0f,
+				 .sun_enabled = true,
+				 .flare_enabled = true },
 	};
+	if (all_written[0] && !all_loads)
+		report_missing_folder(all_written);
+	read_hdr_keys(lines, "AllRegions", &all.hdr);
 	for (int axis = 0; axis < 3; ++axis) {
 		char name[64];
 		snprintf(name, sizeof name, "AllRegionsRotation%c", 'X' + axis);
@@ -446,34 +584,40 @@ static bool read_skyboxes(SkyState* st, const XwauLines* lines, const char* base
 	return ok;
 }
 
-/* Reads the [Clouds] lines of a mission into the regions of `out`, after their
- * skyboxes. `tie` is the path of its .TIE file, which has the lights. A region
- * without a skybox gets no fog, because it has no environment to put it in. */
-static void read_clouds(const XwauLines* lines, const char* tie, SkyMission* out) {
-	if (lines->count == 0)
-		return;
+/* Reads the lights of the mission file `tie` and the [Clouds] lines into the
+ * regions of `out`. Call it after read_skyboxes, because the sun of an HDR cube
+ * changes the light of the clouds. Returns true when a region has clouds. */
+static bool read_lights_and_clouds(const XwauLines* clouds, const char* tie, SkyMission* out) {
+	bool has_clouds = false;
 	size_t group_count = 0;
 	XwauTieFlightGroup* groups = XwauTie_FlightGroups(tie, &group_count);
 	for (int r = 0; r < SKY_REGIONS; ++r) {
-		float light[3];
+		SkyRegion* region = &out->regions[r];
+		XwauRegionLight light;
+		XwauTie_RegionLight(groups, group_count, r, region->has_cube_sun ? region->cube_sun : NULL, &light);
+		region->backdrop_light_scale = light.backdrop_scale;
 		AeronEnvironmentFog fog;
-		XwauTie_RegionLight(groups, group_count, r, light);
-		XwauClouds_Read(lines, r, light, &fog);
+		XwauClouds_Read(clouds, r, light.color, &fog);
 		if (!fog.enabled)
 			continue;
-		if (out->regions[r].definition < 0) {
-			ReportUnsupported("[Clouds] in a region without a skybox");
+		/* Without a cube, the region uses SKY_NO_SKY_ENVIRONMENT, which keeps
+		 * the lights of the backdrops. They must not light the inside of the
+		 * Death Star (SKY_DEATH_STAR_ENVIRONMENT). */
+		if (region->definition < 0 && XwauTie_MissionType(tie) == XWAU_TIE_MISSION_TYPE_DEATH_STAR) {
+			ReportUnsupported("[Clouds] in a Death Star region without a skybox");
 			continue;
 		}
-		XwauClouds_ReportKeys(lines, r);
-		out->regions[r].fog = fog;
+		XwauClouds_ReportKeys(clouds, r);
+		region->fog = fog;
+		has_clouds = true;
 	}
 	free(groups);
+	return has_clouds;
 }
 
 /* Reads the [SkyBoxes] and [Clouds] sections of mission `dir`/`name`. Returns
  * false when out of memory. *found is false when the mission has no
- * [SkyBoxes]. */
+ * [SkyBoxes] and no clouds. */
 static bool read_mission(SkyState* st, const char* dir, const char* name, SkyMission* out, bool* found) {
 	char base[256], rel[300], tie_rel[300], tie[1024], path[1024];
 	*found = false;
@@ -498,8 +642,8 @@ static bool read_mission(SkyState* st, const char* dir, const char* name, SkyMis
 		*found = skyboxes.count > 0;
 		ok = !*found || read_skyboxes(st, &skyboxes, base, out);
 	}
-	if (ok)
-		read_clouds(&clouds, tie, out);
+	if (ok && (*found || clouds.count > 0) && read_lights_and_clouds(&clouds, tie, out))
+		*found = true;
 	XwauLines_Free(&skyboxes);
 	XwauLines_Free(&clouds);
 	return ok;
@@ -576,6 +720,38 @@ static void hide_list(const SkyMission* m, SkyList* out, const char* base) {
 		list_add(out, m->disabled.images[i], "the hide list", base);
 }
 
+static void write_vec3(TextBuffer* f, const char* key, const double v[3]) {
+	TextAppend(f, "        %s: [%.7g, %.7g, %.7g]\n", key, v[0], v[1], v[2]);
+}
+
+/* Writes the sun of an HDR cube. The sky image already shows it, so the game
+ * doesn't draw it. */
+static void write_sun(const SkySettings* settings, const XwauHdrSun* sun, TextBuffer* f) {
+	const double brightest = fmax(sun->color[0], fmax(sun->color[1], sun->color[2]));
+	/* The Z axis of XWAU's cube points the other way (xwau_cube_faces.h). */
+	const double direction[3] = { sun->direction[0], sun->direction[1], -(double)sun->direction[2] };
+	const double color[3] = { sun->color[0] / brightest, sun->color[1] / brightest,
+							  sun->color[2] / brightest };
+	const double radius = acos(fmax(1.0 - sun->solid_angle / (2.0 * SKY_PI), -1.0)) * 180.0 / SKY_PI;
+	TextAppend(f, "    directional_lights:\n      - name: sun\n");
+	write_vec3(f, "direction_cube", direction);
+	write_vec3(f, "color_linear", color);
+	TextAppend(f,
+			   "        intensity: %.7g\n        primary: true\n        casts_shadows: true\n"
+			   "        angular_radius_degrees: %.7g\n        lens_flare: %s\n        visual: none\n",
+			   (double)settings->sun_intensity, fmax(0.01, fmin(radius, 5.0)),
+			   settings->sun_flare ? "true" : "false");
+}
+
+/* Returns true when a region has clouds but no cube. */
+static bool needs_no_sky_environment(const SkyState* st) {
+	for (size_t m = 0; m < st->mission_count; ++m)
+		for (int r = 0; r < SKY_REGIONS; ++r)
+			if (st->missions[m].regions[r].definition < 0 && st->missions[m].regions[r].fog.enabled)
+				return true;
+	return false;
+}
+
 /* Writes the importer's environments into `f`, as entries of the
  * manifest's `environments` map. */
 static void write_environments(const SkyState* st, TextBuffer* f) {
@@ -586,23 +762,34 @@ static void write_environments(const SkyState* st, TextBuffer* f) {
 				   "    ambient_fill: [%g, %g, %g]\n"
 				   "    directional_lights: []\n",
 				   SKY_DEATH_STAR_AMBIENT, SKY_DEATH_STAR_AMBIENT, SKY_DEATH_STAR_AMBIENT);
+	if (needs_no_sky_environment(st))
+		TextAppend(f,
+				   "  " SKY_NO_SKY_ENVIRONMENT ":\n"
+				   "    intensity: 0\n"
+				   "    ambient_fill: [%g, %g, %g]\n",
+				   (double)SKY_FILL_MAX, (double)SKY_FILL_MAX, (double)SKY_FILL_MAX);
 	for (size_t i = 0; i < st->definition_count; ++i) {
-		const SkyDefinition* d = &st->definitions[i];
-		const char* key = st->folders[d->folder].key;
+		const SkySettings* d = &st->definitions[i].settings;
+		const SkyFolder* folder = &st->folders[d->folder];
+		const char* key = folder->key;
+		const char* light = folder->hdr ? "/light" : "";
 		TextAppend(f,
 				   "  %s:\n"
 				   "    intensity: %g\n"
 				   "    radiance: \"flight/environments/xwau/%s/sky.ktx2\"\n"
-				   "    diffuse: \"flight/environments/xwau/%s/diffuse.ktx2\"\n"
+				   "    diffuse: \"flight/environments/xwau/%s%s/diffuse.ktx2\"\n"
 				   "    diffuse_strength: %g\n"
-				   "    specular: \"flight/environments/xwau/%s/specular.ktx2\"\n"
+				   "    specular: \"flight/environments/xwau/%s%s/specular.ktx2\"\n"
 				   "    specular_strength: %g\n"
 				   "    ambient_fill: [%g, %g, %g]\n"
-				   "    rotation_degrees: [0, 0, 0]\n"
-				   "    directional_lights: []\n",
-				   d->name, (double)SKY_RADIANCE, key, key, (double)SKY_LIGHT_STRENGTH, key,
-				   (double)SKY_LIGHT_STRENGTH, (double)d->ambient_fill, (double)d->ambient_fill,
+				   "    rotation_degrees: [0, 0, 0]\n",
+				   st->definitions[i].name, (double)SKY_RADIANCE, key, key, light, (double)d->light_strength,
+				   key, light, (double)d->light_strength, (double)d->ambient_fill, (double)d->ambient_fill,
 				   (double)d->ambient_fill);
+		if (d->sun_intensity > 0.0f)
+			write_sun(d, &folder->sun, f);
+		else
+			TextAppend(f, "    directional_lights: []\n");
 		if (d->overlay < 0)
 			continue;
 		TextAppend(f, "    overlay:\n      cube: \"flight/environments/xwau/%s/overlay.ktx2\"\n",
@@ -633,7 +820,11 @@ static void write_missions(const SkyState* st, TextBuffer* f) {
 		for (int r = 0; r < SKY_REGIONS; ++r) {
 			const SkyRegion* region = &mission->regions[r];
 			if (region->definition < 0) {
-				TextAppend(f, "        \"%d\": none\n", r);
+				if (region->fog.enabled) {
+					TextAppend(f, "        \"%d\":\n          environment: " SKY_NO_SKY_ENVIRONMENT "\n", r);
+					XwauClouds_Write(&region->fog, f);
+				} else
+					TextAppend(f, "        \"%d\": none\n", r);
 				continue;
 			}
 			TextAppend(f, "        \"%d\":\n          environment: %s\n", r,
@@ -645,7 +836,12 @@ static void write_missions(const SkyState* st, TextBuffer* f) {
 						   (double)degrees[1], (double)degrees[2]);
 			}
 			TextAppend(f, "          backdrops: keep\n          backdrop_light_scale: %g\n",
-					   (double)SKY_BACKDROP_LIGHT_SCALE);
+					   (double)region->backdrop_light_scale);
+			/* In XWAU, the backdrops don't add to the soft light of an HDR cube. */
+			if (st->folders[st->definitions[region->definition].settings.folder].hdr)
+				TextAppend(f, "          captured_lighting: false\n");
+			if (region->has_cube_sun)
+				TextAppend(f, "          backdrop_suns: replace\n");
 			if (region->fog.enabled)
 				XwauClouds_Write(&region->fog, f);
 			/* EnabledBackdrops = ALL turns hiding off. */
@@ -693,8 +889,10 @@ static bool write_folders(const SkyState* st, const char* path) {
 	for (size_t i = 0; i < st->folder_count; ++i) {
 		const SkyFolder* folder = &st->folders[i];
 		if (folder->sky)
-			fprintf(f, "sky\t%s\txwau.%s\tflight/environments/xwau/%s\n", folder->path, folder->key,
-					folder->key);
+			fprintf(f, "%s\t%s\txwau.%s\tflight/environments/xwau/%s\n", folder->hdr ? "hdr_sky" : "sky",
+					folder->path, folder->key, folder->key);
+		if (folder->sky && folder->hdr)
+			fprintf(f, "hdr_light\t%s\t-\tflight/environments/xwau/%s/light\n", folder->path, folder->key);
 		if (folder->overlay)
 			fprintf(f, "overlay\t%s\t-\tflight/environments/xwau/%s\n", folder->path, folder->key);
 	}
@@ -735,7 +933,7 @@ bool XwauSkyboxes_Write(const char* game, const char* stock_game, const char* ma
 			with_sky += region->definition >= 0;
 			without += region->definition < 0;
 			with_clouds += region->fog.enabled;
-			overlays += region->definition >= 0 && st.definitions[region->definition].overlay >= 0;
+			overlays += region->definition >= 0 && st.definitions[region->definition].settings.overlay >= 0;
 			if (region->overlay_without_sky)
 				ReportUnsupported("a [SkyBoxes] overlay in a region without a cube");
 		}

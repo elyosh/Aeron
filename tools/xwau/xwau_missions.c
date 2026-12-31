@@ -32,7 +32,8 @@
 #define TIE_CRAFT_BACKDROP 183
 #define TIE_BACKDROP_SUN_FIRST 84
 #define TIE_BACKDROP_SUN_LAST 93
-/* XWAU's share of a light that isn't a sun (PrimarySurface.cpp RenderClouds). */
+/* XWAU multiplies the lights that aren't suns by this (PrimarySurface.cpp
+ * TagXWALights). */
 #define TIE_BACKDROP_LIGHT 0.25f
 /* The header's mission type byte. */
 #define TIE_MISSION_TYPE 0x23AC
@@ -523,25 +524,60 @@ XwauTieFlightGroup* XwauTie_FlightGroups(const char* path, size_t* count) {
 	return out;
 }
 
-void XwauTie_RegionLight(const XwauTieFlightGroup* groups, size_t count, int region, float out[3]) {
+/* Reads the colour and the intensity of the light of flight group `g` in
+ * region `region`. Limits the intensity to 1, as XWAU does. Returns false when
+ * `g` isn't a light in that region. */
+static bool read_region_light(const XwauTieFlightGroup* g, int region, float color[3], float* intensity) {
+	*intensity = 0.0f;
+	if (g->craft != TIE_CRAFT_BACKDROP || g->backdrop == 0 || g->region != region ||
+		sscanf(g->cargo, "%f", intensity) != 1 || !(*intensity > 0.0f))
+		return false;
+	*intensity = fminf(*intensity, 1.0f);
+	memset(color, 0, 3 * sizeof *color);
+	sscanf(g->name, "%f %f %f", &color[0], &color[1], &color[2]);
+	for (int c = 0; c < 3; ++c)
+		if (!isfinite(color[c]) || color[c] < 0.0f)
+			color[c] = 0.0f;
+	return true;
+}
+
+static bool is_sun(const XwauTieFlightGroup* g) {
+	return g->backdrop >= TIE_BACKDROP_SUN_FIRST && g->backdrop <= TIE_BACKDROP_SUN_LAST;
+}
+
+void XwauTie_RegionLight(const XwauTieFlightGroup* groups, size_t count, int region, const float* cube_sun,
+						 XwauRegionLight* out) {
+	float color[3], intensity;
+	bool has_sun = false;
+	for (size_t i = 0; i < count; ++i)
+		has_sun |= is_sun(&groups[i]) && read_region_light(&groups[i], region, color, &intensity);
+
 	float sum[3] = { 0.0f, 0.0f, 0.0f };
+	/* These add up the luminance of the lights that aren't suns, with and without
+	 * XWAU's dimming. */
+	float dimmed = 0.0f, full = 0.0f;
+	bool first = true;
 	for (size_t i = 0; i < count; ++i) {
-		const XwauTieFlightGroup* g = &groups[i];
-		float intensity = 0.0f, color[3] = { 0.0f, 0.0f, 0.0f };
-		if (g->craft != TIE_CRAFT_BACKDROP || g->backdrop == 0 || g->region != region ||
-			sscanf(g->cargo, "%f", &intensity) != 1 || !(intensity > 0.0f))
+		if (!read_region_light(&groups[i], region, color, &intensity))
 			continue;
-		sscanf(g->name, "%f %f %f", &color[0], &color[1], &color[2]);
-		const bool sun = g->backdrop >= TIE_BACKDROP_SUN_FIRST && g->backdrop <= TIE_BACKDROP_SUN_LAST;
-		/* XWAU doesn't make a light brighter than its colour. */
-		const float share = fminf(intensity, 1.0f) * (sun ? 1.0f : TIE_BACKDROP_LIGHT);
+		const bool counts_as_sun = has_sun ? is_sun(&groups[i]) : first;
+		first = false;
+		const float share = !counts_as_sun ? TIE_BACKDROP_LIGHT : cube_sun ? 0.0f : 1.0f;
 		for (int c = 0; c < 3; ++c)
-			if (isfinite(color[c]) && color[c] > 0.0f)
-				sum[c] += color[c] * share;
+			sum[c] += color[c] * intensity * share;
+		if (!is_sun(&groups[i])) {
+			const float luminance =
+				(0.2126f * color[0] + 0.7152f * color[1] + 0.0722f * color[2]) * intensity;
+			dimmed += luminance * share;
+			full += luminance;
+		}
 	}
+	for (int c = 0; c < 3 && cube_sun; ++c)
+		sum[c] += cube_sun[c];
 	const float brightest = fmaxf(sum[0], fmaxf(sum[1], sum[2]));
 	for (int c = 0; c < 3; ++c)
-		out[c] = brightest > 0.0f ? sum[c] : 1.0f;
+		out->color[c] = brightest > 0.0f ? sum[c] : 1.0f;
+	out->backdrop_scale = has_sun || !(full > 0.0f) ? TIE_BACKDROP_LIGHT : dimmed / full;
 }
 
 void XwauTie_ReportRanks(const char* game, const char* dir_name) {

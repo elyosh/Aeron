@@ -33,6 +33,7 @@
 #include "xwau_game_files.h"
 #include "xwau_gunner_seats.h"
 #include "xwau_hangars.h"
+#include "xwau_hdr_cube.h"
 #include "xwau_hyperspace.h"
 #include "xwau_mission_files.h"
 #include "xwau_mission_sounds.h"
@@ -921,7 +922,7 @@ static void test_cloud_regions(const char* scratch) {
 	 * and its intensity counts as 1. */
 	static const TieLight kLights[] = { { 1, 92, "1.0 0.5 0.0", "0.7" },
 										{ 1, 2, "1.0 0.5 0.0", "4.0" },
-										{ 2, 91, "0.0 0.0 1.0", "1.0" } };
+										{ 2, 2, "0.0 0.0 1.0", "1.0" } };
 	snprintf(path, sizeof path, "%s/Missions/c1.tie", game);
 	write_tie_lights(path, kLights, sizeof kLights / sizeof kLights[0]);
 	snprintf(manifest, sizeof manifest, "%s/clouds.yaml", scratch);
@@ -932,8 +933,9 @@ static void test_cloud_regions(const char* scratch) {
 	const char* region1 = text ? strstr(text, "        \"1\":\n          environment: xwau.alpha\n") : NULL;
 	const char* region2 = region1 ? strstr(region1, "        \"2\":\n") : NULL;
 	check(region2 && in_entry(region1, region2, "          fog:\n") &&
-			  in_entry(region1, region2, "          show_backdrops: all\n") && !strstr(region2, "fog:"),
-		  "clouds: only the region with clouds and a skybox has a fog");
+			  in_entry(region1, region2, "          show_backdrops: all\n") &&
+			  !in_entry(region2, strstr(region2, "missions/c2.tie"), "fog:"),
+		  "clouds: a region with clouds and a skybox has a fog, and one without clouds has none");
 	/* 20 * (0.7 + 0.25) */
 	check(region2 &&
 			  in_entry(region1, region2, "            color: [1, 0.5, 0]\n            intensity: 19\n"),
@@ -944,9 +946,121 @@ static void test_cloud_regions(const char* scratch) {
 					   "              visibility: none\n") &&
 			  in_entry(region1, region2, "            up: [0, 0, 1]\n"),
 		  "clouds: the fog is written with its layer");
-	check(text && strstr(text, "        \"0\": none\n") && !strstr(text, "missions/c2.tie"),
-		  "clouds: a region or a mission without a skybox has no fog");
+	/* The only light of region 2 isn't a sun, so XWAU uses it as the sun. */
+	check(region2 && in_entry(region1, region2, "backdrop_light_scale: 0.25\n") &&
+			  in_entry(region2, strstr(region2, "missions/c2.tie"), "backdrop_light_scale: 1\n"),
+		  "skyboxes: the light of a region without a sun isn't dimmed");
+	const char* c2 = text ? strstr(text, "missions/c2.tie") : NULL;
+	check(c2 && strstr(text, "  openxwa.no_sky:\n    intensity: 0\n    ambient_fill: [3, 3, 3]\n") &&
+			  in_entry(text, c2, "        \"0\":\n          environment: openxwa.no_sky\n          fog:\n") &&
+			  strstr(c2, "        \"3\":\n          environment: openxwa.no_sky\n          fog:\n"),
+		  "clouds: a region or a mission without a skybox has a fog too");
 	free(text);
+}
+
+/* ---- HDR cubes ------------------------------------------------------------------ */
+
+enum { HDR_SIZE = 16 };
+
+/* Writes a light.dds. In each pixel, red is the face number, green the column
+ * and blue the row. */
+static void write_light_dds(const char* path) {
+	enum { kHeader = 148, kTexels = 6 * HDR_SIZE * HDR_SIZE };
+
+	static const uint16_t kHalf[16] = { 0,      0x3C00, 0x4000, 0x4200, 0x4400, 0x4500, 0x4600, 0x4700,
+										0x4800, 0x4880, 0x4900, 0x4980, 0x4A00, 0x4A80, 0x4B00, 0x4B80 };
+	static unsigned char data[kHeader + kTexels * 8];
+	memcpy(data, "DDS ", 4);
+	memcpy(data + 84, "DX10", 4);
+	data[12] = data[16] = HDR_SIZE;
+	data[28] = 1;
+	data[128] = 10;
+	for (int i = 0; i < kTexels; ++i) {
+		const int channels[3] = { i / (HDR_SIZE * HDR_SIZE), i % HDR_SIZE, i / HDR_SIZE % HDR_SIZE };
+		for (int c = 0; c < 3; ++c) {
+			data[kHeader + i * 8 + c * 2] = (unsigned char)(kHalf[channels[c]] & 0xFF);
+			data[kHeader + i * 8 + c * 2 + 1] = (unsigned char)(kHalf[channels[c]] >> 8);
+		}
+	}
+	WriteWholeFile(path, data, sizeof data);
+}
+
+static void test_hdr_cubes(const char* scratch) {
+	char game[1024], dir[1100], path[1300], manifest[1200], folders[1200], err[512];
+	snprintf(game, sizeof game, "%s/hdr_game", scratch);
+	make_cube_folder(game, "Dawn", 6);
+	make_cube_folder(game, "NoLight", 6);
+	snprintf(path, sizeof path, "%s/Effects/CubeMaps/NoLight/hdr", game);
+	MakeDirs(path);
+	snprintf(dir, sizeof dir, "%s/Effects/CubeMaps/Dawn", game);
+	snprintf(path, sizeof path, "%s/hdr", dir);
+	MakeDirs(path);
+	snprintf(path, sizeof path, "%s/hdr/light.txt", dir);
+	write_file(path, "; light\nhas_sun = 1\nsun_dir = 0.6, 0.0, 0.8\nsun_color = 4.0, 2.0, 0.0\n"
+					 "sun_solid_angle = 0.001\nsun_energy_fraction = 0.5\n"
+					 "sky_sh0 = 1, 1, 1\nsky_sh1 = 0, 0, 0\nsky_sh2 = 0, 0, 0\nsky_sh3 = 0, 0, 0\n"
+					 "sky_sh4 = 0, 0, 0\nsky_sh5 = 0, 0, 0\nsky_sh6 = 0, 0, 0\nsky_sh7 = 0, 0, 0\n"
+					 "sky_sh8 = 0, 0, 0\n");
+	snprintf(path, sizeof path, "%s/hdr/light.dds", dir);
+	write_light_dds(path);
+
+	/* XWAU's +Z face (4) becomes the -Z face (5), mirrored left to right. */
+	XwauHdrLight light;
+	const bool read = XwauHdrCube_ReadLight(dir, &light, err, sizeof err);
+	check(read && light.size == HDR_SIZE && light.rgb[5][0] == 4.0f && light.rgb[5][1] == 15.0f &&
+			  light.rgb[5][2] == 0.0f && light.rgb[5][(3 * HDR_SIZE + 2) * 3 + 1] == 13.0f &&
+			  light.rgb[5][(3 * HDR_SIZE + 2) * 3 + 2] == 3.0f,
+		  "HDR cubes: light.dds is read into OpenXWA's face layout");
+	if (read)
+		XwauHdrCube_FreeLight(&light);
+
+	snprintf(path, sizeof path, "%s/Missions", game);
+	MakeDirs(path);
+	snprintf(path, sizeof path, "%s/Missions/h.ini", game);
+	write_file(path,
+			   "[SkyBoxes]\nAllRegions = Effects\\CubeMaps\\Dawn\nAllRegionsHDRIntensity = 0.5\n"
+			   "AllRegionsHDRAmbientSaturation = 2\nRegion1 = Effects\\CubeMaps\\Dawn\n"
+			   "Region1HDRSunEnabled = 0\nRegion1AmbientMin = 0\nRegion2 = Effects\\CubeMaps\\NoLight\n");
+	snprintf(path, sizeof path, "%s/Missions/h.tie", game);
+	write_file(path, "");
+	snprintf(manifest, sizeof manifest, "%s/hdr.yaml", scratch);
+	snprintf(folders, sizeof folders, "%s/hdr_folders.txt", scratch);
+	check(XwauSkyboxes_Write(game, NULL, manifest, folders), "HDR cubes: the manifest is written");
+	size_t size = 0;
+	char* text = ReadWholeFile(manifest, &size);
+	char* list = ReadWholeFile(folders, &size);
+	/* The sun's luminance is 0.2126 * 4 + 0.7152 * 2 = 2.2808. Its light is
+	 * 0.5 * 300 * 4 / 2.2808, and the strength is 0.5 * 300 / 2.2808 / 40. */
+	check(
+		text &&
+			definition_has(text, "xwau.dawn",
+						   "    directional_lights:\n      - name: sun\n"
+						   "        direction_cube: [0.6, 0, -0.8]\n        color_linear: [1, 0.5, 0]\n"
+						   "        intensity: 263.0656\n") &&
+			definition_has(text, "xwau.dawn", "        visual: none\n") &&
+			definition_has(text, "xwau.dawn", "/dawn/light/diffuse.ktx2\"\n    diffuse_strength: 1.64416\n"),
+		"HDR cubes: the sun and the light have the brightness of a mission's sun");
+	check(text && definition_has(text, "xwau.dawn.2", "directional_lights: []") &&
+			  definition_has(text, "xwau.dawn.2", "diffuse_strength: 1.64416\n") &&
+			  definition_has(text, "xwau.nolight", "/nolight/diffuse.ktx2"),
+		  "HDR cubes: a sun that is turned off isn't written, and a cube without light files is ordinary");
+	check(text && definition_has(text, "xwau.dawn", "ambient_fill: [1.5, 1.5, 1.5]") &&
+			  definition_has(text, "xwau.dawn.2", "ambient_fill: [0, 0, 0]"),
+		  "HDR cubes: the ambient fill follows the cube's sun, or AmbientMin without it");
+	const char* r0 = text ? strstr(text, "        \"0\":\n") : NULL;
+	const char* r1 = r0 ? strstr(r0, "        \"1\":\n") : NULL;
+	const char* r2 = r1 ? strstr(r1, "        \"2\":\n") : NULL;
+	const char* r3 = r2 ? strstr(r2, "        \"3\":\n") : NULL;
+	check(r3 && in_entry(r0, r1, "captured_lighting: false") && in_entry(r0, r1, "backdrop_suns: replace") &&
+			  in_entry(r1, r2, "captured_lighting: false") && !in_entry(r1, r2, "backdrop_suns") &&
+			  !in_entry(r2, r3, "captured_lighting"),
+		  "HDR cubes: a region uses the cube's light, and its sun when it's on");
+	check(list && strstr(list, "hdr_sky\t") == list && strstr(list, "\nhdr_light\t") &&
+			  strstr(list, "/Dawn\t-\tflight/environments/xwau/dawn/light\n") && strstr(list, "\nsky\t") &&
+			  strstr(list, "/NoLight\txwau.nolight\t"),
+		  "HDR cubes: the folder list has the sky and its light");
+	free(text);
+	free(list);
 }
 
 /* ---- Craft settings ----------------------------------------------------------- */
@@ -4363,6 +4477,7 @@ int main(void) {
 	test_skyboxes(scratch);
 	test_clouds(scratch);
 	test_cloud_regions(scratch);
+	test_hdr_cubes(scratch);
 	test_cube_faces(scratch);
 	test_craft(scratch);
 	test_model(scratch);

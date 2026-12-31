@@ -68,11 +68,14 @@ enum {
  * the ambient fill and a sprite's strength scale radiance in W/m^2/sr. */
 #define AERON_ENV_MAX_LIGHT_INTENSITY 2000.0f
 #define AERON_ENV_MAX_RADIANCE 1000.0f
+/* This limits diffuse_strength and specular_strength. */
+#define AERON_ENV_MAX_CUBE_STRENGTH 100.0f
 
 typedef enum AeronEnvironmentSunVisual {
 	AERON_ENV_SUN_DISC,
 	AERON_ENV_SUN_SPRITE,
-	AERON_ENV_SUN_NONE, /* no `visual`; only allowed in an environment without a sky */
+	AERON_ENV_SUN_PAINTED, /* `visual: none`; not drawn, because the sky image shows it */
+	AERON_ENV_SUN_NONE,    /* no `visual`; only allowed in an environment without a sky */
 } AeronEnvironmentSunVisual;
 
 typedef struct AeronEnvironmentLightDefinition {

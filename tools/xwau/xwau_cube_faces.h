@@ -54,4 +54,9 @@ typedef struct XwauCubeFaces {
 bool XwauCubeFaces_Read(const char* dir, XwauCubeFaces* out, char* err, size_t errsz);
 void XwauCubeFaces_Free(XwauCubeFaces* faces);
 
+/* Converts six faces from XWAU's order and frame (D3D's +X, -X, +Y, -Y, +Z, -Z)
+ * to OpenXWA's. Reorders `faces` and mirrors the pixels in place. A texel has
+ * `texel_size` bytes, 16 at most. */
+void XwauCubeFaces_Convert(void* faces[6], int size, size_t texel_size);
+
 #endif /* AERON_XWAU_CUBE_FACES_H */

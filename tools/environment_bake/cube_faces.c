@@ -283,9 +283,11 @@ bool cube_faces_from_pixels(const CubeFacePixels* pixels, int size, bool alpha, 
 							CubeFaces* out, char* err, size_t errsz) {
 	memset(out, 0, sizeof *out);
 	out->channels = alpha ? 4 : 3;
+	if (pixels->rgb[0] && alpha)
+		return set_error_message(err, errsz, "%s: an overlay needs faces with alpha", pixels->name);
 	FacesTask task = { .size = size, .channels = out->channels, .intensity = alpha ? 1.0f : ldr_intensity };
 	for (int face = 0; face < 6; ++face)
-		task.jobs[face] = (FaceJob) { .source = { pixels->rgba[face], NULL, pixels->size },
+		task.jobs[face] = (FaceJob) { .source = { pixels->rgba[face], pixels->rgb[face], pixels->size },
 									  .width = pixels->size,
 									  .height = pixels->size,
 									  .read = true };

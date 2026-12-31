@@ -11,7 +11,8 @@
  * written as a radiance cube with box mips. Without it, the panorama is only
  * used for lighting (an enclosed space, such as a hangar). In both cases the
  * baker writes the Lambert irradiance / pi cube and the GGX cube with
- * roughness mips.
+ * roughness mips. EnvBake_Sky can also write only the radiance cube, when
+ * neither diffuse_out nor specular_out is set.
  * Overlay mode converts six cube faces with alpha into a BC7 sRGB cube
  * whose colour is premultiplied by alpha, for an environment's `overlay`.
  * Diagnostic mode writes a labelled cube for checking orientation.

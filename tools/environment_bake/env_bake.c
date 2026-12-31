@@ -628,7 +628,8 @@ static bool load_sky_faces_into_cube(const EnvBakeOptions* o, int size, EnvCube*
 
 static int run_bake(const EnvBakeOptions* o) {
 	const bool sky = o->radiance_out != NULL;
-	if (!o->name || !o->diffuse_out || !o->specular_out) {
+	const bool only_sky = sky && !o->diffuse_out && !o->specular_out;
+	if (!o->name || (!only_sky && (!o->diffuse_out || !o->specular_out))) {
 		ToolLog_Write(TOOL_LOG_ERROR,
 					  "environment_bake: a bake needs a name, a diffuse and a specular output");
 		return 2;
@@ -645,7 +646,7 @@ static int run_bake(const EnvBakeOptions* o) {
 		!check_size("--diffuse-size", o->diffuse_size, 4, 256) ||
 		!check_size("--specular-size", o->specular_size, 16, 2048))
 		return 2;
-	if (o->specular_size > radiance_size) {
+	if (!only_sky && o->specular_size > radiance_size) {
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: --specular-size must not exceed --radiance-size");
 		return 2;
 	}
@@ -655,8 +656,9 @@ static int run_bake(const EnvBakeOptions* o) {
 	}
 	char radiance_path[256], diffuse_path[256], specular_path[256];
 	if ((sky && !manifest_path(o->radiance_out, o->manifest_root, radiance_path, sizeof radiance_path)) ||
-		!manifest_path(o->diffuse_out, o->manifest_root, diffuse_path, sizeof diffuse_path) ||
-		!manifest_path(o->specular_out, o->manifest_root, specular_path, sizeof specular_path))
+		(!only_sky &&
+		 (!manifest_path(o->diffuse_out, o->manifest_root, diffuse_path, sizeof diffuse_path) ||
+		  !manifest_path(o->specular_out, o->manifest_root, specular_path, sizeof specular_path))))
 		return 2;
 
 	AeronEnvironmentLightDefinition lights[AERON_ENV_MAX_LIGHTS];
@@ -672,6 +674,15 @@ static int run_bake(const EnvBakeOptions* o) {
 			return 1;
 	} else if (!load_panorama(o, radiance_size, &radiance)) {
 		return 1;
+	}
+	if (only_sky) {
+		envmap_build_box_mips(&radiance);
+		const bool ok = write_cube(o->radiance_out, &radiance, o->jobs, &o->bc6h_encoder);
+		if (ok)
+			ToolLog_Write(TOOL_LOG_DETAIL, "radiance %s: %d px, %d levels, %.2f MiB", o->radiance_out,
+						  radiance.size, radiance.level_count, file_size_mib(o->radiance_out));
+		envmap_cube_free(&radiance);
+		return ok ? 0 : 1;
 	}
 	if (!bake_cubes(o, &radiance, o->specular_size, lights, light_count, sky ? o->radiance_out : NULL,
 					o->diffuse_out, o->specular_out))
@@ -779,7 +790,9 @@ static int run_overlay(const EnvBakeOptions* o) {
 		levels[l] = (Ktx2WriteLevel) { .width = n, .height = n, .data = blobs[l], .size = face_bytes * 6u };
 	}
 	if (!ok)
-		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: cannot make the overlay: the encoder failed, or there isn't enough memory");
+		ToolLog_Write(
+			TOOL_LOG_ERROR,
+			"environment_bake: cannot make the overlay: the encoder failed, or there isn't enough memory");
 	else if (!(ok = write_ktx2_bc7_levels(o->overlay_out, 6, 0, levels, level_count, KTX2_TF_SRGB, true,
 										  KTX2_ALPHA_PREMULTIPLIED)))
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: cannot write %s", o->overlay_out);
@@ -989,7 +1002,8 @@ static bool bake_probe_cubes(const EnvBakeProbesInput* in, EnvBakeProbesOutput* 
 		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: out of memory");
 	if (ok && in->prefilter &&
 		!in->prefilter(in->prefilter_context, cubes, radiance, count, in->specular_samples)) {
-		ToolLog_Write(TOOL_LOG_ERROR, "environment_bake: the GPU has no room for the probes' blur, or failed");
+		ToolLog_Write(TOOL_LOG_ERROR,
+					  "environment_bake: the GPU has no room for the probes' blur, or failed");
 		ok = false;
 	}
 	for (uint32_t p = 0; radiance && p < sources; ++p)

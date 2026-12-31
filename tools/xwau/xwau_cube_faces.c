@@ -80,19 +80,30 @@ bool XwauCubeFaces_Find(const char* dir, char paths[6][XWAU_CUBE_FACE_PATH_MAX])
 	return faces == 6;
 }
 
-/* Mirrors an `n`-pixel RGBA8 face in place, left-right or top-bottom. */
-static void mirror_face_in_place(uint8_t* rgba, int n, bool mirror_x, bool flip_y) {
+/* Mirrors an `n`-pixel face in place, left-right or top-bottom. A texel has
+ * `texel_size` bytes, 16 at most. */
+static void mirror_face_in_place(uint8_t* pixels, int n, size_t texel_size, bool mirror_x, bool flip_y) {
 	for (int y = 0; y < (flip_y ? n / 2 : n); ++y) {
 		for (int x = 0; x < (flip_y ? n : n / 2); ++x) {
 			const int sx = mirror_x ? n - 1 - x : x;
 			const int sy = flip_y ? n - 1 - y : y;
-			uint8_t* a = rgba + ((size_t)y * n + x) * 4u;
-			uint8_t* b = rgba + ((size_t)sy * n + sx) * 4u;
-			uint8_t texel[4];
-			memcpy(texel, a, 4);
-			memcpy(a, b, 4);
-			memcpy(b, texel, 4);
+			uint8_t* a = pixels + ((size_t)y * n + x) * texel_size;
+			uint8_t* b = pixels + ((size_t)sy * n + sx) * texel_size;
+			uint8_t texel[16];
+			memcpy(texel, a, texel_size);
+			memcpy(a, b, texel_size);
+			memcpy(b, texel, texel_size);
 		}
+	}
+}
+
+void XwauCubeFaces_Convert(void* faces[6], int size, size_t texel_size) {
+	void* xwau[6];
+	memcpy(xwau, faces, sizeof xwau);
+	for (int face = 0; face < 6; ++face) {
+		faces[face] = xwau[kFaces[face].source];
+		mirror_face_in_place((uint8_t*)faces[face], size, texel_size, kFaces[face].mirror_x,
+							 kFaces[face].flip_y);
 	}
 }
 
@@ -133,16 +144,17 @@ bool XwauCubeFaces_Read(const char* dir, XwauCubeFaces* out, char* err, size_t e
 			ok = set_error_message(err, errsz, "%s is not the size of the other faces", read->path);
 		out->size = read->width;
 	}
-	for (int face = 0; face < 6 && ok; ++face) {
-		const int from = kFaces[face].source;
-		mirror_face_in_place(reads[from].rgba, out->size, kFaces[face].mirror_x, kFaces[face].flip_y);
-		out->rgba[face] = reads[from].rgba;
-		reads[from].rgba = NULL;
-	}
+	void* pixels[6];
 	for (int face = 0; face < 6; ++face)
-		free(reads[face].rgba);
-	if (!ok)
-		XwauCubeFaces_Free(out);
+		pixels[face] = reads[face].rgba;
+	if (ok)
+		XwauCubeFaces_Convert(pixels, out->size, 4);
+	for (int face = 0; face < 6; ++face) {
+		if (ok)
+			out->rgba[face] = (uint8_t*)pixels[face];
+		else
+			free(pixels[face]);
+	}
 	return ok;
 }
 

@@ -27,12 +27,14 @@ typedef struct CubeFaces {
 	float* faces[6]; /* size * size * channels */
 } CubeFaces;
 
-/* Six sRGB RGBA8 faces in memory, in the same order and frame as the files.
- * `name` names them in messages. */
+/* Holds six faces in memory, in the same order and frame as the files. Set
+ * either `rgba`, in sRGB RGBA8, or `rgb`, in linear RGB without NaN or
+ * infinite values. Error messages use `name`. */
 typedef struct CubeFacePixels {
 	const char* name;
 	int size;
 	const uint8_t* rgba[6];
+	const float* rgb[6];
 } CubeFacePixels;
 
 /* Reads the faces of `prefix` and resamples each one to `size` pixels by
@@ -45,7 +47,8 @@ typedef struct CubeFacePixels {
 bool cube_faces_load(const char* prefix, int size, bool alpha, float ldr_intensity, CubeFaces* out, char* err,
 					 size_t errsz);
 
-/* Does the same as cube_faces_load with faces that are already in memory. */
+/* Does the same as cube_faces_load with faces that are already in memory. With
+ * `alpha`, the faces must be in `rgba`. */
 bool cube_faces_from_pixels(const CubeFacePixels* pixels, int size, bool alpha, float ldr_intensity,
 							CubeFaces* out, char* err, size_t errsz);
 

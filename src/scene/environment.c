@@ -176,8 +176,13 @@ static bool parse_visual(const AeronConfigNode* light_map, const char* what,
 		light->visual = AERON_ENV_SUN_NONE;
 		return true;
 	}
+	if (AeronConfigNode_Type(visual) == AERON_CONFIG_STRING &&
+		strcmp(AeronConfigNode_String(visual, ""), "none") == 0) {
+		light->visual = AERON_ENV_SUN_PAINTED;
+		return true;
+	}
 	if (AeronConfigNode_Type(visual) != AERON_CONFIG_MAP)
-		return env_error(error, visual, "%s: 'visual' must be a map", what);
+		return env_error(error, visual, "%s: 'visual' must be a map or 'none'", what);
 	const AeronConfigNode* kind = require_field(visual, what, "kind", error);
 	if (!kind)
 		return false;
@@ -577,10 +582,12 @@ static bool parse_definition(const char* name, const AeronConfigNode* map, Aeron
 		 !read_path(map, what, "radiance", def->radiance_path, sizeof def->radiance_path, error)) ||
 		(has_diffuse &&
 		 (!read_path(map, what, "diffuse", def->diffuse_path, sizeof def->diffuse_path, error) ||
-		  !read_number(map, what, "diffuse_strength", true, 0.0, 4.0, &def->diffuse_strength, error))) ||
+		  !read_number(map, what, "diffuse_strength", true, 0.0, AERON_ENV_MAX_CUBE_STRENGTH,
+					   &def->diffuse_strength, error))) ||
 		(has_specular &&
 		 (!read_path(map, what, "specular", def->specular_path, sizeof def->specular_path, error) ||
-		  !read_number(map, what, "specular_strength", true, 0.0, 4.0, &def->specular_strength, error))) ||
+		  !read_number(map, what, "specular_strength", true, 0.0, AERON_ENV_MAX_CUBE_STRENGTH,
+					   &def->specular_strength, error))) ||
 		(def->has_directional_lights && !parse_lights(map, def, error)) ||
 		!parse_overlay(map, what, def, error) ||
 		(AeronConfigNode_MapGet(map, "fog") &&
@@ -829,6 +836,8 @@ size_t AeronEnvironment_FormatDefinitionYaml(const AeronEnvironmentDefinition* d
 			yaml_string(&y, l->sprite_path);
 			yaml_printf(&y, "\n          angular_size_degrees: %.9g\n          sprite_strength: %.9g\n",
 						(double)l->angular_size_degrees, (double)l->sprite_strength);
+		} else if (l->visual == AERON_ENV_SUN_PAINTED) {
+			yaml_printf(&y, "        visual: none\n");
 		}
 	}
 	return y.length;

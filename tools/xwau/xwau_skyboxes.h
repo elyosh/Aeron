@@ -29,34 +29,55 @@
  *
  * The importer converts them this way:
  *   - It writes one environment for each combination of cube folder, ambient
- *     fill and overlay. The first one is named xwau.<folder>, or
+ *     fill, overlay and HDR values. The first one is named xwau.<folder>, or
  *     xwau.<folder>.<overlay folder> with an overlay. The next ones get .2, .3
- *     and so on. They all have the same intensity and the same diffuse and
- *     specular strengths. AmbientMin becomes the ambient_fill, which is
- *     limited so that the models still take the colour of a bright sky.
+ *     and so on. They all have the same intensity, and the ordinary skies all
+ *     have the same diffuse and specular strengths. AmbientMin becomes the
+ *     ambient_fill, which is limited so that the models still take the colour
+ *     of a bright sky.
  *   - It bakes the textures in flight/environments/xwau/<folder>: sky.ktx2,
  *     diffuse.ktx2 and specular.ktx2 with EnvBake_Sky, and overlay.ktx2 with
  *     EnvBake_Overlay.
- *   - It writes an `xwa.missions` entry for each mission with [SkyBoxes]. A
- *     region without a cube is `none`. A region with a cube keeps its
- *     backdrops, and gets its rotation (XwauSkyboxes_Rotation) and its fog
- *     from [Clouds] (xwau_clouds.h).
+ *   - An HDR cube (xwau_hdr_cube.h) gets its sky from the same six images, but
+ *     its diffuse.ktx2 and specular.ktx2 come from hdr/light.dds and go in
+ *     <folder>/light. HDRIntensity and HDRAmbientIntensity set their
+ *     strengths. The region gets `captured_lighting: false`.
+ *   - The sun of an HDR cube becomes a directional light, unless HDRSunEnabled
+ *     is 0. The sky image already shows it, so its `visual` is `none`. The
+ *     region gets `backdrop_suns: replace`, and an ambient_fill that follows
+ *     HDRIntensity instead of AmbientMin.
+ *   - It writes an `xwa.missions` entry for each mission with [SkyBoxes] or
+ *     with clouds. A region with a cube keeps its backdrops, and gets its
+ *     rotation (XwauSkyboxes_Rotation) and its fog from [Clouds]
+ *     (xwau_clouds.h). A region with clouds but no cube gets its fog and the
+ *     environment openxwa.no_sky, which only has an ambient fill. Any other
+ *     region is `none`.
  *   - It hides the starfield images that the ddraw wrapper hides and the
  *     DisabledBackdrops, and shows the EnabledBackdrops. A region that hides
  *     backdrops also gets `hidden_backdrop_lights: remove`, so the hidden
  *     backdrops that aren't suns don't light the ships.
  *   - It sets `backdrop_light_scale` to dim the lights of backdrops that
- *     aren't suns, as XWAU's renderer does.
+ *     aren't suns, as XWAU's renderer does. In a region without a sun, XWAU
+ *     uses the first light as the sun and doesn't dim it
+ *     (XwauTie_RegionLight).
  * The import fails when a hide or show list is longer than the game allows, or
  * when the name of a cube folder is too long. If two cube folders have the
  * same name, the second one gets _2 in <folder>, the third one _3, and so on.
  *
  * The importer doesn't convert these, and counts them as unsupported:
- *   - overlays and clouds in a region that has no cube;
- *   - the Specular, AmbientInt and Illum keys of a region with a cube;
+ *   - overlays in a region that has no cube;
+ *   - clouds in a region of a Death Star mission that has no cube;
+ *   - the Specular, AmbientInt and Illum keys of a region with an ordinary
+ *     cube;
+ *   - IllumBoost, and a FlareSize other than 0 and 1;
+ *   - HDRAmbientSaturation. The missions use values of up to 50, which can
+ *     make the shadows bright red on one side and blue on the other;
+ *   - an EnableFlare or FlareSize of 0 in a region that keeps the mission's
+ *     suns;
  *   - RenderMode and the Hangar*Rotation* keys;
  *   - the ReflectionRes keys, because the reflection maps have a fixed size.
- * Keys, tokens and folders that the ddraw wrapper ignores are ignored too.
+ * Keys, tokens and folders that the ddraw wrapper ignores are ignored too. The
+ * import reports the cube folders that don't load.
  *
  * A Death Star mission without [SkyBoxes] gets the environment
  * openxwa.death_star in its four regions. It has no sky and no directional
@@ -68,9 +89,15 @@
  *
  * The manifest has only these entries.
  *
- * The folder list has one line per sky folder and one per overlay folder:
- * "sky\t<folder path>\t<environment name>\t<texture folder in the mod folder>"
- * or "overlay\t<folder path>\t-\t<texture folder in the mod folder>".
+ * The folder list tells the importer which textures to bake. It has one line
+ * per sky folder and per overlay folder, and two lines per HDR cube:
+ *   - "sky\t<folder path>\t<environment name>\t<texture folder>";
+ *   - "hdr_sky\t<folder path>\t<environment name>\t<texture folder>", which
+ *     only makes sky.ktx2;
+ *   - "hdr_light\t<folder path>\t-\t<texture folder>", which makes
+ *     diffuse.ktx2 and specular.ktx2;
+ *   - "overlay\t<folder path>\t-\t<texture folder>".
+ * The texture folder is a path in the mod folder.
  *
  * <folder> is the folder name in lower case, encoded with Xwau_EncodeName.
  */

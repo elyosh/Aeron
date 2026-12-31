@@ -369,11 +369,13 @@ void slot_editor(AeronEnvironmentLibrary* library, EnvSlot* slot) {
 								  ImGuiSliderFlags_Logarithmic);
 	ImGui::SetItemTooltip("Scales the sky and the light it gives together.");
 	if (s->diffuse_path[0]) {
-		changed |= ImGui::SliderFloat("Diffuse strength", &s->diffuse_strength, 0.0f, 4.0f, "%.3f");
+		changed |= ImGui::SliderFloat("Diffuse strength", &s->diffuse_strength, 0.0f,
+									  AERON_ENV_MAX_CUBE_STRENGTH, "%.4f", ImGuiSliderFlags_Logarithmic);
 		ImGui::SetItemTooltip("1 is the light that the sky gives.");
 	}
 	if (s->specular_path[0]) {
-		changed |= ImGui::SliderFloat("Specular strength", &s->specular_strength, 0.0f, 4.0f, "%.3f");
+		changed |= ImGui::SliderFloat("Specular strength", &s->specular_strength, 0.0f,
+									  AERON_ENV_MAX_CUBE_STRENGTH, "%.4f", ImGuiSliderFlags_Logarithmic);
 		ImGui::SetItemTooltip("1 is the reflection of the sky.");
 	}
 	changed |= ambient_fill_editor(s->ambient_fill);

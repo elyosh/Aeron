@@ -1611,6 +1611,7 @@ if(AERON_BUILD_TOOLS)
         tools/xwau/xwau_flight_settings.c
         tools/xwau/xwau_game_files.c
         tools/xwau/xwau_hangars.c
+        tools/xwau/xwau_hdr_cube.c
         tools/xwau/xwau_mission_files.c
         tools/xwau/xwau_mission_sounds.c
         tools/xwau/xwau_warhead_pools.c
