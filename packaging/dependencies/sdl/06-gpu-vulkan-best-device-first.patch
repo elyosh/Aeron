@@ -1,0 +1,103 @@
+diff --git a/src/gpu/vulkan/SDL_gpu_vulkan.c b/src/gpu/vulkan/SDL_gpu_vulkan.c
+index e22071e..89b9139 100644
+--- a/src/gpu/vulkan/SDL_gpu_vulkan.c
++++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
+@@ -12204,25 +12204,10 @@ static bool VULKAN_INTERNAL_GetDeviceRank(
+     /* Apply a large bias on the devicePriority so that we always respect the order in the priority arrays.
+      * We also rank by e.g. VRAM which should have less influence than the device type.
+      */
+-    Uint64 devicePriorityValue = devicePriority[deviceType] * 1000000;
+-
+-    if (*deviceRank < devicePriorityValue) {
+-        /* This device outranks the best device we've found so far!
+-         * This includes a dedicated GPU that has less features than an
+-         * integrated GPU, because this is a freak case that is almost
+-         * never intentionally desired by the end user
+-         */
+-        *deviceRank = devicePriorityValue;
+-    } else if (*deviceRank > devicePriorityValue) {
+-        /* Device is outranked by a previous device, don't even try to
+-         * run a query and reset the rank to avoid overwrites
+-         */
+-        *deviceRank = 0;
+-        return false;
+-    }
++    Uint64 rank = devicePriority[deviceType] * 1000000;
+ 
+     /* If we prefer high performance, sum up all device local memory (rounded to megabytes)
+-     * to deviceRank. In the niche case of someone having multiple dedicated GPUs in the same
++     * to the rank. In the niche case of someone having multiple dedicated GPUs in the same
+      * system, this theoretically picks the most powerful one (or at least the one with the
+      * most memory!)
+      *
+@@ -12243,9 +12228,20 @@ static bool VULKAN_INTERNAL_GetDeviceRank(
+         }
+         // Round it to megabytes (as per the vulkan spec videoMemory is in bytes)
+         Uint64 videoMemoryRounded = videoMemory / 1024 / 1024;
+-        *deviceRank += videoMemoryRounded;
++        // Keep the memory below the step between two device types
++        rank += SDL_min(videoMemoryRounded, 999999);
++    }
++
++    /* Compare the full ranks, with the memory of both devices. A rank of 0
++     * means that no device was chosen yet. When two devices have the same
++     * rank, keep the first one.
++     */
++    if (*deviceRank > 0 && rank <= *deviceRank) {
++        *deviceRank = 0;
++        return false;
+     }
+ 
++    *deviceRank = rank;
+     return true;
+ }
+ 
+@@ -12276,14 +12272,6 @@ static Uint8 VULKAN_INTERNAL_IsDeviceSuitable(
+         return 0;
+     }
+ 
+-    // Check opt-in device features
+-    if (features->usesCustomVulkanOptions) {
+-        bool supportsAllFeatures = VULKAN_INTERNAL_ValidateOptInFeatures(renderer, features, physicalDevice, &deviceFeatures);
+-        if (!supportsAllFeatures) {
+-            return 0;
+-        }
+-    }
+-
+     if (!VULKAN_INTERNAL_CheckDeviceExtensions(
+             renderer,
+             features,
+@@ -12497,10 +12485,7 @@ static Uint8 VULKAN_INTERNAL_DeterminePhysicalDevice(VulkanRenderer *renderer, V
+                     physicalDevices[i],
+                     &physicalDeviceExtensions[i],
+                     &deviceRank)) {
+-                /* Use this for rendering.
+-                 * Note that this may override a previous device that
+-                 * supports rendering, but shares the same device rank.
+-                 */
++                // Use this for rendering, unless a later device ranks higher
+                 suitableIndex = i;
+                 suitableQueueFamilyIndex = queueFamilyIndex;
+                 highestRank = deviceRank;
+@@ -12521,6 +12506,21 @@ static Uint8 VULKAN_INTERNAL_DeterminePhysicalDevice(VulkanRenderer *renderer, V
+         SDL_stack_free(physicalDeviceExtensions);
+     }
+ 
++    // Check opt-in device features on the chosen device only. If they were
++    // part of the choice, a slower device that has them, such as a software
++    // renderer, would replace a better device that doesn't. The application
++    // can create the device again without these features.
++    if (features->usesCustomVulkanOptions) {
++        VkPhysicalDeviceFeatures deviceFeatures;
++        renderer->vkGetPhysicalDeviceFeatures(
++            renderer->physicalDevice,
++            &deviceFeatures);
++        if (!VULKAN_INTERNAL_ValidateOptInFeatures(renderer, features, renderer->physicalDevice, &deviceFeatures)) {
++            SDL_LogInfo(SDL_LOG_CATEGORY_GPU, "Vulkan: The best device does not support the requested opt-in features");
++            return 0;
++        }
++    }
++
+     renderer->physicalDeviceProperties.sType =
+         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+     if (renderer->supports.KHR_driver_properties) {

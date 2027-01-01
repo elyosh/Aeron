@@ -1546,7 +1546,12 @@ static SDL_GPUDevice* Aeron_CreateGPUDeviceWithOptions(SDL_GPUShaderFormat shade
  * none. *vulkan_fp16 is set when the Vulkan features are on. SDL only reads
  * the Vulkan 1.0 feature struct and the VkPhysicalDeviceVulkan1xFeatures
  * structs, and only from Vulkan 1.2: it skips the older per-extension
- * feature structs without an error. */
+ * feature structs without an error.
+ *
+ * aeron's SDL (packaging/dependencies/sdl/06-gpu-vulkan-best-device-first.patch)
+ * chooses the best GPU first, and fails when that GPU lacks these features.
+ * Both attempts then use the same GPU. Another SDL skips the GPUs without the
+ * features, and can choose a software renderer instead of a real GPU. */
 static SDL_GPUDevice* Aeron_CreateGPUDeviceWithOptionalFp16(SDL_GPUShaderFormat shader_formats, int xr,
 															int windowless, int* vulkan_fp16) {
 	*vulkan_fp16 = 0;
@@ -1785,6 +1790,20 @@ int Aeron_GpuRemovesHiddenSurfaces(void) {
 	return name && SDL_strncmp(name, "Apple", 5) == 0;
 }
 
+/* Tells whether the GPU is a software renderer, which runs on the CPU. SDL
+ * doesn't give the type of the device, so this checks the names of Mesa's
+ * and Google's Vulkan renderers and of Microsoft's D3D12 one. */
+static int Aeron_IsSoftwareGpu(const char* name) {
+	static const char* const prefixes[] = { "llvmpipe", "SwiftShader", "Microsoft Basic Render Driver" };
+
+	for (size_t index = 0; name && index < SDL_arraysize(prefixes); ++index) {
+		if (SDL_strncmp(name, prefixes[index], SDL_strlen(prefixes[index])) == 0) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
 /* Logs the GPU and its driver. Vulkan also names the driver and gives
  * details, and Metal gives no driver version. */
 static void Aeron_LogGpuDevice(const char* backend) {
@@ -1816,6 +1835,13 @@ static void Aeron_LogGpuDevice(const char* backend) {
 	}
 	Aeron_LogInfo("aeron", "GPU %s, driver %s (%s)", name ? name : "unknown", driver[0] ? driver : "unknown",
 				  backend ? backend : "unknown");
+	if (Aeron_IsSoftwareGpu(name)) {
+		Aeron_LogWarn(
+			"aeron",
+			"%s is a software renderer that runs on the CPU, so drawing will be very slow. Check that "
+			"the graphics driver is installed.",
+			name);
+	}
 }
 
 int Aeron_RenderBackendInit(void) {
