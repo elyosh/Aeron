@@ -17,7 +17,9 @@
  * texture bindings then point at a texture whose AERON_flight_model object
  * names its image, page and deepest mip level to sample, and carry a
  * KHR_texture_transform that remaps material-local UVs into the material's
- * sub-rect of that page. Materials binding the same image share one
+ * sub-rect of that page. It includes the offset and scale of a
+ * KHR_texture_transform in the source file, which must not repeat the
+ * texture. Materials binding the same image share one
  * sub-rect. A channel can instead give each of its images a page of its
  * own, with every mip level, when that takes little more memory
  * (AeronGltfCookOptions.separate_pages_budget). The output lists

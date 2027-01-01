@@ -31,6 +31,7 @@
  * time — no shader change is needed when the channel flips formats. */
 typedef enum { CH_FMT_BC7 = 0, CH_FMT_BC5 = 1 } ChannelFormat;
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -152,6 +153,94 @@ static bool validate_material_textures(const cgltf_data* data) {
 			ToolLog_Write(TOOL_LOG_ERROR, "[aeron_gltf_cook] material '%s' has an unsupported %s",
 						  m->name ? m->name : "<unnamed>", slot);
 			return false;
+		}
+	}
+	return true;
+}
+
+/* True when the texture has a KHR_texture_transform that changes its
+ * coordinates. */
+static bool has_texture_transform(const cgltf_texture_view* view) {
+	const cgltf_texture_transform* t = &view->transform;
+	return view->texture && view->has_transform &&
+		   (t->offset[0] != 0.0f || t->offset[1] != 0.0f || t->scale[0] != 1.0f || t->scale[1] != 1.0f ||
+			t->rotation != 0.0f);
+}
+
+/* Finds the smallest and largest texture coordinates that the primitive's
+ * triangles use. Returns false when it has none. */
+static bool primitive_uv_bounds(const cgltf_primitive* primitive, float low[2], float high[2]) {
+	const cgltf_accessor* uvs = cgltf_find_accessor(primitive, cgltf_attribute_type_texcoord, 0);
+	const size_t count = primitive->indices ? primitive->indices->count : (uvs ? uvs->count : 0);
+	if (!uvs || !count)
+		return false;
+	for (size_t i = 0; i < count; i++) {
+		float uv[2] = { 0.0f, 0.0f };
+		const size_t vertex = primitive->indices ? cgltf_accessor_read_index(primitive->indices, i) : i;
+		if (!cgltf_accessor_read_float(uvs, vertex, uv, 2))
+			return false;
+		for (int a = 0; a < 2; a++) {
+			low[a] = i == 0 || uv[a] < low[a] ? uv[a] : low[a];
+			high[a] = i == 0 || uv[a] > high[a] ? uv[a] : high[a];
+		}
+	}
+	return true;
+}
+
+/* Checks that the KHR_texture_transform of each texture of `m` works on
+ * `primitive`. The runtime wraps the coordinates to 0 to 1 and then applies
+ * one offset and scale, which also place the picture on its atlas page. So
+ * the picture can't repeat: the coordinates must be within 0 to 1 before and
+ * after the transform, or the surface would show other pictures of the page. */
+static bool validate_texture_transforms(cgltf_material* m, const cgltf_primitive* primitive) {
+	const float slack = 1e-4f; /* for rounding errors */
+	const char* name = m->name ? m->name : "<unnamed>";
+	float low[2], high[2];
+	int known = -1; /* whether the primitive has coordinates, -1 before they are read */
+	for (int c = 0; c < AERON_GLTF_COOK_CHANNEL_COUNT; c++) {
+		const cgltf_texture_view* view = material_channel_view(m, c);
+		/* The transmission texture goes to the base channel. When there is a
+		 * base image too, both have the same transform. */
+		if (view && !view->texture && c == AERON_GLTF_COOK_CHANNEL_BASE_COLOR)
+			view = &m->transmission.transmission_texture;
+		if (!view || !has_texture_transform(view))
+			continue;
+		const cgltf_texture_transform* t = &view->transform;
+		if (t->rotation != 0.0f || t->scale[0] == 0.0f || t->scale[1] == 0.0f) {
+			ToolLog_Write(
+				TOOL_LOG_ERROR,
+				"[aeron_gltf_cook] material '%s': the KHR_texture_transform of its %s texture has a "
+				"rotation or a scale of 0, which the game can't draw",
+				name, kChannels[c].name);
+			return false;
+		}
+		if (known < 0)
+			known = primitive_uv_bounds(primitive, low, high);
+		for (int a = 0; known && a < 2; a++) {
+			const float from = t->offset[a] + low[a] * t->scale[a];
+			const float to = t->offset[a] + high[a] * t->scale[a];
+			if (fminf(low[a], fminf(from, to)) >= -slack && fmaxf(high[a], fmaxf(from, to)) <= 1.0f + slack)
+				continue;
+			ToolLog_Write(TOOL_LOG_ERROR,
+						  "[aeron_gltf_cook] material '%s': its %s texture has a KHR_texture_transform, so "
+						  "the texture can't repeat, but a mesh uses %s from %g to %g, which the transform "
+						  "changes to %g to %g. Both must stay within 0 to 1",
+						  name, kChannels[c].name, a ? "V" : "U", low[a], high[a], from, to);
+			return false;
+		}
+	}
+	return true;
+}
+
+static bool validate_primitive_transforms(const cgltf_data* data) {
+	for (size_t mi = 0; mi < data->meshes_count; mi++) {
+		for (size_t pi = 0; pi < data->meshes[mi].primitives_count; pi++) {
+			const cgltf_primitive* p = &data->meshes[mi].primitives[pi];
+			if (p->material && !validate_texture_transforms(p->material, p))
+				return false;
+			for (size_t k = 0; k < p->mappings_count; k++)
+				if (p->mappings[k].material && !validate_texture_transforms(p->mappings[k].material, p))
+					return false;
 		}
 	}
 	return true;
@@ -794,7 +883,7 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 	int* group_of[AERON_GLTF_COOK_CHANNEL_COUNT] = { 0 };
 
 	char** image_variants = derive_image_variants(data);
-	bool ok = validate_material_textures(data) && image_variants;
+	bool ok = validate_material_textures(data) && validate_primitive_transforms(data) && image_variants;
 	for (int c = 0; c < AERON_GLTF_COOK_CHANNEL_COUNT && ok; c++) {
 		group_of[c] = (int*)malloc((data->materials_count ? data->materials_count : 1) * sizeof *group_of[c]);
 		ok = group_of[c] != NULL;
@@ -1160,10 +1249,10 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 		memset(transmission, 0, sizeof *transmission);
 	}
 
-	/* Mutate each material's per-channel texture_view in place: clear
-	 * the old `.texture` (and any transform), then set the new
-	 * atlas texture + transform if the material authored this
-	 * channel. */
+	/* Mutate each material's per-channel texture_view in place: set the new
+	 * atlas texture and the transform that places it on its page if the
+	 * material authored this channel, and clear the view if it didn't. The
+	 * new transform includes the one of the source file. */
 	for (size_t mi = 0; mi < data->materials_count; mi++) {
 		cgltf_material* m = &data->materials[mi];
 		for (int c = 0; c < AERON_GLTF_COOK_CHANNEL_COUNT; c++) {
@@ -1186,6 +1275,15 @@ bool aeron_gltf_cook_data_lazy(cgltf_data* data, const char* source_label,
 			const ChannelAtlas* ca = group_of[c][mi] >= 0 ? &groups[group_of[c][mi]].atlas : &atlases[c];
 			float off[2], scl[2];
 			channel_atlas_rect_uv_transform(ca, &rect, off, scl);
+			/* A base channel without a base image shows the transmission
+			 * texture. */
+			const cgltf_texture_view* source = tv->texture ? tv : &saved_transmission[mi];
+			if (has_texture_transform(source)) {
+				for (int a = 0; a < 2; a++) {
+					off[a] += source->transform.offset[a] * scl[a];
+					scl[a] *= source->transform.scale[a];
+				}
+			}
 			tv->texture = atlas_texture(new_texs, &new_tex_count, image, &new_smp[0], &rect);
 			tv->texcoord = 0;
 			tv->has_transform = 1;
